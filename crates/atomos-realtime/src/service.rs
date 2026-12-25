@@ -47,6 +47,10 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Argument, Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    ACCESS_DENIED, BUS, INTROSPECTABLE, INVALID_ARGS, PEER, PROPERTIES, PROPERTY_READ_ONLY,
+    UNKNOWN_METHOD, UNKNOWN_PROPERTY,
+};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -65,13 +69,8 @@ pub const NAME: &str = "org.freedesktop.RealtimeKit1";
 pub const PATH: &str = "/org/freedesktop/RealtimeKit1";
 
 /// Its interface.
-pub const INTERFACE: &str = "org.freedesktop.RealtimeKit1";
-
-/// Every peer's interface.
-const PEER: &str = "org.freedesktop.DBus.Peer";
-
-/// The interface an object says itself by.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.RealtimeKit1");
 
 /// The raised nice level the service grants: none.
 pub const MIN_NICE_LEVEL: i32 = 0;
@@ -98,13 +97,6 @@ pub fn policy(account: &str) -> String {
          </busconfig>\n"
     )
 }
-
-/// The errors a refusal is said as.
-const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-const UNKNOWN_PROPERTY: &str = "org.freedesktop.DBus.Error.UnknownProperty";
-const READ_ONLY: &str = "org.freedesktop.DBus.Error.PropertyReadOnly";
 
 /// The characters of a caller's text an error repeats at most.
 pub const QUOTED: usize = 64;
@@ -357,7 +349,7 @@ fn serving(
 }
 
 /// A call's error: its name and its text.
-type Refused = (&'static str, String);
+type Refused = (ReverseDomainName, String);
 
 /// What the service keeps from one call to the next.
 #[derive(Debug)]
@@ -421,23 +413,21 @@ fn answer(
     let on_path = call.path().is_some_and(|path| *path == PATH);
     let interface = call.interface().map(ToString::to_string);
     let member = call.member().map_or_default(ToString::to_string);
-    let of = |name: &str| {
+    let of = |name: ReverseDomainName| {
         interface
             .as_deref()
-            .is_none_or(|interface| interface == name)
+            .is_none_or(|interface| interface == name.word())
     };
     let signature = call.signature().to_string();
     let asking = Asking::of(&member).filter(|_| on_path && of(INTERFACE));
     let answered = match (member.as_str(), asking) {
         (_, Some(asking)) => judged(connection, settings, kept, call, asking, journal),
-        ("Ping", None) if interface.as_deref() == Some(PEER) => Ok(Vec::new()),
+        ("Ping", None) if interface.as_deref() == Some(PEER.word()) => Ok(Vec::new()),
         ("Introspect", None) if on_path && of(INTROSPECTABLE) => Ok(vec![DESCRIBED.into()]),
-        ("Get", None) if on_path && of(connection::PROPERTIES) => property(call, &signature),
-        ("GetAll", None) if on_path && of(connection::PROPERTIES) => {
-            every_property(call, &signature)
-        }
-        ("Set", None) if on_path && of(connection::PROPERTIES) => Err((
-            READ_ONLY,
+        ("Get", None) if on_path && of(PROPERTIES) => property(call, &signature),
+        ("GetAll", None) if on_path && of(PROPERTIES) => every_property(call, &signature),
+        ("Set", None) if on_path && of(PROPERTIES) => Err((
+            PROPERTY_READ_ONLY,
             "the service's properties are read alone".to_owned(),
         )),
         _ => Err((
@@ -505,7 +495,7 @@ fn property(call: &Message, signature: &str) -> Result<Vec<Value>, Refused> {
     };
     properties()
         .into_iter()
-        .find(|(known, _)| *interface == INTERFACE && known == name)
+        .find(|(known, _)| *interface == INTERFACE.word() && known == name)
         .map(|(_, value)| vec![Value::Variant(Box::new(value))])
         .ok_or_else(|| {
             (
@@ -522,7 +512,7 @@ fn property(call: &Message, signature: &str) -> Result<Vec<Value>, Refused> {
 /// The answer to `Properties.GetAll`.
 fn every_property(call: &Message, signature: &str) -> Result<Vec<Value>, Refused> {
     let asked = strings(call, signature, "s")?;
-    let entries = if asked.as_slice() == [INTERFACE] {
+    let entries = if asked.as_slice() == [INTERFACE.word()] {
         properties()
             .into_iter()
             .map(|(name, value)| (Value::from(name), Value::Variant(Box::new(value))))
@@ -840,9 +830,9 @@ fn credentials(
 fn asking_who(call: &Message) -> Result<Message, Untold> {
     let sender = call.sender().ok_or(Untold::NoSender)?;
     Ok(
-        Message::method_call(connection::BUS_PATH, "GetConnectionCredentials")?
-            .with_interface(connection::BUS)?
-            .with_destination(connection::BUS)?
+        Message::method_call(atomos_dbus::specified::BUS_PATH, "GetConnectionCredentials")?
+            .with_interface(BUS)?
+            .with_destination(BUS.word())?
             .with_body(vec![sender.to_string().into()])?,
     )
 }
@@ -897,7 +887,9 @@ mod tests {
     #[test]
     fn arguments_that_break_the_wire_s_rules_are_refused_as_invalid() {
         let get = Message::method_call(PATH, "Get")
-            .and_then(|call| call.with_body(vec![INTERFACE.into(), "MaxRealtimePriority".into()]))
+            .and_then(|call| {
+                call.with_body(vec![INTERFACE.word().into(), "MaxRealtimePriority".into()])
+            })
             .expect("a call");
         assert_eq!(
             property(&cut_short(&get), "ss"),

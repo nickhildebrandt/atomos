@@ -99,7 +99,7 @@ fn preferences(window: &gtk::Window) {
 /// directory, under the application's identifier, as upstream keeps them.
 #[must_use]
 pub fn data_directory() -> PathBuf {
-    glib::user_data_dir().join(SCHEMA)
+    glib::user_data_dir().join(SCHEMA.word())
 }
 
 /// Runs the Text Editor with the process's arguments, and returns its exit
@@ -254,7 +254,7 @@ fn started(application: &adw::Application, windows: &Windows) {
     resources::prepend_search_paths();
     windows.session().set_application(application);
     actions(application, windows);
-    gtk::Window::set_default_icon_name(SCHEMA);
+    gtk::Window::set_default_icon_name(SCHEMA.word());
 }
 
 /// A command line handed to the primary process, its own or a later

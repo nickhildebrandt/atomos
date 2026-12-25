@@ -34,7 +34,7 @@ use pictures::golden;
 /// The program the tests make an app of, whose start puts the kit's
 /// stylesheet on the display.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.PatternsTest",
+    identifier: atomos_namespace::name!("PatternsTest"),
     name: "Patterns Test",
     summary: "Tests the kit's patterns",
     about: "_About Patterns Test",

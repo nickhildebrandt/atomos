@@ -19,8 +19,10 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{BUS, BUS_PATH};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{
@@ -30,6 +32,14 @@ use common::logind::{
 
 /// How long a signal is waited for.
 const ANSWER: Duration = Timeout::Answer.duration();
+
+/// logind's manager's interface.
+const MANAGER_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Manager");
+
+/// A session's interface of logind's.
+const SESSION_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Session");
 
 /// Set in the test's own process started again, which reads its
 /// environment.
@@ -340,7 +350,7 @@ fn the_session_coming_to_the_front_and_leaving_it_is_read() {
 fn of_the_bus(connection: &mut Connection, member: &str) -> Message {
     let call = Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .expect("a call");
     connection.call(&call, ANSWER).expect("the bus's answer")
 }
@@ -374,7 +384,7 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
     let mut logind = session(&bus);
     let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
     let pause = || {
-        Message::signal(SESSION, "org.freedesktop.login1.Session", "PauseDevice")
+        Message::signal(SESSION, SESSION_INTERFACE, "PauseDevice")
             .and_then(|pause| {
                 pause.with_body(vec![NULL.major.into(), NULL.minor.into(), "force".into()])
             })
@@ -645,10 +655,10 @@ fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
     let mut impostor = Connection::open(bus.address(), ANSWER).expect("another connection");
     for name in unique_names(&mut impostor) {
         let forgeries = [
-            Message::signal(MANAGER, "org.freedesktop.login1.Manager", "PrepareForSleep")
+            Message::signal(MANAGER, MANAGER_INTERFACE, "PrepareForSleep")
                 .and_then(|sleep| sleep.with_body(vec![true.into()])),
-            Message::signal(SESSION, "org.freedesktop.login1.Session", "Lock"),
-            Message::signal(SESSION, "org.freedesktop.login1.Session", "Unlock"),
+            Message::signal(SESSION, SESSION_INTERFACE, "Lock"),
+            Message::signal(SESSION, SESSION_INTERFACE, "Unlock"),
         ];
         for forgery in forgeries {
             let addressed = forgery

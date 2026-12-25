@@ -45,7 +45,9 @@ use std::time::{Duration, Instant};
 use atomos_dbus::authentication::{Guid, Server};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::names::BusName;
+use atomos_dbus::specified::{self, BUS, BUS_PATH, NAME_HAS_NO_OWNER};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 
 use crate::matches::Rules;
 use crate::names::{Change, Registry};
@@ -57,12 +59,6 @@ pub use budget::{LONGEST_MATCH_RULE, Limits, Usage};
 pub use outbox::{Chunk, FRAME_COST, Outbox};
 pub use peer::{Ending, Violation};
 pub use policy::{Ownership, Unlisted};
-
-/// The bus's own name, and the sender of what it says.
-pub const BUS_NAME: &str = "org.freedesktop.DBus";
-
-/// The bus's own object.
-pub const BUS_PATH: &str = "/org/freedesktop/DBus";
 
 /// A connection's number on its bus, which its unique name, `:1.N`, says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -383,7 +379,7 @@ impl Broker {
             self.refuse_to(
                 caller,
                 serial,
-                "org.freedesktop.DBus.Error.NoReply",
+                specified::NO_REPLY,
                 "the connection called left the bus without replying",
             );
         }
@@ -410,7 +406,7 @@ impl Broker {
             .with_sender(&peer.unique_name())
             .map_err(Violation::Message)?;
         match message.destination().map(ToString::to_string) {
-            Some(destination) if destination == BUS_NAME => {
+            Some(destination) if destination == BUS.word() => {
                 self.watched(&message);
                 self.driver(peer, &message);
             }
@@ -474,17 +470,14 @@ impl Broker {
         destination: &str,
         message: &Message,
         cost: Cost,
-    ) -> Result<PeerId, (&'static str, &'static str)> {
+    ) -> Result<PeerId, (ReverseDomainName, &'static str)> {
         let callee = if destination.starts_with(':') {
             PeerId::of(destination)
                 .filter(|id| self.peers.get(id).is_some_and(Peer::is_registered))
-                .ok_or((
-                    "org.freedesktop.DBus.Error.NameHasNoOwner",
-                    "the destination is not connected",
-                ))?
+                .ok_or((NAME_HAS_NO_OWNER, "the destination is not connected"))?
         } else {
             self.names.owner(destination).ok_or((
-                "org.freedesktop.DBus.Error.ServiceUnknown",
+                specified::SERVICE_UNKNOWN,
                 "the name has no owner and is not activatable",
             ))?
         };
@@ -495,7 +488,7 @@ impl Broker {
                 .is_some_and(|callee| callee.unix_fds)
         {
             return Err((
-                "org.freedesktop.DBus.Error.NotSupported",
+                specified::NOT_SUPPORTED,
                 "the destination does not take descriptors",
             ));
         }
@@ -522,7 +515,7 @@ impl Broker {
         peer: PeerId,
         callee: PeerId,
         message: &Message,
-    ) -> Option<(&'static str, &'static str)> {
+    ) -> Option<(ReverseDomainName, &'static str)> {
         let serial = message.serial().unwrap_or(NonZeroU32::MIN);
         if message.kind() == Kind::MethodCall
             && expects_reply(message)
@@ -609,7 +602,7 @@ impl Broker {
 
     /// The error `name` saying `text`, from the bus, to `peer` for its
     /// method call `message` -- where it is one that waits for a reply.
-    fn refuse(&mut self, peer: PeerId, message: &Message, name: &str, text: &str) {
+    fn refuse(&mut self, peer: PeerId, message: &Message, name: ReverseDomainName, text: &str) {
         if message.kind() == Kind::MethodCall && expects_reply(message) {
             let serial = message.serial().unwrap_or(NonZeroU32::MIN);
             self.refuse_to(peer, serial, name, text);
@@ -618,7 +611,7 @@ impl Broker {
 
     /// The error `name` saying `text`, from the bus, to `peer` for its call
     /// `serial`.
-    fn refuse_to(&mut self, peer: PeerId, serial: NonZeroU32, name: &str, text: &str) {
+    fn refuse_to(&mut self, peer: PeerId, serial: NonZeroU32, name: ReverseDomainName, text: &str) {
         self.send(
             peer,
             Message::error_to(&peer.unique_name(), serial, name, text),
@@ -633,7 +626,7 @@ impl Broker {
         peer: PeerId,
         message: Result<Message, atomos_dbus::message::Error>,
     ) -> Option<()> {
-        let message = message.and_then(|message| message.with_sender(BUS_NAME));
+        let message = message.and_then(|message| message.with_sender(BUS.word()));
         let mut message = message.ok()?;
         let serial = self.next_serial();
         let frame = Self::frame(&mut message, serial)?;
@@ -651,7 +644,7 @@ impl Broker {
     /// A signal of the bus's, `member` with `body`, to `peer` alone, or to
     /// every connection with a rule for it where `peer` is `None`.
     fn signal(&mut self, peer: Option<PeerId>, member: &str, body: Vec<Value>) -> Option<()> {
-        let made = Message::signal(BUS_PATH, BUS_NAME, member)
+        let made = Message::signal(BUS_PATH, BUS, member)
             .and_then(|signal| match peer {
                 Some(peer) => signal.with_destination(&peer.unique_name()),
                 None => Ok(signal),
@@ -660,8 +653,9 @@ impl Broker {
         if let Some(peer) = peer {
             return self.send(peer, made);
         }
-        let mut signal = made.and_then(|signal| signal.with_sender(BUS_NAME)).ok()?;
-        let recipients = self.rules.recipients(&signal, &[BUS_NAME]);
+        let bus = BUS.word();
+        let mut signal = made.and_then(|signal| signal.with_sender(bus)).ok()?;
+        let recipients = self.rules.recipients(&signal, &[bus]);
         let serial = self.next_serial();
         let frame = Self::frame(&mut signal, serial)?;
         self.watch(&signal, &frame);
@@ -751,8 +745,8 @@ impl Broker {
 /// What a call of a serial that waits for its reply already is answered
 /// with. A reply no call waits for is dropped: a reply is answered by
 /// nothing.
-const WAITING: (&str, &str) = (
-    "org.freedesktop.DBus.Error.AccessDenied",
+const WAITING: (ReverseDomainName, &str) = (
+    specified::ACCESS_DENIED,
     "a call of that serial waits for its reply already",
 );
 
@@ -760,31 +754,31 @@ const WAITING: (&str, &str) = (
 /// outbox: the error `dbus-broker` refuses a unicast over its sender's
 /// quota with ("Sending user's quota exceeded"). A signal so refused goes
 /// to nobody, there being nobody to tell.
-const FULL: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const FULL: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the sender's share of the destination's outbox is full: the destination has not read \
      what the sender sent it",
 );
 
 /// What a call is answered with by the bus where its reply has no room in
 /// the caller's outbox: the caller holds a budget of replies unread.
-const NO_ROOM: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const NO_ROOM: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the reply has no room in the caller's outbox: the caller has not read as many replies as \
      it may hold",
 );
 
 /// What a call is refused with by a caller that waits for as many replies
 /// as its budget lets it.
-const REPLIES: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const REPLIES: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the connection waits for as many replies as it may",
 );
 
 /// What a message is refused with that its sender's name, which the bus
 /// writes into it, makes longer than a message may be.
-const TOO_LONG: (&str, &str) = (
-    "org.freedesktop.DBus.Error.LimitsExceeded",
+const TOO_LONG: (ReverseDomainName, &str) = (
+    specified::LIMITS_EXCEEDED,
     "the message is too long to be written with its sender's name",
 );
 
@@ -793,11 +787,11 @@ fn is_hello(message: &Message) -> bool {
     message.kind() == Kind::MethodCall
         && message
             .destination()
-            .is_some_and(|name| **name == *BUS_NAME)
+            .is_some_and(|name| **name == *BUS.word())
         && message.member().is_some_and(|member| **member == *"Hello")
         && message
             .interface()
-            .is_none_or(|interface| **interface == *BUS_NAME)
+            .is_none_or(|interface| **interface == *BUS.word())
 }
 
 /// Whether `message` waits for a reply.
@@ -817,14 +811,18 @@ mod tests {
 
     use atomos_dbus::authentication::{self, GREETING, Guid};
     use atomos_dbus::message::{Flags, Kind, Message};
+    use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER, PROPERTIES};
     use atomos_dbus::value::Value;
+    use atomos_namespace::ReverseDomainName;
     use atomos_syscall::net::MAX_DESCRIPTORS;
     use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 
     use super::{
-        BUS_NAME, BUS_PATH, Broker, Credentials, Limits, Monitoring, Options, Ownership, PeerId,
-        Unlisted, Violation,
+        Broker, Credentials, Limits, Monitoring, Options, Ownership, PeerId, Unlisted, Violation,
     };
+
+    /// The interface the tests' clients call and signal by: of no service's.
+    const EXAMPLE: ReverseDomainName = atomos_namespace::name!("Test");
 
     /// The bus's GUID in the tests.
     const GUID: Guid = Guid::new([0x5a; 16]);
@@ -1008,17 +1006,17 @@ mod tests {
     /// A call of the bus's `member` with `body`.
     fn bus_call(member: &str, body: Vec<Value>) -> Message {
         Message::method_call(BUS_PATH, member)
-            .and_then(|call| call.with_interface(BUS_NAME))
-            .and_then(|call| call.with_destination(BUS_NAME))
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call")
     }
 
     /// A call of `member` of `interface` on the bus.
-    fn bus_call_of(interface: &str, member: &str, body: Vec<Value>) -> Message {
+    fn bus_call_of(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
         Message::method_call(BUS_PATH, member)
             .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination(BUS_NAME))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call")
     }
@@ -1026,14 +1024,14 @@ mod tests {
     /// A call of `member` on `/a` to `destination`.
     fn call_to(destination: &str, member: &str) -> Message {
         Message::method_call("/a", member)
-            .and_then(|call| call.with_interface("org.example"))
+            .and_then(|call| call.with_interface(EXAMPLE))
             .and_then(|call| call.with_destination(destination))
             .expect("a call")
     }
 
-    /// The signal `member` of `org.example` from `/a/b` with `body`.
+    /// The signal `member` of `de.ts13.atomos.Test` from `/a/b` with `body`.
     fn signal(member: &str, body: Vec<Value>) -> Message {
-        Message::signal("/a/b", "org.example", member)
+        Message::signal("/a/b", EXAMPLE, member)
             .and_then(|signal| signal.with_body(body))
             .expect("a signal")
     }
@@ -1102,7 +1100,7 @@ mod tests {
         );
         assert_eq!(
             changed[0].sender().map(ToString::to_string).as_deref(),
-            Some(BUS_NAME)
+            Some(BUS.word())
         );
         // Hello again is refused, and so is any message before it.
         assert_eq!(
@@ -1222,7 +1220,7 @@ mod tests {
         bus.send(
             monitor,
             bus_call_of(
-                "org.freedesktop.DBus.Monitoring",
+                MONITORING,
                 "BecomeMonitor",
                 vec![
                     Value::Array(
@@ -1274,8 +1272,13 @@ mod tests {
         // Nothing went to the callee, and no reply waits: one it makes up
         // is dropped.
         assert!(bus.take(callee).is_empty());
-        let made_up =
-            Message::error_to(":1.1", NonZeroU32::MIN, "org.example.Made", "up").expect("an error");
+        let made_up = Message::error_to(
+            ":1.1",
+            NonZeroU32::MIN,
+            atomos_namespace::name!("Test", "Made"),
+            "up",
+        )
+        .expect("an error");
         bus.send(callee, made_up).expect("sent");
         assert!(bus.take(asker).is_empty());
         // A signal goes to nobody; a monitor sees neither.
@@ -1932,15 +1935,15 @@ mod tests {
         bus.take(a);
         assert_eq!(
             texts(&bus.ask(a, "ListNames", Vec::new())),
-            [BUS_NAME, ":1.1", "org.example.Service"]
+            [BUS.word(), ":1.1", "org.example.Service"]
         );
         assert_eq!(
             texts(&bus.ask(a, "ListActivatableNames", Vec::new())),
-            [BUS_NAME]
+            [BUS.word()]
         );
         assert_eq!(
-            first_text(&bus.ask(a, "GetNameOwner", vec![BUS_NAME.into()])),
-            BUS_NAME
+            first_text(&bus.ask(a, "GetNameOwner", vec![BUS.word().into()])),
+            BUS.word()
         );
         assert_eq!(
             first_text(&bus.ask(a, "GetNameOwner", vec![":1.1".into()])),
@@ -1955,8 +1958,8 @@ mod tests {
             "org.freedesktop.DBus.Error.InvalidArgs"
         );
         assert_eq!(
-            texts(&bus.ask(a, "ListQueuedOwners", vec![BUS_NAME.into()])),
-            [BUS_NAME]
+            texts(&bus.ask(a, "ListQueuedOwners", vec![BUS.word().into()])),
+            [BUS.word()]
         );
         assert_eq!(
             texts(&bus.ask(a, "ListQueuedOwners", vec![":1.1".into()])),
@@ -2008,7 +2011,7 @@ mod tests {
             1000
         );
         assert_eq!(
-            number(&bus.ask(a, "GetConnectionUnixUser", vec![BUS_NAME.into()])),
+            number(&bus.ask(a, "GetConnectionUnixUser", vec![BUS.word().into()])),
             0
         );
         assert_eq!(
@@ -2016,7 +2019,7 @@ mod tests {
             5000
         );
         assert_eq!(
-            number(&bus.ask(a, "GetConnectionUnixProcessID", vec![BUS_NAME.into()])),
+            number(&bus.ask(a, "GetConnectionUnixProcessID", vec![BUS.word().into()])),
             1
         );
         assert_eq!(
@@ -2037,7 +2040,7 @@ mod tests {
             Some(vec![Value::Uint32(1000), Value::Uint32(27)])
         );
         assert_eq!(entry("ProcessFD"), None);
-        let own = bus.ask(a, "GetConnectionCredentials", vec![BUS_NAME.into()]);
+        let own = bus.ask(a, "GetConnectionCredentials", vec![BUS.word().into()]);
         assert_eq!(
             own.body().expect("a body")[0]
                 .array()
@@ -2119,7 +2122,7 @@ mod tests {
         let mut bus = Bus::new(Monitoring::Refused);
         let unnamed = |member: &str, body: Vec<Value>| {
             Message::method_call(BUS_PATH, member)
-                .and_then(|call| call.with_destination(BUS_NAME))
+                .and_then(|call| call.with_destination(BUS.word()))
                 .and_then(|call| call.with_body(body))
                 .expect("a call")
         };
@@ -2137,7 +2140,7 @@ mod tests {
         }
         bus.send(a, unnamed("Ping", Vec::new())).expect("sent");
         assert_eq!(bus.take(a)[0].kind(), Kind::MethodReturn);
-        bus.send(a, unnamed("GetAll", vec![BUS_NAME.into()]))
+        bus.send(a, unnamed("GetAll", vec![BUS.word().into()]))
             .expect("sent");
         assert_eq!(bus.take(a)[0].kind(), Kind::MethodReturn);
         // Monitoring's, refused on this bus by who may monitor, not by its
@@ -2170,29 +2173,22 @@ mod tests {
             "org.freedesktop.DBus.Error.UnknownMethod"
         );
         let introspection = {
-            bus.send(
-                a,
-                bus_call_of(
-                    "org.freedesktop.DBus.Introspectable",
-                    "Introspect",
-                    Vec::new(),
-                ),
-            )
-            .expect("sent");
+            bus.send(a, bus_call_of(INTROSPECTABLE, "Introspect", Vec::new()))
+                .expect("sent");
             bus.take(a).remove(0)
         };
         assert!(first_text(&introspection).contains("<interface name=\"org.freedesktop.DBus\">"));
-        let ask = |bus: &mut Bus, interface: &str, member: &str, body: Vec<Value>| {
+        let ask = |bus: &mut Bus, interface: ReverseDomainName, member: &str, body: Vec<Value>| {
             bus.send(a, bus_call_of(interface, member, body))
                 .expect("sent");
             bus.take(a).remove(0)
         };
-        let properties = "org.freedesktop.DBus.Properties";
+        let properties = PROPERTIES;
         let features = ask(
             &mut bus,
             properties,
             "Get",
-            vec![BUS_NAME.into(), "Features".into()],
+            vec![BUS.word().into(), "Features".into()],
         );
         assert_eq!(
             features.body().expect("a body")[0]
@@ -2201,7 +2197,7 @@ mod tests {
                 .map(|array| array.items().to_vec()),
             Some(vec![Value::from("HeaderFiltering")])
         );
-        let all = ask(&mut bus, properties, "GetAll", vec![BUS_NAME.into()]);
+        let all = ask(&mut bus, properties, "GetAll", vec![BUS.word().into()]);
         assert_eq!(
             all.body().expect("a body")[0]
                 .array()
@@ -2213,7 +2209,7 @@ mod tests {
         for (member, body, expected) in [
             (
                 "Get",
-                vec![BUS_NAME.into(), "Colour".into()],
+                vec![BUS.word().into(), "Colour".into()],
                 "org.freedesktop.DBus.Error.UnknownProperty",
             ),
             (
@@ -2224,7 +2220,7 @@ mod tests {
             (
                 "Set",
                 vec![
-                    BUS_NAME.into(),
+                    BUS.word().into(),
                     "Features".into(),
                     Value::Variant(Box::new(Value::Uint32(1))),
                 ],
@@ -2232,7 +2228,7 @@ mod tests {
             ),
             (
                 "Get",
-                vec![BUS_NAME.into()],
+                vec![BUS.word().into()],
                 "org.freedesktop.DBus.Error.InvalidArgs",
             ),
             (
@@ -2253,12 +2249,12 @@ mod tests {
     fn the_bus_is_every_connection_s_peer_and_refuses_what_it_lacks() {
         let mut bus = Bus::new(Monitoring::Refused);
         let a = bus.join(1000);
-        let ask = |bus: &mut Bus, interface: &str, member: &str, body: Vec<Value>| {
+        let ask = |bus: &mut Bus, interface: ReverseDomainName, member: &str, body: Vec<Value>| {
             bus.send(a, bus_call_of(interface, member, body))
                 .expect("sent");
             bus.take(a).remove(0)
         };
-        let peer = "org.freedesktop.DBus.Peer";
+        let peer = PEER;
         assert_eq!(
             ask(&mut bus, peer, "Ping", Vec::new()).kind(),
             Kind::MethodReturn
@@ -2271,17 +2267,14 @@ mod tests {
             error(&ask(&mut bus, peer, "Poke", Vec::new())),
             "org.freedesktop.DBus.Error.UnknownMethod"
         );
-        for (interface, member) in [
-            ("org.freedesktop.DBus.Monitoring", "Watch"),
-            ("org.freedesktop.DBus.Introspectable", "Look"),
-        ] {
+        for (interface, member) in [(MONITORING, "Watch"), (INTROSPECTABLE, "Look")] {
             assert_eq!(
                 error(&ask(&mut bus, interface, member, Vec::new())),
                 "org.freedesktop.DBus.Error.UnknownMethod"
             );
         }
         assert_eq!(
-            error(&ask(&mut bus, "org.example", "Get", Vec::new())),
+            error(&ask(&mut bus, EXAMPLE, "Get", Vec::new())),
             "org.freedesktop.DBus.Error.UnknownInterface"
         );
         for (member, body, expected) in [
@@ -2311,7 +2304,7 @@ mod tests {
             }
         }
         // A call without a destination is one of the bus's Peer methods.
-        let pathless = |interface: Option<&str>, member: &str| {
+        let pathless = |interface: Option<ReverseDomainName>, member: &str| {
             let call = Message::method_call("/", member).expect("a call");
             match interface {
                 Some(interface) => call.with_interface(interface).expect("named"),
@@ -2322,8 +2315,7 @@ mod tests {
         assert_eq!(bus.take(a)[0].kind(), Kind::MethodReturn);
         bus.send(a, pathless(Some(peer), "Ping")).expect("sent");
         assert_eq!(bus.take(a)[0].kind(), Kind::MethodReturn);
-        bus.send(a, pathless(Some("org.example"), "Ping"))
-            .expect("sent");
+        bus.send(a, pathless(Some(EXAMPLE), "Ping")).expect("sent");
         assert_eq!(
             error(&bus.take(a)[0]),
             "org.freedesktop.DBus.Error.UnknownMethod"
@@ -2338,7 +2330,7 @@ mod tests {
         bus.send(
             a,
             signal("Changed", Vec::new())
-                .with_destination(BUS_NAME)
+                .with_destination(BUS.word())
                 .expect("named"),
         )
         .expect("sent");
@@ -2353,10 +2345,7 @@ mod tests {
         };
         let b = blind.join(1000);
         blind
-            .send(
-                b,
-                bus_call_of("org.freedesktop.DBus.Peer", "GetMachineId", Vec::new()),
-            )
+            .send(b, bus_call_of(PEER, "GetMachineId", Vec::new()))
             .expect("sent");
         assert_eq!(
             error(&blind.take(b)[0]),
@@ -2386,11 +2375,7 @@ mod tests {
         );
         bus.send(
             monitor,
-            bus_call_of(
-                "org.freedesktop.DBus.Monitoring",
-                "BecomeMonitor",
-                vec![rules, Value::Uint32(0)],
-            ),
+            bus_call_of(MONITORING, "BecomeMonitor", vec![rules, Value::Uint32(0)]),
         )
         .expect("sent");
         let told = bus.take(monitor);
@@ -2464,11 +2449,7 @@ mod tests {
         );
         bus.send(
             monitor,
-            bus_call_of(
-                "org.freedesktop.DBus.Monitoring",
-                "BecomeMonitor",
-                vec![rules, Value::Uint32(0)],
-            ),
+            bus_call_of(MONITORING, "BecomeMonitor", vec![rules, Value::Uint32(0)]),
         )
         .expect("sent");
         bus.take(monitor);
@@ -2496,7 +2477,7 @@ mod tests {
         };
         let become_monitor = |rules: Value, flags: u32| {
             bus_call_of(
-                "org.freedesktop.DBus.Monitoring",
+                MONITORING,
                 "BecomeMonitor",
                 vec![rules, Value::Uint32(flags)],
             )

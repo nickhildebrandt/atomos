@@ -58,8 +58,12 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::specified::{
+    ACCESS_DENIED, BUS, FAILED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE, UNKNOWN_METHOD,
+    UNKNOWN_OBJECT,
+};
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
 use atomos_journal::Priority;
@@ -73,7 +77,7 @@ use crate::session::{self, Screen, Session};
 pub const NAME: ReverseDomainName = atomos_namespace::name!("Compositor");
 
 /// Its object.
-pub const PATH: &str = "/de/ts13/atomos/Compositor";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Compositor");
 
 /// What its object says of itself.
 pub const INTROSPECTION: &str = include_str!(concat!(
@@ -119,32 +123,12 @@ const DO_NOT_QUEUE: u32 = 4;
 /// `RequestName`'s answer for the name taken.
 const PRIMARY_OWNER: u32 = 1;
 
-/// The standard interface of an object's description.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+/// The standard interface of an object's description, as the text a
+/// call's interface is matched against.
+const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
 
-/// The standard interface of a connection's liveness.
-const PEER: &str = "org.freedesktop.DBus.Peer";
-
-/// The standard error of a call refused for its caller.
-const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-
-/// The standard error of a call that failed.
-const FAILED: &str = "org.freedesktop.DBus.Error.Failed";
-
-/// The standard error of arguments a method does not take.
-const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-
-/// The standard error of a call past a bound.
-const LIMITS_EXCEEDED: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
-
-/// The standard error of an interface an object does not have.
-const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-
-/// The standard error of a method an interface does not have.
-const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-
-/// The standard error of a path no object is at.
-const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
+/// The standard interface of a connection's liveness, as text.
+const PEER: &str = atomos_dbus::specified::PEER.word();
 
 /// Why the interfaces could not be served, or stopped.
 #[derive(Debug, thiserror::Error)]
@@ -187,7 +171,7 @@ enum Unanswered {
 
 impl Unanswered {
     /// The standard error the call is answered with.
-    const fn error_name(&self) -> &'static str {
+    const fn error_name(&self) -> ReverseDomainName {
         match self {
             Self::Taken(capture::Error::Outside { .. }) => INVALID_ARGS,
             Self::Taken(capture::Error::TooSoon { .. }) => LIMITS_EXCEEDED,
@@ -480,6 +464,9 @@ impl Interfaces {
         let interface = call.interface().map(ToString::to_string);
         let member = call.member().map_or_default(ToString::to_string);
         let signature = call.signature().to_string();
+        let of_screenshot = interface
+            .as_deref()
+            .is_none_or(|interface| interface == screenshot::INTERFACE.word());
         let answer = match (interface.as_deref(), member.as_str()) {
             (Some(INTROSPECTABLE) | None, "Introspect") => match introspected(&path) {
                 Some(xml) => Message::method_return(&call)?.with_body(vec![xml.into()])?,
@@ -491,7 +478,7 @@ impl Interfaces {
                 UNKNOWN_METHOD,
                 &format!("the interface {standard} has no method {member}"),
             )?,
-            (Some(screenshot::INTERFACE) | None, _) if path == PATH => {
+            _ if of_screenshot && path == PATH => {
                 // A body that does not decode is of no method's signature.
                 let body = call.body().unwrap_or(&[]);
                 match screenshot::asked(&member, &signature, body) {
@@ -848,7 +835,7 @@ fn between(from_us: i64, to_us: i64) -> Duration {
 /// Whether `message` is the bus's own: the driver's answer, and no other
 /// connection's that took the serial of a question to it.
 fn from_the_bus(message: &Message) -> bool {
-    message.sender().is_some_and(|sender| sender == BUS)
+    message.sender().is_some_and(|sender| sender == BUS.word())
 }
 
 /// Why a call of `sender` cannot wait for its judgment beside those

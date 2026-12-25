@@ -148,6 +148,9 @@ atomos-journal = { workspace = true }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { workspace = true }
+# A test's program's application identifier, a name within the namespace
+# made as the table's are (decision 0319).
+atomos-namespace = { workspace = true }
 # The name `atomos-pools` finds a pool's member by as the machine starts,
 # held equal to the one the build writes and the one a claim finds it by.
 atomos-pools = { workspace = true }

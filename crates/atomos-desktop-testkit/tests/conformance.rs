@@ -176,7 +176,7 @@ static KEYS: [Shortcut; 5] = [
 
 /// An app that keeps every rule of §23.
 static CONFORMING: Program = Program {
-    identifier: "de.ts13.atomos.TestkitConforming",
+    identifier: atomos_namespace::name!("TestkitConforming"),
     name: "Conforming",
     summary: "Keeps the rules",
     about: "_About Conforming",
@@ -202,7 +202,7 @@ static CONFORMING: Program = Program {
 /// The conforming app without its key table and with a page the manual
 /// does not have.
 static DEPARTING: Program = Program {
-    identifier: "de.ts13.atomos.TestkitDeparting",
+    identifier: atomos_namespace::name!("TestkitDeparting"),
     manual: "desktop/departing",
     keys: &[],
     ..CONFORMING
@@ -1428,19 +1428,13 @@ fn no_system_bus() {
 /// A program held to D-Bus activation: one whose desktop entry is written
 /// by each case.
 static ACTIVATED: Program = Program {
-    identifier: "de.ts13.atomos.TestkitActivated",
+    identifier: atomos_namespace::name!("TestkitActivated"),
     ..CONFORMING
 };
 
 /// Another program, registered under its own identifier.
 static OTHER: Program = Program {
-    identifier: "de.ts13.atomos.TestkitOther",
-    ..CONFORMING
-};
-
-/// A program whose identifier is no well-known name.
-static NAMELESS: Program = Program {
-    identifier: "atomos",
+    identifier: atomos_namespace::name!("TestkitOther"),
     ..CONFORMING
 };
 
@@ -1514,7 +1508,7 @@ fn unreachable() {
     // An application apart, one not registered, an identifier no launcher
     // reaches, and no desktop entry.
     let apart = gtk::gio::Application::new(
-        Some(ACTIVATED.identifier),
+        Some(ACTIVATED.identifier.word()),
         gtk::gio::ApplicationFlags::NON_UNIQUE,
     );
     let missing = crate_with(None);
@@ -1534,7 +1528,7 @@ fn unreachable() {
         ]
     );
     let unregistered = gtk::gio::Application::new(
-        Some(ACTIVATED.identifier),
+        Some(ACTIVATED.identifier.word()),
         gtk::gio::ApplicationFlags::empty(),
     );
     assert_eq!(
@@ -1548,11 +1542,10 @@ fn unreachable() {
         ]
     );
     assert_eq!(
-        activation::violations(&NAMELESS, &unregistered, kept.path())[..2],
+        activation::violations(&OTHER, &unregistered, kept.path())[..1],
         [
-            "the identifier atomos is no well-known name a launcher reaches on the bus",
-            "the application is Some(\"de.ts13.atomos.TestkitActivated\"), and is atomos: a \
-             launcher reaches it by its desktop file ID",
+            "the application is Some(\"de.ts13.atomos.TestkitActivated\"), and is \
+          de.ts13.atomos.TestkitOther: a launcher reaches it by its desktop file ID"
         ]
     );
 }

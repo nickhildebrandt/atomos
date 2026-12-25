@@ -16,44 +16,48 @@
 //! does not read is refused as arguments that do not fit, never ends the
 //! portal.
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    INTROSPECTABLE, INVALID_ARGS, PROPERTIES, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::{request, session, settings, trash};
 
 /// The portal's one object.
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
 
-/// The interface of introspection.
-pub const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
-
-/// `org.freedesktop.DBus.Error.UnknownObject`.
-pub const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
-/// `org.freedesktop.DBus.Error.UnknownInterface`.
-pub const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-/// `org.freedesktop.DBus.Error.UnknownMethod`.
-pub const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-/// `org.freedesktop.DBus.Error.InvalidArgs`.
-pub const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-/// `org.freedesktop.DBus.Error.UnknownProperty`.
-pub const UNKNOWN_PROPERTY: &str = "org.freedesktop.DBus.Error.UnknownProperty";
-/// `org.freedesktop.DBus.Error.PropertyReadOnly`.
-pub const PROPERTY_READ_ONLY: &str = "org.freedesktop.DBus.Error.PropertyReadOnly";
-/// `org.freedesktop.DBus.Error.AccessDenied`.
-pub const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-/// `org.freedesktop.DBus.Error.LimitsExceeded`.
-pub const LIMITS_EXCEEDED: &str = "org.freedesktop.DBus.Error.LimitsExceeded";
 /// `org.freedesktop.portal.Error.Exists`: the portal specification's error
 /// for what is there already.
-pub const EXISTS: &str = "org.freedesktop.portal.Error.Exists";
+pub const EXISTS: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Exists");
 /// `org.freedesktop.portal.Error.Failed`: the portal specification's error
 /// for a call that could not be carried out.
-pub const FAILED: &str = "org.freedesktop.portal.Error.Failed";
+pub const FAILED: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Failed");
+
+/// The interfaces' names as texts, for a call's to be matched against.
+mod named {
+    use crate::{request, session, settings, trash};
+
+    /// Introspection's.
+    pub(super) const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
+    /// The properties'.
+    pub(super) const PROPERTIES: &str = atomos_dbus::specified::PROPERTIES.word();
+    /// The settings'.
+    pub(super) const SETTINGS: &str = settings::INTERFACE.word();
+    /// The trash's.
+    pub(super) const TRASH: &str = trash::INTERFACE.word();
+    /// A request's.
+    pub(super) const REQUEST: &str = request::INTERFACE.word();
+    /// A session's.
+    pub(super) const SESSION: &str = session::INTERFACE.word();
+}
 
 /// The methods of each interface of the portal's one object.
-const PORTAL: &[(&str, &[&str])] = &[
+const PORTAL: &[(ReverseDomainName, &[&str])] = &[
     (INTROSPECTABLE, &["Introspect"]),
     (PROPERTIES, &["Get", "GetAll", "Set"]),
     (settings::INTERFACE, &["ReadAll", "Read", "ReadOne"]),
@@ -62,13 +66,13 @@ const PORTAL: &[(&str, &[&str])] = &[
 
 /// The methods of each interface of a request's object: the Request
 /// interface has no property.
-const REQUEST: &[(&str, &[&str])] = &[
+const REQUEST: &[(ReverseDomainName, &[&str])] = &[
     (INTROSPECTABLE, &["Introspect"]),
     (request::INTERFACE, &["Close"]),
 ];
 
 /// The methods of each interface of a session's object.
-const SESSION: &[(&str, &[&str])] = &[
+const SESSION: &[(ReverseDomainName, &[&str])] = &[
     (INTROSPECTABLE, &["Introspect"]),
     (PROPERTIES, &["Get", "GetAll", "Set"]),
     (session::INTERFACE, &["Close"]),
@@ -84,7 +88,7 @@ pub enum Call {
     /// A call of the session's object at the path.
     Session(String, SessionMethod),
     /// A call the portal does not serve: the error's name, and its text.
-    Refused(&'static str, String),
+    Refused(ReverseDomainName, String),
 }
 
 /// A method of the portal's one object, with its arguments.
@@ -187,7 +191,7 @@ impl Object {
     }
 
     /// The methods of each of its interfaces.
-    const fn interfaces(self) -> &'static [(&'static str, &'static [&'static str])] {
+    const fn interfaces(self) -> &'static [(ReverseDomainName, &'static [&'static str])] {
         match self {
             Self::Portal => PORTAL,
             Self::Request => REQUEST,
@@ -243,16 +247,20 @@ pub fn read(call: &Message) -> Call {
 /// A method of the portal's object, where `body` fits it.
 fn portal(interface: &str, member: &str, body: &[Value]) -> Option<Method> {
     Some(match (interface, member, body) {
-        (INTROSPECTABLE, "Introspect", []) => Method::Introspect,
-        (PROPERTIES, "Get", [Value::String(interface), Value::String(property)]) => Method::Get {
+        (named::INTROSPECTABLE, "Introspect", []) => Method::Introspect,
+        (named::PROPERTIES, "Get", [Value::String(interface), Value::String(property)]) => {
+            Method::Get {
+                interface: interface.clone(),
+                property: property.clone(),
+            }
+        }
+        (named::PROPERTIES, "GetAll", [Value::String(interface)]) => Method::GetAll {
             interface: interface.clone(),
-            property: property.clone(),
         },
-        (PROPERTIES, "GetAll", [Value::String(interface)]) => Method::GetAll {
-            interface: interface.clone(),
-        },
-        (PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => Method::Set,
-        (settings::INTERFACE, "ReadAll", [Value::Array(patterns)])
+        (named::PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
+            Method::Set
+        }
+        (named::SETTINGS, "ReadAll", [Value::Array(patterns)])
             if *patterns.element() == Type::String =>
         {
             let patterns = patterns.items().iter().filter_map(Value::string);
@@ -260,16 +268,14 @@ fn portal(interface: &str, member: &str, body: &[Value]) -> Option<Method> {
                 patterns: patterns.map(str::to_owned).collect(),
             }
         }
-        (
-            settings::INTERFACE,
-            "Read" | "ReadOne",
-            [Value::String(namespace), Value::String(key)],
-        ) => Method::ReadOne {
-            namespace: namespace.clone(),
-            key: key.clone(),
-            old: member == "Read",
-        },
-        (trash::INTERFACE, "TrashFile", [Value::UnixFd(descriptor)]) => Method::TrashFile {
+        (named::SETTINGS, "Read" | "ReadOne", [Value::String(namespace), Value::String(key)]) => {
+            Method::ReadOne {
+                namespace: namespace.clone(),
+                key: key.clone(),
+                old: member == "Read",
+            }
+        }
+        (named::TRASH, "TrashFile", [Value::UnixFd(descriptor)]) => Method::TrashFile {
             descriptor: *descriptor,
         },
         _ => return None,
@@ -279,8 +285,8 @@ fn portal(interface: &str, member: &str, body: &[Value]) -> Option<Method> {
 /// A method of a request's object, where `body` fits it.
 fn request(interface: &str, member: &str, body: &[Value]) -> Option<RequestMethod> {
     match (interface, member, body) {
-        (INTROSPECTABLE, "Introspect", []) => Some(RequestMethod::Introspect),
-        (request::INTERFACE, "Close", []) => Some(RequestMethod::Close),
+        (named::INTROSPECTABLE, "Introspect", []) => Some(RequestMethod::Introspect),
+        (named::REQUEST, "Close", []) => Some(RequestMethod::Close),
         _ => None,
     }
 }
@@ -288,20 +294,20 @@ fn request(interface: &str, member: &str, body: &[Value]) -> Option<RequestMetho
 /// A method of a session's object, where `body` fits it.
 fn session(interface: &str, member: &str, body: &[Value]) -> Option<SessionMethod> {
     Some(match (interface, member, body) {
-        (INTROSPECTABLE, "Introspect", []) => SessionMethod::Introspect,
-        (PROPERTIES, "Get", [Value::String(interface), Value::String(property)]) => {
+        (named::INTROSPECTABLE, "Introspect", []) => SessionMethod::Introspect,
+        (named::PROPERTIES, "Get", [Value::String(interface), Value::String(property)]) => {
             SessionMethod::Get {
                 interface: interface.clone(),
                 property: property.clone(),
             }
         }
-        (PROPERTIES, "GetAll", [Value::String(interface)]) => SessionMethod::GetAll {
+        (named::PROPERTIES, "GetAll", [Value::String(interface)]) => SessionMethod::GetAll {
             interface: interface.clone(),
         },
-        (PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
+        (named::PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
             SessionMethod::Set
         }
-        (session::INTERFACE, "Close", []) => SessionMethod::Close,
+        (named::SESSION, "Close", []) => SessionMethod::Close,
         _ => return None,
     })
 }
@@ -313,7 +319,7 @@ fn refused(object: Object, interface: &str, member: &str, call: &Message) -> Cal
     match object
         .interfaces()
         .iter()
-        .find(|(name, _)| *name == interface)
+        .find(|(name, _)| name.word() == interface)
     {
         Some((_, methods)) if methods.contains(&member) => Call::Refused(
             INVALID_ARGS,
@@ -338,23 +344,23 @@ fn implied(object: Object, member: &str) -> &'static str {
         .interfaces()
         .iter()
         .find(|(_, methods)| methods.contains(&member))
-        .map_or("", |(interface, _)| interface)
+        .map_or("", |(interface, _)| interface.word())
 }
 
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
 
-    use atomos_dbus::connection::PROPERTIES;
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{
+        INTROSPECTABLE, INVALID_ARGS, PROPERTIES, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+    };
     use atomos_dbus::value::{Array, Value};
+    use atomos_namespace::{ReverseDomainName, Standard};
     use proptest::prelude::*;
 
-    use super::{
-        Call, INTROSPECTABLE, INVALID_ARGS, Method, PATH, RequestMethod, SessionMethod,
-        UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT, read,
-    };
+    use super::{Call, Method, PATH, RequestMethod, SessionMethod, read};
     use crate::{request, session, settings, trash};
 
     /// A request's path, and a session's.
@@ -363,7 +369,12 @@ mod tests {
 
     /// A call of `member` on the object at `path`, of `interface` where one
     /// is named, holding `body`.
-    fn call_at(path: &str, interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
+    fn call_at(
+        path: &str,
+        interface: Option<ReverseDomainName>,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Message {
         let call = Message::method_call(path, member).expect("a call");
         let call = match interface {
             Some(interface) => call.with_interface(interface).expect("an interface"),
@@ -373,14 +384,14 @@ mod tests {
     }
 
     /// A call of `member` on the portal's object.
-    fn call(interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
+    fn call(interface: Option<ReverseDomainName>, member: &str, body: Vec<Value>) -> Message {
         call_at(PATH, interface, member, body)
     }
 
     /// The error a call refuses with.
     fn refusal(call: &Call) -> &str {
         match call {
-            Call::Refused(name, _) => name,
+            Call::Refused(name, _) => name.word(),
             _ => "no refusal",
         }
     }
@@ -487,9 +498,9 @@ mod tests {
             (
                 Some(PROPERTIES),
                 "Get",
-                vec![session::INTERFACE.into(), "version".into()],
+                vec![session::INTERFACE.word().into(), "version".into()],
                 SessionMethod::Get {
-                    interface: session::INTERFACE.to_owned(),
+                    interface: session::INTERFACE.word().to_owned(),
                     property: "version".to_owned(),
                 },
             ),
@@ -578,7 +589,10 @@ mod tests {
             ),
             (
                 call(
-                    Some("org.freedesktop.portal.FileChooser"),
+                    Some(ReverseDomainName::standard(
+                        Standard::FreeDesktop,
+                        "org.freedesktop.portal.FileChooser",
+                    )),
                     "OpenFile",
                     Vec::new(),
                 ),
@@ -622,7 +636,7 @@ mod tests {
                 UNKNOWN_METHOD,
             ),
         ] {
-            assert_eq!(refusal(&read(&message)), name, "{message:?}");
+            assert_eq!(refusal(&read(&message)), name.word(), "{message:?}");
         }
         assert_eq!(
             read(&call(Some(trash::INTERFACE), "TrashFile", vec!["f".into()])),

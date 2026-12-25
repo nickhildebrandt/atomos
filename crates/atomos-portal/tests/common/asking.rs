@@ -16,7 +16,7 @@ use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_portal::call::{self, PATH};
 use atomos_portal::caller;
 use atomos_portal::handle::{self, Ended, Objects};
@@ -26,7 +26,7 @@ use atomos_portal::service::NAME;
 use super::bus::{Bus, PATIENCE};
 
 /// The test portal's interface.
-pub(crate) const ASKING: &str = "org.atomos.test.Asking";
+pub(crate) const ASKING: ReverseDomainName = atomos_namespace::name!("Test", "Asking");
 
 /// Where the portal tells its callers: the user, and the processes' files.
 pub(crate) struct Telling {
@@ -52,13 +52,7 @@ pub(crate) fn asking(bus: &Bus, telling: Telling) -> JoinHandle<()> {
     let mut connection = bus.connect();
     handle::follow(&mut connection, PATIENCE).expect("departures followed");
     assert_eq!(
-        connection
-            .request_name(
-                const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
-                4,
-                PATIENCE,
-            )
-            .expect("asked"),
+        connection.request_name(NAME, 4, PATIENCE).expect("asked"),
         1,
         "the portal holds its name"
     );
@@ -104,7 +98,7 @@ impl Asking {
         }
         let reply = if message
             .interface()
-            .is_some_and(|interface| **interface == *ASKING)
+            .is_some_and(|interface| **interface == *ASKING.word())
         {
             self.asked(connection, message)
         } else {
@@ -224,17 +218,22 @@ impl Asking {
 pub(crate) fn ask(member: &str, body: Vec<Value>) -> Message {
     Message::method_call(PATH, member)
         .and_then(|call| call.with_interface(ASKING))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
 
 /// A call of `member` of `interface` on the object at `path`, holding
 /// `body`.
-pub(crate) fn call_at(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+pub(crate) fn call_at(
+    path: &str,
+    interface: ReverseDomainName,
+    member: &str,
+    body: Vec<Value>,
+) -> Message {
     Message::method_call(path, member)
         .and_then(|call| call.with_interface(interface))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }

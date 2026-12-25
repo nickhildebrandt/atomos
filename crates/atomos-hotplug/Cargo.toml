@@ -22,6 +22,9 @@ atomos-error = { workspace = true }
 atomos-init = { workspace = true }
 # Its journal lines' priorities, and READY told to systemd (§5d rule 27).
 atomos-journal = { workspace = true }
+# logind's interfaces, each held to freedesktop.org's namespace as the
+# program is compiled (decision 0319).
+atomos-namespace = { workspace = true }
 # The kernel: its announcements' netlink socket and the poll the service
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }
@@ -31,9 +34,6 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# logind's name, which a test's played logind asks for, typed by the
-# namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }

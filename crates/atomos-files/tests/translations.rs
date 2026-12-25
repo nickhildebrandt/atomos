@@ -117,6 +117,6 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             atomos_files_model::messages::all(),
             |_| None,
         )?
-        .descriptions(&data, PROGRAM.identifier)?;
+        .descriptions(&data, PROGRAM.identifier.word())?;
     Catalogues::load(&directory.join("po"), &template)
 }

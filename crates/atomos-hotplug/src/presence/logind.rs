@@ -19,10 +19,12 @@
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, Connection, PROPERTIES};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use super::{Heard, Latch, Session};
 
@@ -33,13 +35,16 @@ pub const LOGIND: &str = "org.freedesktop.login1";
 pub const MANAGER_PATH: &str = "/org/freedesktop/login1";
 
 /// The manager's interface.
-const MANAGER: &str = "org.freedesktop.login1.Manager";
+const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Manager");
 
 /// A session's interface.
-const SESSION: &str = "org.freedesktop.login1.Session";
+const SESSION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Session");
 
 /// A seat's interface.
-const SEAT: &str = "org.freedesktop.login1.Seat";
+const SEAT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Seat");
 
 /// Where logind keeps its sessions' objects.
 const SESSIONS: &str = "/org/freedesktop/login1/session";
@@ -96,7 +101,7 @@ impl Logind {
             .name_owner(LOGIND, PATIENCE)?
             .map(|owner| owner.to_string())
             .ok_or(Error::NoLogind)?;
-        connection.keep_only_from(vec![owner.clone(), BUS.to_owned()]);
+        connection.keep_only_from(vec![owner.clone(), BUS.word().to_owned()]);
         Ok(Self {
             connection,
             seat: seat.to_owned(),
@@ -249,14 +254,14 @@ impl Logind {
         let member = message.member().map(ToString::to_string);
         let path = message.path().map(ToString::to_string);
         let body = message.body().unwrap_or_default();
-        if sender.as_deref() == Some(BUS) && member.as_deref() == Some("NameOwnerChanged") {
+        if sender.as_deref() == Some(BUS.word()) && member.as_deref() == Some("NameOwnerChanged") {
             if body.first().and_then(Value::string) == Some(LOGIND) {
                 self.owner = body
                     .get(2)
                     .and_then(Value::string)
                     .filter(|owner| !owner.is_empty())
                     .map(str::to_owned);
-                let mut senders = vec![BUS.to_owned()];
+                let mut senders = vec![BUS.word().to_owned()];
                 senders.extend(self.owner.clone());
                 self.connection.keep_only_from(senders);
             }
@@ -318,24 +323,24 @@ pub fn rules() -> Result<Vec<MatchRule>, matching::Error> {
     Ok(vec![
         signal()
             .sender(LOGIND)?
-            .interface(SESSION)?
+            .interface(SESSION.word())?
             .member("Lock")?
             .path_namespace(SESSIONS)?,
         signal()
             .sender(LOGIND)?
-            .interface(PROPERTIES)?
+            .interface(PROPERTIES.word())?
             .member("PropertiesChanged")?
             .path_namespace(SESSIONS)?,
         signal()
             .sender(LOGIND)?
-            .interface(MANAGER)?
+            .interface(MANAGER.word())?
             .member("PrepareForSleep")?
             .path(MANAGER_PATH)?,
         signal()
-            .sender(BUS)?
-            .interface(BUS)?
+            .sender(BUS.word())?
+            .interface(BUS.word())?
             .member("NameOwnerChanged")?
-            .path("/org/freedesktop/DBus")?
+            .path(atomos_dbus::specified::BUS_PATH)?
             .argument(0, LOGIND)?,
     ])
 }
@@ -343,11 +348,12 @@ pub fn rules() -> Result<Vec<MatchRule>, matching::Error> {
 #[cfg(test)]
 mod tests {
     use atomos_dbus::message::Message;
+    use atomos_dbus::specified::BUS;
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{LOGIND, Logind, MANAGER_PATH, SESSIONS};
+    use super::{LOGIND, Logind, MANAGER, MANAGER_PATH, SESSION, SESSIONS};
     use crate::presence::{Latch, Session};
 
     /// The person's session, active and unlocked.
@@ -386,32 +392,25 @@ mod tests {
         let mut latch = Latch::default();
         let session = unlocked();
         let lock = |sender: &str| {
-            Message::signal(&session.path, "org.freedesktop.login1.Session", "Lock")
+            Message::signal(&session.path, SESSION, "Lock")
                 .and_then(|lock| lock.with_sender(sender))
                 .expect("a signal")
         };
         logind.heard(&lock(":1.999"), &mut latch);
-        let other_owner = Message::signal(
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameOwnerChanged",
-        )
-        .and_then(|signal| {
-            signal.with_body(vec!["org.example.Other".into(), "".into(), ":1.999".into()])
-        })
-        .and_then(|signal| signal.with_sender("org.freedesktop.DBus"))
-        .expect("a signal");
+        let other_owner =
+            Message::signal(atomos_dbus::specified::BUS_PATH, BUS, "NameOwnerChanged")
+                .and_then(|signal| {
+                    signal.with_body(vec!["org.example.Other".into(), "".into(), ":1.999".into()])
+                })
+                .and_then(|signal| signal.with_sender("org.freedesktop.DBus"))
+                .expect("a signal");
         logind.heard(&other_owner, &mut latch);
         logind.heard(&lock(":1.999"), &mut latch);
-        let to_us = Message::signal(
-            MANAGER_PATH,
-            "org.freedesktop.login1.Manager",
-            "PrepareForSleep",
-        )
-        .and_then(|signal| signal.with_body(vec![true.into()]))
-        .and_then(|signal| signal.with_destination(":1.5"))
-        .and_then(|signal| signal.with_sender(&name))
-        .expect("a signal");
+        let to_us = Message::signal(MANAGER_PATH, MANAGER, "PrepareForSleep")
+            .and_then(|signal| signal.with_body(vec![true.into()]))
+            .and_then(|signal| signal.with_destination(":1.5"))
+            .and_then(|signal| signal.with_sender(&name))
+            .expect("a signal");
         logind.heard(&to_us, &mut latch);
         assert!(latch.present(Some(&session)), "nothing believed");
         logind.heard(&lock(&name), &mut latch);
@@ -441,13 +440,9 @@ mod tests {
         // What the bus said as the connection was made, read.
         logind.hear(&mut latch).expect("heard");
         assert!(!logind.hear(&mut latch).expect("heard"), "nothing yet");
-        let sleep = Message::signal(
-            MANAGER_PATH,
-            "org.freedesktop.login1.Manager",
-            "PrepareForSleep",
-        )
-        .and_then(|signal| signal.with_body(vec![true.into()]))
-        .expect("a signal");
+        let sleep = Message::signal(MANAGER_PATH, MANAGER, "PrepareForSleep")
+            .and_then(|signal| signal.with_body(vec![true.into()]))
+            .expect("a signal");
         owner
             .send(&sleep, Timeout::Answer.duration())
             .expect("sent");

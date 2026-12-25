@@ -382,7 +382,9 @@ mod tests {
     use atomos_dbus::connection::Error;
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{BUS, MONITORING, PEER};
     use atomos_dbus::value::{Array, Value};
+    use atomos_namespace::ReverseDomainName;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Bus, CLOSED, Configuration, MACHINE_ID};
@@ -408,13 +410,13 @@ mod tests {
     /// answer, or the name of the error it was refused with.
     fn asked(
         bus: &Bus,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &str,
         body: Vec<Value>,
     ) -> Result<Vec<Value>, String> {
-        let call = Message::method_call("/org/freedesktop/DBus", member)
+        let call = Message::method_call(atomos_dbus::specified::BUS_PATH, member)
             .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call");
         match bus.connect().call(&call, Timeout::Answer.duration()) {
@@ -428,7 +430,7 @@ mod tests {
     fn requested(bus: &Bus, name: &str) -> Result<Vec<Value>, String> {
         asked(
             bus,
-            "org.freedesktop.DBus",
+            BUS,
             "RequestName",
             vec![Value::from(name), Value::Uint32(0)],
         )
@@ -582,7 +584,7 @@ mod tests {
         let become_monitor = |bus: &Bus| {
             asked(
                 bus,
-                "org.freedesktop.DBus.Monitoring",
+                MONITORING,
                 "BecomeMonitor",
                 vec![
                     Value::Array(Array::new(Type::String, Vec::new()).expect("no rules")),
@@ -607,21 +609,11 @@ mod tests {
     fn a_bus_says_no_machine_s_id_and_activates_nothing() {
         let bus = Bus::start("bus-test");
         assert_eq!(
-            asked(
-                &bus,
-                "org.freedesktop.DBus.Peer",
-                "GetMachineId",
-                Vec::new()
-            ),
+            asked(&bus, PEER, "GetMachineId", Vec::new()),
             Ok(vec![Value::from(MACHINE_ID)])
         );
         assert_eq!(
-            asked(
-                &bus,
-                "org.freedesktop.DBus",
-                "ListActivatableNames",
-                Vec::new()
-            ),
+            asked(&bus, BUS, "ListActivatableNames", Vec::new()),
             Ok(vec![Value::Array(
                 Array::new(Type::String, vec![Value::from("org.freedesktop.DBus")]).expect("names")
             )])

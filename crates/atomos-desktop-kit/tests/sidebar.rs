@@ -29,7 +29,7 @@ use pictures::golden;
 /// The program the tests make an app of, whose start puts the kit's
 /// stylesheet on the display.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.SidebarTest",
+    identifier: atomos_namespace::name!("SidebarTest"),
     name: "Sidebar Test",
     summary: "Tests the sidebar",
     about: "_About Sidebar Test",

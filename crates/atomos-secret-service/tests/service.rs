@@ -18,6 +18,7 @@ use std::rc::Rc;
 use atomos_cryptography::secret_service::Exchange;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_secret::bytes;
 use atomos_secret_service::service::{
@@ -37,8 +38,10 @@ use common::{
 const SERVICE_INTERFACE: &str = "org.freedesktop.Secret.Service";
 const COLLECTION: &str = "org.freedesktop.Secret.Collection";
 const ITEM: &str = "org.freedesktop.Secret.Item";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const PORTAL: &str = "org.freedesktop.impl.portal.Secret";
+/// The interface of every object's properties, as the helpers take a name.
+const PROPERTIES: &str = atomos_dbus::specified::PROPERTIES.word();
+const PORTAL: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.impl.portal.Secret");
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 
 /// The recorded answers, in order: the path, the method and the answer --
@@ -72,16 +75,19 @@ fn recorded() -> Vec<(String, String, String)> {
 fn replayed() -> Vec<(String, String, String)> {
     let mut client = Client::new(Peer::Direct(1));
     let mut answers = Vec::new();
-    let mut ask =
-        |client: &mut Client, path: &str, interface: &str, member: &str, body: Vec<Value>| {
-            let reply = client.ask(path, interface, member, body);
-            answers.push((
-                path.to_owned(),
-                format!("{interface}.{member}"),
-                answer_line(&reply),
-            ));
-            reply
-        };
+    let mut ask = |client: &mut Client,
+                   path: &str,
+                   interface: &'static str,
+                   member: &str,
+                   body: Vec<Value>| {
+        let reply = client.ask(path, interface, member, body);
+        answers.push((
+            path.to_owned(),
+            format!("{interface}.{member}"),
+            answer_line(&reply),
+        ));
+        reply
+    };
     let open =
         |algorithm: &str, input: Value| vec![algorithm.into(), Value::Variant(Box::new(input))];
     let plain = ask(
@@ -1399,8 +1405,12 @@ fn a_call_without_an_interface_finds_its_method_and_a_message_that_is_no_call_is
             .expect("an answer");
         assert_eq!(answer_line(&reply), answer, "{member}");
     }
-    let mut signal = atomos_dbus::message::Message::signal(SERVICE, SERVICE_INTERFACE, "Spoken")
-        .expect("a signal");
+    let mut signal = atomos_dbus::message::Message::signal(
+        SERVICE,
+        ReverseDomainName::standard(Standard::FreeDesktop, SERVICE_INTERFACE),
+        "Spoken",
+    )
+    .expect("a signal");
     let outcome = client.service.answer(&mut signal, &client.caller, 0);
     assert!(outcome.reply.is_none() && outcome.signals.is_empty());
     assert_eq!(signal.kind(), Kind::Signal);
@@ -1835,7 +1845,7 @@ fn every_refusal_has_its_name_on_the_bus() {
         Refusal::NoSuchObject(String::new()),
     ]
     .iter()
-    .map(Refusal::word)
+    .map(|refusal| refusal.name().word())
     .collect();
     assert_eq!(
         names,

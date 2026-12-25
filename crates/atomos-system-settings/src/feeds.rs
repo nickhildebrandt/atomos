@@ -783,7 +783,7 @@ async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (boo
     let connection = match crate::pulse::Connection::opened(
         &sources.sound,
         &messages::translated(messages::SETTINGS),
-        SCHEMA,
+        SCHEMA.word(),
         sources.answer,
     )
     .await

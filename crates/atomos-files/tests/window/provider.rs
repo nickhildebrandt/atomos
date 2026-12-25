@@ -96,7 +96,7 @@ fn asked_of_files(
     method: &str,
     parameters: &glib::Variant,
 ) -> glib::Variant {
-    called(shell, SCHEMA, method, parameters)
+    called(shell, SCHEMA.word(), method, parameters)
         .unwrap_or_else(|error| panic!("{method}: {}", said(&error)))
 }
 
@@ -399,7 +399,7 @@ fn calls() {
 /// declares it; a second registration is refused, and said; an
 /// application without a connection serves none.
 fn served() {
-    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA));
+    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA.word()));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/de.ts13.atomos.Files.desktop.in"

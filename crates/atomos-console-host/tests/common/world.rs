@@ -159,7 +159,7 @@ impl World {
     pub(crate) fn listen_for_ends(&mut self) {
         let rule = MatchRule::new()
             .kind(Kind::Signal)
-            .interface(interface::INTERFACE)
+            .interface(interface::INTERFACE.word())
             .and_then(|rule| rule.member(interface::EXITED_SIGNAL))
             .expect("a rule");
         self.client.add_match(&rule, PATIENCE).expect("listened");

@@ -15,7 +15,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -30,8 +30,7 @@ use super::logind::{self, Losses, Lost, Said};
 use super::power::Power;
 
 /// The name the notification server owns, which its stand-in takes.
-const NOTIFICATIONS: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::notices::SERVER);
+const NOTIFICATIONS: ReverseDomainName = atomos_settingsd::notices::SERVER;
 
 /// The daemon's waits in a test: a fifth of a second shown, the power
 /// service asked again after a twentieth and at most a tenth.
@@ -303,7 +302,7 @@ impl Machine {
     /// The daemon's `member` called with `body` by the client.
     pub(crate) fn call(
         &mut self,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &str,
         body: Vec<Value>,
     ) -> Result<Message, connection::Error> {

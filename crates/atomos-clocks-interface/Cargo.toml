@@ -14,6 +14,8 @@ atomos-clocks-model = { workspace = true }
 # The desktop's one message type, which the service's messages are named by
 # (§5d rule 28).
 atomos-gettext = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 

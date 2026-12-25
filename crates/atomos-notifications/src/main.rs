@@ -187,7 +187,9 @@ fn run() -> Result<Infallible, Error> {
     // change between the two comes after the answer, and is followed.
     let rule = service::shell_rule().map_err(connection::Error::Rule)?;
     bus.add_match(&rule, CALL)?;
-    let shell = bus.name_owner(SHELL, CALL)?.map(|owner| owner.to_string());
+    let shell = bus
+        .name_owner(SHELL.word(), CALL)?
+        .map(|owner| owner.to_string());
     let mut event_loop = EventLoop::new()?;
     let handle = event_loop.handle();
     // The bus's descriptor wakes the loop alone: the messages are read

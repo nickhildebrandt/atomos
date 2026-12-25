@@ -40,6 +40,9 @@ atomos-journal = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
+# wpa_supplicant's names, each held to its namespace as the program is
+# compiled (decision 0319).
+atomos-namespace = { workspace = true }
 # The journal's files, read by the one reader of their format, the
 # shipper's (decision 0095): the compositor's lines of how it draws, for
 # the `renderer` claim. It links Debian's liblzma and libzstd, which
@@ -66,9 +69,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The supplicant's name a test plays, named as wpa_supplicant's (decision
-# 0319).
-atomos-namespace = { workspace = true }
 # The program run to its end, and what it is linked against (decision
 # 0039).
 atomos-testkit = { workspace = true }

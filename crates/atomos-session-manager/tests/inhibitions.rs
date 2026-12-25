@@ -15,12 +15,12 @@
 mod common;
 
 use atomos_dbus::value::Value;
-use atomos_session_manager::interface::{GENERAL_ERROR, INHIBITOR, INTERFACE, PATH};
+use atomos_session_manager::interface::{GENERAL_ERROR, INTERFACE, PATH};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    IDLE, LOGOUT, SUSPEND, SWITCH, Said, Session, awaited_let_go, inhibit_by, let_go, refused,
-    value,
+    IDLE, INHIBITION, LOGOUT, SUSPEND, SWITCH, Said, Session, awaited_let_go, inhibit_by, let_go,
+    refused, value,
 };
 
 /// Verifies: R23.15. Technique: partition. Oracle: specification.
@@ -126,11 +126,11 @@ fn only_the_connection_that_holds_an_inhibition_gives_it_back() {
             "Uninhibit",
             vec![cookie.into()]
         )),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     assert_eq!(
         refused(session.call("Uninhibit", vec![(cookie + 1).into()])),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     assert!(!let_go(
         &session.inhibitors.lock().expect("the inhibitors")[0]
@@ -186,7 +186,7 @@ fn flags_that_name_nothing_are_refused_and_hold_nothing() {
                 flags.into(),
             ],
         );
-        assert_eq!(refused(asked), GENERAL_ERROR, "{flags:#x}");
+        assert_eq!(refused(asked), GENERAL_ERROR.word(), "{flags:#x}");
     }
     assert_ne!(session.inhibit("de.ts13.atomos.Files", "every", 31), 0);
     assert_eq!(
@@ -218,7 +218,7 @@ fn a_connection_is_held_to_thirty_two_inhibitions() {
                 SWITCH.into()
             ]
         )),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     let mut other = session.bus.connect();
     assert_ne!(
@@ -261,7 +261,7 @@ fn each_inhibition_is_an_object_the_shell_reads_and_its_coming_and_going_is_anno
             value(Session::call_at(
                 &mut session.app,
                 &path,
-                INHIBITOR,
+                INHIBITION,
                 member,
                 Vec::new()
             )),
@@ -273,7 +273,7 @@ fn each_inhibition_is_an_object_the_shell_reads_and_its_coming_and_going_is_anno
         value(Session::call_at(
             &mut session.app,
             PATH,
-            "org.freedesktop.DBus.Properties",
+            atomos_dbus::specified::PROPERTIES,
             "Get",
             vec![INTERFACE.into(), "InhibitedActions".into()]
         )),
@@ -286,7 +286,7 @@ fn each_inhibition_is_an_object_the_shell_reads_and_its_coming_and_going_is_anno
         refused(Session::call_at(
             &mut session.app,
             &path,
-            INHIBITOR,
+            INHIBITION,
             "GetAppId",
             Vec::new()
         )),

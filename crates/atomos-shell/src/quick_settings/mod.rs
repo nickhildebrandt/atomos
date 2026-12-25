@@ -51,29 +51,35 @@ use glib::subclass::prelude::*;
 use crate::messages;
 
 /// The Settings' desktop entry (decision 0217).
-pub const SETTINGS: &str = "de.ts13.atomos.SystemSettings.desktop";
+pub const SETTINGS: &str = concat!(
+    atomos_namespace::reverse_domain!("SystemSettings"),
+    ".desktop"
+);
 
 /// The settings daemon's name (decision 0215), as its interface says: the
 /// shell depends on no daemon's crate (CONTRIBUTING §5), its names checked
 /// against the daemon's by the tests.
-pub const SETTINGS_DAEMON: &str = "de.ts13.atomos.SettingsDaemon";
+pub const SETTINGS_DAEMON: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("SettingsDaemon");
 
 /// The settings daemon's object of power.
-pub const POWER_PATH: &str = "/de/ts13/atomos/SettingsDaemon/Power";
+pub const POWER_PATH: &str = atomos_namespace::reverse_domain_path!("SettingsDaemon", "Power");
 
 /// The settings daemon's interface of power.
-pub const POWER_INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Power";
+pub const POWER_INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("SettingsDaemon", "Power");
 
 /// The notification daemon's interface for the shell, which is its name as
 /// well.
-pub const NOTIFICATIONS: &str = "de.ts13.atomos.Notifications1";
+pub const NOTIFICATIONS: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("Notifications1");
 
 /// The notification daemon's object.
-pub const NOTIFICATIONS_PATH: &str = "/de/ts13/atomos/Notifications1";
+pub const NOTIFICATIONS_PATH: &str = atomos_namespace::reverse_domain_path!("Notifications1");
 
 /// The name the shell owns, whose owner alone the notification daemon
 /// answers.
-pub const SHELL: &str = "de.ts13.atomos.Shell";
+pub const SHELL: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Shell");
 
 /// logind's name, its manager's object and interface.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -125,7 +131,7 @@ pub fn own_shell_name(bus: &gio::DBusConnection) {
                 BUS_PATH,
                 BUS,
                 "RequestName",
-                Some(&(SHELL, 0_u32).to_variant()),
+                Some(&(SHELL.word(), 0_u32).to_variant()),
                 None,
                 gio::DBusCallFlags::NONE,
                 -1,
@@ -203,11 +209,11 @@ impl QuickSettings {
         imp.system.replace(system.cloned());
         let mut signals = vec![
             session.subscribe_to_signal(
-                Some(SETTINGS_DAEMON),
+                Some(SETTINGS_DAEMON.word()),
                 Some(PROPERTIES),
                 Some("PropertiesChanged"),
                 Some(POWER_PATH),
-                Some(POWER_INTERFACE),
+                Some(POWER_INTERFACE.word()),
                 gio::DBusSignalFlags::NONE,
                 glib::clone!(
                     #[weak(rename_to = model)]
@@ -223,8 +229,8 @@ impl QuickSettings {
                 ),
             ),
             session.subscribe_to_signal(
-                Some(NOTIFICATIONS),
-                Some(NOTIFICATIONS),
+                Some(NOTIFICATIONS.word()),
+                Some(NOTIFICATIONS.word()),
                 Some("StateChanged"),
                 Some(NOTIFICATIONS_PATH),
                 None,
@@ -237,10 +243,15 @@ impl QuickSettings {
             ),
         ];
         let watches = vec![
-            self.watched(session, SETTINGS_DAEMON, Self::read_power, Self::power_gone),
             self.watched(
                 session,
-                NOTIFICATIONS,
+                SETTINGS_DAEMON.word(),
+                Self::read_power,
+                Self::power_gone,
+            ),
+            self.watched(
+                session,
+                NOTIFICATIONS.word(),
                 Self::ask_state,
                 Self::forget_do_not_disturb,
             ),
@@ -265,7 +276,7 @@ impl QuickSettings {
                 Some(BUS),
                 Some(member),
                 Some(BUS_PATH),
-                Some(SHELL),
+                Some(SHELL.word()),
                 gio::DBusSignalFlags::NONE,
                 glib::clone!(
                     #[weak(rename_to = model)]
@@ -389,11 +400,11 @@ impl QuickSettings {
         glib::spawn_future_local(async move {
             let answer = session
                 .call_future(
-                    Some(SETTINGS_DAEMON),
+                    Some(SETTINGS_DAEMON.word()),
                     POWER_PATH,
                     PROPERTIES,
                     "Set",
-                    Some(&(POWER_INTERFACE, "Brightness", value).to_variant()),
+                    Some(&(POWER_INTERFACE.word(), "Brightness", value).to_variant()),
                     None,
                     gio::DBusCallFlags::NO_AUTO_START,
                     -1,
@@ -422,7 +433,12 @@ impl QuickSettings {
             let method = if up { "StepUp" } else { "StepDown" };
             self.asked(
                 &session,
-                (SETTINGS_DAEMON, POWER_PATH, POWER_INTERFACE, method),
+                (
+                    SETTINGS_DAEMON.word(),
+                    POWER_PATH,
+                    POWER_INTERFACE.word(),
+                    method,
+                ),
                 None,
                 "the settings daemon did not step the brightness",
                 nothing_to_show,
@@ -451,9 +467,9 @@ impl QuickSettings {
         glib::spawn_future_local(async move {
             let answer = call
                 .call_future(
-                    Some(NOTIFICATIONS),
+                    Some(NOTIFICATIONS.word()),
                     NOTIFICATIONS_PATH,
-                    NOTIFICATIONS,
+                    NOTIFICATIONS.word(),
                     "SetDoNotDisturb",
                     Some(&(on,).to_variant()),
                     None,
@@ -550,8 +566,8 @@ impl QuickSettings {
     fn read_power(&self, bus: &gio::DBusConnection) {
         self.asked(
             bus,
-            (SETTINGS_DAEMON, POWER_PATH, PROPERTIES, "GetAll"),
-            Some((POWER_INTERFACE,).to_variant()),
+            (SETTINGS_DAEMON.word(), POWER_PATH, PROPERTIES, "GetAll"),
+            Some((POWER_INTERFACE.word(),).to_variant()),
             "the settings daemon's properties could not be read",
             |model, answer| {
                 // An answer of another shape publishes nothing.
@@ -609,7 +625,12 @@ impl QuickSettings {
     fn ask_state(&self, bus: &gio::DBusConnection) {
         self.asked(
             bus,
-            (NOTIFICATIONS, NOTIFICATIONS_PATH, NOTIFICATIONS, "State"),
+            (
+                NOTIFICATIONS.word(),
+                NOTIFICATIONS_PATH,
+                NOTIFICATIONS.word(),
+                "State",
+            ),
             None,
             "the notification daemon's state could not be read",
             Self::told_do_not_disturb,
@@ -757,7 +778,7 @@ mod tests {
         // Technique: oracle comparison. Oracle: the daemons' crates, which
         // serve these names -- the shell holds its own copies, depending on
         // no daemon (CONTRIBUTING §5).
-        assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME.word());
+        assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME);
         assert_eq!(POWER_PATH, atomos_settingsd::interface::PATH);
         assert_eq!(POWER_INTERFACE, atomos_settingsd::interface::INTERFACE);
         assert_eq!(NOTIFICATIONS, atomos_notifications::service::INTERFACE);

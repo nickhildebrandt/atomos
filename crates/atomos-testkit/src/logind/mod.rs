@@ -54,10 +54,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use atomos_dbus::connection::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    ACCESS_DENIED, BUS, BUS_PATH, INVALID_ARGS, NOT_SUPPORTED, PROPERTIES, UNKNOWN_METHOD,
+    UNKNOWN_OBJECT, UNKNOWN_PROPERTY,
+};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
@@ -69,23 +72,33 @@ use crate::changed::Changed;
 pub use interface::{INTERFACE, Member};
 
 /// logind's name on the bus.
-pub const NAME: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1");
+pub const NAME: ReverseDomainName = freedesktop("org.freedesktop.login1");
+
+/// `name`, one of freedesktop.org's: logind's name or one of its
+/// interfaces.
+const fn freedesktop(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::FreeDesktop, name)
+}
+
+/// `name`, an error sd-bus says an errno by, as logind refuses with one.
+const fn sd_bus(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::SdBus, name)
+}
 
 /// The manager's object.
 pub const PATH: &str = "/org/freedesktop/login1";
 
 /// The manager's interface.
-pub const MANAGER: &str = "org.freedesktop.login1.Manager";
+pub const MANAGER: ReverseDomainName = freedesktop("org.freedesktop.login1.Manager");
 
 /// A session's interface.
-pub const SESSION: &str = "org.freedesktop.login1.Session";
+pub const SESSION: ReverseDomainName = freedesktop("org.freedesktop.login1.Session");
 
 /// A seat's interface.
-pub const SEAT: &str = "org.freedesktop.login1.Seat";
+pub const SEAT: ReverseDomainName = freedesktop("org.freedesktop.login1.Seat");
 
 /// A user's interface.
-pub const USER: &str = "org.freedesktop.login1.User";
+pub const USER: ReverseDomainName = freedesktop("org.freedesktop.login1.User");
 
 /// The machine logind keeps: what its sessions, seats and users are, and
 /// what the manager says. A record: a test writes it whole, and changes it
@@ -686,7 +699,7 @@ fn gone(kept: &mut Kept, heard: &Message) -> Vec<Message> {
     let body = heard.body().map_or_default(<[Value]>::to_vec);
     let left = text(&body, 0);
     let went = heard.member().map(AsRef::as_ref) == Some("NameOwnerChanged")
-        && heard.sender().map(AsRef::as_ref) == Some(BUS)
+        && heard.sender().map(AsRef::as_ref) == Some(BUS.word())
         && text(&body, 2).is_empty();
     // Each track ended: its match rule removed from the bus.
     let mut untracked = Vec::new();
@@ -740,7 +753,7 @@ impl Object {
     }
 
     /// Its interface.
-    const fn interface(self) -> &'static str {
+    const fn interface(self) -> ReverseDomainName {
         match self {
             Self::Manager => MANAGER,
             Self::Session(_) => SESSION,
@@ -752,23 +765,10 @@ impl Object {
 
 /// What a method answers: its body, its descriptors, and what logind
 /// sends before its answer.
-type Answered = Result<Reply, (&'static str, String)>;
+type Answered = Result<Reply, (ReverseDomainName, String)>;
 
 /// An answer's body, its descriptors, and what logind sends before it.
 type Reply = (Vec<Value>, Vec<OwnedFd>, Vec<Message>);
-
-/// sd-bus's error of an object nobody serves.
-const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
-/// sd-bus's error of a method nobody serves.
-const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-/// sd-bus's error of a property nobody serves.
-const UNKNOWN_PROPERTY: &str = "org.freedesktop.DBus.Error.UnknownProperty";
-/// The error of arguments of another signature, or of a wrong value.
-const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-/// The error of a denial, polkit's or logind's.
-const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-/// The error of what a session does not support.
-const NOT_SUPPORTED: &str = "org.freedesktop.DBus.Error.NotSupported";
 
 /// logind's answer to `call`, and what it sends before: the state changed
 /// as logind changes it.
@@ -778,7 +778,7 @@ fn answered(whole: &Arc<Mutex<Kept>>, kept: &mut Kept, call: &Message) -> Vec<Me
     let interface = call.interface().map(ToString::to_string);
     let outcome = match Object::at(&kept.state, &path) {
         None => Err((UNKNOWN_OBJECT, format!("Unknown object '{path}'."))),
-        Some(object) if interface.as_deref() == Some(PROPERTIES) => {
+        Some(object) if interface.as_deref() == Some(PROPERTIES.word()) => {
             property(kept, object, call, &member)
         }
         Some(object) => method(whole, kept, object, call, interface.as_deref(), &member),
@@ -797,7 +797,7 @@ fn answered(whole: &Arc<Mutex<Kept>>, kept: &mut Kept, call: &Message) -> Vec<Me
 fn property(kept: &Kept, object: Object, call: &Message, member: &str) -> Answered {
     // `GetAll` and `Set` are left out: no test has asked them yet.
     if member != "Get" {
-        return Err(unknown_method(member, PROPERTIES));
+        return Err(unknown_method(member, PROPERTIES.word()));
     }
     // sd-bus reads two texts, and lets whatever follows be.
     if !call.signature().to_string().starts_with("ss") {
@@ -811,7 +811,7 @@ fn property(kept: &Kept, object: Object, call: &Message, member: &str) -> Answer
     let (interface, name) = (interface.as_str(), name.as_str());
     let listed = INTERFACE.iter().any(|listed| {
         matches!(listed, Member::Property { interface: of, name: called, .. }
-            if *of == interface && *called == name && interface == object.interface())
+            if *of == interface && *called == name && interface == object.interface().word())
     });
     let value = listed
         .then(|| value_of(kept, object, name))
@@ -877,7 +877,7 @@ fn value_of(kept: &Kept, object: Object, name: &str) -> Option<Value> {
 }
 
 /// sd-bus's refusal of a method `member` of `interface` nobody serves.
-fn unknown_method(member: &str, interface: &str) -> (&'static str, String) {
+fn unknown_method(member: &str, interface: &str) -> (ReverseDomainName, String) {
     (
         UNKNOWN_METHOD,
         format!("Unknown method {member} or interface {interface}."),
@@ -886,7 +886,7 @@ fn unknown_method(member: &str, interface: &str) -> (&'static str, String) {
 
 /// polkit's check of `member`: a denial as logind says one -- `EACCES` --
 /// where the state denies it.
-fn polkit(kept: &Kept, member: &str) -> Result<(), (&'static str, String)> {
+fn polkit(kept: &Kept, member: &str) -> Result<(), (ReverseDomainName, String)> {
     if kept.state.denied.iter().any(|denied| denied == member) {
         Err((ACCESS_DENIED, "Permission denied".to_owned()))
     } else {
@@ -895,7 +895,7 @@ fn polkit(kept: &Kept, member: &str) -> Result<(), (&'static str, String)> {
 }
 
 /// logind's check that the caller owns `session`, refused with `text`.
-fn owner(session: &Session, text: &str) -> Result<(), (&'static str, String)> {
+fn owner(session: &Session, text: &str) -> Result<(), (ReverseDomainName, String)> {
     if session.foreign {
         Err((ACCESS_DENIED, text.to_owned()))
     } else {
@@ -905,7 +905,11 @@ fn owner(session: &Session, text: &str) -> Result<(), (&'static str, String)> {
 
 /// logind's check that `session`'s class is one of `classes`, refused
 /// with `text` (`SESSION_CLASS_CAN_*`).
-fn class(session: &Session, classes: &[&str], text: &str) -> Result<(), (&'static str, String)> {
+fn class(
+    session: &Session,
+    classes: &[&str],
+    text: &str,
+) -> Result<(), (ReverseDomainName, String)> {
     if classes.contains(&session.class.as_str()) {
         Ok(())
     } else {
@@ -932,7 +936,7 @@ fn method(
     interface: Option<&str>,
     member: &str,
 ) -> Answered {
-    let of = object.interface();
+    let of = object.interface().word();
     // sd-bus finds no method of a call without an interface
     // (`object_find_and_run`), and says so with the C library's word.
     let named = interface.unwrap_or("(null)");
@@ -1012,11 +1016,10 @@ fn manager(whole: &Arc<Mutex<Kept>>, kept: &mut Kept, member: &str, body: &[Valu
     // Every process is in the first session; the user's display is one of
     // the sessions, so where there is none, there is no display either.
     let callers = |text: &str| {
-        state
-            .sessions
-            .first()
-            .map(Session::path)
-            .ok_or(("org.freedesktop.login1.NoSessionForPID", text.to_owned()))
+        state.sessions.first().map(Session::path).ok_or((
+            freedesktop("org.freedesktop.login1.NoSessionForPID"),
+            text.to_owned(),
+        ))
     };
     let path = match member {
         "GetSession" => match text(body, 0).as_str() {
@@ -1030,14 +1033,14 @@ fn manager(whole: &Arc<Mutex<Kept>>, kept: &mut Kept, member: &str, body: &[Valu
                 .find(|session| session.id == id)
                 .map(Session::path)
                 .ok_or((
-                    "org.freedesktop.login1.NoSuchSession",
+                    freedesktop("org.freedesktop.login1.NoSuchSession"),
                     format!("No session '{id}' known"),
                 ))?,
         },
         "GetSessionByPID" => match number(body, 0) {
             0 => callers("Caller does not belong to any known session.")?,
             pid => state.sessions.first().map(Session::path).ok_or((
-                "org.freedesktop.login1.NoSessionForPID",
+                freedesktop("org.freedesktop.login1.NoSessionForPID"),
                 format!("PID {pid} does not belong to any known session"),
             ))?,
         },
@@ -1049,7 +1052,7 @@ fn manager(whole: &Arc<Mutex<Kept>>, kept: &mut Kept, member: &str, body: &[Valu
                 .find(|user| user.uid == uid)
                 .map(User::path)
                 .ok_or((
-                    "org.freedesktop.login1.NoSuchUser",
+                    freedesktop("org.freedesktop.login1.NoSuchUser"),
                     format!("User ID {uid} is not logged in or lingering"),
                 ))?
         }
@@ -1116,7 +1119,7 @@ fn inhibited(whole: &Arc<Mutex<Kept>>, kept: &mut Kept, body: &[Value]) -> Answe
     }
     if kept.state.sleeping && words.contains(&"sleep") {
         return Err((
-            "org.freedesktop.login1.OperationInProgress",
+            freedesktop("org.freedesktop.login1.OperationInProgress"),
             "The operation inhibition has been requested for is already running".to_owned(),
         ));
     }
@@ -1181,7 +1184,10 @@ fn session(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
             let in_control = session.controller.as_deref() == Some(sender);
             if session.controller.is_some() && !in_control {
                 // session_set_controller's -EBUSY, as sd-bus says an errno.
-                return Err(("System.Error.EBUSY", "Device or resource busy".to_owned()));
+                return Err((
+                    sd_bus("System.Error.EBUSY"),
+                    "Device or resource busy".to_owned(),
+                ));
             }
             // A new controller tracked: dropped when its connection leaves
             // the bus ([`gone`]).
@@ -1268,14 +1274,14 @@ fn devices(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
     }
     if session.controller.as_deref() != Some(sender) {
         return Err((
-            "org.freedesktop.login1.NotInControl",
+            freedesktop("org.freedesktop.login1.NotInControl"),
             "You are not in control of this session".to_owned(),
         ));
     }
     if member != "TakeDevice" {
         let Some(at) = session.taken.iter().position(|taken| *taken == device) else {
             return Err((
-                "org.freedesktop.login1.DeviceNotTaken",
+                freedesktop("org.freedesktop.login1.DeviceNotTaken"),
                 "Device not taken".to_owned(),
             ));
         };
@@ -1286,7 +1292,7 @@ fn devices(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
     }
     if session.taken.contains(&device) {
         return Err((
-            "org.freedesktop.login1.DeviceIsTaken",
+            freedesktop("org.freedesktop.login1.DeviceIsTaken"),
             "Device already taken".to_owned(),
         ));
     }
@@ -1294,7 +1300,9 @@ fn devices(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
     // seat, is -EPERM; a device of none, -ENODEV.
     match (&session.seat, of_seat) {
         (Some(own), Some(of)) if *own == of => {}
-        (Some(_), None) => return Err(("System.Error.ENODEV", "No such device".to_owned())),
+        (Some(_), None) => {
+            return Err((sd_bus("System.Error.ENODEV"), "No such device".to_owned()));
+        }
         _ => return Err((ACCESS_DENIED, "Operation not permitted".to_owned())),
     }
     session.taken.push(device);
@@ -1316,7 +1324,7 @@ fn track(method: &str, sender: &str) -> Message {
     );
     Message::method_call(BUS_PATH, method)
         .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(vec![rule.into()]))
         .map(|call| call.with_flags(Flags::NO_REPLY_EXPECTED))
         .expect("a call of the bus")
@@ -1344,13 +1352,13 @@ fn brightness(kept: &Kept, index: usize, body: &[Value]) -> Answered {
     }
     if session.seat.is_none() {
         return Err((
-            "org.freedesktop.login1.NotYourDevice",
+            freedesktop("org.freedesktop.login1.NotYourDevice"),
             "Your session has no seat, refusing.".to_owned(),
         ));
     }
     if !session.active {
         return Err((
-            "org.freedesktop.login1.NotYourDevice",
+            freedesktop("org.freedesktop.login1.NotYourDevice"),
             "Session is not in foreground, refusing.".to_owned(),
         ));
     }
@@ -1363,7 +1371,7 @@ fn brightness(kept: &Kept, index: usize, body: &[Value]) -> Answered {
         .filter(|place| place.is_dir())
         .ok_or_else(|| {
             (
-                "System.Error.ENODEV",
+                sd_bus("System.Error.ENODEV"),
                 format!("Failed to open device {subsystem}:{name}: No such device"),
             )
         })?;
@@ -1441,7 +1449,7 @@ fn object_path(text: &str) -> Value {
 #[must_use]
 pub fn properties_changed(
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     changed: Vec<(&str, Value)>,
     invalidated: &[&str],
 ) -> Message {
@@ -1453,7 +1461,7 @@ pub fn properties_changed(
     Message::signal(path, PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                interface.into(),
+                interface.word().into(),
                 Array::dictionary(Type::String, Type::Variant, changed)
                     .expect("a dictionary")
                     .into(),

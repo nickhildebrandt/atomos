@@ -56,27 +56,8 @@ use crate::authentication::{self, Client, GREETING};
 use crate::matching::{self, MatchRule};
 use crate::message::{self, Kind, Message};
 use crate::names::BusName;
+use crate::specified::{BUS, BUS_PATH, NAME_HAS_NO_OWNER, PROPERTIES};
 use crate::value::Value;
-
-/// The bus's own name, the destination of its methods.
-pub const BUS: &str = "org.freedesktop.DBus";
-
-/// The bus's own object.
-pub const BUS_PATH: &str = "/org/freedesktop/DBus";
-
-/// The interface of every object's properties.
-pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-
-/// The error the bus answers `GetNameOwner` with for a name nobody holds.
-pub const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
-
-/// The error the bus answers a call with whose destination nobody holds
-/// and nothing activates.
-pub const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
-
-/// The error the bus answers a call with whose callee left the bus before
-/// it answered.
-pub const NO_REPLY: &str = "org.freedesktop.DBus.Error.NoReply";
 
 /// How long a caller waits for a method's reply where it names no wait of
 /// its own: 25 s, libdbus's (`DBUS_TIMEOUT_USE_DEFAULT`), GDBus's and
@@ -359,7 +340,7 @@ impl Connection {
                 .ok_or(Error::Unexpected {
                     method: "GetNameOwner",
                 }),
-            Err(Error::Refused { name, .. }) if name == NAME_HAS_NO_OWNER => Ok(None),
+            Err(Error::Refused { name, .. }) if name == NAME_HAS_NO_OWNER.word() => Ok(None),
             Err(error) => Err(error),
         }
     }
@@ -393,7 +374,15 @@ impl Connection {
 
     /// The property `property` of `interface` on the object at `path` of
     /// `destination` (`org.freedesktop.DBus.Properties.Get`), out of its
-    /// variant.
+    /// variant. `interface` is made within atomos's namespace or a named
+    /// standard's (decision 0319), never a free text.
+    ///
+    /// ```compile_fail,E0308
+    /// fn asked(connection: &mut atomos_dbus::connection::Connection) {
+    ///     let within = std::time::Duration::from_secs(1);
+    ///     let _ = connection.property("de.ts13.atomos.Power", "/", "de.ts13.atomos.Power", "P", within);
+    /// }
+    /// ```
     ///
     /// # Errors
     ///
@@ -402,14 +391,14 @@ impl Connection {
         &mut self,
         destination: &str,
         path: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         property: &str,
         within: Duration,
     ) -> Result<Value, Error> {
         let get = Message::method_call(path, "Get")
             .and_then(|get| get.with_interface(PROPERTIES))
             .and_then(|get| get.with_destination(destination))
-            .and_then(|get| get.with_body(vec![interface.into(), property.into()]))
+            .and_then(|get| get.with_body(vec![interface.word().into(), property.into()]))
             .map_err(Error::Message)?;
         let answer = self.call(&get, within)?;
         answer
@@ -560,7 +549,7 @@ impl Wire {
             }
             let from = message.sender().map(ToString::to_string);
             let stranger = callee.is_some_and(|callee| {
-                from.as_deref() != Some(callee) && from.as_deref() != Some(BUS)
+                from.as_deref() != Some(callee) && from.as_deref() != Some(BUS.word())
             });
             if stranger {
                 continue;
@@ -742,7 +731,7 @@ impl From<Connection> for OwnedFd {
 fn driver(member: &str, body: Vec<Value>) -> Result<Message, Error> {
     Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(body))
         .map_err(Error::Message)
 }

@@ -10,12 +10,13 @@ use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 
 use atomos_bus::broker::{
-    BUS_NAME, BUS_PATH, Broker, Credentials, Ending, Limits, Monitoring, Options, Ownership,
-    PeerId, Usage, Violation,
+    Broker, Credentials, Ending, Limits, Monitoring, Options, Ownership, PeerId, Usage, Violation,
 };
 use atomos_dbus::authentication::{self, GREETING};
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 
 /// A client's side of a connection.
 #[derive(Debug, Default)]
@@ -169,11 +170,14 @@ impl Driven {
     }
 }
 
+/// The interface the tests' clients call and signal by: of no service's.
+const EXAMPLE: ReverseDomainName = atomos_namespace::name!("Test");
+
 /// A call of the bus's `member` with `body`.
 pub(crate) fn bus_call(member: &str, body: Vec<Value>) -> Message {
     Message::method_call(BUS_PATH, member)
-        .and_then(|call| call.with_interface(BUS_NAME))
-        .and_then(|call| call.with_destination(BUS_NAME))
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -182,7 +186,7 @@ pub(crate) fn bus_call(member: &str, body: Vec<Value>) -> Message {
 /// `body`.
 pub(crate) fn call_to(destination: &str, member: &str, body: Vec<Value>) -> Message {
     Message::method_call("/a", member)
-        .and_then(|call| call.with_interface("org.example"))
+        .and_then(|call| call.with_interface(EXAMPLE))
         .and_then(|call| call.with_destination(destination))
         .and_then(|call| call.with_body(body))
         .expect("a call")
@@ -190,7 +194,7 @@ pub(crate) fn call_to(destination: &str, member: &str, body: Vec<Value>) -> Mess
 
 /// The signal `member` of `org.example` from `/a` with `body`.
 pub(crate) fn signal(member: &str, body: Vec<Value>) -> Message {
-    Message::signal("/a", "org.example", member)
+    Message::signal("/a", EXAMPLE, member)
         .and_then(|signal| signal.with_body(body))
         .expect("a signal")
 }

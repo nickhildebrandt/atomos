@@ -61,7 +61,7 @@ static KEYS: [Shortcut; 4] = [
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest",
+    identifier: atomos_namespace::name!("KitTest"),
     name: "Kit Test",
     summary: "Tests the kit",
     about: "_About Kit Test",
@@ -93,21 +93,21 @@ static PROGRAM: Program = Program {
 
 /// The program without preferences.
 static PLAIN: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Plain",
+    identifier: atomos_namespace::name!("KitTest", "Plain"),
     preferences: None,
     ..PROGRAM
 };
 
 /// The program with tabs, whose own action closes a tab.
 static TABBED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Tabbed",
+    identifier: atomos_namespace::name!("KitTest", "Tabbed"),
     close: "win.close-tab",
     ..PROGRAM
 };
 
 /// A terminal, whose keys every program in it may read but Shift+Ctrl's.
 static TERMINAL: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Terminal",
+    identifier: atomos_namespace::name!("KitTest", "Terminal"),
     close: "win.close-tab",
     keyboard: Keyboard::Terminal,
     ..PROGRAM
@@ -336,7 +336,7 @@ fn about_dialog() {
         about.comments(),
         "Tests the kit\n\nPart of the atomos Desktop."
     );
-    assert_eq!(about.application_icon(), PROGRAM.identifier);
+    assert_eq!(about.application_icon(), PROGRAM.identifier.word());
     // The release alone, as every GNOME app shows its version; the commit
     // it was built from is the debug info's.
     assert_eq!(about.version(), atomos_version::VERSION);
@@ -569,7 +569,7 @@ fn stylesheets() {
 }
 
 fn settings_opened() {
-    let opened = settings::open("de.ts13.atomos.KitTest")
+    let opened = settings::open(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(opened.int("accuracy"), 9);
     opened.set_int("accuracy", 12).unwrap_or_else(|error| {
@@ -582,23 +582,23 @@ fn settings_opened() {
     assert!(!opened.boolean("show-zeroes"));
     // At their defaults alone: a memory backend of their own, which holds
     // nothing of what was set above.
-    let defaults = settings::open_at_defaults("de.ts13.atomos.KitTest")
+    let defaults = settings::open_at_defaults(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(defaults.int("accuracy"), 9);
     assert_eq!(
-        settings::open_at_defaults("de.ts13.atomos.Absent").map(|_| ()),
+        settings::open_at_defaults(atomos_namespace::name!("Absent")).map(|_| ()),
         Err(settings::Error::Missing {
             schema: "de.ts13.atomos.Absent".to_owned()
         })
     );
     assert_eq!(
-        settings::open("de.ts13.atomos.Absent").map(|_| ()),
+        settings::open(atomos_namespace::name!("Absent")).map(|_| ()),
         Err(settings::Error::Missing {
             schema: "de.ts13.atomos.Absent".to_owned()
         })
     );
     assert_eq!(
-        settings::open("de.ts13.atomos.KitTest.Relocatable").map(|_| ()),
+        settings::open(atomos_namespace::name!("KitTest", "Relocatable")).map(|_| ()),
         Err(settings::Error::Relocatable {
             schema: "de.ts13.atomos.KitTest.Relocatable".to_owned()
         })
@@ -1065,7 +1065,7 @@ fn quitting() {
 }
 
 fn window_remembered() {
-    let settings = settings::open("de.ts13.atomos.KitTest")
+    let settings = settings::open(atomos_namespace::name!("KitTest"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let first = gtk::Window::builder()
         .default_width(400)

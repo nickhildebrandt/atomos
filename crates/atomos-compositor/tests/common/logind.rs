@@ -15,10 +15,12 @@ use std::time::Instant;
 use atomos_compositor::input::Devices;
 use atomos_compositor::logind::{self, DeviceNumber, Logind};
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{BUS, BUS_PATH, INVALID_ARGS, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::{Call, Record};
 use atomos_testkit::logind::{
     self as stand_in, Departure, MANAGER as MANAGER_INTERFACE, SESSION as SESSION_INTERFACE, State,
@@ -256,7 +258,7 @@ impl LogindStandIn {
                 .expect("a signal")
         };
         let addressed = |message: Message| message.with_destination(to).expect("addressed");
-        let changed = |interface: &str, name: &str| {
+        let changed = |interface: ReverseDomainName, name: &str| {
             stand_in::properties_changed(SESSION, interface, Vec::new(), &[name])
         };
         self.logind.send(match said {
@@ -273,7 +275,7 @@ impl LogindStandIn {
             Say::ResumeMalformed => session("ResumeDevice", null()),
             Say::OtherInterface => stand_in::properties_changed(
                 SESSION,
-                "org.freedesktop.login1.Seat",
+                stand_in::SEAT,
                 vec![("Active", false.into())],
                 &[],
             ),
@@ -294,7 +296,7 @@ impl LogindStandIn {
                     .expect("a signal"),
             ),
             Say::Call => Message::method_call(SESSION, "Hello")
-                .and_then(|call| call.with_interface("org.example"))
+                .and_then(|call| call.with_interface(atomos_namespace::name!("Test")))
                 .and_then(|call| call.with_destination(to))
                 .map(|call| call.with_flags(atomos_dbus::message::Flags::NO_REPLY_EXPECTED))
                 .expect("a call"),
@@ -362,7 +364,7 @@ fn departed(
     {
         return Some(Departure::Instead(vec![atomos_testkit::bus::refusal(
             call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
+            INVALID_ARGS,
             "Invalid virtual terminal",
         )]));
     }
@@ -423,7 +425,7 @@ fn flood(to: &str) -> Vec<Message> {
     let junk = "x".repeat(1 << 20);
     (0..FLOOD)
         .map(|_| {
-            Message::signal("/org/example", "org.example", "Junk")
+            Message::signal("/org/example", atomos_namespace::name!("Test"), "Junk")
                 .and_then(|junk_signal| junk_signal.with_body(vec![junk.as_str().into()]))
                 .and_then(|junk_signal| junk_signal.with_destination(to))
                 .expect("a signal")
@@ -438,7 +440,7 @@ const FLOOD: usize = 20;
 fn driver(member: &str) -> Message {
     Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .expect("a call of the bus")
 }
 

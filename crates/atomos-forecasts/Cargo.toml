@@ -27,6 +27,9 @@ atomos-forecasts-interface = { workspace = true }
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# The website the service names itself by, to MET Norway and in its
+# description, built from atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).

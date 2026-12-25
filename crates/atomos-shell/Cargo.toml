@@ -40,6 +40,8 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The providers' interfaces, their items read from GVariants (decision
 # 0262).
 atomos-shell-interface = { workspace = true }

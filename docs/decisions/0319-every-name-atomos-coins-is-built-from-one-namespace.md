@@ -74,7 +74,10 @@ is) and GNOME's `org.gnome` (added by foldtrain3, the coordinator's ruling
 of 2026-12-24: a foreign standard's name, taken only for an interface
 foreign software calls by that name -- apps ask `org.gnome.SessionManager`
 to hold off the session's end -- under which atomos never coins a name;
-its names are listed, `Standard::names`, and any other is refused) -- each a standard or the project that
+its names are listed, `Standard::names`, and any other is refused) and
+sd-bus's `System.Error` (added by foldtrainf: the errors sd-bus says an
+errno by, `System.Error.EBUSY`, which logind refuses a call with and the
+test kit's logind answers as it does) -- each a standard or the project that
 defines an interface atomos implements or speaks to, added when atomos
 first serves or asks for one of its names. Both check the name as it is
 made: within its namespace, at most 255 bytes, every element a letter or
@@ -187,3 +190,100 @@ the data files generated or held to the constant, is M0.49's as well
   interface's specification, not the constant under test.
 - Every machine's units, the image's sockets and a client's paths change
   with the next image; nothing reads the former ones (0082).
+
+## Amended 2026-12-25: every coined name, and the data files beside them (M0.49, block coinednames)
+
+What "What this does not decide" left to M0.49 for the names already
+within the namespace is decided here, in the same two ways as above:
+built as the program is compiled where the name is a program's, read as
+such a name where it is a file's.
+
+- **A D-Bus message names only a typed interface and error.**
+  `atomos_dbus::message::Message::signal`, `with_interface`, `error` and
+  `error_to`, and `Connection::property`'s interface, take a
+  `ReverseDomainName`, as `request_name` does: a free text compiles as
+  neither (REQ-NAMESPACE-11). The D-Bus specification's own names -- the
+  bus's interfaces, the object manager's, the errors every service answers
+  with -- and its two object paths (`/org/freedesktop/DBus` and its
+  `Local`) are constants of `atomos_dbus::specified`, spelled there once,
+  and every interface and error a program names through `atomos-dbus` is
+  one: atomos's own made by `name!`, another standard's naming its
+  standard. No crate keeps a copy beside them: the broker's dispatch
+  matches against their text, the Console's host and the hardware harness
+  answer and read the specification's errors by them, and the Console's
+  model keeps of them only `Peer`, for the Console, which calls through
+  GIO and links no `atomos-dbus`. A destination stays a bus name read as
+  text, since a connection's unique name (`:1.42`) is no reverse-domain
+  name. What comes off the wire is read by the grammar as before.
+- **An app's identifier, a schema's id and a name on GIO's bus are typed
+  too.** The GLib apps and the shell send through GIO, which takes text;
+  what they name is still a `ReverseDomainName` -- an app's `SCHEMA` and
+  `Program::identifier`, the table of programs' identifier, the shell's
+  and the Clocks' bus names, interfaces and errors, the shell's provided
+  interfaces, the settings daemon's and the notification daemon's names
+  as the shell holds them, the Bluetooth service's Settings, the keyring's
+  name to NetworkManager -- read as text (`word()`) at GIO's call.
+  `atomos_desktop_kit::settings::open` takes the type, GNOME's schemas
+  named by `Standard::Gnome`. So a whole literal compiles only where it is
+  within the namespace: one of the former namespace, `org.atomos.Clocks`,
+  is the compiler's error, and a text where the type is taken is none.
+- **One standard more:** GNOME's `org.gnome`, whose shell's search
+  provider the apps implement (`Implements=`). A test of a protocol's own
+  machinery names atomos's own `de.ts13.atomos.Test`, as the bus's tests
+  did before, so that no namespace of examples stands open to a program.
+- **Three macros more beside `reverse_domain!`**, each spelling nothing
+  but what the namespace's own spelling gives: `reverse_domain_path!`, a
+  D-Bus object's, a GResource's or a GSettings schema's path below
+  `/de/ts13/atomos`, the reverse domain's labels joined by a slash where
+  `reverse_domain!` joins them by a dot, both by one hidden macro that
+  spells the labels once; `domain!`, a host or a zone below `atomos.ts13.de`
+  (the threat feeds' `threats.atomos.ts13.de`, the resolver's
+  `passthru.atomos.ts13.de`), which `DOMAIN` now expands; and `website!`,
+  the website's URI and a resource on it (the About dialog's website, a
+  service's Varlink `url`, the forecast client's product token, the
+  OpenRaster extension's namespace URI).
+- **The code's names are built:** the apps' identifiers and settings
+  schemas, their resources' and objects' paths, the shell's, the Clocks'
+  alarm service's and the settings daemon's D-Bus names, their
+  introspection constants (`concat!` around `reverse_domain!`), the
+  desktop module's activation file and entry paths. The table of
+  programs, which its test generates from each crate's
+  `[package.metadata.atomos]`, writes an app's identifier as
+  `reverse_domain!` of its parts, and refuses a manifest whose identifier
+  is not within the namespace.
+- **The data files are held, not generated.** A desktop entry, an
+  AppStream component, a settings schema, a resource bundle's manifest,
+  an activation file and an introspection are each the app's or the
+  service's specification, written and translated as such (as the Varlink
+  descriptions above are); generating them from Rust would move their
+  text, comments and translators' notes into code for one line each that
+  holds a name. So `atomos-namespace`'s one test of shipped files reads
+  every such file under a crate's `data/` and holds each to the name it is
+  named by (REQ-NAMESPACE-12): an entry's `Icon=` and `Implements=`, a
+  component's `<id>`, launchable and developer, every schema's, enum's and
+  flags' id below the file's name and each schema at the path its id
+  makes, every resource prefix below the name's path, an activation
+  file's `Name=`, a service unit's `BusName=` within a namespace and the
+  name its crate's activation file starts, and every interface an
+  introspection names within a namespace, a component's `<dbus>` names, and every icon a user
+  interface's description (`.ui`) names within the namespace an icon of its
+  crate's app. It reads what is there; it scans for no spelling.
+- **What stays text, and why.** A path below the namespace -- a D-Bus
+  object's, a GResource's, a GSettings schema's -- a host or a zone below
+  the domain, and a URI of the website are no reverse-domain names: each
+  has a grammar of its own (an object path's elements and its root, a
+  schema path's closing slash, a host's labels written forward with their
+  hyphens, RFC 3986's URI), and every interface that takes one -- GIO,
+  GSettings, the resolver, an HTTP client -- takes it as text and reads it
+  by that grammar. The macros build each from the one spelling as the
+  program is compiled, and `concat!` makes nothing but a `&'static str`;
+  a type for each would wrap that same text for one grammar each, and
+  check nothing the macro has not made. So they stay text, built by the
+  macros, and the shipped files' test holds every one a data file
+  carries (a schema's path, a resource prefix). What a Varlink
+  client writes -- the interface's name before a method's or an error's,
+  and those names -- the ports and the firmware's files stay text as the
+  decision's first part built them: a Varlink interface is the typed name
+  its service serves, and its client writes and reads the wire's
+  `<interface>.<member>` by the text `atomos-varlink` takes; a port and a
+  file are names QEMU reads by its own rules.

@@ -41,6 +41,7 @@ use atomos_dbus::marshalling::{self, Endianness};
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified;
 use atomos_dbus::value::Value;
 use atomos_peer::unit;
 use atomos_portal::call::{self, Call, Method, RequestMethod, SessionMethod};
@@ -233,10 +234,10 @@ fn call(rest: &[u8]) {
     match call::read(&message) {
         Call::Refused(name, _) => assert!(
             [
-                call::UNKNOWN_OBJECT,
-                call::UNKNOWN_INTERFACE,
-                call::UNKNOWN_METHOD,
-                call::INVALID_ARGS
+                specified::UNKNOWN_OBJECT,
+                specified::UNKNOWN_INTERFACE,
+                specified::UNKNOWN_METHOD,
+                specified::INVALID_ARGS
             ]
             .contains(&name),
             "a refusal by another name: {name}"
@@ -311,7 +312,7 @@ fn options(rest: &[u8]) {
                 Ok(None) => assert!(options.entry(key).is_none(), "a token named and not read"),
                 Err(error) => assert_eq!(
                     error.refusal(),
-                    call::INVALID_ARGS,
+                    specified::INVALID_ARGS,
                     "{}",
                     atomos_error::said(&error)
                 ),

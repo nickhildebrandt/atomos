@@ -1416,7 +1416,7 @@ fn closed_with_work() {
     // and the session's end and sleep are held off for them.
     let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let held = session::Inhibition {
-        application: application::PROGRAM.identifier.to_owned(),
+        application: application::PROGRAM.identifier.word().to_owned(),
         why: "Operations are running".to_owned(),
         flags: Reason::Writing.flags().bits(),
     };

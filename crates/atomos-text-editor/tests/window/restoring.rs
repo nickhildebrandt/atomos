@@ -223,7 +223,7 @@ fn cleared() {
 /// application, kept and restoring pages as asked; no other window open.
 fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
     cleared();
-    let session = Session::new(&gio::Settings::new(SCHEMA), directory);
+    let session = Session::new(&gio::Settings::new(SCHEMA.word()), directory);
     session.set_application(&registered());
     session.set_kept(kept);
     session.set_restore_pages(restore_pages);

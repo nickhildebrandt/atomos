@@ -15,7 +15,7 @@ use atomos_files_model::order::SortKey;
 use gio::prelude::*;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.Files";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Files");
 
 /// The keys of the schema.
 pub mod keys {

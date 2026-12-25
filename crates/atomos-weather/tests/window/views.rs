@@ -676,7 +676,7 @@ fn empty_graph() {
 /// The hours are written as the desktop's clock is set: on the 12-hour
 /// clock, 13:00 in Oslo is written with the locale's word for after noon.
 fn clock_format() {
-    let interface = gio::Settings::new(atomos_weather::clock::DESKTOP_INTERFACE);
+    let interface = gio::Settings::new(atomos_weather::clock::DESKTOP_INTERFACE.word());
     interface
         .set_string(atomos_weather::clock::CLOCK_FORMAT, "12h")
         .unwrap_or_else(|error| panic!("{}", said(&error)));

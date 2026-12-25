@@ -32,7 +32,7 @@ use gstreamer::prelude::*;
 use crate::journal;
 
 /// The resource path the sounds are under.
-const SOUNDS: &str = "/de/ts13/atomos/Clocks/sounds";
+const SOUNDS: &str = atomos_namespace::reverse_domain_path!("Clocks", "sounds");
 
 /// Bytes aligned as GLib reads a resource in place.
 #[repr(C, align(8))]

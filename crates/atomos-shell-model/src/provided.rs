@@ -23,15 +23,16 @@
 use std::collections::BTreeSet;
 
 use atomos_label_colour::Colour;
+use atomos_namespace::ReverseDomainName;
 
 /// The search interface, GNOME's.
 pub const SEARCH: &str = "org.gnome.Shell.SearchProvider2";
 
 /// The live items' interface.
-pub const LIVE_ITEMS: &str = "de.ts13.atomos.Shell.LiveItems1";
+pub const LIVE_ITEMS: ReverseDomainName = atomos_namespace::name!("Shell", "LiveItems1");
 
 /// The date menu's entries' interface.
-pub const DATE_MENU: &str = "de.ts13.atomos.Shell.DateMenu1";
+pub const DATE_MENU: ReverseDomainName = atomos_namespace::name!("Shell", "DateMenu1");
 
 /// The media players' interface, MPRIS 2.2's.
 pub const MEDIA: &str = "org.mpris.MediaPlayer2";
@@ -40,7 +41,7 @@ pub const MEDIA: &str = "org.mpris.MediaPlayer2";
 /// interface of its own -- a group of keys of its name in the desktop
 /// entry ([`crate::file_action`]), and the app's action it names run by
 /// `org.freedesktop.Application.ActivateAction` with the files chosen.
-pub const FILE_ACTION: &str = "de.ts13.atomos.FileAction1";
+pub const FILE_ACTION: ReverseDomainName = atomos_namespace::name!("FileAction1");
 
 /// The most items a provider's list holds: more than a top bar or a date
 /// menu has room for.
@@ -103,10 +104,10 @@ impl Kind {
     pub const fn interface(self) -> &'static str {
         match self {
             Self::Search => SEARCH,
-            Self::LiveItems => LIVE_ITEMS,
-            Self::DateMenu => DATE_MENU,
+            Self::LiveItems => LIVE_ITEMS.word(),
+            Self::DateMenu => DATE_MENU.word(),
             Self::Media => MEDIA,
-            Self::FileAction => FILE_ACTION,
+            Self::FileAction => FILE_ACTION.word(),
         }
     }
 
@@ -630,11 +631,11 @@ mod tests {
         fn the_kinds_declared_are_those_of_the_known_interfaces_each_once() {
             let declared = Kind::declared(&[
                 "org.freedesktop.ImageAcquire",
-                DATE_MENU,
+                DATE_MENU.word(),
                 SEARCH,
-                DATE_MENU,
-                LIVE_ITEMS,
-                FILE_ACTION,
+                DATE_MENU.word(),
+                LIVE_ITEMS.word(),
+                FILE_ACTION.word(),
                 MEDIA,
             ]);
             assert_eq!(
@@ -660,7 +661,13 @@ mod tests {
             let interfaces: Vec<&str> = Kind::ALL.iter().map(|kind| kind.interface()).collect();
             assert_eq!(
                 interfaces,
-                [SEARCH, LIVE_ITEMS, DATE_MENU, MEDIA, FILE_ACTION]
+                [
+                    SEARCH,
+                    LIVE_ITEMS.word(),
+                    DATE_MENU.word(),
+                    MEDIA,
+                    FILE_ACTION.word()
+                ]
             );
         }
     }

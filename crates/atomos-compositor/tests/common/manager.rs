@@ -97,7 +97,12 @@ fn as_the_test(bus: &Bus, member: &str, unit: &str) {
     let mut connection =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("the test's own");
     let call = Message::method_call("/org/freedesktop/systemd1", member)
-        .and_then(|call| call.with_interface("org.freedesktop.systemd1.Manager"))
+        .and_then(|call| {
+            call.with_interface(ReverseDomainName::standard(
+                Standard::FreeDesktop,
+                "org.freedesktop.systemd1.Manager",
+            ))
+        })
         .and_then(|call| call.with_destination("org.freedesktop.systemd1"))
         .and_then(|call| call.with_body(vec![unit.into(), "replace".into()]))
         .expect("a call");
@@ -112,7 +117,7 @@ pub(crate) enum Answer {
     /// A job, as systemd queues one.
     Job,
     /// A refusal, by its error's name and text.
-    Refused(&'static str, &'static str),
+    Refused(ReverseDomainName, &'static str),
     /// The first start answered as the bus answers a call whose callee
     /// left before it answered (`NoReply`), the manager gone from the bus
     /// then and come again under another connection, which answers every
@@ -167,7 +172,7 @@ pub(crate) fn starter(bus: &Bus, answer: Answer) -> mpsc::Receiver<Message> {
                 Answer::Refused(name, text) => Message::error(&call, name, text),
                 Answer::GoneOnce => Message::error(
                     &call,
-                    "org.freedesktop.DBus.Error.NoReply",
+                    atomos_dbus::specified::NO_REPLY,
                     "the callee left the bus",
                 ),
             }

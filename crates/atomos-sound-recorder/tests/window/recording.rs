@@ -446,7 +446,7 @@ fn inhibited_while_recording() {
     let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     services.forget();
     let held = session::Inhibition {
-        application: application::PROGRAM.identifier.to_owned(),
+        application: application::PROGRAM.identifier.word().to_owned(),
         why: translated(messages::RECORDING_RUNS),
         flags: Reason::Writing.flags().bits(),
     };

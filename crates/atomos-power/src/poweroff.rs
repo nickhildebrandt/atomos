@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// systemd's manager's private socket, as a D-Bus address.
 pub const MANAGER: &str = "unix:path=/run/systemd/private";
@@ -49,7 +50,8 @@ pub const ANSWER: Duration = Duration::from_secs(25);
 const PATH: &str = "/org/freedesktop/systemd1";
 
 /// Its interface.
-const INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// Its name, which a connection to its private socket needs not, but which
 /// `systemctl` writes too.

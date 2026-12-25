@@ -13,6 +13,7 @@ use std::process::Stdio;
 use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_dbus::specified;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
@@ -121,7 +122,7 @@ fn it_serves_until_the_bus_ends() {
     // to the manager and took up the shells running -- its name, taken
     // first, says neither.
     let ping = Message::method_call("/", interface::PING)
-        .and_then(|call| call.with_interface(interface::PEER))
+        .and_then(|call| call.with_interface(specified::PEER))
         .and_then(|call| call.with_destination(interface::NAME.word()))
         .expect("a call");
     assert_eq!(

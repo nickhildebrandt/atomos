@@ -48,7 +48,11 @@ pub const SHELL: &str = "de.ts13.atomos.Shell";
 pub const DIALOG_PATH: &str = "/org/gnome/SessionManager/EndSessionDialog";
 
 /// The dialog's interface, gnome-session's contract with the shell.
-pub const DIALOG: &str = "org.gnome.SessionManager.EndSessionDialog";
+pub const DIALOG: atomos_namespace::ReverseDomainName =
+    atomos_namespace::ReverseDomainName::standard(
+        atomos_namespace::Standard::Gnome,
+        "org.gnome.SessionManager.EndSessionDialog",
+    );
 
 /// How long the dialog stays open before it counts down to the end where
 /// no app is listed, gnome-session's value.

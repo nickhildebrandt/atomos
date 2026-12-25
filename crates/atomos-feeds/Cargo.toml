@@ -26,6 +26,8 @@ atomos-error = { workspace = true }
 # (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The kernel's connection tracker asked and told over netfilter netlink
 # (decision 0092): each request framed and its answer read by the one
 # netlink layer, the tracker's attributes walked by netlink's own iterator
