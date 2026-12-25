@@ -72,7 +72,7 @@ entered by the block that adds it.
 | [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399; owed: BUILD, MODULE |
 | [0052](../decisions/0052-tempfile.md) | amended 2026-12-24 | in force | REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-DEP-11, REQ-FILE-5; owed: TEST |
 | [0053](../decisions/0053-hex.md) | - | in force | owed: DEP |
-| [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
+| [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-25 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-BOOT-205, REQ-BOOT-206, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
 | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | - | in force | REQ-PERM-41, REQ-SIGN-2, REQ-SIGN-28, REQ-SIGN-31; owed: BUILD, DEP |
 | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md) | amended 2026-12-13 | in force | REQ-RESOURCE-5, REQ-SIGN-33, REQ-SIGN-35, REQ-SIGN-36; owed: BUILD, CONTAINER |
 | [0057](../decisions/0057-the-administrators-trust-model.md) | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-LOGIN-115, REQ-LOGIN-116, REQ-PERM-127, REQ-PERM-135, REQ-PERM-136, REQ-PERM-139, REQ-PERM-144, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-124, REQ-VAULT-168, REQ-VAULT-170, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-183, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-272; owed: IDENTITY |
@@ -2030,7 +2030,7 @@ entered by the block that adds it.
 | M19.1 | amended 2026-12-12 | in force | REQ-SIGN-37 |
 | M19.2 | amended 2026-12-12 | in force | REQ-SIGN-33, REQ-SIGN-37; owed: STORAGE, BUILD |
 | M19.3 | amended 2026-12-12 | in force | owed: STORAGE, RELEASE |
-| M19.4 | amended 2026-12-13 | in force | REQ-BOOT-79, REQ-VAULT-75, REQ-VAULT-111, REQ-VAULT-273, REQ-VAULT-274; owed: STORAGE |
+| M19.4 | amended 2026-12-13 | in force | REQ-BOOT-79, REQ-BOOT-205, REQ-BOOT-206, REQ-VAULT-75, REQ-VAULT-111, REQ-VAULT-273, REQ-VAULT-274; owed: STORAGE |
 | M19.5 | amended 2026-12-20 | in force | owed: STORAGE, INSTALL |
 | M19.6 | amended 2026-12-20 | superseded by M10.24 | owed: BACKUP, STORAGE |
 | M19.7 | amended 2026-12-20 | in force | owed: STORAGE, CLUSTER |

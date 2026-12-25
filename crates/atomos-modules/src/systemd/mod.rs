@@ -788,15 +788,16 @@ pub enum Root {
     /// opens it. The one call it makes asks no capability, and it runs to
     /// its end.
     Consoles,
-    /// What sizes one of the kernel's tables by the machine's memory at
-    /// every start -- the ARC's most (decision 0054), the connection table
-    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files of the image's that
-    /// `systemd-sysctl` and the ruleset read, each written in place. None
-    /// asks a capability of root -- the parameter's file is the kernel's
-    /// grant, root's to write -- so the unit holds none, and may write those
-    /// files and nothing else.
-    Sizing,
+    /// What gives the kernel at every start a parameter only the running
+    /// machine knows -- the ARC's most, a share of its memory, and its host
+    /// ID, of its machine ID (decision 0054); the connection table and the
+    /// SYN proxy's thresholds, of its memory (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the host ID's file OpenZFS reads
+    /// and the files of the image's that `systemd-sysctl` and the ruleset
+    /// read, each written in place. None asks a capability of root -- the
+    /// file is the kernel's grant, root's to write -- so the unit holds none,
+    /// and may write those files and nothing else.
+    KernelParameters,
     /// What lays a site's cluster's authorities down where k3s finds them
     /// (decision 0148): k3s, which is root, reads them beside the data it
     /// keeps, and nobody else may -- made by a user of the moment they
@@ -841,7 +842,7 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities => None,
         }
     }
@@ -859,7 +860,7 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost => false,
         }
@@ -909,10 +910,10 @@ impl Root {
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
                  to its group, which a failed boot may not have reached"
             }
-            Self::Sizing => {
-                "sizes what the kernel holds by the machine's memory: what it writes -- a \
-                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
-                 and none asks a capability"
+            Self::KernelParameters => {
+                "gives the kernel a parameter only the running machine knows: what it writes -- \
+                 a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- \
+                 is root's, and none asks a capability"
             }
             Self::ClusterAuthorities => {
                 "lays the cluster's authorities down, which k3s reads and nobody else may: \

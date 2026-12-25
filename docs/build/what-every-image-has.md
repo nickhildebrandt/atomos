@@ -127,9 +127,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   microcode for both vendors where the machine takes it, and Debian's static busybox as the rescue shell
   that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
 - **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
-  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
-  and the **host ID**, `/etc/hostid`, made of it at every boot
-  ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id));
+  on a machine with a pool, the **host ID**, `/etc/hostid`, is made of it at
+  every boot ([its host ID](../boot/atomos-pools.md#the-machines-host-id)).
 - **`atomos-time`**, as `/usr/lib/atomos/atomos-time`, on every machine:
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits

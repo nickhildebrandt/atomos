@@ -445,16 +445,17 @@ pub const SMART_EXPOSURE: u32 = 25;
 /// needs.
 pub const ZED_EXPOSURE: u32 = 25;
 
-/// The ceiling for the units that size what the kernel holds for the
-/// machine's memory at every start, `atomos-zfs-arc.service` and
-/// `atomos-connection-table.service`, in tenths: units of atomos's own,
-/// written through the unit module and so under its baseline -- root, for
-/// files root owns (`Root::Sizing`), holding no capability, no address
-/// family and no network, writing one or two named files alone -- scoring
-/// 1.1 each (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-23). 1.4 leaves the room a systemd update moving a weight needs,
-/// as the other ceilings do.
-pub const SIZING_EXPOSURE: u32 = 14;
+/// The ceiling for the units that give the kernel at every start a parameter
+/// only the running machine knows, `atomos-zfs-arc.service`,
+/// `atomos-zfs-hostid.service` and `atomos-connection-table.service`, in
+/// tenths: units of atomos's own, written through the unit module and so
+/// under its baseline -- root, for files root owns
+/// (`Root::KernelParameters`), holding no capability, no address family and
+/// no network, writing one or two named files alone -- scoring 1.1 each
+/// (systemd 257, `systemd-analyze security --offline`, 2026-12-23; the host
+/// ID's unit 2026-12-25). 1.4 leaves the room a systemd update moving a
+/// weight needs, as the other ceilings do.
+pub const KERNEL_PARAMETERS_EXPOSURE: u32 = 14;
 
 /// The ceiling for the scan service, `atomos-scand` (decision 0224), in
 /// tenths: a unit of atomos's own, written through the unit module and so
@@ -1295,6 +1296,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("unbound.service"),
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::storage::ARC_UNIT),
+    unprofiled(crate::schema::storage::HOSTID_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled("ssh.service"),
     unprofiled("getty@*.service"),
@@ -1857,7 +1859,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config.is_persistent() {
         daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
     }
-    daemons.extend(sizing(config));
+    daemons.extend(kernel_parameters(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
     daemons
@@ -1887,19 +1889,24 @@ fn radios(config: &Config) -> Vec<(String, u32)> {
     daemons
 }
 
-/// The units that size what the kernel holds by the machine's memory at
-/// every start, each with its ceiling: the ARC's most where there is a pool
-/// (decision 0054), the connection table where the machine carries other
-/// machines' connections (measurement 0097).
-fn sizing(config: &Config) -> Vec<(String, u32)> {
+/// The units that give the kernel at every start a parameter only the
+/// running machine knows, each with its ceiling: the ARC's most and the host
+/// ID where there is a pool (decision 0054), the connection table where the
+/// machine carries other machines' connections (measurement 0097).
+fn kernel_parameters(config: &Config) -> Vec<(String, u32)> {
     let mut units = Vec::new();
     if config.is_persistent() {
-        units.push((crate::schema::storage::ARC_UNIT.to_owned(), SIZING_EXPOSURE));
+        for unit in [
+            crate::schema::storage::ARC_UNIT,
+            crate::schema::storage::HOSTID_UNIT,
+        ] {
+            units.push((unit.to_owned(), KERNEL_PARAMETERS_EXPOSURE));
+        }
     }
     if crate::filtering::connection_share(config).is_some() {
         units.push((
             crate::schema::firewall::TABLE_UNIT.to_owned(),
-            SIZING_EXPOSURE,
+            KERNEL_PARAMETERS_EXPOSURE,
         ));
     }
     units
