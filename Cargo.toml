@@ -207,7 +207,6 @@ members = [
     "crates/atomos-device-simulator",
     "crates/atomos-escl-simulator",
     "crates/atomos-scand",
-    "crates/atomos-name-order",
     "crates/atomos-files-model",
     "crates/atomos-files",
     "crates/atomos-files-thumbnailer",
@@ -902,7 +901,6 @@ atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0"
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
 atomos-time-interface = { path = "crates/atomos-time-interface", version = "0.1.0" }
 atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
-atomos-name-order = { path = "crates/atomos-name-order", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
 atomos-files-thumbnailer-interface = { path = "crates/atomos-files-thumbnailer-interface", version = "0.1.0" }
