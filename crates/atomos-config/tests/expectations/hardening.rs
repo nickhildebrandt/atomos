@@ -860,6 +860,120 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
     );
 }
 
+/// What the claim that every stop reaches its service says of a machine
+/// whose systemd knows these units -- each a unit, whether systemd lists it
+/// loaded (else installed alone), its `PrivatePIDs`, its `KillSignal` as
+/// systemd says it, and what `systemctl cat` shows of it -- and lists the
+/// template `worker@.service` installed, which no unit of its own: whether
+/// it holds, and what it said.
+fn stops_against(units: &[(&str, bool, &str, &str, &str)]) -> (bool, String) {
+    use std::fmt::Write as _;
+    let mut fake = String::from("#!/bin/sh\ncase \"$1\" in\n  list-units) cat <<'EOF'\n");
+    for (unit, ..) in units.iter().filter(|(_, loaded, ..)| *loaded) {
+        let _ = writeln!(fake, "{unit} loaded active exited {unit}");
+    }
+    fake.push_str("EOF\n  ;;\n  list-unit-files) cat <<'EOF'\nworker@.service static -\n");
+    for (unit, ..) in units.iter().filter(|(_, loaded, ..)| !*loaded) {
+        let _ = writeln!(fake, "{unit} static -");
+    }
+    fake.push_str("EOF\n  ;;\n  *) case \"$*\" in\n");
+    for (unit, _, pids, signal, shown) in units {
+        let _ = writeln!(fake, "    'show -P PrivatePIDs {unit}') echo '{pids}' ;;");
+        let _ = writeln!(fake, "    'show -P KillSignal {unit}') echo '{signal}' ;;");
+        let _ = writeln!(fake, "    'cat {unit}') printf '%s' '{shown}' ;;");
+    }
+    fake.push_str("    *) echo \"unasked: $*\" >&2; exit 2 ;;\n  esac ;;\nesac\n");
+    script_against(
+        "",
+        "hardening:stops_reach_their_services",
+        &[("systemctl", fake)],
+        None,
+    )
+}
+
+/// Requirement: REQ-PERM-265 on the running machine -- no unit whose
+/// commands each run the first process of a PID namespace of its own is
+/// stopped by a signal that never reaches them (measurement 0358).
+/// Technique: decision table over the namespace (its own, the machine's),
+/// the signal systemd says (9, 15), the declaration (said, empty, blank)
+/// and how systemd knows the unit (loaded, installed alone, both, a
+/// template). Oracle: `pid_namespaces(7)`, and systemd's `KillSignal`
+/// property, a number.
+#[test]
+fn every_service_unit_systemd_knows_is_claimed_stopped_by_a_signal_that_reaches_it() {
+    let claim = claims("")
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:stops_reach_their_services")
+        .expect("every image claims it");
+    assert!(matches!(
+        claim.level,
+        atomos_config::expectations::Level::Three
+    ));
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\nPrivatePIDs=yes\\n' > \
+         /etc/systemd/system/atomos-broken-stop.service && systemctl daemon-reload"
+    );
+    assert_eq!(
+        mends,
+        "rm -f /etc/systemd/system/atomos-broken-stop.service && systemctl daemon-reload"
+    );
+    // Its own and SIGKILL, loaded or installed alone, an instance among
+    // them; the machine's and SIGTERM; its own, SIGTERM and why: it holds.
+    let fine = [
+        ("floor.service", true, "yes", "9", "[Service]\n"),
+        ("pools.service", false, "yes", "9", "[Service]\n"),
+        ("worker@one.service", true, "yes", "9", "[Service]\n"),
+        ("nginx.service", true, "no", "15", "[Service]\n"),
+        (
+            "kiosk.service",
+            true,
+            "yes",
+            "15",
+            "[Service]\nX-AtomosStopAnswered=its program ends at SIGTERM\n",
+        ),
+    ];
+    assert_eq!(stops_against(&fine), (true, String::new()));
+    // Its own and SIGTERM, without a word, with an empty one, with a blank
+    // one -- the last known twice, named once.
+    let mut held = fine.to_vec();
+    held.extend([
+        ("a.service", true, "yes", "15", "[Service]\n"),
+        (
+            "b.service",
+            false,
+            "yes",
+            "15",
+            "[Service]\nX-AtomosStopAnswered=\n",
+        ),
+        (
+            "c.service",
+            true,
+            "yes",
+            "15",
+            "[Service]\nX-AtomosStopAnswered=   \n",
+        ),
+        (
+            "c.service",
+            false,
+            "yes",
+            "15",
+            "[Service]\nX-AtomosStopAnswered=   \n",
+        ),
+    ]);
+    assert_eq!(
+        stops_against(&held),
+        (
+            false,
+            "stopped by a signal its PID namespace drops: a.service c.service b.service\n"
+                .to_owned()
+        )
+    );
+}
+
 /// Runs the claim `id` of a machine of `source`, a script, with `fakes` --
 /// each a program's name and its text -- before everything else on `PATH`
 /// and `argument` in place of its first argument where it has one: whether

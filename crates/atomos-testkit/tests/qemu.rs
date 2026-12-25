@@ -1301,6 +1301,10 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
         !said.contains("rescue shell at"),
         "a shell appeared without anybody asking for one:\n{said}"
     );
+    // Stopped at once, as every stop on purpose is: nothing holds a halt up
+    // (measurement 0358).
+    atomos_testkit::timed::stopped_within(&said, "cannot start this system")
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }
 
 /// Verifies: STD-SEC-47 (CONTRIBUTING §15.3), its second half, class P.
@@ -1508,6 +1512,10 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
         !said.contains("PROBE handover"),
         "the system was started:\n{said}"
     );
+    // Stopped at once, as every stop on purpose is: nothing holds a halt up
+    // (measurement 0358).
+    atomos_testkit::timed::stopped_within(&said, "cannot start this system")
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }
 
 /// Verifies: STD-SEC-37 (the running line is the image's, every hardening word in effect)
