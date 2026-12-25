@@ -375,8 +375,9 @@ mod tests {
         said
     }
 
-    /// Verifies: REQ-CI-30. Technique: equivalence partitioning. Oracle:
-    /// specification. A binding that nothing changed and that names the
+    /// Verifies: REQ-CI-30. Technique: partition. Oracle: specification.
+    ///
+    /// A binding that nothing changed and that names the
     /// OpenSSL installed passes without the generator; one whose inputs
     /// changed and that is what the generator writes passes after it.
     #[test]
@@ -398,8 +399,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: error guessing (the legacy check's
-    /// breakers). Oracle: specification. A binding edited by hand on the
+    /// Verifies: REQ-CI-30. Technique: partition (the legacy check's breakers).
+    /// Oracle: specification.
+    ///
+    /// A binding edited by hand on the
     /// branch, committed or not yet tracked, fails, naming where it parts.
     #[test]
     fn a_binding_edited_by_hand_fails() {
@@ -429,8 +432,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: error guessing (the legacy check's
-    /// breakers). Oracle: specification. A binding nothing changed but
+    /// Verifies: REQ-CI-30. Technique: partition, fault-injection (the legacy
+    /// check's breakers). Oracle: specification.
+    ///
+    /// A binding nothing changed but
     /// that names another `libssl-dev` than the one installed is generated
     /// again, and fails where the two differ; a generator that fails fails
     /// the job with what it said.
@@ -457,8 +462,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: error guessing. Oracle:
-    /// specification. What the job cannot read fails it, each saying what:
+    /// Verifies: REQ-CI-30, REQ-CI-13. Technique: fault-injection. Oracle: specification.
+    ///
+    /// What the job cannot read fails it, each saying what:
     /// a binding or a generator gone, a base Git does not know, no
     /// `libssl-dev` installed, a scratch path that cannot be made, a
     /// generator that cannot be started and a dpkg that cannot be run.
@@ -516,8 +522,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-30. Technique: equivalence partitioning. Oracle:
-    /// specification. The version is read from the header's one form, dpkg's
+    /// Verifies: REQ-CI-30. Technique: partition. Oracle: specification.
+    ///
+    /// The version is read from the header's one form, dpkg's
     /// answer is taken only where it ended well with one, and where two
     /// files part is said by line, a file shorter than the other's too.
     #[test]
@@ -545,8 +552,9 @@ mod tests {
         assert!(installed().map_or_else(|why| !why.said.is_empty(), |version| !version.is_empty()));
     }
 
-    /// Verifies: REQ-CI-30. Technique: state-transition. Oracle:
-    /// specification. The job writes what it found to its log and comes
+    /// Verifies: REQ-CI-30. Technique: state-transition. Oracle: specification.
+    ///
+    /// The job writes what it found to its log and comes
     /// out as it judged, the base taken from the environment where named,
     /// else from Git; here a repository without the crate, which holds no
     /// binding and passes saying so, and one whose crate lost its binding,

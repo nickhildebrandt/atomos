@@ -2525,6 +2525,8 @@ mod tests {
 
     use super::{BASELINE, Expiry, IDLE, NEW_KEPT, OWN_KEPT, SLOTS, nft_time, once, ruleset};
 
+    /// Verifies: REQ-FIREWALL-164. Technique: partition, boundary.
+    /// Oracle: specification (a tenth of the timeout, a second at the least).
     #[test]
     fn a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout() {
         assert_eq!(
@@ -2578,12 +2580,13 @@ mod tests {
         assert_eq!(names, ["\"lan\"", "\"lan-wg\""]);
     }
 
+    /// Verifies: REQ-FIREWALL-28, REQ-FIREWALL-32. Technique: differential.
+    /// Oracle: reference (the XDP program's own budget per source).
     #[test]
     fn the_dhcp_limit_per_client_is_the_xdp_program_s() {
         // Decision 0086: the program in front of the stack lets a known
-        // client through at the rate the ruleset means, its burst too.
-        // Technique: equivalence of two independent tables (oracle: the
-        // XDP program's own budget, which the kernel enforces first).
+        // client through at the rate the ruleset means, its burst too: two
+        // independent tables, the XDP program's enforced by the kernel first.
         use atomos_ingress::xdp::budgets::{Budget, Class, Scope, rate};
         let program = rate(Budget {
             class: Class::Dhcp,
@@ -2607,6 +2610,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-20. Technique: partition. Oracle: specification.
     #[test]
     fn a_slot_the_context_does_not_hold_stops_the_build_with_the_name_in_it() {
         // The state the module is written to make impossible, reached directly:
@@ -2619,6 +2623,8 @@ mod tests {
         assert!(said.contains("could not be rendered"), "{said}");
     }
 
+    /// Verifies: REQ-FIREWALL-20. Technique: exhaustive. Oracle: invariant (every slot of
+    /// the ruleset filled by a step, and none left unrendered).
     #[test]
     fn the_baseline_names_exactly_the_slots_a_step_carries() {
         // The two lists are one list, and this is what says so: a slot in the

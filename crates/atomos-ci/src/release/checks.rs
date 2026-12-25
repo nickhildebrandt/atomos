@@ -150,6 +150,7 @@ mod tests {
         compare(&bytes, &bytes).expect("agreed")
     }
 
+    /// Verifies: REQ-SIGN-130. Technique: partition. Oracle: specification (the text written out).
     #[test]
     fn checks_names_the_commit_both_builders_the_run_the_statements_and_every_artefact() {
         // Specification (the coordinator's ruling (c)): the commit, both

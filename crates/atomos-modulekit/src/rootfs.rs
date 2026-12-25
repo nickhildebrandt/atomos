@@ -199,6 +199,8 @@ struct Tree(u64);
 impl Default for Tree {
     fn default() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        // Ordering: Relaxed -- a sequence that only makes tree numbers unique; nothing
+        // else is published through it.
         Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 }

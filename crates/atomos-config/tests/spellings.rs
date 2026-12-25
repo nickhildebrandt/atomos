@@ -571,6 +571,7 @@ fn copied(lines: &str) -> String {
     format!("files:\n  - from: ./motd\n    to: /etc/motd\n{lines}")
 }
 
+/// Verifies: REQ-PERM-36. Technique: partition. Oracle: specification.
 #[test]
 fn a_symbolic_mode_and_an_account_by_its_id_are_refused_for_what_is_written_now() {
     let invalid = expect_invalid(&copied("    mode: rw-r--r--\n"));

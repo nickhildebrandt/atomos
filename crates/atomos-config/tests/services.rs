@@ -522,6 +522,7 @@ fn a_service_is_named_as_no_account_the_machine_has() {
 
 // --- openings and decisions -------------------------------------------
 
+/// Verifies: REQ-FIREWALL-39. Technique: partition. Oracle: specification.
 #[test]
 fn each_port_is_opened_on_each_network_it_is_reached_from_and_on_no_other() {
     let config = accepted_at_home(&at_home(RELEASES));
@@ -689,6 +690,8 @@ fn a_port_answers_from_the_networks_it_names_and_from_no_other() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-15. Technique: partition. Oracle: specification (a UDP port that
+/// answers no scanner is no port the scan is to find).
 #[test]
 fn a_port_over_udp_is_claimed_closed_where_it_is_and_not_asked_where_it_is_open() {
     // A program that answers in its own protocol answers a scanner nothing.

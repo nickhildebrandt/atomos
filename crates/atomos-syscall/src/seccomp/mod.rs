@@ -463,6 +463,9 @@ mod tests {
         ]
     }
 
+    /// Verifies: REQ-PERM-124. Technique: partition.
+    /// Oracle: observation (the kernel's SIGSYS, and the call's answer without the filter).
+    ///
     /// A call the filter refuses ends the process, and one it lets through runs
     /// and answers as it would without the filter.
     ///

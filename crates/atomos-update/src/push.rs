@@ -428,6 +428,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-130. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_verdict_is_one_line_and_reads_back() {
         for verdict in [
@@ -476,6 +477,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-130. Technique: partition. Oracle: specification.
+    ///
     /// Regression (the router's campaigns of `read_machine_report`, 2026-12;
     /// kept here, their bytes escaped, as CONTRIBUTING §1 keeps a text in
     /// UTF-8 with letters beyond ASCII out of the corpus): a refusal whose
@@ -510,6 +513,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-137. Technique: partition. Oracle: specification.
+    ///
     /// Regression (the router's campaigns of `relay_push`, 2026-12; kept
     /// here, their bytes escaped, as CONTRIBUTING §1 keeps a text in UTF-8
     /// with letters beyond ASCII out of the corpus): a writer whose first
@@ -552,6 +557,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-17, REQ-UPDATE-100, REQ-UPDATE-130. Technique: scenario.
+    /// Oracle: specification.
     #[test]
     fn the_writer_asks_on_one_connection_and_is_answered_to_its_verdict() {
         let (writer, administrator) = UnixStream::pair().expect("a pair");
@@ -677,10 +684,10 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0098 -- the writer gives up on an
+    /// Decision 0098 -- the writer gives up on an
     /// administrator's command that says nothing for its idle bound, and
     /// no sooner, a stopped and continued writer reading on (CONTRIBUTING
-    /// §5d rule 38). Technique: boundary of the idle bound. Oracle: the
+    /// §5d rule 38). The case: the idle bound; decided by the
     /// error kind and words of `atomos_cryptography::tls::Uninterrupted`,
     /// and the clock.
     #[test]
@@ -716,6 +723,7 @@ mod tests {
         assert_eq!(silent.join().expect("the command"), "manifest\n");
     }
 
+    /// Verifies: REQ-UPDATE-137. Technique: scenario. Oracle: specification.
     #[test]
     fn the_receiver_carries_each_question_and_file_between_the_writer_and_the_administrator() {
         // The writer of decision 0067 on one side, asking; the
@@ -759,6 +767,8 @@ mod tests {
         assert_eq!(system, Part::System.word().as_bytes());
     }
 
+    /// Verifies: REQ-UPDATE-137, REQ-UPDATE-17. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_receiver_hands_a_file_cut_short_on_as_cut_short_and_stops_at_what_is_no_question() {
         // The administrator goes in the middle of a file: the writer is

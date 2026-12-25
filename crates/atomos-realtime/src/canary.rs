@@ -119,12 +119,16 @@ impl Song {
     /// The canary heard at `now`.
     fn cheep(&self, now: Instant) {
         let since = now.saturating_duration_since(self.start).as_nanos();
+        // Ordering: Release -- pairs with the Acquire load in `Song::heard`; only the
+        // time's own value passes between them, `start` being immutable.
         self.heard
             .store(u64::try_from(since).unwrap_or(u64::MAX), Ordering::Release);
     }
 
     /// When the canary was last heard.
     fn heard(&self) -> Instant {
+        // Ordering: Acquire -- pairs with the Release store in `Song::cheep`; only the
+        // time's own value passes between them, `start` being immutable.
         self.start + Duration::from_nanos(self.heard.load(Ordering::Acquire))
     }
 }

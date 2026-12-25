@@ -28,6 +28,7 @@ fn readelf(path: &str) -> (Option<String>, Vec<String>) {
     (interpreter, needed)
 }
 
+/// Verifies: REQ-BOOT-23. Technique: differential. Oracle: reference (binutils' readelf).
 #[test]
 #[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
 fn readelf_and_the_reader_agree_on_debian_s_programs_and_libraries() {
@@ -111,11 +112,11 @@ fn readelf_hardening(path: &str) -> atomos_image::elf::Hardening {
     }
 }
 
-/// Requirement: the reader says of a real program or library what the
-/// loader reads -- what `readelf` says -- for every protection the base
-/// line's build profile asks for (decision 0300, M24.2). Technique: oracle
-/// comparison over Debian's programs, its libraries and a program Rust
-/// built. Oracle: binutils' readelf.
+/// The reader says of a real program or library what the loader reads --
+/// what `readelf` says -- for every protection the base line's build
+/// profile asks for (decision 0300, M24.2), compared over Debian's
+/// programs, its libraries and a program Rust built, with binutils'
+/// readelf as the reference.
 #[test]
 #[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
 fn readelf_and_the_reader_agree_on_how_programs_and_libraries_are_hardened() {

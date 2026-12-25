@@ -6,6 +6,7 @@
 //! falls back to compiling its own copy, which would leave its name out of
 //! this list; a library added is one more package the image needs.
 
+/// Verifies: REQ-DEP-6. Technique: partition. Oracle: specification.
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
     let linked =

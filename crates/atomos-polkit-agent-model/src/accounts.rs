@@ -155,6 +155,8 @@ mod tests {
         assert_eq!(identities("a\tb:x:1008:1008::/:/bin/sh\n", &[1008]), []);
     }
 
+    /// Verifies: REQ-LOGIN-79. Technique: partition. Oracle: specification
+    /// (passwd(5) and `getpwnam(3)`: the first line of the account).
     #[test]
     fn polkitd_s_user_is_found_by_its_account() {
         let passwd = format!("{PASSWD}polkitd:x:997:997:polkit:/nonexistent:/usr/sbin/nologin\n");

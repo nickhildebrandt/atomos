@@ -48,6 +48,7 @@ fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, 
     )
 }
 
+/// Verifies: REQ-SIGN-32. Technique: scenario. Oracle: specification.
 #[test]
 fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() {
     let asked = answered("trixie.InRelease");
@@ -112,6 +113,7 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
     assert!(matches!(origin, Origin::Snapshot(_)));
 }
 
+/// Verifies: REQ-SIGN-32. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_record_a_snapshot_says_otherwise_of_is_refused_naming_the_line() {
     // Recorded from a trixie whose index changed since: the import the
@@ -153,6 +155,7 @@ fn recall(state: &[u8; 32], releases: &[ReleaseFile]) -> String {
     .to_string()
 }
 
+/// Verifies: REQ-SIGN-32. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_state_its_release_files_do_not_make_is_refused_with_both() {
     let refused = recall(&[0; 32], &recorded_releases());
@@ -188,6 +191,7 @@ fn a_release_file_asked_for_and_not_recorded_or_recorded_and_not_asked_for_is_re
     );
 }
 
+/// Verifies: REQ-SIGN-1. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
     let recorded = record_of(&answered("trixie.InRelease"), Vec::new());

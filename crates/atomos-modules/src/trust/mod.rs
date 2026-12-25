@@ -444,7 +444,7 @@ mod tests {
         }
     }
 
-    /// Verifies: a path is followed through every link on it, a link's own
+    /// A path is followed through every link on it, a link's own
     /// relative target from the link's directory, an absolute one from the
     /// root, `..` a step up. Technique: equivalence classes, with the
     /// boundary of the kernel's bound on links. Oracle: path resolution as
@@ -499,7 +499,7 @@ mod tests {
         assert_eq!(resolved(&image, "/one-more"), None);
     }
 
-    /// Verifies: the roots are every `.crt` file of the two directories, a
+    /// The roots are every `.crt` file of the two directories, a
     /// link that ends at one read as it, and a link to a directory there
     /// refused. Technique: equivalence classes -- a root of each directory,
     /// one deeper down, a file of another ending, a link to a root, a link
@@ -551,7 +551,7 @@ mod tests {
         );
     }
 
-    /// Verifies: the package's list is held to the roots: the same, in
+    /// The package's list is held to the roots: the same, in
     /// order, passes; another root, one more, one fewer or one left out by
     /// `!` is refused where they first part. Technique: equivalence
     /// classes. Oracle: the program's `sed -e '/^$/d' -e '/^#/d' -e '/^!/d'`
@@ -597,7 +597,7 @@ mod tests {
         listed(&Rootfs::new(), &own).expect("nothing listed, nothing shipped");
     }
 
-    /// Verifies: a hook of the program's is refused, by its path; an empty
+    /// A hook of the program's is refused, by its path; an empty
     /// directory of hooks is none. Technique: equivalence classes.
     #[test]
     fn a_hook_of_the_package_s_program_is_refused_and_an_empty_directory_is_none() {
@@ -615,7 +615,7 @@ mod tests {
         );
     }
 
-    /// Verifies: a file of the directory that `openssl rehash` would link
+    /// A file of the directory that `openssl rehash` would link
     /// by its hash -- one certificate or one revocation list, by a name of
     /// its endings in any case, or a link to one -- is refused by its path;
     /// the bundle, a root's own link, a file of two certificates, one that
@@ -689,7 +689,7 @@ mod tests {
         }
     }
 
-    /// Verifies: what stands where the bundle or a link goes is not written
+    /// What stands where the bundle or a link goes is not written
     /// over, and the step says which it could not write. Technique: error
     /// guessing -- a directory at the bundle's path, a file at a link's.
     /// Oracle: the tree's own refusal of both.
@@ -720,7 +720,7 @@ mod tests {
         assert!(why.contains("linking /etc/ssl/certs/Kept.pem"), "{why}");
     }
 
-    /// Verifies: what the module leaves in the directory is the bundle and
+    /// What the module leaves in the directory is the bundle and
     /// the roots' links, and what is not the program's stays. Technique:
     /// state-based -- a directory as an earlier run of the package's
     /// program left it, for a root since gone. Oracle: a fresh run of the

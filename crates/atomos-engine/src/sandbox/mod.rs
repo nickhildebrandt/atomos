@@ -1082,6 +1082,9 @@ impl Sandbox {
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(|| read_back(&pipe, &ended));
             let entered = self.enter(commands, environment);
+            // Ordering: Release -- pairs with the Acquire load in `Waiting::read`; the flag
+            // carries no data of its own -- seeing it, the reader only stops polling for the
+            // pipe's first writer, and what was read returns through `join`.
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
                 entered,
@@ -1148,6 +1151,8 @@ impl std::io::Read for Waiting<'_> {
             match std::io::Read::read(&mut &*self.pipe, buffer) {
                 // Nobody has opened it for writing yet: the inside does as it
                 // starts, a few milliseconds from now.
+                // Ordering: Acquire -- pairs with the Release store after `enter` in `run`; the
+                // flag carries no data of its own -- seeing it, this only stops polling.
                 Ok(0) if !self.waits && !self.ended.load(std::sync::atomic::Ordering::Acquire) => {
                     #[expect(
                         clippy::disallowed_methods,

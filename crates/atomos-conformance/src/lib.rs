@@ -63,6 +63,7 @@ mod module_contract;
 mod motion;
 mod names;
 pub mod order;
+mod orderings;
 pub mod owners;
 mod pages;
 mod panics;
@@ -337,6 +338,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    orderings::RULE,
     markers::RULE,
     records::RULE,
     catalogue::RULE,
@@ -522,6 +524,7 @@ mod tests {
                 "\u{a7}7a.10",
                 "\u{a7}5d rule 34",
                 "\u{a7}5d rule 44 deadlines",
+                "\u{a7}7a rule 13 orderings",
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",

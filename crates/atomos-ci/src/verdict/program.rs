@@ -412,10 +412,12 @@ echo 'test closes ... ok'
         verdict
     }
 
-    /// Verifies: REQ-CI-603, REQ-CI-602. Technique: scenario, end to end
-    /// -- a test job whose one failure is a test `ci/quarantine.tsv` holds
+    /// Verifies: REQ-CI-603, REQ-CI-602. Technique: scenario. Oracle: specification
+    /// (decision 0259, section 9).
+    ///
+    /// End to end: a test job whose one failure is a test `ci/quarantine.tsv` holds
     /// in force, flaky by construction in its repetitions, then the same
-    /// with the row taken away, through the task. Oracle: 0259 §9 -- the
+    /// with the row taken away, through the task. The
     /// test is quarantined, its runs and failures counted, the judgement
     /// the run reads written beside the job's log.
     #[test]
@@ -492,9 +494,11 @@ echo 'test closes ... ok'
         );
     }
 
-    /// Verifies: REQ-CI-603, REQ-CI-606. Technique: scenario, end to end
-    /// -- a test that fails on the seed its stage ran it with, in
-    /// quarantine. Oracle: 0259 §9 and the start cargo gave it -- run
+    /// Verifies: REQ-CI-603, REQ-CI-606. Technique: scenario. Oracle: specification
+    /// (decision 0259, section 9, and the start cargo gave it).
+    ///
+    /// End to end: a test that fails on the seed its stage ran it with, in
+    /// quarantine. Run
     /// again under that start, its seed among its environment, it fails
     /// each time: broken, never quarantined; without its seed it would
     /// pass.
@@ -519,11 +523,13 @@ echo 'test closes ... ok'
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: equivalence partitioning of the
+    /// Verifies: REQ-CI-622. Technique: partition, fault-injection. Oracle: specification
+    /// (the usage, and the status 1 a judging that wrote no verdict ends with).
+    ///
+    /// The partitions are the
     /// command line -- four words, too few, a share that is no number of
-    /// seconds -- and error guessing (a run's directory that cannot be
-    /// written). Oracle: the usage, and the status 1 a judging that wrote
-    /// no verdict ends with, which fails its job (`crate::run`).
+    /// seconds; the fault a run's directory that cannot be
+    /// written. Status 1 fails its job (`crate::run`).
     #[test]
     fn a_command_line_reads_as_the_usage_says_and_a_verdict_unwritten_fails() {
         let words = |words: &[&str]| {

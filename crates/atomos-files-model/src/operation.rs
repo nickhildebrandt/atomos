@@ -1342,6 +1342,8 @@ fn within(value: usize, limit: usize, error: impl FnOnce() -> Error) -> Result<(
 
 /// Fails once `cancel` is set.
 pub(crate) fn cancelled(cancel: &AtomicBool) -> Result<(), Error> {
+    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+    // seeing it the work only stops, reading nothing the canceller wrote before it.
     if cancel.load(Ordering::Relaxed) {
         Err(Error::Cancelled)
     } else {
@@ -1377,6 +1379,8 @@ fn temporary_name() -> OsString {
             u64::from_ne_bytes(bytes)
         })
     });
+    // Ordering: Relaxed -- a count that makes names unique; the read-modify-write alone
+    // yields distinct values, and no other data is published through it.
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
     OsString::from(format!(
         "{TEMPORARY_PREFIX}{token:016x}-{count}{TEMPORARY_SUFFIX}"

@@ -380,8 +380,10 @@ mod tests {
         assert_eq!(search.withdraw_all_but(Path::new("/dev/sda3")), []);
     }
 
-    /// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-15. Technique: fault-injection. Oracle: specification.
-    /// Fault injection -- a controller that cannot be held; decision 0310, "the service dies":
+    /// Verifies: REQ-PERIPHERAL-14, REQ-PERIPHERAL-15. Technique: fault-injection.
+    /// Oracle: specification.
+    ///
+    /// A controller that cannot be held; decision 0310, "the service dies":
     /// every gate opened, said as critical.
     #[test]
     fn a_controller_that_cannot_be_held_opens_every_gate_and_says_so() {

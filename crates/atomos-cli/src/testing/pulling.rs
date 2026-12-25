@@ -144,6 +144,8 @@ struct Over<'a>(&'a AtomicBool);
 
 impl Drop for Over<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in `is`; the flag publishes no data
+        // -- on seeing it the asking thread only stops, and its result returns through `join`.
         self.0.store(true, Ordering::Release);
     }
 }
@@ -176,6 +178,8 @@ fn asking<L>(hub: Hub<'_, L>, (tell, watched): Line<L>, over: &AtomicBool) -> Re
 
 /// Whether the test is over.
 fn is(over: &AtomicBool) -> bool {
+    // Ordering: Acquire -- pairs with the Release store in `Over::drop`; the flag publishes no
+    // data -- on seeing it the asking only stops.
     over.load(Ordering::Acquire)
 }
 

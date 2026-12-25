@@ -127,6 +127,8 @@ fn answer(said: &Said, call: &Message) -> Reply {
         .get(1)
         .and_then(Value::string)
         .filter(|_| member == "Get");
+    // Ordering: Relaxed -- only the flag's own value is read; it is stored on this
+    // thread, and publishes no other data.
     if said.refused.contains(&member.as_str())
         || property.is_some_and(|name| said.refused.contains(&name))
         || (property.is_some() && said.unreadable.load(Ordering::Relaxed))
@@ -138,8 +140,12 @@ fn answer(said: &Said, call: &Message) -> Reply {
         "GetUser" => Reply::Values(vec![path(USER)]),
         "Get" => match body.get(1).and_then(Value::string).unwrap_or_default() {
             "Display" => variant(Value::Struct(vec!["c1".into(), path(said.display)])),
+            // Ordering: Relaxed -- only the flag's own value is read; the test's store
+            // reaches this thread before by its start or the signal channel.
             "Docked" => variant(said.docked.load(Ordering::Relaxed).into()),
             "LidClosed" if said.lid_garbled => variant("closed".into()),
+            // Ordering: Relaxed -- only the flag's own value is read; the stores reach this
+            // thread before by its start, the signal channel or its own program order.
             "LidClosed" => variant(said.lid_closed.load(Ordering::Relaxed).into()),
             "Active" => variant(said.active.into()),
             "LockedHint" => variant(said.locked.into()),
@@ -192,6 +198,8 @@ fn answer(said: &Said, call: &Message) -> Reply {
                         manager_changed("BlockInhibited", "".into())
                     }
                     Lost::Lid | Lost::Unreadable => {
+                        // Ordering: Relaxed -- the flags are read back on this same thread,
+                        // and publish no other data.
                         said.lid_closed.store(true, Ordering::Relaxed);
                         said.unreadable
                             .store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);

@@ -29,6 +29,7 @@ fn a_rate_is_spelled_the_way_nftables_lists_it() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-47. Technique: partition, syntax. Oracle: specification.
 #[test]
 fn only_tcp_and_udp_ports_exist() {
     for bad in [
@@ -46,6 +47,7 @@ fn only_tcp_and_udp_ports_exist() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-50. Technique: syntax, partition. Oracle: specification.
 #[test]
 fn rates_have_a_count_and_a_unit_of_time() {
     for bad in [
@@ -90,6 +92,7 @@ fn limited(limits: &str) -> String {
     )
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn a_rate_is_one_for_both_ways_or_the_two_apart() {
     use atomos_config::schema::firewall::Way;
@@ -110,6 +113,7 @@ fn a_rate_is_one_for_both_ways_or_the_two_apart() {
     assert_eq!(read("download: 5/s"), (Some("5/s".to_owned()), None));
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
     for limits in [
@@ -135,6 +139,7 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-50. Technique: partition. Oracle: specification.
 #[test]
 fn a_rate_the_firewall_cannot_count_is_refused_at_the_field_that_holds_it() {
     for (limits, field, problem) in [
@@ -178,6 +183,7 @@ fn a_rate_that_is_no_text_says_what_a_rate_is() {
     assert!(said.contains("expected a rate"), "{said}");
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: boundary. Oracle: specification.
 #[test]
 fn a_route_s_limit_name_stays_within_what_nftables_takes() {
     // `route.<from>.<to>.<way>` is a named limit of nftables's, whose name
@@ -230,6 +236,7 @@ fn routes_lan_out() -> String {
     limited("ports: [tcp/443]")
 }
 
+/// Verifies: REQ-FIREWALL-52. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_rate_is_one_for_both_ways_or_the_two_apart() {
     use atomos_config::schema::firewall::Way;
@@ -261,6 +268,7 @@ fn a_network_s_rate_is_one_for_both_ways_or_the_two_apart() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-50. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_rate_is_refused_as_a_route_s_is() {
     // Both ways alike and one apart: two answers, at the project file's
@@ -291,6 +299,8 @@ fn a_network_s_rate_is_refused_as_a_route_s_is() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-54. Technique: boundary. Oracle: specification (`concurrent` 1 to
+/// 131072, `new` 1/s to 65535/s).
 #[test]
 fn a_network_s_ceilings_are_what_the_connection_table_can_hold() {
     use atomos_config::schema::firewall::{CONNECTION_TABLE, MOST_A_SECOND};
@@ -378,6 +388,7 @@ fn a_network_s_ceilings_are_what_the_connection_table_can_hold() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-52, REQ-FIREWALL-54. Technique: boundary. Oracle: specification.
 #[test]
 fn a_network_s_limit_and_set_names_stay_within_what_nftables_takes() {
     // `network.<name>.<way>`, `.concurrent`, `.new`: dotted, so that no name

@@ -431,6 +431,8 @@ mod tests {
         handshake_limit, handshake_limits, threshold, window_scale,
     };
 
+    /// Verifies: REQ-FIREWALL-93. Technique: exhaustive.
+    /// Oracle: invariant (no host bit below the prefix).
     #[test]
     fn every_bogon_is_a_network_with_no_host_bit_set() {
         for (base, prefix) in BOGONS {
@@ -440,6 +442,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-93. Technique: boundary, partition.
+    /// Oracle: specification (the IANA registry's globally reachable 192.0.0.9 and 192.0.0.10).
     #[test]
     fn the_anycast_of_pcp_and_turn_stays_reachable_and_their_neighbours_do_not() {
         assert!(globally_reachable(Ipv4Addr::new(192, 0, 0, 9)));
@@ -452,6 +456,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-93. Technique: partition, boundary.
+    /// Oracle: specification (the IANA special-purpose registry).
     #[test]
     fn a_public_address_is_reachable_and_the_special_ones_are_not() {
         assert!(globally_reachable(Ipv4Addr::new(9, 9, 9, 9)));
@@ -478,6 +484,8 @@ mod tests {
         assert!(globally_reachable(Ipv4Addr::new(172, 32, 0, 0)));
     }
 
+    /// Verifies: REQ-FIREWALL-88. Technique: boundary, partition.
+    /// Oracle: specification (the least shift that fits sixteen bits, at most RFC 7323's 14).
     #[test]
     fn the_window_scale_is_the_least_at_which_the_larger_buffer_fits_sixteen_bits() {
         // Linux's defaults: 6 MiB, 2^22, seven bits beyond sixteen.
@@ -494,6 +502,8 @@ mod tests {
         assert_eq!(window_scale(u32::MAX, 0), 14);
     }
 
+    /// Verifies: REQ-FIREWALL-87. Technique: boundary, partition.
+    /// Oracle: specification (a sixteenth of the table over 120 s over the ports, at least one).
     #[test]
     fn the_threshold_keeps_every_proxied_port_s_flood_under_a_sixteenth_of_the_table() {
         // The least table, 131,072 entries.
@@ -517,6 +527,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-87. Technique: partition.
+    /// Oracle: specification (one limit a port at the threshold of all of them).
     #[test]
     fn each_port_s_limit_is_written_at_the_threshold_of_all_of_them() {
         let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
@@ -528,6 +540,8 @@ mod tests {
         assert_eq!(handshake_limits(131_072, &[]), "");
     }
 
+    /// Verifies: REQ-FIREWALL-93. Technique: partition.
+    /// Oracle: specification (nftables' element form).
     #[test]
     fn a_bogon_is_written_as_nftables_writes_an_element() {
         let written = bogons();

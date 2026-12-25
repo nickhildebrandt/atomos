@@ -80,6 +80,8 @@ fn two_compiles_of_the_sources_give_the_same_bytes() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-136. Technique: partition.
+/// Oracle: reference (Debian's clang-19's object of the sources).
 #[test]
 #[ignore = "an oracle: needs clang-19, and the mechanism stage runs it"]
 fn the_object_is_the_one_its_digest_pins() {

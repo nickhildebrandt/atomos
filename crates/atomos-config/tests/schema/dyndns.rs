@@ -207,6 +207,7 @@ fn address_from_is_asked_over_https_alone() {
     assert_eq!(plain.field, "dyndns.address_from");
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_dyndns_secret_is_a_vault_reference() {
     let written = expect_invalid_on(UPLINK, &dyndns(&DYNDNS2.replace("vault:dyndns", "hunter2")));

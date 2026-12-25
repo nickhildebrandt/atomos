@@ -104,6 +104,8 @@ pub fn free(taken: &[u16]) -> Option<u16> {
 mod tests {
     use super::{Error, bytes, entry, free, number, read, with_first};
 
+    /// Verifies: REQ-BOOT-41. Technique: partition, boundary. Oracle: specification (UEFI 2.10,
+    /// section 3.3: little-endian `u16` numbers).
     #[test]
     fn a_boot_order_reads_as_its_numbers_and_writes_back_as_it_was() {
         // This machine's, as efivarfs says it after its attributes.
@@ -119,6 +121,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-41. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_put_first_stands_once_and_the_rest_keep_their_order() {
         assert_eq!(with_first(&[1, 2, 3], &[6]), [6, 1, 2, 3]);
@@ -146,6 +149,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-41. Technique: boundary. Oracle: specification (no entry's number is
+    /// taken; none where every number is).
     #[test]
     fn the_first_free_number_is_the_lowest_no_entry_has() {
         assert_eq!(free(&[]), Some(0));

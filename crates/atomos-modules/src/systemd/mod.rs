@@ -2276,7 +2276,7 @@ impl Module for SystemdUnit {
 mod tests {
     use super::BASELINE;
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -2323,6 +2323,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own() {
         let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();

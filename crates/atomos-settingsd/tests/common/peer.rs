@@ -58,6 +58,8 @@ impl Peer {
             let calls = Arc::clone(&calls);
             let stopped = Arc::clone(&stopped);
             std::thread::spawn(move || {
+                // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+                // thread ends and reads nothing the test wrote before setting it.
                 while !stopped.load(Ordering::Relaxed) {
                     while let Ok(signal) = signals.try_recv() {
                         if connection
@@ -136,6 +138,8 @@ impl Peer {
     /// The service gone from the bus once this returns: its connection
     /// closed, its names let go of -- as a service that exits.
     pub(crate) fn stop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below
+        // synchronises.
         self.stopped.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();

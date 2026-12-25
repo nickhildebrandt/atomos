@@ -576,6 +576,8 @@ fn written_beside(
     use std::sync::atomic::{AtomicU32, Ordering};
 
     static WRITTEN: AtomicU32 = AtomicU32::new(0);
+    // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write alone
+    // yields distinct values, and no other data is published through it.
     let path = directory.join(format!(
         ".atomos-{}-{}.partial",
         std::process::id(),

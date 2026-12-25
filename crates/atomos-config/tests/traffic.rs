@@ -311,12 +311,12 @@ const NONE: [String; 0] = [];
 const PLAIN_NTP: &str = "udp/123 at 203.0.113.80 asked in the clear: \
      #.......................................";
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (pcap's header, the magic number and link type 1).
 #[test]
 fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: partition of malformed inputs (oracle: pcap's header,
-    // the magic number and link type 1).
+    // Malformed inputs, each refused.
     assert!(matches!(read(b"short"), Err(Error::Short)));
     assert!(matches!(read(&[0u8; 24]), Err(Error::NotPcap)));
     let mut other = capture(&[]);
@@ -361,13 +361,12 @@ fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
     }
 }
 
+/// Verifies: STD-SEC-59, STD-SEC-52. Technique: decision-table.
+/// Oracle: specification (each protocol's first bytes: RFC 8446's record, RFC 4253's banner).
 #[test]
 fn what_the_machine_answers_is_held_to_the_protocol_its_opening_declares() {
-    // Verifies: STD-SEC-59, STD-SEC-52
     // Class: P.
-    // Technique: decision table over
-    // what an opening declares x what was said (oracle: each protocol's
-    // first bytes -- RFC 8446's record, RFC 4253's banner).
+    // What an opening declares x what was said.
     let tls = [0x16, 0x03, 0x03, 0x00, 0x7a];
     assert_eq!(
         answered_on(Protocol::Tcp, 22, b"SSH-2.0-OpenSSH_10.0"),
@@ -446,14 +445,14 @@ fn what_the_machine_answers_is_held_to_the_protocol_its_opening_declares() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: decision-table.
+/// Oracle: specification (RFC 8915's extension field types, RFC 7858's port).
 #[test]
 fn what_the_machine_asks_is_encrypted_or_its_declared_way_of_asking_names() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // "DNS over TLS, NTS, never
-    // unencrypted", and Q-243, never plain NTP for its own clock. Technique: decision table
-    // over protocol x the declared way of asking names (oracle: RFC 8915's
-    // extension field types, RFC 7858's port).
+    // unencrypted", and Q-243, never plain NTP for its own clock. The table
+    // is over protocol x the declared way of asking names.
     let over = NamesAsked::OverTls;
     assert_eq!(
         asked(Protocol::Tcp, 853, &[0x16, 0x03, 0x01, 0x02, 0x00], over),
@@ -508,16 +507,17 @@ fn ppp(number: u16) -> Vec<u8> {
     ethernet(MACHINE, 0x8864, &session)
 }
 
+/// Verifies: STD-SEC-59. Technique: decision-table, boundary.
+/// Oracle: specification (RFC 2132's option 6, RFC 1877's options 129 and 131, RFC 1332's
+/// Configure-Ack).
 #[test]
 fn a_joined_network_s_resolver_is_asked_in_the_clear_only_where_the_network_named_it() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-joined` row passes a question only to a resolver the capture
-    // shows a network naming to the machine. Technique: decision table over
-    // who named the resolver -- nobody, another resolver, a DHCP server, the
-    // provider's IPCP, the machine itself -- and boundary values of each
-    // protocol's options (oracle: RFC 2132's option 6, RFC 1877's options
-    // 129 and 131, RFC 1332's Configure-Ack).
+    // shows a network naming to the machine. The table is over who named
+    // the resolver -- nobody, another resolver, a DHCP server, the
+    // provider's IPCP, the machine itself -- and each protocol's options
+    // are taken at their bounds.
     let question = b"\x12\x34\x01\x00";
     let joined = |before: &[Vec<u8>]| {
         asked_after(
@@ -596,19 +596,19 @@ fn a_joined_network_s_resolver_is_asked_in_the_clear_only_where_the_network_name
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: decision-table.
+/// Oracle: specification (the declaration, and RFC 1035's port 53 over UDP and TCP).
 #[test]
 fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-project` row (Q-634, M5.132): until the project's router
     // offers DNS over TLS, a machine asks it on port 53 -- a client its
     // project's router serves, and a router asking the project's names of
     // another that runs a network it joins. The row passes a question to
     // an address the configuration names as its project's resolver, and to
-    // no other. Technique: decision table over the address asked -- the
+    // no other. The table is over the address asked -- the
     // project's resolver, a foreign one, a router the configuration does
-    // not name as its project's -- x the port x the way names are asked
-    // (oracle: the declaration, and RFC 1035's port 53 over UDP and TCP).
+    // not name as its project's -- x the port x the way names are asked.
     let question = b"\x12\x34\x01\x00";
     let of = |to: [u8; 4], protocol: Protocol, port: u16, declared: &Declared| {
         let frames = [frame(
@@ -704,17 +704,17 @@ fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: boundary.
+/// Oracle: specification (RFC 1035's question section, and its message length over TCP).
 #[test]
 fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-project` row for a machine that runs its own resolver: it
     // asks the project's for the project's names alone, and a name of the
-    // world asked there in the clear is a finding. Technique: boundary
-    // values of the name -- the zone itself, a name below it in another
+    // world asked there in the clear is a finding. The names at the zone's
+    // edge -- the zone itself, a name below it in another
     // case, a name that ends in its last label alone, the root -- over UDP
-    // and TCP, and a question too short to read (oracle: RFC 1035's
-    // question section, and its message length over TCP).
+    // and TCP, and a question too short to read.
     let question_for = |name: &[u8], protocol: Protocol| {
         let mut message = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
         message.extend(name);
@@ -776,16 +776,16 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_
     }
 }
 
+/// Verifies: STD-SEC-59. Technique: exhaustive.
+/// Oracle: specification (the roadmap's table and the calendar).
 #[test]
 fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
-    // Verifies: STD-SEC-59
     // Class: B.
     // The owner's rule of 2026-12-22: exceptions expire and cannot be
     // forgotten. A row that is no fact of its protocol but an open question
     // (`dns-joined`, `dns-project`) carries its question, the roadmap row that ends it --
     // not yet built -- and its last day, which passed fails this test.
-    // Technique: property over every row (oracle: the roadmap's table and
-    // the calendar).
+    // Every row is checked.
     let roadmap = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
     )
@@ -951,13 +951,13 @@ fn of_every_row() -> Vec<Vec<u8>> {
     ]
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (the `EtherType` and protocol numbers of IEEE 802 and IANA).
 #[test]
 fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // The classification table.
-    // Technique: one case per row, and one outside every row (oracle: the
-    // EtherType and protocol numbers of IEEE 802 and IANA).
+    // The classification table: one case per row, and one outside every
+    // row.
     assert_eq!(
         found_as(&of_every_row(), &declared_router(NamesAsked::OfTheNetwork)),
         NONE
@@ -994,16 +994,17 @@ fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: boundary.
+/// Oracle: specification (IEEE 802.11F's frame, as Linux's `ieee80211_send_layer2_update`
+/// sends it).
 #[test]
 fn the_layer_2_update_is_the_exact_frame_an_access_point_sends_and_no_other() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `layer2-update` row: the frame an access point sends to the
     // broadcast address in a station's name the moment it lets it in --
-    // the machine never sends it -- and no other LLC frame. Technique:
-    // boundary values around the exact frame, each byte of it changed, the
-    // destination changed (oracle: Linux's
-    // `ieee80211_send_layer2_update`, after IEEE 802.11F).
+    // the machine never sends it -- and no other LLC frame. The cases lie
+    // around the exact frame: each byte of it changed, the destination
+    // changed.
     let judged = |frame: Vec<u8>| {
         classified(
             &read(&capture(&[frame])).expect("read"),
@@ -1048,16 +1049,17 @@ fn the_layer_2_update_is_the_exact_frame_an_access_point_sends_and_no_other() {
     assert_eq!(judged(tagged), [Verdict::Clear(Clear::Layer2Update)]);
 }
 
+/// Verifies: STD-SEC-59. Technique: decision-table.
+/// Oracle: specification (RFC 6762 sections 3, 5.1 and 6).
 #[test]
 fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: decision table of a datagram to multicast DNS's group: its
+    // A datagram to multicast DNS's group: its
     // source port (5353 or another) x what it says (a query, a response,
     // too short to say) x its destination port (5353 or another), from a
-    // machine that declares no reflector. Oracle: RFC 6762 section 3 (the
-    // group and its port), section 5.1 (a one-shot query from any port) and
-    // section 6 (a response is sent from 5353, and any other ignored).
+    // machine that declares no reflector. RFC 6762's section 3 gives the
+    // group and its port, section 5.1 a one-shot query from any port, and
+    // section 6 a response sent from 5353, any other ignored.
     const GROUP: [u8; 4] = [224, 0, 0, 251];
     const QUERY: &[u8] = b"\x12\x34\x00\x00";
     const RESPONSE: &[u8] = b"\x00\x00\x84\x00";
@@ -1097,17 +1099,18 @@ fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (decision 0284's exemption: the protocol's group, a provided link).
 #[test]
 fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence partitioning of a datagram the machine sends
-    // from multicast DNS's, SSDP's or the reflector's search port by its
+    // A datagram the machine sends
+    // from multicast DNS's, SSDP's or the reflector's search port, by its
     // peer -- the protocol's group, a peer on a network the machine
     // provides, a peer on a network it is only a client of, a peer beyond
-    // its links -- and of a port that is none of the three. Oracle:
+    // its links -- and a port that is none of the three. By
     // decided.md's exemption by protocol with the coordinator's reading of
-    // 2026-12-22 beside it (decision 0284): discovery has no encrypted form,
+    // 2026-12-22 beside it, discovery has no encrypted form,
     // and is exempt only toward the protocol's group or a peer on a link the
     // machine provides.
     const MDNS_GROUP: [u8; 4] = [224, 0, 0, 251];
@@ -1209,13 +1212,13 @@ fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
     }
 }
 
+/// Verifies: STD-SEC-59. Technique: boundary.
+/// Oracle: specification (IPv4's prefixes, 0 to 32).
 #[test]
 fn a_link_of_a_prefix_past_32_bits_holds_nobody() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: boundary values of a declared link's prefix, one past
-    // IPv4's 32 -- which no configuration writes, and no reading accepts.
-    // Oracle: IPv4's prefixes, 0 to 32: a link that is none holds no peer.
+    // A declared link's prefix one past IPv4's 32 -- which no configuration
+    // writes, and no reading accepts: a link that is none holds no peer.
     let mut past = declared_router(NamesAsked::OverTls);
     past.provides = vec![(Ipv4Addr::from(OFFICE), 33)];
     let answer = frame(
@@ -1231,13 +1234,12 @@ fn a_link_of_a_prefix_past_32_bits_holds_nobody() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (decision 0284: the exemption is the reflector's alone).
 #[test]
 fn a_machine_that_declares_no_reflector_says_no_ssdp() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence partitioning of the machine -- declaring the
-    // reflector's ports or not. Oracle: decision 0284, the exemption is the
-    // reflector's alone.
+    // The machine declares the reflector's ports or not.
     const SSDP: [u8; 4] = [239, 255, 255, 250];
     let mut quiet = declared_router(NamesAsked::OverTls);
     quiet
@@ -1256,14 +1258,14 @@ fn a_machine_that_declares_no_reflector_says_no_ssdp() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (decision 0284: the exemption is the three ports' alone).
 #[test]
 fn a_discovery_port_that_is_none_of_the_three_is_judged_as_any_port() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence partitioning of a port the machine declares
+    // A port the machine declares
     // for discovery -- multicast DNS's, SSDP's, the reflector's search
-    // port, or one beside them. Oracle: decision 0284, the exemption is the
-    // three ports' alone: a datagram from another port declared for
+    // port, or one beside them. A datagram from another port declared for
     // discovery is judged as any datagram is, even toward SSDP's group.
     const SSDP: [u8; 4] = [239, 255, 255, 250];
     let mut beside = declared_router(NamesAsked::OverTls);
@@ -1281,15 +1283,15 @@ fn a_discovery_port_that_is_none_of_the_three_is_judged_as_any_port() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (the exemption reaches no further than the links the machine provides).
 #[test]
 fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: error guessing, the review's case -- a responder on the
+    // The review's case -- a responder on the
     // machine's multicast DNS port answering, in the clear, a unicast query
-    // that came from the internet through its uplink. Oracle: the exemption
-    // reaches no further than the links the machine provides (decided.md,
-    // the coordinator's reading of 2026-12-22).
+    // that came from the internet through its uplink -- judged by decided.md
+    // and the coordinator's reading of 2026-12-22.
     let asked = frame(
         CLIENT,
         Protocol::Udp,
@@ -1310,14 +1312,15 @@ fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: exhaustive.
+/// Oracle: specification (the rows' own protocols).
 #[test]
 fn every_row_is_the_verdict_of_a_frame_and_each_verdict_is_said_as_its_row() {
-    // Verifies: STD-SEC-59
     // Class: C.
     // The classification table as the
-    // classification's data. Technique: exhaustive over the rows -- the
+    // classification's data: every row -- the
     // match below fails to compile on a row it does not place -- and a
-    // frame of each (oracle: the rows' own protocols).
+    // frame of each.
     let placed = |clear: Clear| match clear {
         Clear::Arp
         | Clear::Dhcp
@@ -1378,12 +1381,12 @@ fn every_row_is_the_verdict_of_a_frame_and_each_verdict_is_said_as_its_row() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: partition, metamorphic.
+/// Oracle: specification (IEEE 802.1Q's tag and RFC 2516's session header).
 #[test]
 fn a_frame_is_read_tagged_untagged_or_in_a_session() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence of three encapsulations of one packet
-    // (oracle: IEEE 802.1Q's tag and RFC 2516's session header).
+    // Three encapsulations of one packet, read as one.
     let plain = frame(
         MACHINE,
         Protocol::Udp,
@@ -1402,13 +1405,12 @@ fn a_frame_is_read_tagged_untagged_or_in_a_session() {
     }
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (the two sides' cards and the timing of RFC 3022's translation).
 #[test]
 fn what_the_machine_routes_or_masquerades_is_its_client_s() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: state partition of a flow's ends -- the machine's own,
-    // routed, translated (oracle: the two sides' cards and the timing of
-    // RFC 3022's translation).
+    // A flow's ends -- the machine's own, routed, translated.
     const DMZ: [u8; 4] = [172, 16, 20, 5];
     const HOST: [u8; 6] = [0x52, 0x54, 0x00, 0xa1, 0x00, 0x02];
     assert_eq!(
@@ -1478,12 +1480,11 @@ fn what_the_machine_routes_or_masquerades_is_its_client_s() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: syntax. Oracle: relation (the round trip).
 #[test]
 fn a_declaration_is_written_and_read_back_as_it_was() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: round trip, and every malformed field (oracle: the
-    // declaration itself).
+    // A round trip, and every malformed field.
     let declared = declared_router(NamesAsked::OverTls);
     let written = declared.written();
     assert!(written.starts_with("tcp/22=ssh,udp/53=dns,"), "{written}");
@@ -1573,14 +1574,14 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
     }
 }
 
+/// Verifies: STD-SEC-59. Technique: partition.
+/// Oracle: specification (the claims' format as the daemon reads them, `wire::write`).
 #[test]
 fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: partition of a run's
+    // A run's
     // inputs -- captures held, a finding, a card or a capture unread, claims
-    // without the claim or with another kind under its id (oracle: the
-    // claims' format as the daemon reads them, `wire::write`).
+    // without the claim or with another kind under its id.
     let claim = |check| Expectation {
         id: CLAIM.to_owned(),
         level: Level::Four,
@@ -1616,9 +1617,8 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
     );
     // A wire on which the card judged said nothing: somebody else's card
     // was judged there, and the machine's not at all -- said whatever the
-    // rest holds. Technique: partition of the cards by whether the machine
-    // sent from them (oracle: every wire carries a network the machine
-    // joins, which it says so on).
+    // rest holds. The cards differ by whether the machine sent from them:
+    // every wire carries a network the machine joins, which it says so on.
     let somebody = capture(&[arp(CLIENT, OFFICE)]);
     let silent = |card: &str| {
         format!(

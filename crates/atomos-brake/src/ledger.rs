@@ -831,6 +831,7 @@ mod tests {
         assert_eq!(super::signers_said(&["anna".to_owned()]), "anna");
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: syntax. Oracle: relation (the round trip).
     #[test]
     fn a_ledger_reads_back_as_it_was_written_each_entry_chained() {
         let mut ledger = ledger();
@@ -889,6 +890,7 @@ mod tests {
         assert_eq!(Ledger::read(bare.text().as_bytes()).expect("reads"), bare);
     }
 
+    /// Verifies: REQ-UPDATE-102. Technique: partition. Oracle: specification.
     #[test]
     fn what_was_decided_last_of_a_statement_is_its_outcome() {
         let ledger = ledger();
@@ -961,6 +963,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn a_record_that_would_not_read_back_as_itself_is_refused_and_nothing_added() {
         // The security review, finding 4: an approval recorded with nobody
@@ -1070,6 +1073,7 @@ mod tests {
         assert_eq!(blocked.granted("nick", &at(1)), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_changed_taken_out_or_put_in_breaks_the_chain_at_its_line() {
         let text = ledger().text();
@@ -1112,6 +1116,7 @@ mod tests {
         assert!(atomos_error::said(&error).contains("changed, taken out or put in"));
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_entry_is_refused_at_its_line() {
         let mut ledger = ledger();
@@ -1173,6 +1178,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-102. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn an_epoch_holds_every_count_unknown_for_a_day_and_ages_what_came_before() {
         let broken = Ledger::anew(b"what did not read", at(1_000));
@@ -1227,6 +1233,7 @@ mod tests {
         assert_eq!(reset.unsound(&at(DAY + 20)), None);
     }
 
+    /// Verifies: REQ-UPDATE-103. Technique: boundary. Oracle: specification.
     #[test]
     fn the_oldest_entries_go_once_the_ledger_is_full_and_they_are_a_day_old() {
         let mut ledger = Ledger::default();
@@ -1256,6 +1263,7 @@ mod tests {
         assert_eq!(read, compacted);
     }
 
+    /// Verifies: REQ-UPDATE-103. Technique: partition. Oracle: specification.
     #[test]
     fn compaction_carries_a_block_the_kept_acts_and_the_anchor_forward_uncounted() {
         let mut ledger = Ledger::default();
@@ -1320,6 +1328,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification (the SHA-256 of
+    /// the line as written).
     #[test]
     fn an_entry_s_line_is_what_its_digest_is_over() {
         let entry = Entry {
@@ -1342,6 +1352,7 @@ mod tests {
             let _ = Ledger::read(&bytes);
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn any_ledger_reads_back_as_written(
             weights in proptest::collection::vec(1u64..1_000_000, 0..20),
@@ -1363,6 +1374,8 @@ mod tests {
             proptest::prop_assert_eq!(Ledger::read(ledger.text().as_bytes()).expect("reads"), ledger);
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: syntax, property. Oracle: specification (the
+        /// first line is the format's name alone).
         #[test]
         fn a_ledger_begins_with_its_name_alone_and_nothing_else_reads_as_one(
             first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-ledger".to_owned()), "[ -~]{0,30}"],
@@ -1380,6 +1393,8 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip,
+        /// both ways).
         #[test]
         fn a_record_is_appended_exactly_where_it_reads_back_as_itself(
             actor in "[ -~]{0,8}",
@@ -1426,6 +1441,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn every_record_of_names_and_signers_is_appended_and_reads_back(
             actor in "[a-z0-9-]{1,12}",

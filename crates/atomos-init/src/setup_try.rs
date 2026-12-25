@@ -293,6 +293,7 @@ mod tests {
         names
     }
 
+    /// Verifies: REQ-BOOT-104, REQ-BOOT-106. Technique: partition. Oracle: specification.
     #[test]
     fn setup_s_try_is_given_back_under_the_name_before_systemd_boot_s_start() {
         let root = root_holding("atomos_20261213T0000Z+1-2.efi");
@@ -314,6 +315,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-104. Technique: partition. Oracle: specification.
     #[test]
     fn a_start_that_counted_no_try_gives_none_back() {
         let root = root_holding("atomos_1.efi");
@@ -336,6 +338,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-BOOT-106, REQ-BOOT-107. Technique: partition. Oracle: specification.
     #[test]
     fn a_count_no_start_leaves_or_a_file_that_is_no_uki_is_left_and_said() {
         // None of these counted a try of a version: said without one
@@ -394,6 +397,7 @@ mod tests {
         assert_eq!(names(root.path()), ["atomos_1+2-1.efi"]);
     }
 
+    /// Verifies: REQ-BOOT-104, REQ-BOOT-107. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_with_a_slash_is_a_file_in_a_directory_below_and_is_left() {
         // `/` parts the path as `\` does, for the repair of the ESP as for
@@ -417,6 +421,7 @@ mod tests {
         assert_eq!(names(root.path()), ["a", "atomos_1+1-2.efi"]);
     }
 
+    /// Verifies: REQ-BOOT-107. Technique: partition. Oracle: specification.
     #[test]
     fn a_variable_that_does_not_read_is_said_as_not_known_and_by_its_name() {
         let unread = Error::Unread(crate::machine_id::Error::VariableUnread {
@@ -443,6 +448,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-BOOT-108. Technique: partition. Oracle: specification.
     #[test]
     fn setup_stopped_before_its_give_back_says_the_try_stays_counted() {
         assert_eq!(
@@ -477,6 +483,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-104, REQ-BOOT-106, REQ-BOOT-107. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn a_file_is_renamed_back_and_a_name_already_there_is_left_alone() {
         let directory = tempfile::Builder::new()
@@ -511,6 +519,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-107. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_file_that_is_not_there_is_said_with_the_kernel_s_words() {
         let directory = tempfile::Builder::new()

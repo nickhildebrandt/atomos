@@ -161,6 +161,7 @@ pub fn overlap(first: &str, second: &str) -> Option<String> {
 mod tests {
     use super::overlap;
 
+    /// Verifies: REQ-VAULT-225, REQ-LOGIN-112. Technique: partition. Oracle: specification.
     #[test]
     fn nested_domains_overlap_in_either_order() {
         // The shortest: `*` stands for nothing as well.
@@ -174,6 +175,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-225, REQ-LOGIN-112. Technique: partition. Oracle: specification.
     #[test]
     fn a_wildcard_overlaps_a_literal_it_covers_and_not_one_it_does_not() {
         assert_eq!(
@@ -186,6 +188,7 @@ mod tests {
         assert_eq!(overlap("gw", "nas,gw").as_deref(), Some("gw"));
     }
 
+    /// Verifies: REQ-VAULT-225, REQ-LOGIN-112. Technique: partition. Oracle: specification.
     #[test]
     fn a_negated_pattern_refuses_what_it_matches_in_either_list() {
         assert_eq!(
@@ -201,6 +204,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-225, REQ-LOGIN-112. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_is_never_empty_and_any_character_counts() {
         // `*` against `*`: a name of the one character neither names.

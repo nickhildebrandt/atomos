@@ -60,6 +60,8 @@ fn digest(bytes: &[u8]) -> String {
     hex::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
+/// Verifies: REQ-LOGIN-8. Technique: scenario.
+/// Oracle: approved (the SHA-256 and count `data/blocklist-sources.tsv` records).
 #[test]
 fn the_shipped_list_is_the_one_recorded_and_reads() {
     let bytes = std::fs::read(LIST_PATH).expect("the list reads");
@@ -87,6 +89,8 @@ fn the_shipped_list_is_the_one_recorded_and_reads() {
     assert!(!list.contains("tulips under a violet harbour at noon"));
 }
 
+/// Verifies: REQ-LOGIN-8. Technique: scenario.
+/// Oracle: approved (the shipped file, byte for byte; each source by its recorded SHA-256).
 #[test]
 #[ignore = "a measurement: run it with --ignored when the lists data/blocklist-sources.tsv names are downloaded into the directory ATOMOS_PASSWORD_LISTS names"]
 fn the_shipped_list_is_built_from_its_sources() {

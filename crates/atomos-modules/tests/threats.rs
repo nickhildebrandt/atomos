@@ -119,6 +119,7 @@ const SETTINGS: &str = "/etc/atomos/feeds";
 const FRAGMENT: &str = "/etc/unbound/atomos.d/20-threats.conf";
 const PASSED: &str = "/etc/unbound/policies/passthru.atomos.ts13.de.rpz";
 
+/// Verifies: REQ-FIREWALL-105. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_asks_upstream_refuses_what_its_project_s_feeds_list() {
     // The free feeds: of names, Feodo Tracker alone.

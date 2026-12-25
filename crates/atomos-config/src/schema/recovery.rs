@@ -1162,6 +1162,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-144, REQ-VAULT-213, REQ-VAULT-214. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn an_administrator_admitted_by_the_recovery_key_reads_and_the_use_is_said_until_acknowledged()
     {
@@ -1224,6 +1226,7 @@ mod tests {
         assert_eq!(admitted.len(), 3);
     }
 
+    /// Verifies: REQ-VAULT-197. Technique: partition. Oracle: specification.
     #[test]
     fn an_administrator_admitted_by_the_recovery_key_admits_another_with_no_first_among_them() {
         let it = Recovered::new();
@@ -1241,6 +1244,7 @@ mod tests {
         project(&entries, &recovery).expect("it reads");
     }
 
+    /// Verifies: REQ-VAULT-213. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_forged_admission_by_the_recovery_key_is_refused_at_its_field() {
         let it = Recovered::new();
@@ -1323,6 +1327,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-212. Technique: partition. Oracle: specification.
     #[test]
     fn a_recovery_key_nobody_admitted_vouched_for_is_refused_at_made() {
         let it = Recovered::new();
@@ -1420,6 +1425,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-212, REQ-VAULT-216. Technique: partition. Oracle: specification.
     #[test]
     fn a_rotated_key_nobody_signed_for_admits_nobody() {
         // The attack: eve writes a "rotated" key of her own into the file,
@@ -1468,6 +1474,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-216. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_replaced_signs_only_what_its_replacement_covers_whatever_day_it_says() {
         let it = Recovered::new();
@@ -1536,6 +1543,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-216. Technique: partition. Oracle: specification.
     #[test]
     fn a_replacement_s_days_and_uses_are_its_own_and_in_order() {
         let it = Recovered::new();
@@ -1608,6 +1616,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-214. Technique: partition. Oracle: specification.
     #[test]
     fn an_acknowledgement_is_a_signed_word_of_another_administrator() {
         let it = Recovered::new();
@@ -1663,6 +1672,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-214. Technique: partition. Oracle: specification.
     #[test]
     fn an_acknowledgement_counts_only_from_an_administrator_admitted_independently_of_the_use() {
         let it = Recovered::new();
@@ -1770,6 +1780,7 @@ mod tests {
         assert_eq!(lone.as_deref(), Some("carl, whom nobody admitted"));
     }
 
+    /// Verifies: REQ-PERM-132, REQ-VAULT-197. Technique: partition. Oracle: specification.
     #[test]
     fn only_the_first_administrator_admits_themselves() {
         // mallory, written in by hand and admitting herself: refused as the
@@ -1805,6 +1816,7 @@ mod tests {
         assert_eq!(super::dependent(recovery, &list, "bert", "ada"), None);
     }
 
+    /// Verifies: REQ-VAULT-214. Technique: partition. Oracle: specification.
     #[test]
     fn a_use_nobody_can_acknowledge_yet_says_so_and_stays_said() {
         // Every administrator there is came by the recovery key: ada, the
@@ -1840,6 +1852,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-213. Technique: partition. Oracle: specification.
     #[test]
     fn a_use_that_is_no_record_of_the_recovery_key_is_refused_at_its_field() {
         let it = Recovered::new();

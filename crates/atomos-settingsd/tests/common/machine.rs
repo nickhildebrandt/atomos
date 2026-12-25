@@ -339,6 +339,8 @@ fn notification_server(bus: &Bus) -> Peer {
         )],
         Box::new(
             move |call: &Message| match call.member().map(ToString::to_string).as_deref() {
+                // Ordering: Relaxed -- a sequence that only makes notification numbers
+                // unique; nothing else is published through it.
                 Some("Notify") => Reply::Values(vec![next.fetch_add(1, Ordering::Relaxed).into()]),
                 _ => Reply::Values(Vec::new()),
             },

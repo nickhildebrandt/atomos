@@ -49,6 +49,7 @@ fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> 
     )
 }
 
+/// Verifies: REQ-BOOT-154. Technique: partition. Oracle: specification.
 #[test]
 fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     let image = build(INSTALLED, &Recording::default());
@@ -106,6 +107,7 @@ fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: partition. Oracle: specification.
 #[test]
 fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_started() {
     // The flagship keeps Kea's leases on its pool (decision 0094); its
@@ -158,6 +160,7 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: partition. Oracle: reference (`systemd-tmpfiles`).
 #[test]
 #[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
@@ -225,6 +228,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     );
 }
 
+/// Verifies: REQ-BOOT-154. Technique: partition. Oracle: specification.
 #[test]
 fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced() {
     let image = build(INSTALLED, &Recording::default());
@@ -484,7 +488,7 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
-    // Requirement: the ARC's unit holds root's rights only as far as writing
+    // The ARC's unit holds root's rights only as far as writing
     // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
     // Technique: an oracle, systemd's own measure of the unit as the build
     // writes it. Oracle: `systemd-analyze security --offline`.
@@ -526,6 +530,7 @@ pools:
         path: /var/papers
 ";
 
+/// Verifies: REQ-VAULT-73. Technique: partition. Oracle: specification.
 #[test]
 fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     let image = build(ENCRYPTED, &Recording::default());
@@ -598,6 +603,8 @@ pools:
         path: /srv
 ";
 
+/// Verifies: REQ-VAULT-64, REQ-VAULT-110, REQ-VAULT-274. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_the_rest() {
     let image = build(ENCRYPTED_FIRST, &Recording::default());
@@ -1094,6 +1101,7 @@ fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-PERM-22. Technique: partition. Oracle: specification.
 #[test]
 fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_the_audit_holds() {
     use atomos_config::schema::storage::{create_unit, import_unit, key_unit};

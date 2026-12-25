@@ -459,6 +459,7 @@ mod tests {
         (code, String::from_utf8(journal).expect("text"))
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_there_is_protected_where_the_kernel_runs_the_program_for_it() {
         let root = tempfile::tempdir().expect("a directory");
@@ -477,6 +478,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_there_and_unprotected_is_the_version_s_fault_saying_why() {
         let root = tempfile::tempdir().expect("a directory");
@@ -528,6 +530,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_not_there_is_the_hardware_s_fault_unless_its_socket_is_there() {
         let root = tempfile::tempdir().expect("a directory");
@@ -559,6 +562,7 @@ mod tests {
         assert!(Assessed::Unmade(Vec::new()).faults_the_version());
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_assessment_fails_for_the_version_s_faults_alone_and_says_each() {
         let root = tempfile::tempdir().expect("a directory");
@@ -637,6 +641,7 @@ mod tests {
         std::fs::write(&context.packets, listed).expect("the sockets");
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_network_kea_serves_is_served_where_its_kea_holds_a_socket_on_its_interface() {
         let root = tempfile::tempdir().expect("a directory");
@@ -686,6 +691,7 @@ mod tests {
         assert!(Assessed::Unserved(3).faults_the_version());
     }
 
+    /// Verifies: REQ-FIREWALL-144. Technique: scenario. Oracle: specification.
     #[test]
     fn a_kea_is_waited_for_within_the_patience() {
         let root = tempfile::tempdir().expect("a directory");

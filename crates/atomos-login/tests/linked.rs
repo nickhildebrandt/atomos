@@ -4,6 +4,7 @@
 //! objects, by the names decision 0039 gives them -- PAM's among them
 //! (DQ-12) -- and nothing else.
 
+/// Verifies: REQ-DEP-6. Technique: scenario. Oracle: observation (the program's dynamic section).
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
     let linked =

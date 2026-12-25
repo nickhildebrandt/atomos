@@ -253,6 +253,7 @@ pub fn build<'password>(passwords: impl IntoIterator<Item = &'password str>) -> 
 mod tests {
     use super::{BUCKETS, Blocklist, FINGERPRINTS, MAGIC, STARTS, Unreadable, build, fingerprint};
 
+    /// Verifies: REQ-LOGIN-11. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_built_holds_its_passwords_in_any_form_and_nothing_short() {
         let bytes = build([
@@ -276,6 +277,8 @@ mod tests {
         assert_eq!(empty.len(), FINGERPRINTS);
     }
 
+    /// Verifies: REQ-LOGIN-10, REQ-LOGIN-11. Technique: partition, boundary.
+    /// Oracle: relation (a list built and read back finds what it was built from).
     #[test]
     fn two_passwords_of_one_bucket_are_kept_in_order_and_both_found() {
         // Passwords whose fingerprints share a bucket, found by trying.
@@ -303,6 +306,8 @@ mod tests {
         assert_eq!(list.len(), 1);
     }
 
+    /// Verifies: REQ-LOGIN-10, REQ-LOGIN-11. Technique: syntax, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn a_file_of_another_shape_is_refused_for_what_is_wrong() {
         assert_eq!(Blocklist::read(b"APWLIST\n"), Err(Unreadable::NotAList));
@@ -360,6 +365,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-8, REQ-LOGIN-10. Technique: scenario. Oracle: invariant.
     #[test]
     fn the_shipped_list_reads() {
         let list = Blocklist::shipped().expect("the shipped list reads");

@@ -702,6 +702,7 @@ mod tests {
         roots
     }
 
+    /// Verifies: REQ-LOGIN-21. Technique: partition. Oracle: specification.
     #[test]
     fn only_an_answer_to_a_secret_prompt_is_kept_for_the_list() {
         // On the list of compromised passwords, as a name could be.
@@ -719,6 +720,8 @@ mod tests {
         assert_eq!(secrets, ["first", "password1234"]);
     }
 
+    /// Verifies: REQ-LOGIN-54. Technique: boundary. Oracle: specification (once a minute,
+    /// with how many were passed over since).
     #[test]
     fn a_line_of_a_kind_is_said_once_a_minute_with_how_many_were_not() {
         let hush = Hush::default();
@@ -740,6 +743,8 @@ mod tests {
         assert_eq!(hush.heard(later + HUSHED_FOR), Some(String::new()));
     }
 
+    /// Verifies: REQ-LOGIN-50. Technique: boundary. Oracle: specification (the longest
+    /// frame, its NUL included).
     #[test]
     fn a_frame_is_no_longer_than_the_longest_however_the_reads_fell() {
         use std::io::Write as _;
@@ -779,6 +784,7 @@ mod tests {
         assert_eq!(frame.expose_secret().len(), crate::protocol::LONGEST - 1);
     }
 
+    /// Verifies: REQ-LOGIN-36, REQ-LOGIN-37. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_session_s_leader_is_the_greeter_or_a_lock_screen_and_nobody_else_is() {
         // This test's own process, at both ends of a socket pair, judged by
@@ -846,6 +852,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-36, REQ-LOGIN-41. Technique: partition. Oracle: specification.
     #[test]
     fn the_greeter_s_account_is_found_beside_the_persons() {
         let directory = tempfile::tempdir().expect("a directory");

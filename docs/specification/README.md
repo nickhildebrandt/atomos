@@ -70,7 +70,7 @@ source that owes them named in the inventory.
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
-| TEST | The test tooling | `REQ-TEST-<n>` | -- | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
+| TEST | The test tooling | `REQ-TEST-<n>` | [test.md](test.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 
@@ -648,6 +648,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/motion.rs | critical | [0257](../decisions/0257-the-desktop-s-one-motion.md); CONTRIBUTING §5d | the rule of the desktop's one motion; a false pass lets the gate pass a departure |
 | crates/atomos-conformance/src/names/ | critical | CONTRIBUTING §5d; REQ-CI-40; REQ-CI-43; REQ-CI-45; REQ-CI-47 | the rules of names; a false pass lets the gate pass a name the rules refuse |
 | crates/atomos-conformance/src/order/ | minor | REQ-CI-544; REQ-CI-545 | derive and import order |
+| crates/atomos-conformance/src/orderings.rs | critical | CONTRIBUTING §7a; REQ-CI-772 | the rule that an atomic ordering weaker than `SeqCst` says why where it is written; a false pass lets an ordering nobody reasoned about through |
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
 | crates/atomos-conformance/src/pages.rs | critical | CONTRIBUTING §8 | the rule that every page is reached by links; a false pass lets a page fall out of the brain |
 | crates/atomos-conformance/src/panics.rs | critical | CONTRIBUTING §6; REQ-CI-42 | the rule of no unwrap and no expect outside the tests; a false pass lets a panic into the product |
@@ -1718,7 +1719,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
-| crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
+| crates/atomos-testkit/src/oracle.rs | critical | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); REQ-CI-570; REQ-CI-771 | Debian's programs an oracle test asks, laid over the machine's; a layer laid in the wrong order lets an oracle read the machine's files for the image's and pass |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
 | crates/atomos-testkit/src/pairwise.rs | minor | CONTRIBUTING §7a | pairwise combinations |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | the files a peer test stands the machine in by |

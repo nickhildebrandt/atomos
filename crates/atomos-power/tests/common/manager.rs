@@ -91,6 +91,8 @@ impl Manager {
         let thread = {
             let stopped = Arc::clone(&stopped);
             std::thread::spawn(move || {
+                // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+                // thread ends and reads nothing the test wrote before setting it.
                 while !stopped.load(Ordering::Relaxed) {
                     let Ok((stream, _)) = listener.accept() else {
                         #[expect(
@@ -142,8 +144,8 @@ impl Manager {
 
 impl Drop for Manager {
     fn drop(&mut self) {
-        // A flag alone, which guards no other memory: no ordering is needed
-        // beyond its own, and the join below waits for the thread.
+        // Ordering: Relaxed -- a flag alone, which guards no other memory: no ordering
+        // is needed beyond its own, and the join below waits for the thread.
         self.stopped.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();

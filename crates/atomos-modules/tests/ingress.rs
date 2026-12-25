@@ -67,6 +67,8 @@ fn values(unit: &str, directive: &str) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-FIREWALL-138, REQ-FIREWALL-141, REQ-PERM-59, REQ-FIREWALL-134.
+/// Technique: scenario. Oracle: specification.
 #[test]
 fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket() {
     let image = build_config(&on(PROJECT, ROUTER), &Nothing);
@@ -158,6 +160,7 @@ fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket()
     assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-ingress.service"));
 }
 
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
 #[test]
 fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
     let client = build_config(
@@ -200,6 +203,8 @@ fn compiled(directory: &std::path::Path) -> Vec<u8> {
     std::fs::read(directory.join("ingress.o")).expect("the object")
 }
 
+/// Verifies: REQ-FIREWALL-134. Technique: exhaustive. Oracle: reference (every link file
+/// Debian's udev ships, read itself).
 #[test]
 #[ignore = "an oracle: needs Debian 13's udev, and the mechanism stage runs it"]
 fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
@@ -237,6 +242,8 @@ fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
     assert_eq!(matching, dropped);
 }
 
+/// Verifies: REQ-FIREWALL-136. Technique: metamorphic. Oracle: relation (two compiles in
+/// two directories give the same bytes, naming neither directory).
 #[test]
 #[ignore = "an oracle: needs clang-19, and the mechanism stage runs it"]
 fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {

@@ -106,6 +106,7 @@ mod tests {
     use crate::feed::Feed;
     use crate::networks::Network;
 
+    /// Verifies: REQ-FIREWALL-109. Technique: partition. Oracle: specification.
     #[test]
     fn each_set_is_named_for_what_fills_it() {
         assert_eq!(blocked(Feed::Feodo), "blocked.feodo");
@@ -129,6 +130,7 @@ mod tests {
         assert_eq!(said(&["CH", "DE", "AT", "DE"]), "countries.at.ch.de");
     }
 
+    /// Verifies: REQ-FIREWALL-104. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn every_set_is_flushed_and_filled_in_one_transaction() {
         let networks: Vec<Network> = (0..=u32::try_from(AT_ONCE).expect("small"))

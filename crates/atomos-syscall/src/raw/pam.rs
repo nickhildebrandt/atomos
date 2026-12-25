@@ -514,6 +514,9 @@ mod tests {
         unboxed(data);
     }
 
+    /// Verifies: REQ-LOGIN-44. Technique: fault-injection.
+    /// Oracle: specification (`PAM_CONV_ERR`, and no array handed back).
+    ///
     /// A conversation that fails, or answers fewer messages than it was asked,
     /// hands PAM back nothing.
     ///

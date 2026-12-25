@@ -47,6 +47,7 @@ fn the_same_account_declared_twice_is_rejected() {
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_private_key_is_called_out_as_such() {
     // Pasting a private key here is a mistake with consequences, and the
@@ -134,6 +135,7 @@ const RSA_2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDbSoGj0TYRfRlZ128M
 
 const RSA_3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDFHunt468J1JRLcWk/Ue1ZBhMNkOUCyPwYNaWTrAhIKDAtAyXMPLajrdRWiPoFMqNKyo9LIwufCEQU8DKdpButRZCqtrityj9/amW7rzzqfUHN/xl1z05WnVYkWZDZtPiQaHU9swhw76gDhjKuRnbsSpjcm0daOqsSKPcw852gALzDGeCgY2qhuuRO9J6CrwWg69r/hxWgWUwpRjBdrKvxlJTsIYUw3Chkzi9tSi6HxEyUm4r77q4NHYbjt8D6i6QX2wm3RATOs6LQ1yE5iElSZ1GAqiCfb85hpYmZrxOJ0PkYG+Tdnmy3CfBPn6p9+vEThWDy0hnr6yezqmz4Uy3sKFmuUAOZfR4ACJi0pnfQCqoLOBgJ678OM1XPk51lXtQjo10kk6enpS8phhGhydUrZENse3Hd2f10jKjGLNHlPgGOzkE6fohjTQuo6fmA5OMWB32SQElGTe7roV2TcWUCJnJWolIT4wXj2h23iBG4Xv2P4tVLJIWVULW7Kuwgbd8= long@example";
 
+/// Verifies: REQ-LOGIN-98. Technique: boundary, partition. Oracle: specification.
 #[test]
 fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_length() {
     // sshd on the machine refuses it (`RequiredRSASize 3072`): refused here
@@ -172,6 +174,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
     }
 }
 
+/// Verifies: REQ-LOGIN-98. Technique: boundary. Oracle: specification.
 #[test]
 fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
     // Granted, as a key on an account has to be: the ssh block names it --
@@ -193,6 +196,7 @@ const RSA_3070: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgDYrm9kLBFglvhFYLda7
 
 const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW/dSnLBFS2JZVBY6GBKz8Nt/Q6cv9zxGqju0yN9iMasjkAjHbLk9oEWML+HbxoWrqni6UDyrK7XiEmSmvaZOuNGwAeCuRspeuxFZ+plCLyxY2WI3vH7A68DluHvX5IWejv1EeKLPnVsPUY+1CuO8gKL4I/B1fmtSoyh9FrXc5tlcuhTlstxl3G5i5mKo+Lc+gwHV95rheCDStmHtUoMnyy3M51uByVeE79aizsLfwCyLYIKro194cwLtunrfMVxwM1m0OSRVWXTsfj42ZFbCbwaxt4p2flfIBe+++48AUG5JveM1YmRVzhSyFGDHBIe0hRbyPS8HcwUacJ+EwOE2Kd0z05LR0MNLX95husvagc4txYdfG2XAQ81zlvyws6w77sSs8PlsKIG6IgfcAFeUp4h7YS2h8g2KPzQTBwUZ7r8JAPm5e/zf9XifZ9Y7seP6tml6F064VxppIqHaOKSWu5qc37lMpRt5xjL24FEXnxQuJcvDCoHw6/7aufIcpr8S1a7CkRlm8/EkokLegfSoOKfsuw9nksgWpQ6l+EHw7YgLX4VbLfqNu8kmxahVWJ0kc9OFgtzrc35bnRC7Fr/hFlunCce7uqI9dwn7qPAMvlN24+z2Vqt7VyH1ilUOUAuIb+M5dA5XzsHvnOWIA9t5N02kPuw== four@example";
 
+/// Verifies: REQ-LOGIN-98. Technique: boundary. Oracle: specification.
 #[test]
 fn an_rsa_key_s_length_is_counted_to_the_bit() {
     let invalid = expect_invalid(&format!(
@@ -265,6 +269,7 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
     assert_eq!(invalid.field, "dns.upstream");
 }
 
+/// Verifies: REQ-PERM-4. Technique: partition. Oracle: specification.
 #[test]
 fn root_is_not_an_account_to_declare() {
     let invalid = expect_invalid("users:\n  - name: root\n    service: false\n");

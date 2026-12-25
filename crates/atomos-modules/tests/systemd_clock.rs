@@ -34,6 +34,8 @@ fn a_service_started_once_a_boot_is_never_started_again_by_anything() {
     }
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (`CAP_SYS_TIME` bounding
+/// and ambient where granted, an empty bounding set and no ambient line where not).
 #[test]
 fn a_unit_granted_the_clock_keeps_its_calls_and_no_other_unit_does() {
     // CAP_SYS_TIME is what the time service's steerer is for (decision

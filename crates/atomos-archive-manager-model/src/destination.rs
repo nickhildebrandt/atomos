@@ -652,6 +652,9 @@ fn hidden<T>(
     static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut tries = 0;
     loop {
+        // Ordering: Relaxed -- enough for a sequence that makes hidden names unique: the
+        // read-modify-write gives each call its own value, and no other data is published
+        // through it.
         let name = format!(
             "{}{}{}",
             Partial::Extracted.prefix(token),

@@ -675,6 +675,8 @@ impl Roots {
     /// -- one a crash left goes once it is a day old -- and renamed into
     /// place.
     fn written(&self, path: &Path, root: &Root) -> Result<(), Error> {
+        // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         let temporary = self.directory.join(format!(
             ".{}-{}",
             std::process::id(),

@@ -69,6 +69,7 @@ fn every_image_is_hardened_without_being_asked() {
     }
 }
 
+/// Verifies: REQ-LOGIN-105. Technique: partition. Oracle: specification.
 #[test]
 fn no_generator_of_systemd_s_opens_a_way_in_by_ssh_the_ssh_block_did_not_declare() {
     // systemd-ssh-generator binds sshd to vsock and to local sockets of its
@@ -246,15 +247,15 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 
 #[test]
 fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
-    // Requirement: a claim's command is a program the machine has
-    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
-    // and the hardening claims read every setting back with `sysctl -n` on
-    // every machine -- so the module that makes them true installs it, not
-    // a package that happens to depend on it (chrony did, through ucf, until
-    // the time service took its place, decision 0207, and 37 claims then
-    // found no `sysctl`). Technique: a machine of each role, built with a
-    // sandbox that records what dpkg is handed. Oracle: the claims derived
-    // for it, and the packages handed.
+    // A claim's command is a program the machine has (atomos-config's
+    // tests/commands.rs names `sysctl`'s package, procps), and the hardening
+    // claims read every setting back with `sysctl -n` on every machine -- so
+    // the module that makes them true installs it, not a package that
+    // happens to depend on it (chrony did, through ucf, until the time
+    // service took its place, decision 0207, and 37 claims then found no
+    // `sysctl`). The cases: a machine of each role, built with a sandbox
+    // that records what dpkg is handed; decided by the claims derived for
+    // it, and the packages handed.
     for config in [consumer(), provider()] {
         let reads_back = expectations::derive(&config).iter().any(|claim| {
             use expectations::Check;
@@ -469,6 +470,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
     );
 }
 
+/// Verifies: REQ-LOGIN-105. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
     use atomos_modulekit::module::Module as _;
@@ -927,12 +929,15 @@ fn every_example_machine() -> Vec<String> {
     machines
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
-/// no unit atomos writes is left without an exposure ceiling unnoticed --
-/// the half of `hardening:exposure/every_unit_held` the build already
-/// knows, before any machine runs. Technique: every example's every
-/// machine (the whole population the project ships as a reference).
-/// Oracle: `expectations::holding`, the classification the running
+/// Verifies: STD-SEC-32, STD-SEC-34. Technique: exhaustive. Oracle: reference
+/// (`expectations::holding`, the classification the running machine's claim embeds).
+///
+/// CONTRIBUTING sections 12b and 12e: no unit atomos writes is left without an
+/// exposure ceiling unnoticed -- the half of
+/// `hardening:exposure/every_unit_held` the build already knows, before
+/// any machine runs. The cases: every example's every machine (the whole
+/// population the project ships as a reference); decided by
+/// `expectations::holding`, the classification the running
 /// machine's claim embeds -- a unit atomos's modules write under
 /// `/etc/systemd/system`, a file and no template, is under a ceiling,
 /// run as shipped for its reason, or a debt row of `UNHELD`.
@@ -969,10 +974,12 @@ fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() 
     );
 }
 
-/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
-/// a keyring starts before the keyring answers. Technique: every
-/// example's every machine, as above. Oracle: the image audit's twelfth
-/// rule, `audit::every_credential_after_its_giver`, which every build
+/// Verifies: STD-SEC-77. Technique: exhaustive. Oracle: reference (the image audit's
+/// twelfth rule, `audit::every_credential_after_its_giver`).
+///
+/// No unit that loads a credential from a keyring starts before the
+/// keyring answers. The cases: every example's every machine, as above;
+/// decided by the image audit's twelfth rule, which every build
 /// asks of the finished image -- asked here of what the modules wrote,
 /// so that a module that forgets the order is caught by its own tests.
 #[test]

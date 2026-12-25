@@ -539,6 +539,8 @@ mod tests {
         write,
     };
 
+    /// Verifies: REQ-VAULT-25, REQ-VAULT-27, REQ-VAULT-249. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn what_the_cryptography_refused_is_said_in_the_vault_s_words() {
         let weak = Error::from(password::Error::Weak { asked: Cost::FLOOR });
@@ -615,6 +617,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-24. Technique: partition. Oracle: specification.
     #[test]
     fn a_header_says_the_three_parameters_and_the_salt() {
         let written = a_header();
@@ -628,6 +631,7 @@ mod tests {
         assert_eq!(salt, [7u8; 16]);
     }
 
+    /// Verifies: REQ-VAULT-24, REQ-VAULT-39. Technique: syntax. Oracle: specification.
     #[test]
     fn a_header_that_is_not_one_says_what_is_wrong_with_it() {
         for (broken, expected) in [
@@ -663,6 +667,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-15, REQ-VAULT-29, REQ-VAULT-30, REQ-VAULT-31, REQ-VAULT-33.
+    /// Technique: partition. Oracle: specification.
     #[test]
     fn a_file_is_its_header_its_key_and_a_line_for_each_entry() {
         let mut entries = BTreeMap::new();
@@ -704,6 +710,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-39, REQ-VAULT-33, REQ-VAULT-36. Technique: syntax.
+    /// Oracle: specification.
     #[test]
     fn a_file_that_is_not_a_vault_says_so_before_anybody_is_asked_for_a_passphrase() {
         // The master key as this atomos wraps one, where a case is about a
@@ -750,6 +758,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-37. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_name_is_a_name_and_not_a_sentence() {
         for good in ["a", "wlan_office", "pppoe-isp", "key9"] {
@@ -803,6 +812,7 @@ mod tests {
         }
 
         proptest! {
+            /// Verifies: REQ-VAULT-39. Technique: property. Oracle: invariant (no panic).
             #[test]
             fn any_text_is_read_or_refused_and_nothing_else(
                 lines in prop::collection::vec(line(), 0..8)
@@ -822,6 +832,7 @@ mod tests {
                 }
             }
 
+            /// Verifies: REQ-VAULT-36. Technique: property. Oracle: specification.
             #[test]
             fn a_master_key_wrapped_in_another_size_is_refused_as_it_is_read(
                 size in (0..2 * WRAPPED).prop_filter("another size", |size| *size != WRAPPED),
@@ -835,6 +846,7 @@ mod tests {
                 );
             }
 
+            /// Verifies: REQ-VAULT-15. Technique: property. Oracle: relation (a round trip).
             #[test]
             fn what_is_written_is_what_is_read(
                 wrapped in prop::collection::vec(any::<u8>(), WRAPPED),

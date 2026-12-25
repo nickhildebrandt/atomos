@@ -351,6 +351,8 @@ impl Bound {
         let out = Arc::new(AtomicBool::new(false));
         let marked = Arc::clone(&out);
         let source = glib::timeout_source_new(after, None, glib::Priority::DEFAULT, move || {
+            // Ordering: Relaxed -- a flag that publishes no data: who sees it (`passed`) only
+            // stops waiting, reading nothing written here before it.
             marked.store(true, Ordering::Relaxed);
             glib::ControlFlow::Break
         });
@@ -360,6 +362,8 @@ impl Bound {
 
     /// Whether the time is out.
     fn passed(&self) -> bool {
+        // Ordering: Relaxed -- a flag that is only polled and publishes no data: on seeing
+        // it the wait only ends, reading nothing the source wrote before it.
         self.out.load(Ordering::Relaxed)
     }
 }

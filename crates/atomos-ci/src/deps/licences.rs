@@ -659,10 +659,11 @@ mod tests {
         ),
     ];
 
+    /// Verifies: REQ-CI-531, REQ-DEP-3. Technique: decision-table. Oracle: specification.
+    ///
     /// The fixed cases of `ci/licence-boundary.py`, each with the number of
-    /// findings the script answered: the port's differential, as a
-    /// combinatorial table of member licences, copyleft edges, grants and
-    /// attributions.
+    /// findings the script answered: a table of member licences, copyleft
+    /// edges, grants and attributions.
     #[test]
     fn the_script_s_cases_are_answered_as_it_answered_them() {
         // The second graph empty: the script read both locks as one.
@@ -682,9 +683,10 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-531. Technique: partition. Oracle: specification.
     #[test]
     fn a_grant_is_not_judged_against_one_graph_alone() {
-        // Oracle: the fuzz targets' graph not said, a grant the workspace's
+        // The fuzz targets' graph not said, a grant the workspace's
         // names nothing for is no finding -- the unsaid graph is the one --
         // while a member's licence is judged all the same.
         let metadata = graph(&[("tool", "MIT")], &[], &["tool"]);

@@ -163,6 +163,7 @@ mod tests {
         (ran, asked)
     }
 
+    /// Verifies: REQ-FIREWALL-169. Technique: boundary. Oracle: specification.
     #[test]
     fn a_run_cut_short_is_made_again_and_says_how_often() {
         let (ran, asked) = interrupting(ATTEMPTS - 1);
@@ -185,6 +186,7 @@ mod tests {
         assert_eq!(asked, 1);
     }
 
+    /// Verifies: REQ-FIREWALL-169. Technique: boundary. Oracle: specification.
     #[test]
     fn a_run_cut_short_at_every_attempt_is_said_so_and_not_refused() {
         let (ran, asked) = interrupting(u32::MAX);
@@ -202,6 +204,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-169. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn every_number_of_runs_cut_short_ends_within_the_attempts_or_is_said_so() {
         for interruptions in 0..ATTEMPTS * 3 {
@@ -222,6 +225,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-169. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_the_kernel_refuses_is_not_made_again_and_says_why() {
         for (code, why) in [

@@ -923,6 +923,8 @@ struct Stopping<'a>(&'a AtomicBool);
 
 impl Drop for Stopping<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire loads of `stop` in `starving`; the
+        // flag publishes no data, the threads only ending on it.
         self.0.store(true, Ordering::Release);
         *SILENCED
             .lock()
@@ -946,6 +948,8 @@ fn starving<'scope>(
         scope.spawn(move || {
             let thread = atomos_syscall::thread::gettid().expect("its number");
             told.send(thread.as_raw_nonzero().get()).expect("told");
+            // Ordering: Acquire -- pairs with the Release stores of `go` and `stop` in the
+            // test; the flags publish no data, the thread reading nothing the test wrote.
             while !go.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
                 #[expect(
                     clippy::disallowed_methods,
@@ -954,6 +958,8 @@ fn starving<'scope>(
                 std::thread::sleep(Duration::from_millis(1));
             }
             sched_setaffinity(thread, &[busy]).expect("held to one processor");
+            // Ordering: Acquire -- pairs with the Release stores of `stop`; the flag
+            // publishes no data, the thread only ending on it.
             while !stop.load(Ordering::Acquire) {
                 let ran = Instant::now();
                 while ran.elapsed() < RUNS {
@@ -1091,6 +1097,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
             for thread in &threads {
                 assert_eq!(asked(*thread), Ok(Vec::new()), "{thread}");
             }
+            // Ordering: Release -- pairs with the Acquire load of `go` in `starving`; the
+            // flag publishes no data, the threads reading nothing the test wrote.
             go.store(true, Ordering::Release);
             *SILENCED.lock().expect("the clock") = Some((kept.own("canary"), Instant::now()));
             demoted_within(&kept, count);
@@ -1104,6 +1112,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
                     ),
                 "{refused:?}"
             );
+            // Ordering: Release -- pairs with the Acquire loads of `stop` in `starving`; the
+            // flag publishes no data, the threads only ending on it.
             stop.store(true, Ordering::Release);
         });
         (threads, served)

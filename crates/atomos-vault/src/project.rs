@@ -708,6 +708,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-VAULT-168, REQ-VAULT-173. Technique: partition. Oracle: specification.
     #[test]
     fn every_administrator_opens_the_vault_with_their_own_key() {
         let admins = keys(2);
@@ -749,6 +750,7 @@ mod tests {
         assert!(format!("{vault:?}").contains("entries: 2"));
     }
 
+    /// Verifies: REQ-VAULT-174. Technique: partition. Oracle: specification.
     #[test]
     fn an_administrator_admitted_is_a_line_more_and_nothing_else_changes() {
         let admins = keys(2);
@@ -780,6 +782,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-175. Technique: partition. Oracle: specification.
     #[test]
     fn an_administrator_removed_opens_nothing_written_after() {
         let admins = keys(2);
@@ -810,6 +813,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-173, REQ-VAULT-30. Technique: partition. Oracle: specification.
     #[test]
     fn a_vault_with_a_line_changed_opens_nothing() {
         let admins = keys(1);
@@ -852,6 +856,8 @@ mod tests {
         assert!(!opened.remove("isp"));
     }
 
+    /// Verifies: REQ-VAULT-173, REQ-VAULT-38, REQ-VAULT-39. Technique: syntax.
+    /// Oracle: specification.
     #[test]
     fn what_is_no_project_vault_says_what_about_it_is_not() {
         let admins = keys(1);
@@ -917,6 +923,7 @@ mod tests {
         assert!(matches!(Vault::create(&[]), Err(Error::Unusable { .. })));
     }
 
+    /// Verifies: REQ-VAULT-182. Technique: partition. Oracle: specification.
     #[test]
     fn a_vault_sealed_under_a_passphrase_is_refused_as_a_former_form_and_not_as_damage() {
         // The form a project's vault had before decision 0057: a machine's,
@@ -946,6 +953,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-249. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_key_could_not_do_is_said_as_it_said_it() {
         let error = said(&crate::administrator::Error::Passphrase);
@@ -970,6 +978,7 @@ mod tests {
         }
 
         proptest! {
+            /// Verifies: REQ-VAULT-39. Technique: property. Oracle: invariant (no panic).
             #[test]
             fn any_text_is_a_project_vault_or_refused(
                 lines in prop::collection::vec(line(), 0..8)
@@ -977,6 +986,7 @@ mod tests {
                 let _ = read(&lines.join("\n"));
             }
 
+            /// Verifies: REQ-VAULT-178. Technique: property. Oracle: relation (a round trip).
             #[test]
             fn every_anchor_reads_back_as_it_was_written(
                 founder in proptest::option::of("SHA256:[A-Za-z0-9+/]{1,8}"),
@@ -1017,6 +1027,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-178, REQ-VAULT-175. Technique: scenario. Oracle: specification.
     #[test]
     fn the_anchor_is_kept_sealed_through_a_rewrite_and_a_new_key() {
         let held = keys(2);
@@ -1063,6 +1074,7 @@ mod tests {
         assert_eq!(anchor.differences(&anchor), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-VAULT-178. Technique: syntax. Oracle: specification.
     #[test]
     fn an_anchor_out_of_its_place_or_twice_is_no_vault() {
         let held = keys(1);
@@ -1098,6 +1110,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-178. Technique: syntax, decision-table. Oracle: specification.
     #[test]
     fn an_anchor_reads_only_what_it_writes_and_says_each_difference() {
         let written = "founder a\nadministrator a\nadministrator b\nappointed d right: lock\n\
@@ -1151,6 +1164,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-178. Technique: decision-table. Oracle: specification.
     #[test]
     fn an_appointment_put_back_or_widened_differs_and_one_removed_does_not() {
         let kept =
@@ -1177,6 +1191,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-178. Technique: partition. Oracle: specification.
     #[test]
     fn an_anchor_that_does_not_open_or_is_no_text_is_damaged() {
         let held = keys(1);

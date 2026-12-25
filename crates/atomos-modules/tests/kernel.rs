@@ -295,7 +295,7 @@ fn a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it() {
 
 #[test]
 fn a_list_of_modules_built_in_that_is_not_depmod_s_refuses_the_image() {
-    // Requirement: M15.71 -- modules.builtin read by the one reader, which
+    // M15.71 -- modules.builtin read by the one reader, which
     // refuses a line that is no module's place. Technique: boundary, a
     // list whose second line is a directory.
     let why = kernel_with(vec![

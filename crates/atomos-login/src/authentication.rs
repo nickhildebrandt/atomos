@@ -362,6 +362,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-44. Technique: partition. Oracle: specification (no step in
+    /// time is late, a thread gone is gone).
     #[test]
     fn a_transaction_that_says_nothing_is_late_and_one_gone_is_gone() {
         let (events, stepped) = std::sync::mpsc::channel();
@@ -481,6 +483,7 @@ mod tests {
         (bridge, answers, stepped)
     }
 
+    /// Verifies: REQ-LOGIN-44. Technique: partition. Oracle: specification.
     #[test]
     fn a_conversation_fails_closed() {
         let within = Duration::from_millis(10);
@@ -515,6 +518,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-45. Technique: state-transition. Oracle: specification.
     #[test]
     fn an_answer_too_late_for_its_prompt_is_never_taken_for_the_next() {
         let (mut bridge, answers, _stepped) = bridged(Duration::from_millis(10));
@@ -533,6 +537,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-42, REQ-LOGIN-44. Technique: partition. Oracle: specification.
     #[test]
     fn an_outcome_is_a_guess_a_refusal_or_a_failure_of_the_system_s() {
         assert_eq!(Outcome::of(Ok(())), Outcome::Authenticated);
@@ -574,6 +579,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-43. Technique: partition. Oracle: specification.
     #[test]
     fn a_module_that_changed_the_account_is_refused() {
         assert_eq!(same_account(Some("alice"), "alice"), Ok(()));

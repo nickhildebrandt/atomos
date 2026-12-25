@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn what_a_fetch_brings_that_is_not_the_part_named_is_refused_and_not_kept() {
-        // Requirement: Q-307, never a download that is not the file named.
+        // Q-307, never a download that is not the file named.
         // Technique: fault injection, a fetch that brings other bytes than
         // its digest names. Oracle: the digest.
         let directory = tempfile::TempDir::new().expect("a directory");

@@ -14,6 +14,8 @@ use atomos_modules::apt::Apt;
 /// Debian's archive keyring, as atomos carries it.
 const KEYRING: &[u8] = include_bytes!("../data/debian-archive-keyring.pgp");
 
+/// Verifies: REQ-SIGN-2. Technique: partition.
+/// Oracle: specification (the keyring carried beside the package module, `data/`).
 #[test]
 fn the_archive_is_the_release_atomos_builds_its_updates_and_its_security_suite() {
     let upstream = Apt.upstream().expect("it installs from one");

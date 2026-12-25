@@ -46,6 +46,8 @@ const NO_MEMORY: u32 = 2;
 /// An abstract socket's name, new for each listener a test makes.
 fn address() -> SocketAddr {
     static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Ordering: Relaxed -- a sequence that only makes the socket names unique; nothing
+    // else is published through it.
     SocketAddr::from_abstract_name(format!(
         "atomos-wayland-security-context-{}-{}",
         std::process::id(),

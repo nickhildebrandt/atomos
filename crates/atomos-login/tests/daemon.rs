@@ -32,6 +32,7 @@ fn step(answer: Result<Value, (String, Value)>) -> Value {
     answer.expect("a step")["step"].clone()
 }
 
+/// Verifies: REQ-LOGIN-41. Technique: partition. Oracle: specification.
 #[test]
 fn the_greeter_lists_the_persons_and_not_the_services() {
     let bed = Bed::new(&Made::default());
@@ -50,6 +51,7 @@ fn the_greeter_lists_the_persons_and_not_the_services() {
     assert!(shown.ends_with(", .. }"), "{shown}");
 }
 
+/// Verifies: REQ-LOGIN-40. Technique: state-transition. Oracle: specification.
 #[test]
 fn the_right_password_starts_the_session_of_that_person_only() {
     let bed = Bed::new(&Made::default());
@@ -78,6 +80,7 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-14, REQ-LOGIN-40. Technique: partition. Oracle: specification.
 #[test]
 fn a_wrong_password_fails_counts_and_starts_nothing() {
     let bed = Bed::new(&Made::default());
@@ -109,6 +112,8 @@ fn wrong(client: &mut common::Client, account: &str, count: u32) {
     }
 }
 
+/// Verifies: REQ-LOGIN-12, REQ-LOGIN-15. Technique: boundary, partition.
+/// Oracle: specification (five free failures, then the first wait).
 #[test]
 fn five_failures_make_that_account_wait_and_no_other() {
     let bed = Bed::new(&Made::default());
@@ -134,6 +139,7 @@ fn five_failures_make_that_account_wait_and_no_other() {
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-12. Technique: state-transition, boundary. Oracle: specification.
 #[test]
 fn the_right_password_ends_the_account_s_run() {
     let bed = Bed::new(&Made::default());
@@ -148,6 +154,7 @@ fn the_right_password_ends_the_account_s_run() {
     step(greeter.call("Begin", &json!({"account": "alice"})));
 }
 
+/// Verifies: REQ-LOGIN-15, REQ-LOGIN-30. Technique: partition. Oracle: specification.
 #[test]
 fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
     // Root is PAM's program for the console's login and polkit's helper:
@@ -171,6 +178,7 @@ fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-39, REQ-LOGIN-41. Technique: partition. Oracle: specification.
 #[test]
 fn root_authenticates_any_person_and_starts_no_session() {
     let bed = Bed::new(&Made::default());
@@ -202,6 +210,7 @@ fn root_authenticates_any_person_and_starts_no_session() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
 
+/// Verifies: REQ-LOGIN-2, REQ-LOGIN-30. Technique: partition. Oracle: specification.
 #[test]
 fn an_answer_is_judged_in_its_normal_form() {
     // Full-width letters, as an input method writes them, and a ligature:
@@ -220,6 +229,7 @@ fn an_answer_is_judged_in_its_normal_form() {
     assert_eq!(done.get("prompt"), None);
 }
 
+/// Verifies: REQ-LOGIN-21. Technique: partition. Oracle: specification.
 #[test]
 fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed() {
     let bed = Bed::new(&Made {
@@ -253,6 +263,7 @@ fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed()
     );
 }
 
+/// Verifies: REQ-LOGIN-14. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_authentication_given_up_spends_no_guess() {
     let bed = Bed::new(&Made::default());
@@ -286,6 +297,7 @@ fn an_authentication_given_up_spends_no_guess() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-38. Technique: partition. Oracle: specification.
 #[test]
 fn a_lock_screen_authenticates_its_own_person_and_nobody_else() {
     let bed = Bed::new(&Made::default());
@@ -313,6 +325,7 @@ fn a_lock_screen_authenticates_its_own_person_and_nobody_else() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
 
+/// Verifies: REQ-LOGIN-41. Technique: partition. Oracle: specification.
 #[test]
 fn the_greeter_names_a_person_of_this_machine() {
     let bed = Bed::new(&Made::default());
@@ -332,6 +345,7 @@ fn the_greeter_names_a_person_of_this_machine() {
     }
 }
 
+/// Verifies: REQ-LOGIN-36. Technique: partition. Oracle: specification.
 #[test]
 fn anybody_else_is_closed_unanswered() {
     let bed = Bed::new(&Made::default());
@@ -341,6 +355,7 @@ fn anybody_else_is_closed_unanswered() {
     assert_eq!(other.reply(), None);
 }
 
+/// Verifies: REQ-LOGIN-44, REQ-LOGIN-14. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_module_that_cannot_reach_what_it_needs_fails_closed_and_counts_nothing() {
     let bed = Bed::new(&Made {
@@ -357,6 +372,7 @@ fn a_module_that_cannot_reach_what_it_needs_fails_closed_and_counts_nothing() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-42. Technique: partition. Oracle: specification.
 #[test]
 fn an_expired_account_is_refused_without_a_guess_spent() {
     let bed = Bed::new(&Made {
@@ -387,6 +403,7 @@ fn what_the_modules_say_reaches_the_greeter() {
     );
 }
 
+/// Verifies: REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_module_that_takes_too_long_fails_closed() {
     let bed = Bed::new(&Made {
@@ -401,6 +418,7 @@ fn a_module_that_takes_too_long_fails_closed() {
     );
 }
 
+/// Verifies: REQ-LOGIN-44, REQ-LOGIN-45. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_that_comes_too_late_fails_closed() {
     let bed = Bed::new(&Made {
@@ -436,6 +454,7 @@ fn a_session_systemd_did_not_take_is_said() {
     );
 }
 
+/// Verifies: REQ-LOGIN-19. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_guess_that_cannot_be_counted_is_not_made() {
     let bed = Bed::new(&Made {
@@ -453,6 +472,7 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
     assert!(bed.started.accounts.lock().expect("held").is_empty());
 }
 
+/// Verifies: REQ-LOGIN-49. Technique: partition. Oracle: specification.
 #[test]
 fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
     let bed = Bed::new(&Made {
@@ -485,6 +505,7 @@ fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
     }
 }
 
+/// Verifies: REQ-LOGIN-50. Technique: syntax. Oracle: specification (Varlink's error names).
 #[test]
 fn varlink_s_own_interface_is_answered() {
     let bed = Bed::new(&Made::default());
@@ -537,6 +558,7 @@ fn varlink_s_own_interface_is_answered() {
     assert_eq!(raw(&mut greeter, "not a call"), None);
 }
 
+/// Verifies: REQ-LOGIN-50. Technique: boundary. Oracle: specification.
 #[test]
 fn a_frame_longer_than_the_daemon_reads_ends_the_connection() {
     let bed = Bed::new(&Made::default());
@@ -548,6 +570,7 @@ fn a_frame_longer_than_the_daemon_reads_ends_the_connection() {
     assert_eq!(greeter.reply(), None);
 }
 
+/// Verifies: REQ-LOGIN-47. Technique: boundary. Oracle: specification.
 #[test]
 fn no_more_transactions_run_than_the_most() {
     // A module that blocks: each Begin is given up while its transaction
@@ -601,6 +624,7 @@ fn a_reply_to_a_client_gone_ends_the_connection() {
     }
 }
 
+/// Verifies: REQ-LOGIN-48. Technique: boundary. Oracle: specification.
 #[test]
 fn no_more_connections_are_served_than_the_most() {
     let bed = Bed::new(&Made::default());
@@ -620,6 +644,7 @@ fn no_more_connections_are_served_than_the_most() {
     drop(held);
 }
 
+/// Verifies: REQ-LOGIN-48. Technique: boundary, partition. Oracle: specification.
 #[test]
 fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
     let bed = Bed::new(&Made::default());
@@ -645,6 +670,7 @@ fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
     drop(held);
 }
 
+/// Verifies: REQ-LOGIN-14, REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     // The right password, and then a module that outlasts the daemon's
@@ -666,6 +692,7 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-46. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_prompt_after_a_judged_answer_keeps_its_guess_counted() {
     // A module that judges the answer and goes on, and one after it that
@@ -687,6 +714,7 @@ fn a_prompt_after_a_judged_answer_keeps_its_guess_counted() {
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
 }
 
+/// Verifies: REQ-LOGIN-55. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     // The right password, and a module that puts a directory where the
@@ -707,6 +735,8 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     assert!(bed.directory.path().join("attempts").is_dir());
 }
 
+/// Verifies: REQ-LOGIN-53. Technique: partition.
+/// Oracle: observation (`PAM_RUSER` as Linux-PAM's `pam_exec` hands it on).
 #[test]
 fn pam_is_told_who_asks() {
     // A stack that admits only what the greeter asks: pam_exec hands its
@@ -729,6 +759,7 @@ fn pam_is_told_who_asks() {
     assert!(lock.call("Begin", &json!({})).is_err());
 }
 
+/// Verifies: REQ-LOGIN-42. Technique: partition. Oracle: specification.
 #[test]
 fn an_expired_password_is_refused_and_spends_no_guess() {
     // The right password of an account whose password has expired: refused
@@ -754,6 +785,7 @@ fn an_expired_password_is_refused_and_spends_no_guess() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-18, REQ-LOGIN-12. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_answer_after_its_account_began_to_wait_is_refused() {
     let bed = Bed::new(&Made::default());
@@ -810,6 +842,8 @@ fn verified_bytes(bed: &Bed, account: Option<&str>, written: Vec<u8>) -> (Option
     )
 }
 
+/// Verifies: REQ-LOGIN-32, REQ-LOGIN-30. Technique: partition.
+/// Oracle: specification (the exit codes the requirement gives).
 #[test]
 fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     let bed = Bed::new(&Made::default());
@@ -847,6 +881,7 @@ fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
     assert_eq!(verified(&bed, None, "right").0, Some(3));
 }
 
+/// Verifies: REQ-LOGIN-33. Technique: partition. Oracle: specification.
 #[test]
 fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
     let bed = Bed::new(&Made::default());
@@ -863,6 +898,8 @@ fn verify_refuses_what_is_no_password_pam_gave_without_asking() {
     assert_eq!(bed.attempts(), "");
 }
 
+/// Verifies: REQ-LOGIN-32, REQ-LOGIN-34, REQ-LOGIN-21. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn verify_says_what_the_daemon_says_and_fails_closed() {
     let bed = Bed::new(&Made {
@@ -957,6 +994,8 @@ fn console(
     (ended, said.take())
 }
 
+/// Verifies: REQ-LOGIN-30, REQ-LOGIN-32. Technique: scenario.
+/// Oracle: reference (Linux-PAM's `pam_exec`, which reads the program's exit code).
 #[test]
 fn a_program_of_the_machine_s_authenticates_through_pam_exec_and_the_daemon() {
     let bed = Bed::new(&Made::default());

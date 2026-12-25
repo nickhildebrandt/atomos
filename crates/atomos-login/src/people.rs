@@ -84,6 +84,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-41. Technique: partition. Oracle: specification.
     #[test]
     fn persons_are_listed_by_their_names_and_services_are_not() {
         let passwd = "root:x:0:0:root:/root:/bin/bash\n\
@@ -118,6 +119,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        /// Verifies: REQ-LOGIN-41. Technique: property. Oracle: invariant.
+        ///
         /// Whatever a line holds, a person read from it has an account's
         /// name and an id in the persons' range.
         #[test]

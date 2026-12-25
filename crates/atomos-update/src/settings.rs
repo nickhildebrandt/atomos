@@ -83,6 +83,7 @@ mod tests {
 project office\n\
 machine gw\n";
 
+    /// Verifies: REQ-UPDATE-186. Technique: partition. Oracle: specification.
     #[test]
     fn the_settings_the_build_writes_read_back() {
         let settings = read(WRITTEN).expect("read");
@@ -97,6 +98,7 @@ machine gw\n";
         assert_eq!(read(&format!("\n{WRITTEN}")).expect("read"), settings);
     }
 
+    /// Verifies: REQ-UPDATE-186. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_no_setting_is_refused_where_it_is() {
         let refused = |text: &str| read(text).expect_err("refused").to_string();

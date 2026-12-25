@@ -8,6 +8,7 @@ use std::path::Path;
 
 use atomos_testkit::run::Run;
 
+/// Verifies: REQ-VAULT-83. Technique: partition. Oracle: specification.
 #[test]
 fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
     assert!(

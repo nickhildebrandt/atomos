@@ -222,7 +222,8 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-3. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-3. Technique: decision-table.
+    /// Oracle: specification.
     /// A locked machine: every origin against a hub, a hub another driver
     /// would take, a keyboard, a lying HID interface, storage, a vendor's
     /// interface, a screen and a gamepad an input driver takes by its IDs;
@@ -347,7 +348,8 @@ mod tests {
     }
 
     proptest! {
-        /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-15. Technique: property. Oracle: invariant.
+        /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-15.
+        /// Technique: property. Oracle: invariant.
         /// Over every state, origin, class and match: locking never admits
         /// what unlocking holds, a locked machine admits nothing new that a
         /// driver outside the hub, input and display families would take,

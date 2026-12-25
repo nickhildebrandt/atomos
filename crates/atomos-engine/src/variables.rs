@@ -479,6 +479,9 @@ fn read_both(
                 let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);
             }
             if bytes.len() as u64 > LARGEST {
+                // Ordering: Relaxed -- a flag that publishes no data; the decisive read in
+                // `ran_within` comes after the channel's receipt of `send` below, which
+                // synchronises, and the polling read only stops the command.
                 too_much.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             let _ = said.send((which, bytes));
@@ -591,6 +594,8 @@ fn ran_within(
     let status = loop {
         // A command still printing past the bound is stopped here; whether
         // what it printed is too much is asked once it is all read, below.
+        // Ordering: Relaxed -- a flag that is only polled and publishes no data: on seeing it
+        // this only stops the command, reading nothing the reader wrote before it.
         if too_much.load(std::sync::atomic::Ordering::Relaxed) {
             stop_the_group();
             break child.wait().map_err(unstartable)?;
@@ -623,6 +628,8 @@ fn ran_within(
     // ended: one that printed a little past the bound ends before its reader
     // has said so, and what is read of it is cut off -- not an answer, and
     // refused for that before its exit status is looked at.
+    // Ordering: Relaxed -- both readers' messages were received (`heard_by`), and each
+    // reader stores before it sends, so the channel's receipt orders the store before this.
     if too_much.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(Error::TooMuch {
             name: name.to_owned(),

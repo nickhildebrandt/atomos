@@ -587,6 +587,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-104. Technique: partition. Oracle: specification.
     #[test]
     fn the_early_key_opens_with_the_first_passphrase_that_opens_it() {
         let (key, sealed) = sealed("right");
@@ -600,6 +601,8 @@ mod tests {
         assert!(asked.borrow().is_empty(), "asked until it opened");
     }
 
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-108. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn asking_given_up_or_failed_and_a_damaged_key_open_nothing() {
         let (_, sealed) = sealed("right");
@@ -634,6 +637,7 @@ mod tests {
         .expect("written")
     }
 
+    /// Verifies: REQ-VAULT-104. Technique: partition. Oracle: specification.
     #[test]
     fn a_pool_that_keeps_no_early_key_is_told_from_one_that_does() {
         // What `zfs get` writes of a user property never set, and of one set.
@@ -641,6 +645,8 @@ mod tests {
         assert_eq!(kept("$sealed$\n"), Some("$sealed$"));
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-25. Technique: partition, fault-injection.
+    /// Oracle: relation (the key sealed opens again with the passphrase that opened the vault).
     #[test]
     fn a_new_early_key_is_sealed_with_the_first_passphrase_that_opens_the_vault() {
         // Q-370: never with one that does not, which would seal the key

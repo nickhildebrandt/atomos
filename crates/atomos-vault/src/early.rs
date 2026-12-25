@@ -212,6 +212,8 @@ mod tests {
     /// A cost at the floor: the tests derive often.
     const CHEAP: Cost = Cost::FLOOR;
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-104. Technique: partition.
+    /// Oracle: relation (a round trip).
     #[test]
     fn a_sealed_early_key_opens_with_its_passphrase_as_the_key_it_was() {
         let key = EarlyKey::create().expect("a key");
@@ -226,6 +228,7 @@ mod tests {
         assert_eq!(format!("{opened:?}"), "EarlyKey");
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-104. Technique: partition. Oracle: specification.
     #[test]
     fn another_passphrase_does_not_open_it_and_two_keys_are_two() {
         let key = EarlyKey::create().expect("a key");
@@ -246,6 +249,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-108. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_changed_anywhere_does_not_open() {
         let key = EarlyKey::create().expect("a key");
@@ -275,6 +279,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-108. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_not_a_sealed_early_key_says_so_before_anything_is_derived() {
         for (line, said) in [
@@ -311,6 +316,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-108. Technique: partition. Oracle: specification.
     #[test]
     fn a_sealed_secret_of_another_length_is_no_early_key() {
         // Sealed as the early key is, but sixteen bytes: what was sealed is
@@ -330,6 +336,7 @@ mod tests {
         assert!(what.contains("size"), "{what}");
     }
 
+    /// Verifies: REQ-VAULT-25, REQ-VAULT-27. Technique: partition. Oracle: specification.
     #[test]
     fn a_cost_outside_the_vault_s_bounds_seals_nothing() {
         let key = EarlyKey::create().expect("a key");
@@ -349,7 +356,10 @@ mod tests {
         ));
     }
 
-    /// Boundary values of the derivation a line may ask for (decision
+    /// Verifies: REQ-VAULT-108, REQ-VAULT-25, REQ-VAULT-27. Technique: boundary.
+    /// Oracle: specification.
+    ///
+    /// The derivation a line may ask for (decision
     /// 0001's floor and ceiling): the line read before anything is derived
     /// takes both bounds and refuses one pass past either, so that a line
     /// anyone holding the disk wrote never costs a derivation the vault
@@ -388,6 +398,9 @@ mod tests {
     }
 
     proptest::proptest! {
+        /// Verifies: REQ-VAULT-104, REQ-VAULT-108. Technique: property.
+        /// Oracle: relation (a round trip).
+        ///
         /// Round trip (§5d rule 17, a writer and its reader): any line
         /// [`EarlyKey::sealed`]'s writing makes -- a cost within the
         /// vault's bounds, any salt, anything sealed -- reads as the sealed
@@ -407,6 +420,8 @@ mod tests {
             proptest::prop_assert_eq!(read, written);
         }
 
+        /// Verifies: REQ-VAULT-108. Technique: property. Oracle: invariant.
+        ///
         /// Whatever the line says, it is refused before a key is derived
         /// unless it starts as a sealed early key does.
         #[test]

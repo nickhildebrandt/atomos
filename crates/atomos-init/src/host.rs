@@ -76,6 +76,7 @@ mod tests {
 
     const ID: &str = "4f1c2a9be07d4c56a1b2c3d4e5f60718";
 
+    /// Verifies: REQ-BOOT-78. Technique: partition. Oracle: specification.
     #[test]
     fn a_class_s_name_is_filled_with_the_first_digits_of_the_machine_s_id() {
         assert_eq!(
@@ -86,6 +87,7 @@ mod tests {
         assert_eq!(filled("?-hall-??", ID).as_deref(), Some("4-hall-f1"));
     }
 
+    /// Verifies: REQ-BOOT-78. Technique: partition. Oracle: specification.
     #[test]
     fn a_single_machine_s_name_is_its_own() {
         assert!(!super::to_fill("gw01"));
@@ -97,6 +99,7 @@ mod tests {
         assert_eq!(filled("kiosk-????", "ab").as_deref(), Some("kiosk-ab00"));
     }
 
+    /// Verifies: REQ-BOOT-79. Technique: partition. Oracle: specification.
     #[test]
     fn the_host_id_is_the_last_eight_digits_of_the_machine_s_id() {
         assert_eq!(hostid(ID), Some(0xe5f6_0718));
@@ -104,6 +107,7 @@ mod tests {
         assert_eq!(hostid_file(0xe5f6_0718), 0xe5f6_0718_u32.to_ne_bytes());
     }
 
+    /// Verifies: REQ-BOOT-79. Technique: partition. Oracle: specification.
     #[test]
     fn a_host_id_of_nought_is_never_given_and_the_group_before_is_taken() {
         assert_eq!(
@@ -115,6 +119,7 @@ mod tests {
         assert_eq!(hostid("00000000000000000000000000000000"), None);
     }
 
+    /// Verifies: REQ-BOOT-75, REQ-BOOT-79. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn what_is_no_machine_id_gives_no_host_id() {
         for id in [
@@ -130,6 +135,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        /// Verifies: REQ-BOOT-79. Technique: property. Oracle: invariant.
+        ///
         /// Every machine ID gives one host ID, never nought, the same each
         /// time -- and the file says it back.
         #[test]

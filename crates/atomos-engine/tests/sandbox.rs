@@ -488,6 +488,8 @@ fn goes_in(work: &Path) {
     assert!(produced.exists("/etc/hostname"));
 }
 
+/// Verifies: REQ-PERM-34. Technique: partition. Oracle: specification (umask 022: 0755, 0644).
+///
 /// What the program did is what comes back, with the ownership it chose.
 /// A build started from a shell with an unusual umask makes the same image as
 /// any other: the programs inside run under Debian's.
@@ -507,6 +509,7 @@ fn whatever_the_umask(work: &Path) {
     assert_eq!(produced.read("/made/root").expect("written"), b"755\n");
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
 fn comes_back(work: &Path) {
     let produced = run(
         work,
@@ -540,6 +543,8 @@ fn comes_back(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: scenario. Oracle: specification.
+///
 /// `su` as the programs do it: what the account makes is the account's --
 /// a directory, a file renamed into place the moment it is written, and what
 /// a process it leaves running makes after it is gone, ended or killed, and
@@ -598,6 +603,8 @@ fn somebody_else(work: &Path) {
     assert_eq!(produced.read("/home/id").expect("written"), b"42\n");
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
+///
 /// A process started before its parent became somebody else is still root;
 /// a link given away keeps its owner where it is renamed to, one removed
 /// takes its owner along, and one renamed over leaves its owner behind; a name that is no UTF-8 is a name; and somebody who
@@ -669,6 +676,8 @@ fn a_pipe_given_away(work: &Path) {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: REQ-PERM-41. Technique: scenario, boundary. Oracle: specification.
+///
 /// What a package's maintainer script does when it makes a system account:
 /// adds it, gives it a directory, writes there as it, and gives files to ids
 /// at both ends of the range -- `daemon`'s 1 and `nobody`'s 65534. Each owner
@@ -835,6 +844,8 @@ fn under_no_new_privs(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
+///
 /// A program that changed its root gives owners to paths in it -- an
 /// absolute link there leads to its root's file, not the tree's, and one that
 /// ends in a slash to a directory or nothing -- and the image keeps them.
@@ -863,6 +874,8 @@ fn a_root_of_its_own(work: &Path) {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
+///
 /// The setuid bit and the extended attribute come back on.
 ///
 /// `chown(2)` clears set-user-ID and set-group-ID on every file it touches, and
@@ -1299,6 +1312,8 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
             ]],
             &path_only(),
         );
+        // Ordering: Release -- pairs with the Acquire load in `hold`; the flag publishes no data
+        // -- on seeing it the watcher only stops, and what it saw returns through `join`.
         running.store(false, std::sync::atomic::Ordering::Release);
         let watched = watching.join();
         // How the run ended says most, then why the watcher failed, if it did.
@@ -1341,6 +1356,8 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
         }
         (parts, program)
     };
+    // Ordering: Acquire -- pairs with the Release store after the run in its caller; the flag
+    // publishes no data -- on seeing it the watcher only stops.
     while running.load(std::sync::atomic::Ordering::Acquire) {
         if let (_, Some(program)) = read(processes()) {
             match atomos_syscall::fs::open(

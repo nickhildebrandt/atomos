@@ -119,6 +119,8 @@ mod tests {
         .expect("text")
     }
 
+    /// Verifies: REQ-BOOT-99. Technique: partition. Oracle: specification (`Requires=` and
+    /// `After=` `sysinit.target`, `Conflicts=` the rescue units, `AllowIsolate=yes`).
     #[test]
     fn a_target_requires_conflicts_and_is_isolated_to_after_both() {
         let mut rootfs = Rootfs::new();

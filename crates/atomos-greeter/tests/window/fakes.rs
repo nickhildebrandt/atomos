@@ -479,6 +479,9 @@ impl Drop for Daemon {
     /// at most -- the greeter, made after the daemon, is gone first.
     fn drop(&mut self) {
         let within = Within::new(Timeout::Answer.duration());
+        // Ordering: Acquire -- pairs with the daemon's SeqCst decrements of both counts (in
+        // atomos-login's server and authentication): a zero read here makes what each
+        // finished connection and transaction did in the directory happen before it goes.
         while self
             .served
             .served

@@ -30,6 +30,7 @@ fn request(name: &str, flags: u32) -> Vec<Value> {
     vec![name.into(), Value::Uint32(flags)]
 }
 
+/// Verifies: REQ-PERM-110, REQ-PERM-111. Technique: decision-table. Oracle: specification.
 #[test]
 fn the_system_bus_refuses_every_name_its_policy_does_not_give() {
     let mut bus = Driven::new(policy(Unlisted::Refused), Limits::default());
@@ -60,6 +61,7 @@ fn the_system_bus_refuses_every_name_its_policy_does_not_give() {
     assert_eq!(owner.body().expect("a body")[0].string(), Some(":1.1"));
 }
 
+/// Verifies: REQ-PERM-110, REQ-PERM-111. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_session_bus_permits_unlisted_names_and_keeps_listed_ones_to_their_users() {
     let mut bus = Driven::new(policy(Unlisted::Permitted), Limits::default());

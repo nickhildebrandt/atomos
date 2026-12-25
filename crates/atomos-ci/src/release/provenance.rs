@@ -624,6 +624,7 @@ mod tests {
         assert!(Statement::read(&extra).is_err());
     }
 
+    /// Verifies: REQ-SIGN-128. Technique: partition. Oracle: specification.
     #[test]
     fn two_statements_of_two_builders_of_the_commit_attest_the_agreed_list() {
         let (first, second) = (
@@ -661,6 +662,7 @@ mod tests {
         assert_eq!(Statement::of(&made("router"), &entries()).host(), "router");
     }
 
+    /// Verifies: REQ-SIGN-128. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_statement_must_say_is_refused_each_where_it_does_not() {
         // Partition of the checks of decision 0115's §2, one broken at a time.

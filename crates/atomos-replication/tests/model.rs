@@ -1218,6 +1218,8 @@ fn explore(mutant: Mutant) -> Result<(usize, usize), (Broken, Schedule)> {
                     for (index, (schedule, rates)) in
                         schedules.iter().enumerate().skip(thread).step_by(threads)
                     {
+                        // Ordering: Relaxed -- only the index's own value is read, and a stale
+                        // one only runs a schedule more; what was broken comes back by join.
                         if index > first_broken.load(Ordering::Relaxed) {
                             break;
                         }
@@ -1229,6 +1231,8 @@ fn explore(mutant: Mutant) -> Result<(usize, usize), (Broken, Schedule)> {
                                     ticks += stepped;
                                 }
                                 Err(broken) => {
+                                    // Ordering: Relaxed -- the minimum is atomic and only its
+                                    // own value is read; the broken run is returned by join.
                                     first_broken.fetch_min(index, Ordering::Relaxed);
                                     return Err((index, broken));
                                 }

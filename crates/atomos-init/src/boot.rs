@@ -539,6 +539,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: invariant (no panic).
         #[test]
         fn any_command_line_is_read_without_a_panic(cmdline in "\\PC*") {
             // Whatever the bootloader was given: quotes left open, an `=`
@@ -549,6 +550,8 @@ mod tests {
             let _ = super::asks_for_rescue(&cmdline);
         }
 
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: specification (the kernel's
+        /// `next_arg` without quotes: split at whitespace, then at the first `=`).
         #[test]
         fn plain_words_are_the_parameters_they_look_like(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -572,6 +575,7 @@ mod tests {
             proptest::prop_assert_eq!(read, expected);
         }
 
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: specification.
         #[test]
         fn a_quoted_value_with_spaces_is_one_value(
             name in "[a-z.]{1,8}",
@@ -587,6 +591,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: specification.
         #[test]
         fn an_image_s_line_holds_against_itself_and_the_rescue_shell_anywhere(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -602,6 +607,8 @@ mod tests {
             proptest::prop_assert!(options.is_ok_and(|options| options.rescue));
         }
 
+        /// Verifies: REQ-BOOT-32. Technique: property. Oracle: relation (the image's own
+        /// options, the start said to be Setup's).
         #[test]
         fn any_image_s_line_holds_as_atomos_setup_s_with_its_target_last(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
@@ -621,6 +628,7 @@ mod tests {
             proptest::prop_assert!(!asks_for_setup(&followed));
         }
 
+        /// Verifies: REQ-BOOT-33. Technique: property. Oracle: specification.
         #[test]
         fn a_parameter_added_taken_away_or_changed_is_a_departure(
             words in proptest::collection::vec("[a-z._]{1,8}=[a-z0-9]{1,6}", 1..8),
@@ -644,8 +652,8 @@ mod tests {
         }
     }
 
-    /// The command line the kernel was given on the test laptop (QA,
-    /// 2026-12-17): the 24 bytes of vendor data an HP firmware's entry for
+    /// The command line the kernel was given on the test laptop (ESC-3,
+    /// docs/escapes.md): the 24 bytes of vendor data an HP firmware's entry for
     /// a disk hands what it starts, taken by systemd's stub for a command
     /// line where Secure Boot is off and converted by the kernel's EFI stub
     /// from UTF-16 -- the GUID `8108ac4e-9f11-4d59-850e-e21a522c59b2` that
@@ -664,6 +672,7 @@ mod tests {
     const IMAGE: &str = "atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 \
                          init_on_free=1 roothash=00 systemd.gpt_auto=0";
 
+    /// Verifies: REQ-BOOT-33. Technique: partition. Oracle: specification. Escape: ESC-3.
     #[test]
     fn a_line_firmware_put_in_the_image_s_place_is_refused_and_shown() {
         let given = firmware_s_vendor_data();
@@ -686,6 +695,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-33. Technique: partition. Oracle: specification.
     #[test]
     fn where_the_kernel_s_line_parts_from_the_image_s_is_said() {
         assert_eq!(
@@ -736,6 +746,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-32. Technique: syntax. Oracle: specification.
     #[test]
     fn the_lines_are_compared_as_the_kernel_reads_them() {
         // Quotes the kernel takes off, and white space of any width, differ
@@ -748,6 +759,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-32, REQ-BOOT-63. Technique: partition. Oracle: specification.
     #[test]
     fn the_rescue_shell_is_asked_for_by_either_line_and_changes_nothing_else() {
         assert!(read(IMAGE, &format!("atomos.rescue {IMAGE}")).is_ok_and(|options| options.rescue));
@@ -762,6 +774,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-32, REQ-BOOT-33. Technique: partition. Oracle: specification.
     #[test]
     fn atomos_setup_s_profile_ends_the_image_s_line_with_its_target_and_nothing_else() {
         // The UKI's Setup profile: the image's line and the one parameter
@@ -807,6 +820,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-33. Technique: partition. Oracle: specification (cut after 96
+    /// characters).
     #[test]
     fn a_long_line_is_cut_short_where_it_is_shown() {
         let given = "x".repeat(200);
@@ -822,6 +837,7 @@ mod tests {
         assert_eq!(shown, format!("{}...", "\\u{ac4e}".repeat(12)));
     }
 
+    /// Verifies: REQ-BOOT-32. Technique: syntax. Oracle: specification.
     #[test]
     fn a_quoted_value_is_read_the_way_the_kernel_reads_it() {
         // `/proc/cmdline` keeps the quotes the kernel took off; a value
@@ -839,6 +855,7 @@ mod tests {
         assert!(own("\"atomos.rescue\"").unwrap().rescue);
     }
 
+    /// Verifies: REQ-BOOT-34. Technique: syntax. Oracle: specification.
     #[test]
     fn a_word_inside_another_parameters_quotes_is_not_a_parameter() {
         // One parameter, whose value happens to mention ours: split at every
@@ -852,6 +869,7 @@ mod tests {
         assert!(super::asks_for_rescue("ro\x0batomos.rescue"));
     }
 
+    /// Verifies: REQ-BOOT-35. Technique: partition. Oracle: specification.
     #[test]
     fn the_size_named_with_nothing_after_it_is_refused() {
         let error = own("quiet atomos.upper_size ro").unwrap_err();
@@ -862,6 +880,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_command_line_with_nothing_of_ours_on_it_gives_the_defaults() {
         // The usual case: the kernel's parameters and the operator's, and
@@ -877,6 +896,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_share_and_a_size_are_both_understood() {
         for (written, expected) in [
@@ -894,6 +914,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-35. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_value_that_is_there_and_wrong_is_refused_rather_than_defaulted() {
         // Falling back would give a machine that boots with a setting nobody
@@ -922,6 +943,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-34. Technique: partition. Oracle: specification.
     #[test]
     fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
         // A boot loader's Latin-1 in its own parameter leaves ours readable.
@@ -935,6 +957,7 @@ mod tests {
         assert!(super::asks_for_rescue(&cmdline));
     }
 
+    /// Verifies: REQ-BOOT-63. Technique: partition. Oracle: specification.
     #[test]
     fn the_rescue_shell_is_asked_for_even_beside_a_parameter_that_is_wrong() {
         let cmdline = "quiet atomos.upper_size=4GB atomos.rescue";
@@ -946,6 +969,7 @@ mod tests {
         assert!(!super::asks_for_rescue("quiet atomos.upper_size=4G"));
     }
 
+    /// Verifies: REQ-BOOT-63. Technique: partition. Oracle: specification.
     #[test]
     fn the_rescue_shell_is_off_unless_it_is_asked_for_by_name() {
         assert!(!own("quiet ro").unwrap().rescue);
@@ -956,6 +980,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_later_value_wins_over_an_earlier_one() {
         // Which is how the kernel treats its own parameters, and how anyone
@@ -964,6 +989,7 @@ mod tests {
         assert_eq!(options.upper_size, UpperSize::Bytes(2 * 1024 * 1024 * 1024));
     }
 
+    /// Verifies: REQ-BOOT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_share_is_handed_to_tmpfs_as_a_share() {
         // Resolving it here would cap the overlay against the number we read
@@ -972,6 +998,7 @@ mod tests {
         assert_eq!(UpperSize::Bytes(4096).mount_option(), "size=4096");
     }
 
+    /// Verifies: REQ-BOOT-147. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_kernel_says_a_line_on_the_console_only_above_the_console_s_level() {
         use super::echoed;

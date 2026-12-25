@@ -657,6 +657,7 @@ fn acl_dropped(attribute: &str, relative: &str) -> String {
 mod tests {
     use super::{acl_dropped, attributes, carried};
 
+    /// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification (the value set).
     #[test]
     fn a_file_s_attributes_are_read_whole() {
         // A read that takes the question how long an answer is for a read of
@@ -677,6 +678,7 @@ mod tests {
         assert_eq!(read.expect("read")["user.atomos"], [1, 2, 3]);
     }
 
+    /// Verifies: REQ-PERM-49. Technique: partition. Oracle: specification.
     #[test]
     fn an_access_control_list_not_carried_is_said_with_its_kind_and_path() {
         assert_eq!(
@@ -690,6 +692,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-41, REQ-PERM-49. Technique: partition. Oracle: specification.
     #[test]
     fn an_image_carries_capabilities_and_user_attributes_and_nothing_of_the_host() {
         // The host's are not settable without privileges, so this is where

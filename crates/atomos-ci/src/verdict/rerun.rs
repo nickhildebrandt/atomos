@@ -347,10 +347,13 @@ mod tests {
         said.iter().map(|word| (*word).to_owned()).collect()
     }
 
-    /// Verifies: REQ-CI-605. Technique: equivalence partitioning of the
+    /// Verifies: REQ-CI-605. Technique: partition, syntax. Oracle: specification (the usage
+    /// it states).
+    ///
+    /// The partitions are the
     /// command line -- the run and test alone, both options, each option
     /// without its value or with one that does not read, too few and too
-    /// many names, an unknown option. Oracle: the usage it states.
+    /// many names, an unknown option.
     #[test]
     fn the_command_line_reads_as_its_usage_says() {
         assert_eq!(
@@ -397,9 +400,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-605. Technique: boundary values -- no run, a
-    /// failure last, passes after a failure, all passes. Oracle: the
-    /// definition, passes counted back from the last run.
+    /// Verifies: REQ-CI-605. Technique: boundary. Oracle: specification (passes counted back
+    /// from the last run).
+    ///
+    /// No run, a failure last, passes after a failure, all passes.
     #[test]
     fn the_clean_runs_are_counted_back_from_the_last() {
         assert_eq!(clean_in_a_row(&[]), 0);
@@ -408,9 +412,10 @@ mod tests {
         assert_eq!(clean_in_a_row(&[true; 300]), 300);
     }
 
-    /// Verifies: REQ-CI-605. Technique: boundary values at 299 and 300
-    /// passes in a row, and a failure among them. Oracle: decision 0259
-    /// §9 -- 300 passes in a row mend a test in quarantine, 299 do not.
+    /// Verifies: REQ-CI-605. Technique: boundary. Oracle: specification (decision 0259,
+    /// section 9: 300 passes in a row mend a test in quarantine, 299 do not).
+    ///
+    /// At 299 and 300 passes in a row, and a failure among them.
     #[test]
     fn three_hundred_passes_in_a_row_are_said_to_mend_and_299_are_not() {
         let mut outcomes = vec![false];
@@ -430,8 +435,9 @@ mod tests {
         assert!(mended.contains("mends a test in quarantine"), "{mended}");
     }
 
-    /// Verifies: REQ-CI-605. Technique: equivalence partitioning of the
-    /// run's name -- a directory's name and a path. Oracle: the usage.
+    /// Verifies: REQ-CI-605. Technique: partition. Oracle: specification (the usage).
+    ///
+    /// The partitions are the run's name: a directory's name and a path.
     #[test]
     fn a_run_is_named_by_its_directory_or_a_path() {
         assert_eq!(
@@ -444,11 +450,13 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-605. Technique: scenario over a run's directory --
+    /// Verifies: REQ-CI-605. Technique: scenario. Oracle: specification (the run as the
+    /// driver leaves it -- each job's log, `programs/*.recorded` -- and libtest's lines).
+    ///
+    /// Over a run's directory:
     /// the test in one program, in two, in none, chosen by its program, in
     /// a coverage stage's run kept whole, and a program whose start was not
-    /// kept. Oracle: the run as the driver leaves it (each job's log,
-    /// `programs/*.recorded`) and libtest's lines in a log.
+    /// kept.
     #[test]
     fn a_test_s_start_is_found_by_its_run_s_logs() {
         let run = tempfile::tempdir().expect("a directory");
@@ -502,13 +510,15 @@ mod tests {
         assert!(said.contains("cannot be read"), "{said}");
     }
 
-    /// Verifies: REQ-CI-605. Technique: scenario through the task's whole
-    /// path -- a test passing twice in its program run whole while a
+    /// Verifies: REQ-CI-605. Technique: scenario. Oracle: specification (the usage's exit
+    /// codes: 0 every run passed, 1 one failed or the test cannot be found, 3 a usage
+    /// error).
+    ///
+    /// Through the task's whole
+    /// path: a test passing twice in its program run whole while a
     /// sibling fails beside it, a program that fails and is said, a
     /// test the run's logs do not name, and a command line that does not
     /// read.
-    /// Oracle: the usage's exit codes, 0 every run passed, 1 one failed or
-    /// the test cannot be found, 3 a usage error.
     #[test]
     fn the_task_runs_a_recorded_test_again_and_says_how_it_came_out() {
         let run = tempfile::tempdir().expect("a directory");
