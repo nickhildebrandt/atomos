@@ -318,7 +318,7 @@ impl Window {
             self,
             async move {
                 let started = gio::spawn_blocking(move || {
-                    let started = gstreamer::init()
+                    let started = atomos_gstreamer::started()
                         .map_err(|error| atomos_error::said(&error))
                         .and_then(|()| {
                             devices::started(devices, &remote)

@@ -625,7 +625,7 @@ fn pipeline(
     path: &Path,
     encoding: Encoding,
 ) -> Result<gstreamer::Pipeline, Error> {
-    gstreamer::init().map_err(Error::Started)?;
+    atomos_gstreamer::started().map_err(Error::Started)?;
     let source = named("source", (devices.source)(device))?;
     let convert = element("audioconvert")?;
     let level = element("level")?;

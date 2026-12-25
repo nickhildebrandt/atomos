@@ -230,6 +230,7 @@ disallowed-methods = [
     # run on that and never more, until roadmap M0.291's item ends it; a third
     # caller is refused (C-FUZZ-1, measurement 0249).
     { path = "atomos_fuzz::run_on", reason = "a fuzz target runs its input on the one fixed stack; the calculator's two alone, whose program declares a larger one, run on that until roadmap M0.291's item ends it (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    { path = "gstreamer::init", reason = "GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386)", allow-invalid = true },
 ]
 
 disallowed-types = [
