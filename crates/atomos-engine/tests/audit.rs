@@ -17,7 +17,22 @@ use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 #[path = "audit/journal.rs"]
 mod journal;
 
+/// The grant the unit builder places with, for a module of these tests
+/// that places as it does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the step's rules over a package's units places as the unit builder \
+              places (ci/owners.tsv)"
+)]
+const fn granted() -> atomos_modulekit::rootfs::UnitGrant {
+    atomos_modulekit::rootfs::UnitGrant::issue()
+}
+
 /// A tree with one file in it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("etc".to_owned(), Entry::directory(0o755));
@@ -26,6 +41,10 @@ fn holding(path: &str, contents: &str) -> Rootfs {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn an_image_with_nothing_in_it_carries_no_secret() {
     assert!(
         audit::fit_to_ship(
@@ -117,6 +136,10 @@ fn what_is_not_a_private_key_is_not_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_name_that_looks_like_a_key_is_not_one() {
     // The check is about contents. A directory called `private` and a link
     // called `id_ed25519` are not secrets, and treating a name as evidence is
@@ -149,6 +172,10 @@ fn a_key_after_the_certificates_in_a_bundle_is_found() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn the_words_without_a_key_are_not_one() {
     // A library that reads keys carries the words as a constant, and a script
     // that looks for them carries them in a line that opens nothing: neither is
@@ -213,6 +240,10 @@ fn an_empty_machine_id_is_what_an_image_is_supposed_to_have() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_link_carries_no_identity() {
     // Which is why D-Bus's copy becomes one: whatever reads the legacy path
     // reads this machine's identity, and the image carries nothing.
@@ -230,6 +261,10 @@ fn a_link_carries_no_identity() {
 // --- what anybody may write to -----------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_file_anybody_may_write_to_is_refused() {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert(
@@ -246,6 +281,10 @@ fn a_file_anybody_may_write_to_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     // 1777 is the one case where world-write is right: anybody may create and
     // only the owner may remove. `/tmp` has been that since before any of this.
@@ -275,6 +314,10 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
 
 /// What the audit says of an image holding `entry` at `path`, and a
 /// directory above it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn raising(path: &str, entry: Entry) -> Result<(), audit::Carries> {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("usr".to_owned(), Entry::directory(0o755));
@@ -285,6 +328,10 @@ fn raising(path: &str, entry: Entry) -> Result<(), audit::Carries> {
 
 /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_file_that_raises_a_privilege_is_refused_whatever_raises_it() {
     for (entry, raises) in [
         (
@@ -359,6 +406,10 @@ fn a_file_that_raises_nothing_and_a_directory_that_hands_down_its_group_ship() {
 }
 
 /// An image with one service file of the system bus, holding `text`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn bus_service(name: &str, text: &str) -> Result<(), audit::Carries> {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert(
@@ -431,6 +482,10 @@ fn a_system_bus_service_systemd_does_not_start_is_refused() {
 
 /// A tree of one service file of a person's bus, `name`, saying `text`,
 /// held to the image's checks.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn session_service(name: &str, text: &str) -> Result<(), audit::Carries> {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert(
@@ -450,6 +505,10 @@ fn session_service(name: &str, text: &str) -> Result<(), audit::Carries> {
 /// glib-networking-services 2.80 and systemd 257 ship them;
 /// `atomos_peer::unit::person_instance`.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
     for (name, text) in [
         (
@@ -530,6 +589,10 @@ fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
 /// own file, which the bus does not start, not counted, and a file deeper
 /// than the directory not either. Oracle: `atomos_dbus::service::MOST`.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_person_s_bus_carries_no_more_names_than_it_starts() {
     let most = atomos_dbus::service::MOST;
     let services = |count: usize| {
@@ -577,6 +640,10 @@ fn a_person_s_bus_carries_no_more_names_than_it_starts() {
 
 /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_system_bus_service_is_read_through_its_links_as_the_bus_reads_it() {
     use atomos_modulekit::rootfs::Content;
     let only_the_helper =
@@ -654,6 +721,10 @@ fn a_system_bus_service_is_read_through_its_links_as_the_bus_reads_it() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     // Every symbolic link is 0777 on Linux and the kernel reads the permissions
     // of what it points at. A check that took the link's own mode seriously
@@ -671,6 +742,10 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
 // --- what a module may not write ---------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // §12a, the one rule in this project that is not negotiable: a unit a
     // package shipped stays as it was shipped. Whether it *starts* is this
@@ -723,12 +798,21 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
             _: &Step,
             build: &mut Build<'_>,
         ) -> Result<(), atomos_modulekit::module::Error> {
+            // The tree refuses a module's own write there at all; the unit
+            // builder's grant is what reaches it, and the step's rules
+            // refuse that.
+            let path = "/usr/lib/systemd/system/ssh.service";
+            let refused = build.image.write(path, b"[Service]\n", 0o644);
+            assert!(matches!(
+                refused,
+                Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. })
+            ));
             build
                 .image
-                .write(
-                    "/usr/lib/systemd/system/ssh.service",
-                    b"[Service]\nExecStart=/usr/sbin/sshd -D\n",
-                    0o644,
+                .place_unit(
+                    path,
+                    Entry::file("[Service]\nExecStart=/usr/sbin/sshd -D\n", 0o644),
+                    granted(),
                 )
                 .map_err(|source| {
                     atomos_modulekit::module::Error::tree(
@@ -771,28 +855,46 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
 }
 
 /// A tree with units written for the machine and units a package shipped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn units(written: &[(&str, bool)], shipped: &[(&str, &str)]) -> Rootfs {
     let mut tree = Rootfs::new();
     for (name, contents) in shipped {
-        tree.put(
-            &format!("/usr/lib/systemd/system/{name}"),
-            Entry::file(*contents, 0o644),
+        tree.undergo(
+            &[],
+            vec![(
+                format!("/usr/lib/systemd/system/{name}")
+                    .trim_start_matches('/')
+                    .to_owned(),
+                Entry::file(*contents, 0o644),
+            )],
         )
-        .expect("shipped");
+        .expect("laid as a package lays it");
     }
     for (name, as_a_file) in written {
         let path = format!("/etc/systemd/system/{name}");
         if *as_a_file {
             // Root, in a PID namespace of its own, stopped by the signal
             // that reaches it there.
-            tree.put(
-                &path,
-                Entry::file("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n", 0o644),
+            tree.undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::file("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n", 0o644),
+                )],
             )
-            .expect("written");
+            .expect("laid as a package lays it");
         } else {
-            tree.link(&path, "/usr/lib/systemd/system/ssh.service")
-                .expect("linked");
+            tree.undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::symlink("/usr/lib/systemd/system/ssh.service"),
+                )],
+            )
+            .expect("laid as a package lays it");
         }
     }
     tree
@@ -837,6 +939,10 @@ fn a_unit_written_in_a_packaged_ones_place_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn of_several_keys_the_first_in_path_order_is_named() {
     // Every file is read on every core, in shares: which key is named must not
     // depend on which core got there first. Enough files that there are
@@ -859,6 +965,10 @@ fn of_several_keys_the_first_in_path_order_is_named() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_key_in_text_that_is_not_utf8_is_found_the_long_way() {
     // The quick question needs UTF-8; a file in another encoding with a key in
     // it is read line by line as before, not passed over.
@@ -875,6 +985,10 @@ fn a_key_in_text_that_is_not_utf8_is_found_the_long_way() {
 }
 
 /// A tree whose dpkg status holds these paragraphs.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn installed(paragraphs: &[&str]) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     for directory in ["var", "var/lib", "var/lib/dpkg"] {
@@ -1027,6 +1141,10 @@ fn an_image_without_a_package_database_holds_no_log_daemon() {
 /// A Debian tree as far as starting a program goes: `/bin` a link to
 /// `usr/bin`, a program there, one reached through the alternatives, one
 /// that may not be run -- and these units written for the machine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn starting(units: &[(&str, &str)]) -> Rootfs {
     let mut tree = Rootfs::new();
     tree.link("/bin", "usr/bin").expect("linked");
@@ -1041,25 +1159,36 @@ fn starting(units: &[(&str, &str)]) -> Rootfs {
     tree.put("/usr/bin/notes", Entry::file("#!/bin/sh\n", 0o644))
         .expect("a file");
     // What a package's unit starts is the package's: not asked.
-    tree.put(
-        "/usr/lib/systemd/system/packaged.service",
-        Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
+    tree.undergo(
+        &[],
+        vec![(
+            "usr/lib/systemd/system/packaged.service".to_owned(),
+            Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
+        )],
     )
-    .expect("shipped");
+    .expect("laid as a package lays it");
     // Every service of root's in a PID namespace of its own, and stopped by
     // the signal that reaches it there, by the drop-in systemd reads for
     // each.
-    tree.put(
-        "/etc/systemd/system/service.d/00-pids.conf",
-        Entry::file("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n", 0o644),
+    tree.undergo(
+        &[],
+        vec![(
+            "etc/systemd/system/service.d/00-pids.conf".to_owned(),
+            Entry::file("[Service]\nPrivatePIDs=yes\nKillSignal=SIGKILL\n", 0o644),
+        )],
     )
-    .expect("written");
+    .expect("laid as a package lays it");
     for (path, contents) in units {
-        tree.put(
-            &format!("/etc/systemd/system/{path}"),
-            Entry::file(*contents, 0o644),
+        tree.undergo(
+            &[],
+            vec![(
+                format!("/etc/systemd/system/{path}")
+                    .trim_start_matches('/')
+                    .to_owned(),
+                Entry::file(*contents, 0o644),
+            )],
         )
-        .expect("written");
+        .expect("laid as a package lays it");
     }
     tree
 }
@@ -1167,13 +1296,20 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_package_s_service_the_image_enables_starts_what_the_image_has() {
     // The unit is the package's; the link the image's preset made names it.
     let shipped = |line: &str, linked: bool| {
         let mut tree = starting(&[]);
-        tree.put(
-            "/usr/lib/systemd/system/daemon.service",
-            Entry::file(format!("[Service]\n{line}\n"), 0o644),
+        tree.undergo(
+            &[],
+            vec![(
+                "usr/lib/systemd/system/daemon.service".to_owned(),
+                Entry::file(format!("[Service]\n{line}\n"), 0o644),
+            )],
         )
         .expect("shipped");
         if linked {
@@ -1205,7 +1341,14 @@ fn a_package_s_service_the_image_enables_starts_what_the_image_has() {
                     "../own.service",
                 ),
             ] {
-                tree.link(link, target).expect("linked");
+                tree.undergo(
+                    &[],
+                    vec![(
+                        link.trim_start_matches('/').to_owned(),
+                        Entry::symlink(target),
+                    )],
+                )
+                .expect("linked");
             }
         }
         match audit::fit_to_ship(&tree) {
@@ -1228,6 +1371,10 @@ fn a_package_s_service_the_image_enables_starts_what_the_image_has() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_package_s_service_a_timer_socket_or_path_starts_is_asked_as_well() {
     // Enabled by its trigger alone: the timer's `Unit=`, the socket's
     // `Service=` or service of its name (an instance's template where it
@@ -1244,16 +1391,26 @@ fn a_package_s_service_a_timer_socket_or_path_starts_is_asked_as_well() {
                 format!("[Service]\n{line}\n"),
             ),
         ] {
-            tree.put(&path, Entry::file(text, 0o644)).expect("shipped");
+            tree.undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::file(text, 0o644),
+                )],
+            )
+            .expect("shipped");
         }
         tree.put(
             "/etc/systemd/system/x.target.wants",
             Entry::directory(0o755),
         )
         .expect("made");
-        tree.link(
-            &format!("/etc/systemd/system/x.target.wants/{trigger}"),
-            &format!("/usr/lib/systemd/system/{trigger}"),
+        tree.undergo(
+            &[],
+            vec![(
+                format!("etc/systemd/system/x.target.wants/{trigger}"),
+                Entry::symlink(format!("/usr/lib/systemd/system/{trigger}")),
+            )],
         )
         .expect("linked");
         match audit::fit_to_ship(&tree) {
@@ -1303,6 +1460,10 @@ fn a_package_s_service_a_timer_socket_or_path_starts_is_asked_as_well() {
 
 /// A tree whose accounts are root and `messagebus` (100, group 101), with
 /// `entry` at `path`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn accounted(path: &str, entry: Entry) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("etc".to_owned(), Entry::directory(0o755));
@@ -1457,11 +1618,21 @@ fn what_is_laid_after_the_audit_answers_the_rules_a_path_answers_by_itself() {
 
 /// A tree of these unit files and drop-ins, each at its path under the
 /// tree's root: a unit written for the machine, or a package's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn unit_files(files: &[(&str, &str)]) -> Rootfs {
     let mut tree = Rootfs::new();
     for (path, contents) in files {
-        tree.put(path, Entry::file(*contents, 0o644))
-            .expect("written");
+        tree.undergo(
+            &[],
+            vec![(
+                path.trim_start_matches('/').to_owned(),
+                Entry::file(*contents, 0o644),
+            )],
+        )
+        .expect("laid as a package lays it");
     }
     tree
 }
@@ -1556,6 +1727,10 @@ fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
     let site = format!("{WRITTEN}/site.service");
     for lines in [
@@ -1600,7 +1775,15 @@ fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
         None
     );
     let mut masked = unit_files(&[(&packaged, leaving)]);
-    masked.link(&site, "/dev/null").expect("masked");
+    masked
+        .undergo(
+            &[],
+            vec![(
+                site.trim_start_matches('/').to_owned(),
+                Entry::symlink("/dev/null"),
+            )],
+        )
+        .expect("laid as a package lays it");
     assert!(audit::who_the_services_run_as(&masked).is_ok());
     // And a drop-in of the machine's over a package's of the same name.
     assert_eq!(
@@ -2412,6 +2595,10 @@ fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
 /// directory empty, the file atomos writes and the client's own directory
 /// are not.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_part_of_sshd_s_configuration_atomos_did_not_write_is_refused() {
     let image = |files: &[(&str, &str)]| {
         let mut entries = std::collections::BTreeMap::new();
@@ -2500,490 +2687,7 @@ fn a_part_of_sshd_s_configuration_atomos_did_not_write_is_refused() {
     );
 }
 
-// --- the consoles (D-20261226-1715) -----------------------------------------
-
-/// systemd's own units that hold a terminal, as Debian's `systemd` 257.13
-/// ships each, cut to what the rule reads: what every image systemd starts
-/// has.
-fn systemd_s_consoles() -> Vec<(String, &'static str)> {
-    vec![
-        (
-            format!("{SHIPPED}/emergency.service"),
-            "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell emergency\n\
-             StandardInput=tty-force\nStandardOutput=inherit\n",
-        ),
-        (
-            format!("{SHIPPED}/rescue.service"),
-            "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell rescue\n\
-             StandardInput=tty-force\n",
-        ),
-        (
-            format!("{SHIPPED}/systemd-ask-password-console.service"),
-            "[Service]\nExecStart=systemd-tty-ask-password-agent --watch --console\n",
-        ),
-        ("/usr/lib/systemd/systemd".to_owned(), "\u{7f}ELF"),
-    ]
-}
-
-/// What the consoles' rule says of systemd's consoles and `files` beside
-/// them: `None` where it holds, the unit it names where it does not.
-fn console_beside(files: &[(&str, &str)]) -> Option<String> {
-    let systemd = systemd_s_consoles();
-    let all: Vec<(&str, &str)> = systemd
-        .iter()
-        .map(|(path, contents)| (path.as_str(), *contents))
-        .chain(files.iter().copied())
-        .collect();
-    match audit::every_console_is_declared(&unit_files(&all)) {
-        Ok(()) => None,
-        Err(audit::Carries::Undeclared { unit } | audit::Carries::ConsoleChanged { unit, .. }) => {
-            Some(unit)
-        }
-        Err(error) => panic!("refused for something else: {}", atomos_error::said(&error)),
-    }
-}
-
-/// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of the
-/// units that hold a terminal -- systemd's declared ones, the keyring's
-/// password agent on the serial line, a session the unit builder writes, and
-/// each of systemd 257's text logins, a login of another program's and a
-/// session outside the machine's own directory as the breakers. Oracle:
-/// D-20261226-1715 -- no text login on any console -- and systemd.exec(5),
-/// what holds a terminal.
-#[test]
-fn every_unit_that_holds_a_terminal_is_a_declared_console_and_a_login_is_refused() {
-    // The declared set alone holds, and with the keyring's agent on the
-    // serial line and a kiosk's session the unit builder wrote.
-    assert_eq!(console_beside(&[]), None);
-    let agent = format!("{WRITTEN}/atomos-ask-password-serial.service");
-    let session = format!("{WRITTEN}/atomos-kiosk.service");
-    let session_says = "[Service]\nPAMName=atomos-kiosk\nTTYPath=/dev/tty1\n\
-                        StandardInput=tty-fail\nStandardOutput=journal\n";
-    assert_eq!(
-        console_beside(&[
-            (
-                &agent,
-                "[Service]\nExecStart=/usr/bin/systemd-tty-ask-password-agent --watch \
-                 --console=/dev/ttyS0\n",
-            ),
-            (&session, session_says),
-        ]),
-        None
-    );
-    // A masked login is none: systemd loads nothing of it.
-    let masked_getty = format!("{SHIPPED}/getty@.service");
-    let mut image = unit_files(&[(
-        &masked_getty,
-        "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset - $TERM\n\
-         TTYPath=/dev/%I\nStandardInput=tty\n",
-    )]);
-    image
-        .link("/etc/systemd/system/getty@.service", "/dev/null")
-        .expect("masked");
-    assert!(audit::every_console_is_declared(&image).is_ok());
-    // The breakers: each of systemd's text logins as Debian ships it, a
-    // login of another program's, an undeclared unit whose program opens
-    // the console, and a session outside the machine's own directory or on
-    // no virtual terminal.
-    for (path, contents) in [
-        (
-            format!("{SHIPPED}/getty@.service"),
-            "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset --noclear - ${TERM}\n\
-             TTYPath=/dev/%I\nStandardInput=tty\nStandardOutput=tty\n",
-        ),
-        (
-            format!("{SHIPPED}/serial-getty@.service"),
-            "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset --noclear \
-             --keep-baud 115200,57600,38400,9600 - ${TERM}\nTTYPath=/dev/%I\n",
-        ),
-        (
-            format!("{SHIPPED}/console-getty.service"),
-            "[Service]\nExecStart=-/sbin/agetty -o '-- \\\\u' --noreset --noclear \
-             --keep-baud 115200,57600,38400,9600 - ${TERM}\nStandardInput=tty\n",
-        ),
-        (
-            format!("{WRITTEN}/a-login.service"),
-            "[Service]\nExecStart=/usr/bin/login\nStandardInput=tty-force\n",
-        ),
-        (
-            format!("{WRITTEN}/an-agent.service"),
-            "[Service]\nExecStart=/usr/bin/systemd-tty-ask-password-agent --console=/dev/hvc0\n",
-        ),
-        (
-            format!("{SHIPPED}/an-agetty-by-its-argument.service"),
-            "[Service]\nExecStart=-/sbin/agetty -L 115200 ttyS0 vt100\n",
-        ),
-        (
-            format!("{SHIPPED}/an-agetty-by-its-path.service"),
-            "[Service]\nExecStart=-/sbin/agetty -L 115200 /dev/hvc0 vt100\n",
-        ),
-        (
-            format!("{SHIPPED}/a-line-as-its-input.service"),
-            "[Service]\nExecStart=/usr/bin/a-shell\nStandardInput=file:/dev/ttyS0\n",
-        ),
-        (
-            format!("{SHIPPED}/the-console-as-its-output.service"),
-            "[Service]\nExecStart=/usr/bin/a-prompt\nStandardOutput=append:/dev/console\n",
-        ),
-        (
-            format!("{SHIPPED}/a-terminal-as-its-output.service"),
-            "[Service]\nExecStart=/usr/bin/a-prompt\nStandardOutput=tty\n",
-        ),
-        (
-            format!("{SHIPPED}/a-terminal-as-its-errors.service"),
-            "[Service]\nExecStart=/usr/bin/a-prompt\nStandardError=tty\n",
-        ),
-    ] {
-        assert_eq!(
-            console_beside(&[(&path, contents)]),
-            Some(path.clone()),
-            "{path}"
-        );
-    }
-}
-
-/// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of the
-/// units shaped as a session the unit builder writes -- one of another name
-/// as the builder's are shaped, one of the builder's names lacking each of
-/// a session's marks in turn, and a compositor's held by no holder of its
-/// own. Oracle:
-/// `atomos_config::expectations::CONSOLE_SESSIONS`, the units the builder
-/// writes a session for and no other, and systemd.exec(5).
-#[test]
-fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
-    for (path, contents) in [
-        // A unit of another name in the machine's own directory, shaped
-        // exactly as the builder's sessions are: a root shell on a console,
-        // which no module may write as a session.
-        (
-            format!("{WRITTEN}/atomos-shell.service"),
-            "[Service]\nUser=root\nExecStart=/bin/bash\nPAMName=login\nTTYPath=/dev/tty2\n\
-             StandardInput=tty-fail\nStandardOutput=journal\n",
-        ),
-        // One of the builder's session units by name, each lacking one of
-        // a session's marks in turn: no PAM, its terminal taken by force,
-        // outside the machine's own directory, on a serial line.
-        (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            "[Service]\nTTYPath=/dev/tty2\nStandardInput=tty-fail\n",
-        ),
-        (
-            format!("{WRITTEN}/atomos-kiosk.service"),
-            "[Service]\nPAMName=login\nTTYPath=/dev/tty2\nStandardInput=tty-force\n",
-        ),
-        (
-            format!("{SHIPPED}/atomos-kiosk.service"),
-            "[Service]\nPAMName=login\nTTYPath=/dev/tty2\nStandardInput=tty-fail\n",
-        ),
-        (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            "[Service]\nPAMName=login\nTTYPath=/dev/ttyS0\nStandardInput=tty-fail\n",
-        ),
-        // A compositor's session, whose console no holder holds for it: bound
-        // to none, or to another unit's holder.
-        (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            "[Service]\nPAMName=login\nTTYPath=/dev/tty1\n",
-        ),
-        (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            "[Unit]\nBindsTo=atomos-kiosk-console.service\n\
-             [Service]\nPAMName=login\nTTYPath=/dev/tty1\n",
-        ),
-        // Bound to its own holder, and still taking the terminal itself.
-        (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            "[Unit]\nBindsTo=atomos-desktop-console.service\n\
-             [Service]\nPAMName=login\nTTYPath=/dev/tty1\nStandardInput=tty\n",
-        ),
-    ] {
-        assert_eq!(
-            console_beside(&[(&path, contents)]),
-            Some(path.clone()),
-            "{path}"
-        );
-    }
-    // Each of the builder's names, as the builder writes it, is one: a
-    // session that holds its console, and a compositor's whose console its
-    // holder holds for it (decision 0293, rule 2).
-    // The login screen's is held to more, below.
-    for unit in atomos_config::expectations::CONSOLE_SESSIONS
-        .iter()
-        .filter(|session| session.kind != atomos_config::expectations::SessionKind::Greeter)
-        .map(|session| session.unit)
-    {
-        let path = format!("{WRITTEN}/{unit}");
-        assert_eq!(
-            console_beside(&[(
-                &path,
-                "[Service]\nPAMName=atomos-kiosk\nTTYPath=/dev/tty1\nStandardInput=tty-fail\n",
-            )]),
-            None,
-            "{path}"
-        );
-        let held = format!(
-            "[Unit]\nBindsTo={}\n[Service]\nPAMName=atomos-kiosk\nTTYPath=/dev/tty1\n\
-             StandardOutput=journal\n",
-            unit.replace(".service", "-console.service")
-        );
-        assert_eq!(console_beside(&[(&path, held.as_str())]), None, "{path}");
-    }
-}
-
-/// Verifies: REQ-LOGIN-169, and the coordinator's ruling of 2026-12-27 on
-/// D-20261226-1715: the login screen's session holds its console only
-/// while it logs nobody in. Technique: equivalence partitioning of the
-/// session -- as the desktop module writes it, and each of what would let
-/// it log somebody in as the breakers: another class, another program, an
-/// account with a shell, root, an account the image lacks, a PAM service
-/// that authenticates or includes another, or one the image lacks. Oracle: `pam_systemd(8)` for the
-/// class, pam.conf(5) for `auth` and `@include`, passwd(5) and nologin(8)
-/// for the account.
-#[test]
-fn the_login_screen_s_session_holds_its_console_only_while_it_logs_nobody_in() {
-    use atomos_config::expectations::{GREETER_SESSION_RUNS, GREETER_SESSION_UNIT};
-
-    let session = format!("{WRITTEN}/{GREETER_SESSION_UNIT}");
-    let unit = |environment: &str, runs: &str, user: &str| {
-        format!(
-            "[Unit]\nBindsTo=atomos-greeter-session-console.service\n[Service]\n\
-             ExecStart={runs}\nUser={user}\nPAMName=atomos-greeter\nTTYPath=/dev/tty1\n\
-             Environment={environment}\nStandardOutput=journal\n"
-        )
-    };
-    let passwd = "root:x:0:0:root:/root:/bin/bash\n\
-                  atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-                  ada:x:1000:1000::/home/ada:/bin/bash\n";
-    let pam = "account  required  pam_unix.so\nsession  required  pam_unix.so\n\
-               session  required  pam_systemd.so\n";
-    let runs = GREETER_SESSION_RUNS.join(" ");
-    let class = "XDG_SESSION_CLASS=greeter";
-    let judged = |unit: &str, passwd: &str, pam: &str| {
-        let systemd = systemd_s_consoles();
-        let all: Vec<(&str, &str)> = systemd
-            .iter()
-            .map(|(path, contents)| (path.as_str(), *contents))
-            .chain([
-                (session.as_str(), unit),
-                ("/etc/passwd", passwd),
-                ("/etc/pam.d/atomos-greeter", pam),
-            ])
-            .collect();
-        match audit::every_console_is_declared(&unit_files(&all)) {
-            Ok(()) => None,
-            Err(audit::Carries::GreeterLogsIn { unit, why }) => {
-                assert_eq!(unit, session);
-                Some(why)
-            }
-            Err(error) => panic!("refused for something else: {}", atomos_error::said(&error)),
-        }
-    };
-    assert_eq!(
-        judged(&unit(class, &runs, "atomos-greeter"), passwd, pam),
-        None
-    );
-    let breakers = [
-        (
-            unit("XDG_SESSION_CLASS=user", &runs, "atomos-greeter"),
-            passwd,
-            pam,
-            "class",
-        ),
-        (
-            unit(class, &format!("{runs} --and-a-shell"), "atomos-greeter"),
-            passwd,
-            pam,
-            "alone",
-        ),
-        (unit(class, &runs, "ada"), passwd, pam, "shell"),
-        (unit(class, &runs, "root"), passwd, pam, "root"),
-        (
-            unit(class, &runs, "nobody-here"),
-            passwd,
-            pam,
-            "not in /etc/passwd",
-        ),
-        (
-            unit(class, &runs, "atomos-greeter"),
-            passwd,
-            "auth  required  pam_unix.so\naccount  required  pam_unix.so\n",
-            "authenticate nobody",
-        ),
-        (
-            unit(class, &runs, "atomos-greeter"),
-            passwd,
-            "@include common-auth\nsession  required  pam_systemd.so\n",
-            "@include",
-        ),
-        (
-            unit(class, &runs, "atomos-greeter")
-                .replace("PAMName=atomos-greeter", "PAMName=atomos-elsewhere"),
-            passwd,
-            pam,
-            "/etc/pam.d/atomos-elsewhere is no file",
-        ),
-    ];
-    for (unit, passwd, pam, said) in &breakers {
-        let why = judged(unit, passwd, pam).unwrap_or_else(|| panic!("held: {unit}\n{pam}"));
-        assert!(why.contains(said), "{said:?} in {why}");
-    }
-}
-
-/// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of a
-/// session's console holder -- as the unit builder writes it, and running
-/// another program. Oracle: `atomos_config::expectations::CONSOLES`, which
-/// declares each holder and what it runs (decision 0293, rule 2).
-#[test]
-fn a_session_s_console_holder_is_declared_by_what_it_runs() {
-    let runs = atomos_config::expectations::CONSOLE_HOLDER_RUNS.join(" ");
-    for unit in [
-        "atomos-kiosk-console.service",
-        "atomos-desktop-console.service",
-        "atomos-greeter-session-console.service",
-    ] {
-        let path = format!("{WRITTEN}/{unit}");
-        let held = format!(
-            "[Service]\nExecStart={runs}\nUser=root\nTTYPath=/dev/tty1\nStandardInput=tty-fail\n"
-        );
-        assert_eq!(console_beside(&[(&path, held.as_str())]), None, "{path}");
-        // The same unit running a shell on the console is refused.
-        let shell = "[Service]\nExecStart=/bin/bash\nUser=root\nTTYPath=/dev/tty1\n\
-                     StandardInput=tty-fail\n";
-        assert_eq!(
-            console_beside(&[(&path, shell)]),
-            Some(path.clone()),
-            "{path}"
-        );
-    }
-}
-
-/// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of the
-/// units that hold no terminal: a file that is no terminal's as input and
-/// output, a terminal said and taken back by a later assignment, and words
-/// that only begin like a terminal's name. Oracle: systemd.exec(5) -- what
-/// holds a terminal -- and the kernel's devices.txt, a terminal's names.
-#[test]
-fn a_unit_that_holds_no_terminal_is_no_console() {
-    // What holds no terminal is none: a file that is no terminal's, a
-    // terminal said and taken back by an empty assignment, an argument
-    // that only begins like one's name.
-    for (path, contents) in [
-        (
-            "/usr/lib/systemd/system/a-log.service",
-            "[Service]\nExecStart=/usr/bin/a-log\nStandardOutput=append:/var/log/a-log\n\
-             StandardInput=file:/dev/null\n",
-        ),
-        (
-            "/usr/lib/systemd/system/taken-back.service",
-            "[Service]\nExecStart=/usr/bin/taken-back\nTTYPath=/dev/tty3\nTTYPath=\n\
-             StandardInput=tty\nStandardInput=null\n",
-        ),
-        (
-            "/usr/lib/systemd/system/a-word.service",
-            "[Service]\nExecStart=/usr/bin/a-word --log-target=console ttyS hvc tty1x \
-             /devices/tty0\n",
-        ),
-    ] {
-        assert_eq!(console_beside(&[(path, contents)]), None, "{path}");
-    }
-}
-
-/// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning -- an image
-/// systemd starts without one of its declared consoles, and a tree without
-/// systemd at all. Oracle: `atomos_config::expectations::CONSOLES`, the
-/// declared set the image equals.
-#[test]
-fn an_image_systemd_starts_has_every_console_of_systemd_s_declared() {
-    let systemd = systemd_s_consoles();
-    for (left_out, _) in systemd
-        .iter()
-        .filter(|(path, _)| path.ends_with(".service"))
-    {
-        let files: Vec<(&str, &str)> = systemd
-            .iter()
-            .filter(|(path, _)| path != left_out)
-            .map(|(path, contents)| (path.as_str(), *contents))
-            .collect();
-        let Err(audit::Carries::ConsoleMissing { unit, carries }) =
-            audit::every_console_is_declared(&unit_files(&files))
-        else {
-            panic!("{left_out} left out");
-        };
-        assert!(left_out.ends_with(unit), "{left_out}: {unit}");
-        assert_ne!(carries, "");
-    }
-    // A tree no systemd starts is asked for none of them.
-    assert!(audit::every_console_is_declared(&unit_files(&[])).is_ok());
-}
-
-#[test]
-fn a_login_on_a_console_is_refused_by_the_whole_audit_saying_what_to_do() {
-    let getty = format!("{SHIPPED}/serial-getty@.service");
-    let Err(carries) = audit::fit_to_ship(&unit_files(&[(
-        &getty,
-        "[Service]\nTTYPath=/dev/%I\nStandardInput=tty\n",
-    )])) else {
-        panic!("a serial line's getty");
-    };
-    let said = carries.to_string();
-    assert!(
-        said.contains("/usr/lib/systemd/system/serial-getty@.service")
-            && said.contains("no image has a text login on any console")
-            && said.contains("D-20261226-1715")
-            && said.contains("atomos_config::expectations::CONSOLES"),
-        "{said}"
-    );
-    let Err(missing) =
-        audit::fit_to_ship(&unit_files(&[("/usr/lib/systemd/systemd", "\u{7f}ELF")]))
-    else {
-        panic!("systemd without its consoles");
-    };
-    let said = missing.to_string();
-    assert!(
-        said.contains("has no emergency.service holding a terminal")
-            && said.contains("Take it out of atomos_config::expectations::CONSOLES"),
-        "{said}"
-    );
-}
-
-/// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of what a
-/// declared console runs -- as declared, changed by a drop-in, changed and
-/// changed back by a later one, and its unit replaced in the machine's own
-/// directory. Oracle: `atomos_config::expectations::CONSOLES`, each
-/// console's `runs`, read as systemd.service(5) reads `ExecStart=` (an empty
-/// assignment takes back what was before it).
-#[test]
-fn a_declared_console_runs_what_it_is_declared_to_run() {
-    let emergency = format!("{SHIPPED}/emergency.service");
-    let drop_in = "/usr/lib/systemd/system/emergency.service.d/10-a-shell.conf";
-    let again = "/etc/systemd/system/emergency.service.d/20-back.conf";
-    let shell = "[Service]\nExecStart=\nExecStart=-/bin/sh\n";
-    let back = "[Service]\nExecStart=\n\
-                ExecStart=-/usr/lib/systemd/systemd-sulogin-shell emergency\n";
-    assert_eq!(console_beside(&[(drop_in, shell), (again, back)]), None);
-    assert_eq!(console_beside(&[(drop_in, shell)]), Some(emergency.clone()));
-    let replaced = "/etc/systemd/system/emergency.service";
-    assert_eq!(
-        console_beside(&[(
-            replaced,
-            "[Service]\nExecStart=-/sbin/sulogin --force\nStandardInput=tty-force\n",
-        )]),
-        Some(replaced.to_owned())
-    );
-    let Err(changed) = audit::every_console_is_declared(&unit_files(
-        &systemd_s_consoles()
-            .iter()
-            .map(|(path, contents)| (path.as_str(), *contents))
-            .chain([(drop_in, shell)])
-            .collect::<Vec<_>>(),
-    )) else {
-        panic!("a console that runs a shell");
-    };
-    let said = changed.to_string();
-    assert!(
-        said.contains("[\"-/bin/sh\"]")
-            && said.contains("systemd-sulogin-shell")
-            && said.contains("D-20261226-1715"),
-        "{said}"
-    );
-}
+/// The consoles (D-20261226-1715): every unit that holds a terminal is a
+/// declared console, and no text login.
+#[path = "audit/consoles.rs"]
+mod consoles;

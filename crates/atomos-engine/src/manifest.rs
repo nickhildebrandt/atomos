@@ -1246,6 +1246,10 @@ pub(crate) mod tests {
 
     /// Verifies: REQ-BUILD-716. Technique: partition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn the_record_names_every_account_and_group_the_image_defines_in_the_order_of_its_lines() {
         use atomos_modulekit::rootfs::{Entry, Rootfs};
 

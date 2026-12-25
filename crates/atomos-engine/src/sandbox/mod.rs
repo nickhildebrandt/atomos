@@ -1125,6 +1125,10 @@ impl Sandbox {
 
     /// [`Self::run`], as `shape` says -- run, or its one program asked --,
     /// the programs seeing the tree at `times`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn ran(
         &self,
         shape: Shape,
@@ -1236,6 +1240,10 @@ impl Sandbox {
     /// inside, the tree on the way in or out, or a declaration that cannot
     /// hold ([`Error::Unmade`], [`Error::DeclaredLink`],
     /// [`Error::DeclaredSetId`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what a recipe's build left -- a package's tree, which reaches an image only by the package manager -- goes into its tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
+    )]
     pub fn build(
         &self,
         recipe: &atomos_modulekit::facility::Recipe<'_>,

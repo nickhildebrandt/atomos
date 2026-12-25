@@ -143,10 +143,12 @@ mod tests {
         let entry = rootfs
             .entry("/etc/systemd/system/atomos-x.target")
             .expect("written");
-        assert!(crate::systemd::placed_by_the_builder(
-            "/etc/systemd/system/atomos-x.target",
-            entry
-        ));
+        assert_eq!(
+            rootfs
+                .placed_units()
+                .get("etc/systemd/system/atomos-x.target"),
+            Some(entry)
+        );
         // One that stops nothing says nothing of it.
         let mut rootfs = Rootfs::new();
         target(
@@ -227,11 +229,21 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_tree_that_refuses_the_target_is_said_naming_it() {
         let mut rootfs = Rootfs::new();
         rootfs
-            .write("/etc/systemd/system", b"a file", 0o644)
-            .expect("written");
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system".to_owned(),
+                    atomos_modulekit::rootfs::Entry::file("a file", 0o644),
+                )],
+            )
+            .expect("laid as a package lays it");
         let error = target(&mut rootfs, &rescue_like()).expect_err("refused");
         let text = atomos_error::said(&error);
         assert!(text.contains("atomos-x.target"), "{text}");

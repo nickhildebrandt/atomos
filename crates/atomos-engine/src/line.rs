@@ -921,6 +921,10 @@ mod tests {
     // themselves, and a round trip held to the checked way into a tree.
     // Oracle: `Rootfs::seeded`, and the realised trees given.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_nodes_places_are_kept_under_names_of_one_component() {
         for name in KEPT.into_iter().chain([SWITCHES_KEPT]) {
             assert!(

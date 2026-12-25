@@ -33,6 +33,10 @@ fn bus_policy_refused(bus: &str, why: &str) -> String {
 /// -- its path as the image keys it, its text -- and each of `links` -- its
 /// path as the image keys it, its target -- with every directory above
 /// them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn bus_policies(files: &[(&str, &str)], links: &[(&str, &str)]) -> Rootfs {
     let accounts = [
         (

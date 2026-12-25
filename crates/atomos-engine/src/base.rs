@@ -655,6 +655,10 @@ fn accounts(tree: &Tree) -> Result<Accounts, Error> {
 /// two recipes lay, mountfsd or nsresourced laid, an owner no account of
 /// the base is, declarations that make no one set of accounts or lack root
 /// or nobody at their fixed ids, or what the image refuses.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the base's recipes install is packages' trees, laid as the root's unpacking lays a package's, systemd's directories open to it (ci/owners.tsv)"
+)]
 pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<String>, Error> {
     if !image.is_empty() {
         return Err(Error::Occupied(image.len()));
@@ -711,11 +715,19 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
             path: path.clone(),
             why,
         };
-        match entry.content {
-            Content::Symlink(target) => image.link(&format!("/{path}"), &target),
-            _ => image.put(&format!("/{path}"), entry),
-        }
-        .map_err(unlaid)?;
+        let at = format!("/{path}");
+        // What a recipe installs where systemd reads -- a unit, a link that
+        // enables one, a link above those directories -- is a package's,
+        // laid as the root's unpacking lays one: the tree's writers keep
+        // systemd's directories to the unit builder ([`Rootfs::admits`]).
+        let laid = if image.admits(&at, &entry.content).is_err() {
+            image.undergo(&[], vec![(path.clone(), entry)])
+        } else if let Content::Symlink(target) = &entry.content {
+            image.link(&at, target)
+        } else {
+            image.put(&at, entry)
+        };
+        laid.map_err(unlaid)?;
         paths.push(path);
     }
     Ok(paths)
@@ -785,8 +797,12 @@ mod tests {
     /// the release's install left, which the declaration overrides), a
     /// directory installed whole holding one header, and each path left
     /// out a file holding its path.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a recipe's destination is a package's own tree, holding its units as a package does (ci/owners.tsv)"
+    )]
     fn destination(recipe: &Recipe, mode: u32) -> Rootfs {
-        let mut tree = Rootfs::new();
+        let mut tree = Rootfs::payload();
         for output in recipe.outputs.all() {
             let path = output.path.to_string();
             match &output.kind {
