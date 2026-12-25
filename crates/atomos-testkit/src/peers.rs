@@ -47,7 +47,7 @@ use atomos_syscall_process::thread::UnshareFlags;
 
 use crate::namespaces::{self, Failure, harnessed};
 use crate::network_namespace::Test;
-use crate::run::{Run, ended, test_started};
+use crate::run::{Run, test_started};
 use crate::timeout::Timeout;
 
 /// What `/proc/<pid>/cgroup` says of a process at the root of its reader's
@@ -219,11 +219,9 @@ pub fn handed_over(
         .next()
         .expect("its end of the connection");
     assert!(
-        ended(&child, Timeout::Start).expect("waited for"),
-        "the run ended"
-    );
-    assert!(
-        child.wait().expect("waited for").success(),
+        crate::run::reaped(&mut child, Timeout::Start)
+            .expect("the run ended")
+            .success(),
         "the run ended well"
     );
     (UnixStream::from(connection), child.id())

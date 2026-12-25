@@ -118,8 +118,7 @@ impl Service {
     }
 
     fn line(&self) -> String {
-        self.said
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.said, Timeout::Answer)
             .expect("the program says a line")
     }
 
@@ -145,7 +144,9 @@ impl Service {
     /// Kills it, as a crash does.
     fn kill(mut self) {
         kill_process(self.pid(), Signal::KILL).expect("SIGKILL sent");
-        let status = self.child.wait().expect("its status");
+        let status =
+            atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("its status");
         assert!(!status.success(), "{status:?}");
     }
 
@@ -158,9 +159,11 @@ impl Service {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the program outlived SIGTERM"
         );
-        let status = self.child.wait().expect("its status");
+        let status =
+            atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("its status");
         let mut lines = Vec::new();
-        while let Ok(line) = self.said.recv_timeout(PATIENCE) {
+        while let Ok(line) = atomos_testkit::waited::received(&self.said, Timeout::Answer) {
             lines.push(line);
         }
         (status.success(), lines)
@@ -171,7 +174,8 @@ impl Service {
 impl Drop for Service {
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        let _ =
+            atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
     }
 }
 
@@ -232,7 +236,7 @@ fn records(path: &Path) -> Vec<Record> {
 fn going_on(path: &Path) {
     let folder = path.parent().expect("the journal's folder");
     assert!(
-        watched::until(folder, WatchFlags::MODIFY, PATIENCE, || {
+        watched::until(folder, WatchFlags::MODIFY, Timeout::Answer, || {
             records(path).iter().any(|record| {
                 matches!(
                     record,
@@ -531,7 +535,7 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
 fn gone(pid: Pid) {
     let raw = pid.as_raw_nonzero();
     assert!(
-        processes::ended_within(raw.get().cast_unsigned(), PATIENCE).expect("waited for"),
+        processes::ended_within(raw.get().cast_unsigned(), Timeout::Answer).expect("waited for"),
         "process {raw} outlived its end"
     );
 }
@@ -612,7 +616,7 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
         run::ended(&service, Timeout::Answer).expect("waited for"),
         "the shell outlived its line"
     );
-    let _ = service.wait();
+    let _ = atomos_testkit::run::reaped(&mut service, atomos_testkit::timeout::Timeout::Answer);
     gone(Pid::from_raw(helper.parse().expect("an ID")).expect("an ID"));
     drop(channel);
 }

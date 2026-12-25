@@ -31,13 +31,18 @@ impl Workspace {
     }
 
     fn file(&self, path: &str, contents: &str, mode: u32) -> &Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
-        fs::write(&target, contents).expect("write the file");
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+        if mode & 0o111 == 0 {
+            fs::write(&target, contents).expect("write the file");
+            atomos_testkit::mode::set(&target, mode).expect("set the mode");
+        } else {
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            atomos_testkit::executable::write(&target, contents, mode);
+        }
         self
     }
 
@@ -100,8 +105,7 @@ fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
     let closed = workspace.path().join("closed");
     fs::create_dir(&closed).expect("a directory");
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).expect("set the mode");
+        atomos_testkit::mode::set(&closed, 0o700).expect("set the mode");
     }
     assert_eq!(
         workspace.sources().read("closed").expect("a directory"),
@@ -277,13 +281,12 @@ fn where_the_configuration_is_is_something_a_message_can_say() {
 fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     // What a copy cannot see becomes a missing file or an empty directory in
     // the image, and nothing afterwards says why.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = Workspace::new("unreadable");
     workspace.file("site/secret", "contents", 0o000);
     let closed = workspace.path().join("shut/inside");
     fs::create_dir_all(&closed).expect("create the directory");
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("close it");
+    atomos_testkit::mode::set(&closed, 0o000).expect("close it");
 
     let Err(error) = workspace.sources().read("site/secret") else {
         panic!("a file nothing may read is not a file the build can copy");
@@ -314,7 +317,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     );
 
     // Put it back, or the workspace cannot be cleaned up.
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("open it again");
+    atomos_testkit::mode::set(&closed, 0o755).expect("open it again");
 }
 
 #[test]
@@ -478,7 +481,7 @@ fn a_bounded_read_refuses_a_larger_file_before_reading_it() {
 }
 
 /// The path `result` refuses as no source its step declared.
-fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+fn refused_as_undeclared<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     match result {
         Err(Error::Undeclared { path }) => path,
         other => panic!("refused as undeclared: {other:?}"),
@@ -512,11 +515,14 @@ fn a_step_reads_what_it_declared_and_nothing_else() {
         step.walk("site", false).expect("declared"),
         whole.walk("site", false).expect("there")
     );
-    assert_eq!(refused(step.read("issue")), "issue");
-    assert_eq!(refused(step.read_at_most("issue", 64)), "issue");
-    assert_eq!(refused(step.read("site")), "site");
-    assert_eq!(refused(step.walk("site", true)), "site");
-    assert_eq!(refused(step.tree_root("motd")), "motd");
+    assert_eq!(refused_as_undeclared(step.read("issue")), "issue");
+    assert_eq!(
+        refused_as_undeclared(step.read_at_most("issue", 64)),
+        "issue"
+    );
+    assert_eq!(refused_as_undeclared(step.read("site")), "site");
+    assert_eq!(refused_as_undeclared(step.walk("site", true)), "site");
+    assert_eq!(refused_as_undeclared(step.tree_root("motd")), "motd");
     assert_eq!(
         Error::Undeclared {
             path: "issue".to_owned()
@@ -530,6 +536,6 @@ fn a_step_reads_what_it_declared_and_nothing_else() {
     // A view of a view never widens: what the first left out stays out.
     let narrower = step.declared(&[Need::file("motd"), Need::file("issue")]);
     assert!(narrower.read("motd").is_ok());
-    assert_eq!(refused(narrower.read("issue")), "issue");
-    assert_eq!(refused(narrower.walk("site", false)), "site");
+    assert_eq!(refused_as_undeclared(narrower.read("issue")), "issue");
+    assert_eq!(refused_as_undeclared(narrower.walk("site", false)), "site");
 }

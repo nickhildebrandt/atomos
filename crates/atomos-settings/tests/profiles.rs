@@ -948,7 +948,8 @@ fn nmcli_reads_every_profile_as_written() {
                 atomos_error::said(&error)
             );
         }
-        let read = nmcli.wait_with_output().expect("it answers");
+        let read = atomos_testkit::run::finished(nmcli, atomos_testkit::timeout::Timeout::Answer)
+            .expect("it answers");
         let theirs = String::from_utf8_lossy(&read.stdout);
         assert!(
             read.status.success(),

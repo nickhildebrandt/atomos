@@ -400,8 +400,7 @@ fn served(bytes: &[u8]) -> (OwnedFd, Receiver<std::io::Error>) {
 /// That the reader's work ended, waited for no longer than an answer is:
 /// why it ended.
 fn ended_within_its_bound(ended: &Receiver<std::io::Error>) -> std::io::Error {
-    ended
-        .recv_timeout(Timeout::Answer.duration())
+    atomos_testkit::waited::received(ended, Timeout::Answer)
         .expect("the reader's work ended once its engine left")
 }
 

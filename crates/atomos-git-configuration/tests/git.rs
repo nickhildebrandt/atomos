@@ -27,7 +27,7 @@ fn directory() -> tempfile::TempDir {
 /// rather than being masked by a Git the machine happens to have. It runs
 /// through within its category's bound, the namespaces' first process
 /// ended with it.
-fn pinned_git() -> std::process::Command {
+fn pinned_git() -> atomos_testkit::run::Command {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
         atomos_testkit::oracle::laid_over()
@@ -39,7 +39,7 @@ fn pinned_git() -> std::process::Command {
     assert!(
         environment.join("usr/bin/git").is_file(),
         "/usr/bin/git is not in the pinned environment {}: name its package in \
-         ci/oracles/packages, and run `cargo xtask oracles pin`",
+        ci/oracles/packages, and run `cargo xtask oracles pin`",
         environment.display()
     );
     let bound = atomos_testkit::timeout::Timeout::Start
@@ -303,10 +303,12 @@ fn git_takes_every_truth_value_as_the_reader_does() {
 }
 
 proptest! {
-    // Each case runs Git once, a few milliseconds: a count of its own, not
-    // the tier's, keeps the oracle's run within seconds and reaches far
-    // into the grammar's combinations.
-    #![proptest_config(atomos_testkit::properties::with_cases(2048))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        2048,
+        "Each case runs Git once, a few milliseconds: a count of its own, not the tier's, \
+         keeps the oracle's run within seconds and reaches far into the grammar's \
+         combinations."
+    ))]
 
     /// Texts of the grammar's own pieces, read by Git 2.47 and by the
     /// reader. The technique is a differential, property-based test; the

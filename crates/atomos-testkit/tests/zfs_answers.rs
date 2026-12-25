@@ -20,11 +20,11 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
-use atomos_testkit::run::command;
+use atomos_testkit::run::{Command, command, reaped};
+use atomos_testkit::timeout::Timeout;
 use atomos_testkit::zfs_answers::{
     ANSWERS, ONE, Otherwise, STEPS, Said, Step, arguments, ended, held,
 };
@@ -165,10 +165,7 @@ fn keyed(key: &Path) {
     File::open("/dev/urandom")
         .and_then(|mut random| random.read_exact(&mut bytes))
         .expect("32 random bytes");
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    atomos_testkit::mode::creating(OpenOptions::new().write(true).create_new(true), 0o600)
         .open(key)
         .and_then(|mut file| file.write_all(&bytes))
         .expect("the key written");
@@ -212,7 +209,7 @@ fn sent(zfs: &dyn Fn() -> Command, words: [Vec<String>; 2], work: &Path) -> Answ
         .status()
         .expect("the receive ran");
     std::io::copy(&mut stream, &mut std::io::sink()).expect("the stream read to its end");
-    let sent = sending.wait().expect("the send ended");
+    let sent = reaped(&mut sending, Timeout::Answer).expect("the send ended");
     let read = |name: &str| {
         String::from_utf8_lossy(&std::fs::read(work.join(name)).expect("a file of the work's"))
             .into_owned()

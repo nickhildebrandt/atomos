@@ -26,7 +26,7 @@ fn pinned(program: &str, arguments: &[&str]) -> Vec<u8> {
 /// What `command` wrote to its standard output, run with `arguments` --
 /// mtools told not to second-guess the geometry of a volume it is pointed
 /// into; the test fails, saying what it said, where it refused.
-fn output_of(mut command: std::process::Command, arguments: &[&str]) -> Vec<u8> {
+fn output_of(mut command: atomos_testkit::run::Command, arguments: &[&str]) -> Vec<u8> {
     let produced = command
         .args(arguments)
         .env("MTOOLS_SKIP_CHECK", "1")
@@ -482,7 +482,7 @@ fn a_volume_with_no_free_cluster_is_refused_naming_what_it_needs() {
     assert_eq!(
         refused.to_string(),
         "the EFI System Partition has 0 free clusters of 4096 bytes, and what atomos writes on \
-         it needs 1"
+       it needs 1"
     );
 }
 
@@ -508,7 +508,7 @@ fn a_volume_that_is_no_fat32_or_whose_numbers_disagree_is_refused_before_it_is_w
     assert_eq!(
         error.to_string(),
         "the EFI System Partition is damaged: its table does not cover its clusters; nothing \
-         is written to it"
+       is written to it"
     );
     opened(&boot).expect("as it was");
     assert!(matches!(
@@ -1067,9 +1067,11 @@ fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
 }
 
 proptest::proptest! {
-    // Fewer than the tier's count: each case writes a volume of its own, and
-    // the fuzz target repair_esp runs the long search.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Fewer than the tier's count: each case writes a volume of its own, and the fuzz \
+        target repair_esp runs the long search."
+    ))]
 
     /// Verifies: REQ-BOOT-86. Technique: property, fault-injection. Oracle: invariant (no
     /// panic).

@@ -16,7 +16,7 @@ mod common;
 use std::fs::{self, File, OpenOptions};
 use std::io::ErrorKind;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
-use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -35,9 +35,15 @@ use common::places::directory;
 
 const BOOT: Boot = Boot([3; 16]);
 
+/// `bytes` written to `path` at `mode`: by a process of its own where the
+/// mode lets someone execute it (CONTRIBUTING.md §5d rule 36).
 fn write(path: &Path, bytes: &[u8], mode: u32) {
+    if mode & 0o111 != 0 {
+        atomos_testkit::executable::write(path, bytes, mode);
+        return;
+    }
     fs::write(path, bytes).expect("written");
-    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("its mode");
+    atomos_testkit::mode::set(path, mode).expect("its mode");
 }
 
 /// `path` opened as an app hands a folder over: for reading, and -- to
@@ -61,7 +67,7 @@ fn source_tree(at: &Path) -> Vec<PathBuf> {
     write(&album.join("empty"), b"", 0o600);
     write(&album.join("inner/deep"), b"deep", 0o755);
     std::os::unix::fs::symlink("../elsewhere", album.join("link")).expect("a link");
-    fs::set_permissions(album.join("inner"), fs::Permissions::from_mode(0o750)).expect("its mode");
+    atomos_testkit::mode::set(album.join("inner"), 0o750).expect("its mode");
     let cover = at.join("cover.png");
     write(&cover, b"cover", 0o644);
     let then = SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_789);
@@ -458,7 +464,7 @@ fn a_resumption_passes_over_what_is_whole_and_writes_again_what_is_not() {
             },
         );
         for folder in [staging.join("inner"), staging.clone()] {
-            fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).expect("its mode");
+            atomos_testkit::mode::set(&folder, 0o555).expect("its mode");
         }
         let (empty, large) = (inode(&staging.join("empty")), inode(&staging.join("large")));
         left_off(
@@ -505,7 +511,7 @@ fn what_an_ended_work_staged_is_removed_in_its_own_folder_alone() {
         fs::create_dir_all(staging.join("inner")).expect("folders");
         write(&staging.join("inner/deep"), b"deep", 0o444);
         for folder in [staging.join("inner"), staging.clone()] {
-            fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).expect("its mode");
+            atomos_testkit::mode::set(&folder, 0o555).expect("its mode");
         }
     };
     make();

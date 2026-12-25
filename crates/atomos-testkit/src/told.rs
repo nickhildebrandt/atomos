@@ -45,7 +45,7 @@ pub fn told(what: &str, path: &Path, within: Timeout) -> String {
     std::thread::spawn(move || {
         let _ = tell.send(std::fs::read_to_string(reading));
     });
-    word(what, within, heard.recv_timeout(within.duration()))
+    word(what, within, crate::waited::received(&heard, within))
 }
 
 /// The word the reading thread `heard` within `within`, or the test failing

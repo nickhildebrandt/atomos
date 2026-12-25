@@ -537,10 +537,13 @@ fn the_matcher_and_openssl_s_constraint_agree_on_every_name_tried() {
     // the classes: the domain, below it, beside it, a text suffix, another
     // case, a longer domain.
     let chain = Chain::new("office.example.com", Usage::Serving);
-    // 64 cases, fewer than the tier's: each name is held by OpenSSL's
-    // verifier to a chain of its own, where the matcher's properties stay
-    // in memory.
-    let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::with_cases(64));
+    let mut runner = proptest::test_runner::TestRunner::new(
+        atomos_testkit::properties::with_cases(
+            64,
+            "64 cases, fewer than the tier's: each name is held by OpenSSL's verifier to a chain of \
+        its own, where the matcher's properties stay in memory.",
+        ),
+    );
     let mut names: Vec<String> = [
         "office.example.com",
         "gw.office.example.com",

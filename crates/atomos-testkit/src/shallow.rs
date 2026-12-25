@@ -73,6 +73,11 @@ pub fn directory(topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
 }
 
 /// [`directory`], in `base`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a directory made of mode 0700 as it is made, tempfile's builder taking the mode as \
+              permissions: never a file, so never started (§5d rule 36)"
+)]
 fn directory_in(base: &Path, topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
     assert!(
         !topic.is_empty() && !topic.contains('/'),

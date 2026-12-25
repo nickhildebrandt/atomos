@@ -54,7 +54,6 @@
 //!   whatever an unfinished build left.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
@@ -431,7 +430,9 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
             Name::path(&to),
             Existing::Refused,
         )
-        .and_then(|()| fs::set_permissions(&to, fs::Permissions::from_mode(0o644)))
+        // A release's files are readable by everyone at 0644, whatever mask
+        // the build ran under: published, never started here.
+        .and_then(|()| crate::modes::given(&to, 0o644))
         .map_err(unmade(&to))?;
     }
     let statement = Statement::of(

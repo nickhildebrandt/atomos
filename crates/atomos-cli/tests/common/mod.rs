@@ -79,7 +79,7 @@ impl std::ops::Deref for Workspace {
 /// already: every build signs with them, and none builds without them. The
 /// directory and the keys the builder's alone.
 pub(crate) fn signing_keys(keys: &Path) {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    use std::os::unix::fs::DirBuilderExt as _;
 
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
@@ -99,7 +99,7 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
-        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        atomos_testkit::mode::set(&policy, 0o600).expect("its own");
     }
     if key.exists() {
         return;
@@ -111,9 +111,9 @@ pub(crate) fn signing_keys(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    atomos_testkit::mode::set(keys, 0o700).expect("its own");
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    atomos_testkit::mode::set(&key, 0o600).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
@@ -390,7 +390,22 @@ pub(crate) fn copied(from: &Path, to: &Path) {
         if entry.file_type().expect("its type").is_dir() {
             copied(&path, &into);
         } else {
-            std::fs::copy(&path, &into).expect("the file");
+            atomos_testkit::mode::copied(&path, &into).expect("the file");
         }
     }
+}
+
+/// Where a booted machine's journal stands now: its last entry's cursor,
+/// as `as_root` has root run `journalctl` there -- what a test reads the
+/// journal after.
+///
+/// # Panics
+///
+/// Where `journalctl` says no cursor.
+pub(crate) fn journal_cursor(as_root: impl Fn(&str) -> String) -> String {
+    let said = as_root("journalctl -b -n 1 --no-pager --show-cursor -o cat");
+    said.lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("no cursor in:\n{said}"))
+        .to_owned()
 }
