@@ -1,10 +1,11 @@
 # 0107 -- The Clocks count time with jiff, over the system's tz database
 
-**Date:** 2026-12-18 · **Status:** proposed; amended 2026-12-25 (below:
-atomos's one time home, roadmap M3.239), its acceptance asked of the owner
-as [Q-700](../QUESTIONS.md)
--- first the block's: the port of GNOME Clocks 51.0, within the owner's
-decision of 2026-12-18 that the GNOME desktop is rewritten in Rust · **Paragraphs:** §3, §4, §5a ·
+**Date:** 2026-12-18 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the block's: the port of GNOME
+Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME desktop
+is rewritten in Rust); amended 2026-12-25 (below: atomos's one time home,
+roadmap M3.239), its acceptance of the amendment asked of the owner as
+[Q-700](../QUESTIONS.md) · **Paragraphs:** §3, §4, §5a ·
 [porting specification](../desktop/ports/clocks.md)
 
 ## Context

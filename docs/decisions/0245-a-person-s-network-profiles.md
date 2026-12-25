@@ -1,6 +1,7 @@
 # 0245 — A person's network profiles, typed and kept by the reconciler
 
-**Date:** 2026-12-21 · **Status:** proposed (lane wifi, roadmap M21.31's
+**Date:** 2026-12-21 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (lane wifi, roadmap M21.31's
 first part) · **Paragraphs:** §3, §5, §7 · roadmap M21.31, M21.5, M12.4 ·
 decisions [0094](0094-one-state-model.md),
 [0243](0243-wi-fi-personal-over-wpa-supplicant.md) · research
