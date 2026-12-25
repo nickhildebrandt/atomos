@@ -119,14 +119,14 @@ use std::time::Duration;
 
 use crate::clock::Moment;
 use crate::copies::Snapshot;
-use crate::generation::{Generation, MOST_IN_SITE};
+use crate::generation::{Generation, Transitions};
 use crate::timing::Timing;
 
 /// The Lease, as the agent read it or would write it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Record {
     holder: Option<String>,
-    transitions: u32,
+    transitions: Transitions,
     version: String,
 }
 
@@ -148,7 +148,7 @@ impl Record {
     ) -> Result<Record, Unreadable> {
         let transitions = lease_transitions.unwrap_or(0);
         let transitions =
-            u32::try_from(transitions).map_err(|_| Unreadable::Transitions { transitions })?;
+            Transitions::of_lease(transitions).ok_or(Unreadable::Transitions { transitions })?;
         if resource_version.is_empty() {
             return Err(Unreadable::Version);
         }
@@ -169,10 +169,10 @@ impl Record {
     }
 
     /// How often the holder changed, its `leaseTransitions`: the
-    /// generation in the site, at most [`MOST_IN_SITE`].
+    /// generation in the site, at most [`MOST_IN_SITE`](crate::generation::MOST_IN_SITE).
     #[must_use]
     pub fn transitions(&self) -> u32 {
-        self.transitions
+        self.transitions.count()
     }
 
     /// Its `resourceVersion`, which a compare-and-swap names.
@@ -184,10 +184,7 @@ impl Record {
     /// The generation it names at the site of token `site`.
     #[must_use]
     pub fn generation(&self, site: u32) -> Generation {
-        Generation {
-            site,
-            in_site: self.transitions,
-        }
+        Generation::of_lease(site, self.transitions)
     }
 
     /// Whether it names `machine`.
@@ -390,7 +387,7 @@ pub enum Refusal {
         /// How long a takeover waits.
         wait: Duration,
     },
-    /// The Lease counts no further holder ([`MOST_IN_SITE`]).
+    /// The Lease counts no further holder ([`MOST_IN_SITE`](crate::generation::MOST_IN_SITE)).
     #[error("the Lease has counted its most transitions")]
     Exhausted,
     /// This machine holds no copy.
@@ -433,12 +430,12 @@ fn waited_out(
             });
         }
     }
-    if view.record.transitions >= MOST_IN_SITE {
+    let Some(transitions) = view.record.transitions.next() else {
         return Err(Refusal::Exhausted);
-    }
+    };
     Ok(Record {
         holder: Some(machine.to_owned()),
-        transitions: view.record.transitions + 1,
+        transitions,
         version: view.record.version.clone(),
     })
 }
@@ -738,13 +735,13 @@ impl Agent {
             | State::Acquiring { .. }
             | State::Fencing { .. } => Vec::new(),
             State::Holding(held) => {
-                if record.transitions < held.generation.in_site {
+                if record.transitions < held.generation.transitions() {
                     // A stale read: the admission policy only ever raises
                     // the generation.
                     return Vec::new();
                 }
-                let mine =
-                    record.names(&self.machine) && record.transitions == held.generation.in_site;
+                let mine = record.names(&self.machine)
+                    && record.transitions == held.generation.transitions();
                 if mine {
                     held.version = Some(record.version.clone());
                     return asked_for_the_handover(held, watchdog, now);
@@ -863,19 +860,19 @@ impl Agent {
                 } else {
                     Err(Refusal::Unanswered)
                 };
-                let written = match weighed {
-                    Ok(()) => record.clone(),
+                let written = match (weighed.as_ref(), record.transitions.next()) {
+                    (Ok(()), _) => record.clone(),
                     // A takeover applied after its answers' promises
                     // lapsed, behind a copy that received meanwhile -- or
                     // behind the former holder's own final snapshot, which
                     // a takeover passes over and a confirmation does not:
                     // the Lease is left to nobody, for the newest to take.
-                    Err(Refusal::NewerCopy { .. }) if record.transitions < MOST_IN_SITE => Record {
+                    (Err(Refusal::NewerCopy { .. }), Some(transitions)) => Record {
                         holder: None,
-                        transitions: record.transitions + 1,
+                        transitions,
                         version: record.version.clone(),
                     },
-                    Err(_) => {
+                    (Err(_), _) => {
                         self.refused = weighed.err();
                         self.state = State::Copy { seen: None };
                         return Vec::new();
@@ -971,7 +968,7 @@ impl Agent {
                         Vec::new()
                     }
                     Answer::Written(record)
-                        if names_me && record.transitions == held.generation.in_site =>
+                        if names_me && record.transitions == held.generation.transitions() =>
                     {
                         held.version = Some(record.version.clone());
                         held.belief_end = held.belief_end.max(self.timing.belief_end(sent));
@@ -1050,7 +1047,7 @@ impl Agent {
                 expected: version.clone(),
                 record: Record {
                     holder: Some(self.machine.clone()),
-                    transitions: held.generation.in_site,
+                    transitions: held.generation.transitions(),
                     version: version.clone(),
                 },
             });
@@ -1153,7 +1150,7 @@ fn handed(held: &Held, record: &Record) -> bool {
     held.drain.as_ref().is_some_and(|drain| {
         matches!(drain.phase, Phase::Handing(_))
             && record.names(&drain.target)
-            && Some(record.transitions) == held.generation.taken_over().map(|next| next.in_site)
+            && Some(record.transitions) == held.generation.taken_over().map(Generation::transitions)
     })
 }
 
@@ -1202,7 +1199,7 @@ fn handed_or_pulled(held: &mut Held, survey: &Survey, now: Moment) -> Vec<Action
         expected: version.clone(),
         record: Record {
             holder: Some(drain.target.clone()),
-            transitions: next.in_site,
+            transitions: next.transitions(),
             version: version.clone(),
         },
     }]
@@ -1218,7 +1215,7 @@ mod tests {
     };
     use crate::clock::Moment;
     use crate::copies::Snapshot;
-    use crate::generation::{Generation, MOST_IN_SITE};
+    use crate::generation::{Generation, MOST_IN_SITE, Transitions};
     use crate::timing::Timing;
 
     /// The moment `seconds` after the boot.
@@ -1228,7 +1225,7 @@ mod tests {
 
     /// Generation `in_site` at the first site.
     fn generation(in_site: u32) -> Generation {
-        Generation { site: 0, in_site }
+        Generation::of_lease(0, Transitions::new(in_site).expect("a Lease counts so far"))
     }
 
     /// A record naming `holder` at `transitions`, of version `version`.
@@ -1355,10 +1352,7 @@ mod tests {
         );
         assert_eq!(
             read.generation(4),
-            Generation {
-                site: 4,
-                in_site: 3
-            }
+            Generation::of_lease(4, Transitions::new(3).expect("a Lease counts so far"))
         );
         // An empty identity is nobody's, and transitions never counted are
         // nought.
