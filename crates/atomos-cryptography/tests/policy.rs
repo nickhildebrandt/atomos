@@ -107,7 +107,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         ]
     );
     // What a planned row's code does today is said too, and is not the
-    // row's: the TLS client of TLS 1.2, the MAC with no floor for its key.
+    // row's: the TLS client with OpenSSL's suites of TLS 1.3, the MAC with
+    // no floor for its key.
     for purpose in [
         Purpose::TlsClientKeyAgreement,
         Purpose::TlsVersionsAndSuites,
@@ -152,8 +153,29 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     assert_eq!(today.primary(), row.primary);
     assert_eq!(today.parameters().as_deref(), Some(row.parameters));
     assert_eq!(
+        Profile::Mac(&policy::MAC).parameters().as_deref(),
+        Some("a key of any length the protocol gives; compared in constant time; 256-bit tags")
+    );
+}
+
+/// Verifies: REQ-CRYPTO-4. Technique: partition (the TLS client's and the
+/// TLS server's profiles). Oracle: specification (each profile's words are
+/// those of the code that reads it).
+#[test]
+fn a_tls_profile_says_what_its_code_reads() {
+    // The client's version is the profile's one typed value, which every
+    // client reads and the row's words say: TLS 1.3, and no other.
+    assert_eq!(policy::TLS_CLIENT.version, policy::TlsVersion::Tls13);
+    assert_eq!(policy::TLS_CLIENT.version.word(), "TLS 1.3");
+    assert_eq!(
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
-        "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+        "TLS 1.3 alone, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+    );
+    assert_eq!(
+        Profile::TlsClient(&policy::TLS_CLIENT)
+            .parameters()
+            .as_deref(),
+        Some("TLS 1.3's suites OpenSSL's own")
     );
     assert!(matches!(
         Purpose::TlsServerKeyAgreement.row().status,
@@ -174,10 +196,6 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             "TLS 1.3's suites TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; no classical \
              group"
         )
-    );
-    assert_eq!(
-        Profile::Mac(&policy::MAC).parameters().as_deref(),
-        Some("a key of any length the protocol gives; compared in constant time; 256-bit tags")
     );
 }
 
@@ -307,7 +325,6 @@ fn the_code_does_what_its_profile_says() {
     ] {
         assert_eq!((digest.word(), digest.length()), (name, length));
     }
-    assert_eq!(policy::TlsVersion::Tls13.word(), "TLS 1.3");
     // The protocol checksums are the digests their row names, each of its
     // length, and the row stands under the exception for what a peer
     // dictates.

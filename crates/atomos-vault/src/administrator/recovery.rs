@@ -374,8 +374,11 @@ pub fn covered(uses: &[(RecoveryUse, Signature)]) -> String {
         all.extend(used.statement());
         all.extend(signature.to_string().into_bytes());
     }
-    let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::content(&all));
-    format!("SHA256:{}", digest.trim_end_matches('='))
+    let digest = atomos_cryptography::digest::content(&all);
+    format!(
+        "SHA256:{}",
+        atomos_cryptography::base64::encode_unpadded(&digest)
+    )
 }
 
 /// A replacement of the recovery key, as an administrator signs it: the key
