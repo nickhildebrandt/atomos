@@ -191,6 +191,20 @@ messages! {
         finding: None,
     };
 
+    /// The vault was opened with this device's own key.
+    KEYRING_DEVICE_KEY = Message {
+        id: 0x9ff9_d69b_4067_400b_964c_d6cd_e8e1_fd79,
+        name: "keyring-device-key",
+        subject: "The vault is opened with this device's own key",
+        explanation: "The TPM opened this device's own unlock key, made at random at \
+                      the installation, and the vault's master key wrapped under it, and \
+                      the vault is open (D-20261224-0120). The entry names the key by \
+                      its fingerprint, which the key's escrow says the same and which \
+                      tells nothing of the key: it names the installation.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// A place of the boot set keeps no seal of the vault that reads.
     KEYRING_SEAL_LACKING = Message {
         id: 0x5c9a_3cd9_ea01_41c1_a842_0c0e_3fb3_7f92,

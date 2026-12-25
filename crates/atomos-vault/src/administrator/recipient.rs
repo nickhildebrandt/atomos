@@ -35,14 +35,25 @@ const WRAPPING: &str = "the vault's key could not be encrypted to an administrat
 
 /// `key`, encrypted to `recipient`.
 pub(crate) fn wrap(recipient: &PublicKey, key: &SecretBox<[u8; KEY]>) -> Result<Stanza, Error> {
-    wrapped(recipient, key.expose_secret())
+    wrapped(recipient, LABEL, key.expose_secret())
 }
 
-/// `plain`, encrypted to `recipient`: what [`wrap`] does with a key.
-fn wrapped(recipient: &PublicKey, plain: &[u8]) -> Result<Stanza, Error> {
+/// `key`, encrypted to `recipient` under `label`, a use of its own beside
+/// the vault's key: a device's unlock key escrowed (D-20261224-0120).
+pub(crate) fn wrap_under(
+    recipient: &PublicKey,
+    label: &[u8],
+    key: &SecretBox<[u8; KEY]>,
+) -> Result<Stanza, Error> {
+    wrapped(recipient, label, key.expose_secret())
+}
+
+/// `plain`, encrypted to `recipient` under `label`: what [`wrap`] does with
+/// a key.
+fn wrapped(recipient: &PublicKey, label: &[u8], plain: &[u8]) -> Result<Stanza, Error> {
     let key = atomos_cryptography::key::PublicKey::ed25519(recipient.raw())
         .map_err(unusable(WRAPPING))?;
-    age::wrap(&key, LABEL, plain).map_err(unwrappable)
+    age::wrap(&key, label, plain).map_err(unwrappable)
 }
 
 /// Why nothing was wrapped to an administrator's key, in the vault's
@@ -62,7 +73,17 @@ fn unwrappable(error: age::Error) -> Error {
 /// The vault's key out of `stanza`, with `holder`'s private key; nothing
 /// where it does not open -- another key's, or one changed.
 pub(crate) fn unwrap(holder: &PrivateKey, stanza: &Stanza) -> Option<SecretBox<[u8; KEY]>> {
-    let opened = age::unwrap(holder.key(), LABEL, stanza)?;
+    unwrap_under(holder, LABEL, stanza)
+}
+
+/// The key out of `stanza` wrapped under `label`, with `holder`'s private
+/// key: what [`wrap_under`] wrapped, nothing where it does not open.
+pub(crate) fn unwrap_under(
+    holder: &PrivateKey,
+    label: &[u8],
+    stanza: &Stanza,
+) -> Option<SecretBox<[u8; KEY]>> {
+    let opened = age::unwrap(holder.key(), label, stanza)?;
     let mut key = SecretBox::new(Box::new([0u8; KEY]));
     if opened.expose_secret().len() != KEY {
         return None;
@@ -77,7 +98,7 @@ mod tests {
     use atomos_cryptography::age;
     use atomos_secret::SecretBox;
 
-    use super::{KEY, Stanza, unwrap, unwrappable, wrap, wrapped};
+    use super::{KEY, LABEL, Stanza, unwrap, unwrappable, wrap, wrapped};
     use crate::administrator::{Error, PrivateKey, PublicKey};
 
     #[test]
@@ -115,7 +136,7 @@ mod tests {
         };
         assert!(unwrap(&holder, &cut).is_none());
         // What opens and is not a key of the vault's length is no key.
-        let short = wrapped(&holder.public().expect("public"), &[1; 16]).expect("wrapped");
+        let short = wrapped(&holder.public().expect("public"), LABEL, &[1; 16]).expect("wrapped");
         assert!(unwrap(&holder, &short).is_none());
     }
 
@@ -126,7 +147,7 @@ mod tests {
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         )
         .expect("a key line");
-        let refused = wrapped(&neutral, &[1; KEY]).expect_err("refused");
+        let refused = wrapped(&neutral, LABEL, &[1; KEY]).expect_err("refused");
         assert!(
             matches!(&refused, Error::Key { why } if why == "its bytes are no point of the curve"),
             "{refused:?}"
