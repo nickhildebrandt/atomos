@@ -245,9 +245,13 @@ const RUNTIME: &str = "/run/atomos-desktop";
 
 /// Where the compositor finds the person's session bus: its socket, bound
 /// into the runtime directory from the person's own (decision 0219), and
-/// named on the compositor's command line by its address, `unix:path=`
-/// and the path.
+/// named on the compositor's command line by its address ([`BUS_ADDRESS`]).
 const BUS: &str = "/run/atomos-desktop/bus";
+
+/// [`BUS`]'s address, as the compositor is told it: a fixed one, written
+/// out, as the system bus's is (`atomos_dbus::address::SYSTEM_BUS`) -- the
+/// path holds no byte an address escapes.
+const BUS_ADDRESS: &str = "unix:path=/run/atomos-desktop/bus";
 
 /// The session manager's unit (decision 0209, roadmap M22.94): the apps'
 /// inhibitions held and forwarded to logind, and the session's end.
@@ -1690,10 +1694,10 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     });
     program.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
     // The session's target it starts there once it serves (roadmap M0.203).
-    if let Some(bus) = &bus {
+    if bus.is_some() {
         program.start.extend([
             "--bus".to_owned(),
-            format!("unix:path={}", bus.at),
+            BUS_ADDRESS.to_owned(),
             "--session-target".to_owned(),
             format!("{UNITS}.target"),
         ]);
@@ -1892,8 +1896,8 @@ mod tests {
     use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
     use super::{
-        SESSION, SHELL_RECOVERY, SOCKET, UNITS, environment, session_manager, shell_units, unit,
-        units,
+        BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, environment, session_manager,
+        shell_units, unit, units,
     };
     use crate::systemd::person::Unit;
 
@@ -1911,6 +1915,14 @@ mod tests {
                 "--session-target",
                 "atomos-desktop.target"
             ]
+        );
+        // The address is the socket's: the path the bus is bound at, which
+        // holds no byte an address escapes.
+        assert_eq!(BUS_ADDRESS.strip_prefix("unix:path="), Some(BUS));
+        assert!(
+            BUS.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_/.".contains(&byte)),
+            "{BUS}"
         );
         // As the plan writes it, before the account's id is known: no bus
         // bound, and none told.

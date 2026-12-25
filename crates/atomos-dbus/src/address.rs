@@ -17,8 +17,8 @@
 
 use std::ffi::OsString;
 use std::fmt;
-use std::os::unix::ffi::OsStringExt as _;
-use std::path::PathBuf;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+use std::path::{Path, PathBuf};
 
 /// Where the system bus is, unless `DBUS_SYSTEM_BUS_ADDRESS` says
 /// otherwise.
@@ -201,6 +201,18 @@ fn unescaped(value: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+impl Address {
+    /// The `unix` address of the socket at `path`: its one key `path`,
+    /// whatever bytes the path holds, escaped as it is written.
+    #[must_use]
+    pub fn of_socket(path: &Path) -> Self {
+        Self {
+            transport: "unix".to_owned(),
+            parameters: vec![("path".to_owned(), path.as_os_str().as_bytes().to_vec())],
+        }
+    }
+}
+
 impl fmt::Display for Address {
     /// The address as written: each value's bytes outside the plain set
     /// escaped.
@@ -225,11 +237,12 @@ impl fmt::Display for Address {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::ffi::OsStrExt as _;
     use std::path::PathBuf;
 
-    use proptest::prelude::{prop_assert_eq, proptest};
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Error, Place, SYSTEM_BUS, read};
+    use super::{Address, Error, Place, SYSTEM_BUS, read};
 
     #[test]
     fn the_system_bus_s_address_is_a_path() {
@@ -368,6 +381,20 @@ mod tests {
             prop_assert_eq!(read_back[0].value("path"), Some(&path[..]));
             let again = read(&read_back[0].to_string()).expect("written");
             prop_assert_eq!(again, read_back);
+        }
+
+        #[test]
+        fn a_socket_s_address_names_its_path_whatever_bytes_it_holds(path in proptest::collection::vec(1_u8..=255, 1..40)) {
+            // Requirement: the address of a socket at any path names that
+            // path, written so that no byte of it ends the value or the
+            // address. Technique: property over every path without NUL.
+            // Oracle: the grammar's reading of what is written.
+            let path = PathBuf::from(std::ffi::OsStr::from_bytes(&path));
+            let written = Address::of_socket(&path).to_string();
+            prop_assert!(!written[5..].contains([',', ';', ':']), "{}", written);
+            let read_back = read(&written).expect("written");
+            prop_assert_eq!(read_back.len(), 1);
+            prop_assert_eq!(read_back[0].place(), Ok(Place::Path(path)));
         }
     }
 }
