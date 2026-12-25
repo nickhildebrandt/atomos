@@ -13,6 +13,7 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 desktop = true
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [dependencies]

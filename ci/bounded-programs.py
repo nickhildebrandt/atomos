@@ -82,7 +82,7 @@ FIXED = [
     ("crate::run::command(released::alone())", [1]),
     # Through Run, or another program given the path: no start of its own.
     ("let out = Run::new(env!(\"CARGO_BIN_EXE_atomos\")).output();", []),
-    ("let linked = atomos_testkit::linked::read(env!(\"CARGO_BIN_EXE_atomos\"));", []),
+    ("let bytes = std::fs::read(env!(\"CARGO_BIN_EXE_atomos\"));", []),
     ("Command::new(\"/usr/bin/ldd\").arg(env!(\"CARGO_BIN_EXE_atomos\"))", []),
     ("atomos_testkit::run::command(\"/usr/bin/ldd\").arg(env!(\"CARGO_BIN_EXE_atomos\"))", []),
     ("const DAEMON: &str = env!(\"CARGO_BIN_EXE_t\");\nCommand::new(UNSHARE).arg(DAEMON)", []),

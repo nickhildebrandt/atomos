@@ -39,7 +39,7 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The program run, and what it is linked against (decision 0039).
+# The program run, and a session bus of the test's own.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The directories the tests write into and the bus listens in (§5d rule

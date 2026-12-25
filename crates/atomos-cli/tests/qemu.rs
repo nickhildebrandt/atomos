@@ -126,6 +126,10 @@ mod applied;
 // (decision 0318).
 #[path = "qemu/carried.rs"]
 mod carried;
+// Every program a release ships, linked as its crate declares (decisions
+// 0039, 0318).
+#[path = "qemu/linked.rs"]
+mod linked;
 
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]

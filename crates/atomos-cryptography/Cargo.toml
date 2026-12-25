@@ -28,8 +28,8 @@ thiserror = { workspace = true }
 # The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
 # dynamically (decision 0074, amended 2026-12-23): the binding, reached
 # from this crate alone, behind the feature `tpm`; a program that never
-# calls it links none of the stack, as each program's tests/linked.rs
-# holds.
+# calls it links none of the stack, as each shipped program's declared
+# `libraries`, read from the release's bytes, hold (decision 0039).
 tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]

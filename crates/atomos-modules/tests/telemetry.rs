@@ -193,9 +193,9 @@ fn the_keyring_gives_the_unit_the_machine_s_own_entry_and_nothing_else() {
 #[test]
 fn the_libraries_the_program_links_are_installed() {
     // Whether the program then starts -- every library it needs in the image
-    // -- the build checks of the binary it puts there (`linked.rs` holds
-    // the list), and the booted machine runs it; this is the half the
-    // module decides.
+    // -- the build checks of the binary it puts there (its crate's
+    // `libraries` holds the list), and the booted machine runs it; this is
+    // the half the module decides.
     let sandbox = Recording::default();
     common::build_case(IN_MEMORY, &sandbox);
     let asked = sandbox.installs();

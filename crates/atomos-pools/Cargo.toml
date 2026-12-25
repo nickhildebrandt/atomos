@@ -12,6 +12,7 @@ description = "The members of a pool the machine creates at its first start (Q-3
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1"]
 role = "service"
 
 [dependencies]
@@ -35,7 +36,8 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run by the one way a test runs one, its wait bounded (§5d rule
+# 35).
 atomos-testkit = { workspace = true }
 # Its readers held to any input (§7).
 proptest = { workspace = true }

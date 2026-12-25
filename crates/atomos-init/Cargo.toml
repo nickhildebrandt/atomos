@@ -12,6 +12,7 @@ description = "PID 1 inside the built image, and an ESP read and written in plac
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [dependencies]
@@ -45,7 +46,8 @@ thiserror = { workspace = true }
 # What writes the command line this reads the verified root from (decision
 # 0061): one set of words on both sides.
 atomos-image = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run, the programs it starts written by the test, and how long
+# a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the
 # library by the fuzz crate, and asked for its properties on every run.

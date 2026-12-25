@@ -1929,7 +1929,6 @@ dependencies = [
  "atomos-device-simulator",
  "atomos-dns",
  "atomos-error",
- "atomos-image",
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
