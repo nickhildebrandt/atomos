@@ -513,7 +513,14 @@ server that follows its client over IPv6 not taken. `atomos-ntp`'s
 `server` module holds the cookie format, the key exchange's records and
 the request's reading by their RFC sections; fuzz targets read what a
 network sends it, `read_ntp_request` and `read_nts_key_exchange_request`,
-and the record it serves from, `read_time_status`. The steerer's
+and the record it serves from, `read_time_status`; and
+`drive_ntp_system` drives `atomos-ntp`'s system over up to sixteen rounds of
+three servers' answers, against a steerer of one step a boot, holding every
+step to the quorum of operators the synchronising process asks and to the
+answers of as many operators, and the clock set by the first round whose
+servers are of three operators alike in each of the six orders its answers
+can come in (decision 0153). Every test of `atomos-ntp` and `atomos-time` names the
+time's requirements it verifies, `REQ-TIME-<n>`. The steerer's
 raise, the saved time and the synchroniser's stop on `SIGTERM` are
 `crates/atomos-time/src/{steering,saved}.rs`' and `tests/stopped.rs`'.
 
