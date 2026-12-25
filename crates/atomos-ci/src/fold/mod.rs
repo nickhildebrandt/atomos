@@ -334,6 +334,15 @@ pub fn merged(
 fn lock_merged(path: &str, texts: [&str; 3]) -> Result<(String, Merged), Error> {
     let mut read = Vec::with_capacity(3);
     for (text, side) in texts.iter().zip(SIDES) {
+        // A base without the file -- both sides added it -- pins nothing:
+        // the empty lock, where the reader of one refuses a text of no form.
+        if side == SIDES[0] && text.is_empty() {
+            read.push(locks::Lock {
+                head: String::new(),
+                packages: std::collections::BTreeMap::new(),
+            });
+            continue;
+        }
         read.push(locks::read(text).map_err(|source| Error::Unlocked {
             path: path.to_owned(),
             side,
@@ -538,9 +547,18 @@ mod tests {
             said(Merge::Rows, &[Vec::new(), vec![0xff], Vec::new()]),
             Err("Cargo.lock: ours's version is not UTF-8".to_owned())
         );
+        let versioned = b"version = 4\n".to_vec();
+        assert_eq!(
+            said(
+                Merge::Locks,
+                &[Vec::new(), versioned.clone(), versioned.clone()]
+            ),
+            Ok(()),
+            "a base without the file is the empty lock"
+        );
         let said = said(
             Merge::Locks,
-            &[Vec::new(), Vec::new(), b"name = \"x\"\n".to_vec()],
+            &[Vec::new(), versioned, b"name = \"x\"\n".to_vec()],
         );
         assert!(
             said.as_ref()

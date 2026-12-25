@@ -1,0 +1,25 @@
+[package]
+name = "fixture-a"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "fixture"
+path = "src/main.rs"
+
+[[bin]]
+name = "fixture-helper"
+path = "src/helper.rs"
+
+[dependencies]
+deflate-old = { workspace = true }
+fixture-b = { workspace = true }
+itoa = { workspace = true }
+
+[dev-dependencies]
+miniz_oxide = { workspace = true }
+
+[package.metadata.atomos]
+summary = "A program of the fixture"
+confined = true
+paths = ["/run/fixture", "/var/lib/fixture"]
