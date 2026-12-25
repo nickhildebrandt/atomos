@@ -325,9 +325,13 @@ comments were not reachable without an account. Line numbers are
   `the_command_line_lists_the_panels`).
 - **F5** A page whose service is not running said nothing or hid its
   part. Here it says that the service does not answer, or that it does
-  not let the account read it, and follows the service again, two
-  seconds after the first failure and up to a minute after failures in a
-  row. *Done* (`waiting::unreachable`, `waiting::denied`, `feeds`,
+  not let the account read it; a service whose stream ended after it
+  ran is called again at once -- systemd holds its socket and starts it
+  for the call -- one that ended before it ran is called once more, and
+  one that cannot be reached, refuses, or ends so twice in a row is said
+  once and followed no more (amended 2026-12-24, decision 0217: no wait
+  before a service is followed again).
+  *Done* (`waiting::unreachable`, `waiting::denied`, `feeds`,
   `varlink::follow`; the window tests
   `a_service_that_does_not_answer_is_said_and_then_followed`,
   `a_service_that_refuses_the_account_is_said_so`).

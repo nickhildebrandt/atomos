@@ -200,16 +200,29 @@ fn runs() {
 
 /// The program run again with `arguments` while the application runs: a
 /// second instance, which hands its command line to the first and ends.
-/// The main loop runs while it does, as the first answers it there.
+/// The main loop runs while it does, as the first answers it there; the
+/// second's end is told to it by a call dispatched on it, as a thread's
+/// end is no event of the main loop's and nothing else need come to wake
+/// it after the command line was answered.
 fn forwarded(arguments: &[&str]) {
     let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
-    let second = std::thread::spawn(move || {
-        atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-settings"))
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    let ended = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let second = std::thread::spawn({
+        let ended = std::sync::Arc::clone(&ended);
+        move || {
+            let output =
+                atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-settings"))
+                    .args(arguments)
+                    .output()
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+            ended.store(true, std::sync::atomic::Ordering::SeqCst);
+            glib::MainContext::default().invoke(|| ());
+            output
+        }
     });
-    until("the second instance ends", || second.is_finished());
+    until("the second instance ends", || {
+        ended.load(std::sync::atomic::Ordering::SeqCst)
+    });
     let output = second
         .join()
         .unwrap_or_else(|_| panic!("the second instance's thread panicked"));
