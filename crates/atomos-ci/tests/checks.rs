@@ -166,7 +166,11 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
 /// its path and its text, with the words it says it with. Slice CI-4: two absence scans
 /// that became cargo-deny's bans of a feature. Slice CI-5c: Clippy's
 /// refusals of a method by its resolved path in the workspace's
-/// configuration, and the print lints.
+/// configuration, and the print lints. Its constructions (M0.263,
+/// M0.266): the modules' reads of the build machine and of configuration
+/// text, and their taking of the tree's record, refused by the owner table
+/// in their product's code, which the `clippy` stage's job of the
+/// products' refusals holds.
 const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "deps",
@@ -203,6 +207,27 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
         include_str!("../../../clippy.toml"),
         "path = \"std::net::TcpStream::set_read_timeout\"",
     ),
+    (
+        "clippy",
+        "check_modules_resolve_nothing",
+        "ci/owners.tsv",
+        include_str!("../../../ci/owners.tsv"),
+        "method\tstd::fs::read\t-\tproduct of atomos-modules\t",
+    ),
+    (
+        "clippy",
+        "check_modules_leave_the_record",
+        "ci/owners.tsv",
+        include_str!("../../../ci/owners.tsv"),
+        "method\tatomos_modulekit::rootfs::Rootfs::recorded\t-\tproduct of atomos-modules\t",
+    ),
+    (
+        "clippy",
+        "check_no_configuration_from_code",
+        "ci/owners.tsv",
+        include_str!("../../../ci/owners.tsv"),
+        "method\tatomos_config::project::read\t-\tproduct of atomos-engine,atomos-modulekit,atomos-modules\t",
+    ),
 ];
 
 /// The checks of the shell a slice left to the crate that owns what they
@@ -212,7 +237,9 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
 /// which no test here reads (\u{a7}5d rule 7). Slice CI-5c (M0.86): the
 /// modules' epochs, which their registry pairs each module with from the
 /// generated table; the schema's rules, tests of `atomos-config` on the serde
-/// walk, which the `coverage` stage runs whole.
+/// walk, which the `coverage` stage runs whole. Its construction (M0.265):
+/// QEMU's command line a type only the machine's description makes, held by
+/// the golden of a bare machine's.
 const OWNED: &[(&str, &str, &str, &str)] = &[
     (
         "coverage",
@@ -231,6 +258,12 @@ const OWNED: &[(&str, &str, &str, &str)] = &[
         "check_expectation_coverage",
         "atomos-config",
         "every_field_is_claimed_by_an_expectation_or_listed_as_unassertable",
+    ),
+    (
+        "coverage",
+        "check_one_hypervisor_command_line",
+        "atomos-qemu",
+        "a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own",
     ),
     (
         "coverage",

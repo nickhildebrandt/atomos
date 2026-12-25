@@ -345,6 +345,7 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
         .expect("a writable tree");
     systemd::install(&mut binary, atomos_modules::systemd::ID, &scripted).expect("no script");
     let mut given = Rootfs::new();
+    let given_record = given.recorded();
     given
         .write(
             "/usr/lib/atomos/make",
@@ -352,11 +353,17 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
             0o755,
         )
         .expect("a writable tree");
-    let _ = given.take_changes();
+    let _ = given_record
+        .take_changes(&mut given)
+        .expect("in its record's custody");
     systemd::install(&mut given, atomos_modules::systemd::ID, &scripted)
         .expect("a script the image was given");
     assert!(
-        !given.take_looked_at().paths.contains("usr/lib/atomos/make"),
+        !given_record
+            .take_looked_at(&mut given)
+            .expect("in its record's custody")
+            .paths
+            .contains("usr/lib/atomos/make"),
         "a script the step did not write is not read"
     );
 

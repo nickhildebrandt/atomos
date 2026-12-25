@@ -1607,6 +1607,15 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // Each set of crates in its place below cargo's target directory,
+        // the same from run to run.
+        Work::Refusals => crate::refusals::run(
+            root,
+            &refusals_places(root),
+            &Program::cargo(),
+            log,
+            &unset(),
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -1649,6 +1658,22 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
     Ok((root, std::fs::File::from(log)))
 }
 
+/// Cargo's target directory for the repository at `root`: where
+/// `CARGO_TARGET_DIR` puts it, or its `target`.
+fn target_directory(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from)
+}
+
+/// Where the refusals' job of the repository at `root` keeps each set of
+/// crates' place ([`crate::refusals::place`]): below cargo's target
+/// directory, beside the runs and in none of them, so that a run finds the
+/// configuration and the build the run before it left.
+fn refusals_places(root: &Path) -> PathBuf {
+    target_directory(root).join(crate::refusals::PLACES)
+}
+
 /// The directory of a new run of the repository at `root`, under its
 /// build directory's `ci/`, the runs before it pruned to leave room for it
 /// and the QEMU records of a week ago with them.
@@ -1657,10 +1682,7 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 ///
 /// [`Error::Unpruned`]: a run before could not be removed.
 fn run_directory(root: &Path) -> Result<PathBuf, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map_or_else(|| root.join("target"), PathBuf::from);
-    let runs = target.join("ci");
+    let runs = target_directory(root).join("ci");
     let records_before = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -2421,6 +2443,30 @@ mod tests {
         assert_eq!(
             super::ran(&plan::Work::Format, directory.path(), log, &within),
             Outcome::Failed("Format is no job of the driver's own".to_owned())
+        );
+    }
+
+    // Requirement: the refusals' job keeps each set of crates' place from
+    // run to run (crate::refusals, "A place of its own"), so a run compiles
+    // again only what changed. Technique: equivalence partitions (two
+    // runs' directories against the places). Oracle: the plan's build
+    // directory of the job (crate::refusals::BUILD) and the runs' place.
+    #[test]
+    fn the_refusals_places_are_kept_beside_the_runs_and_in_none_of_them() {
+        let root = std::path::Path::new("/checkout");
+        let places = super::refusals_places(root);
+        assert_eq!(places, super::refusals_places(root), "the same each run");
+        let target = super::target_directory(root);
+        assert_eq!(
+            places.strip_prefix(&target).ok(),
+            Some(std::path::Path::new(crate::refusals::PLACES))
+        );
+        assert!(!places.starts_with(target.join("ci")), "in no run");
+        // Where cargo's target directory is the checkout's own, the plan
+        // gives the job the very directory its places are in.
+        assert_eq!(
+            root.join(crate::refusals::BUILD),
+            root.join("target").join(crate::refusals::PLACES)
         );
     }
 

@@ -120,6 +120,7 @@ pub mod plan;
 pub mod process;
 pub mod reaper;
 pub mod recipes;
+pub mod refusals;
 pub mod release;
 pub mod replay;
 pub mod repository;

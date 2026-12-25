@@ -46,6 +46,39 @@ impl Serving {
     }
 }
 
+/// QEMU's command line for one machine: every argument [`Machine::arguments`]
+/// tells it, in its order, held in a value no other module can make.
+///
+/// What QEMU is told, read by the side that asks for a machine -- its
+/// golden command lines, what it says of a machine -- and started by
+/// [`Machine::started`] alone, which tells QEMU this and nothing else
+/// (CONTRIBUTING §5). It is read as the slice of its arguments, as QEMU is
+/// handed them:
+///
+/// ```
+/// # fn told(machine: &atomos_qemu::machine::Machine) -> Result<(), atomos_qemu::machine::Error> {
+/// let told = machine.arguments()?;
+/// assert!(told.iter().any(|argument| argument == "-nodefaults"));
+/// # Ok(())
+/// # }
+/// ```
+///
+/// and no other module makes one, of any arguments:
+///
+/// ```compile_fail,E0423
+/// let _ = atomos_qemu::machine::CommandLine(vec!["-drive".to_owned()]);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandLine(Vec<String>);
+
+impl std::ops::Deref for CommandLine {
+    type Target = [String];
+
+    fn deref(&self) -> &[String] {
+        &self.0
+    }
+}
+
 impl Machine {
     /// What QEMU is told of its TPM (decision 0063): the socket its
     /// emulator listens on, and a TPM on the CRB interface behind it, as a
@@ -81,8 +114,8 @@ impl Machine {
     ///
     /// As [`Self::slots`]; a path that is no UTF-8; a file handed to the
     /// firmware under a name it cannot be found by.
-    pub fn arguments(&self) -> Result<Vec<String>, Error> {
-        self.told().map(|(told, _)| told)
+    pub fn arguments(&self) -> Result<CommandLine, Error> {
+        self.told().map(|(told, _)| CommandLine(told))
     }
 
     /// Every socket QEMU serves -- its serial line's where it listens, QMP's,

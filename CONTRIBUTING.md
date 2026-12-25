@@ -2014,17 +2014,21 @@ inherited from the workspace, each by the crate it is:
   cards, slots and identity) and told to QEMU by one
   function, the variables that firmware starts with, a project's db
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
-  buttons and cables are worked over -- and two sides start one: `atomos
-  test` (§15.9) and the harness. Neither writes a word of QEMU's command
+  buttons and cables are worked over -- and two sides ask it to start
+  one: `atomos test` (§15.9) and the harness. Neither writes a word of QEMU's command
   line of its own, and nothing else in the project does: a switch or a
   provider a card is plugged into hands what the card is plugged into, as
-  the description says it, and the description tells QEMU. The `contract`
-  stage holds it (`check_one_hypervisor_command_line`): no source but
-  `atomos_qemu::machine` names an option of QEMU's command line or starts
-  QEMU by its program's name, tests and CI scripts among them, but those
-  `ci/qemu-command-lines.tsv` lists with why -- the CI's Debian cloud host,
-  which is no atomos machine, and an operator's error message -- a list
-  that only shrinks.
+  the description says it, and the description tells QEMU. It holds by
+  construction (roadmap M0.265): QEMU is started by `Machine::started`
+  alone, which names its program -- a name no other module has -- and tells
+  it what `Machine::arguments` says, an `atomos_qemu::machine::CommandLine`
+  no other module makes; both sides ask it for their machines and start
+  none themselves. Each still reads the command line, for its goldens and
+  what it prints, so a test that wrote QEMU's path out itself could start
+  one with it: no row refuses that literal (roadmap M0.265). The golden command lines of
+  `atomos-cli` and `atomos-testkit` (`tests/golden/machine/`) hold what it
+  says. The CI's Debian cloud host, which is no atomos machine, is started
+  by a script until roadmap M3.67 starts it through `atomos run`.
   The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-hardware` depends on nothing of this project, and is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
@@ -2840,12 +2844,14 @@ let fragment = format!("kind: systemd-service\nname: {name}\nexec: {path}\n");
 engine.run_yaml(&fragment)?;
 ```
 
-**Enforcement:** the `contract` stage. A module that constructs a string
-containing a schema key and hands it to a parser fails; a module that writes a
-`[Unit]` or `[Service]` section without going through the shared
-module fails (§12 already checks the directives, this checks the route).
-Roadmap M0.266 makes the first a construction: the modules read no
-configuration text because no type they are handed can.
+**Enforcement:** by construction for the first (roadmap M0.266): the operator's
+file is read by the CLI, which hands the build its `Config`, and the product of
+atomos-modules, atomos-modulekit and atomos-engine calls none of the
+configuration's readers -- `atomos_config::project`'s, the variables' block,
+`atomos_yaml`'s -- each refused there by its resolved path (§7a rule 17,
+`clippy/refusals`). A module that writes a `[Unit]` or `[Service]` section
+without going through the shared module fails the `contract` stage (§12 already
+checks the directives, this checks the route).
 
 ### One way, no relocation
 
@@ -5957,6 +5963,23 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     every other such row is the table's review's. The `clippy` stage holds
     the fuzz targets, which are no member of the workspace, to the table's
     three lints alone, and cargo-deny their graph to its crates.
+    A path one crate's product may not call, though the rest of the
+    workspace calls it -- the standard library's files, sockets and
+    variables, which the modules resolve nothing by (§14b) -- is a row
+    whose fourth column says `product of <crate>,...` (roadmap M0.263):
+    it is in no file of the tree. The `clippy` stage's job
+    `clippy/refusals` writes, for each set of crates refused the same
+    paths, `clippy.toml` with those rows' refusals beside the workspace's
+    (`atomos_conformance::owners::products`) into a place of that set's
+    own below the target directory, the same from run to run and written
+    again only where it changed, and points Clippy at it
+    (`CLIPPY_CONF_DIR`, which no file of the tree names) over those
+    crates' libraries, programs and build scripts alone, at the stage's
+    levels, building in that place: Clippy takes the configuration as an
+    input of every crate it compiles, so a build shared with the stage's
+    other pass would be built again by each. Their tests, which make their
+    fixtures on the disk, are the other pass's. A crate such a row names
+    that is no crate of the workspace is the rule's finding.
 
 ### Real peers, recorded
 
@@ -6757,7 +6780,7 @@ than after a QEMU boot, and the tiers that run each:
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
-| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
+| `clippy` | clippy, all features, every warning an error; one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); and the driver's job `clippy/refusals`, a pass over the product's code of each crate the owner table refuses a path of its own, with the configuration the table generates for it (§7a rule 17) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
@@ -9369,21 +9392,22 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   only, never a field — the order is a property of what the steps do.
 
 **Enforcement:** a step that ran is compared with its declaration, and one that
-wrote or read outside it — or ran a program while declaring less than anywhere
-— stops the build, naming the path. A read is one of what the step was given,
+wrote or read outside it — or ran a program while declaring less than anywhere —
+stops the build, naming the path. A read is one of what the step was given,
 before it wrote there; a directory made on the way to a declared path, where
 there was none, is part of the declaration — one the step made itself, or one
-that was there and was changed, is not. The record it is
-compared with is the engine's to take: the `contract` stage fails when a
-module's code takes it (roadmap M0.266 makes it a construction: a view of
-the tree without the `take_*` methods). So are the notes of the packages atomos built
-(Q-084), which a module adds through `Rootfs::note_built` and which are
-held beside the tree, never in it: what the build's record relies on is
-never read back from a tree that the step's programs or a configuration's
-files can write. Property tests hold the order to every edge,
-to programs first and to giving the same order for the same steps however they
-are listed; the `effect` stage boots what the order builds and checks that two
-builds of the flagship example are the same bytes.
+that was there and was changed, is not. The record it is compared with is the
+engine's to take, by construction (roadmap M0.266): only the `Record` that
+`Rootfs::recorded` hands back takes it, and the engine begins the step's
+custody; the modules' product may not call `Rootfs::recorded` (the owner table,
+§7a rule 17), and a module that puts another tree in the one's place is refused
+at the step. So are the notes of the packages atomos built (Q-084), which a
+module adds through `Rootfs::note_built` and which are held beside the tree,
+never in it: what the build's record relies on is never read back from a tree
+that the step's programs or a configuration's files can write. Property tests
+hold the order to every edge, to programs first and to giving the same order for
+the same steps however they are listed; the `effect` stage boots what the order
+builds and checks that two builds of the flagship example are the same bytes.
 
 ### Two caches across every build, and never a stale one
 
@@ -9740,11 +9764,20 @@ build would say which one the machine got.
   the manifest all see the same configuration, and `atomos validate` shows
   the operator each variable's value and where it came from.
 
-**Enforcement:** the `contract` stage fails on a module that resolves anything
-— no process, no file read outside the declared inputs — and the resolution
-phase is the only place values that came from outside enter the
-configuration (§15.7). The template library is called only for file
-templates; the configuration is never rendered.
+**Enforcement:** by construction (roadmap M0.263). A step is handed the sources
+as far as it declared them (`Sources::declared`): a read of anything else is
+refused by its path, so what a step reads is what its key was derived over. The
+modules' product -- the library and build script of atomos-modules -- names none
+of the standard library's ways to a file, a socket, a directory or a variable of
+the build machine's, none of the readers of a path its dependencies offer that
+the owner table lists (atomos-time's), and makes no `Sources` of its own: the
+owner table refuses each by its resolved path in their product's code (§7a rule
+17, `clippy/refusals`). It is a list, not a capability: a dependency that comes
+to offer another reader of a path is a row the table gains with it. The modules
+run no process but through the sandbox they are handed (§15.5), and the
+resolution phase is the only place values that came from outside enter the
+configuration (§15.7). The template library is called only for file templates;
+the configuration is never rendered.
 
 ## §15 Exceptions
 
@@ -9881,18 +9914,17 @@ when apt left:
    Debian's `swtpm_localca`, finds `certtool` and `swtpm_cert` along it.
 
    It does not widen: two commands, one hypervisor with its firmware and
-   its TPM emulator with what manufactures it, one file --
-   `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
-   `SWTPM_SETUP` and nothing else, as the `lint` stage's rule of §7a rule 17
-   holds it: each `Command::new` the file's lifts name is called with one of
-   the three constants, and `pidfd_spawn` only handed to
-   `atomos_qemu::machine::Machine::started`, which starts `QEMU` -- whose
-   paths, what QEMU is told of a machine and what `swtpm` and
-   `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
-   (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'
-   harness starts its machines too; and the command says what is
-   missing, and that KVM is, before it builds anything. No build starts
-   QEMU: an image is built without it.
+   its TPM emulator with what manufactures it, started from one file --
+   `crates/atomos-cli/src/testing/qemu.rs` -- and these three alone: QEMU
+   by `atomos_qemu::machine::Machine::started`, where QEMU's start is made
+   and its program named (roadmap M0.265), and `SWTPM` and `SWTPM_SETUP` by
+   `Command::new` with their constants, as the `lint` stage's rule of §7a
+   rule 17 holds it. QEMU's path, what it is told of a machine and what
+   `swtpm` and `swtpm_setup` are told of a TPM are named once, in
+   `atomos-qemu` (`machine`, `tpm`), by which the acceptance tests' harness
+   starts its machines too; and the command says what is missing, and that
+   KVM is, before it builds anything. No build starts QEMU: an image is
+   built without it.
 
 10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
     command ran through a shell in the sandbox (Q-252); atomos builds no app

@@ -469,16 +469,10 @@ impl Machine {
         let tpm = described.tpm.as_ref().map(emulated);
         let said = workspace.join("qemu.log");
         let errors = std::fs::File::create(&said).expect("a writable workspace");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the harness's driver starts the machine's QEMU, as atomos test does, with exactly the sockets it serves handed to it (§15.9)"
-        )]
+        // QEMU started by its machine, as atomos test starts it: atomos-qemu
+        // alone names it and what it is told (roadmap M0.265).
         let guest = shared
-            .started(
-                atomos_syscall::spawn::pidfd_spawn,
-                crate::run::cleared_environment(),
-                &errors,
-            )
+            .started(crate::run::cleared_environment(), &errors)
             .unwrap_or_else(|error| {
                 panic!(
                     "QEMU starts, the effect stage checking that it is installed: {}{}",

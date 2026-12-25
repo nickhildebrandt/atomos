@@ -53,8 +53,7 @@ use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Hypervisor, Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start,
-    TESTD_PORT, Written,
+    Hypervisor, Identity, Port, Processor, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::serial::{Ending, Log};
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
@@ -196,12 +195,12 @@ impl Firmware {
     }
 }
 
-/// The files a machine started here needs, each with the Debian package
-/// that installs it: QEMU, swtpm -- every machine's TPM (decision 0063) --
-/// and what manufactures it, and the firmware with the variables it starts
+/// The files a machine started here needs besides QEMU, which its machine
+/// says itself ([`machine::uninstalled`]), each with the Debian package
+/// that installs it: swtpm -- every machine's TPM (decision 0063) -- and
+/// what manufactures it, and the firmware with the variables it starts
 /// from.
-const NEEDED: [(&str, &str); 6] = [
-    (QEMU, QEMU_PACKAGE),
+const NEEDED: [(&str, &str); 5] = [
     (SWTPM, "swtpm"),
     (SWTPM_SETUP, "swtpm-tools"),
     (SWTPM_LOCALCA, "swtpm-tools"),
@@ -230,6 +229,7 @@ pub(crate) fn missing() -> Vec<String> {
             Clock::Real
         }
     };
+    missing.extend(machine::uninstalled());
     missing.extend(absent(&NEEDED));
     if clock == Clock::Real
         && let Err(error) = File::options().read(true).write(true).open(KVM)
@@ -502,16 +502,10 @@ impl Machine<'_> {
         let errors = at.join(format!("{}.qemu.log", self.name));
         let log =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "atomos test's machine -- QEMU -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs, §15.9), with exactly the sockets it serves handed to it"
-        )]
+        // QEMU started by its machine, which alone names it and what it is
+        // told (atomos-qemu's start, roadmap M0.265).
         let guest = described
-            .started(
-                atomos_syscall::spawn::pidfd_spawn,
-                std::env::vars_os(),
-                &log,
-            )
+            .started(std::env::vars_os(), &log)
             .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?;
         let asked = described
             .port(TESTD_PORT)
@@ -2364,7 +2358,7 @@ pub(super) mod tests {
         let (there, gone) = (there.display().to_string(), gone.display().to_string());
         assert_eq!(
             super::absent(&[
-                (&there, atomos_qemu::machine::QEMU_PACKAGE),
+                (&there, "qemu-system-x86"),
                 (&gone, "swtpm"),
                 // A directory is no program.
                 (&directory, "ovmf"),
@@ -2374,15 +2368,11 @@ pub(super) mod tests {
                 format!("{directory} is not there: Debian's ovmf installs it"),
             ]
         );
-        // QEMU, swtpm and what manufactures a TPM, and the firmware with
-        // its variables: each said.
+        // swtpm and what manufactures a TPM, and the firmware with its
+        // variables: each said; QEMU by its machine.
         assert_eq!(
             super::NEEDED,
             [
-                (
-                    atomos_qemu::machine::QEMU,
-                    atomos_qemu::machine::QEMU_PACKAGE
-                ),
                 (atomos_qemu::tpm::SWTPM, "swtpm"),
                 (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
                 (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),

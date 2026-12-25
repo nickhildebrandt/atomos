@@ -458,6 +458,19 @@ impl Fixture {
                  900\tM0.213\tthe fixture's\n",
             ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
+            // The owner table, which refuses no crate's product a path of
+            // its own, and the configuration it is generated into: what the
+            // clippy stage's job of the products' refusals reads.
+            (
+                "ci/owners.tsv",
+                "# No refusal.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
+            ),
+            (
+                "clippy.toml",
+                "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, \
+                 never these lines\ndisallowed-methods = []\n\ndisallowed-types = []\n\n\
+                 disallowed-macros = []\n# END ci/owners.tsv\n",
+            ),
             // The records the rules read (§8), each at its least.
             ("CONTRIBUTING.md", "# Contributing\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
@@ -819,6 +832,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "plan.txt",
         "events.jsonl",
         "clippy-legacy.log",
+        "clippy-refusals.log",
         "contract-legacy.log",
         "contract-cryptography.log",
         "contract-toolchain.log",
@@ -826,11 +840,12 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Five jobs, each started and ended: clippy's, and the contract stage's
-    // four -- the shell script's checks, the cryptography audit, the
-    // toolchain's currency and the test targets' suites.
+    // Six jobs, each started and ended: clippy's two -- the shell script's
+    // passes and the products' refusals -- and the contract stage's four --
+    // the shell script's checks, the cryptography audit, the toolchain's
+    // currency and the test targets' suites.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 10, "{events}");
+    assert_eq!(events.lines().count(), 12, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
     for ended in events
@@ -1475,6 +1490,9 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
         all.contains("rerun it alone with: cargo xtask ci clippy"),
         "{all}"
     );
+    // Kept failed, though a job of it -- the products' refusals -- was
+    // ended with the run or never started: a stage that failed is history
+    // the judge reads, whatever its other jobs came to.
     assert!(fixture.kept().contains(&row("feature", "failed", "clippy")));
 }
 

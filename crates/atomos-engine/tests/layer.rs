@@ -38,8 +38,11 @@ fn before() -> Rootfs {
 /// Everything one step did, applied to a second copy of the same image.
 fn round_trip(step: impl FnOnce(&mut Rootfs)) -> (Rootfs, Rootfs) {
     let mut worked = before();
+    let worked_record = worked.recorded();
     step(&mut worked);
-    let changed = worked.take_changes();
+    let changed = worked_record
+        .take_changes(&mut worked)
+        .expect("in its record's custody");
     let bytes = layer::encode(&worked, &changed, &changed);
 
     let mut restored = before();
@@ -93,6 +96,7 @@ fn what_the_module_did_itself_is_said_again_when_its_layer_is_applied() {
     // than through a program it ran: kept in the layer and answered by it --
     // a removal as much as a file written.
     let mut worked = before();
+    let worked_record = worked.recorded();
     worked
         .write("/etc/hostname", b"gw01\n", 0o644)
         .expect("written");
@@ -100,7 +104,9 @@ fn what_the_module_did_itself_is_said_again_when_its_layer_is_applied() {
     worked
         .write("/etc/issue", b"by a program\n", 0o644)
         .expect("written");
-    let changed = worked.take_changes();
+    let changed = worked_record
+        .take_changes(&mut worked)
+        .expect("in its record's custody");
     // As the image names them.
     let by_module: BTreeSet<String> = changed
         .iter()
@@ -123,12 +129,24 @@ fn the_packages_a_step_noted_are_noted_again_when_its_layer_is_applied() {
         name: "atomos-other".to_owned(),
         ..noted_package()
     };
-    let (worked, mut restored) = round_trip(|image| {
-        image.note_built(noted_package());
-        image.note_built(other.clone());
-    });
+    let mut worked = before();
+    let worked_record = worked.recorded();
+    worked.note_built(noted_package());
+    worked.note_built(other.clone());
+    let changed = worked_record
+        .take_changes(&mut worked)
+        .expect("in its record's custody");
+    let bytes = layer::encode(&worked, &changed, &changed);
+    let mut restored = before();
+    let restored_record = restored.recorded();
+    layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
     assert_eq!(restored.built(), [noted_package(), other.clone()]);
-    assert_eq!(restored.take_built(), worked.built());
+    assert_eq!(
+        restored_record
+            .take_built(&mut restored)
+            .expect("in its record's custody"),
+        worked.built()
+    );
     assert_eq!(restored.built(), [], "taken, and then forgotten");
     assert!(
         !restored
@@ -228,6 +246,7 @@ fn the_same_change_is_the_same_bytes() {
     // store the same result under one key twice and never say why.
     let encode = || {
         let mut image = before();
+        let record = image.recorded();
         image
             .write("/etc/hostname", b"gw01\n", 0o644)
             .expect("written");
@@ -237,7 +256,9 @@ fn the_same_change_is_the_same_bytes() {
                 Entry::file("x", 0o600).with_xattr("user.a", [1]),
             )
             .expect("written");
-        let changed = image.take_changes();
+        let changed = record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
         layer::encode(&image, &changed, &changed)
     };
     assert_eq!(encode(), encode());
@@ -252,10 +273,13 @@ fn a_layer_with_another_magic_is_foreign_even_when_the_rest_is_whole() {
     // Every other part of it reads: only the first word says it is not this
     // format. What another program's file looks like.
     let mut image = before();
+    let record = image.recorded();
     image
         .write("/etc/hostname", b"gw01\n", 0o644)
         .expect("written");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     let mut bytes = layer::encode(&image, &changed, &BTreeSet::new());
     let whole = bytes.clone();
     bytes[0] ^= 0x20;
@@ -304,6 +328,7 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
     // *something* would be an image missing part of a step with nothing to
     // say so.
     let mut image = before();
+    let record = image.recorded();
     image
         .put(
             "/etc/thing",
@@ -311,7 +336,9 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
         )
         .expect("written");
     image.note_built(noted_package());
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     let whole = layer::encode(&image, &changed, &changed);
     // A layer whose paths are cut off whole, after its notes, is a layer of
     // a step that changed nothing: the one prefix that reads.
@@ -521,6 +548,7 @@ fn a_layer_is_exactly_as_long_as_was_worked_out_before_it_was_written() {
     // a removal each count, and a length that is short by one would grow the
     // buffer after all.
     let mut image = before();
+    let record = image.recorded();
     image
         .put(
             "/usr/bin/ping",
@@ -539,7 +567,9 @@ fn a_layer_is_exactly_as_long_as_was_worked_out_before_it_was_written() {
         .expect("restored");
     image.remove("/etc/motd").expect("removed");
     image.note_built(noted_package());
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
 
     let written = layer::encode(&image, &changed, &changed);
     assert_eq!(layer::encoded_len(&image, &changed), written.len());
@@ -589,10 +619,13 @@ fn a_writer_that_refuses_is_said_rather_than_a_layer_cut_short() {
     // so it comes when the buffer is emptied at the end.
     for size in [4 << 20, 16] {
         let mut image = before();
+        let record = image.recorded();
         image
             .put("/usr/lib/big", Entry::file(vec![7u8; size], 0o644))
             .expect("written");
-        let changed = image.take_changes();
+        let changed = record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
         let error = layer::write(Full, &image, &changed, &changed).expect_err("a full disk");
         assert!(
             error.to_string().contains("no space left"),
@@ -633,10 +666,13 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     // And in the middle of a file's contents, which are read as a run of
     // their own: what came short there is the same layer cut off.
     let mut image = Rootfs::new();
+    let record = image.recorded();
     image
         .put("/zz", Entry::file("Z".repeat(1000), 0o644))
         .expect("written");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     let bytes = layer::encode(&image, &changed, &changed);
     let cut = &bytes[..bytes.len() - 500];
     let Err(error) = layer::apply_from(&mut Rootfs::new(), cut, bytes.len() as u64) else {

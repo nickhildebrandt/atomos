@@ -178,9 +178,9 @@ impl Timed {
     }
 }
 
-/// The times of every stage of `plan` whose jobs all ended, `done` in the
-/// plan's order, each judged against the machine's `history` of stages
-/// before the run.
+/// The times of every stage of `plan` whose jobs all ended, or one of
+/// whose jobs failed or ran past its deadline, `done` in the plan's order,
+/// each judged against the machine's `history` of stages before the run.
 #[must_use]
 pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
     let tier = kept_word(plan.kept);
@@ -197,6 +197,13 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
             .filter(|(other, _)| other.stage == job.stage)
             .map(|(_, done)| done)
             .collect();
+        // A stage is timed once its every job ended, or once one of them
+        // failed or ran past its deadline: that is its outcome whatever its
+        // other jobs came to -- ended with the run, or never started --
+        // and a failure is history the judge reads.
+        let failed = of_stage
+            .iter()
+            .any(|done| matches!(done.outcome, Outcome::Failed(_) | Outcome::Overran(_)));
         let finished = of_stage.iter().all(|done| {
             matches!(
                 done.outcome,
@@ -207,7 +214,7 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
                     | Outcome::Overran(_)
             )
         });
-        if !finished {
+        if !(failed || finished) {
             continue;
         }
         let ran: Vec<(SystemTime, Duration)> =
@@ -809,6 +816,49 @@ mod tests {
         assert_eq!(on_its_alike[0].kept, "slow");
         assert_eq!(on_its_alike[0].verdict, beside_the_swings[0].verdict);
         assert!(beside_the_swings[0].fails());
+    }
+
+    // Requirement: a stage that failed is history the judge reads, whatever
+    // its other jobs came to -- ended with the run, or never started
+    // (review of shellconstructions, finding 8). Technique: partition --
+    // its second job cancelled, and never started. Oracle: the row kept.
+    #[test]
+    fn a_stage_one_of_whose_jobs_failed_is_kept_failed_whatever_the_others_came_to() {
+        let whole = planned(&Asked::default());
+        let docs: Vec<usize> = whole
+            .jobs
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| job.stage == Stage::Docs)
+            .map(|(index, _)| index)
+            .collect();
+        assert_eq!(docs.len(), 2, "the docs stage's two jobs");
+        let mut never = done(Outcome::NotRun, 180.0, 2.0);
+        never.ran = None;
+        never.processor = None;
+        for other in [done(Outcome::Cancelled, 180.0, 2.0), never] {
+            let mut ended = passed(&whole, 180.0, 2.0);
+            ended[docs[0]] = done(
+                Outcome::Failed("it ended with status 1".to_owned()),
+                180.0,
+                2.0,
+            );
+            ended[docs[1]] = other;
+            let stages = timed(&whole, &ended, &[]);
+            let kept = stages
+                .iter()
+                .find(|timed| timed.stage == Stage::Docs)
+                .map(|timed| timed.kept.as_str());
+            assert_eq!(kept, Some("failed"));
+        }
+        // Cancelled with no job of it failed: not kept.
+        let mut ended = passed(&whole, 180.0, 2.0);
+        ended[docs[1]] = done(Outcome::Cancelled, 180.0, 2.0);
+        assert!(
+            timed(&whole, &ended, &[])
+                .iter()
+                .all(|timed| timed.stage != Stage::Docs)
+        );
     }
 
     #[test]

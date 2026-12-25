@@ -2298,14 +2298,18 @@ fn kept_is_the_image(work: &Path) {
 fn only_what_changed(work: &Path) {
     let sandbox = sandbox_in(work);
     let mut tree = with_a_shell();
-    tree.take_changes();
+    let record = tree.recorded();
     // The first run makes somewhere to mount /proc, /sys and /dev in an image
     // that has none, as a root filesystem needs; then it has.
     sandbox
         .run(&mut tree, &shell("true"), &path_only())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
-        tree.take_changes().into_iter().collect::<Vec<_>>(),
+        record
+            .take_changes(&mut tree)
+            .expect("in its record's custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["dev", "proc", "sys"]
     );
     sandbox
@@ -2316,7 +2320,11 @@ fn only_what_changed(work: &Path) {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
-        tree.take_changes().into_iter().collect::<Vec<_>>(),
+        record
+            .take_changes(&mut tree)
+            .expect("in its record's custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
         ["etc/hostname"]
     );
     sandbox
@@ -2326,7 +2334,12 @@ fn only_what_changed(work: &Path) {
             &path_only(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(tree.take_changes().is_empty());
+    assert!(
+        record
+            .take_changes(&mut tree)
+            .expect("in its record's custody")
+            .is_empty()
+    );
 }
 
 /// A run that fails leaves the image as it was, and the run after it starts
@@ -2336,6 +2349,7 @@ fn only_what_changed(work: &Path) {
 fn a_failed_run_changes_nothing(work: &Path) {
     let sandbox = sandbox_in(work);
     let mut tree = with_a_shell();
+    let record = tree.recorded();
     sandbox
         .run(
             &mut tree,
@@ -2343,7 +2357,9 @@ fn a_failed_run_changes_nothing(work: &Path) {
             &path_only(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    tree.take_changes();
+    record
+        .take_changes(&mut tree)
+        .expect("in its record's custody");
 
     sandbox
         .run(&mut tree, &shell("chown -h 42:43 /given"), &path_only())
@@ -2353,7 +2369,9 @@ fn a_failed_run_changes_nothing(work: &Path) {
         Some(Owner::user(42, 43)),
         "a link of the image given away"
     );
-    tree.take_changes();
+    record
+        .take_changes(&mut tree)
+        .expect("in its record's custody");
 
     let failed = sandbox.run(
         &mut tree,

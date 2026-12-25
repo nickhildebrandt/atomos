@@ -114,6 +114,10 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// Clippy over the product's code of each crate the owner table refuses
+    /// a path of its own, with the configuration the table generates for it
+    /// ([`crate::refusals`]).
+    Refusals,
 }
 
 impl Work {
@@ -267,6 +271,10 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Refusals => "cargo clippy over the product's code of each crate ci/owners.tsv \
+                               refuses a path of its own, with the configuration it generates \
+                               for it"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -516,6 +524,28 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The script's passes over the workspace beside the driver's own
+        // over the product's code of each crate the owner table refuses a
+        // path of its own. That one builds in a directory of its own
+        // (crate::refusals, "A place of its own"): Clippy takes the
+        // configuration it is pointed at as an input of every crate it
+        // compiles, so in the workspace's directory each pass would find
+        // the other's crates changed and build them again in every run.
+        Stage::Clippy => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job(
+                "refusals",
+                Work::Refusals,
+                Need {
+                    build: Some(crate::refusals::BUILD),
+                    ..need_of(stage, tier, machine)
+                },
+            ),
+        ],
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads

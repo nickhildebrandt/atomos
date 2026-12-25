@@ -3,9 +3,10 @@
 //! The virtual PC a machine runs on outside its hardware, described once
 //! ([`Machine`]) and told to QEMU by one function ([`Machine::arguments`]):
 //! for `atomos test` and for the acceptance tests' harness alike, which
-//! each start QEMU themselves and neither says a word of its command line
-//! of its own. Nothing else in the project does: the `contract` stage
-//! refuses QEMU's options anywhere but in this module (CONTRIBUTING §5).
+//! each have it started by [`Machine::started`] and neither says a word of
+//! its command line of its own. What QEMU is told is a [`CommandLine`], a
+//! value this module alone makes and alone starts QEMU with; each side
+//! reads it, for its goldens and what it prints (CONTRIBUTING §5).
 //! The record and its values are here; where each device goes is
 //! `slots.rs`'s, what QEMU is told of it `arguments.rs`'s.
 //!
@@ -127,17 +128,20 @@ use std::str::FromStr;
 use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
 
+pub use arguments::CommandLine;
 pub use slots::{Device, Place, Slots};
 /// A process of a test's own held as QEMU is, for the serial line's tests.
 #[cfg(test)]
 pub(crate) use started::tests::running;
-pub use started::{Hypervisor, Starter, Unstarted};
+pub use started::{Hypervisor, Unstarted, uninstalled};
 
-/// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
-pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
+/// QEMU, where Debian's [`QEMU_PACKAGE`] installs it: this module's alone,
+/// which starts it ([`Machine::started`]), so that no other side names the
+/// program it would start with a command line of its own (roadmap M0.265).
+const QEMU: &str = "/usr/bin/qemu-system-x86_64";
 
 /// The Debian package that installs [`QEMU`].
-pub const QEMU_PACKAGE: &str = "qemu-system-x86";
+const QEMU_PACKAGE: &str = "qemu-system-x86";
 
 /// QEMU's own system call filter, as every machine is told it (roadmap
 /// M9.53; the owner, 2026-12-17: every QEMU that runs a guest runs
@@ -1145,7 +1149,7 @@ mod tests {
     }
 
     /// Verifies: STD-SEC-46. The one QEMU atomos starts outside this
-    /// description (ci/qemu-command-lines.tsv) is told the same filter,
+    /// description, the CI's Debian cloud host (roadmap M3.67), is told the same filter,
     /// word for word. Oracle: the script's own line.
     #[test]
     fn the_cloud_rehearsal_s_qemu_is_under_the_same_system_call_filter() {

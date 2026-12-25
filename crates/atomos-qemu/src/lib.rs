@@ -21,13 +21,14 @@
 //! serial line's log as QEMU writes it; and on `atomos-namespace`, which
 //! names its ports and the firmware's files (decision 0319).
 //!
-//! It starts nothing: the one file that starts QEMU and its TPM for `atomos
-//! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
-//! start QEMU through [`machine::Machine::started`], handing it the call
-//! that starts a program -- by its absolute path, never along `PATH`, told
-//! what a machine is by [`machine::Machine::arguments`] alone, the one place
-//! in the project QEMU's options are written, and handed the sockets it
-//! serves -- and its TPM by the absolute paths and the words [`tpm`] says.
+//! It starts QEMU, and nothing else: [`machine::Machine::started`] is the
+//! one start of a machine's hypervisor, which `atomos test`'s one file that
+//! starts its programs (§15.9) and the harness's driver both ask for -- by
+//! QEMU's absolute path, a name no other module has, never along `PATH`,
+//! told what a machine is by [`machine::Machine::arguments`] alone, the one
+//! place in the project QEMU's options are written, and handed the sockets
+//! it serves (roadmap M0.265). Its TPM those sides start themselves, by the
+//! absolute paths and the words [`tpm`] says.
 
 #![forbid(unsafe_code)]
 
