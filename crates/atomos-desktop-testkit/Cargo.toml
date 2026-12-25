@@ -43,8 +43,9 @@ atomos-error = { workspace = true }
 # test that shows the app in a language (decision 0105).
 atomos-gettext = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
-# accent colour of its word (decision 0267).
-atomos-label-colour = { workspace = true }
+# accent colour of its word, and each accent's bytes held to libadwaita's
+# (decision 0267).
+atomos-palette = { workspace = true }
 # A harness built on the harness (§5d rule 3): how long the harness waits
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).

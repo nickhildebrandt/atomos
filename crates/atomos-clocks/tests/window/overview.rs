@@ -26,7 +26,7 @@ use atomos_clocks_model::stopwatch::LIMIT;
 use atomos_clocks_model::timer::Timer;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 use crate::stopwatch::pictured;
 use crate::{
@@ -95,9 +95,9 @@ fn filled(face: Panel) -> Window {
     // for ..." would hold back the toasts tested.
     let engine = engine();
     for (hour, name, colour) in [
-        (7, "Work", Some(Colour::Blue)),
+        (7, "Work", Some(Accent::Blue)),
         (9, "", None),
-        (11, "Lunch", Some(Colour::Yellow)),
+        (11, "Lunch", Some(Accent::Yellow)),
     ] {
         let mut alarm = Alarm::new(new_id(), hour, 0);
         name.clone_into(&mut alarm.name);
@@ -114,9 +114,9 @@ fn filled(face: Panel) -> Window {
         item.set_colour(colour);
     }
     for (seconds, name, colour) in [
-        (60, "Tea", Some(Colour::Green)),
+        (60, "Tea", Some(Accent::Green)),
         (300, "", None),
-        (600, "Bread", Some(Colour::Purple)),
+        (600, "Bread", Some(Accent::Purple)),
     ] {
         let mut timer = Timer::new(seconds, name.to_owned());
         timer.colour = colour;
@@ -566,13 +566,13 @@ fn alarm_coloured() {
     let stranger = gtk::StringObject::new("blue");
     factory.emit_by_name::<()>("setup", &[&stranger]);
     assert_eq!(stranger.string(), "blue");
-    colour::choose(&row, Some(Colour::Pink));
+    colour::choose(&row, Some(Accent::Pink));
     pictured(&window, "alarm-colour");
     act(&setup, "setup.add", None);
     let item = window.alarm().alarms()[0].clone();
     assert_eq!(item.colour(), "pink");
     let held = engine().schedule().alarms()[0].clone();
-    assert_eq!(held.colour, Some(Colour::Pink));
+    assert_eq!(held.colour, Some(Accent::Pink));
     let alarm_row = of_type::<AlarmRow>(&window.alarm())[0].clone();
     let content: gtk::Box = part(&alarm_row, "content");
     let swatch: gtk::Box = part(&alarm_row, "swatch");
@@ -585,7 +585,7 @@ fn alarm_coloured() {
     bus_drained();
     let edit: AlarmSetup = dialog(&window);
     let row: adw::ComboRow = part(&edit, "colour_row");
-    assert_eq!(colour::chosen(&row), Some(Colour::Pink));
+    assert_eq!(colour::chosen(&row), Some(Accent::Pink));
     colour::choose(&row, None);
     act(&edit, "setup.add", None);
     bus_drained();
