@@ -121,6 +121,10 @@ const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accep
                          superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
                          | Document | Decision |\n| --- | --- |\n";
 
+/// The record of the decision the release set's header names, which the
+/// driver writes into every fixture's tree.
+const ONE_BUILD: &str = "0318-one-build-for-every-image.md";
+
 /// What the test asks of its stand-ins written in Python, read from
 /// `ci/told` beside them ([`Fixture::told`]): the driver hands no program
 /// of the caller's `ATOMOS_*` variables but the run's inputs.
@@ -225,7 +229,13 @@ impl Fixture {
             ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
             ("ci/oracles/packages", "# The packages it is pinned from.\n"),
             ("docs/planning/roadmap.md", "# Roadmap\n"),
+            // The decision the release set's header names (C-RECORDS-1),
+            // its row added once the deps fixture's has been.
             ("docs/decisions/README.md", DECISIONS),
+            (
+                &format!("docs/decisions/{ONE_BUILD}"),
+                "# 0318 -- One build for every image\n\n**Status:** accepted\n",
+            ),
             (
                 "docs/measurements/README.md",
                 "# Measurements\n\n[0220](0220-the-fixture-s-bound.md)\n",
@@ -314,6 +324,12 @@ impl Fixture {
         // with the driver, which asks Git for the repository's root.
         fixture.git(&["init", "-q"]);
         deps_fixture::workspace(&fixture.root());
+        // The release set's decision's row after the deps fixture's 0159:
+        // the index's rows go in the order of their numbers.
+        let index = fixture.root().join("docs/decisions/README.md");
+        let mut text = std::fs::read_to_string(&index).expect("the index read");
+        let _ = writeln!(text, "| [0318]({ONE_BUILD}) | One build for every image |");
+        std::fs::write(index, text).expect("written");
         fixture.git(&["add", "."]);
         fixture
     }
