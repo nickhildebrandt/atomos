@@ -35,7 +35,7 @@ use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::run::command;
 use atomos_testkit::timeout::Timeout;
 
-use super::drivers::measured;
+use super::drivers::measured_script;
 use super::{Parts, firmware, uki_of, vm_disk};
 
 /// The simulated radios' modules, below the kernel's `kernel/` directory,
@@ -148,7 +148,7 @@ fn radios_guest_image(parts: &Parts, environment: &Path) -> Vec<u8> {
     }
     // A name without `=` the kernel does not know is the first process's
     // argument, one with it a variable of its environment.
-    let line = measured(
+    let line = measured_script(
         parts,
         &mut fs,
         &format!("console=ttyS0 panic=1 {GUEST}=1 RUST_TEST_THREADS=1 --exact {NAME} --nocapture"),
