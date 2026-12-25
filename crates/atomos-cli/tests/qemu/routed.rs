@@ -132,6 +132,24 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     }
     every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
     every_claim_it_makes_about_itself(&client_said, &[], 20);
+    // A VLAN's Kea stopped and started again leaves every network served
+    // (keavlan): the router's own round keeps the Kea of `private` trying
+    // its sockets, makes the VLAN `guests` again after it, stops the Kea of
+    // `guests`, no other Kea taking its port meanwhile, and puts both back;
+    // the client, started after that round, is handed a lease on the VLAN
+    // and on the network beside it, an address of global scope on each
+    // that only a server's answer gives.
+    for (said, claim) in [
+        (&router_said, "ingress:dhcp_restarted/guests"),
+        (&client_said, "networks:up/guests"),
+        (&client_said, "networks:up/private"),
+    ] {
+        assert!(
+            said.contains(&format!("TESTD ok {claim} [")),
+            "{claim} did not hold:\n{}",
+            tail(said)
+        );
+    }
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it

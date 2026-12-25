@@ -3,7 +3,7 @@
 //! Where the XDP ingress program is attached and what it does there,
 //! derived from the networks (decision 0086), and what it claims.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Flood, Level};
+use atomos_config::expectations::{Beside, Breaker, Check, Expectation, Flood, Level};
 use atomos_ingress::xdp::Protection;
 use indoc::indoc;
 
@@ -692,4 +692,126 @@ fn kea_is_claimed_held_back_once_on_the_network_made_last() {
     };
     assert_eq!(held(&["lan"]), ["ingress:dhcp_held_back/lan"]);
     assert_eq!(held(&[]), ["ingress:dhcp_held_back/office"]);
+}
+
+/// A project of two networks handed out, `office` and `lan`, and the
+/// internet.
+const TWO_SERVED: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: office
+        vlan: 30
+        range: 192.168.30.0/24
+        dhcp: 192.168.30.100-192.168.30.200
+      - name: lan
+        vlan: 10
+        range: 192.168.10.0/24
+        dhcp: 192.168.10.100-192.168.10.200
+      - name: uplink
+        internet: exposed
+"};
+
+/// A router of [`TWO_SERVED`] on all three, `lan` bound tagged.
+const SERVING_TWO: &str = indoc! {"
+    networks:
+      - network: office
+        role: provider
+      - network: lan
+        role: provider
+      - network: uplink
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
+"};
+
+#[test]
+fn a_kea_stopped_and_started_again_is_claimed_on_a_vlan_made_again_beside_another() {
+    // Two networks Kea serves: the claim is the tagged one's, whose interface
+    // NetworkManager makes again -- the one a Kea started before it took as
+    // its own in Kea 2.6.3 (keavlan) --, beside the other, whose Kea is kept
+    // trying its sockets at its own address; each Kea stopped and started
+    // by its unit; broken by the other network's Kea told to serve it too
+    // and to try its sockets again every half second.
+    let mut config = on(TWO_SERVED, SERVING_TWO).expect("the router");
+    config.machine = Some(atomos_config::machine::Machine {
+        hostname: "gw".to_owned(),
+        profiles: Vec::new(),
+        bound: vec!["office".to_owned(), "lan".to_owned(), "uplink".to_owned()],
+        tagged: vec!["lan".to_owned()],
+        bonds: Vec::new(),
+        sockets: Vec::new(),
+    });
+    let claims = atomos_config::expectations::derive(&config);
+    let restarted = claim(&claims, "ingress:dhcp_restarted/lan");
+    assert_eq!(
+        restarted.check,
+        Check::DhcpRestarted {
+            interface: "lan".to_owned(),
+            taking_down: "nmcli connection down id 'lan'".to_owned(),
+            bringing_up: "nmcli connection up id 'lan'".to_owned(),
+            stopping: "systemctl stop 'atomos-kea@lan.service'".to_owned(),
+            starting: "systemctl start 'atomos-kea@lan.service'".to_owned(),
+            beside: Beside {
+                network: "office".to_owned(),
+                address: "192.168.30.1".to_owned(),
+                stopping: "systemctl stop 'atomos-kea@office.service'".to_owned(),
+                starting: "systemctl start 'atomos-kea@office.service'".to_owned(),
+            },
+        }
+    );
+    assert_eq!(restarted.level, Level::Three);
+    assert_eq!(restarted.origin.field, "networks.dhcp");
+    assert_eq!(
+        restarted.breaker,
+        Breaker::Commands {
+            breaks: "cp -p '/etc/kea/kea-dhcp4-office.conf' \
+                     '/run/atomos-broken-kea-office-adopting.conf' && sed -i -e \
+                     's/\"interfaces\": \\[ \"office\" ]/\"interfaces\": [ \"office\", \"lan\" ]/' \
+                     -e 's/\"service-sockets-require-all\": true, \"service-sockets-max-retries\": \
+                     0/\"service-sockets-require-all\": false, \"service-sockets-max-retries\": \
+                     4294967295, \"service-sockets-retry-wait-time\": 500/' \
+                     '/etc/kea/kea-dhcp4-office.conf' && grep -qF '\"interfaces\": [ \"office\", \
+                     \"lan\" ]' '/etc/kea/kea-dhcp4-office.conf' && grep -qF \
+                     '\"service-sockets-require-all\": false, \"service-sockets-max-retries\": \
+                     4294967295, \"service-sockets-retry-wait-time\": 500' \
+                     '/etc/kea/kea-dhcp4-office.conf' && systemctl restart \
+                     'atomos-kea@office.service'"
+                .to_owned(),
+            mends: "mv '/run/atomos-broken-kea-office-adopting.conf' \
+                    '/etc/kea/kea-dhcp4-office.conf' && systemctl restart \
+                    'atomos-kea@office.service' && systemctl restart 'atomos-kea@lan.service'"
+                .to_owned(),
+        }
+    );
+    // With neither tagged, no interface is made again: no claim.
+    config.machine.as_mut().expect("bound").tagged.clear();
+    let claims = atomos_config::expectations::derive(&config);
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id.starts_with("ingress:dhcp_restarted/")),
+        "{claims:?}"
+    );
+}
+
+#[test]
+fn a_machine_that_serves_one_network_is_claimed_no_restart_of_its_kea() {
+    // The claim is of one Kea beside another: with one network served there
+    // is no other to take its interface, nor to break it by.
+    let claims = claims_on(PROJECT, ROUTER);
+    let served: Vec<&str> = claims
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| id.starts_with("ingress:dhcp_"))
+        .collect();
+    assert_eq!(
+        served,
+        [
+            "ingress:dhcp_held_back/lan",
+            "ingress:dhcp_flood/lan",
+            "ingress:dhcp_flood_spoofed_source/lan",
+            "ingress:dhcp_flood_double_tagged/lan"
+        ]
+    );
 }
