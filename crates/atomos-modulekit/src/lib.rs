@@ -20,6 +20,7 @@ pub mod module;
 pub mod packages;
 pub mod preset;
 pub mod registry;
+pub mod room;
 pub mod rootfs;
 pub mod sandbox;
 pub mod sources;

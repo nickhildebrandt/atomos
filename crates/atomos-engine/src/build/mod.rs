@@ -1482,7 +1482,9 @@ pub fn recipes(
 
 /// Say to whoever watches what each step that installs packages may take
 /// besides its own limit: what they weigh, what an earlier step installs
-/// counted there (decision 0051). `first` is the first step's stage.
+/// counted there (decision 0051). `first` is the first step's stage. What
+/// each step weighs, in the plan's order, which its room grows by as well
+/// ([`grown`]).
 ///
 /// The first step that installs is allowed besides every package of the
 /// root: it is laid before anything else is installed (Q-375), by whichever
@@ -1492,9 +1494,10 @@ fn allowed(
     (catalogue, root): (&crate::index::Catalogue, &[String]),
     progress: &dyn Progress,
     first: usize,
-) {
+) -> Vec<crate::index::Weight> {
     let mut counted = std::collections::BTreeSet::new();
     let mut laid = Some(root);
+    let mut weights = Vec::with_capacity(plan.steps.len());
     for (index, planned) in plan.steps.iter().enumerate() {
         let root = planned
             .installs
@@ -1516,7 +1519,49 @@ fn allowed(
             );
             progress.allows(first + index, more);
         }
+        weights.push(weight);
     }
+    weights
+}
+
+/// Each step's room grown by what it installs, as its limit is (Q-308): a
+/// page and a file for each kibibyte the packages unpack to
+/// ([`crate::sandbox::room::grown`]).
+fn grown(plan: &mut plan::Plan, weights: &[crate::index::Weight]) {
+    for (planned, weight) in plan.steps.iter_mut().zip(weights) {
+        planned.step.room = planned
+            .step
+            .room
+            .map(|room| crate::sandbox::room::grown(room, *weight));
+    }
+}
+
+/// The largest room of the steps that run, from `first` on, held to what
+/// `machine` has (Q-308): said before anything is fetched for them, rather
+/// than when the step comes. A step served from the cache writes nothing.
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for a room larger than the machine's memory and swap
+/// together.
+fn held_by(
+    machine: crate::sandbox::room::Machine,
+    plan: &plan::Plan,
+    first: usize,
+) -> Result<(), Error> {
+    let largest = plan
+        .steps
+        .iter()
+        .skip(first)
+        .filter_map(|planned| planned.step.room)
+        .max();
+    largest.map_or(Ok(()), |room| {
+        machine.holds(room).map_err(|short| {
+            Error::Sandbox(atomos_modulekit::sandbox::Refusal(atomos_error::said(
+                &short,
+            )))
+        })
+    })
 }
 
 /// Whether a step of the plan builds from source in the facility: one that
@@ -1605,7 +1650,7 @@ fn assembled(
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
-    allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
+    let weights = allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
     // What the steps would install, held before the first of them runs --
     // what they did install is held again once they have.
     held_ahead(config, &plan, (&supply.catalogue, &universe))?;
@@ -1617,7 +1662,8 @@ fn assembled(
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
     let taken = (locking.as_ref(), &fetching);
-    let (plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    let (mut plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    grown(&mut plan, &weights);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
     // the store, the db key, and its sources fetched over HTTPS as the
@@ -1633,7 +1679,9 @@ fn assembled(
         downloads: Some(&fetching),
         usage: cache.usage(),
     };
-    ahead((&plan, registry), (&cache, sandbox), &supplies);
+    let first = run::first_to_run(&plan, registry, &cache, Some(&supplies));
+    held_by(crate::sandbox::room::Machine::this(), &plan, first)?;
+    ahead((&plan, sandbox), &supplies, first);
     let started = std::time::Instant::now();
     let mut report = run::watched(
         &plan,
@@ -1706,15 +1754,10 @@ fn sandbox_ready(
 /// of the first of them ([`crate::supply::ahead`]), into the pool the
 /// sandbox keeps -- none for a sandbox that keeps no pool, or a plan whose
 /// every step is kept: fetched at once while the steps before them run.
-fn ahead(
-    (plan, registry): (&plan::Plan, &Registry),
-    (cache, sandbox): (&Cache, &dyn Sandbox),
-    supplies: &run::Supplies<'_>,
-) {
+fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<'_>, first: usize) {
     let Some(pool) = sandbox.kept_packages() else {
         return;
     };
-    let first = run::first_to_run(plan, registry, cache, Some(supplies));
     let wanted = crate::supply::ahead(
         plan,
         (supplies.catalogue, supplies.universe),
@@ -2135,6 +2178,81 @@ mod tests {
                 [(11, fetching(5 << 20)), (12, fetching(1 << 20))],
                 "the root what it fetches, and the install its own; nothing for a step that \
                  installs nothing"
+            );
+        }
+
+        /// Verifies: Q-308. Technique: boundary (the machine, a byte each side), partition (installs, not; the root's, a step's own). Oracle: specification (dpkg-gencontrol(1)'s Installed-Size, the sum of memory and swap).
+        /// A room per step, worked out as the timeouts are, the memory and
+        /// swap it needs checked: a step's room grows by a page and a file
+        /// for each kibibyte its packages unpack to, the root's on the first
+        /// that installs; a step without one stays without; and the largest
+        /// room of the steps that run is held to the machine.
+        #[test]
+        fn a_step_s_room_grows_by_what_it_installs_and_the_largest_that_runs_fits_the_machine() {
+            use atomos_modulekit::room::Room;
+
+            use crate::sandbox::room::Machine;
+
+            // The root's zlib1g and base-files unpack to 100 KiB and 50, vim
+            // to 1,000.
+            let catalogue = Catalogue::of(
+                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t1\t100\t\t\t\tno\t\t\t\t\n\
+                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t1\t50\t\t\t\tno\t\t\t\t\n\
+                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1\t1000\t\t\t\tno\t\t\t\t\n",
+                "http://archive/debian",
+                Some(crate::index::Component::Main),
+            )
+            .expect("a kept table");
+            let laying = ["zlib1g".to_owned(), "base-files".to_owned()];
+            let room = Room::mebibytes(8, 16);
+            let roomed = |module, names: &[&str]| {
+                let mut planned = planned(module, true, names);
+                planned.step = planned.step.bounded(room);
+                planned
+            };
+            let mut plan = Plan {
+                steps: vec![
+                    planned("hostname", false, &[]),
+                    roomed("apt", &[]),
+                    roomed("packages", &["vim"]),
+                ],
+            };
+            let weights =
+                super::super::allowed(&plan, (&catalogue, &laying), &crate::progress::Silent, 0);
+            super::super::grown(&mut plan, &weights);
+            let page = u64::try_from(atomos_syscall::system::page_size().expect("a page size"))
+                .expect("a page size");
+            let rooms: Vec<Option<Room>> =
+                plan.steps.iter().map(|planned| planned.step.room).collect();
+            let (laid, vim) = (room.and((150 * page, 150)), room.and((1000 * page, 1000)));
+            assert_eq!(rooms, [None, Some(laid), Some(vim)]);
+
+            let machine = |bytes| Machine {
+                memory: bytes / 2,
+                swap: bytes - bytes / 2,
+            };
+            assert_eq!(
+                super::super::held_by(machine(vim.bytes()), &plan, 0).ok(),
+                Some(())
+            );
+            let short = super::super::held_by(machine(vim.bytes() - 1), &plan, 0)
+                .expect_err("a byte short");
+            assert!(
+                atomos_error::said(&short).contains("which this machine cannot hold"),
+                "{}",
+                atomos_error::said(&short)
+            );
+            assert_eq!(
+                super::super::held_by(machine(laid.bytes()), &plan, 2)
+                    .err()
+                    .map(|error| atomos_error::said(&error).contains(&vim.to_string())),
+                Some(true),
+                "the step that runs, and is the largest, is named"
+            );
+            assert_eq!(
+                super::super::held_by(machine(0), &plan, 3).ok(),
+                Some(()),
+                "a plan whose every step is kept runs nothing, and needs no room"
             );
         }
     }

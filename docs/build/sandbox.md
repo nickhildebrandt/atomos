@@ -66,10 +66,11 @@ costs what the programs change, not what the image is:
    (below). Then the tree is laid under the programs as the lower layer of an
    **overlay**, read-only, with a fresh, empty upper layer: everything they
    change lands up there and nowhere else, and they see a root filesystem
-   because it is one. The machine has the name the image's own `/etc/hostname`
-   gives it, or `localhost`: a maintainer script that asks for the machine's
-   name writes what it hears into the image, and it must not hear the build
-   machine's.
+   because it is one. The upper layer is on a **tmpfs of the run's own,
+   bounded by the kernel** to the room the step declares (below). The
+   machine has the name the image's own `/etc/hostname` gives it, or
+   `localhost`: a maintainer script that asks for the machine's name writes
+   what it hears into the image, and it must not hear the build machine's.
 3. **Read back what changed.** The upper layer comes back as entries: what the
    programs wrote, the directories above it the overlay copied up on the way,
    a *whiteout* where they took something away, and an *opaque* directory
@@ -83,24 +84,77 @@ costs what the programs change, not what the image is:
    a file's capabilities and the `user.` namespace, without overlayfs's own
    marks in it; an `SELinux` label or an ACL the build machine gave a file it
    saw made is the build machine's, not the image's.
-4. **Fold it in.** What came back is folded into the tree on disk, the way the
-   overlay showed it to the programs — what they took away goes, everything
-   else is moved in from the upper layer by renaming it — so that the next run
-   starts from the image again. When the build ends, the tree goes, from inside
-   a namespace: its files belong to ids that exist only in one -- and when
-   the build is killed, it goes all the same (below).
+4. **Let the layer go.** The upper layer goes with its tmpfs, at once. The
+   tree on disk stays the image as it was before the programs ran, and what
+   they changed reaches it as what modules change does: staged from the image
+   before the next run, if there is one (step 1) -- one way for both, so that
+   the next run starts from the image again whoever changed it, and the last
+   run's changes are never written to disk at all. When the build ends, the
+   tree goes, from inside a namespace: its files belong to ids that exist
+   only in one -- and when the build is killed, it goes all the same (below).
 
 The overlay is mounted **`volatile`**: nothing in it is ever synced, neither
 when it is taken down nor when a program asks — dpkg's syncs of its database
 included. A sync of a layer that is read back through the page cache moments
-later, into a tree that is a build's scratch copy, buys nothing, and on the
-machine it was measured on it was most of what a package step cost
+later buys nothing, and on the machine it was measured on it was most of what
+a package step cost
 ([measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md)).
 
-The overlay is mounted in the user namespace, which Linux allows from 5.11 on,
-on a filesystem that keeps extended attributes in the `user.` namespace — the
-one the build cache is on. A machine where it cannot be mounted says so at the
-first package step, naming both.
+## The room a run's programs write in
+
+Every step that runs a program declares **how much its programs may write**:
+its room, so many bytes in so many files (Q-308, `atomos_modulekit::room`),
+as it declares how long it may take (decision 0051). There is no default: a
+step that installs packages, or one of a module that builds from source, is
+refused at planning without one -- by `atomos validate` as by a build --
+and a program any other step runs without one is refused by the sandbox
+before it starts. A room of a gibibyte or more carries the reason it is
+that large where it is set. Each is sized as the limits are, five times the
+most a real build's programs wrote, rounded up ([measurement
+0382](../measurements/0382-what-a-step-s-programs-write.md)). A step that installs
+packages is given more for what they weigh, as its limit is: a page and a
+file for each kibibyte Debian's `Installed-Size` says they unpack to -- which
+`dpkg-gencontrol` counts as each file rounded up to a kibibyte and every
+other object a kibibyte, so no package holds more files than kibibytes, nor a
+file more pages than kibibytes. The first step that installs is given the
+root's packages besides.
+
+Each run gets a **tmpfs of its own** for the upper layer and overlayfs's work
+directory, mounted with the room as `size=` and `nr_inodes=`; once the
+sandbox has laid itself -- the places it mounts on, the marks overlayfs keeps
+-- the tmpfs is given exactly the room besides what the sandbox took. A
+program that writes past it is refused by the kernel, `ENOSPC`, and a run
+that fails says what its programs held of their room, and that they filled
+it where they did; the step's error names the step. A tmpfs counts an
+extended attribute against its files, a file's worth for each kibibyte. Every
+run starts with its whole room; the last one's went with it.
+
+**What a build machine needs.** The overlay is mounted in the user
+namespace, which Linux allows from 5.11 on, over a tmpfs that keeps extended
+attributes in the `user.` namespace, which overlayfs marks an upper layer
+with there -- which Linux's tmpfs does **from 6.6 on**. The build's first
+stage refuses an older kernel, naming its release. What the programs write
+is held in memory, and in swap where the kernel moves it: the build machine
+needs **memory and swap together of at least the largest room** of a step
+that runs, which a build checks before it fetches anything for one, naming
+the room and what the machine has. And it needs **that much free as each
+run starts**: before anything is written out, the run's room is held to the
+memory the kernel says it could give programs without swapping
+(`MemAvailable`) and the swap unused (`SwapFree`), no more than the control
+group the build runs in, or one it is in, lets it take below its
+`memory.max` -- so that what `atomos` itself holds, another build beside it
+and a service's or a scope's limit all count. A room past it is refused,
+and the build names the step, the room and what there was. A step served
+from the cache writes nothing and needs none. The
+largest rooms today are OpenZFS's build, 4,152 MiB with the packages its
+step installs, and a desktop's step that installs the atomos Desktop,
+3,092 MiB with its 741 MiB unpacked; what the programs actually wrote was
+at most a quarter of their room ([measurement
+0382](../measurements/0382-what-a-step-s-programs-write.md)). The image
+programs' compile in an environment of their own may write 8 GiB, which no
+build runs yet. The room is
+besides what `atomos` itself holds, which for a desktop's build was 4.9 GB,
+and which the check at each run counts.
 
 ## Two processes, and a range of ids
 
@@ -148,7 +202,8 @@ The build maps the sandbox's process from outside, so there are two:
                                      start the first process of the
                                      PID namespace, which:
                                        takes ownership of what was written
-                                       lays the overlay, mounts /sys, /dev
+                                       lays the overlay over a tmpfs held
+                                       to the step's room, mounts /sys, /dev
                                        starts the programs' own process,
                                        first of a PID namespace of its own,
                                        which mounts /proc, makes the
@@ -157,7 +212,7 @@ The build maps the sandbox's process from outside, so there are two:
                                        reads the upper layer back
   take in what changed    ◀───────   writes it into a named pipe, which the
   while it is written                build reads as it arrives
-                                       folds it into the tree
+                                       lets the tmpfs go
 ```
 
 One byte each way is the whole protocol; everything else is a file or a
@@ -170,10 +225,10 @@ against a clock. The result is a named pipe too, so that what comes back is
 read while it is written rather than written to the disk and read again
 ([measurement 0021](../measurements/0021-the-tree-through-a-pipe.md)).
 The first process never makes the overlay its root: it stays where the tree
-is a directory, so that it can read the upper layer and fold it in once the
-programs are gone. Their PID namespace is made by a process in between,
-because a process that has made one for its children can start no thread, and
-the first process reads and folds on every core. The inside is **this binary under another name**,
+is a directory, so that it can read the upper layer back once the programs
+are gone. Their PID namespace is made by a process in between, because a
+process that has made one for its children can start no thread, and the
+first process reads on every core. The inside is **this binary under another name**,
 because only our own code may run between `unshare` and the programs. Each
 part starts the next from `/proc/self/exe`, the file the kernel started the
 build from, never from its path: an upgrade of atomos replaces that file
@@ -226,8 +281,8 @@ The kernel keeps a POSIX ACL a program sets, as on any filesystem. The
 image's filesystem, squashfs, keeps none, so none is carried: reading the
 tree back says, for each file one is on, which kind and where -- `systemd`'s
 tmpfiles sets one on the journal's directory, which the boot that applies
-it sets again -- and folding takes it off the kept tree, so the next run's
-programs see the image (Q-305).
+it sets again -- and the kept tree, brought up to date from the image, has
+none, so the next run's programs see the image (Q-305).
 
 ### What holds it to the truth
 
@@ -423,8 +478,10 @@ attributes of the `user.` namespace, the only ones an image carries.
 No file of an image raises the privilege of whoever runs it ([decision
 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)): what the
 programs leave is read back without a file's set-user-ID and set-group-ID
-bits and without its capabilities (`security.capability`), and folded into
-the kept tree so, for the next run's programs to see the image. dpkg unpacks
+bits and without its capabilities (`security.capability`), and the kept
+tree is brought up to date from the image before the next run -- the upper
+layer is a tmpfs gone with the run (Q-308) -- for the next run's programs to
+see the image. dpkg unpacks
 `mount` `4755` as its package says and pam's `unix_chkpwd` `2755`; a
 maintainer script runs `setcap` or `chmod u+s`; whatever they set, the image
 is given the file without it, and the build says so, path by path. A
@@ -439,7 +496,7 @@ carry](modules.md#what-the-finished-image-may-not-carry)).
 
 Three tests say so: one in the sandbox itself, where a program makes a copy
 of a binary set-ID and the image is given it without, one of the read-back
-and the fold, and one over a real package install, where no file of the root
+and of the kept tree brought up to date from it, and one over a real package install, where no file of the root
 or of what was installed raises a privilege and the programs that have a
 caller -- `mount`, `umount`, `unix_chkpwd` -- are there.
 

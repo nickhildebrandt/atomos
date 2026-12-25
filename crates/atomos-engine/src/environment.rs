@@ -68,6 +68,7 @@ use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::registry::Registry;
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Sandbox;
 use atomos_modulekit::sources::Sources;
@@ -129,6 +130,9 @@ pub struct Means<'a> {
     pub packages: &'a dyn crate::pool::Fetcher,
     /// Laying it.
     pub lay: &'a Lay<'a>,
+    /// How much the programs that lay it may write, each run of them
+    /// (Q-308).
+    pub room: Room,
 }
 
 impl std::fmt::Debug for Means<'_> {
@@ -326,6 +330,7 @@ pub fn laid(
         let sandbox = Supplied {
             sandbox: means.sandbox,
             supplies: Some(&supplies),
+            room: Some(means.room),
         };
         kept_or_laid(
             (
