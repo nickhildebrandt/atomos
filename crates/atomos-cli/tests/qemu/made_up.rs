@@ -17,8 +17,9 @@
 //! for the test, each by a drop-in handed as a credential
 //! (`systemd.unit-dropin.*`, systemd-debug-generator(8)): the scrub's random
 //! delay, a day, so that a run is due at its moment and at a start rather
-//! than up to a day after; and chrony, which would set the clock to the
-//! host's at once (the hypervisor's clock, `/dev/ptp_kvm`). Neither touches
+//! than up to a day after; and atomos-time, which would set the clock to
+//! the host's at once (the hypervisor's clock, `/dev/ptp_kvm`; the effect
+//! run of 2026-12-25 saw it step the first start back 96 days). Neither touches
 //! the record, which is what is tested. (Seen on images of develop first:
 //! a clock set by hand within a start draws the random delay again from
 //! the start's moment, and a record of a later moment than the clock is
@@ -95,39 +96,47 @@ const JULY: u64 = 1_814_400_000;
 /// microseconds: PID 1 queues it as the timer elapses.
 const PROMPTLY: u64 = 5_000_000;
 
-/// The claims that fail where chrony is not started, each with why: told
-/// the daemon as failing, so that it does not wait for them, and held to
-/// fail.
+/// The claims that fail where atomos-time is not started, each with why:
+/// told the daemon as failing, so that it does not wait for them, and held
+/// to fail.
 const UNSTARTED: [(&str, &str); 6] = [
     (
         "time:",
-        "chrony is not started: the clock stays where the test began it",
+        "atomos-time is not started: the clock stays where the test began it",
     ),
     (
-        "hardening:running/chrony.service",
-        "chrony is not started: the clock stays where the test began it",
+        "hardening:running/atomos-time.service",
+        "atomos-time is not started: the clock stays where the test began it",
     ),
     (
         "updates:units",
-        "the writer's units are asked whether chrony has synchronised the clock, which it \
-         never does where it is not started",
+        "the writer's units are asked whether atomos-time has synchronised the clock, which \
+         it never does where it is not started",
     ),
     (
-        "updates:writer_",
-        "every start of the writer waits for chrony to have set the clock, which it never \
-         does where it is not started",
+        "updates:writer_clock",
+        "the writer refuses to date an update by a clock nobody has confirmed, and \
+         atomos-time, which confirms it, is not started: held to its refusal's own words \
+         ([`REFUSED`])",
     ),
     (
         "updates:floor",
-        "the minimum is raised only once chrony has set the clock, which it never does \
-         where it is not started",
+        "the minimum is raised only once atomos-time has set the clock, which it never \
+         does where it is not started",
     ),
     (
         "updates:recorded",
-        "the minimum is recorded only once chrony has set the clock, which it never does \
-         where it is not started",
+        "the minimum is recorded only once atomos-time has set the clock, which it never \
+         does where it is not started",
     ),
 ];
+
+/// The writer's refusal of the clock nobody confirmed, in its own words:
+/// `atomos-time wait` ended with the clock not synchronised (its status 3,
+/// `atomos_time::waiting::NOT_YET`) -- what `updates:writer_clock` fails
+/// with where atomos-time is not started, and with nothing else.
+const REFUSED: &str = "the writer asked the kernel whether the clock is set and heard status 3, \
+                       where the clock is set (0)";
 
 /// What PID 1 says on the console once a run of the scrub has ended: on the
 /// second start, the run made up as its timer starts, the first.
@@ -218,9 +227,9 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
 }
 
 /// What every start is handed besides its passphrase, as files in `at`:
-/// the scrub's timer with no random delay, and chrony not started, each a
-/// drop-in of systemd-debug-generator(8)'s from a credential; and the
-/// claims that fail without chrony ([`UNSTARTED`]), told the daemon.
+/// the scrub's timer with no random delay, and atomos-time not started,
+/// each a drop-in of systemd-debug-generator(8)'s from a credential; and
+/// the claims that fail without it ([`UNSTARTED`]), told the daemon.
 fn set_aside(at: &Path) -> Vec<Credential> {
     [
         (
@@ -229,8 +238,8 @@ fn set_aside(at: &Path) -> Vec<Credential> {
             "[Timer]\nRandomizedDelaySec=0\n",
         ),
         (
-            "chrony.credential",
-            "systemd.unit-dropin.chrony.service~atomos-test".to_owned(),
+            "atomos-time.credential",
+            "systemd.unit-dropin.atomos-time.service~atomos-test".to_owned(),
             "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
         ),
     ]
@@ -245,7 +254,7 @@ fn set_aside(at: &Path) -> Vec<Credential> {
 
 /// The pooled machine built in `at`, started with its vault's passphrase
 /// `own` and `set_aside`, its clock at `clock`, and come up: every claim it
-/// makes about itself held but chrony's ([`UNSTARTED`]), and root logged
+/// makes about itself held but atomos-time's ([`UNSTARTED`]), and root logged
 /// in. The machine, the port its SSH is reached at, and root's key.
 #[expect(
     clippy::print_stderr,
@@ -259,11 +268,15 @@ fn started_at_its_clock(
 ) -> (Machine, u16, std::path::PathBuf) {
     let clock: Moment = clock.parse().expect("a moment");
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
-    // The writer's units' claim waits out its two minutes for chrony, and
+    // The writer's units' claim waits out its two minutes for atomos-time, and
     // the time's claims theirs.
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
     every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
+    assert!(
+        said.contains(REFUSED),
+        "the writer did not refuse the clock nobody confirmed in its own words, {REFUSED:?}"
+    );
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root)
@@ -272,7 +285,7 @@ fn started_at_its_clock(
 /// The pooled machine built in `at` started again ([`started_at_its_clock`]'s
 /// arguments), its claims already held on the first start: come up as far
 /// as `waited_for` on its console says, and root logged in. The claims'
-/// own ten minutes without chrony are not waited out again.
+/// own ten minutes without atomos-time are not waited out again.
 fn restarted(
     at: &Path,
     own: &str,
@@ -362,7 +375,7 @@ fn readings() -> String {
          echo '--- the mounts below /var'; \
          awk '$5 == \"/\" || $5 ~ \"^/var\"' /proc/self/mountinfo; \
          echo '--- the records against timers.target'; \
-         systemctl show --no-pager {RECORDS} timers.target {TIMER} chrony.service -p Id \
+         systemctl show --no-pager {RECORDS} timers.target {TIMER} atomos-time.service -p Id \
          -p LoadState -p ActiveState -p ActiveEnterTimestampMonotonic; \
          echo '--- the jobs still queued'; systemctl list-jobs --no-pager; \
          echo '--- the journal'; journalctl -b --no-pager -o short-iso-precise -u {TIMER} \
