@@ -77,6 +77,7 @@ mod tests {
 
     use super::ReferenceId;
 
+    /// Verifies: REQ-TIME-8, REQ-TIME-146, REQ-TIME-206. Technique: partition. Oracle: specification.
     #[test]
     fn kiss_codes_are_their_four_ascii_letters() {
         assert_eq!(ReferenceId::KISS_DENY.to_bytes(), *b"DENY");
@@ -88,6 +89,7 @@ mod tests {
         assert_eq!(ReferenceId::from_bytes(*b"PTB\0").to_bytes(), *b"PTB\0");
     }
 
+    /// Verifies: REQ-TIME-64. Technique: partition. Oracle: specification.
     #[test]
     fn a_server_followed_is_named_by_its_ipv4_address_or_an_ipv6_address_s_digest() {
         // RFC 5905 section 7.3: 192.0.2.1 is c0000201.
