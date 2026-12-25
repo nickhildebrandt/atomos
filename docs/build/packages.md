@@ -121,6 +121,7 @@ release http://deb.debian.org/debian-security/dists/trixie-security/InRelease <i
 index ...
 download <name> <address> <sha256> <size> <image>...
 package <name> <version> <architecture> <sha256> <size> <address> <image>...
+account <image> <name> <id>
 ```
 
 - **The archive's state** is the one the record names (Q-328): each index
@@ -130,6 +131,12 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
   lock list whose suites only were signed again is unchanged, and a build
   of its state records the release files as it names them, whatever date
   the archive's carries when it is asked.
+- **Each declared account's id**, by image and name, as a build gave it
+  (Q-125 as amended 2026-12-24, REQ-PERM-185): a later build that would
+  give it another -- its `uid` changed, or an account the image already
+  has holding it -- is refused, naming both and the `uid` that keeps the
+  first, so that no version moves the number its files on a pool or a
+  mounted filesystem carry. An account no longer declared goes.
 - **Each package** the union of the machines installs, with the images
   that install it: its address in the archive, not only its pool path, says
   whether it came from the security archive. The root's packages are
