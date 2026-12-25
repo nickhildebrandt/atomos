@@ -44,7 +44,7 @@ fn scratch() -> tempfile::TempDir {
 }
 
 fn wanted_in(directory: &Path, content: &[u8]) -> Wanted {
-    let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
+    let sha256 = hex::encode(atomos_cryptography::digest::content(content));
     Wanted {
         sources: vec![format!("{HOST}/a.deb")],
         into: directory.join(format!("{sha256}.deb")),

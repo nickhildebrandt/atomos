@@ -103,14 +103,14 @@ impl Held {
 }
 
 /// The SHA-256 of all `read` holds, as lower-case hexadecimal, read a
-/// piece at a time ([`atomos_cryptography::digest::Sha256::update_from`]): a
-/// system image is gigabytes.
+/// piece at a time ([`atomos_cryptography::digest::Hashing::update_from`]):
+/// a system image is gigabytes.
 ///
 /// # Errors
 ///
 /// What reading it said.
 pub fn sha256_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
-    let mut digest = atomos_cryptography::digest::Sha256::new();
+    let mut digest = atomos_cryptography::digest::Hashing::content();
     digest.update_from(read)?;
     Ok(hex::encode(digest.finish()))
 }
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(held.bytes, 16);
         assert_eq!(
             held.sha256,
-            hex::encode(atomos_cryptography::digest::sha256(b"MZ, systemd-boot"))
+            hex::encode(atomos_cryptography::digest::content(b"MZ, systemd-boot"))
         );
         // Another file put at its name: what was opened is read.
         let other = at.join("other");

@@ -800,7 +800,7 @@ mod tests {
             b"kek-2011" => fingerprint(MICROSOFT[0].fingerprint),
             b"kek-2023" => fingerprint(MICROSOFT[3].fingerprint),
             b"uefi-2023" => fingerprint(MICROSOFT[5].fingerprint),
-            other => atomos_cryptography::digest::sha256(other),
+            other => atomos_cryptography::digest::content(other),
         }
     }
 
@@ -1101,7 +1101,7 @@ mod tests {
         let parts = reading.parts;
         let data = |file: &str| {
             let bytes = std::fs::read(root.path().join(file)).expect("there");
-            hex::encode(atomos_cryptography::digest::sha256(&bytes[4..]))
+            hex::encode(atomos_cryptography::digest::content(&bytes[4..]))
         };
         let expected = format!(
             "system system vendor Microsoft\\x20Corporation\n\
@@ -1801,7 +1801,7 @@ mod tests {
                 .iter()
                 .filter(|signature| signature.kind == crate::signatures::Kind::Certificate)
             {
-                let fingerprint = hex::encode(atomos_cryptography::digest::sha256(signature.data));
+                let fingerprint = hex::encode(atomos_cryptography::digest::content(signature.data));
                 let known = crate::signatures::microsoft(&fingerprint);
                 for authority in &crate::signatures::MICROSOFT {
                     let subject = signature
@@ -1844,7 +1844,7 @@ mod tests {
         let reading = Parts::of(
             Path::new("/"),
             &Identity::detected(),
-            atomos_cryptography::digest::sha256,
+            atomos_cryptography::digest::content,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(

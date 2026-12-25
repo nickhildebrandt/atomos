@@ -307,7 +307,10 @@ pub fn header_line<'a>(values: impl Iterator<Item = &'a str>) -> String {
 pub fn string_to_sign(date: AmzDate, scope: &Scope, canonical_request: &str) -> String {
     format!(
         "{ALGORITHM}\n{date}\n{scope}\n{}",
-        hex::encode(digest::sha256(canonical_request.as_bytes()))
+        hex::encode(digest::standard(
+            digest::Standard::AwsSignatureV4,
+            canonical_request.as_bytes()
+        ))
     )
 }
 
