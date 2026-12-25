@@ -358,6 +358,66 @@ mod tests {
         );
     }
 
+    /// The EDID QEMU 10.0.13 makes of a virtio GPU's head told a monitor
+    /// of 1920x1200 on 300x190 mm (`org.qemu.Display1.Console.SetUIInfo`),
+    /// as the guest's kernel hands it over (`/sys/class/drm/card*-Virtual-1/edid`):
+    /// read on a build VM on 2026-12-25 by the desktop QEMU claim of a
+    /// scale above 1 (atomos-cli's `acceptance::scaled`), which holds the
+    /// machine's EDID to it byte for byte. The monitor is no model of a
+    /// maker's: a density chosen so that its logical area at 1.5 is
+    /// 1280x800, the size the apps' references at 1 are taken on.
+    const QEMU_DENSE: &[u8] = include_bytes!(
+        "../../../../fuzz/corpus/read_edid/qemu-10.0.13-virtio-gpu-1920x1200-300x190.edid"
+    );
+
+    /// The test laptop's panel's EDID, its serial scrubbed (roadmap
+    /// M22.186, captured by atomos-hardware-harness).
+    const LAPTOP_PANEL: &[u8] =
+        include_bytes!("../../../../fuzz/corpus/read_edid/hp-elitebook-650-g10-panel.edid");
+
+    /// The size a kernel says of a monitor by `edid`: its base block's
+    /// whole centimetres (bytes 21 and 22), in millimetres.
+    fn kernel_s(edid: &[u8]) -> (u32, u32) {
+        (u32::from(edid[21]) * 10, u32::from(edid[22]) * 10)
+    }
+
+    #[test]
+    fn the_monitor_qemu_makes_for_the_scaled_claim_is_shown_at_1_5() {
+        // Requirement: the monitor of the desktop QEMU claim of a scale
+        // above 1 is one this choice shows at 1.5, by its timing's size and
+        // by the kernel's alike. Technique: the fixture QEMU made. Oracle:
+        // 161.95 dpi along its diagonal, 1.5 the exact scale nearest 110
+        // that leaves at least 800x480.
+        let edid = super::edid::read(QEMU_DENSE).expect("QEMU's EDID");
+        let preferred = edid.preferred.expect("a preferred timing");
+        let size = (preferred.width, preferred.height);
+        assert_eq!(size, (1920, 1200));
+        assert_eq!(edid.size_millimetres, Some((300, 190)));
+        assert_eq!(kernel_s(QEMU_DENSE), (300, 190));
+        assert_eq!(
+            choose_scale(size, edid.size_millimetres, false),
+            in_120ths(180)
+        );
+    }
+
+    #[test]
+    fn the_test_laptop_s_panel_is_shown_at_1() {
+        // Requirement: the test laptop's panel is shown at 1: no scale
+        // above 1 runs there, and the QEMU claim is where one does.
+        // Technique: the fixture captured. Oracle: 141.7 dpi by its
+        // timing's 344x194 mm and 143.7 by the kernel's 34x19 cm, each
+        // nearer 135 at 1 than at 1.25, the next exact scale.
+        let edid = super::edid::read(LAPTOP_PANEL).expect("the panel's EDID");
+        let preferred = edid.preferred.expect("a preferred timing");
+        let size = (preferred.width, preferred.height);
+        assert_eq!(size, (1920, 1080));
+        assert_eq!(edid.size_millimetres, Some((344, 194)));
+        assert_eq!(kernel_s(LAPTOP_PANEL), (340, 190));
+        for millimetres in [edid.size_millimetres, Some(kernel_s(LAPTOP_PANEL))] {
+            assert_eq!(choose_scale(size, millimetres, true), Scale::ONE);
+        }
+    }
+
     #[test]
     fn a_scale_never_leaves_less_than_800_by_480_logical_pixels() {
         // A small, dense panel: 1280x800 on 100 by 62 millimetres is 326

@@ -958,6 +958,23 @@ scanned-out frame alone, which a pointer on its plane is not in --, moves
 it across a window again, and reads the compositor's word that it shows
 the pointer on the cursor planes and its count of the moves shown there.
 
+On a virtio GPU whose monitor asks for a scale above 1, the desktop is drawn
+at that scale on the KMS path (roadmap M22.9):
+`on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its_clicks`
+tells the GPU's head a monitor of 1920x1200 on 300x190 mm before the
+machine runs -- QEMU has no option for a monitor's size, so its D-Bus
+display joins a bus of the test's own and the head's console is told
+`SetUIInfo`, and QEMU makes the monitor's EDID of it; the image is the one
+shipped. It holds the EDID the machine's kernel read to the fixture QEMU
+made (`fuzz/corpus/read_edid/`), reads the compositor's word that it chose
+1.5, holds the Calculator's window to its logical size and place at 1.5 in
+the monitor's pixels -- its reference at 1, taken on a screen of 1280x800,
+the monitor's logical size, says where -- and the screen to its reference
+at the scale, and clicks its 7 key where it is drawn. Its breaker plugs a
+monitor of the same mode on 520x330 mm into the same head: the compositor
+chooses 1, and the window is drawn at its logical size in the monitor's
+pixels.
+
 The alarms are held by `atomos-cli`'s QEMU test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a
 person logged in starts a timer of 90 seconds through the alarm service's
