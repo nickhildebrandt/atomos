@@ -24,6 +24,7 @@
 
 use std::time::Duration;
 
+use atomos_dbus::address::Address;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 
@@ -151,7 +152,7 @@ fn run_within(machine: &Machine, patience: Duration) -> Record {
             .push("the machine has no wireless interface".to_owned());
         return record;
     }
-    let address = format!("unix:path={}", machine.path(BUS).display());
+    let address = Address::of_socket(&machine.path(BUS)).to_string();
     let mut bus = match Connection::open(&address, patience) {
         Ok(bus) => bus,
         Err(error) => {
