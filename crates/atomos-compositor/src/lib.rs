@@ -21,7 +21,8 @@
 //! mode, serving its one client and nobody else ([`shell::greeter`], on
 //! the login daemon's connection it makes, [`login_daemon`]), the lock it
 //! keeps across its own restart ([`lock_record`]), and the filter it puts
-//! itself under first, against switching the consoles ([`console`]). The map
+//! itself under first on a device's screen, against switching the consoles
+//! ([`console`]). The map
 //! of what follows, and of what of Mutter each part ports, is
 //! `docs/desktop/ports/compositor.md`.
 
