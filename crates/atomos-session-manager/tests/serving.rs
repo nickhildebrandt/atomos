@@ -10,15 +10,24 @@
 
 mod common;
 
+use std::num::NonZeroU32;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
+use atomos_dbus::connection::BUS;
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
-use atomos_testkit::bus::{Bus, Configuration};
+use atomos_syscall::net::SendFlags;
+use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
+use atomos_testkit::changed::Changed;
+use atomos_testkit::timeout::Timeout;
 
-use common::{Journal, LOGOUT, Said, Session, refused, value};
+use common::{Journal, LOGOUT, Said, Session, Watching, awaited_let_go, refused, value};
 
 /// The environment `pairs` give.
 fn environment(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -261,4 +270,175 @@ fn systemd_is_told_the_service_lives_at_half_its_watchdog_s_time() {
             .count()
             >= 3
     });
+}
+
+/// The session bus's part of the service's start, as a bus says it: the
+/// connection's `Hello`, the service's two rules and its name's request,
+/// each read and the first three answered. The request, for the script to
+/// answer.
+fn started(client: &mut Client) -> Message {
+    client.authenticate(true);
+    client.welcome();
+    for _ in 0..2 {
+        let rule = client.message();
+        assert_eq!(rule.member().map(AsRef::as_ref), Some("AddMatch"));
+        client.answer(&rule, Vec::new());
+    }
+    let request = client.message();
+    assert_eq!(request.member().map(AsRef::as_ref), Some("RequestName"));
+    request
+}
+
+/// The service started at the scripted `system` and `session` buses and
+/// served on a thread of its own: how it ended, once it does.
+fn served(system: &Scripted, session: &Scripted) -> mpsc::Receiver<Error> {
+    let places = Places {
+        system_bus: system.address().to_owned(),
+        session_bus: session.address().to_owned(),
+        uid: 1000,
+        asked_at_most: ASKED_AT_MOST,
+    };
+    let (ended, end) = mpsc::channel();
+    std::thread::spawn(move || {
+        let changed = Changed::new();
+        let mut journal = Journal::telling(&changed);
+        let mut watching = Watching {
+            told: Arc::default(),
+            changed,
+            watchdog: None,
+        };
+        let error = match Service::start(&places, &mut journal) {
+            Ok(mut service) => loop {
+                if let Err(error) = service.serve_once(&mut journal, &mut watching) {
+                    break error;
+                }
+            },
+            Err(error) => error,
+        };
+        let _ = ended.send(error);
+    });
+    end
+}
+
+/// A bus that says nothing more after the connection's `Hello` until
+/// `release` is told or let go of -- within [`Timeout::Start`], longer than
+/// any wait of a test's, so that no close of its wakes the service before
+/// the test has judged it: then it closes the connection.
+fn greeting_alone(release: mpsc::Receiver<()>) -> Scripted {
+    Scripted::serve(move |client| {
+        client.authenticate(true);
+        client.welcome();
+        let _ = release.recv_timeout(Timeout::Start.duration());
+    })
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_call_that_comes_in_the_bytes_of_the_name_s_grant_is_answered() {
+    // The coverage runs of 2026-12-24 and 2026-12-25: an app's first call,
+    // made as soon as the name had its owner, came in the same bytes as
+    // the bus's answer to the service's request for it. The service read it
+    // with that answer, then waited on its socket, which never said it
+    // again, and the app's refusal was waited for 30 s in vain. Here the
+    // bus writes the grant and the call in one write, so the call is
+    // always read with the grant, and nothing else comes to wake the
+    // service after it.
+    let (release, held) = mpsc::channel();
+    let system = greeting_alone(held);
+    let session = Scripted::serve(|client| {
+        let request = started(client);
+        let granted = Message::method_return(&request)
+            .and_then(|granted| granted.with_sender(BUS))
+            .and_then(|granted| granted.with_body(vec![1_u32.into()]))
+            .expect("the grant");
+        let logout = Message::method_call(PATH, "Logout")
+            .and_then(|call| call.with_interface(INTERFACE))
+            .and_then(|call| call.with_destination(NAME.word()))
+            .and_then(|call| call.with_sender(":1.9"))
+            .and_then(|call| call.with_body(vec![3_u32.into()]))
+            .expect("a call");
+        let (_, mut bytes) = client.encoded(&granted);
+        let (serial, call) = client.encoded(&logout);
+        bytes.extend(call);
+        client.write(&bytes);
+        let answer = client.message();
+        assert_eq!(answer.kind(), Kind::Error, "{answer:?}");
+        assert_eq!(answer.reply_serial().map(NonZeroU32::get), Some(serial));
+        assert_eq!(
+            answer.error_name().map(ToString::to_string).as_deref(),
+            Some("org.freedesktop.DBus.Error.InvalidArgs")
+        );
+    });
+    let end = served(&system, &session);
+    session.ended();
+    drop(release);
+    system.ended();
+    assert!(matches!(
+        end.recv_timeout(Timeout::Answer.duration()),
+        Ok(Error::Bus { .. })
+    ));
+}
+
+/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+#[test]
+fn an_answer_that_comes_in_the_bytes_of_the_greeting_is_let_go_at_once() {
+    // The same on the system bus: what logind sends after a call gave up
+    // waiting is let go, its descriptor closed, so that logind holds no
+    // inhibitor the session does not know of. One read with the bus's
+    // answer to `Hello` is let go at the first round, though nothing else
+    // comes on either bus.
+    let (release, held) = mpsc::channel::<()>();
+    let (handing, handed) = mpsc::channel();
+    let system = Scripted::serve(move |client| {
+        client.authenticate(true);
+        let hello = client.message();
+        let welcome = Message::method_return(&hello)
+            .and_then(|welcome| welcome.with_sender(BUS))
+            .and_then(|welcome| welcome.with_body(vec![Scripted::UNIQUE.into()]))
+            .expect("the welcome");
+        let (kept, given) = UnixStream::pair().expect("a pair of sockets");
+        let late = Message::method_return(&hello)
+            .and_then(|late| late.with_sender(BUS))
+            .and_then(|late| late.with_body(vec![Value::UnixFd(0)]))
+            .expect("a late answer")
+            .with_fds(vec![given.into()]);
+        let (_, mut bytes) = client.encoded(&welcome);
+        bytes.extend(client.encoded(&late).1);
+        let descriptors: Vec<BorrowedFd<'_>> = late.fds().iter().map(|fd| fd.as_fd()).collect();
+        let sent = atomos_syscall::net::sendmsg(
+            client.stream(),
+            &bytes,
+            &descriptors,
+            SendFlags::NOSIGNAL,
+        )
+        .expect("written");
+        assert_eq!(sent, bytes.len(), "written in one");
+        drop(late);
+        handing
+            .send(OwnedFd::from(kept))
+            .expect("the kept end handed");
+        let _ = held.recv_timeout(Timeout::Start.duration());
+    });
+    let (release_session, held_session) = mpsc::channel::<()>();
+    let session = Scripted::serve(move |client| {
+        let request = started(client);
+        client.answer(&request, vec![1_u32.into()]);
+        let _ = held_session.recv_timeout(Timeout::Start.duration());
+    });
+    let end = served(&system, &session);
+    let kept = handed
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("the kept end");
+    awaited_let_go(
+        &Arc::new(Mutex::new(vec![kept])),
+        &[0],
+        "the late answer's descriptor let go",
+    );
+    drop((release, release_session));
+    system.ended();
+    session.ended();
+    assert!(matches!(
+        end.recv_timeout(Timeout::Answer.duration()),
+        Ok(Error::Bus { .. })
+    ));
 }

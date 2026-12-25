@@ -29,7 +29,11 @@
 //! system bus meanwhile -- the bus's own word, or an answer of logind's
 //! that came after its call gave up waiting, whose inhibitor's descriptor
 //! is closed with it, so that logind holds nothing the session does not
-//! know of.
+//! know of. Nor is anything left unread that a connection read already:
+//! a call's answer -- the name's request at the start among them -- may
+//! come in the same bytes as the message behind it, which the socket never
+//! says again, so the loop does not wait while a connection has one
+//! (`Connection::pending`, as atomos-dbus asks of every loop of its own).
 //!
 //! **What fails, and what it does then.** The session bus, the system bus
 //! or the name on the session bus: the service ends, failed -- without them
@@ -280,8 +284,13 @@ impl Service {
     }
 
     /// Waits until a bus has something, the watchdog's beat is due or the
-    /// question to the person ends.
+    /// question to the person ends -- not at all where a connection has a
+    /// message read already ([`Connection::pending`]), which its socket
+    /// will never say again.
     fn wait(&self) -> Result<(), Error> {
+        if self.session.pending() || self.system.pending() {
+            return Ok(());
+        }
         let longest = [
             self.beat_at,
             self.asking.as_ref().map(|asking| asking.until),
