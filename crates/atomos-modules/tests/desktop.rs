@@ -363,6 +363,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "ExecStart=/usr/lib/atomos/atomos-init hold-the-console\n",
         "StandardInput=tty-fail\n",
         "PartOf=atomos-desktop.service\n",
+        "Slice=base-agent.slice\n",
         "OnFailure=atomos-consoles.service\n",
         "OOMScoreAdjust=-1000\n",
     ] {
