@@ -153,7 +153,7 @@ impl Identity {
     #[must_use]
     pub fn of_bytes(bytes: &[u8]) -> Self {
         Self {
-            digest: atomos_cryptography::digest::sha256(bytes),
+            digest: atomos_cryptography::digest::content(bytes),
             seen: None,
         }
     }
@@ -189,9 +189,9 @@ pub enum Holding {
 }
 
 /// The SHA-256 of the file at `path`, read a piece at a time
-/// ([`atomos_cryptography::digest::Sha256::update_from`]).
+/// ([`atomos_cryptography::digest::Hashing::update_from`]).
 fn digest_of(path: &Path) -> Result<[u8; DIGEST], std::io::Error> {
-    let mut hash = atomos_cryptography::digest::Sha256::new();
+    let mut hash = atomos_cryptography::digest::Hashing::content();
     hash.update_from(&mut std::fs::File::open(path)?)?;
     Ok(hash.finish())
 }

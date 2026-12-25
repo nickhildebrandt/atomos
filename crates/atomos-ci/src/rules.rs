@@ -1123,7 +1123,7 @@ mod tests {
     /// The lists the lint rules read beside the records, each declared and
     /// of no row but the one a breaker lays (\u{a7}10), and the fuzz
     /// targets' project of no target.
-    const DECLARED: [(&str, &str); 12] = [
+    const DECLARED: [(&str, &str); 11] = [
         // The fuzz targets' project, of no target, and the debts of the
         // checksummed formats' rule and of the libraries' examples.
         (
@@ -1141,10 +1141,6 @@ mod tests {
         (
             "ci/macros.tsv",
             "# kind: data\n# columns:\tpath\tmacros\twhy\n",
-        ),
-        (
-            "ci/digests.tsv",
-            "# kind: data\n# columns:\tpath\tof\twhy\n",
         ),
         (
             "ci/long-files.tsv",
