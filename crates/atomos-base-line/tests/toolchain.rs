@@ -586,30 +586,7 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
         "{}",
         atomos_error::said(&symbol)
     );
-    // A pass's recipe with an input, which the toolchain's key would
-    // not hold.
-    let mut inputs = recipes.clone();
-    let binutils = inputs
-        .iter()
-        .position(|recipe| recipe.name.as_str() == "binutils")
-        .expect("binutils");
-    let text = format!(
-        "{}inputs:\n  - link: zlib-rs\n    verified_in: [configure.ac:1]\n",
-        include_str!("../data/recipes/binutils.yaml")
-    );
-    inputs[binutils] = read("binutils", &text).expect("binutils with an input");
-    let fed = read_toolchain(LINE)
-        .passes(&inputs)
-        .expect_err("a pass with an input");
-    assert!(
-        matches!(&fed, Unplanned::Inputs { recipe, .. } if recipe == "binutils"),
-        "{fed:?}"
-    );
-    assert!(
-        atomos_error::said(&fed).contains("which declares inputs"),
-        "{}",
-        atomos_error::said(&fed)
-    );
+    a_pass_with_an_input_is_refused(&recipes);
     // Nor may one be held to a Go module's entry, which a go build's
     // set alone is.
     let module = refused(changed(
@@ -631,6 +608,33 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     assert_eq!(
         [Place::Tools, Place::Sysroot, Place::Destination].map(Place::word),
         ["tools", "sysroot", "destination"]
+    );
+}
+
+/// A pass's recipe with an input, which the toolchain's key would not
+/// hold, refused with the recipe named: binutils of `recipes` given one.
+fn a_pass_with_an_input_is_refused(recipes: &[Recipe]) {
+    let mut inputs = recipes.to_vec();
+    let binutils = inputs
+        .iter()
+        .position(|recipe| recipe.name.as_str() == "binutils")
+        .expect("binutils");
+    let text = format!(
+        "{}inputs:\n  - link: zlib-rs\n    verified_in: [configure.ac:1]\n",
+        include_str!("../data/recipes/binutils.yaml")
+    );
+    inputs[binutils] = read("binutils", &text).expect("binutils with an input");
+    let fed = read_toolchain(LINE)
+        .passes(&inputs)
+        .expect_err("a pass with an input");
+    assert!(
+        matches!(&fed, Unplanned::Inputs { recipe, .. } if recipe == "binutils"),
+        "{fed:?}"
+    );
+    assert!(
+        atomos_error::said(&fed).contains("which declares inputs"),
+        "{}",
+        atomos_error::said(&fed)
     );
 }
 
