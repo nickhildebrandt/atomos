@@ -262,6 +262,7 @@ fn offset(answer: &NtpPacket, sent: NtpTimestamp, came: NtpTimestamp) -> f64 {
     ((answer.receive_timestamp() - sent) + (answer.transmit_timestamp() - came)).to_seconds() / 2.0
 }
 
+/// Verifies: REQ-TIME-61, REQ-TIME-62, REQ-TIME-218. Technique: scenario. Oracle: specification.
 #[test]
 fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -346,6 +347,7 @@ fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
     }
 }
 
+/// Verifies: REQ-TIME-64. Technique: partition. Oracle: specification.
 #[test]
 fn our_client_takes_a_server_following_it_over_ipv6_for_a_loop_and_one_following_another_not() {
     // RFC 5905 section 7.3: a server following this machine names the
@@ -406,6 +408,7 @@ fn our_client_takes_a_server_following_it_over_ipv6_for_a_loop_and_one_following
     }
 }
 
+/// Verifies: REQ-TIME-65. Technique: partition. Oracle: specification.
 #[test]
 fn a_plain_request_is_answered_unsigned_with_its_transmit_as_the_origin() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -446,6 +449,7 @@ fn read_again() {
     std::thread::sleep(serve::READ_EVERY);
 }
 
+/// Verifies: REQ-TIME-56, REQ-TIME-57, REQ-TIME-206, REQ-TIME-208. Technique: state-transition, scenario. Oracle: specification.
 #[test]
 fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_a_record_read_again() {
     let unsynchronised = Status {
@@ -481,6 +485,7 @@ fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_a_record_read_again
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
+/// Verifies: REQ-TIME-61. Technique: partition. Oracle: specification.
 #[test]
 fn a_cookie_or_a_seal_that_does_not_open_is_answered_with_ntsn() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -542,6 +547,7 @@ fn record(critical: bool, record_type: u16, body: &[u8]) -> Vec<u8> {
     bytes
 }
 
+/// Verifies: REQ-TIME-59, REQ-TIME-216, REQ-TIME-217. Technique: syntax, decision-table. Oracle: specification.
 #[test]
 fn a_key_exchange_s_refusals_are_its_error_records() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -585,12 +591,14 @@ fn a_key_exchange_s_refusals_are_its_error_records() {
     assert!(said.contains("refused: refused with error 0"), "{said}");
 }
 
+/// Verifies: REQ-TIME-76. Technique: fault-injection. Oracle: specification.
+///
 /// Decision 0261 as amended (the coordinator's ruling of 2026-12-23
 /// 22:42): the key exchange closes after a message written whole, an
 /// answer or an Error record, and after nothing else. A client that closes
 /// in the midst of its request is told nothing: what comes after its own
 /// closure, read off the socket itself, is the end of the connection, no
-/// `close_notify` before it. Oracle: the ruling, and RFC 8446 section 6.1.
+/// `close_notify` before it. Judged by the ruling and RFC 8446 section 6.1.
 #[test]
 fn a_request_cut_short_by_the_client_s_closure_is_answered_with_no_closure() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -624,6 +632,7 @@ fn a_request_cut_short_by_the_client_s_closure_is_answered_with_no_closure() {
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
+/// Verifies: REQ-TIME-76. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_client_that_closes_before_its_request_ends_agrees_nothing() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -644,6 +653,7 @@ fn a_client_that_closes_before_its_request_ends_agrees_nothing() {
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
+/// Verifies: REQ-TIME-67. Technique: boundary. Oracle: specification.
 #[test]
 fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
@@ -677,6 +687,7 @@ fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
+/// Verifies: REQ-TIME-60. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
     let world = World::new(Some(&keeping(0)), Duration::from_millis(250));
@@ -697,6 +708,7 @@ fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
+/// Verifies: REQ-TIME-175. Technique: partition. Oracle: specification.
 #[test]
 fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -726,6 +738,7 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
     ));
 }
 
+/// Verifies: REQ-TIME-63. Technique: scenario. Oracle: specification.
 #[test]
 fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     // A machine without a certificate -- its instance has no domain -- is
@@ -766,6 +779,7 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     assert!(!said.contains("agreeing NTS keys"), "{said}");
 }
 
+/// Verifies: REQ-TIME-247. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
@@ -785,6 +799,8 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     );
 }
 
+/// Verifies: REQ-TIME-210, REQ-TIME-175. Technique: partition. Oracle: specification.
+///
 /// The child: what it is handed, served -- a file, which is no socket.
 #[test]
 fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
@@ -804,6 +820,7 @@ fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
     print!("{}", journal.said());
 }
 
+/// Verifies: REQ-TIME-210, REQ-TIME-175. Technique: partition, scenario. Oracle: specification.
 #[test]
 fn what_systemd_hands_this_process_is_taken_and_judged() {
     // The shell puts the descriptor at 3, open across the program's start,
@@ -840,6 +857,7 @@ fn what_systemd_hands_this_process_is_taken_and_judged() {
     );
 }
 
+/// Verifies: REQ-TIME-175. Technique: partition. Oracle: specification.
 #[test]
 fn the_program_serves_only_what_systemd_hands_it() {
     for words in [&["serve"][..], &["serve", "/run/atomos-probe/clock/status"]] {
