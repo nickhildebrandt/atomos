@@ -41,11 +41,11 @@
 //! `atomos install` verified, or what atomos Setup started -- and what each
 //! hook of theirs does ([`FrontEnd`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use atomos_hardware::capability::Capability;
-use atomos_hardware::judged::Dimension;
+use atomos_hardware::cpuid::Processor;
+use atomos_hardware::judged::Acknowledged;
 use atomos_hardware::requirements::{Level, Requirements};
 use atomos_output::{Output, Summary};
 
@@ -81,15 +81,20 @@ pub struct Image<'a> {
 }
 
 /// What an image needs of a machine's hardware (decision 0099), as the
-/// build recorded it or as the image declares it: its requirements, and
-/// each dimension below the recommended level its configuration
-/// acknowledges.
+/// build recorded it or as the image declares it: its requirements, what
+/// its configuration acknowledges of what the hardware raises, and what the
+/// hardware's rules judge the machine by -- what the configuration says,
+/// and whether the image is what runs where the installation runs, which
+/// the front end knows (decision 0099 as amended 2026-12-24).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Needs {
     /// The two levels.
     pub requirements: Requirements,
-    /// The dimensions acknowledged below the recommended level.
-    pub acknowledged: BTreeSet<Dimension>,
+    /// The dimensions acknowledged below the recommended level, and the
+    /// rules whose findings are acknowledged.
+    pub acknowledged: Acknowledged,
+    /// What the hardware's rules judge the machine by.
+    pub image: atomos_hardware::fitness::Image,
 }
 
 impl Needs {
@@ -97,12 +102,24 @@ impl Needs {
     /// floor its own tree carries `floor`
     /// ([`atomos_hardware::requirements::FLOOR_IN_IMAGE`]): what its
     /// configuration asks closed over the UKI by the one rule the build
-    /// records it by ([`atomos_hardware::asked::Asked::needs`]).
+    /// records it by ([`atomos_hardware::asked::Asked::needs`]) -- the
+    /// hardware's rules judging by what it declares of its configuration
+    /// and by whether it runs where it is installed from, `running`, which
+    /// the front end says.
     #[must_use]
-    pub fn declared(declared: &Declared, floor: &Level, uki: &[u8]) -> Self {
+    pub fn declared(
+        declared: &Declared,
+        floor: &Level,
+        uki: &[u8],
+        running: atomos_hardware::fitness::Running,
+    ) -> Self {
         Self {
             requirements: declared.hardware.needs(floor, uki.len() as u64),
             acknowledged: declared.acknowledged.clone(),
+            image: atomos_hardware::fitness::Image {
+                configuration: declared.configuration,
+                running,
+            },
         }
     }
 }
@@ -124,8 +141,8 @@ pub struct Settings<'a> {
 pub struct Here<'a> {
     /// The root it is read under.
     pub root: &'a Path,
-    /// What its processor can do, as CPUID says.
-    pub processor: BTreeSet<Capability>,
+    /// What its processor answers of itself, as CPUID says.
+    pub processor: Processor,
     /// Where its firmware's variables would be.
     pub efivars: &'a Path,
     /// Its mount table.
@@ -537,14 +554,18 @@ pub fn located(
 }
 
 /// The machine `here` held to what `image` needs of its hardware
-/// ([`Needs`]), where the disks are its own (`whose`). Each shortfall the
-/// configuration acknowledges is said; where the disks are another machine's, that nothing here holds
-/// its hardware, and what does.
+/// ([`Needs`]), where the disks are its own (`whose`), by the one hold
+/// ([`atomos_hardware::judged::held`]) whichever front end installs: each
+/// shortfall and finding the configuration acknowledges is said, what could
+/// not be read warned of, and what could not be judged said once,
+/// neutrally; where the disks are another machine's, that nothing here
+/// holds its hardware, and what does.
 ///
 /// # Errors
 ///
-/// Hardware that does not read, or a machine that does not carry the
-/// image: nothing written.
+/// Hardware that does not read, a machine that does not carry the image,
+/// or an acknowledgement this machine is known not to answer: nothing
+/// written.
 pub fn hardware_held(
     image: &Image<'_>,
     whose: &Destination,
@@ -558,22 +579,46 @@ pub fn hardware_held(
         ));
         return Ok(());
     }
-    let inventory = atomos_hardware::inventory::Inventory::of(here.root, here.processor.clone())
-        .said(
-            "reading this machine's hardware, which the image is held to before anything is \
+    let inventory = atomos_hardware::inventory::Inventory::of(here.root, &here.processor).said(
+        "reading this machine's hardware, which the image is held to before anything is \
              written: nothing has been written",
-        )?;
-    let judgement = atomos_hardware::judged::judged(&image.needs.requirements, &inventory);
-    let acknowledged = atomos_hardware::judged::held(&judgement, &image.needs.acknowledged)
-        .said("this machine does not carry the image, and nothing has been written")?;
+    )?;
+    let judgement = atomos_hardware::judged::judged(
+        &image.needs.requirements,
+        Some(&image.needs.image),
+        &inventory,
+    );
+    let acknowledged =
+        atomos_hardware::judged::held(&judgement, &inventory, &image.needs.acknowledged)
+            .said("this machine does not carry the image, and nothing has been written")?;
     // Said by its finding's identifier, as a note: the catalogue's entries
     // are the configuration's (`atomos_catalogue`), which nothing on the
     // machine's side reaches.
-    for shortfall in acknowledged {
+    for shortfall in &acknowledged.shortfalls {
         output.note(&format!(
             "{shortfall}, which the configuration acknowledges ({})",
             shortfall.dimension.finding()
         ));
+    }
+    for finding in &acknowledged.findings {
+        output.note(&format!(
+            "{}, which the configuration acknowledges ({})",
+            finding.said(),
+            finding.rule().id
+        ));
+    }
+    // What could not be read is warned of (decision 0308, detect and
+    // warn); what was not reported, or is a virtual machine's host's, is
+    // said once, neutrally.
+    for unread in judgement
+        .not_judged
+        .iter()
+        .filter(|unknown| unknown.unread())
+    {
+        output.alert(&format!("this machine's hardware: {unread}"));
+    }
+    if let Some(unknown) = atomos_hardware::judged::not_judged(&judgement.not_judged) {
+        output.note(&unknown);
     }
     Ok(())
 }

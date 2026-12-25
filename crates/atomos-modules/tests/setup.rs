@@ -49,9 +49,10 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
     assert_eq!(declared.naming, atomos_settings::Naming::Itself);
     assert_eq!(declared.sessions, Vec::<String>::new());
     assert_eq!(
-        declared.acknowledged,
+        declared.acknowledged.dimensions,
         [atomos_hardware::judged::Dimension::Ports].into()
     );
+    assert!(declared.acknowledged.rules.is_empty());
     // What the build records and signs of the hardware is what the image
     // declares closed over the boot image: one rule, whichever installs it
     // (setupinstall review, finding 1).
@@ -139,7 +140,13 @@ fn judged(
     )
     .expect("the floor's lines read");
     let uki = vec![0_u8; usize::try_from(uki).expect("a size")];
-    atomos_installer::installation::Needs::declared(&read, &floor.minimum, &uki).requirements
+    atomos_installer::installation::Needs::declared(
+        &read,
+        &floor.minimum,
+        &uki,
+        atomos_hardware::fitness::Running::TheImage,
+    )
+    .requirements
 }
 
 /// The sizes of a UKI at which what `asked` needs changes its course: each
