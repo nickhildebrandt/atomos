@@ -179,6 +179,10 @@ atomos-oci = { workspace = true }
 # The one mapping of a person's bus's service to the person's unit that
 # starts it, which every such file of an image is held to (decision 0228).
 atomos-peer = { workspace = true }
+# The plugin registries of an image's libraries, each read by its one
+# reader, whose entries draw the composition's registry edges (roadmap
+# M15.63); and PAM's stacks a unit's program is read from.
+atomos-plugin-registries = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
