@@ -1,6 +1,7 @@
 # 0121 -- The Network Manager speaks route netlink itself, over rustix
 
-**Date:** 2026-12-20 · **Status:** proposed (roadmap M21.1 to M21.3, within
+**Date:** 2026-12-20 · **Status:** superseded in part; accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (roadmap M21.1 to M21.3, within
 the owner's decisions A-1 to A-10 of 2026-12-18; numbered from 0121 for QA
 to renumber); superseded in part by 0125 · **Paragraphs:** §3, §4, §5, §14 ·
 atomos-coordination `research/atomos-network-manager.md` sections 4.5 to
@@ -77,7 +78,14 @@ and trimmed rustix.
    network, and an address the kernel marks as failed is a conflict; every
    link of the plan is told to promote a subnet's next IPv4 address when
    its primary goes (`promote_secondaries` through `IFLA_INET_CONF` of
-   `RTM_SETLINK`, no sysctl file).
+   `RTM_SETLINK`, no sysctl file). **Amended 2026-12-25** (M0.129 fix round
+   1, the review's pair 19): the plan's IPv6 addresses added without
+   duplicate address detection (the builder's foundation, 2026-12-20, "the
+   owner may overturn any of it", Q-522) are superseded by Q-570 (the
+   owner's voice, 2026-12-15 ~20:35: IPv4 only, inside and outside; Q-330's
+   IPv6 code removed), an owner's decision over a lane's. With IPv4 alone,
+   the Network Manager's IPv6 address path is dead code under §5c and goes
+   with roadmap M21.2's next round.
 7. **`Supervisor` and `Systemd` move from `atomos-ingress` to
    `atomos_journal::notify`**, where `notify` already was: the Network
    Manager is the second service told `READY=1` and `WATCHDOG=1`, and one
