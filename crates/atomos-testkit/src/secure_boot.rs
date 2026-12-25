@@ -11,7 +11,7 @@
 
 use std::sync::LazyLock;
 
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 
 /// A db key and its certificate.
@@ -28,23 +28,20 @@ impl DbKey {
     fn made(name: &str) -> Self {
         let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))
             .unwrap_or_else(|error| panic!("a db key: {}", atomos_error::said(&error)));
-        // From 2026-01-01, for no end: as a project's, whose certificate
-        // never expires (RFC 5280's latest time).
-        let request = Request {
-            subject: name,
-            serial: Serial::Random,
-            from: 1_767_225_600,
-            until: 253_402_300_799,
-            role: Role::Leaf,
-            purpose: None,
-            names: &[],
-            permitted: None,
-        };
         let public = key
             .public()
             .unwrap_or_else(|error| panic!("its public half: {}", atomos_error::said(&error)));
-        let certificate = certificate::issue(&request, &public, Issuer::Itself(&key))
-            .unwrap_or_else(|error| panic!("its certificate: {}", atomos_error::said(&error)));
+        // By a Secure Boot signer's profile (decision 0346), from 2026-01-01
+        // for no end: as a project's, whose certificate never expires (RFC
+        // 5280's latest time).
+        let certificate = atomos_pki::profile::issue(
+            &atomos_pki::profile::Profile::SecureBootSigner { name },
+            &public,
+            Issuer::Itself(&key),
+            1_767_225_600,
+            253_402_300_799,
+        )
+        .unwrap_or_else(|error| panic!("its certificate: {}", atomos_error::said(&error)));
         Self { key, certificate }
     }
 

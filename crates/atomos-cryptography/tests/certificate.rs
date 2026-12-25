@@ -8,11 +8,8 @@
 
 use std::path::Path;
 
-use atomos_cryptography::certificate::{
-    self, Algorithm, Certificate, Issuer, NistCurve, Request, Role, Serial, Unverifiable,
-};
+use atomos_cryptography::certificate::{Algorithm, Certificate, NistCurve, Unverifiable};
 use atomos_cryptography::digest::{self, Sha2, SignatureFormat, Standard};
-use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::FOREIGN_SIGNATURES;
 use atomos_cryptography::public_key;
 
@@ -457,51 +454,4 @@ fn a_subject_s_country_is_read_where_it_names_one() {
     }
     assert_eq!(respelled, 2);
     assert!(Certificate::read_der(&der).is_err());
-}
-
-/// Verifies: REQ-SIGN-154. Technique: partition. Oracle: specification.
-///
-/// What is verified is never made (D-20261224-1413-3, EX-5): a P-521 key
-/// and a key restricted to PSS, each verifying the signatures it makes
-/// above, are of no kind the policy names, so neither signs a message nor
-/// issues a certificate -- atomos signs with its standard alone.
-#[test]
-fn a_key_verified_alone_signs_nothing_and_issues_nothing() {
-    for signer in [
-        Signer::ec("P-521"),
-        Signer::new(
-            &["-algorithm", "RSA-PSS", "-pkeyopt", "rsa_keygen_bits:2048"],
-            "/CN=signer",
-        ),
-    ] {
-        let pem = std::fs::read(signer.directory.path().join("key.pem")).expect("the key");
-        let key = PrivateKey::read_pem(&pem).expect("read");
-        assert_eq!(key.kind(), None);
-        let unsigned = key.sign(b"a list").expect_err("refused");
-        assert!(
-            atomos_error::said(&unsigned).contains("signs nothing"),
-            "{}",
-            atomos_error::said(&unsigned)
-        );
-        let unissued = certificate::issue(
-            &Request {
-                subject: "verified alone",
-                serial: Serial::Fixed(1),
-                from: 1_797_897_600,
-                until: 1_797_897_600 + 86_400,
-                role: Role::Authority { path_length: 0 },
-                purpose: None,
-                names: &[],
-                permitted: None,
-            },
-            &key.public().expect("its public half"),
-            Issuer::Itself(&key),
-        )
-        .expect_err("refused");
-        assert!(
-            atomos_error::said(&unissued).contains("signs no certificate"),
-            "{}",
-            atomos_error::said(&unissued)
-        );
-    }
 }

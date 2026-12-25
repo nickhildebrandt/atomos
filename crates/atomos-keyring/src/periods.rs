@@ -14,10 +14,10 @@
 
 use std::time::Duration;
 
+use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::keyring::KEYRING_PERIODS;
-use atomos_vault::authority::INTERMEDIATE_DAYS;
 use serde::Deserialize;
 
 /// The field of the start's entry that names the periods by their word.
@@ -35,7 +35,8 @@ const HOUR: i64 = 60 * 60;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(try_from = "String")]
 pub enum Periods {
-    /// As an image ships them: [`INTERMEDIATE_DAYS`], renewed
+    /// As an image ships them: the internal certificates' policy's
+    /// intermediate lifetime ([`INTERNAL_CERTIFICATES`]), renewed
     /// [`crate::watch::RENEWED`] days before, looked at every
     /// [`crate::watch::EVERY`].
     #[default]
@@ -55,7 +56,7 @@ impl Periods {
     #[must_use]
     pub const fn lasts(self) -> i64 {
         match self {
-            Self::Shipped => INTERMEDIATE_DAYS * DAY,
+            Self::Shipped => INTERNAL_CERTIFICATES.intermediate_days * DAY,
             Self::Short => 2 * HOUR,
         }
     }
