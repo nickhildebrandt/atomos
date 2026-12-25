@@ -58,7 +58,7 @@ impl super::Config {
 /// ZFS refuses a device under 64 MiB, makes room of whole metaslabs only,
 /// and keeps back of every pool the larger of a thirty-second and 128 MiB
 /// -- at most half of it -- for itself; the state pool keeps room on top for
-/// the runtime vault, 64 MiB, the clock's saved time and the timers'
+/// the device vault, 64 MiB, the clock's saved time and the timers'
 /// records, 64 MiB each, and for the journal, a tenth and the room of
 /// journald's writes above it, 128 MiB at least
 /// ([`super::storage::journal_reservation`]; Q-287, decision 0094 as amended
@@ -106,7 +106,7 @@ pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(),
                 "smaller than a pool can be",
                 format!(
                     "ZFS keeps back up to half of a small pool, and the state pool keeps room \
-                     for the journal and the runtime vault: give it {least} at least"
+                     for the journal and the device vault: give it {least} at least"
                 ),
             )
         } else {

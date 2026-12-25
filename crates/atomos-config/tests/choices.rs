@@ -230,7 +230,7 @@ fn every_choice_missing_is_refused_at_once() {
     assert_eq!(state.after, 10, "{state:?}");
     assert_eq!(
         state.text,
-        "    holds: [state]  # the journal, the runtime vault, what its services keep"
+        "    holds: [state]  # the journal, the device vault, what its services keep"
     );
     assert_eq!(state.recommended.as_deref(), Some("state, on data"));
     assert_eq!(

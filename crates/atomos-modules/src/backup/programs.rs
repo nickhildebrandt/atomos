@@ -132,7 +132,7 @@ const MARK: &str = r#"mark() {
 }"#;
 
 /// The datasets of a pool a restore puts back, from its list: those of the
-/// pool's key. The early key's -- the journal and the runtime vault -- are
+/// pool's key. The early key's -- the journal and the device vault -- are
 /// sent to the hub, and never put back: a pool made anew has another early
 /// key, under which they would not open.
 const RESTORED_DATASETS: &str = r#"restored() {

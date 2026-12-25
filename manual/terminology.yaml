@@ -78,6 +78,10 @@
   definition: The project's sealed file of secrets, `atomos.project.vault`, which only its administrators and the recovery key can open.
   not: [secret store, password safe]
 
+- term: device vault
+  definition: The vault a device keeps for itself on its first pool, one for each device -- a single machine's, each of a pair's or of a class's -- which holds what it makes there, such as its SSH host key, and opens with a key derived from the machine's own vault, the one its image carries.
+  not: [runtime vault]
+
 - term: recovery key
   definition: The key atomos prints once when it makes a project, which opens the vault and admits an administrator when none is left.
 

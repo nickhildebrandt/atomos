@@ -659,7 +659,7 @@ impl Asked<'_> {
                     "state in the `holds` of one pool",
                 ),
                 "state, on two pools".to_owned(),
-                "take it from all but one: the journal, the runtime vault and what the \
+                "take it from all but one: the journal, the device vault and what the \
                  services keep are on one pool",
             )),
             (0 | 1, []) | (_, [_]) => Ok(()),
@@ -674,7 +674,7 @@ impl Asked<'_> {
                 let (after, replaces, text, list) = crate::project::placement::holds_line(
                     pool,
                     &[Holds::State],
-                    "the journal, the runtime vault, what its services keep",
+                    "the journal, the device vault, what its services keep",
                 );
                 missing.push(Missing {
                     path: self.path.to_owned(),

@@ -767,7 +767,7 @@ pub static CONTRIBUTORS: &[Contributor] = &[
         name: "storage",
         basis: "Disks, derived exactly, one rule for every target: each disk holds the \
                 partition table, the ESP and both slots, and the least of each pool's member \
-                it carries -- the journal's, the runtime vault's and the services' state \
+                it carries -- the journal's, the device vault's and the services' state \
                 reserved on the state pool's (Q-287) -- and never less than 20 GB (Q-405, \
                 decision 0063); without a pool, one such disk; with pools, each pool's disks; a \
                 virtual machine's one disk carrying a member of each pool, laid out by the \

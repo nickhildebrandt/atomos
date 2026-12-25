@@ -5,7 +5,28 @@ OpenSSL's since 2026-10-19 ([0040](0040-openssl-everywhere.md)), the key the
 same · **Questions:** Q-016, Q-128 · **Plan:** [the vault at
 boot](../planning/the-vault-at-boot.md), pieces 4 and 5 · **Superseded in
 part by:** [0040](0040-openssl-everywhere.md);
-[0125](0125-atomos-syscall.md)
+[0125](0125-atomos-syscall.md) · **Amended by:** roadmap M3.33 (2026-12-25,
+from Q-356: the runtime vault named the device vault, its first line and
+its key's label with it)
+
+> **Amended 2026-12-25** (roadmap M3.33; Q-356, and Q-357 as Q-487 changed
+> it): **the runtime vault is the device vault**, so that "runtime" means
+> Q-356's runtime data alone -- records of registered kinds, changed through
+> the management API -- and the vault's half a device keeps for itself is
+> named for the device it is kept on, as the device key [decision
+> 0098](0098-versions-pushed-without-a-management-server.md) plans is
+> ([the configuration's rules](../schema/rules.md#three-kinds-of-data)).
+> Its first line, and the information its key is derived under, are
+> `atomos device vault`; the code says `DeviceVault`, `DeviceVaultKey`,
+> `Vault::device_vault_key` and the keyring's `device_vault`, and the
+> claims `vault:device_vault_kept`, `vault:device_vault_on_pool` and
+> `vault:device_vault_dataset`. Nothing is kept compatible before 1.0
+> ([decision 0082](0082-no-compatibility-before-1-0.md)): a file whose first
+> line is any other -- the one this record first gave among them -- is
+> refused at that line as not a device vault, as a vault's file is, and the
+> keyring makes none over it. Everything below that says "runtime vault"
+> and "runtime key" says the device vault and its key; the dataset, its
+> mount point and the keyring's sockets keep their names.
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

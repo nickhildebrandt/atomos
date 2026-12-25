@@ -642,7 +642,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               revocable, credit to The                                                           │
 │               Spamhaus Project)                                                                  │
 │ persistence   on the pool system              because `target: installation` has a pool, so what │
-│                                               it keeps there -- its journal, its runtime vault,  │
+│                                               it keeps there -- its journal, its device vault,   │
 │                                               the datasets it mounts -- outlives a boot          │
 │ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
 │               leases, the threat feeds'       services keep state in is a dataset of its own on  │
@@ -1380,7 +1380,7 @@ its keys directory, up to date from it: the entries its configuration refers
 to and no other, under the machine's own passphrase, which the project's vault
 keeps as `passphrase_<machine>`, made by the first build. A note after the
 summary says what it holds. It is kept rather than made anew, as the
-machine's runtime vault opens by a key derived from it
+device vault opens by a key derived from it
 ([projects](planning/projects.md#vaults)), and sealed again only where what
 it holds changed: sealing draws fresh randomness. So the keys directory is an
 input of the image like its configuration, its sources and its packages:
@@ -2217,7 +2217,7 @@ console — is tested with a copy of its vault (Q-170). The vault it was built
 with, beside the configuration or named with `--vault <file>` for an image, is
 opened with its passphrase, asked for once — read from standard input under
 `--yes` — and sealed again under a passphrase of the run's own: the same master
-key, so the same entries and the same key the machine's runtime vault is
+key, so the same entries and the same key the device vault is
 wrapped with, under another wrapping. The copy is laid over the vault the image
 carries, in the test's archive, and the machine is handed the run's passphrase
 as its hypervisor would hand it the operator's — the credential `atomos.vault`,

@@ -540,7 +540,7 @@ how many disks it needs and nothing more, and a `capacity` is refused; a virtual
 machine's disk is laid out whole by the installer, and every one of its pools
 says how large its partition is. A capacity is a whole number and a binary unit — `512MiB`, `8GiB` — and at
 least 512 MiB, because ZFS keeps back up to half of a small pool and the first
-pool keeps room for the journal, the runtime vault and what the services keep
+pool keeps room for the journal, the device vault and what the services keep
 (Q-287, decision 0094); all the pools
 together are a pebibyte at most, because `atomos test` starts a virtual
 machine from a qcow2 laid out around its UKI, and QEMU opens no qcow2 file
@@ -1079,7 +1079,7 @@ Three things follow from the block that nothing in it asks for:
   inside the build sandbox, so every machine built from one configuration
   would have the same ones; they are removed, and this machine makes its own —
   one, Ed25519 — on its first boot. A machine with a pool keeps it in the
-  vault's runtime half, and so **says how its vault opens**: SSH and a pool
+  device vault, and so **says how its vault opens**: SSH and a pool
   without a `vault:` block are refused. A machine with no pool makes a new key
   at every boot and says so ([the first boot](../planning/the-first-boot.md)).
 
@@ -1878,7 +1878,7 @@ which way, and for `hypervisor` says so by name with that memory.
 
 A `vault` block with nothing to open it for is refused like any field that does
 nothing: a secret referenced, or a host key to keep — SSH on a machine with a
-pool, whose key the vault keeps on the first pool, in a runtime half of its own
+pool, whose key the keyring keeps in the device vault on the first pool
 ([decision 0033](../decisions/0033-the-runtime-vault.md)). The machine's
 settings file no longer says how the vault opens: the image does, and two
 places would be two answers.
@@ -2160,7 +2160,7 @@ configuration, not of how it is delivered** (Q-063, Q-114): a configuration
 with a pool is persistent, and one without is **stateless** — an installation
 and a virtual machine alike. A persistent machine
 keeps on its pool what its services made the first time they started — the
-SSH host key in the vault's runtime half, a service's own state — and finds it
+SSH host key in the device vault, a service's own state — and finds it
 there at every boot after; a stateless one has nowhere to, so that work runs
 every time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
 image that it is one, among the decisions: a fact, not a warning.

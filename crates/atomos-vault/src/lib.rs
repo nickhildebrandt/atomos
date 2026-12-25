@@ -246,7 +246,7 @@ impl Vault {
     }
 
     /// The same vault under another passphrase: its master key, and so its
-    /// entries and the key its machine's runtime vault is wrapped with, as
+    /// entries and the key its machine's device vaults are wrapped with, as
     /// they are -- wrapped by a key derived from `passphrase` under a salt of
     /// its own, at the cost this one was written with. What a test opens in
     /// place of the operator's vault (Q-170), whose passphrase never leaves
@@ -292,7 +292,7 @@ impl Vault {
         self.keyed.written(Half::Build, &self.header, &self.opener)
     }
 
-    /// The key a machine built with this vault wraps its runtime vault's
+    /// The key a device built with this vault wraps its device vault's
     /// master key with (Q-128): derived from this vault's master key with
     /// HKDF-SHA256, under a label of its own. A rebuild from the same vault
     /// file gives the same key, whatever its passphrase is now; another vault
@@ -302,11 +302,11 @@ impl Vault {
     ///
     /// [`Error::Unusable`] if the derivation refuses, which it does for no
     /// key of this length.
-    pub fn runtime_key(&self) -> Result<RuntimeKey, Error> {
+    pub fn device_vault_key(&self) -> Result<DeviceVaultKey, Error> {
         // RFC 5869's both steps, with no salt -- which is a hash's length of
         // zeros, as the key was derived from the first.
-        self.derived(RUNTIME_LABEL, "the runtime vault's key")
-            .map(RuntimeKey)
+        self.derived(DEVICE_LABEL, "the device vault's key")
+            .map(DeviceVaultKey)
     }
 
     /// The key the pool `pool` of a machine built with this vault is
@@ -316,7 +316,7 @@ impl Vault {
     /// the unit that loads it, as a credential, in memory. Thirty-two bytes,
     /// the raw key `aes-256-gcm` takes (`keyformat=raw`). A rebuild from the
     /// same vault file gives the same key, whatever its passphrase is now;
-    /// another pool, the runtime vault, or another vault, another.
+    /// another pool, the device vault, or another vault, another.
     ///
     /// # Errors
     ///
@@ -329,7 +329,7 @@ impl Vault {
     }
 
     /// A key of 32 bytes derived from this vault's master key with
-    /// HKDF-SHA256 under `label` -- the runtime vault's and each pool's are
+    /// HKDF-SHA256 under `label` -- the device vault's and each pool's are
     /// that long -- `what` it is for said where the derivation refuses.
     fn derived(&self, label: &[u8], what: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
         const _: () = assert!(KEY == POOL_KEY, "one derivation for both keys");
@@ -352,56 +352,56 @@ pub const POOL_KEY: usize = 32;
 /// is no other key this vault's master key could give.
 const POOL_LABEL: &[u8] = b"atomos pool ";
 
-/// What the runtime vault's key is derived under, so that it is no other key
+/// What the device vault's key is derived under, so that it is no other key
 /// this vault's master key could give.
-const RUNTIME_LABEL: &[u8] = b"atomos runtime vault";
+const DEVICE_LABEL: &[u8] = b"atomos device vault";
 
-/// The key a machine's runtime vault is opened with, as
-/// [`Vault::runtime_key`] gives it: never printed, and wiped when it goes.
-pub struct RuntimeKey(Key);
+/// The key a device vault is opened with, as
+/// [`Vault::device_vault_key`] gives it: never printed, and wiped when it goes.
+pub struct DeviceVaultKey(Key);
 
-impl std::fmt::Debug for RuntimeKey {
+impl std::fmt::Debug for DeviceVaultKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("RuntimeKey")
+        formatter.write_str("DeviceVaultKey")
     }
 }
 
-/// A machine's runtime vault (Q-016, Q-128): what the machine keeps itself --
+/// A device vault (Q-016, Q-128): what a device keeps itself --
 /// its SSH host keys -- in a file of its own on its first pool, with a master
-/// key of its own, wrapped by the [`RuntimeKey`] of the vault it was built
+/// key of its own, wrapped by the [`DeviceVaultKey`] of the vault it was built
 /// with. The same format as the vault's, its first line saying which half it
 /// is, and sealed whole the same way.
-pub struct Runtime {
+pub struct DeviceVault {
     /// The key its master key is wrapped with.
-    wrapping: RuntimeKey,
+    wrapping: DeviceVaultKey,
     /// Its entries, and the key they are sealed with.
     keyed: Keyed,
 }
 
-impl std::fmt::Debug for Runtime {
+impl std::fmt::Debug for DeviceVault {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Runtime")
+            .debug_struct("DeviceVault")
             .field("entries", &self.keyed.entries.len())
             .finish_non_exhaustive()
     }
 }
 
-impl Runtime {
-    /// A new, empty runtime vault, with a master key nobody has seen: a
+impl DeviceVault {
+    /// A new, empty device vault, with a master key nobody has seen: a
     /// machine's first boot.
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] if the machine cannot produce randomness.
-    pub fn create(key: RuntimeKey) -> Result<Self, Error> {
+    pub fn create(key: DeviceVaultKey) -> Result<Self, Error> {
         Ok(Self {
             wrapping: key,
             keyed: Keyed::new()?,
         })
     }
 
-    /// A runtime vault that was written before, opened with `key` -- only if
+    /// A device vault that was written before, opened with `key` -- only if
     /// every line is the one its seal was made over.
     ///
     /// # Errors
@@ -409,8 +409,8 @@ impl Runtime {
     /// [`Error::Foreign`] where `key` does not open it: another vault built
     /// the image that made it. [`Error::Unsealed`] and [`Error::Damaged`] for
     /// a file that is wrong.
-    pub fn open(written: &str, key: RuntimeKey) -> Result<Self, Error> {
-        let file = format::read(written, Half::Runtime)?;
+    pub fn open(written: &str, key: DeviceVaultKey) -> Result<Self, Error> {
+        let file = format::read(written, Half::Device)?;
         let keyed = Keyed::open(file, &key.0, Error::Foreign)?;
         Ok(Self {
             wrapping: key,
@@ -452,14 +452,14 @@ impl Runtime {
         self.keyed.entries.remove(name).is_some()
     }
 
-    /// The runtime vault as it is written down, as [`Vault::written`] is.
+    /// The device vault as it is written down, as [`Vault::written`] is.
     ///
     /// # Errors
     ///
     /// As [`Vault::written`].
     pub fn written(&self) -> Result<String, Error> {
         self.keyed
-            .written(Half::Runtime, format::RUNTIME_MAGIC, &self.wrapping.0)
+            .written(Half::Device, format::DEVICE_MAGIC, &self.wrapping.0)
     }
 }
 

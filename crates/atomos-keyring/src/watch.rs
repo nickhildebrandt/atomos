@@ -29,7 +29,7 @@
 //! Nor is a router pair's member left on the certificate kept from before,
 //! given at the keyring's start as another could not be issued (decision
 //! 0128): the watch issues again at every look until one is, keeps it in
-//! the runtime vault, and restarts the member's DHCP server to take it.
+//! the device vault, and restarts the member's DHCP server to take it.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -44,9 +44,9 @@ use atomos_vault::Vault;
 use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
 use crate::credentials::Table;
+use crate::device_vault::Kept;
 use crate::issue::{self, Issued, Validity};
 use crate::periods::Periods;
-use crate::runtime::Kept;
 
 /// How many days before the root ends the watch begins to say so: two months,
 /// time to make another and give it to every device before the old one ends.
@@ -81,7 +81,7 @@ pub struct Watch {
     /// How long what it issues lasts, when it issues again, and how often
     /// it looks.
     periods: Periods,
-    /// The runtime vault each pair member's certificate issued again is
+    /// The device vault each pair member's certificate issued again is
     /// kept in (decision 0128); nothing where none is kept.
     kept: Option<Arc<Mutex<Kept>>>,
 }
@@ -110,7 +110,7 @@ impl Watch {
     }
 
     /// This, keeping each pair member's certificate it issues again in
-    /// `kept`, the runtime vault.
+    /// `kept`, the device vault.
     #[must_use]
     pub fn kept_in(self, kept: Arc<Mutex<Kept>>) -> Self {
         Self {
@@ -190,7 +190,7 @@ impl Watch {
     }
 
     /// Issues again, at `now`, as the one given `because`: given from then
-    /// on, each pair member's kept in the runtime vault, and the units
+    /// on, each pair member's kept in the device vault, and the units
     /// given any of it to be restarted -- or, where it does not issue, the
     /// one given kept, said as critical. What there is to say.
     fn issued_again(

@@ -76,8 +76,8 @@ crates/atomos-jinja/src/vm/context.rs	6
 crates/atomos-jinja/src/vm/loop_object.rs	8
 crates/atomos-jinja/src/vm/mod.rs	5
 crates/atomos-jinja/src/vm/state.rs	7
+crates/atomos-keyring/src/device_vault.rs	9
 crates/atomos-keyring/src/give.rs	1
-crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	4
 crates/atomos-modulekit/src/build.rs	7
 crates/atomos-modules/src/dyndns.rs	4

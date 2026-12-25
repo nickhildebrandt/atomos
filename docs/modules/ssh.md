@@ -30,7 +30,7 @@ taken out by the package facility, whoever asked for the package
 ([apt](apt.md#what-a-package-makes-for-one-machine)): one,
 Ed25519, made once and kept for the machine's life ([the host key's
 lifecycle](#the-host-keys-lifecycle)). A machine with a pool keeps it in the
-vault's runtime half ([decision 0033](../decisions/0033-the-runtime-vault.md));
+device vault ([decision 0033](../decisions/0033-the-runtime-vault.md));
 one whose vault keeps none seals it to its TPM, on the ESP it booted from
 ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)).
 
@@ -194,7 +194,7 @@ leave behind:
   TPM keeps` — which systemd says on the console and in the journal at every
   boot that makes one.
 - **Kept, where the machine has a pool** and its vault opens at boot (Q-128).
-  The keyring marks every entry the vault's runtime half holds, at
+  The keyring marks every entry the device vault holds, at
   `/run/atomos-keyring/kept/<entry>`, before it says it is ready; the key is made
   only where `ssh_host_ed25519_key` is not marked, after the keyring, and the
   same unit then runs `atomos-keyring keep ssh_host_ed25519_key
@@ -240,7 +240,7 @@ has one host key for its life, and no machine has one that is anybody else's:
 | | Where the vault keeps it (a pool, a vault opened at boot) | Where it does not |
 | --- | --- | --- |
 | Made | On the first boot, by Debian's unit, Ed25519 alone, in `/etc/ssh` -- never at build time, which would give every machine of one configuration the same key | The same |
-| Kept | In the vault's runtime half, on the pool: handed to the keyring, which takes it from `/etc/ssh` ([decision 0033](../decisions/0033-the-runtime-vault.md)) | Sealed to the TPM, on the ESP the machine booted from, as `EFI/atomos/ssh/host.tpm`, in a directory of its own below the one that holds its machine ID: `atomos-ssh-host-key-seal.service` runs `systemd-creds encrypt --with-key=tpm2-with-public-key --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12` ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)) |
+| Kept | In the device vault, on the pool: handed to the keyring, which takes it from `/etc/ssh` ([decision 0033](../decisions/0033-the-runtime-vault.md)) | Sealed to the TPM, on the ESP the machine booted from, as `EFI/atomos/ssh/host.tpm`, in a directory of its own below the one that holds its machine ID: `atomos-ssh-host-key-seal.service` runs `systemd-creds encrypt --with-key=tpm2-with-public-key --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12` ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)) |
 | Opened at every boot | By the keyring, which marks it held, so that none is made | By `atomos-ssh-host-key-open.service`, before `sysinit.target` -- the one moment the image's signed PCR policy opens what is sealed to it -- into `/etc/ssh`, so that Debian's unit finds a key and makes none: the copy `atomos-init` handed on, only where the key is sealed exactly as atomos seals it |
 | Given to the agent | By systemd, which asks the keyring at every start of the agent | By systemd, from `/etc/ssh`, at every start of the agent |
 
@@ -558,7 +558,7 @@ holds the key all the same (below: what it does not buy).
                                             no network, no capability, no device
                                             holds the key: its credential
                                               ├─ with a pool: from the keyring,
-                                              │  out of the vault's runtime half
+                                              │  out of the device vault
                                               └─ without: /etc/ssh, opened from the
                                                  TPM's seal, or made this boot
 ```
@@ -640,7 +640,7 @@ not close:
   key has to lie where systemd finds it for as long as the agent may be
   restarted. Where the vault keeps the key, that place is the keyring and
   `/etc/ssh` holds none (`ssh:host_key_kept`); without one there is no
-  runtime vault to keep it in (Q-114), the TPM's seal opens only before
+  device vault to keep it in (Q-114), the TPM's seal opens only before
   `sysinit.target` (decision 0065), and every other place that outlasts a
   restart of the agent -- systemd's credential store under `/run`, the
   agent's own directory kept across restarts, a credential encrypted to the
@@ -1121,7 +1121,7 @@ from `external` and that `archivist` is not let in. The first build writes
 - [The schema: SSH, because it is the case everything else follows](../schema/README.md#ssh-because-it-is-the-case-everything-else-follows)
 - [The first boot](../planning/the-first-boot.md) — the order a machine's
   identity comes up in
-- [Decision 0033](../decisions/0033-the-runtime-vault.md) — the runtime vault,
+- [Decision 0033](../decisions/0033-the-runtime-vault.md) — the device vault,
   and how a unit is given what it keeps
 - [Decision 0013](../decisions/0013-generated-key-material.md) — what a build
   hands the operator besides the image
