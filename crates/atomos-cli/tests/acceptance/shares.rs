@@ -67,7 +67,11 @@ pub(crate) fn every_part_held_within_its_share(
 ///
 /// Where the machine said nothing in time, or could not read a part.
 fn held_by_its_parts(machine: &mut Machine, name: &str) -> MemoryHeld {
-    let said = plain(&machine.told("memory", qemu::memory, Timeout::Scenario.duration()));
+    let said = plain(&machine.told(
+        "memory",
+        |said| qemu::memory(said).map(str::to_owned),
+        Timeout::Scenario.duration(),
+    ));
     for line in said.lines() {
         println!("{READ} {name}: {line}");
     }

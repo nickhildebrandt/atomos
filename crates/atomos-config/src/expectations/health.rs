@@ -203,10 +203,7 @@ fn crashes() -> [Expectation; 4] {
 fn sensors() -> [Expectation; 2] {
     [
         Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {SENSORS}"),
-                mends: format!("systemctl start {SENSORS}"),
-            },
+            breaker: super::stopped(SENSORS),
             id: "health:sensors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),
@@ -289,10 +286,7 @@ fn memory() -> [Expectation; 2] {
     let timer = format!("{MEMORY_ERRORS}.timer");
     [
         Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {}", quoted(&timer)),
-                mends: format!("systemctl start {}", quoted(&timer)),
-            },
+            breaker: super::stopped(timer.clone()),
             id: "health:memory_errors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),

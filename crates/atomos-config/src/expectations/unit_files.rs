@@ -3,7 +3,9 @@
 //! The unit files a claim's breaker lays over a running machine (Q-230):
 //! the commands that write them and take them away again, as the text of a
 //! [`super::Breaker::Commands`] -- the one place a breaker or a claim's
-//! script writes a unit's section.
+//! script writes a unit's section. The drop-in that holds a unit a
+//! [`super::Breaker::Stopped`] stops is the test image's own, which the
+//! test daemon copies (atomos-engine's `deliver::HELD_STOPPED`).
 //!
 //! systemd reads a unit of one name from the first directory that has it --
 //! `/etc/systemd/system` before `/run/systemd/system` -- and its drop-ins

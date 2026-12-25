@@ -1153,6 +1153,43 @@ fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() 
 }
 
 #[test]
+fn units_stopped_are_a_line_of_their_names_and_their_scripts_alone_or_with_what_requires_them() {
+    let stopped = |breaker: crate::expectations::Stopped| Expectation {
+        breaker: Breaker::Stopped(breaker),
+        ..claim(Check::MachineIdKept)
+    };
+    assert_eq!(
+        super::breakers(&[
+            stopped(crate::expectations::Stopped::units([
+                "a.service",
+                "b.socket"
+            ])),
+            stopped(
+                crate::expectations::Stopped::units(["agent.service"])
+                    .alone()
+                    .then("rm -f /run/x")
+                    .mended_first_by("systemctl start\tssh.service"),
+            ),
+            stopped(
+                crate::expectations::Stopped::units(["home.mount"])
+                    .stopped_by("umount --lazy /home"),
+            ),
+            // The rest of a breaker after the script that stops the
+            // units, once it worked.
+            stopped(
+                crate::expectations::Stopped::units(["srv.mount"])
+                    .stopped_by("umount --lazy /srv")
+                    .then("touch /run/x"),
+            ),
+        ]),
+        "area:facet\tstopped\ta.service b.socket\t\t\n\
+         area:facet\tstopped-alone\tagent.service\trm -f /run/x\tsystemctl start\\tssh.service\n\
+         area:facet\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
+         area:facet\tstopped-by-script\tsrv.mount\tumount --lazy /srv && touch /run/x\t\n"
+    );
+}
+
+#[test]
 fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
     let config = crate::recommended::alone("gw01.atomos.yaml", "gw01", "").expect("parses");
     let derived: Vec<_> = crate::expectations::derive(&config)
@@ -1160,7 +1197,7 @@ fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_show
         .filter(|claim| {
             matches!(
                 claim.id.as_str(),
-                "system:hostname/live" | "system:locale/live"
+                "system:hostname/live" | "system:locale/live" | "memory:zram/swap"
             )
         })
         .collect();
@@ -1210,15 +1247,25 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         "systemctl start k3s.service".to_owned(),
     );
     assert!(
-        breaking(Breaker::TakesAVoter {
-            breaks: breaks.clone(),
-            mends: mends.clone(),
-        })
+        breaking(Breaker::TakesAVoter(
+            crate::expectations::Guarded::Commands {
+                breaks: breaks.clone(),
+                mends: mends.clone(),
+            }
+        ))
         .ends_with("\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\tvoter\n")
     );
     assert!(
         breaking(Breaker::Commands { breaks, mends })
             .ends_with("\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\n")
+    );
+    // Units held stopped take the voter as commands do: the same word
+    // after the line.
+    assert!(
+        breaking(Breaker::TakesAVoter(crate::expectations::Guarded::Stopped(
+            crate::expectations::Stopped::units(["k3s.service"])
+        )))
+        .ends_with("\tstopped\tk3s.service\t\t\tvoter\n")
     );
 }
 

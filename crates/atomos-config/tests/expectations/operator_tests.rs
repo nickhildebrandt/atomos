@@ -3,7 +3,7 @@
 //! The operator's tests (Q-186, Q-254): each kind a claim, from inside
 //! and from outside.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST};
+use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST, Stopped};
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::{alone, on};
@@ -96,15 +96,15 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     );
     let wiki = test_claim("  - name: wiki\n    unit: wiki.service\n", "wiki");
     assert_eq!(wiki.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &wiki.breaker else {
-        panic!("{wiki:?}");
-    };
     assert_eq!(
-        (breaks.as_str(), mends.as_str()),
-        (
-            "systemctl stop 'wiki.service'",
-            "systemctl start 'wiki.service'"
-        )
+        wiki.breaker,
+        Breaker::Stopped(Stopped::units(["wiki.service"]))
+    );
+    // A mount by its unit, as systemd escapes the path into its name.
+    let kept = test_claim("  - name: kept\n    mount: /srv/a-b\n", "kept");
+    assert_eq!(
+        kept.breaker,
+        Breaker::Stopped(Stopped::units(["srv-a\\x2db.mount"]))
     );
     let stopped = test_claim(
         "  - name: wiki\n    unit: wiki.service\n    holds: false\n",

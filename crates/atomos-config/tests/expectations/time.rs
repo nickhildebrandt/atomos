@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level};
+use atomos_config::expectations::{Breaker, Check, Level, Stopped};
 use atomos_config::schema::time::PROGRAM;
 
 use super::common::claims::{claims, claims_on};
@@ -93,10 +93,10 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // bound to the port; mended by both started again.
     assert_eq!(
         answers[0].breaker,
-        Breaker::Commands {
-            breaks: "systemctl stop atomos-time-serve.socket atomos-time-serve.service".to_owned(),
-            mends: "systemctl start atomos-time-serve.socket atomos-time-serve.service".to_owned(),
-        }
+        Breaker::Stopped(Stopped::units([
+            "atomos-time-serve.socket",
+            "atomos-time-serve.service"
+        ]))
     );
     // And the time service keeps the router's clock as every machine's.
     let ids: Vec<&str> = gateway.iter().map(|claim| claim.id.as_str()).collect();
@@ -152,11 +152,9 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     );
     assert_eq!(
         served.breaker,
-        Breaker::Commands {
-            breaks: "systemctl stop atomos-time.service && rm -f /run/atomos-time/status"
-                .to_owned(),
-            mends: "systemctl start atomos-time.service".to_owned(),
-        }
+        Breaker::Stopped(
+            Stopped::units(["atomos-time.service"]).then("rm -f /run/atomos-time/status")
+        )
     );
     // A router whose vault the TPM opens serves NTS all the same: every
     // vault opens at boot (decision 0258), so the keyring issues the
@@ -339,11 +337,9 @@ fn the_time_service_is_kept_where_it_says_what_it_knows() {
     // directory outlives the process, as the steerer's socket is in it.
     assert_eq!(
         kept.breaker,
-        Breaker::Commands {
-            breaks: "systemctl stop atomos-time.service && rm -f /run/atomos-time/status"
-                .to_owned(),
-            mends: "systemctl start atomos-time.service".to_owned(),
-        }
+        Breaker::Stopped(
+            Stopped::units(["atomos-time.service"]).then("rm -f /run/atomos-time/status")
+        )
     );
 }
 

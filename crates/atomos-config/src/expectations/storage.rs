@@ -961,11 +961,7 @@ fn service_runs(name: &str, what: &str) -> Check {
 
 /// A pool's timer stopped, and started again.
 fn timer_stopped(name: &str, what: &str) -> Breaker {
-    let timer = quoted(&format!("atomos-{what}-{name}.timer"));
-    Breaker::Commands {
-        breaks: format!("systemctl stop {timer}"),
-        mends: format!("systemctl start {timer}"),
-    }
+    super::stopped(format!("atomos-{what}-{name}.timer"))
 }
 
 #[cfg(test)]

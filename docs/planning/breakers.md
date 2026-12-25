@@ -8,7 +8,7 @@ and a run shows it failing when it is.
 
 ## What a breaker is
 
-For each claim, one of three:
+For each claim, one of four:
 
 - **Of its kind** — the daemon's own, for what a claim's kind is about and
   nothing else: a file's content replaced, its mode or owner changed, a link
@@ -19,6 +19,15 @@ For each claim, one of three:
   property untrue on a running machine, and one that makes it true again. The
   module that makes the claim writes both beside it: whoever knows why a
   hostname is `gw` knows what makes it something else.
+- **The module's units stopped** — for a claim untrue while units are
+  stopped, which is every breaker that stops a unit: the module names the
+  units, and the daemon stops them, holds them stopped while the claim is
+  asked and starts them again, with a script of the module's after the stop
+  and one before the start where the rest needs one
+  (`atomos_config::expectations::Stopped`). A stop alone does not last:
+  systemd starts the unit again for any start that pulls it in (the
+  [specification](../boot/testd.md#how-each-claim-is-broken) says how it is
+  held).
 - **Unbreakable, and why** — a property nothing on a running machine changes
   without harm, said in one sentence, which a reviewer reads, and of one of a
   fixed list of kinds (`atomos_config::expectations::Why`, M0.17): set as
@@ -104,6 +113,12 @@ looked at closely, and a few were not:
   them.
 - The kernel's own files cannot be written, so a breaker of their kind was
   no breaker: the claims about them carry their module's.
+- The compressed swap held while it was broken, once in ten runs: a unit's
+  start that pulled the swap in started it again 12 to 40 ms after the
+  breaker's stop. Every unit a breaker stops is held stopped since, by a
+  drop-in no start meets, which a runtime mask is not -- atomos's own units
+  lie under `/etc`, which overrides it ([measurement
+  0392](../measurements/0392-how-a-stopped-unit-stays-stopped.md)).
 
 **Not held yet:** a claim no configuration in the corpus makes — the kiosk's
 `kiosk:waits`, whose ordering a drop-in cannot take away — is not seen by the
