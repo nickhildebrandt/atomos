@@ -440,7 +440,7 @@ fn a_person_s_home_on_an_encrypted_pool_is_held_as_not_built_at_its_dataset_s_li
         assert!(
             atomos_config::unbuilt::derive(&config)
                 .iter()
-                .all(|part| part.entry.id != "unbuilt-encrypted-home"),
+                .all(|part| part.part.entry.id != "unbuilt-encrypted-home"),
             "{encrypted} {home}"
         );
     }
