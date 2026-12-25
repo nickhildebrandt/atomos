@@ -160,13 +160,14 @@ mod tests {
         NormalPath::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
-    /// Verifies: REQ-RESOURCE-1. Technique: metamorphic -- a path and its
-    /// merged-`/usr` spelling. Oracle: relation (one path).
+    /// Verifies: REQ-RESOURCE-1. Technique: metamorphic. Oracle: relation (one path).
+    ///
+    /// The relation: a path and its merged-`/usr` spelling.
     #[test]
     fn a_path_below_a_link_of_the_merged_usr_is_held_below_usr() {
-        // Metamorphic: `/lib/x` and `/usr/lib/x` are one file in a merged
+        // `/lib/x` and `/usr/lib/x` are one file in Debian's merged
         // `/usr` (DEP 17), so one key; the links themselves, and a name that
-        // merely starts like one, stay. Oracle: Debian's merged `/usr`.
+        // merely starts like one, stay.
         for (text, held) in [
             ("/lib/x", "/usr/lib/x"),
             ("/usr/lib/x", "/usr/lib/x"),
@@ -198,10 +199,12 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-RESOURCE-15. Technique: partition: the prefix itself,
-    /// below it, a sibling sharing its first characters, above it, the
-    /// root, and a link of the merged `/usr` and what it leads to. Oracle:
-    /// specification (a path's components; the merged `/usr`'s links).
+    /// Verifies: REQ-RESOURCE-15. Technique: partition. Oracle: specification (a path's
+    /// components; the merged `/usr`'s links).
+    ///
+    /// The partitions: the prefix itself, below it, a sibling sharing its
+    /// first characters, above it, the root, and a link of the merged `/usr`
+    /// and what it leads to.
     #[test]
     fn a_path_lies_within_a_prefix_by_its_components() {
         let etc = normal("/etc");
@@ -233,6 +236,8 @@ mod tests {
         assert!(!normal("/lib").within(&normal("/usr/lib")));
     }
 
+    /// Verifies: REQ-RESOURCE-1. Technique: partition. Oracle: relation (the text read back as
+    /// itself).
     #[test]
     fn an_absolute_path_in_its_one_spelling_is_read() {
         // Partition: the root, a deep path, and characters a line of text
@@ -249,6 +254,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-RESOURCE-1, REQ-RESOURCE-2. Technique: partition. Oracle: specification
+    /// (the one spelling: absolute, no empty, `.` or `..` component, no control character).
     #[test]
     fn a_second_spelling_or_a_relative_path_is_refused_saying_why() {
         let cases = [

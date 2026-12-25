@@ -392,6 +392,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: specification.
     #[test]
     fn a_client_is_known_on_each_network_it_holds_a_lease_on() {
         let served = [
@@ -407,6 +408,7 @@ mod tests {
         assert_eq!(source(1, ONE), [1, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0]);
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn the_table_holds_what_is_wanted_and_no_other() {
         let mut table = Stand {
@@ -489,6 +491,7 @@ mod tests {
         (code, String::from_utf8(journal).expect("text"))
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: specification.
     #[test]
     fn each_network_s_clients_are_read_from_its_kea_s_files() {
         let root = tempfile::tempdir().expect("a directory");
@@ -520,6 +523,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: scenario. Oracle: specification.
     #[test]
     fn each_round_tells_the_table_and_waits_until_the_first_lease_ends() {
         let mut table = Stand::default();
@@ -544,6 +548,7 @@ mod tests {
         assert_eq!(told.states, ["READY=1"]);
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_watched_writer_says_it_is_alive_at_every_half_of_the_watchdog_s_time() {
         let mut watch = Asked::default();
@@ -585,6 +590,7 @@ mod tests {
         assert_eq!(watch.longest, [None]);
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_table_that_refuses_is_said_once_and_again_once_it_takes() {
         let mut table = Stand {
@@ -605,6 +611,7 @@ mod tests {
         assert!(told.states.is_empty(), "{:?}", told.states);
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_watch_that_fails_ends_the_run() {
         let (code, journal) = ran(
@@ -650,6 +657,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: scenario, fault-injection. Oracle: specification.
     #[test]
     fn the_machine_s_rounds_are_woken_by_kea_s_directory() {
         let root = tempfile::tempdir().expect("a directory");
@@ -682,6 +690,7 @@ mod tests {
         assert!(journal.contains("cannot be watched"), "{journal}");
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: observation.
     #[test]
     fn the_watch_is_back_once_kea_writes_or_its_time_has_passed() {
         let directory = tempfile::tempdir().expect("a directory");

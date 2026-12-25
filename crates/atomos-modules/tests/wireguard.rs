@@ -32,6 +32,7 @@ const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: vpn\n    rol
 
 const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 
+/// Verifies: REQ-FIREWALL-91. Technique: partition. Oracle: specification.
 #[test]
 fn an_access_brings_wg_and_an_answer_beside_a_wire_and_leaves_reverse_paths_to_the_firewall() {
     let sandbox = Recording::default();

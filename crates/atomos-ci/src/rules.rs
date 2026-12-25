@@ -871,6 +871,7 @@ mod tests {
             "docs/test-kinds.md",
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
              | atomos-ci | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-cli | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
@@ -880,8 +881,10 @@ mod tests {
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-settings | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-testkit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
         // the modules' contract, and the manual's one directory the kit's
@@ -894,6 +897,19 @@ mod tests {
         (
             "crates/atomos-modules/tests/contract.rs",
             "//! The contract.\n",
+        ),
+        (
+            "crates/atomos-cli/tests/module_contract.rs",
+            "//! A half of the contract.\n",
+        ),
+        (
+            "crates/atomos-settings/tests/module_contract.rs",
+            "//! A half of the contract.\n",
+        ),
+        (
+            "crates/atomos-testkit/src/module_contract.rs",
+            "//! The crates that hold a half of the contract.\n\n/// The crates.\npub const ELSEWHERE: \
+             &[(&str, &[&str])] = &[(\"atomos-cli\", &[]), (\"atomos-settings\", &[])];\n",
         ),
         (
             "crates/atomos-desktop-kit/src/help.rs",
@@ -1272,9 +1288,11 @@ mod tests {
         assert!(lines[0].contains("declares no kind"), "{lines:?}");
     }
 
-    /// Error guessing: what Git cannot give -- no repository, an index
-    /// garbled, a base whose tree is gone -- each said, never a pass.
-    /// Verifies: C-LISTS-2
+    /// Verifies: REQ-CI-24. Technique: fault-injection. Oracle: specification.
+    ///
+    /// What Git cannot give -- no repository, an index garbled, a base
+    /// whose tree is gone -- is each said, never a pass. The
+    /// change read is the one C-LISTS-2 judges.
     #[test]
     fn a_change_that_cannot_be_read_says_why() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1419,13 +1437,15 @@ mod tests {
         String::from_utf8_lossy(&said.stdout).trim().to_owned()
     }
 
-    /// State transition over the history: nothing before is the empty tree
+    /// Verifies: REQ-CI-654. Technique: state-transition. Oracle: specification
+    /// (the base's rule of CONTRIBUTING §10 and gap 8 of the noshellrule review).
+    ///
+    /// The states of the history: nothing before is the empty tree
     /// in a repository with no commit yet and after develop's first, and
     /// no base in a shallow clone, whose HEAD records a parent it does not
     /// hold; a replacement grafting HEAD onto nothing changes neither, the
-    /// history read as written. The oracle is the base's rule of
-    /// CONTRIBUTING \u{a7}10 and gap 8 of the noshellrule review.
-    /// Verifies: C-LISTS-2, REQ-CI-654
+    /// history read as written. The base is the one C-LISTS-2 judges a
+    /// change against.
     #[test]
     fn nothing_before_is_the_history_s_start_alone() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2255,15 +2275,15 @@ mod tests {
         );
     }
 
-    // Requirement: stage 1's bound, the row stage-one of the table of
-    // budgets, only ever lowers against the change's base unless the owner
-    // grants it (the coordinator's ruling of 2026-12-23 on review finding
-    // 1; decision 0279 sections 4 and 5, the table taking the row over).
-    // Technique: state transition of a branch off develop -- the bound new,
-    // held, lowered, raised -- with boundary values (one second either
-    // side), through the base Git's history gives. Oracle: the ruling's
-    // "only ever lowers", C-BUDGETS-2's finding read where the lint job
-    // reads the rules over a change.
+    // Stage 1's bound, the row stage-one of the table of budgets, only ever
+    // lowers against the change's base unless the owner grants it (the
+    // coordinator's ruling of 2026-12-23 on review finding 1; decision 0279
+    // sections 4 and 5, the table taking the row over). Technique:
+    // state-transition (a branch off develop -- the bound new, held,
+    // lowered, raised -- through the base Git's history gives), boundary
+    // (one second either side). Oracle: specification (the ruling's "only
+    // ever lowers", C-BUDGETS-2's finding read where the lint job reads the
+    // rules over a change).
     #[test]
     fn stage_one_s_bound_only_ever_lowers_against_the_change_s_base() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

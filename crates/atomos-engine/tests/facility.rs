@@ -229,11 +229,13 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     assert!(refused.0.contains("asks for clang"), "{}", refused.0);
 }
 
-/// Requirement: a source whose project signs a list of checksums is held
-/// to the list, by the key the line pins, before the release is fetched
-/// (decision 0024; roadmap M24.2). Technique: error guessing over the
-/// name, the hash, the pin, the key's file and the list. Oracle:
-/// OpenZFS's own list and key.
+/// Verifies: REQ-SIGN-33. Technique: decision-table. Oracle: specification (OpenZFS's own
+/// list and key).
+///
+/// A source whose project signs a list of checksums is held to the list,
+/// by the key the line pins, before the release is fetched (decision 0024;
+/// roadmap M24.2). The cases: error guessing over the name, the hash, the
+/// pin, the key's file and the list.
 #[test]
 fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else() {
     let now = after_the_release();
@@ -305,6 +307,8 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     refused(unsigned, KEY, CHECKSUMS, "not a list of checksums");
 }
 
+/// Verifies: REQ-SIGN-33, REQ-SIGN-29. Technique: state-transition, fault-injection, partition.
+/// Oracle: specification (the pin).
 #[test]
 fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_hash() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -336,10 +340,9 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
         .expect("kept"),
         b"release"
     );
-    // Requirement: Q-307, every download -- a recipe's source the first
+    // Q-307: every download -- a recipe's source the first
     // that is not Debian's -- from the one cache, `--fresh` included,
-    // checked on every read. Technique: state transition (kept, fresh,
-    // damaged) and fault injection. Oracle: the pin.
+    // checked on every read: kept, fresh, damaged.
     let fresh = cache.clone().fresh();
     assert_eq!(
         facility::source(
@@ -481,7 +484,27 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
 }
 
-/// Requirement: two builds that ask for one recipe at once build it once --
+/// Where this test's binary was started as a builder ([`BUILDER`]): the
+/// build it was given made, and true.
+fn built_as_asked() -> bool {
+    let Some(given) = std::env::var_os(BUILDER) else {
+        return false;
+    };
+    let given = given.into_string().expect("ASCII");
+    let mut fields = given.split('\n');
+    let (Some(directory), Some(name), Some(key)) = (fields.next(), fields.next(), fields.next())
+    else {
+        panic!("{given}: a directory, a name and a key");
+    };
+    a_builder(
+        std::path::Path::new(directory),
+        name,
+        key.parse().expect("a byte"),
+    );
+    true
+}
+
+/// Two builds that ask for one recipe at once build it once --
 /// the second waits for the key and finds the result kept -- and a builder
 /// killed while it holds the key holds nobody up: the one that waited
 /// builds it. Technique: state transitions across processes of this test
@@ -489,19 +512,7 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
 /// locks, and the holder killed as a build is.
 #[test]
 fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nobody_up() {
-    if let Some(given) = std::env::var_os(BUILDER) {
-        let given = given.into_string().expect("ASCII");
-        let mut fields = given.split('\n');
-        let (Some(directory), Some(name), Some(key)) =
-            (fields.next(), fields.next(), fields.next())
-        else {
-            panic!("{given}: a directory, a name and a key");
-        };
-        a_builder(
-            std::path::Path::new(directory),
-            name,
-            key.parse().expect("a byte"),
-        );
+    if built_as_asked() {
         return;
     }
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -520,7 +531,7 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
             .spawn()
             .expect("started")
     };
-    let patience = atomos_testkit::timeout::Timeout::Start.duration();
+    let patience = atomos_testkit::timeout::Timeout::Start;
     // A builder began building once it has made its file: the file's
     // making, as inotify says it in the directory.
     let began = |name: &str| {
@@ -542,7 +553,7 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         })
     };
     let waits = |name: &str, pid: u32| {
-        let by = std::time::Instant::now() + patience;
+        let by = std::time::Instant::now() + patience.duration();
         while !blocked(pid) {
             assert!(
                 std::time::Instant::now() < by,
@@ -569,9 +580,9 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         !at.join("building-second").exists(),
         "nor builds while it waits"
     );
-    first.kill().expect("killed");
-    let _ = first.wait().expect("ended");
-    let ended = second.wait_with_output().expect("ended");
+    atomos_testkit::run::stopped(&mut first);
+    let ended = atomos_testkit::run::finished(second, atomos_testkit::timeout::Timeout::Answer)
+        .expect("ended");
     assert!(ended.status.success(), "the second went on: {ended:?}");
     assert_eq!(said("second").as_deref(), Some("Built"));
     assert_eq!(said("first"), None, "the first was killed before it said");
@@ -583,8 +594,14 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
     let fourth = builder("fourth", 2, std::process::Stdio::null());
     waits("fourth", fourth.id());
     drop(third.stdin.take());
-    assert!(third.wait().expect("ended").success(), "the third built");
-    let ended = fourth.wait_with_output().expect("ended");
+    assert!(
+        atomos_testkit::run::reaped(&mut third, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ended")
+            .success(),
+        "the third built"
+    );
+    let ended = atomos_testkit::run::finished(fourth, atomos_testkit::timeout::Timeout::Answer)
+        .expect("ended");
     assert!(ended.status.success(), "the fourth went on: {ended:?}");
     assert_eq!(said("third").as_deref(), Some("Built"));
     assert_eq!(said("fourth").as_deref(), Some("Kept"));
@@ -628,15 +645,15 @@ impl Heard {
 
     /// Whether `what` is heard within `within`: looked for at once, and
     /// again as each word is heard.
-    fn awaited(&self, what: &str, within: Duration) -> bool {
+    fn awaited(&self, what: &str, within: atomos_testkit::timeout::Timeout) -> bool {
         let words = self
             .words
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (words, _) = self
-            .said
-            .wait_timeout_while(words, within, |words| !words.contains(&what))
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (words, _) = atomos_testkit::waited::notified(&self.said, words, within, |words| {
+            !words.contains(&what)
+        })
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
         words.contains(&what)
     }
 }
@@ -722,7 +739,7 @@ impl tracing::Subscriber for Listening {
     }
 }
 
-/// Requirement: every recipe is timed whole, whatever module asks -- the
+/// Every recipe is timed whole, whatever module asks -- the
 /// look, the build and the keeping inside the `recipe` span of a command's
 /// timeline -- and a wait for another build's key is no part of it, so a
 /// wait is never counted as building (roadmap M15.49). Technique: state
@@ -785,7 +802,7 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
                 )
             })
         });
-        let patience = atomos_testkit::timeout::Timeout::Start.duration();
+        let patience = atomos_testkit::timeout::Timeout::Start;
         assert!(
             heard.awaited("waits", patience),
             "the asking build waits within {patience:?}: {:?}",
@@ -1128,6 +1145,7 @@ fn zlib_rs_tagged(tag: &str, key: &str) -> String {
     )
 }
 
+/// Verifies: REQ-SIGN-35. Technique: partition. Oracle: specification.
 #[test]
 fn a_build_signs_its_modules_with_its_db_key() {
     let cache = Cache::none();
@@ -2019,14 +2037,12 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     // A store that cannot keep it refuses, naming the file: a result kept
     // after it would name a file the store never held.
     {
-        use std::os::unix::fs::PermissionsExt as _;
         let unwritable =
             tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
         let cache = Cache::at(unwritable.path()).expect("a store");
         let blobs = unwritable.path().join("blobs");
         std::fs::create_dir_all(&blobs).expect("its place");
-        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&blobs, 0o500).expect("read-only");
         let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
         let refused = recipes.keep_file(&sha256, bytes).expect_err("not kept");
         assert!(
@@ -2037,8 +2053,7 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
             refused.0
         );
         assert_eq!(recipes.file(&sha256, size), None, "nothing held instead");
-        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-            .expect("writable again, to be taken away");
+        atomos_testkit::mode::set(&blobs, 0o700).expect("writable again, to be taken away");
     }
     // Kept in the blob store itself: another build over it is given it.
     let again = Cache::at(directory.path()).expect("the store again");
@@ -2133,14 +2148,12 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
     // again of what a collection takes: said, and the result kept and
     // served all the same.
     {
-        use std::os::unix::fs::PermissionsExt as _;
         let unwritable =
             tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
         // Opened first: a store makes its place when it opens.
         let cache = Cache::at(unwritable.path()).expect("a store");
         let steps = unwritable.path().join(atomos_cache::places::STEPS);
-        std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&steps, 0o500).expect("read-only");
         let references = BTreeSet::from([atomos_cache::usage::Reference::new(
             atomos_cache::places::BLOBS,
             &named,
@@ -2148,8 +2161,7 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
         let log = atomos_testkit::heard::listen();
         facility::keep(&cache, &[5; 32], (&result, &references));
         let heard = log.heard();
-        std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
-            .expect("writable again, to be taken away");
+        atomos_testkit::mode::set(&steps, 0o700).expect("writable again, to be taken away");
         assert!(
             heard.iter().any(|(_, line)| line
                 .contains("not kept, so a collection may take it before its result")),

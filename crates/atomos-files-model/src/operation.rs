@@ -1507,6 +1507,8 @@ fn within(value: usize, limit: usize, error: impl FnOnce() -> Error) -> Result<(
 
 /// Fails once `cancel` is set.
 pub(crate) fn cancelled(cancel: &AtomicBool) -> Result<(), Error> {
+    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+    // seeing it the work only stops, reading nothing the canceller wrote before it.
     if cancel.load(Ordering::Relaxed) {
         Err(Error::Cancelled)
     } else {

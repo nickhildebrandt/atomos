@@ -263,6 +263,7 @@ mod tests {
         assert_eq!(read(&kept), Ok(table));
     }
 
+    /// Verifies: REQ-FIREWALL-118. Technique: partition. Oracle: specification.
     #[test]
     fn a_country_s_networks_are_the_fewest_prefixes_of_its_ranges() {
         let table = read(PUBLISHED).expect("a database");
@@ -322,6 +323,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-118. Technique: boundary, partition.
+    /// Oracle: specification (the widest range of 2^26 addresses, `ZZ` exempt).
     #[test]
     fn a_range_of_a_country_wider_than_four_slash_eights_refuses_the_version() {
         // DB-IP's widest of a country, the Department of Defense's three

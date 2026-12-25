@@ -101,6 +101,8 @@ impl Board {
         let ticker = drawn.then(|| {
             let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
             std::thread::spawn(move || {
+                // Ordering: Acquire -- pairs with the Release store in `Board::drop`; the
+                // flag publishes no data of its own, the state being behind its mutex.
                 while !stop.load(Ordering::Acquire) {
                     #[expect(
                         clippy::disallowed_methods,
@@ -196,6 +198,8 @@ impl Board {
 impl Drop for Board {
     /// The ticker stops, and nothing of the board is left on the screen.
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the ticker's Acquire load; the flag publishes
+        // no data of its own, the state being behind its mutex and the ticker joined.
         self.stop.store(true, Ordering::Release);
         let ticker = self
             .ticker
