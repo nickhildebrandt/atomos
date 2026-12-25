@@ -633,6 +633,7 @@ pub(super) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-34, REQ-TIME-14, REQ-TIME-73. Technique: boundary, state-transition. Oracle: specification.
     #[test]
     fn two_operators_two_seconds_off_step_the_clock_and_one_alone_does_not() {
         let mut controller = controller(0.0);
@@ -670,6 +671,7 @@ pub(super) mod tests {
         assert_eq!(timedata.leap_indicator, NtpLeapIndicator::NoWarning);
     }
 
+    /// Verifies: REQ-TIME-15. Technique: fault-injection, state-transition. Oracle: specification.
     #[test]
     fn a_step_refused_puts_every_estimate_back_where_it_was() {
         let offsets = |controller: &KalmanClockController| {
@@ -704,6 +706,7 @@ pub(super) mod tests {
         assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
     }
 
+    /// Verifies: REQ-TIME-14, REQ-TIME-222, REQ-TIME-44. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_tenth_of_a_second_is_slewed_until_the_timer_ends_it() {
         let mut controller = controller(0.0);
@@ -799,17 +802,18 @@ pub(super) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-49. Technique: partition. Oracle: specification.
     #[test]
     fn a_source_judged_by_an_unset_clock_counts_only_for_a_time_inside_its_window() {
-        // Requirement: decision 0207 -- a certificate judged while the clock
+        // Decision 0207 -- a certificate judged while the clock
         // is not set was judged at a moment that may not be the time: valid
         // at the image's date, it may have ended since, its retired key in
         // other hands. Its source counts only for a time it gives inside
-        // its chain's window. Technique: equivalence classes of the time
+        // its chain's window. The inputs: equivalence classes of the time
         // said (before the window, inside, past it) with one operator, the
         // quorum one, and a differential breaker: the same source judged by
         // a set clock (Current) steps the clock where the window refuses.
-        // Oracle: RFC 5280 section 4.1.2.5 and the security review of
+        // Judged by RFC 5280 section 4.1.2.5 and the security review of
         // 14c02f2a31, finding 1 -- such a source was Current, and counted
         // for any time.
         let ahead = 30.0 * 86_400.0;
@@ -838,6 +842,69 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-49. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_time_said_counts_from_its_window_s_start_to_just_before_its_end() {
+        // The chain's window as `atomos_cryptography::tls::Window` holds
+        // it: its start inside, its end outside. Each edge at three values,
+        // a millisecond either side and at it, the window one to two days
+        // after the moment judged at.
+        let window = within(DAY, 2 * DAY);
+        for (offset, counted) in [
+            (86_399.999, false),
+            (86_400.0, true),
+            (86_400.001, true),
+            (172_799.999, true),
+            (172_800.0, false),
+            (172_800.001, false),
+        ] {
+            let step = step_by(&mut admitting(1, &[(1, 1, window)]), &[(1, 1)], offset);
+            assert_eq!(step.is_some(), counted, "{offset} s: {step:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-49. Technique: decision-table. Oracle: specification.
+    ///
+    /// Whether a source's word that the clock is off counts -- steps the
+    /// clock, its one operator the quorum -- by three conditions: J, its
+    /// server's chain was judged while the clock was not set
+    /// (`Validity::Within`, against `Validity::Current`); S, the time it
+    /// says is at or after the chain's latest start; E, that time is
+    /// before the chain's earliest end. The row: counted where not J, or
+    /// where S and E. The window runs from one to two days after the
+    /// moment judged at; the times said are half a day, a day and a half
+    /// and two days and a half ahead, the same for a source judged by a
+    /// clock that was set. Rows: 1 not J, before the start -> counted;
+    /// 2 not J, inside -> counted; 3 not J, past the end -> counted; 4 J,
+    /// not S -> refused; 5 J, S and E -> counted; 6 J, not E -> refused.
+    /// Pairs: J decides alone in rows 1/4 (S false) and 3/6 (E false); S
+    /// in rows 4/5; E in rows 6/5. S and E are never false together: no
+    /// time is both before a window's start and past its end.
+    #[test]
+    fn each_condition_of_a_chain_s_window_decides_whether_its_source_counts_alone() {
+        let window = within(DAY, 2 * DAY);
+        let (before, inside, past) = (43_200.0, 129_600.0, 216_000.0);
+        for (row, validity, offset, counted) in [
+            (
+                "1: not J, before the start",
+                Validity::Current,
+                before,
+                true,
+            ),
+            ("2: not J, inside", Validity::Current, inside, true),
+            ("3: not J, past the end", Validity::Current, past, true),
+            ("4: J, not S", window, before, false),
+            ("5: J, S, E", window, inside, true),
+            ("6: J, not E", window, past, false),
+        ] {
+            let step = step_by(&mut admitting(1, &[(1, 1, validity)]), &[(1, 1)], offset);
+            assert_eq!(step.is_some(), counted, "{row}: {step:?}");
+            if let Some(step) = step {
+                assert!((step - offset).abs() < 1.0, "{row}: {step}");
+            }
+        }
+    }
+
     /// The step the sources `(id, operator)`, each saying the clock is
     /// `offset` seconds off, make in `controller`, if any.
     fn step_by(
@@ -860,6 +927,7 @@ pub(super) mod tests {
         })
     }
 
+    /// Verifies: REQ-TIME-48, REQ-TIME-49. Technique: partition. Oracle: specification.
     #[test]
     fn a_lapsed_source_counts_only_for_a_time_before_its_certificate_ended() {
         // Decision 0207, the coordinator's narrowing of 2026-12-22: a
@@ -895,6 +963,7 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-48, REQ-TIME-49. Technique: partition. Oracle: specification.
     #[test]
     fn what_two_operators_retired_keys_still_do_is_set_the_clock_back_before_their_end() {
         // The risk decision 0207 states: an attacker on the path who holds
@@ -941,6 +1010,7 @@ pub(super) mod tests {
         })
     }
 
+    /// Verifies: REQ-TIME-48. Technique: decision-table, state-transition. Oracle: specification.
     #[test]
     fn a_lapsed_source_counts_only_where_a_second_operator_agrees() {
         // The owner's rule of 2026-12-22 (decision 0207): a server whose
@@ -992,6 +1062,72 @@ pub(super) mod tests {
         assert!(!stepped_by(&mut relapsed, &[(1, 1)]));
     }
 
+    /// Verifies: REQ-TIME-48. Technique: boundary. Oracle: specification.
+    ///
+    /// The number of known operators selected beside a lapsed source at
+    /// three values: one, where the selection is made again without it;
+    /// two, the least that vouches for it; and three. Each row's quorum is
+    /// its number of operators, so that only the last source's word
+    /// completes the selection. And the time a lapsed source says, at three
+    /// values about its certificate's end, beside a second lapsed operator:
+    /// a millisecond before it counted, at it and a millisecond past it
+    /// not.
+    #[test]
+    fn a_lapsed_source_is_kept_from_two_operators_selected_and_dropped_at_one() {
+        let lapsed = lapsed_after(DAY);
+        let rows = [
+            (
+                "one operator",
+                1,
+                vec![(2, 1, lapsed), (1, 1, Validity::Current)],
+                vec![1],
+            ),
+            (
+                "two operators",
+                2,
+                vec![(1, 1, Validity::Current), (2, 2, lapsed)],
+                vec![1, 2],
+            ),
+            (
+                "three operators",
+                3,
+                vec![
+                    (1, 1, Validity::Current),
+                    (2, 2, lapsed),
+                    (3, 3, Validity::Current),
+                ],
+                vec![1, 2, 3],
+            ),
+        ];
+        for (row, quorum, sources, used) in rows {
+            let mut controller = admitting(quorum, &sources);
+            let mut update = None;
+            for &(id, operator, _) in &sources {
+                let word = KalmanSourceMessage {
+                    inner: snapshot(SourceId(id), server(operator), 2.0, 0.001),
+                };
+                update = Some(controller.source_message(SourceId(id), word, now()));
+            }
+            let mut selected = update
+                .and_then(|update| update.used_sources)
+                .unwrap_or_default();
+            selected.sort_unstable();
+            let used: Vec<SourceId> = used.into_iter().map(SourceId).collect();
+            assert_eq!(selected, used, "{row}");
+        }
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a day's seconds are exact in a double"
+        )]
+        let end = DAY as f64;
+        for (offset, counted) in [(end - 0.001, true), (end, false), (end + 0.001, false)] {
+            let mut controller = admitting(1, &[(1, 1, lapsed), (2, 2, lapsed)]);
+            let step = step_by(&mut controller, &[(1, 1), (2, 2)], offset);
+            assert_eq!(step.is_some(), counted, "{offset} s: {step:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-14, REQ-TIME-222, REQ-TIME-44. Technique: partition. Oracle: specification.
     #[test]
     fn a_clock_set_slews_what_it_would_have_stepped() {
         // Two operators two seconds off, as above -- but the clock was set
@@ -1021,6 +1157,7 @@ pub(super) mod tests {
         assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
     }
 
+    /// Verifies: REQ-TIME-181. Technique: boundary. Oracle: specification.
     #[test]
     fn the_frequency_is_held_within_the_kernel_s_bound() {
         let mut controller = controller(490e-6);
@@ -1030,6 +1167,7 @@ pub(super) mod tests {
         assert!((frequency_of(&slewed) - 495e-6).abs() < 1e-12);
     }
 
+    /// Verifies: REQ-TIME-219. Technique: partition. Oracle: specification.
     #[test]
     fn unknown_unusable_and_removed_sources_change_nothing() {
         let mut controller = controller(0.0);
@@ -1048,7 +1186,7 @@ pub(super) mod tests {
         assert_eq!(removed, StateUpdate::default());
     }
 
-    /// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-TIME-239. Technique: partition. Oracle: specification.
     #[test]
     fn a_word_older_than_another_source_s_counts_at_the_later_moment() {
         // Upstream left a word measured before another source's latest to
@@ -1077,6 +1215,7 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-12, REQ-TIME-39. Technique: partition. Oracle: specification.
     #[test]
     fn agreement_on_the_clock_s_own_time_changes_nothing_and_a_split_vote_no_leap() {
         let mut controller = controller(0.0);
@@ -1107,15 +1246,16 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-73, REQ-TIME-14. Technique: boundary. Oracle: specification.
     #[test]
     fn a_clock_not_set_is_stepped_by_the_whole_of_any_offset_past_its_uncertainty() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the clock is
+        // Decision 0207, amended 2026-12-24 -- the clock is
         // first reported synchronised only once it is right to within the
         // estimate's uncertainty: an offset under a second is stepped too,
-        // whole, before the clock is set. Technique: boundary values about
+        // whole, before the clock is set. The inputs: boundary values about
         // the 2-sigma threshold -- two estimates of a millisecond merge into
         // one of 0.71 ms, so its threshold is 1.41 ms -- and a second each
-        // side of the former floor of a second. Oracle: the RTC's whole
+        // side of the former floor of a second. Judged by the RTC's whole
         // seconds, which leave a booted guest up to a second off (gw-berlin's
         // 1.02 s, gw-hamburg's 0.22 s).
         for offset in [0.0015, -0.0015, 0.22, 0.6, -0.999, 1.02, -3600.0] {
@@ -1155,6 +1295,7 @@ pub(super) mod tests {
         assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
     }
 
+    /// Verifies: REQ-TIME-14. Technique: boundary. Oracle: invariant.
     #[test]
     fn a_slew_of_nothing_lasts_no_time() {
         let mut controller = controller(0.0);
@@ -1162,6 +1303,7 @@ pub(super) mod tests {
         assert_eq!(update.next_update, Some(std::time::Duration::ZERO));
     }
 
+    /// Verifies: REQ-TIME-13. Technique: partition. Oracle: specification.
     #[test]
     fn a_leap_second_reaches_the_clock_on_a_month_s_last_day_alone() {
         let announcing = |id: u32| KalmanSourceMessage {
@@ -1205,6 +1347,7 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-16. Technique: fault-injection, state-transition. Oracle: specification.
     #[test]
     fn a_step_in_doubt_drops_every_snapshot_and_steps_on_none_of_them() {
         let mut controller = controller(0.0);
