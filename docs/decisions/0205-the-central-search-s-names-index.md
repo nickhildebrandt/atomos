@@ -15,6 +15,22 @@ owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-a
 (Q-417): the feed's interface, now `de.ts13.atomos.SearchFeed`, and its socket, now `/run/atomos-search-feed/de.ts13.atomos.SearchFeed` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+**Amended 2026-12-25** (block interfacecrates, roadmap M3.262; archreview-r3
+R3-7, the coordinator's structure under Q-339): the protocol both sides
+speak is a crate of its own, `atomos-search-feed-interface` -- the
+interface's description, its refusals and frames written and read, and the
+client -- on which the feed's service and the person's search both depend;
+the person's search links nothing of the privileged program's crate, its
+tests neither: the tests that run the real feed with the search's index
+are the feed's own (`tests/followed.rs`, `tests/namespaced.rs`), the
+search a development dependency of them. Where
+the Consequences below call the feed's crate "a library too, the protocol
+both sides speak", the protocol is the interface crate's, and the feed's
+library is what its program and its tests link (CONTRIBUTING §5d rule 4).
+The old reading, kept for the record: one crate, the feed's, held both the
+program's library and the client, because a crate of its own for what two
+programs share was not yet the rule.
+
 ## Context
 
 The owner, voice, 2026-12-20 from about 22:00: the overview's search

@@ -180,15 +180,22 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
 
 #[test]
 fn the_unit_the_broker_answers_is_the_one_the_desktop_writes() {
-    // The broker's own name of the unit and of its socket, the module's.
+    // The unit the desktop writes for the alarm service is the one the
+    // broker answers, and the one the bus starts it as.
     assert_eq!(
-        atomos_config::schema::desktop::ALARMS_UNIT,
-        atomos_wake::peer::SERVICE
+        atomos_modules::desktop::alarms_unit().file(),
+        atomos_wake_interface::SERVICE
+    );
+    assert!(
+        atomos_modules::desktop::alarms_bus_file().contains(&format!(
+            "SystemdService={}\n",
+            atomos_wake_interface::SERVICE
+        ))
     );
     let broker = atomos_modules::desktop::broker();
     assert_eq!(
         broker.listening.map(|listening| listening.path),
-        Some(atomos_wake::serving::SOCKET.to_owned())
+        Some(atomos_wake_interface::SOCKET.to_owned())
     );
 }
 

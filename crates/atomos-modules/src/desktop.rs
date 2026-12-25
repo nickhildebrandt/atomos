@@ -122,8 +122,8 @@
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD,
-    RESCUE_UNITS, SCHEMAS,
+    ALARMS_BUS_NAME, BROWSER, CLOCKS, CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS,
+    SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -259,9 +259,6 @@ pub const ALARMS_PACKAGES: [&str; 5] = [
     "gstreamer1.0-plugins-good",
     "dbus-user-session",
 ];
-
-/// The alarm service's unit's name, without `.service`.
-const ALARMS_UNIT_NAME: &str = "atomos-clocks-alarms";
 
 /// The session bus's file that starts the service for its name, through
 /// systemd.
@@ -800,7 +797,7 @@ pub fn broker() -> Service {
         capabilities: vec![Capability::WakeAlarm],
         readable: vec!["/run/systemd/users".to_owned()],
         listening: Some(Listening {
-            path: atomos_wake::serving::SOCKET.to_owned(),
+            path: atomos_wake_interface::SOCKET.to_owned(),
             mode: 0o666,
             owner: None,
         }),
@@ -926,7 +923,7 @@ fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
 #[must_use]
 pub fn alarms_unit() -> Unit {
     Unit::Infrastructure {
-        name: ALARMS_UNIT_NAME.to_owned(),
+        name: atomos_wake_interface::UNIT.to_owned(),
         description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
         bus_name: ALARMS_BUS_NAME.to_owned(),
         program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
@@ -945,7 +942,8 @@ pub fn alarms_bus_file() -> String {
         "[D-BUS Service]\n\
          Name={ALARMS_BUS_NAME}\n\
          Exec=/bin/false\n\
-         SystemdService={ALARMS_UNIT}\n"
+         SystemdService={}\n",
+        atomos_wake_interface::SERVICE
     )
 }
 

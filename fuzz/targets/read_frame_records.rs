@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The compositor's frame records as `atomos-frametrace` reads them
-//! (§7: every parser boundary; decision 0225): one JSON object a line, as
-//! the compositor's debug Varlink interface serves its ring of frames.
+//! The compositor's frame records as `atomos-compositor-interface` reads
+//! them for the fluidity harness (§7: every parser boundary; decision
+//! 0225): one JSON object a line, as the compositor's debug Varlink
+//! interface serves its ring of frames.
 //!
 //! What reads is written again, a line a record, and reads back as itself.
 
-use atomos_frametrace::compositor::read;
+use atomos_compositor_interface::frame_record::read;
 
 /// One run: read the input as records.
 fn exercise(data: &[u8]) {

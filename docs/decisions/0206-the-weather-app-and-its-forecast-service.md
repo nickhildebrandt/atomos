@@ -98,6 +98,16 @@ desktop and its apps on D-Bus.
    - `atomos-weather-model` (GPL-3.0-or-later): GNOME Weather 50.0's engine
      without a screen -- the service's answer read, conditions, units,
      days, trends, the kept places and the search provider's matching.
+   - *Amended 2026-12-25 (block interfacecrates, fix round 1, roadmap
+     M3.262; archreview-r3 R3-7, CONTRIBUTING §5d rule 4):*
+     `atomos-forecasts-interface` (Apache-2.0): what the service and the
+     Weather speak, held once -- the interface's description, its calls,
+     a forecast and its bounds written and read, the replies and the form
+     of MET's symbols. The service writes by it, the Weather's model reads
+     the service's answer by it and makes it its own (ranges, conditions,
+     instants); the model's own reader of the answer is gone. The licence
+     direction holds: the GPL model links the Apache crate, never the
+     reverse.
    - `atomos-weather` (GPL-3.0-or-later): the program, on the kit.
    - `atomos-varlink` is the Network Manager's crate (decision 0136), taken
      in unchanged; the first of the blocks that carry it to land adds it.

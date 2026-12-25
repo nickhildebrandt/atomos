@@ -50,6 +50,9 @@ atomos-syscall-process = { workspace = true }
 atomos-textdomain = { workspace = true }
 # The version `--version` prints (decision 0068).
 atomos-version = { workspace = true }
+# The wake broker's socket and its request and answer, one definition for
+# the broker and this service (decision 0138, §5d rule 4).
+atomos-wake-interface = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # The timers' descriptors, watched on GLib's main loop (decision 0110).

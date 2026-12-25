@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the feed's integration tests share: a file opened as the home a
-//! session passes, the user the tests run as, the service on a socket of
-//! the test's own, and a service of the test's own that answers as it is
-//! told.
+//! session passes, the user the tests run as, and the service on a socket
+//! of the test's own.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 use std::fs;
-use std::io::{Read as _, Write as _};
 use std::os::fd::OwnedFd;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
@@ -41,27 +39,4 @@ pub(crate) fn service(
         serve(connection, move || mounts, Scope::Directory)
     });
     (path, served)
-}
-
-/// A service of the test's own on the socket `feed` in `directory`: it
-/// reads the call up to its NUL -- the descriptors beside it closed
-/// unread -- answers `answer`, and then does what `then` does with the
-/// connection.
-pub(crate) fn answering(
-    directory: &Path,
-    answer: Vec<u8>,
-    then: impl FnOnce(UnixStream) + Send + 'static,
-) -> (PathBuf, JoinHandle<()>) {
-    let path = directory.join("feed");
-    let listener = UnixListener::bind(&path).expect("listening");
-    let answering = std::thread::spawn(move || {
-        let (mut connection, _) = listener.accept().expect("a connection");
-        let mut byte = [1_u8; 1];
-        while byte != [0] {
-            connection.read_exact(&mut byte).expect("the call");
-        }
-        connection.write_all(&answer).expect("answered");
-        then(connection);
-    });
-    (path, answering)
 }

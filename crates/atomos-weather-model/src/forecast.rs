@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The forecast service's answer read: a reply of `de.ts13.atomos.Forecasts`
-//! (`crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink`, decision
-//! 0206) made a typed, bounded [`Forecast`], or the typed [`Error`] the
-//! service answered instead.
+//! (decision 0206) made a typed, bounded [`Forecast`], or the typed
+//! [`Error`] the service answered instead.
 //!
 //! libgweather read MET's classic XML with unchecked lookups, which
 //! crashed it and GNOME Shell on a malformed answer (lg#353), and paired
@@ -12,37 +11,35 @@
 //! serves each step with the periods that **start** at it; this module
 //! reads the service's answer as strictly as its interface types it:
 //!
-//! - the input is the reply's parameters, `{"forecast": {...}}`, as
-//!   atomos-varlink hands them on: JSON already read, so the reader takes a
-//!   [`serde_json::Value`] ([`read`]); an error reply's name and parameters
-//!   are read by [`failed`];
-//! - every field the interface declares is read at its exact type: an
-//!   `int` is a JSON integer (`1.0` is refused), a `float` any number, a
-//!   `?float` a number, `null` or absent; a field the interface does not
-//!   declare is refused, not ignored -- the service and the app are built
-//!   from one tree and shipped in one image, so an unknown field is a
-//!   mismatch between them, which is said rather than read past;
-//! - every number is in its quantity's range (a temperature within
-//!   ±100 °C, a fraction or probability within 0 to 100 %, a direction
-//!   within 0 to 360 degrees), every time an instant jiff can hold;
-//! - at most [`STEPS`] steps, strictly in order of time; at most three
-//!   periods a step, of 1, 6 and 12 hours, each length once and the
-//!   shortest first; every symbol of a symbol's form ([`Symbol`]), one
-//!   of MET's or a code MET added, read as unknown.
+//! - the reply is read by the interface's own reader
+//!   (`atomos_forecasts_interface::reply`), the one definition the service
+//!   writes it by (CONTRIBUTING §5d rule 4): every field at its exact
+//!   type, a field the interface does not declare refused, at most
+//!   [`STEPS`] steps strictly in order of time, the periods of a step of 1,
+//!   6 and 12 hours each once and the shortest first, every symbol of a
+//!   symbol's form; an error reply's name and parameters are read by
+//!   [`failed`];
+//! - what it reads is then made this engine's: every number in its
+//!   quantity's range (a temperature within ±100 °C, a fraction or
+//!   probability within 0 to 100 %, a direction within 0 to 360 degrees),
+//!   every time an instant jiff can hold, every symbol one of MET's or a
+//!   code MET added, read as unknown ([`Symbol`]).
 //!
 //! A value MET did not give stays `None` and is shown as an em dash, never
 //! as 0 (F3).
 
+use std::ops::RangeInclusive;
+
+use atomos_forecasts_interface::forecast as interface;
+use atomos_forecasts_interface::reply::{self, Cause, Refusal};
 use jiff::{SignedDuration, Timestamp};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::condition::Symbol;
 
-/// The steps a forecast holds at most: MET's `complete` gives about 85.
-pub const STEPS: usize = 200;
-
-/// The interface's name, before each of its errors' names.
-pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Forecasts");
+/// The steps a forecast holds at most, as the interface bounds them: MET's
+/// `complete` gives about 85.
+pub const STEPS: usize = interface::STEPS;
 
 /// The characters of a value an error repeats at most.
 const QUOTED: usize = 64;
@@ -137,48 +134,21 @@ pub struct Period {
     pub temperature_maximum: Option<f64>,
 }
 
-/// Why no forecast could be had, as the service says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Cause {
-    /// The network failed.
-    Network,
-    /// MET throttled the machine.
-    Throttled,
-    /// MET refused the machine.
-    Refused,
-    /// MET's answer was no forecast.
-    Malformed,
-    /// The service could not read or keep its own state.
-    State,
-}
-
 /// What is wrong with a field of the answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fault {
-    /// It is not there.
-    Missing,
-    /// It is of another type.
-    Mistyped {
-        /// What the interface declares.
-        expected: &'static str,
+    /// The interface's reader refused it: missing, of another type, a
+    /// field the interface does not declare, out of order or past a bound.
+    Unread {
+        /// What is wrong with it, as the reader says it.
+        why: &'static str,
     },
-    /// The interface declares no such field.
-    Undeclared,
     /// Its value is outside its quantity's range.
     OutOfRange,
-    /// Its time is not after the step's before it.
-    Unordered,
-    /// Its period's length is the one before it, or shorter.
-    Repeated,
     /// It is of no symbol's form.
     Symbol {
         /// The code, its first characters.
         code: String,
-    },
-    /// It holds more entries than the reader takes.
-    TooMany {
-        /// The entries it may hold.
-        limit: usize,
     },
 }
 
@@ -234,43 +204,28 @@ impl Length {
     }
 }
 
-impl Cause {
-    /// The interface's word for it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
+impl std::fmt::Display for Fault {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Network => "network",
-            Self::Throttled => "throttled",
-            Self::Refused => "refused",
-            Self::Malformed => "malformed",
-            Self::State => "state",
+            Self::Unread { why } => formatter.write_str(why),
+            Self::OutOfRange => formatter.write_str("is outside its quantity's range"),
+            Self::Symbol { code } => write!(formatter, "{code:?} is no symbol's form"),
         }
     }
 }
 
-impl std::fmt::Display for Cause {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::Network => "the network failed",
-            Self::Throttled => "MET Norway throttles the machine for a while",
-            Self::Refused => "MET Norway refuses the machine for a while",
-            Self::Malformed => "MET Norway's answer was no forecast",
-            Self::State => "the forecast service could not read or keep its own state",
-        })
-    }
-}
-
-impl std::fmt::Display for Fault {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Missing => formatter.write_str("is missing"),
-            Self::Mistyped { expected } => write!(formatter, "is not {expected}"),
-            Self::Undeclared => formatter.write_str("is no field of the interface"),
-            Self::OutOfRange => formatter.write_str("is outside its quantity's range"),
-            Self::Unordered => formatter.write_str("is not after the step's before it"),
-            Self::Repeated => formatter.write_str("is no longer than the period before it"),
-            Self::Symbol { code } => write!(formatter, "{code:?} is no symbol's form"),
-            Self::TooMany { limit } => write!(formatter, "holds more than {limit} entries"),
+impl From<interface::Error> for Error {
+    /// The interface's refusal of a forecast, as the field it names: a
+    /// forecast that is too long or no JSON at all is the whole forecast's.
+    fn from(error: interface::Error) -> Self {
+        let (at, why) = match error {
+            interface::Error::Invalid { at, why } => (at, why),
+            interface::Error::TooLarge => (String::from("forecast"), "is longer than is read"),
+            interface::Error::Json(_) => (String::from("forecast"), "is no JSON"),
+        };
+        Self::Malformed {
+            at,
+            fault: Fault::Unread { why },
         }
     }
 }
@@ -330,10 +285,7 @@ impl Forecast {
 ///
 /// [`Error::Malformed`], naming the field and what is wrong with it.
 pub fn read(parameters: &Value) -> Result<Forecast, Error> {
-    let fields = Fields::of(parameters, String::from("parameters"))?;
-    let forecast = Fields::of(fields.required("forecast")?, String::from("forecast"))?;
-    fields.declared(&["forecast"])?;
-    read_forecast(&forecast)
+    made(&reply::read(parameters)?)
 }
 
 /// An error reply read: its name, `de.ts13.atomos.Forecasts.<error>`, and its
@@ -342,355 +294,226 @@ pub fn read(parameters: &Value) -> Result<Forecast, Error> {
 /// parameters that are not the error's.
 #[must_use]
 pub fn failed(error: &str, parameters: &Value) -> Error {
-    match failure(error, parameters) {
-        Ok(error) | Err(error) => error,
-    }
-}
-
-/// The error an error reply names, or why its parameters are not that
-/// error's.
-fn failure(error: &str, parameters: &Value) -> Result<Error, Error> {
-    let name = error
-        .strip_prefix(INTERFACE)
-        .and_then(|rest| rest.strip_prefix('.'));
-    let fields = Fields::of(parameters, String::from("parameters"))?;
-    match name {
-        Some("NotHeld") => {
-            fields.declared(&[])?;
-            Ok(Error::NotHeld)
-        }
-        Some("TooMany") => {
-            fields.declared(&[])?;
-            Ok(Error::TooMany)
-        }
-        Some("Unavailable") => {
-            let word = fields.string("cause")?;
-            fields.declared(&["cause"])?;
-            let cause = [
-                Cause::Network,
-                Cause::Throttled,
-                Cause::Refused,
-                Cause::Malformed,
-                Cause::State,
-            ]
-            .into_iter()
-            .find(|cause| cause.word() == word)
-            .ok_or_else(|| fields.fault("cause", Fault::OutOfRange))?;
-            Ok(Error::Unavailable { cause })
-        }
-        _ => Ok(Error::Undeclared {
+    match reply::refusal(error, parameters) {
+        Ok(Some(Refusal::NotHeld)) => Error::NotHeld,
+        Ok(Some(Refusal::Unavailable(cause))) => Error::Unavailable { cause },
+        Ok(Some(Refusal::TooMany)) => Error::TooMany,
+        Ok(None) => Error::Undeclared {
             error: error.chars().take(QUOTED).collect(),
-        }),
+        },
+        Err(malformed) => Error::from(malformed),
     }
 }
 
-/// The interface's `CellForecast` read.
-fn read_forecast(fields: &Fields<'_>) -> Result<Forecast, Error> {
-    let latitude = fields.float("latitude", -90.0..=90.0)?;
-    let longitude = fields.float("longitude", -180.0..=180.0)?;
-    let altitude = fields.optional("altitude", -1000.0..=10000.0)?;
-    let updated = fields.time("updated")?;
-    let fetched = fields.time("fetched")?;
-    let expires = fields.time("expires")?;
-    let entries = fields.array("steps", STEPS)?;
-    let mut steps: Vec<Step> = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
-        let at = format!("{}.steps[{index}]", fields.at);
-        let step = read_step(&Fields::of(entry, at)?)?;
-        if steps.last().is_some_and(|before| before.time >= step.time) {
-            return Err(Error::Malformed {
-                at: format!("{}.steps[{index}].time", fields.at),
-                fault: Fault::Unordered,
-            });
-        }
-        steps.push(step);
+/// A temperature's range, in degrees Celsius.
+const TEMPERATURE: RangeInclusive<f64> = -100.0..=100.0;
+/// A fraction's or a probability's range, in percent.
+const PERCENTAGE: RangeInclusive<f64> = 0.0..=100.0;
+/// A wind's speed's range, in metres per second.
+const SPEED: RangeInclusive<f64> = 0.0..=150.0;
+/// An amount of precipitation's range, in millimetres.
+const AMOUNT: RangeInclusive<f64> = 0.0..=1000.0;
+
+/// `value` at `at`, which must be in `range`.
+fn within(value: f64, range: RangeInclusive<f64>, at: &str) -> Result<f64, Error> {
+    if range.contains(&value) {
+        Ok(value)
+    } else {
+        Err(Error::Malformed {
+            at: at.to_owned(),
+            fault: Fault::OutOfRange,
+        })
     }
-    fields.declared(&[
-        "latitude",
-        "longitude",
-        "altitude",
-        "updated",
-        "fetched",
-        "expires",
-        "steps",
-    ])?;
+}
+
+/// `value` of `field` of what is at `at`, where it is there, which must be
+/// in `range`.
+fn optional(
+    value: Option<f64>,
+    range: RangeInclusive<f64>,
+    at: &str,
+    field: &str,
+) -> Result<Option<f64>, Error> {
+    value
+        .map(|value| within(value, range, &format!("{at}.{field}")))
+        .transpose()
+}
+
+/// `seconds` at `at` since the Unix epoch, as an instant jiff holds.
+fn instant(seconds: i64, at: &str) -> Result<Timestamp, Error> {
+    Timestamp::from_second(seconds).map_err(|_| Error::Malformed {
+        at: at.to_owned(),
+        fault: Fault::OutOfRange,
+    })
+}
+
+/// The forecast the interface's reader read, made this engine's.
+///
+/// # Errors
+///
+/// [`Error::Malformed`], naming the field outside its quantity's range or
+/// the symbol of no symbol's form.
+fn made(forecast: &interface::Forecast) -> Result<Forecast, Error> {
+    let at = "forecast";
+    let steps = forecast
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(index, step)| made_step(step, &format!("{at}.steps[{index}]")))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Forecast {
-        latitude,
-        longitude,
-        altitude,
-        updated,
-        fetched,
-        expires,
+        // On the Earth already: the interface's reader refuses a position
+        // beyond it.
+        latitude: forecast.latitude,
+        longitude: forecast.longitude,
+        altitude: optional(forecast.altitude, -1000.0..=10000.0, at, "altitude")?,
+        updated: instant(forecast.updated, &format!("{at}.updated"))?,
+        fetched: instant(forecast.fetched, &format!("{at}.fetched"))?,
+        expires: instant(forecast.expires, &format!("{at}.expires"))?,
         steps,
     })
 }
 
-/// A temperature's range, in degrees Celsius.
-const TEMPERATURE: std::ops::RangeInclusive<f64> = -100.0..=100.0;
-/// A fraction's or a probability's range, in percent.
-const PERCENTAGE: std::ops::RangeInclusive<f64> = 0.0..=100.0;
-/// A wind's speed's range, in metres per second.
-const SPEED: std::ops::RangeInclusive<f64> = 0.0..=150.0;
-/// An amount of precipitation's range, in millimetres.
-const AMOUNT: std::ops::RangeInclusive<f64> = 0.0..=1000.0;
-
-/// The interface's `Step` read.
-fn read_step(fields: &Fields<'_>) -> Result<Step, Error> {
-    let time = fields.time("time")?;
-    let temperature = fields.float("temperature", TEMPERATURE)?;
-    let temperature_percentile_10 = fields.optional("temperature_percentile_10", TEMPERATURE)?;
-    let temperature_percentile_90 = fields.optional("temperature_percentile_90", TEMPERATURE)?;
-    let apparent_temperature = fields.optional("apparent_temperature", TEMPERATURE)?;
-    let wind_speed = fields.optional("wind_speed", SPEED)?;
-    let wind_speed_of_gust = fields.optional("wind_speed_of_gust", SPEED)?;
-    let wind_from_direction = fields.optional("wind_from_direction", 0.0..=360.0)?;
-    let relative_humidity = fields.optional("relative_humidity", PERCENTAGE)?;
-    let air_pressure_at_sea_level = fields.optional("air_pressure_at_sea_level", 500.0..=1500.0)?;
-    let cloud_area_fraction = fields.optional("cloud_area_fraction", PERCENTAGE)?;
-    let fog_area_fraction = fields.optional("fog_area_fraction", PERCENTAGE)?;
-    let dew_point_temperature = fields.optional("dew_point_temperature", TEMPERATURE)?;
-    let ultraviolet_index_clear_sky = fields.optional("ultraviolet_index_clear_sky", 0.0..=50.0)?;
-    let entries = fields.array("periods", 3)?;
-    let mut periods: Vec<Period> = Vec::with_capacity(entries.len());
-    for (index, entry) in entries.iter().enumerate() {
-        let at = format!("{}.periods[{index}]", fields.at);
-        let period = read_period(&Fields::of(entry, at)?)?;
-        if periods
-            .last()
-            .is_some_and(|before| before.length >= period.length)
-        {
-            return Err(Error::Malformed {
-                at: format!("{}.periods[{index}].hours", fields.at),
-                fault: Fault::Repeated,
-            });
-        }
-        periods.push(period);
-    }
-    fields.declared(&[
-        "time",
-        "temperature",
-        "temperature_percentile_10",
-        "temperature_percentile_90",
-        "apparent_temperature",
-        "wind_speed",
-        "wind_speed_of_gust",
-        "wind_from_direction",
-        "relative_humidity",
-        "air_pressure_at_sea_level",
-        "cloud_area_fraction",
-        "fog_area_fraction",
-        "dew_point_temperature",
-        "ultraviolet_index_clear_sky",
-        "periods",
-    ])?;
+/// A step the interface's reader read, at `at`, made this engine's.
+fn made_step(step: &interface::Step, at: &str) -> Result<Step, Error> {
+    let periods = step
+        .periods
+        .iter()
+        .enumerate()
+        .map(|(index, period)| made_period(period, &format!("{at}.periods[{index}]")))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Step {
-        time,
-        temperature,
-        temperature_percentile_10,
-        temperature_percentile_90,
-        apparent_temperature,
-        wind_speed,
-        wind_speed_of_gust,
-        wind_from_direction,
-        relative_humidity,
-        air_pressure_at_sea_level,
-        cloud_area_fraction,
-        fog_area_fraction,
-        dew_point_temperature,
-        ultraviolet_index_clear_sky,
+        time: instant(step.time, &format!("{at}.time"))?,
+        temperature: within(step.temperature, TEMPERATURE, &format!("{at}.temperature"))?,
+        temperature_percentile_10: optional(
+            step.temperature_percentile_10,
+            TEMPERATURE,
+            at,
+            "temperature_percentile_10",
+        )?,
+        temperature_percentile_90: optional(
+            step.temperature_percentile_90,
+            TEMPERATURE,
+            at,
+            "temperature_percentile_90",
+        )?,
+        apparent_temperature: optional(
+            step.apparent_temperature,
+            TEMPERATURE,
+            at,
+            "apparent_temperature",
+        )?,
+        wind_speed: optional(step.wind_speed, SPEED, at, "wind_speed")?,
+        wind_speed_of_gust: optional(step.wind_speed_of_gust, SPEED, at, "wind_speed_of_gust")?,
+        wind_from_direction: optional(
+            step.wind_from_direction,
+            0.0..=360.0,
+            at,
+            "wind_from_direction",
+        )?,
+        relative_humidity: optional(step.relative_humidity, PERCENTAGE, at, "relative_humidity")?,
+        air_pressure_at_sea_level: optional(
+            step.air_pressure_at_sea_level,
+            500.0..=1500.0,
+            at,
+            "air_pressure_at_sea_level",
+        )?,
+        cloud_area_fraction: optional(
+            step.cloud_area_fraction,
+            PERCENTAGE,
+            at,
+            "cloud_area_fraction",
+        )?,
+        fog_area_fraction: optional(step.fog_area_fraction, PERCENTAGE, at, "fog_area_fraction")?,
+        dew_point_temperature: optional(
+            step.dew_point_temperature,
+            TEMPERATURE,
+            at,
+            "dew_point_temperature",
+        )?,
+        ultraviolet_index_clear_sky: optional(
+            step.ultraviolet_index_clear_sky,
+            0.0..=50.0,
+            at,
+            "ultraviolet_index_clear_sky",
+        )?,
         periods,
     })
 }
 
-/// The interface's `Period` read.
-fn read_period(fields: &Fields<'_>) -> Result<Period, Error> {
-    let length = match fields.integer("hours")? {
+/// A period the interface's reader read, at `at`, made this engine's.
+fn made_period(period: &interface::Period, at: &str) -> Result<Period, Error> {
+    let length = match period.hours {
         1 => Length::OneHour,
         6 => Length::SixHours,
         12 => Length::TwelveHours,
-        _ => return Err(fields.fault("hours", Fault::OutOfRange)),
+        _ => {
+            return Err(Error::Malformed {
+                at: format!("{at}.hours"),
+                fault: Fault::OutOfRange,
+            });
+        }
     };
-    let code = fields.string("symbol")?;
-    let symbol = code.parse::<Symbol>().map_err(|malformed| {
-        fields.fault(
-            "symbol",
-            Fault::Symbol {
+    let symbol = period
+        .symbol
+        .parse::<Symbol>()
+        .map_err(|malformed| Error::Malformed {
+            at: format!("{at}.symbol"),
+            fault: Fault::Symbol {
                 code: malformed.code,
             },
-        )
-    })?;
-    let period = Period {
+        })?;
+    Ok(Period {
         length,
         symbol,
-        precipitation: fields.optional("precipitation", AMOUNT)?,
-        precipitation_minimum: fields.optional("precipitation_minimum", AMOUNT)?,
-        precipitation_maximum: fields.optional("precipitation_maximum", AMOUNT)?,
-        precipitation_probability: fields.optional("precipitation_probability", PERCENTAGE)?,
-        thunder_probability: fields.optional("thunder_probability", PERCENTAGE)?,
-        temperature_minimum: fields.optional("temperature_minimum", TEMPERATURE)?,
-        temperature_maximum: fields.optional("temperature_maximum", TEMPERATURE)?,
-    };
-    fields.declared(&[
-        "hours",
-        "symbol",
-        "precipitation",
-        "precipitation_minimum",
-        "precipitation_maximum",
-        "precipitation_probability",
-        "thunder_probability",
-        "temperature_minimum",
-        "temperature_maximum",
-    ])?;
-    Ok(period)
-}
-
-/// An object of the answer, with the path it is at.
-struct Fields<'a> {
-    /// Its fields.
-    object: &'a Map<String, Value>,
-    /// Its path.
-    at: String,
-}
-
-impl<'a> Fields<'a> {
-    /// `value` as an object, or the fault that it is none.
-    fn of(value: &'a Value, at: String) -> Result<Self, Error> {
-        match value {
-            Value::Object(object) => Ok(Self { object, at }),
-            _ => Err(Error::Malformed {
-                at,
-                fault: Fault::Mistyped {
-                    expected: "an object",
-                },
-            }),
-        }
-    }
-
-    /// The error of `field`'s `fault`.
-    fn fault(&self, field: &str, fault: Fault) -> Error {
-        Error::Malformed {
-            at: format!("{}.{field}", self.at),
-            fault,
-        }
-    }
-
-    /// `field`, which must be there and not null.
-    fn required(&self, field: &str) -> Result<&'a Value, Error> {
-        match self.object.get(field) {
-            None | Some(Value::Null) => Err(self.fault(field, Fault::Missing)),
-            Some(value) => Ok(value),
-        }
-    }
-
-    /// `field`, a number in `range`.
-    fn float(&self, field: &str, range: std::ops::RangeInclusive<f64>) -> Result<f64, Error> {
-        self.number(field, self.required(field)?, range)
-    }
-
-    /// `field`, a number in `range`, `null` or absent.
-    fn optional(
-        &self,
-        field: &str,
-        range: std::ops::RangeInclusive<f64>,
-    ) -> Result<Option<f64>, Error> {
-        match self.object.get(field) {
-            None | Some(Value::Null) => Ok(None),
-            Some(value) => self.number(field, value, range).map(Some),
-        }
-    }
-
-    /// `value` of `field`, a number in `range`.
-    fn number(
-        &self,
-        field: &str,
-        value: &Value,
-        range: std::ops::RangeInclusive<f64>,
-    ) -> Result<f64, Error> {
-        let number = value.as_f64().ok_or_else(|| {
-            self.fault(
-                field,
-                Fault::Mistyped {
-                    expected: "a number",
-                },
-            )
-        })?;
-        if range.contains(&number) {
-            Ok(number)
-        } else {
-            Err(self.fault(field, Fault::OutOfRange))
-        }
-    }
-
-    /// `field`, an integer of 64 bits.
-    fn integer(&self, field: &str) -> Result<i64, Error> {
-        self.required(field)?.as_i64().ok_or_else(|| {
-            self.fault(
-                field,
-                Fault::Mistyped {
-                    expected: "an integer of 64 bits",
-                },
-            )
-        })
-    }
-
-    /// `field`, seconds since the Unix epoch.
-    fn time(&self, field: &str) -> Result<Timestamp, Error> {
-        Timestamp::from_second(self.integer(field)?)
-            .map_err(|_| self.fault(field, Fault::OutOfRange))
-    }
-
-    /// `field`, a string.
-    fn string(&self, field: &str) -> Result<&'a str, Error> {
-        self.required(field)?.as_str().ok_or_else(|| {
-            self.fault(
-                field,
-                Fault::Mistyped {
-                    expected: "a string",
-                },
-            )
-        })
-    }
-
-    /// `field`, an array of `limit` entries at most.
-    fn array(&self, field: &str, limit: usize) -> Result<&'a Vec<Value>, Error> {
-        let entries = self.required(field)?.as_array().ok_or_else(|| {
-            self.fault(
-                field,
-                Fault::Mistyped {
-                    expected: "an array",
-                },
-            )
-        })?;
-        if entries.len() > limit {
-            return Err(self.fault(field, Fault::TooMany { limit }));
-        }
-        Ok(entries)
-    }
-
-    /// Nothing but `known` fields: the first other, in the order of its
-    /// name, refused.
-    fn declared(&self, known: &[&str]) -> Result<(), Error> {
-        match self
-            .object
-            .keys()
-            .filter(|key| !known.contains(&key.as_str()))
-            .min()
-        {
-            Some(key) => {
-                let field: String = key.chars().take(QUOTED).collect();
-                Err(self.fault(&field, Fault::Undeclared))
-            }
-            None => Ok(()),
-        }
-    }
+        precipitation: optional(period.precipitation, AMOUNT, at, "precipitation")?,
+        precipitation_minimum: optional(
+            period.precipitation_minimum,
+            AMOUNT,
+            at,
+            "precipitation_minimum",
+        )?,
+        precipitation_maximum: optional(
+            period.precipitation_maximum,
+            AMOUNT,
+            at,
+            "precipitation_maximum",
+        )?,
+        precipitation_probability: optional(
+            period.precipitation_probability,
+            PERCENTAGE,
+            at,
+            "precipitation_probability",
+        )?,
+        thunder_probability: optional(
+            period.thunder_probability,
+            PERCENTAGE,
+            at,
+            "thunder_probability",
+        )?,
+        temperature_minimum: optional(
+            period.temperature_minimum,
+            TEMPERATURE,
+            at,
+            "temperature_minimum",
+        )?,
+        temperature_maximum: optional(
+            period.temperature_maximum,
+            TEMPERATURE,
+            at,
+            "temperature_maximum",
+        )?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_forecasts_interface::forecast as interface;
+    use atomos_forecasts_interface::reply::{CAUSES, Cause, Refusal};
     use jiff::Timestamp;
     use serde_json::json;
 
-    use super::{Cause, Error, Fault, Length, failed, read};
+    use super::{Error, Fault, Length, failed, made, read};
 
     /// A step of the interface, at `time`, with one period of an hour.
     fn step(time: i64) -> serde_json::Value {
@@ -712,6 +535,31 @@ mod tests {
         json!({ "forecast": forecast })
     }
 
+    /// The interface's forecast of one step of one period, every field
+    /// within its range.
+    fn read_by_the_interface() -> interface::Forecast {
+        interface::Forecast {
+            latitude: 59.92,
+            longitude: 10.74,
+            updated: 1_766_276_932,
+            fetched: 1_766_279_221,
+            expires: 1_766_281_033,
+            steps: vec![interface::Step {
+                time: 1_766_278_800,
+                temperature: 3.4,
+                periods: vec![interface::Period {
+                    hours: 1,
+                    symbol: "cloudy".to_owned(),
+                    ..interface::Period::default()
+                }],
+                ..interface::Step::default()
+            }],
+            ..interface::Forecast::default()
+        }
+    }
+
+    /// Technique: example. Oracle: specification, the interface's
+    /// `CellForecast` as the service writes it.
     #[test]
     fn a_forecast_of_the_interface_reads() {
         let answered = read(&answer(&[step(1_766_278_800), step(1_766_282_400)])).map(|forecast| {
@@ -730,261 +578,205 @@ mod tests {
         );
     }
 
+    /// Technique: partition, what the interface's reader refuses, said as
+    /// the field it names. Oracle: specification, the interface's
+    /// definition, read by its own reader (CONTRIBUTING §5d rule 4).
     #[test]
-    #[expect(clippy::too_many_lines, reason = "a table of faults, one row each")]
-    fn every_fault_names_its_field() {
-        let rows: Vec<(serde_json::Value, &str, Fault)> = vec![
-            (
-                json!([]),
-                "parameters",
-                Fault::Mistyped {
-                    expected: "an object",
-                },
-            ),
-            (json!({}), "parameters.forecast", Fault::Missing),
-            (json!({"forecast": {}}), "forecast.latitude", Fault::Missing),
-            (
-                json!({"forecast": {}, "extra": 1}),
-                "parameters.extra",
-                Fault::Undeclared,
-            ),
-            (
-                {
-                    let mut value = answer(&[]);
-                    value["other"] = json!(1);
-                    value
-                },
-                "parameters.other",
-                Fault::Undeclared,
-            ),
-            (
-                {
-                    let mut value = answer(&[]);
-                    value["forecast"]["latitude"] = json!("north");
-                    value
-                },
-                "forecast.latitude",
-                Fault::Mistyped {
-                    expected: "a number",
-                },
-            ),
-            (
-                {
-                    let mut value = answer(&[]);
-                    value["forecast"]["latitude"] = json!(91);
-                    value
-                },
-                "forecast.latitude",
-                Fault::OutOfRange,
-            ),
-            (
-                {
-                    let mut value = answer(&[]);
-                    value["forecast"]["updated"] = json!(1.5);
-                    value
-                },
-                "forecast.updated",
-                Fault::Mistyped {
-                    expected: "an integer of 64 bits",
-                },
-            ),
-            (
-                {
-                    let mut value = answer(&[]);
-                    value["forecast"]["fetched"] = json!(i64::MAX);
-                    value
-                },
-                "forecast.fetched",
-                Fault::OutOfRange,
-            ),
-            (
-                {
-                    let mut value = answer(&[]);
-                    value["forecast"]["steps"] = json!({});
-                    value
-                },
-                "forecast.steps",
-                Fault::Mistyped {
-                    expected: "an array",
-                },
-            ),
-            (
-                answer(&vec![step(1); 201]),
-                "forecast.steps",
-                Fault::TooMany { limit: 200 },
-            ),
+    fn what_the_interface_refuses_is_malformed_at_its_field() {
+        let mut extra = answer(&[step(1)]);
+        extra["forecast"]["zone"] = json!("UTC");
+        for (value, at, why) in [
+            (json!([]), "parameters", "is no object"),
+            (json!({}), "parameters.forecast", "is missing"),
+            (extra, "forecast.zone", "is no field of the interface"),
             (
                 answer(&[step(2), step(2)]),
                 "forecast.steps[1].time",
-                Fault::Unordered,
+                "is not after the step before it",
             ),
-            (
-                answer(&[json!(3)]),
-                "forecast.steps[0]",
-                Fault::Mistyped {
-                    expected: "an object",
-                },
-            ),
-            (
-                {
-                    let mut value = answer(&[step(1)]);
-                    value["forecast"]["zone"] = json!("UTC");
-                    value
-                },
-                "forecast.zone",
-                Fault::Undeclared,
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["wind_speed"] = json!(-1);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].wind_speed",
-                Fault::OutOfRange,
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] = json!([
-                        {"hours": 6, "symbol": "rain"},
-                        {"hours": 1, "symbol": "rain"}
-                    ]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods[1].hours",
-                Fault::Repeated,
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] = json!([{"hours": 3, "symbol": "rain"}]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods[0].hours",
-                Fault::OutOfRange,
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] = json!([{"hours": 1, "symbol": "Rain"}]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods[0].symbol",
-                Fault::Symbol {
-                    code: "Rain".to_owned(),
-                },
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] = json!([{"hours": 1, "symbol": 7}]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods[0].symbol",
-                Fault::Mistyped {
-                    expected: "a string",
-                },
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] = json!([{"hours": 1, "symbol": "rain", "wind": 1}]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods[0].wind",
-                Fault::Undeclared,
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] =
-                        json!([{"hours": 1, "symbol": "rain", "precipitation": "a lot"}]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods[0].precipitation",
-                Fault::Mistyped {
-                    expected: "a number",
-                },
-            ),
-            (
-                {
-                    let mut entry = step(1);
-                    entry["periods"] = json!([1, 2, 3, 4]);
-                    answer(&[entry])
-                },
-                "forecast.steps[0].periods",
-                Fault::TooMany { limit: 3 },
-            ),
-        ];
-        for (value, at, fault) in rows {
+        ] {
             assert_eq!(
                 read(&value),
                 Err(Error::Malformed {
                     at: at.to_owned(),
-                    fault
+                    fault: Fault::Unread { why }
                 }),
                 "{value}"
             );
         }
-    }
-
-    #[test]
-    fn a_fault_is_said_with_its_field() {
-        let error = read(&json!({})).expect_err("malformed");
         assert_eq!(
-            error.to_string(),
+            read(&json!({})).expect_err("malformed").to_string(),
             "the forecast service's answer is malformed: parameters.forecast is missing"
         );
-        let said = |fault: Fault| fault.to_string();
-        assert_eq!(said(Fault::Undeclared), "is no field of the interface");
-        assert_eq!(said(Fault::OutOfRange), "is outside its quantity's range");
-        assert_eq!(said(Fault::Unordered), "is not after the step's before it");
+    }
+
+    /// Technique: boundary values, each quantity just past its range, and
+    /// a time jiff cannot hold. Oracle: specification, the module's ranges
+    /// (a temperature within ±100 °C, a percentage within 0 to 100, ...).
+    #[test]
+    fn a_value_outside_its_quantity_s_range_is_named() {
+        let mut first = step(1);
+        first["periods"] = json!([{"hours": 1, "symbol": "cloudy"}]);
+        let base = answer(&[first]);
+        let forecast = [
+            ("altitude", json!(10_001.0)),
+            ("updated", json!(i64::MAX)),
+            ("fetched", json!(i64::MIN)),
+            ("expires", json!(i64::MAX)),
+        ];
+        let step = [
+            ("time", json!(i64::MAX)),
+            ("temperature", json!(100.1)),
+            ("temperature_percentile_10", json!(-100.1)),
+            ("temperature_percentile_90", json!(100.1)),
+            ("apparent_temperature", json!(-101.0)),
+            ("wind_speed", json!(-1.0)),
+            ("wind_speed_of_gust", json!(150.1)),
+            ("wind_from_direction", json!(360.1)),
+            ("relative_humidity", json!(100.1)),
+            ("air_pressure_at_sea_level", json!(499.9)),
+            ("cloud_area_fraction", json!(-0.1)),
+            ("fog_area_fraction", json!(100.1)),
+            ("dew_point_temperature", json!(100.1)),
+            ("ultraviolet_index_clear_sky", json!(50.1)),
+        ];
+        let period = [
+            ("precipitation", json!(-0.1)),
+            ("precipitation_minimum", json!(1000.1)),
+            ("precipitation_maximum", json!(-1.0)),
+            ("precipitation_probability", json!(100.1)),
+            ("thunder_probability", json!(-0.1)),
+            ("temperature_minimum", json!(-100.1)),
+            ("temperature_maximum", json!(100.1)),
+        ];
+        let places = forecast
+            .into_iter()
+            .map(|(field, value)| ("/forecast", "forecast", field, value))
+            .chain(
+                step.into_iter()
+                    .map(|(field, value)| ("/forecast/steps/0", "forecast.steps[0]", field, value)),
+            )
+            .chain(period.into_iter().map(|(field, value)| {
+                (
+                    "/forecast/steps/0/periods/0",
+                    "forecast.steps[0].periods[0]",
+                    field,
+                    value,
+                )
+            }));
+        for (pointer, at, field, value) in places {
+            let mut changed = base.clone();
+            changed.pointer_mut(pointer).expect("its place")[field] = value;
+            assert_eq!(
+                read(&changed),
+                Err(Error::Malformed {
+                    at: format!("{at}.{field}"),
+                    fault: Fault::OutOfRange
+                }),
+                "{at}.{field}"
+            );
+        }
         assert_eq!(
-            said(Fault::Repeated),
-            "is no longer than the period before it"
-        );
-        assert_eq!(
-            said(Fault::Symbol {
-                code: "x".to_owned()
-            }),
-            "\"x\" is no symbol's form"
-        );
-        assert_eq!(
-            said(Fault::TooMany { limit: 3 }),
-            "holds more than 3 entries"
-        );
-        assert_eq!(
-            said(Fault::Mistyped {
-                expected: "a string"
-            }),
-            "is not a string"
+            Fault::OutOfRange.to_string(),
+            "is outside its quantity's range"
         );
     }
 
+    /// Technique: partition, each length and a symbol of no form, which
+    /// the interface's reader never hands on. Oracle: specification, the
+    /// lengths 1, 6 and 12 hours, and a symbol MET could send.
     #[test]
-    fn the_interface_s_errors_are_read_typed() {
+    fn each_length_reads_and_a_symbol_of_no_form_is_named() {
+        for (hours, length) in [
+            (1, Length::OneHour),
+            (6, Length::SixHours),
+            (12, Length::TwelveHours),
+        ] {
+            let mut forecast = read_by_the_interface();
+            forecast.steps[0].periods[0].hours = hours;
+            let read = made(&forecast).expect("read");
+            assert_eq!(read.steps[0].periods[0].length, length);
+            assert_eq!(length.hours(), i64::from(hours));
+        }
+        let mut forecast = read_by_the_interface();
+        forecast.steps[0].periods[0].hours = 3;
         assert_eq!(
-            failed("de.ts13.atomos.Forecasts.NotHeld", &json!({})),
-            Error::NotHeld
+            made(&forecast),
+            Err(Error::Malformed {
+                at: "forecast.steps[0].periods[0].hours".to_owned(),
+                fault: Fault::OutOfRange
+            })
+        );
+        let mut forecast = read_by_the_interface();
+        forecast.steps[0].periods[0].symbol = "Rain".to_owned();
+        let refused = made(&forecast).expect_err("refused");
+        assert_eq!(
+            refused,
+            Error::Malformed {
+                at: "forecast.steps[0].periods[0].symbol".to_owned(),
+                fault: Fault::Symbol {
+                    code: "Rain".to_owned()
+                }
+            }
         );
         assert_eq!(
-            failed("de.ts13.atomos.Forecasts.TooMany", &json!({})),
-            Error::TooMany
+            refused.to_string(),
+            "the forecast service's answer is malformed: \
+             forecast.steps[0].periods[0].symbol \"Rain\" is no symbol's form"
         );
-        for cause in [
-            Cause::Network,
-            Cause::Throttled,
-            Cause::Refused,
-            Cause::Malformed,
-            Cause::State,
+    }
+
+    /// Technique: partition, each of the interface's errors: too long, no
+    /// JSON and a field it names. Oracle: specification, the whole
+    /// forecast is named where no field is.
+    #[test]
+    fn each_refusal_of_the_interface_s_is_said_at_its_place() {
+        let json = serde_json::from_str::<serde_json::Value>("{").expect_err("no JSON");
+        for (error, at, why) in [
+            (
+                interface::Error::TooLarge,
+                "forecast",
+                "is longer than is read",
+            ),
+            (interface::Error::Json(json), "forecast", "is no JSON"),
+            (
+                interface::Error::Invalid {
+                    at: "forecast.steps".to_owned(),
+                    why: "holds no step",
+                },
+                "forecast.steps",
+                "holds no step",
+            ),
         ] {
             assert_eq!(
+                Error::from(error),
+                Error::Malformed {
+                    at: at.to_owned(),
+                    fault: Fault::Unread { why }
+                }
+            );
+        }
+    }
+
+    /// Technique: partition, each error the interface declares, one it
+    /// does not, and parameters that are not the error's. Oracle:
+    /// specification, the interface's errors, read by its own reader.
+    #[test]
+    fn the_interface_s_errors_are_read_typed() {
+        for (refusal, error) in [
+            (Refusal::NotHeld, Error::NotHeld),
+            (Refusal::TooMany, Error::TooMany),
+        ]
+        .into_iter()
+        .chain(CAUSES.map(|cause| (Refusal::Unavailable(cause), Error::Unavailable { cause })))
+        {
+            let reply = refusal.reply();
+            assert_eq!(
                 failed(
-                    "de.ts13.atomos.Forecasts.Unavailable",
-                    &json!({"cause": cause.word()})
+                    &reply.error.expect("an error"),
+                    &serde_json::Value::Object(reply.parameters)
                 ),
-                Error::Unavailable { cause }
+                error
             );
         }
         assert_eq!(
@@ -997,45 +789,24 @@ mod tests {
             }
         );
         assert_eq!(
-            failed("de.ts13.atomos.ForecastsX.NotHeld", &json!({})),
+            failed(&"x".repeat(100), &json!({})),
             Error::Undeclared {
-                error: "de.ts13.atomos.ForecastsX.NotHeld".to_owned()
-            }
-        );
-        assert_eq!(
-            failed(
-                "de.ts13.atomos.Forecasts.Unavailable",
-                &json!({"cause": "flood"})
-            ),
-            Error::Malformed {
-                at: "parameters.cause".to_owned(),
-                fault: Fault::OutOfRange
+                error: "x".repeat(64)
             }
         );
         assert_eq!(
             failed("de.ts13.atomos.Forecasts.NotHeld", &json!({"why": 1})),
             Error::Malformed {
                 at: "parameters.why".to_owned(),
-                fault: Fault::Undeclared
-            }
-        );
-        assert_eq!(
-            failed("de.ts13.atomos.Forecasts.TooMany", &json!(null)),
-            Error::Malformed {
-                at: "parameters".to_owned(),
-                fault: Fault::Mistyped {
-                    expected: "an object"
+                fault: Fault::Unread {
+                    why: "is no field of the interface"
                 }
-            }
-        );
-        assert_eq!(
-            failed(&"x".repeat(100), &json!({})),
-            Error::Undeclared {
-                error: "x".repeat(64)
             }
         );
     }
 
+    /// Technique: partition, each error. Oracle: specification, what the
+    /// person is told of it.
     #[test]
     fn each_error_says_what_happened() {
         assert_eq!(
@@ -1050,21 +821,6 @@ mod tests {
             "the forecast service has no forecast of the place, and could fetch none: \
              the network failed"
         );
-        let causes = [
-            (
-                Cause::Throttled,
-                "MET Norway throttles the machine for a while",
-            ),
-            (Cause::Refused, "MET Norway refuses the machine for a while"),
-            (Cause::Malformed, "MET Norway's answer was no forecast"),
-            (
-                Cause::State,
-                "the forecast service could not read or keep its own state",
-            ),
-        ];
-        for (cause, said) in causes {
-            assert_eq!(cause.to_string(), said);
-        }
         assert_eq!(
             Error::TooMany.to_string(),
             "the forecast service is serving and fetching as much as it may"

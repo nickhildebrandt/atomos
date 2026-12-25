@@ -2,8 +2,9 @@
 
 //! The feed once granted: the relay of a group's events, framed, with every
 //! process cleared, nothing sent before the first ask and each read sent as
-//! it comes after it; how a relay ends; and the session's side reading the
-//! frames, refusing a frame no group gives and saying a service gone. The
+//! it comes after it; how a relay ends; and the session's client reading
+//! the frames the relay sends (the client's refusals of what no relay
+//! sends are atomos-search-feed-interface's tests/client.rs). The
 //! group here marks the test's directory, which any user may make, where
 //! the service's marks the home's whole file system.
 
@@ -18,9 +19,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use atomos_search_feed::client::{Feed, frame};
+use atomos_search_feed::Error;
 use atomos_search_feed::service::relay;
-use atomos_search_feed::{BATCH, EVENTS, Error, REPORTS};
+use atomos_search_feed_interface::client::Feed;
+use atomos_search_feed_interface::{BATCH, EVENTS, REPORTS, frame};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
@@ -115,7 +117,7 @@ fn the_asks_read_with_the_call_are_answered_first() {
     let mut said = Vec::new();
     theirs.read_to_end(&mut said).expect("read");
     let mut frames = Vec::new();
-    while let Some(read) = frame(&mut said).expect("a frame") {
+    while let Some(read) = frame::read(&mut said).expect("a frame") {
         frames.push(read);
     }
     assert_eq!(said, Vec::<u8>::new());
@@ -182,45 +184,6 @@ fn a_relay_that_cannot_read_its_group_or_pass_it_on_says_so() {
 }
 
 #[test]
-fn a_frame_longer_than_a_batch_or_a_feed_ended_is_said() {
-    let (ours, mut theirs) = UnixStream::pair().expect("a pair");
-    let too_long = u32::try_from(BATCH + 1).expect("short");
-    theirs.write_all(&too_long.to_le_bytes()).expect("sent");
-    let refused = Feed::new(ours).waiting().expect_err("too long");
-    assert!(
-        matches!(refused, Error::Frame { length } if length == BATCH + 1),
-        "{refused:?}"
-    );
-    // One the far side no longer reads, and one that ends.
-    let (ours, theirs) = UnixStream::pair().expect("a pair");
-    drop(theirs);
-    let unsent = Feed::new(ours).waiting().expect_err("gone");
-    assert!(matches!(unsent, Error::Framing(_)), "{unsent:?}");
-    let (ours, theirs) = UnixStream::pair().expect("a pair");
-    theirs.shutdown(Shutdown::Write).expect("shut");
-    let ended = Feed::new(ours).waiting().expect_err("ended");
-    assert!(matches!(ended, Error::Ended), "{ended:?}");
-    // One whose service ends with the ask unread: the kernel says the
-    // connection reset, and the read fails.
-    let (ours, theirs) = UnixStream::pair().expect("a pair");
-    let dying = std::thread::spawn(move || assert!(readable(&theirs)));
-    let reset = Feed::new(ours).waiting().expect_err("reset");
-    assert!(matches!(reset, Error::Framing(_)), "{reset:?}");
-    dying.join().expect("ended");
-    for error in [refused, unsent, ended, reset] {
-        assert_ne!(atomos_error::said(&error), "");
-    }
-    // Part of a frame is no frame yet.
-    let mut pending = vec![3, 0, 0];
-    assert_eq!(frame(&mut pending).expect("no frame yet"), None);
-    pending.extend([0, b'a']);
-    assert_eq!(frame(&mut pending).expect("no frame yet"), None);
-    pending.extend(*b"bc");
-    assert_eq!(frame(&mut pending).expect("a frame"), Some(b"abc".to_vec()));
-    assert_eq!(pending, Vec::<u8>::new());
-}
-
-#[test]
 fn an_answer_ends_though_the_group_never_runs_dry() {
     // A group that always holds an event: a pipe a thread keeps writing
     // one to, until the relay is gone.
@@ -244,7 +207,7 @@ fn an_answer_ends_though_the_group_never_runs_dry() {
         assert!(readable(&theirs), "the answer stopped");
         let read = theirs.read(&mut chunk).expect("read");
         pending.extend_from_slice(&chunk[..read]);
-        while let Some(one) = frame(&mut pending).expect("a frame") {
+        while let Some(one) = frame::read(&mut pending).expect("a frame") {
             if one.is_empty() {
                 break 'answer;
             }

@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
+use atomos_config::schema::desktop::ALARMS_BUS_NAME;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
@@ -346,8 +346,9 @@ fn clocks_state(desktop: &Desktop) -> String {
 /// the watch known to see the bus before anything is asked.
 fn clocks_closed_and_bus_watched(desktop: &Desktop) {
     desktop.as_ada(&format!(
-        "systemctl --user stop {CLOCKS} {ALARMS_UNIT} && systemd-run --user -q --unit={WATCHED} \
-         busctl --user monitor --json=short"
+        "systemctl --user stop {CLOCKS} {} && systemd-run --user -q --unit={WATCHED} \
+         busctl --user monitor --json=short",
+        atomos_wake_interface::SERVICE
     ));
     assert_eq!(
         clocks_state(desktop),

@@ -69,6 +69,7 @@ mod panics;
 mod pauses;
 mod preconditions;
 mod processor;
+mod program_libraries;
 pub mod quarantine;
 mod records;
 mod rustdoc;
@@ -317,8 +318,8 @@ pub enum Set {
     /// The `docs` stage's: the documentation's structure.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
-    /// configuration, as the index holds them, and the direction between
-    /// the crates.
+    /// configuration, as the index holds them, the direction between the
+    /// crates, and who links a program's library.
     Deps,
 }
 
@@ -374,6 +375,7 @@ pub const RULES: &[Rule] = &[
     manifests::DEPENDENCY_RECORDS,
     manifests::CRATE_TABLE,
     direction::RULE,
+    program_libraries::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     licences::RULE,
@@ -598,6 +600,7 @@ mod tests {
                 "\u{a7}4",
                 "\u{a7}5",
                 "\u{a7}5 direction",
+                "\u{a7}5d rule 4",
                 "\u{a7}5d.1",
                 "\u{a7}5d.2",
                 "\u{a7}11",

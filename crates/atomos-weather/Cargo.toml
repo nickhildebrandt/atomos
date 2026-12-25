@@ -31,15 +31,15 @@ adw = { workspace = true }
 atomos-desktop-kit = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The forecast service's interface: its socket and its calls, by the one
+# definition the service serves (§5d rule 4).
+atomos-forecasts-interface = { workspace = true }
 # The desktop's one message type, which the program names its messages and
 # its key table by (§5d rule 28); its catalogues' reader and writer make the
 # translations test's template and merge every catalogue with it (R9.4).
 atomos-gettext = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
-# The forecast service's socket, named from atomos's namespace (decision
-# 0319).
-atomos-namespace = { workspace = true }
 # The places a forecast is shown for, their names' catalogue, the city
 # nearest a position and the sun's rise and set at one (decision 0206).
 atomos-places = { workspace = true }

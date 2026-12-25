@@ -277,6 +277,9 @@ atomos-report-oracles = { workspace = true }
 # within a deadline, what it says held to the page (`run` and `transcript`,
 # decision 0072): a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The alarm service's unit, which the alarms' acceptance stops and
+# starts by the name the broker answers (decision 0138).
+atomos-wake-interface = { workspace = true }
 # The compositor's bounds the desktop's acceptance holds hostile clients
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).

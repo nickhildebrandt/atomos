@@ -27,14 +27,17 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
+# Where it listens, whom it answers and the request and answer, one
+# definition for it and the alarm service (decision 0138, §5d rule 4).
+atomos-wake-interface = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The table of wakes held to any run of connections, requests, ends and
-# expiries (§7); the reader of a request is held to any input by the afl
-# target fuzz/targets/read_wake_request.rs.
+# expiries (§7); the reader of a request, atomos-wake-interface's, is held
+# to any input by the afl target fuzz/targets/read_wake_request.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

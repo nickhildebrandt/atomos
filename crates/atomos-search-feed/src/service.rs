@@ -32,26 +32,29 @@
 //! where the peer ends the connection or sends anything else, or the group
 //! ends.
 
-use std::io::{Read as _, Write as _};
+use std::io::Read as _;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use atomos_mounts::Mount;
+use atomos_search_feed_interface::refusal::Refusal;
+use atomos_search_feed_interface::{
+    ASK, BATCH, DEFINITION, EVENTS, GRANT, INTERFACE, LIMIT, PATIENCE, REPORTS, frame,
+};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled, Received};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_varlink::service::{Failure, Info};
 use serde_json::{Map, Value};
 
-use crate::grant::{self, Dataset, Refusal};
-use crate::{ASK, BATCH, DEFINITION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, REPORTS};
+use crate::Error;
+use crate::grant::{self, Dataset};
 
 /// The most reads of the group one answer holds: 16 MiB, more than the
 /// kernel's queue holds when full -- 16384 events of at most some 600 bytes
@@ -109,7 +112,7 @@ fn served(
     let peer = atomos_peer::User::of(&connection).map_err(Error::Caller)?;
     let info = info();
     let (call, descriptors) = loop {
-        let received = next(&mut connection, deadline)?;
+        let received = next(&mut connection, deadline, patience)?;
         let Message::Call(call) = received.message else {
             return Err(Error::Varlink(connection::Error::Unexpected("reply")));
         };
@@ -232,20 +235,30 @@ pub fn shed() -> Result<(), Errno> {
     })
 }
 
-/// The next message, waited for until `deadline` at most.
-fn next(connection: &mut Connection, deadline: Instant) -> Result<Received, Error> {
-    waited(connection, PollFlags::IN, deadline, |connection| {
-        loop {
-            if let Some(received) = connection.received().map_err(Error::Varlink)? {
-                return Ok(Some(received));
+/// The next message, waited for until `deadline`, the end of `patience`,
+/// at most.
+fn next(
+    connection: &mut Connection,
+    deadline: Instant,
+    patience: Duration,
+) -> Result<Received, Error> {
+    waited(
+        connection,
+        PollFlags::IN,
+        (deadline, patience),
+        |connection| {
+            loop {
+                if let Some(received) = connection.received().map_err(Error::Varlink)? {
+                    return Ok(Some(received));
+                }
+                match connection.fill().map_err(Error::Varlink)? {
+                    Filled::Read => {}
+                    Filled::Ended => return Err(Error::Varlink(connection::Error::Ended)),
+                    Filled::Waiting => return Ok(None),
+                }
             }
-            match connection.fill().map_err(Error::Varlink)? {
-                Filled::Read => {}
-                Filled::Ended => return Err(Error::Varlink(connection::Error::Ended)),
-                Filled::Waiting => return Ok(None),
-            }
-        }
-    })
+        },
+    )
 }
 
 /// `reply` sent whole, waited for [`PATIENCE`] at most.
@@ -254,47 +267,27 @@ fn send(connection: &mut Connection, reply: &Reply) -> Result<(), Error> {
     waited(
         connection,
         PollFlags::OUT,
-        Instant::now() + PATIENCE,
+        (Instant::now() + PATIENCE, PATIENCE),
         |connection| Ok(connection.flush().map_err(Error::Varlink)?.then_some(())),
     )
 }
 
 /// What `step` gives once it gives it, `connection` waited on for
-/// `events` between its tries, until `deadline` at most.
+/// `events` between its tries, until `deadline` -- the end of `patience`
+/// -- at most: a wait past it is said as the patience it had.
 fn waited<T>(
     connection: &mut Connection,
     events: PollFlags,
-    deadline: Instant,
+    (deadline, patience): (Instant, Duration),
     mut step: impl FnMut(&mut Connection) -> Result<Option<T>, Error>,
 ) -> Result<T, Error> {
     loop {
         if let Some(done) = step(connection)? {
             return Ok(done);
         }
-        ready(connection.as_fd(), events, deadline)?;
+        atomos_varlink::client::ready(connection.as_fd(), events, deadline, patience)
+            .map_err(Error::Varlink)?;
     }
-}
-
-/// Waits until `socket` is ready for `events`, or `deadline` passed; a
-/// signal makes it wait again for what is left.
-pub(crate) fn ready(
-    socket: BorrowedFd<'_>,
-    events: PollFlags,
-    deadline: Instant,
-) -> Result<(), Error> {
-    let ready = retry_on_intr(|| {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let left = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        atomos_syscall::event::poll(&mut [PollFd::new(&socket, events)], Some(&left))
-    })
-    .map_err(Error::Exchange)?;
-    if ready == 0 {
-        return Err(Error::Varlink(connection::Error::TimedOut(PATIENCE)));
-    }
-    Ok(())
 }
 
 /// The events of `group` relayed over `connection`, `read` the bytes the
@@ -376,43 +369,30 @@ fn passed_on(
     Ok(true)
 }
 
-/// `bytes` sent as one frame: their length, then them.
-fn framed(mut connection: &UnixStream, bytes: &[u8]) -> Result<(), Error> {
-    // A frame is a read of a group: at most a batch.
-    let length = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
-    connection
-        .write_all(&length.to_le_bytes())
-        .and_then(|()| connection.write_all(bytes))
-        .map_err(Error::Framing)
+/// `bytes` sent as one frame of the interface's.
+fn framed(connection: &UnixStream, bytes: &[u8]) -> Result<(), Error> {
+    frame::write(connection, bytes).map_err(Error::Framing)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::AsFd as _;
     use std::os::unix::net::UnixStream;
     use std::time::{Duration, Instant};
 
-    use atomos_syscall::event::PollFlags;
+    use atomos_search_feed_interface::{LIMIT, PATIENCE};
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection;
     use atomos_varlink::message::Call;
     use serde_json::Map;
 
-    use super::{Scope, ready, served};
-    use crate::{Error, LIMIT, PATIENCE};
+    use super::{Scope, served};
+    use crate::Error;
 
-    #[test]
-    fn a_wait_past_its_deadline_is_said_as_the_patience_it_had() {
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let late = ready(ours.as_fd(), PollFlags::IN, Instant::now()).expect_err("nothing came");
-        assert!(
-            matches!(late, Error::Varlink(connection::Error::TimedOut(patience)) if patience == PATIENCE),
-            "{late:?}"
-        );
-        ready(ours.as_fd(), PollFlags::OUT, Instant::now()).expect("writable at once");
-    }
-
+    /// Technique: boundary, a peer that keeps the connection busy past its
+    /// patience (CONTRIBUTING.md §5d rule 38). Oracle: specification, the
+    /// patience is the connection's, not each call's: the asking ends as a
+    /// timeout of the patience the connection was given.
     #[test]
     fn a_peer_that_asks_what_the_service_is_but_never_for_a_grant_is_ended() {
         // Each answer comes at once, and the next call at once after it,
@@ -436,7 +416,7 @@ mod tests {
         }
         let ended = served.join().expect("served").expect_err("ended");
         assert!(
-            matches!(ended, Error::Varlink(connection::Error::TimedOut(_))),
+            matches!(ended, Error::Varlink(connection::Error::TimedOut(within)) if within == patience),
             "{ended:?}"
         );
     }

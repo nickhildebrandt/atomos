@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_frametrace::compositor::{Presented, Record};
+use atomos_compositor_interface::frame_record::{Presented, Record};
 use atomos_frametrace::scene::{CURSOR, FIRST, PRIMARY, Scene};
 use atomos_frametrace::tracefs::{EVENTS, PROBES};
 use atomos_testkit::run::Run;

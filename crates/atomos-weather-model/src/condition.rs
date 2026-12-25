@@ -26,9 +26,9 @@
 //! few-clouds icons are their night pictures. The text tells all 41 apart.
 //!
 //! **A code MET adds is read, not refused.** The forecast service checks a
-//! symbol's form and no list of conditions (`atomos-forecasts`,
-//! `src/symbol.rs`), so that one period's new code does not make the whole
-//! forecast unreadable. A code of that form -- lowercase ASCII words joined
+//! symbol's form and no list of conditions, by the one form both read
+//! (`atomos_forecasts_interface::symbol`), so that one period's new code
+//! does not make the whole forecast unreadable. A code of that form -- lowercase ASCII words joined
 //! by single underscores, at most [`LONGEST`] bytes -- that is none of the
 //! 41 conditions with its variant reads as an unknown symbol: it keeps its
 //! code, and claims nothing. Its text is libgweather's "Unknown" of the
@@ -43,6 +43,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_forecasts_interface::symbol::{LONGEST, well_formed};
 use atomos_gettext::Message;
 
 use crate::text::{self, Domain, Text};
@@ -207,11 +208,6 @@ pub enum Icon {
     Storm,
 }
 
-/// The longest code read, in bytes: the forecast service's bound
-/// (`atomos_forecasts::symbol::LONGEST`); MET's longest,
-/// `lightssleetshowersandthunder_polartwilight`, is 42.
-pub const LONGEST: usize = 64;
-
 /// A code of no symbol's form.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{code:?} is no symbol's form")]
@@ -280,17 +276,6 @@ impl fmt::Debug for Code {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(self.as_str(), formatter)
     }
-}
-
-/// Whether `code` is of a symbol's form, as the forecast service checks
-/// it: at most [`LONGEST`] bytes of words of lowercase ASCII letters,
-/// joined by single underscores.
-#[must_use]
-pub fn well_formed(code: &str) -> bool {
-    code.len() <= LONGEST
-        && code
-            .split('_')
-            .all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase()))
 }
 
 impl Condition {

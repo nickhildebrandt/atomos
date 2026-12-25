@@ -15,9 +15,10 @@
 //! places ([`atomos_weather_model::text::Domain`]).
 
 use atomos_desktop_kit::translation;
+use atomos_forecasts_interface::reply::Cause;
 use atomos_gettext::Message;
 use atomos_places::Name;
-use atomos_weather_model::forecast::{self, Cause};
+use atomos_weather_model::forecast;
 use atomos_weather_model::text::{Domain, Text};
 
 use crate::forecasts;
@@ -272,9 +273,10 @@ pub fn place_name(name: &Name) -> String {
 mod tests {
     use std::path::PathBuf;
 
+    use atomos_forecasts_interface::reply::Cause;
     use atomos_places::Name;
     use atomos_varlink::connection;
-    use atomos_weather_model::forecast::{self, Cause, Fault};
+    use atomos_weather_model::forecast::{self, Fault};
     use atomos_weather_model::text::Text;
 
     use super::{
@@ -318,7 +320,7 @@ mod tests {
         assert_eq!(
             answered(forecast::Error::Malformed {
                 at: "forecast".to_owned(),
-                fault: Fault::Missing,
+                fault: Fault::Unread { why: "is missing" },
             }),
             UNREADABLE
         );

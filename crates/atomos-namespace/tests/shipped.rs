@@ -152,7 +152,7 @@ fn every_description_and_socket_unit_a_crate_ships_is_named_within_the_namespace
     let paths: Vec<&str> = files.iter().map(|(path, _)| path.as_str()).collect();
     for read in [
         "crates/atomos-forecasts/data/atomos-forecasts.socket",
-        "crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink",
+        "crates/atomos-forecasts-interface/data/de.ts13.atomos.Forecasts.varlink",
         "crates/atomos-login/data/de.ts13.atomos.Login.varlink",
         "crates/atomos-power/data/de.ts13.atomos.Power.varlink",
         "crates/atomos-varlink/data/org.varlink.service.varlink",

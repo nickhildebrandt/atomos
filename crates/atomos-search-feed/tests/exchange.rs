@@ -3,29 +3,28 @@
 //! The exchange over the feed's socket, both ways: the service's answers
 //! to the Varlink service interface, to `Grant` refused with each typed
 //! error a user without a mount of their own meets, to what is no call it
-//! answers; and the session's side reading each answer -- a refusal by its
-//! name, a reply that is no grant as none, the frames that follow a grant
-//! in the very bytes of its reply. A grant served whole is atomos-search's
-//! tests/namespaced.rs.
+//! answers; and the session's client, atomos-search-feed-interface's,
+//! reading the service's own refusals by their names. The client against
+//! every other answer is the interface crate's tests/client.rs; a grant
+//! served whole is tests/namespaced.rs.
 
 mod common;
 
 use std::fs;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-use atomos_search_feed::client::requested;
-use atomos_search_feed::grant::Refusal;
-use atomos_search_feed::{DESCRIPTION, Error, GRANT, INTERFACE, LIMIT, PATIENCE};
-use atomos_testkit::run::Run;
-use atomos_testkit::timeout::Timeout;
+use atomos_search_feed::Error;
+use atomos_search_feed_interface::client::requested;
+use atomos_search_feed_interface::refusal::Refusal;
+use atomos_search_feed_interface::{DESCRIPTION, GRANT, INTERFACE, LIMIT, PATIENCE};
 use atomos_varlink::client::Client;
 use atomos_varlink::connection;
 use atomos_varlink::message::Call;
 use serde_json::{Map, Value, json};
 
-use common::{answering, opened, service};
+use common::{opened, service};
 
 /// `call` of the service at `path` with `descriptors`, asked to upgrade
 /// where `upgrade` says: the reply's error and parameters.
@@ -45,51 +44,6 @@ fn called(
     call.upgrade = upgrade;
     let answer = client.call(&call, descriptors, PATIENCE).expect("answered");
     (answer.reply.error, Value::Object(answer.reply.parameters))
-}
-
-#[test]
-fn the_interface_describes_its_method_and_every_refusal() {
-    assert_eq!(INTERFACE, "de.ts13.atomos.SearchFeed");
-    assert_eq!(GRANT, format!("{INTERFACE}.Grant"));
-    assert!(DESCRIPTION.contains("interface de.ts13.atomos.SearchFeed\n"));
-    assert!(DESCRIPTION.contains("method Grant() -> (datasets: []string)\n"));
-    for refusal in [
-        Refusal::NoHome { passed: 0 },
-        Refusal::ExpectedUpgrade,
-        Refusal::NoDirectory,
-        Refusal::Foreign { owner: 0, peer: 0 },
-        Refusal::NoMountRoot,
-        Refusal::Unmounted { id: 0 },
-        Refusal::Part { root: "/".into() },
-        Refusal::NotAHome {
-            kind: "vfat".into(),
-            origin: "/dev/sdb1".into(),
-        },
-        Refusal::Elsewhere { point: "/".into() },
-        Refusal::MountsUnreadable,
-        Refusal::Kernel(atomos_syscall_process::Errno::PERM),
-    ] {
-        let word = refusal.word();
-        let member = word
-            .strip_prefix("de.ts13.atomos.SearchFeed.")
-            .expect(&word);
-        assert!(
-            DESCRIPTION.contains(&format!("error {member} (")),
-            "{member}"
-        );
-    }
-}
-
-#[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
-fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.SearchFeed.varlink");
-    let output = Run::new("varlinkctl")
-        .args(["validate-idl", path.to_str().expect("a path")])
-        .timeout(Timeout::Answer)
-        .output()
-        .expect("varlinkctl ran");
-    assert!(output.status.success(), "{output:?}");
 }
 
 #[test]
@@ -184,7 +138,10 @@ fn a_home_refused_is_said_to_the_session_by_its_name() {
     let (path, served) = service(place.path(), atomos_mounts::table());
     let refused = requested(&path, &opened(home.path())).expect_err("no mount's root");
     assert!(
-        matches!(refused, Error::Refused(Refusal::NoMountRoot)),
+        matches!(
+            refused,
+            atomos_search_feed_interface::Error::Refused(Refusal::NoMountRoot)
+        ),
         "{refused:?}"
     );
     let ended = served.join().expect("served").expect_err("refused");
@@ -198,7 +155,10 @@ fn a_home_refused_is_said_to_the_session_by_its_name() {
     let (path, served) = service(place.path(), Err(unread));
     let refused = requested(&path, &opened(home.path())).expect_err("no table");
     assert!(
-        matches!(refused, Error::Refused(Refusal::MountsUnreadable)),
+        matches!(
+            refused,
+            atomos_search_feed_interface::Error::Refused(Refusal::MountsUnreadable)
+        ),
         "{refused:?}"
     );
     let ended = served.join().expect("served").expect_err("refused");
@@ -228,87 +188,6 @@ fn a_peer_that_sends_no_call_or_none_at_all_is_not_served() {
         matches!(ended, Error::Varlink(connection::Error::Ended)),
         "{ended:?}"
     );
-}
-
-#[test]
-fn a_service_that_is_not_there_is_said() {
-    let place = tempfile::tempdir().expect("a place");
-    let unreachable =
-        requested(&place.path().join("none"), &opened(place.path())).expect_err("no service");
-    assert!(
-        matches!(unreachable, Error::Unreachable { .. }),
-        "{unreachable:?}"
-    );
-    assert!(atomos_error::said(&unreachable).contains("cannot be reached"));
-}
-
-#[test]
-fn only_a_reply_that_names_the_datasets_is_a_grant() {
-    let place = tempfile::tempdir().expect("a place");
-    // Words that merely begin as a feed's once did are no reply at all.
-    for (answer, expected) in [
-        (&b"feed\0"[..], "no message"),
-        (b"{\"parameters\":{}}\0", "no datasets"),
-        (b"{\"parameters\":{\"datasets\":[1]}}\0", "no names"),
-        (b"{\"parameters\":{\"datasets\":\"child\"}}\0", "no list"),
-        (
-            b"{\"error\":\"org.example.Refused\",\"parameters\":{}}\0",
-            "another's",
-        ),
-    ] {
-        let (path, answered) = answering(place.path(), answer.to_vec(), drop);
-        let refused = requested(&path, &opened(place.path())).expect_err(expected);
-        match expected {
-            "no message" => assert!(matches!(refused, Error::Varlink(_)), "{refused:?}"),
-            "another's" => assert!(
-                matches!(&refused, Error::Refused(Refusal::Other { error }) if error == "org.example.Refused"),
-                "{refused:?}"
-            ),
-            _ => assert!(matches!(refused, Error::Answer), "{expected}: {refused:?}"),
-        }
-        answered.join().expect("answered");
-        fs::remove_file(&path).expect("removed");
-    }
-    // A service gone before it answers.
-    let (path, answered) = answering(place.path(), Vec::new(), drop);
-    let ended = requested(&path, &opened(place.path())).expect_err("gone");
-    assert!(
-        matches!(ended, Error::Varlink(connection::Error::Ended)),
-        "{ended:?}"
-    );
-    answered.join().expect("ended");
-}
-
-#[test]
-fn the_frames_that_follow_a_grant_are_read_from_the_bytes_of_its_reply_on() {
-    // A service that sends the first half of a frame in the reply's own
-    // write: the session keeps what Varlink read past the reply.
-    let place = tempfile::tempdir().expect("a place");
-    let mut answer = b"{\"parameters\":{\"datasets\":[\"child\"]}}\0".to_vec();
-    answer.extend(3_u32.to_le_bytes());
-    answer.extend(b"o");
-    let (path, granting) = answering(place.path(), answer, |mut connection| {
-        let mut asked = [0_u8; 1];
-        connection.read_exact(&mut asked).expect("asked");
-        assert_eq!(&asked, b"?");
-        let mut rest = b"ne".to_vec();
-        rest.extend(3_u32.to_le_bytes());
-        rest.extend(b"two");
-        rest.extend(0_u32.to_le_bytes());
-        connection.write_all(&rest).expect("sent");
-        connection.read_exact(&mut asked).expect("asked");
-        // Then it ends.
-    });
-    let granted = requested(&path, &opened(place.path())).expect("a feed");
-    assert_eq!(granted.datasets, ["child"]);
-    let mut feed = granted.feed;
-    assert_eq!(
-        feed.waiting().expect("frames"),
-        [b"one".to_vec(), b"two".to_vec()]
-    );
-    let ended = feed.waiting().expect_err("ended");
-    assert!(matches!(ended, Error::Ended), "{ended:?}");
-    granting.join().expect("granted");
 }
 
 /// The variable that makes this test binary a run that connects to the
@@ -361,21 +240,4 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s(
         matches!(&ended, Error::Refused(Refusal::NoHome { passed: 0 })),
         "{ended:?}"
     );
-}
-
-/// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's name,
-/// its errors and its socket. Oracle: specification, decision 0319's
-/// names.
-#[test]
-fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
-    assert_eq!(
-        atomos_search_feed::DEFINITION.name(),
-        "de.ts13.atomos.SearchFeed"
-    );
-    assert_eq!(atomos_search_feed::INTERFACE, "de.ts13.atomos.SearchFeed");
-    assert_eq!(
-        atomos_search_feed::SOCKET,
-        "/run/atomos-search-feed/de.ts13.atomos.SearchFeed"
-    );
-    assert_eq!(atomos_search_feed::GRANT, "de.ts13.atomos.SearchFeed.Grant");
 }

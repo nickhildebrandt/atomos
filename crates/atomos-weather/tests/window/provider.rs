@@ -10,7 +10,8 @@ use std::collections::HashMap;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_weather::forecasts::Method;
+use atomos_forecasts_interface::call::Method;
+use atomos_weather::forecasts;
 use atomos_weather::search_provider::{
     self, Activate, Call, INTERFACE, INTROSPECTION, Initial, Launch, Metas, OBJECT, Places,
     Subsearch, UNREAD,
@@ -218,7 +219,7 @@ fn metas() {
         &(vec![format!("place:{OSLO}")],).to_variant(),
     );
     // The deadline, and room for a loaded machine's scheduling.
-    assert!(began.elapsed() < Method::Held.deadline() * 20);
+    assert!(began.elapsed() < forecasts::deadline(Method::Held) * 20);
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let _ = shell.close_sync(gio::Cancellable::NONE);
 }

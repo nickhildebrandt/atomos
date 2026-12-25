@@ -8,7 +8,7 @@
 //! root the person owns on any other mount is refused, and a mount
 //! beneath the home that is no child dataset of it is left out. A home
 //! that is a file system of the user's own, and a dataset beneath it, are
-//! atomos-search's tests/namespaced.rs; the refusals as the reply names
+//! tests/namespaced.rs; the refusals as the reply names
 //! them are each turned into the reply and back.
 
 mod common;
@@ -18,9 +18,9 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use atomos_mounts::Mount;
-use atomos_search_feed::INTERFACE;
-use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::grant::granted;
+use atomos_search_feed_interface::INTERFACE;
+use atomos_search_feed_interface::refusal::Refusal;
 use atomos_syscall_process::Errno;
 use atomos_varlink::message::Reply;
 use serde_json::{Map, json};

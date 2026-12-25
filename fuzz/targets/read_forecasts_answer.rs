@@ -9,7 +9,7 @@
 
 use atomos_forecasts::answer::read;
 use atomos_forecasts::cell::Cell;
-use atomos_forecasts::forecast::{self, STEPS};
+use atomos_forecasts_interface::forecast::{self, STEPS};
 
 /// One run: read the input as MET's answer.
 fn exercise(data: &[u8]) {

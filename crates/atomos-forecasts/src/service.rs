@@ -72,14 +72,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use atomos_error::said;
+use atomos_forecasts_interface::forecast::Forecast;
+use atomos_forecasts_interface::reply::{self, Cause, Refusal};
 use atomos_journal::Priority;
 use atomos_varlink::message::Reply;
 
 use crate::cache::{Kept, Store};
 use crate::cell::Cell;
 use crate::fetch::{Fetch, Fetched, Fetcher};
-use crate::forecast::Forecast;
-use crate::interface::{self, Cause, Request};
+use crate::interface::Request;
 use crate::journal::Journal;
 use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 use crate::time::{http_date, since_1970};
@@ -160,10 +161,10 @@ impl Answer {
     #[must_use]
     pub fn reply(&self) -> Reply {
         match self {
-            Self::Forecast(forecast) => interface::forecast(forecast),
-            Self::NotHeld => interface::not_held(),
-            Self::Unavailable(cause) => interface::unavailable(*cause),
-            Self::TooMany => interface::too_many(),
+            Self::Forecast(forecast) => reply::forecast(forecast),
+            Self::NotHeld => Refusal::NotHeld.reply(),
+            Self::Unavailable(cause) => Refusal::Unavailable(*cause).reply(),
+            Self::TooMany => Refusal::TooMany.reply(),
         }
     }
 }
@@ -767,6 +768,8 @@ mod tests {
     use std::io::Write;
     use std::sync::{Arc, Mutex, PoisonError};
 
+    use atomos_forecasts_interface::forecast::Forecast;
+    use atomos_forecasts_interface::reply::Cause;
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
@@ -778,8 +781,7 @@ mod tests {
     use crate::cache::Cache;
     use crate::cell::Cell;
     use crate::fetch::{Fetch, Fetched, Fetcher, configuration};
-    use crate::forecast::Forecast;
-    use crate::interface::{Cause, Request};
+    use crate::interface::Request;
     use crate::journal::Journal;
     use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 

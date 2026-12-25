@@ -19,10 +19,10 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_forecasts::cache::{HELD_FOR, Kept};
-use atomos_forecasts::forecast::{Forecast, Step};
-use atomos_forecasts::interface::{DESCRIPTION, INTERFACE};
 use atomos_forecasts::program::{CONNECTIONS_A_USER, LONGEST_RUN, Serving, run, serve};
 use atomos_forecasts::service::Service;
+use atomos_forecasts_interface::forecast::{Forecast, Step};
+use atomos_forecasts_interface::{DESCRIPTION, INTERFACE};
 use atomos_testkit::published::Published;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -531,15 +531,6 @@ fn varlinkctl(arguments: &[&str]) -> (bool, String) {
             String::from_utf8_lossy(&output.stderr)
         ),
     )
-}
-
-#[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
-fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("data/de.ts13.atomos.Forecasts.varlink");
-    let (valid, said) = varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
-    assert!(valid, "{said}");
 }
 
 #[test]

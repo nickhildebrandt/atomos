@@ -12,8 +12,9 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use atomos_syscall::event::PollFlags;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
@@ -242,4 +243,27 @@ fn a_service_upgraded_keeps_what_came_after_the_call() {
     assert!(matches!(received.message, Message::Call(call) if call.upgrade));
     let (_, read) = connection.upgraded();
     assert_eq!(read, b"first");
+}
+
+/// Technique: boundary, a deadline already passed and a socket ready at
+/// once (CONTRIBUTING.md §5d rule 38: every wait bounded). Oracle:
+/// specification, the one bounded wait of a Varlink peer's socket says a
+/// wait past its deadline as the time it was given, and a socket ready as
+/// ready -- for a socket a client or service took over from Varlink, too.
+#[test]
+fn a_wait_past_its_deadline_is_a_timeout_of_the_time_it_was_given() {
+    let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
+    let late = atomos_varlink::client::ready(
+        ours.as_fd(),
+        PollFlags::IN,
+        Instant::now(),
+        Duration::from_secs(7),
+    )
+    .expect_err("nothing came");
+    assert!(
+        matches!(late, Error::TimedOut(within) if within == Duration::from_secs(7)),
+        "{late:?}"
+    );
+    atomos_varlink::client::ready(&ours, PollFlags::OUT, Instant::now(), Duration::ZERO)
+        .expect("writable at once");
 }

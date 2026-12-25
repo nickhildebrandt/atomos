@@ -18,6 +18,17 @@
 use crate::Tree;
 use crate::manifests::{ROOT, members, packages, toml_of};
 
+/// The tables a build links, each with its kind.
+const BUILT: &[(&str, &str)] = &[("normal", "dependencies"), ("build", "build-dependencies")];
+
+/// The tables any target links: a build's, and the development
+/// dependencies its tests, examples and benchmarks link.
+const EVERY: &[(&str, &str)] = &[
+    ("normal", "dependencies"),
+    ("build", "build-dependencies"),
+    ("development", "dev-dependencies"),
+];
+
 /// A member of the workspace.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Member {
@@ -79,15 +90,25 @@ impl Workspace {
     /// manifest's dependencies ([`packages`]); the development dependencies,
     /// which no build links, aside.
     pub(crate) fn linked(&self, member: &Member) -> Vec<(&'static str, String)> {
+        self.of_tables(member, BUILT)
+    }
+
+    /// The packages of the tables `tables` names of `member`'s manifest,
+    /// each with its kind, read as [`Self::linked`] reads them.
+    fn of_tables(
+        &self,
+        member: &Member,
+        tables: &[(&'static str, &'static str)],
+    ) -> Vec<(&'static str, String)> {
         let inherited = self
             .root
             .as_ref()
             .and_then(|root| root.get("workspace"))
             .and_then(|workspace| workspace.get("dependencies"))
             .and_then(toml::Value::as_table);
-        [("normal", "dependencies"), ("build", "build-dependencies")]
-            .into_iter()
-            .flat_map(|(kind, table)| {
+        tables
+            .iter()
+            .flat_map(|&(kind, table)| {
                 packages(&member.manifest, inherited, &[table])
                     .into_iter()
                     .map(move |package| (kind, package))
@@ -97,7 +118,23 @@ impl Workspace {
 
     /// The members a build of `member` links ([`Self::linked`]).
     pub(crate) fn edges<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a str)> {
-        self.linked(member)
+        self.members_of(self.linked(member))
+    }
+
+    /// The members any target of `member` links: what its build links
+    /// ([`Self::edges`]) and what its tests, examples and benchmarks link,
+    /// its `[dev-dependencies]` (kind `development`), a target's among
+    /// them.
+    pub(crate) fn every_edge<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a str)> {
+        self.members_of(self.of_tables(member, EVERY))
+    }
+
+    /// The members among `packages`, each with its kind.
+    fn members_of<'a>(
+        &'a self,
+        packages: Vec<(&'static str, String)>,
+    ) -> Vec<(&'static str, &'a str)> {
+        packages
             .into_iter()
             .filter_map(|(kind, package)| {
                 self.member(&package)
@@ -191,7 +228,8 @@ mod tests {
     /// The members are the root's list, each by its package's name; a
     /// crate's edges are the members its dependencies and its build
     /// dependencies name, a target's among them, a renamed one by its
-    /// package, once each of a kind; a licence is the member's own or the
+    /// package, once each of a kind, and with its development dependencies
+    /// where every target counts; a licence is the member's own or the
     /// workspace's.
     #[test]
     fn the_workspace_is_its_root_s_members_and_their_edges() {
@@ -233,6 +271,15 @@ mod tests {
                 ("normal", "atomos-b"),
                 ("build", "atomos-b"),
                 ("build", "atomos-c")
+            ]
+        );
+        assert_eq!(
+            workspace.every_edge(a),
+            [
+                ("normal", "atomos-b"),
+                ("build", "atomos-b"),
+                ("build", "atomos-c"),
+                ("development", "atomos-c")
             ]
         );
         assert!(
