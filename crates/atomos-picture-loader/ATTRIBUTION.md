@@ -34,5 +34,5 @@ the program made and seals, and hands over no descriptor (decision 0247,
 This crate is GPL-3.0-or-later, as every crate of the atomos Desktop is
 (decision 0103); the text is in `LICENSES/GPL-3.0-or-later.txt`. It holds no
 code of glycin's. It links the crates `png` (MIT OR Apache-2.0), `zune-jpeg`
-and `zune-core` (MIT OR Apache-2.0 OR Zlib), and `moxcms` and `pxfm`
-(BSD-3-Clause OR Apache-2.0) statically, used as published, not adopted.
+and `zune-core` (MIT OR Apache-2.0 OR Zlib), and, through `atomos-colour`,
+`moxcms` and `pxfm` (BSD-3-Clause OR Apache-2.0) statically, used as published, not adopted.

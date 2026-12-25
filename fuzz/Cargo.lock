@@ -341,6 +341,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-colour"
+version = "0.1.0"
+dependencies = [
+ "moxcms",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
@@ -769,6 +777,7 @@ dependencies = [
  "atomos-ci",
  "atomos-clocks-model",
  "atomos-code-coverage",
+ "atomos-colour",
  "atomos-composition",
  "atomos-compositor",
  "atomos-config",
@@ -1528,12 +1537,12 @@ dependencies = [
 name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
+ "atomos-colour",
  "atomos-confinement",
  "atomos-metadata",
  "atomos-picture",
  "atomos-syscall",
  "atomos-version",
- "moxcms",
  "png",
  "zune-jpeg",
 ]

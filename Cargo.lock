@@ -673,6 +673,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-colour"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "moxcms",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
@@ -2363,6 +2373,7 @@ dependencies = [
 name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
+ "atomos-colour",
  "atomos-confinement",
  "atomos-error",
  "atomos-metadata",

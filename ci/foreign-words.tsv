@@ -89,8 +89,10 @@ crates/atomos-document-scanner/tests/window/service.rs:color	png's ColorType, th
 crates/atomos-openraster/tests/common/mod.rs:color	the png crate's ColorType, the kind of pixels its Encoder::set_color is given (ColorType::Rgba, ColorType::Grayscale)
 crates/atomos-openraster/tests/projects.rs:color	the png crate's ColorType, the kind of pixels its Encoder::set_color is given (ColorType::Rgba)
 crates/atomos-xml/src/lib.rs:unrecognized	quick-xml's EscapeError::UnrecognizedEntity, the reference to an entity it does not know
-crates/atomos-picture-loader/src/colour.rs:color	moxcms's ColorProfile, DataColorSpace, CicpColorPrimaries and their fields color_space and color_primaries, as that crate names them
-crates/atomos-picture-loader/src/colour.rs:gray	moxcms's DataColorSpace::Gray and Layout::Gray and GrayAlpha, as that crate names them
+crates/atomos-colour/src/lib.rs:color	moxcms's ColorProfile, DataColorSpace, CicpColorPrimaries and their fields color_space and color_primaries, as that crate names them
+crates/atomos-colour/src/lib.rs:gray	moxcms's DataColorSpace::Gray, Layout::Gray and GrayAlpha and the field gray_trc, as that crate names them
+crates/atomos-colour/tests/profiles.rs:color	moxcms's ColorProfile, DataColorSpace and the field color_space, which make the profiles the tests read
+crates/atomos-colour/tests/profiles.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
 crates/atomos-picture-loader/src/decode/jpeg.rs:color	zune-core's ColorSpace, the colours zune-jpeg is asked to decode into
 crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and the cICP chunk's color_primaries, as that crate names them
 crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles

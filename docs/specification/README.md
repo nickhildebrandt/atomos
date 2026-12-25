@@ -76,7 +76,7 @@ source that owes them named in the inventory.
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
-| FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
+| FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader`, `atomos-colour` |
 | NUM | The numbers the Calculator counts with: GMP, MPFR and MPC behind a safe interface, and the Calculator's numerical operations on them | `REQ-NUM-<n>` | [numbers.md](numbers.md) | `atomos-multiprecision`, `crates/atomos-calculator-model/src/number/`, `crates/atomos-calculator-model/src/budget.rs` |
 | CBOR | CBOR: the one codec, its reader and writer and their forms | `REQ-CBOR-<n>` | [cbor.md](cbor.md) | `atomos-cbor` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
@@ -1564,6 +1564,7 @@ at the rates that measurement assumes.
 | crates/atomos-picture-loader/src/main.rs | major | [0247](../decisions/0247-the-decode-helper.md) | starts the helper through the library |
 | crates/atomos-picture-loader/src/memory.rs | major | [0247](../decisions/0247-the-decode-helper.md) | seals the frame's memory file before it is sent; the parent holds the frame to its size |
 | crates/atomos-picture-loader/src/resize.rs | major | [0247](../decisions/0247-the-decode-helper.md) | resizes a frame to the size shown; an error shows a wrong picture |
+| crates/atomos-colour/ | major | [0247](../decisions/0247-the-decode-helper.md); [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | reads the ICC profiles of pictures and PDFs anybody may send, inside its caller's confinement; an error shows wrong colours |
 | crates/atomos-picture/ | major | [0247](../decisions/0247-the-decode-helper.md); M22.112 | opens a picture through the decode helper; a failure shows no picture, visibly |
 | crates/atomos-picture/src/client.rs | critical | [0247](../decisions/0247-the-decode-helper.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0247](../decisions/0247-the-decode-helper.md) | hands the helper exactly three descriptors and holds its answer to the request, so an error lets a picture that took the helper over reach the program |
 | crates/atomos-picture/src/lib.rs | major | [0247](../decisions/0247-the-decode-helper.md) | declares the client and the protocol |

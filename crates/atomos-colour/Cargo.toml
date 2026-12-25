@@ -1,0 +1,27 @@
+[package]
+name = "atomos-colour"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[dependencies]
+# The ICC engine, in pure Rust (decision 0247 §10): the one reader of ICC
+# profiles (ci/formats.tsv).
+moxcms = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

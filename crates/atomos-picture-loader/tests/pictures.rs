@@ -12,6 +12,7 @@ use std::io::{self, Cursor, Read};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixDatagram;
 
+use atomos_colour::{Kind, Profile};
 use atomos_metadata::Record;
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message,
@@ -416,8 +417,8 @@ fn a_pngs_code_points_come_before_its_profile() {
 
 #[test]
 fn a_profile_is_a_space_only_where_no_colour_moves_by_more_than_the_tolerance() {
-    let srgb = ColorProfile::new_srgb();
-    let p3 = ColorProfile::new_display_p3();
+    let srgb = Profile::srgb();
+    let p3 = Profile::display_p3();
     assert!(colour::same(&srgb, MemoryFormat::R8g8b8, Space::Srgb));
     assert!(colour::same(&p3, MemoryFormat::R8g8b8, Space::DisplayP3));
     assert!(!colour::same(&p3, MemoryFormat::R8g8b8, Space::Srgb));
@@ -426,6 +427,7 @@ fn a_profile_is_a_space_only_where_no_colour_moves_by_more_than_the_tolerance() 
     // probe's -- is no space.
     let mut cmyk = ColorProfile::new_srgb();
     cmyk.color_space = DataColorSpace::Cmyk;
+    let cmyk = Profile::read(&encoded(&cmyk)).expect("a CMYK header reads");
     assert!(!colour::same(&cmyk, MemoryFormat::R8g8b8, Space::Srgb));
     assert_eq!(TOLERANCE, 1);
     let profile = |description: &Description, memory| colour::profile(description, memory);
@@ -439,13 +441,10 @@ fn a_profile_is_a_space_only_where_no_colour_moves_by_more_than_the_tolerance() 
     assert!(profile(&Description::Cicp([3, 13, 0, 1]), MemoryFormat::R8g8b8).is_none());
     assert!(profile(&Description::Cicp([1, 2, 0, 1]), MemoryFormat::R8g8b8).is_none());
     // A picture without a description is sRGB's, grey or colour.
+    assert_eq!(colour::assumed(MemoryFormat::G16).kind(), Some(Kind::Grey));
     assert_eq!(
-        colour::assumed(MemoryFormat::G16).color_space,
-        DataColorSpace::Gray
-    );
-    assert_eq!(
-        colour::assumed(MemoryFormat::R8g8b8a8).color_space,
-        DataColorSpace::Rgb
+        colour::assumed(MemoryFormat::R8g8b8a8).kind(),
+        Some(Kind::Rgb)
     );
 }
 

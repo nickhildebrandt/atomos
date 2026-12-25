@@ -149,7 +149,11 @@ loaders, adopted and started through the confinement helper.
    transfer at sixteen bits. A PNG's `cICP` comes before its `iCCP`. A
    profile that does not read, or describes other pixels than the
    picture's, is no description: the picture is taken as sRGB. A request
-   for a space converts into it.
+   for a space converts into it. **Amended 2026-12-25** (the coordinator,
+   block paint): the profile is read and the transform made by
+   `atomos-colour`, the one reader of ICC profiles, a library the display
+   list of decision 0254 shares, which the helper calls inside its
+   confinement.
 8. **The resize is the helper's own Lanczos3, in premultiplied linear
    light** (the research's §7.4; `resize.rs`). A resize of the stored
    samples averages their code values, not their light: a pattern of
@@ -228,7 +232,9 @@ loaders, adopted and started through the confinement helper.
     Apache-2.0; with it `pxfm`), the ICC engine glycin uses, in pure Rust,
     optimised in the development profile with the decoders, so that the
     first-frame budget is a gate in every test run. `fast_image_resize`,
-    taken first, left with the helper's own resampler (§8).
+    taken first, left with the helper's own resampler (§8). **Amended
+    2026-12-25**: `moxcms` is `atomos-colour`'s, the owner of ICC profiles
+    in ci/formats.tsv, and the helper's through it.
 
 ## Consequences
 

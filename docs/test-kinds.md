@@ -129,6 +129,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-metadata | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |
 | atomos-picture-loader | no -- its work is the helper confined in a process of its own, run whole by its integration tests in the test's own process and under its confinement, the reference trace and the breakers | yes | yes | yes |
+| atomos-colour | no -- the crate is a thin interface over the ICC engine, every item of it public and held by its integration tests, its property and its fuzz target | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |

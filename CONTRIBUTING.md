@@ -1567,6 +1567,7 @@ can test.
 | `atomos-metadata` | A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
+| `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
@@ -2512,6 +2513,15 @@ inherited from the workspace, each by the crate it is:
   confines itself by it (M21.6) -- and it reaches into none: the mechanism
   cannot inherit what it confines ([decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
+- `atomos-colour` depends on nothing of this project. It is the one
+  reader of ICC profiles and the transforms made of them, by `moxcms`
+  (ci/formats.tsv): the decode helper manages a picture's colours with it
+  and the display list converts an ICC-based colour with it, so that the
+  PDF engine links no helper and neither reads a profile its own way. No
+  type of the engine is in its interface. It lays no confinement: a
+  profile's bytes are untrusted, and each caller reads them inside its
+  own -- the decode helper's (decision 0247), the PDF helper's (decision
+  0254).
 - `atomos-graph` depends on nothing of this project. It decides and does
   nothing -- no process, no file, no clock -- and holds no vocabulary of
   any one side's nodes: the registry orders the modules with it,

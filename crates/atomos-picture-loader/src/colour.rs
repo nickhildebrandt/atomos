@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A picture's colours managed in the helper, never in the program: its
-//! ICC profile or code points read by `moxcms` and its pixels converted
+//! ICC profile or code points read by the one reader of profiles,
+//! `atomos-colour`, under the helper's confinement, and its pixels converted
 //! into the space the image editor's colour policy asks for (the research's
 //! §7.4; decision 0247). glycin reads the profile in the program, from a
 //! file the program must not trust, and converts every picture into sRGB,
@@ -19,11 +20,8 @@
 //! profile beside RGB samples -- is no description, and the picture is
 //! taken as sRGB, as every viewer takes it.
 
+use atomos_colour::{Kind, Layout, Profile, Unusable};
 use atomos_picture::protocol::{Colour, MemoryFormat, Refusal, Space};
-use moxcms::{
-    CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace, Layout,
-    MatrixCoefficients, TransferCharacteristics, TransformOptions,
-};
 
 use crate::decode::{Description, Raster};
 
@@ -91,44 +89,25 @@ pub fn srgb_transfer(description: &Description, memory: MemoryFormat) -> bool {
 /// and only for colour pixels: a grey picture's code points are taken as
 /// sRGB's grey.
 #[must_use]
-pub fn profile(description: &Description, memory: MemoryFormat) -> Option<ColorProfile> {
+pub fn profile(description: &Description, memory: MemoryFormat) -> Option<Profile> {
     let profile = match description {
         Description::Unmanaged => return None,
-        Description::Icc(bytes) => ColorProfile::new_from_slice(bytes).ok()?,
+        Description::Icc(bytes) => Profile::read(bytes).ok()?,
         Description::Cicp([primaries, transfer, matrix, full]) => {
-            let primaries = CicpColorPrimaries::try_from(*primaries).ok()?;
-            let transfer = TransferCharacteristics::try_from(*transfer).ok()?;
-            let known = !matches!(
-                primaries,
-                CicpColorPrimaries::Reserved | CicpColorPrimaries::Unspecified
-            ) && !matches!(
-                transfer,
-                TransferCharacteristics::Reserved | TransferCharacteristics::Unspecified
-            );
-            if !known || *matrix != 0 {
+            if *matrix != 0 {
                 return None;
             }
-            ColorProfile::new_from_cicp(CicpProfile {
-                color_primaries: primaries,
-                transfer_characteristics: transfer,
-                matrix_coefficients: MatrixCoefficients::Identity,
-                full_range: *full == 1,
-            })
+            Profile::coded(*primaries, *transfer, *full == 1)?
         }
     };
     let (expected, layout) = if memory.grey() {
-        (DataColorSpace::Gray, Layout::Gray)
+        (Kind::Grey, Layout::Grey)
     } else {
-        (DataColorSpace::Rgb, Layout::Rgb)
+        (Kind::Rgb, Layout::Rgb)
     };
-    let usable = profile.color_space == expected
+    let usable = profile.kind() == Some(expected)
         && profile
-            .create_transform_8bit(
-                layout,
-                &ColorProfile::new_srgb(),
-                Layout::Rgb,
-                TransformOptions::default(),
-            )
+            .transform_8bit(layout, &Profile::srgb(), Layout::Rgb)
             .is_ok();
     usable.then_some(profile)
 }
@@ -136,27 +115,21 @@ pub fn profile(description: &Description, memory: MemoryFormat) -> Option<ColorP
 /// The profile a picture of `memory` without a description is taken in:
 /// sRGB, or sRGB's grey -- its transfer -- for a grey picture.
 #[must_use]
-pub fn assumed(memory: MemoryFormat) -> ColorProfile {
-    let mut srgb = ColorProfile::new_srgb();
+pub fn assumed(memory: MemoryFormat) -> Profile {
     if memory.grey() {
-        srgb.color_space = DataColorSpace::Gray;
-        srgb.gray_trc = srgb.green_trc.clone();
+        Profile::srgb_grey()
+    } else {
+        Profile::srgb()
     }
-    srgb
 }
 
 /// The profile of `space`.
 #[must_use]
-pub fn space_profile(space: Space) -> ColorProfile {
+pub fn space_profile(space: Space) -> Profile {
     match space {
-        Space::Srgb => ColorProfile::new_srgb(),
-        Space::DisplayP3 => ColorProfile::new_display_p3(),
-        Space::Rec2020 => ColorProfile::new_from_cicp(CicpProfile {
-            color_primaries: CicpColorPrimaries::Bt2020,
-            transfer_characteristics: TransferCharacteristics::Srgb,
-            matrix_coefficients: MatrixCoefficients::Identity,
-            full_range: true,
-        }),
+        Space::Srgb => Profile::srgb(),
+        Space::DisplayP3 => Profile::display_p3(),
+        Space::Rec2020 => Profile::rec2020_srgb_transfer(),
     }
 }
 
@@ -164,9 +137,9 @@ pub fn space_profile(space: Space) -> ColorProfile {
 /// of the probe moves by more than [`TOLERANCE`] converted from it into the
 /// space. A grey profile is `space` where its greys are the space's greys.
 #[must_use]
-pub fn same(source: &ColorProfile, memory: MemoryFormat, space: Space) -> bool {
+pub fn same(source: &Profile, memory: MemoryFormat, space: Space) -> bool {
     let (layout, probe): (Layout, Vec<u8>) = if memory.grey() {
-        (Layout::Gray, (0..=255).collect())
+        (Layout::Grey, (0..=255).collect())
     } else {
         let lattice = LEVELS.iter().flat_map(|&red| {
             LEVELS
@@ -180,12 +153,7 @@ pub fn same(source: &ColorProfile, memory: MemoryFormat, space: Space) -> bool {
     } else {
         probe.len() / 3
     };
-    let Ok(transform) = source.create_transform_8bit(
-        layout,
-        &space_profile(space),
-        Layout::Rgb,
-        TransformOptions::default(),
-    ) else {
+    let Ok(transform) = source.transform_8bit(layout, &space_profile(space), Layout::Rgb) else {
         return false;
     };
     let mut converted = vec![0; pixels * 3];
@@ -196,7 +164,7 @@ pub fn same(source: &ColorProfile, memory: MemoryFormat, space: Space) -> bool {
     };
     // The buffers are the transform's sizes, so that it converts them; a
     // transform that would not is no sameness either.
-    transform.transform(&probe, &mut converted).is_ok()
+    transform.apply(&probe, &mut converted).is_ok()
         && expected
             .iter()
             .zip(&converted)
@@ -211,7 +179,7 @@ const STRIPE: usize = 256;
 /// `raster` converted from `source` into `space`: RGB, with its alpha
 /// where it has one, sixteen bits a sample where it had sixteen or the
 /// space is [`Space::Rec2020`], eight otherwise.
-fn converted(raster: &Raster, source: &ColorProfile, space: Space) -> Result<Raster, Refusal> {
+fn converted(raster: &Raster, source: &Profile, space: Space) -> Result<Raster, Refusal> {
     let alpha = raster.memory.has_alpha();
     let sixteen = raster.memory.sixteen_bits() || space == Space::Rec2020;
     let memory = MemoryFormat::of(if alpha { 4 } else { 3 }, sixteen).ok_or(Refusal::Colour)?;
@@ -231,23 +199,17 @@ fn converted(raster: &Raster, source: &ColorProfile, space: Space) -> Result<Ras
 /// as pixels of `memory`, in stripes of [`STRIPE`] rows.
 fn transformed(
     raster: &Raster,
-    source: &ColorProfile,
-    target: &ColorProfile,
+    source: &Profile,
+    target: &Profile,
     memory: MemoryFormat,
-) -> Result<Vec<u8>, CmsError> {
-    let options = TransformOptions::default();
+) -> Result<Vec<u8>, Unusable> {
     let row = usize::try_from(raster.width).unwrap_or(usize::MAX);
     let stripe = row
         .saturating_mul(STRIPE * raster.memory.pixel_bytes())
         .max(1);
     let mut pixels = Vec::with_capacity(pixel_count(raster) * memory.pixel_bytes());
     if memory.sixteen_bits() {
-        let transform = source.create_transform_16bit(
-            layout(raster.memory),
-            target,
-            layout(memory),
-            options,
-        )?;
+        let transform = source.transform_16bit(layout(raster.memory), target, layout(memory))?;
         let mut out = Vec::new();
         for rows in raster.pixels.chunks(stripe) {
             let samples = widened(rows, raster.memory.sixteen_bits());
@@ -255,30 +217,29 @@ fn transformed(
                 samples.len() / raster.memory.channels() * memory.channels(),
                 0_u16,
             );
-            transform.transform(&samples, &mut out)?;
+            transform.apply(&samples, &mut out)?;
             pixels.extend(out.iter().flat_map(|sample| sample.to_le_bytes()));
         }
     } else {
-        let transform =
-            source.create_transform_8bit(layout(raster.memory), target, layout(memory), options)?;
+        let transform = source.transform_8bit(layout(raster.memory), target, layout(memory))?;
         let mut out = Vec::new();
         for rows in raster.pixels.chunks(stripe) {
             out.resize(
                 rows.len() / raster.memory.channels() * memory.channels(),
                 0_u8,
             );
-            transform.transform(rows, &mut out)?;
+            transform.apply(rows, &mut out)?;
             pixels.extend_from_slice(&out);
         }
     }
     Ok(pixels)
 }
 
-/// The engine's layout of `memory`'s channels.
+/// The layout of `memory`'s channels.
 fn layout(memory: MemoryFormat) -> Layout {
     match memory.channels() {
-        1 => Layout::Gray,
-        2 => Layout::GrayAlpha,
+        1 => Layout::Grey,
+        2 => Layout::GreyAlpha,
         3 => Layout::Rgb,
         _ => Layout::Rgba,
     }
