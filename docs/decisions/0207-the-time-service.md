@@ -69,7 +69,23 @@ waiter was woken by the markers and released by the kernel's word alone.
 NTP-041 is answered by what the interface may do and by its bounds: it
 reads, changes nothing, judges every caller by its user, and never waits
 on one. Written in *The kernel's flag is the signal*, *The interface* and
-*The server*.
+*The server*. · **Amended 2026-12-25** (lane ntpswitch,
+the Settings' Date & Time page, M22.128): a program on GLib's main loop,
+which may not wait on its main thread (the desktop's rulebook, R12.1 and
+R12.4), asks the interface through its own loop's Varlink follower, as
+the Settings speak every service of theirs (decision 0217, point 4), and
+reads every answer with the interface's one reader
+(`atomos-time-interface`'s `wire`); where a watch that answered ends,
+as the server ends a watcher fallen behind, it watches again at once --
+once in a row, until a watch brings a change, and after that with its
+follower's waits, where the one client watches again each time -- so
+that a service that ends every watch keeps no page busy. Every other
+program asks through the one client. The coordinator ratified this
+amendment on 2026-12-25, on the ground of decision 0217's point 4 (the
+lane's independent review, finding 1). One re-watch rule without I/O that
+both callers drive is roadmap M5.232; until it lands, each of the two
+rules names the other where it is written (`client::wait`,
+`feeds::TimeWatch`).
 
 ## Context
 

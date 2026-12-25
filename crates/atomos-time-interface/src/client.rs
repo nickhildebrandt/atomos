@@ -171,7 +171,11 @@ pub enum Waited {
 /// or `within` is up; the first answer waited for `answered_within` at
 /// least, so that a wait of no time at all is told how the clock stands
 /// now. A watch the service ended after answering is made again on a new
-/// connection, its answers waited for while time is left.
+/// connection, its answers waited for while time is left -- each time,
+/// where the Settings' follower of the interface (`feeds::TimeWatch` of
+/// `atomos-system-settings`) watches again at once only once in a row,
+/// until a watch brings a change; one rule that both drive is roadmap
+/// M5.232 (decision 0207, amended 2026-12-25).
 ///
 /// # Errors
 ///

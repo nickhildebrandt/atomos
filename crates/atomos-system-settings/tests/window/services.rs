@@ -4,8 +4,10 @@
 //! Varlink service on a socket in a shallow directory of the test's own
 //! (CONTRIBUTING §5d rule 31: the program connects to it by its path) that
 //! answers each call with the replies a test gives it and records what it
-//! was asked; and systemd's localed, timedated and accountsservice as
-//! objects on the harness's private bus, their properties what a test
+//! was asked; the time service, its interface served by its own server
+//! (`atomos-time-interface`'s, the one the time service serves it by), what
+//! it says what a test publishes; and systemd's localed and accountsservice
+//! as objects on the harness's private bus, their properties what a test
 //! sets -- localed leaving the bus and coming back as it does when idle,
 //! accountsservice refusing the account where a test says.
 
@@ -17,6 +19,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use atomos_time_interface::server::Product;
+use atomos_time_interface::serving::Serving;
+use atomos_time_interface::{Standing, Synchronisation};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use gio::prelude::*;
 
@@ -170,8 +175,110 @@ pub(crate) fn reply(parameters: &str, continues: bool) -> Reply {
     }
 }
 
-/// localed's, timedated's and accountsservice's objects on the run's
-/// system bus, their properties what a test sets.
+/// The time service of the test's own: its interface, `de.ts13.atomos.Time`,
+/// served at a place of the test's by the one server the time service
+/// serves it by (`atomos_time_interface::serving`), saying what the test
+/// publishes; and what that server said of the connections it held, which
+/// a wait that missed tells.
+pub(crate) struct TimeService {
+    /// Where it listens.
+    place: Place,
+    /// The server, while the service runs.
+    serving: Option<Serving>,
+    /// What the server said: a connection refused or ended, and why.
+    notes: Arc<Mutex<Vec<String>>>,
+}
+
+impl TimeService {
+    /// The service started, saying `now` until a test publishes another.
+    pub(crate) fn start(now: Synchronisation) -> Self {
+        let mut service = Self {
+            place: Place::new(),
+            serving: None,
+            notes: Arc::default(),
+        };
+        service.started(now);
+        service
+    }
+
+    /// Where it is reached.
+    pub(crate) fn address(&self) -> PathBuf {
+        self.place.address()
+    }
+
+    /// `now` published: sent to every watcher, as the time service sends
+    /// each change.
+    pub(crate) fn publish(&self, now: Synchronisation) {
+        self.serving
+            .as_ref()
+            .unwrap_or_else(|| panic!("the time service is stopped"))
+            .publish(now);
+    }
+
+    /// The service stopped: its server's thread ended with every
+    /// connection, its socket left where it was with nobody listening, as a
+    /// service stopped leaves it.
+    pub(crate) fn stop(&mut self) {
+        self.serving = None;
+    }
+
+    /// The service started again where it listened, saying `now`.
+    pub(crate) fn started(&mut self, now: Synchronisation) {
+        let address = self.address();
+        match std::fs::remove_file(&address) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                panic!("{}", said(&error));
+            }
+            _ => {}
+        }
+        let listener =
+            UnixListener::bind(&address).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let notes = Arc::clone(&self.notes);
+        self.serving = Some(
+            Serving::started(
+                listener,
+                Product {
+                    name: "the tests' time service",
+                    version: "0",
+                },
+                now,
+                Box::new(move |note| {
+                    notes
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(note);
+                }),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+        );
+    }
+
+    /// What its server said of the connections it held, in order, as a
+    /// wait that missed tells it -- whether the service runs or not.
+    pub(crate) fn told(&self) -> impl Fn() -> String + use<> {
+        let notes = Arc::clone(&self.notes);
+        move || {
+            format!(
+                "the time service said: {:?}",
+                notes
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            )
+        }
+    }
+}
+
+/// What the time service says of a clock that stands as `standing`: the
+/// rest of what it says that of a clock nothing is known of.
+pub(crate) fn standing(standing: Standing) -> Synchronisation {
+    Synchronisation {
+        standing,
+        ..Synchronisation::default()
+    }
+}
+
+/// localed's and accountsservice's objects on the run's system bus, their
+/// properties what a test sets.
 pub(crate) struct Buses {
     /// The connection they are on.
     connection: gio::DBusConnection,
@@ -179,8 +286,6 @@ pub(crate) struct Buses {
     locale: Arc<Mutex<Vec<(String, glib::Variant)>>>,
     /// localed's name's ownership, while it holds the name.
     owner: Rc<RefCell<Option<gio::OwnerId>>>,
-    /// Whether timedated says the clock is synchronised.
-    synchronised: Rc<Cell<bool>>,
     /// The objects whose every call is refused, read on the bus's own
     /// thread, and how many calls were.
     refused: Arc<Refused>,
@@ -189,17 +294,6 @@ pub(crate) struct Buses {
     /// Whether accountsservice refuses to find the person.
     refusing: Rc<Cell<bool>>,
 }
-
-/// timedated's name and interface.
-pub(crate) const TIMEDATE: &str = "org.freedesktop.timedate1";
-
-/// timedated's object.
-const TIMEDATE_PATH: &str = "/org/freedesktop/timedate1";
-
-/// timedated's interface, the part the page reads.
-const TIMEDATE_XML: &str = r#"<node><interface name="org.freedesktop.timedate1">
-  <property name="NTPSynchronized" type="b" access="read"/>
-</interface></node>"#;
 
 /// The objects of the tests' services whose every call is refused, and
 /// how many calls were.
@@ -286,7 +380,6 @@ impl Buses {
             connection: buses.connection.clone(),
             locale: buses.locale.clone(),
             owner: buses.owner.clone(),
-            synchronised: buses.synchronised.clone(),
             refused: Arc::clone(&buses.refused),
             person: buses.person.clone(),
             refusing: buses.refusing.clone(),
@@ -334,7 +427,6 @@ impl Buses {
             connection,
             locale,
             owner: Rc::default(),
-            synchronised: Rc::new(Cell::new(true)),
             refused: Arc::default(),
             person: Rc::new(RefCell::new(vec![
                 (String::from("RealName"), String::from(PERSON_NAME)),
@@ -343,27 +435,16 @@ impl Buses {
             ])),
             refusing: Rc::default(),
         };
-        buses.timedated();
+        buses.refusing_by_policy();
         buses.accountsservice();
         buses.localed_returns();
         buses
     }
 
-    /// timedated's object registered, its name owned.
-    fn timedated(&self) {
-        let info = gio::DBusNodeInfo::for_xml(TIMEDATE_XML)
-            .unwrap_or_else(|error| panic!("{}", said(&error)))
-            .lookup_interface(TIMEDATE)
-            .unwrap_or_else(|| panic!("no interface {TIMEDATE}"));
-        let synchronised = self.synchronised.clone();
-        self.connection
-            .register_object(TIMEDATE_PATH, &info)
-            .property(move |_, _, _, _, _| synchronised.get().to_variant())
-            .build()
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        // A refusal as a bus's policy says it: every call of a refused
-        // object answered `AccessDenied` before the object sees it, which a
-        // property's reader cannot answer.
+    /// A refusal as a bus's policy says it: every call of a refused object
+    /// answered `AccessDenied` before the object sees it, which a
+    /// property's reader cannot answer.
+    fn refusing_by_policy(&self) {
         let refused = Arc::clone(&self.refused);
         self.connection
             .add_filter(move |connection, message, incoming| {
@@ -383,13 +464,6 @@ impl Buses {
                 }
                 Some(message.clone())
             });
-        gio::bus_own_name_on_connection(
-            &self.connection,
-            TIMEDATE,
-            gio::BusNameOwnerFlags::NONE,
-            |_, _| {},
-            |_, _| {},
-        );
     }
 
     /// accountsservice's objects registered, its name owned: the
@@ -443,12 +517,6 @@ impl Buses {
         );
     }
 
-    /// Sets whether timedated says the clock is synchronised: read as it
-    /// is asked, as timedated reads the kernel's word.
-    pub(crate) fn synchronised(&self, synchronised: bool) {
-        self.synchronised.set(synchronised);
-    }
-
     /// Sets accountsservice's `name` of the person to `value`, and says so
     /// as accountsservice does.
     pub(crate) fn person(&self, name: &str, value: &str) {
@@ -471,11 +539,6 @@ impl Buses {
         let mut held = self.person.borrow_mut();
         held.retain(|(held, _)| held != name);
         held.push((name.to_owned(), value.to_owned()));
-    }
-
-    /// Whether timedated refuses this account.
-    pub(crate) fn time_refusing(&self, refusing: bool) {
-        self.refused.set(TIMEDATE_PATH, refusing);
     }
 
     /// Whether accountsservice refuses this account the person's object.

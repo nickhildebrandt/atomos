@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Date & Time page: GNOME Settings'
-//! `panels/system/datetime/cc-datetime-page.blp`, made of what systemd's
-//! `org.freedesktop.timedate1` says of the machine's time zone and of the
-//! person's clock format, `org.gnome.desktop.interface`'s `clock-format`.
+//! `panels/system/datetime/cc-datetime-page.blp`, made of the machine's time
+//! zone, as the C library reads it (Q-043), the person's clock format,
+//! `org.gnome.desktop.interface`'s `clock-format`, and the clock's
+//! synchronisation, as the time service says it.
 //!
 //! On atomos the time zone is the configuration's (a site's or the
 //! image's), and the clock is set by the time service alone, never by
@@ -14,14 +15,17 @@
 //! (the rulebook, R1.4).
 //!
 //! Upstream's automatic time row is a switch; here it says, read only,
-//! whether the clock is synchronised (roadmap M22.128): the kernel's own
-//! word, which the time service alone sets -- it clears the kernel's
-//! `STA_UNSYNC` once sources it reached over NTS agree, and nothing else
-//! sets the clock (roadmap M5.133, Q-243) -- as timedated reports it in
-//! `org.freedesktop.timedate1`'s `NTPSynchronized`, the property
-//! `timedatectl` reads. Its line says the clock is kept over NTS, or,
-//! where timedated does not answer or refuses this account, says so in
-//! the sentence every page says it in (decision 0217).
+//! whether the clock is synchronised (roadmap M22.128), as the time service
+//! that alone sets the clock says it (decision 0207) over its interface,
+//! `de.ts13.atomos.Time`: followed by `Watch`, which answers at once and
+//! again at each change, as the owner decided programs learn the clock's
+//! state -- through the time service's interface, never a file
+//! (D-20261224-1329-4). Its line says the clock is kept over NTS, or that
+//! nothing the machine reaches can set it, or, where the time service
+//! does not answer or refuses this account, says so in the sentence every
+//! page says it in (decision 0217). The time service's server refuses no
+//! call: a connection over its account's share it ends unanswered, which
+//! is said as no answer.
 
 use atomos_gettext::Message;
 
@@ -63,38 +67,33 @@ pub mod messages {
     pub const SYNCHRONISED: Message = Message::new("Synchronised");
     /// The clock not synchronised: the port's.
     pub const UNSYNCHRONISED: Message = Message::new("Not synchronised");
-    /// The synchronisation not known: timedated does not answer, or
-    /// refuses this account.
+    /// Why the clock is not synchronised where nothing can set it -- no
+    /// time server to ask, and no hypervisor's clock (decision 0207): the
+    /// port's.
+    pub const UNSETTABLE_LINE: Message =
+        Message::new("Nothing this machine reaches can set the clock");
+    /// The synchronisation not known: the time service does not answer,
+    /// or refuses this account.
     pub const UNKNOWN: Message = Message::new("Unknown");
 }
 
-/// Whether the clock is synchronised, as timedated reports the kernel's
-/// word on it.
+/// Whether the clock is synchronised, as the time service says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Synchronisation {
     /// Not answered yet: nothing is said.
     #[default]
     Asked,
-    /// The kernel's clock is synchronised.
+    /// Synchronised: set from sources that met the quorum, and kept since.
     Synchronised,
-    /// It is not, or no longer: no agreeing sources yet, or a step in
-    /// doubt.
+    /// Not, or no longer: not set since the machine started, or running on
+    /// as it was kept since its sources stopped agreeing.
     Unsynchronised,
-    /// timedated does not answer, or its answer is no truth.
+    /// Not, and nothing the machine reaches can set it.
+    Unsettable,
+    /// The time service does not answer, or what it says cannot be read.
     Unreachable,
-    /// timedated refuses this account.
+    /// The time service refuses this account.
     Denied,
-}
-
-/// timedated's answer: its `NTPSynchronized`, where it gave a truth.
-impl From<Option<bool>> for Synchronisation {
-    fn from(answer: Option<bool>) -> Self {
-        match answer {
-            Some(true) => Self::Synchronised,
-            Some(false) => Self::Unsynchronised,
-            None => Self::Unreachable,
-        }
-    }
 }
 
 impl Synchronisation {
@@ -104,17 +103,18 @@ impl Synchronisation {
         match self {
             Self::Asked => None,
             Self::Synchronised => Some(messages::SYNCHRONISED),
-            Self::Unsynchronised => Some(messages::UNSYNCHRONISED),
+            Self::Unsynchronised | Self::Unsettable => Some(messages::UNSYNCHRONISED),
             Self::Unreachable | Self::Denied => Some(messages::UNKNOWN),
         }
     }
 
-    /// What the row's line says: what keeps the clock, or why the
-    /// synchronisation is not known.
+    /// What the row's line says: what keeps the clock, that nothing can,
+    /// or why the synchronisation is not known.
     #[must_use]
     pub const fn line(self) -> Message {
         match self {
             Self::Asked | Self::Synchronised | Self::Unsynchronised => messages::AUTOMATIC_LINE,
+            Self::Unsettable => messages::UNSETTABLE_LINE,
             Self::Unreachable => waiting::UNREACHABLE,
             Self::Denied => waiting::DENIED,
         }
@@ -230,6 +230,7 @@ pub fn all() -> Vec<Message> {
         messages::AUTOMATIC_LINE,
         messages::SYNCHRONISED,
         messages::UNSYNCHRONISED,
+        messages::UNSETTABLE_LINE,
         messages::UNKNOWN,
     ]
 }
@@ -284,8 +285,9 @@ mod tests {
         );
     }
 
+    /// Verifies: Q-043. Technique: partition. Oracle: specification.
     #[test]
-    fn a_zone_timedated_does_not_say_is_left_empty() {
+    fn a_zone_the_machine_does_not_name_is_left_empty() {
         let shown = view(Synchronisation::Asked, "now", None, ClockFormat::Hours24);
         assert_eq!(
             shown.row("date-time", "zone").map(|row| row.kind.clone()),
@@ -300,11 +302,12 @@ mod tests {
         assert_eq!(ClockFormat::Hours12.word(), "12h");
         assert_eq!(ClockFormat::Hours24.format(), messages::NOW_24);
         assert_eq!(ClockFormat::Hours12.format(), messages::NOW_12);
-        assert_eq!(all().len(), 13);
+        assert_eq!(all().len(), 14);
     }
 
+    /// Verifies: R22.4. Technique: partition. Oracle: specification.
     #[test]
-    fn the_synchronisation_is_said_once_timedated_answers() {
+    fn the_synchronisation_is_said_once_the_time_service_answers() {
         let said = |synchronisation| {
             view(synchronisation, "now", None, ClockFormat::Hours24)
                 .row("date-time", "synchronisation")
@@ -329,6 +332,13 @@ mod tests {
                 line.clone()
             ))
         );
+        assert_eq!(
+            said(Synchronisation::Unsettable),
+            Some((
+                Kind::Value(Some(Text::of(messages::UNSYNCHRONISED))),
+                Some(Text::of(messages::UNSETTABLE_LINE))
+            ))
+        );
         let unknown = Kind::Value(Some(Text::of(messages::UNKNOWN)));
         assert_eq!(
             said(Synchronisation::Unreachable),
@@ -339,18 +349,5 @@ mod tests {
             Some((unknown, Some(Text::of(waiting::DENIED))))
         );
         assert_eq!(Synchronisation::default(), Synchronisation::Asked);
-    }
-
-    #[test]
-    fn timedated_s_truth_is_the_synchronisation_and_anything_else_unreachable() {
-        assert_eq!(
-            Synchronisation::from(Some(true)),
-            Synchronisation::Synchronised
-        );
-        assert_eq!(
-            Synchronisation::from(Some(false)),
-            Synchronisation::Unsynchronised
-        );
-        assert_eq!(Synchronisation::from(None), Synchronisation::Unreachable);
     }
 }
