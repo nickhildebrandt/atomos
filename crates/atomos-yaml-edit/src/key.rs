@@ -350,7 +350,7 @@ mod tests {
     use atomos_directories::{Directories, Variable};
 
     use super::{JournalKey, Keyring, Refusal, checked};
-    use crate::edit::Error;
+    use crate::Error;
 
     /// A state directory of the test's own.
     fn state() -> tempfile::TempDir {
@@ -624,7 +624,7 @@ mod tests {
                 atomos_testkit::run::command(std::env::current_exe().expect("a test"))
                     .args([
                         "--exact",
-                        "edit::key::tests::the_key_maker_a_test_starts_runs_only_where_it_is_asked_to",
+                        "key::tests::the_key_maker_a_test_starts_runs_only_where_it_is_asked_to",
                         "--test-threads=1",
                     ])
                     .env(MAKER, state.path())
