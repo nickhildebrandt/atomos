@@ -293,6 +293,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     {
         return answer;
     }
+    if let Some(answer) = crate::sockets::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }

@@ -47,8 +47,8 @@
 use std::collections::BTreeSet;
 
 use atomos_accounts::{Database, group, passwd};
+use atomos_composition::Resource;
 use atomos_composition::resource::{Class, Identifier};
-use atomos_composition::{Name, NormalPath, Resource};
 use atomos_config::accounts::{
     Own, PEOPLE, SERVICES, derived, first_free, kept_numbers, numbered_by_name,
 };
@@ -57,6 +57,7 @@ use atomos_config::schema::HOME_MODE;
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_objects::{Name, NormalPath};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("account");
@@ -141,7 +142,7 @@ pub enum Home {
 /// What it names is read through it ...
 ///
 /// ```
-/// # fn named(account: &atomos_modules::account::AccountRef) -> &atomos_composition::Name {
+/// # fn named(account: &atomos_modules::account::AccountRef) -> &atomos_objects::Name {
 /// account.name()
 /// # }
 /// ```
@@ -149,7 +150,7 @@ pub enum Home {
 /// ... but no code outside its module makes one:
 ///
 /// ```compile_fail
-/// # fn forged(name: atomos_composition::Name) -> atomos_modules::account::AccountRef {
+/// # fn forged(name: atomos_objects::Name) -> atomos_modules::account::AccountRef {
 /// atomos_modules::account::AccountRef { name }
 /// # }
 /// ```

@@ -80,6 +80,7 @@ mod scanners;
 mod service_manager;
 mod settling;
 mod signer;
+mod sockets;
 mod ssh;
 mod systemd;
 mod threads;
@@ -673,6 +674,7 @@ fn round(
         count("unbuilt")
     );
     evidence::said("the round");
+    sockets::said("the round", claims);
     // What was not judged is not passed: counted with what failed.
     (held, failed + unjudged)
 }

@@ -3,7 +3,8 @@
 The requirements of the resource vocabulary -- the closed set of what a
 module declares, the objects each declaration claims, and the canonical
 text a machine's declarations are kept in (decision 0275 points 1, 2, 4, 5,
-7, 8 and 10; roadmap M3.136; crate `atomos-composition`) -- each once, with
+7, 8 and 10; roadmap M3.136; crates `atomos-composition` and, for the
+objects and the words they are spelled in, `atomos-objects`) -- each once, with
 a stable identifier that is never reused (decision 0259, proposed: a page
 per area). A test names the requirement it verifies in the first line of
 its doc comment, as `Verifies: REQ-RESOURCE-<n>`. Two spellings of one
@@ -38,4 +39,5 @@ the critical part and is not specified here.
 | REQ-RESOURCE-42 | The modules that plan legacy steps rather than declaring resources -- planning and doing them as one trait, implemented whole -- shall be the ones a table names, and their number shall only fall; a module that declares all its work shall have no legacy part, and one that has a legacy part shall plan without an error in every configuration there is. | the primitivesplan study §7 (the ratchet); roadmap M3.218 | in force | maintainability.modifiability | minor | test: exhaustive, combinatorial, partition |
 | REQ-RESOURCE-43 | A module's refusal of a value shall name the module, the value's path in the configuration and, where it was written, its line and column. | the pluginboundary study §6; roadmap M3.137 | in force | interaction.operability | minor | test: partition |
 
-Tests without a file are unit tests of `atomos-composition`.
+Tests without a file are unit tests of `atomos-composition` or of
+`atomos-objects`.

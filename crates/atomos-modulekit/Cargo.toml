@@ -26,6 +26,9 @@ atomos-config = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The owned objects and the words a declaration is keyed in, the leaf both
+# sides link (decision 0275, roadmap M3.170).
+atomos-objects = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }

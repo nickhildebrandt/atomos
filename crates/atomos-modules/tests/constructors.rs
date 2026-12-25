@@ -7,12 +7,12 @@
 //! declaration.
 
 use atomos_composition::resource::{Content, Value};
-use atomos_composition::{Line, Name, NormalPath};
 use atomos_modulekit::declare::{Base, Declarations, Facts, Input, compose};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modules::account::{AccountModule, AccountRef, system_account};
 use atomos_modules::systemfile::{FileRef, SystemFileModule, system_file};
+use atomos_objects::{Line, Name, NormalPath};
 
 /// A module that declares one system file and one system account through
 /// the base modules, keeping their handles' texts.
