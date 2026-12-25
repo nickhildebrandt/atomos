@@ -360,6 +360,13 @@ msgstr "Претражи"
 msgid "View Options"
 msgstr "Могућности приказа"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Претражи наредбе"
+
+msgid "No Results Found"
+msgstr "Нема резултата"
+
 msgid "Access and organize files"
 msgstr "Приступите датотекама и организујте их"
 
@@ -416,9 +423,6 @@ msgstr "П_реименуј"
 
 msgid "Folder is Empty"
 msgstr "Фасцикла је празна"
-
-msgid "No Results Found"
-msgstr "Нема резултата"
 
 msgid "Trash is Empty"
 msgstr "Корпа је празна"

@@ -19,8 +19,6 @@ use gtk::subclass::prelude::*;
 
 use crate::messages::filled;
 
-/// The text box's name (upstream's `_("Search")`).
-pub(super) const SEARCH: Message = Message::new("Search");
 /// Which match of how many: "2 of 5".
 pub(super) const POSITION_OF_COUNT: Message = Message::new("%u of %u");
 

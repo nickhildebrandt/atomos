@@ -561,6 +561,14 @@ msgstr "Ort"
 msgid "View Options"
 msgstr "Ansichtsoptionen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Befehle durchsuchen"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Keine Ergebnisse gefunden"
+
 msgid "View current processes and monitor system state"
 msgstr "Momentan laufende Prozesse betrachten und den Systemzustand überwachen"
 

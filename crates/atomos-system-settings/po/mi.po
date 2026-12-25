@@ -590,6 +590,13 @@ msgstr "Wāhi"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
+msgid "No Results Found"
+msgstr "Kāore i kitea."
+
 msgid "Configure your system"
 msgstr ""
 

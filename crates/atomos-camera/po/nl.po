@@ -442,6 +442,14 @@ msgstr "Locatie"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Opdrachten doorzoeken"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Geen resultaten gevonden"
+
 msgid "Take pictures and videos"
 msgstr "Maak foto’s en video’s"
 

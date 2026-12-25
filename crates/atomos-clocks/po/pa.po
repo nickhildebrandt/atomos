@@ -86,8 +86,9 @@ msgstr ""
 msgid "The search results will appear here"
 msgstr ""
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "No Results Found"
-msgstr ""
+msgstr "ਕੋਈ ਨਤੀਜੇ ਨਹੀਂ ਲੱਭੇ"
 
 msgid "Try a different search"
 msgstr ""
@@ -671,6 +672,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "ਕਮਾਂਡਾਂ ਦੀ ਖੋਜ"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "ਸੰਸਾਰ ਸਮਾਂ, ਅਲਾਰਮ, ਸਟਾਪਵਾਚ ਅਤੇ ਟਾਈਮਰ ਦੇ ਨਾਲ ਘੜੀਆਂ"
