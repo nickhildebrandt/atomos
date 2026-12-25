@@ -114,6 +114,13 @@ fn inside(check: &Check) -> &Check {
 /// run by `sh`, with `tool` on the `PATH` a stand-in that prints just that.
 /// The claim's behaviour, rather than its text.
 fn decides(check: &Check, tool: &str, answer: &str) -> bool {
+    decides_reading(check, tool, answer, &[])
+}
+
+/// [`decides`], on a machine whose files at the paths of `files` hold what
+/// each names: each written in the call's directory, and the claim's script
+/// pointed at it there, after its own path was found in the script.
+fn decides_reading(check: &Check, tool: &str, answer: &str, files: &[(&str, &str)]) -> bool {
     let Check::CommandSucceeds { argv } = check else {
         panic!("a yes or no: {check:?}");
     };
@@ -127,8 +134,16 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n",
         0o755,
     );
+    let mut arguments = argv[1..].to_vec();
+    for (index, (path, holds)) in files.iter().enumerate() {
+        let standing = directory.join(format!("file-{index}"));
+        std::fs::write(&standing, holds).expect("written");
+        let script = arguments.last_mut().expect("a script");
+        assert!(script.contains(path), "the claim reads no {path}: {script}");
+        *script = script.replace(path, &standing.display().to_string());
+    }
     let status = atomos_testkit::run::command(&argv[0])
-        .args(&argv[1..])
+        .args(&arguments)
         .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
         .env("ANSWER", answer)
         .status()
