@@ -11,8 +11,7 @@
 //! group by name and by id -- which is what dpkg gives the file when it
 //! unpacks it. An environment's layer zero is laid from what [`contents`]
 //! reads ([`crate::bootstrap`]), with each member's kind, mode and owner
-//! ids, and the rescue shell's program is taken out of it
-//! ([`crate::rescue`]); [`read`] lists every file whole, which the tests of
+//! ids; [`read`] lists every file whole, which the tests of
 //! atomos's own `.deb` writer hold its packages to. The bytes are the
 //! archive's, held to the size and the sha256 a signed index names before
 //! they are read here; still read as somebody else's, with every length

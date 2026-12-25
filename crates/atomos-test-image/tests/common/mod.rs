@@ -278,7 +278,6 @@ pub(crate) fn uki_of(
         ingredients,
         &kernel(),
         &init(),
-        Some(b"a rescue shell"),
         booted(virtual_machine, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",

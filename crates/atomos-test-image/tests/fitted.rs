@@ -846,10 +846,6 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         tested.contains("forward_to_console"),
         "a service that failed says why in the journal, which a harness cannot log in to read"
     );
-    // And a test boot that fails before the root is up opens the rescue shell
-    // (Q-094); a shipped one only when somebody signs that into it.
-    assert!(tested.contains(" atomos.rescue"), "{tested}");
-    assert!(!shipped.contains("atomos.rescue"), "{shipped}");
 
     // A virtual machine's image has its console on the screen and the serial
     // line; its test image has the one a test reads, as every test image has.
@@ -2105,31 +2101,32 @@ fn the_long_run_s_short_periods_are_the_keyring_s_configuration_in_the_test_imag
 /// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
 ///
 /// Roadmap M0.101 with decision 0102: an image built to count its
-/// programs' runs starts a first program that mounts the share, named on
-/// its line; a test image made of it keeps that program on the test's line
-/// and is told apart as a test image -- the image built for measuring is
-/// tested as it is built.
+/// programs' runs names the record on its share on its line, LLVM's
+/// variable the kernel hands `atomos-init`; a test image made of it keeps
+/// that on the test's line and is told apart as a test image -- the image
+/// built for measuring is tested as it is built.
 #[test]
-fn a_test_image_of_an_image_built_to_count_keeps_the_program_it_starts_first() {
-    let made =
-        uki_around(&with_the_share_s_drivers(), &measured_init(), true).expect("a measured image");
+fn a_test_image_of_an_image_built_to_count_keeps_the_record_its_line_names() {
+    let made = uki_around(&with_the_share_s_drivers(), &measured_init()).expect("a measured image");
     let line_of = |image: &[u8]| {
         std::str::from_utf8(carried(image, Section::Cmdline).expect("a line"))
             .expect("text")
             .to_owned()
     };
     let line = line_of(&made);
+    let added = measured_words();
+    let [variable] = added.as_slice() else {
+        panic!("measuring adds one word to the line: {added:?}");
+    };
+    assert!(variable.starts_with("LLVM_PROFILE_FILE="), "{variable}");
     assert!(
-        line.contains(" rdinit=/atomos/measurement/init systemd.gpt_auto=0"),
+        line.contains(&format!(" {variable} systemd.gpt_auto=0")),
         "{line}"
     );
     let tested =
         atomos_test_image::tested(&made, &TestFitting::alone(b"a daemon")).expect("a test image");
     let tested_line = line_of(&tested);
-    assert!(
-        tested_line.contains(" rdinit=/atomos/measurement/init "),
-        "{tested_line}"
-    );
+    assert!(tested_line.contains(variable.as_str()), "{tested_line}");
     assert!(fitted_for_a_test(&tested_line), "{tested_line}");
     assert!(!fitted_for_a_test(&line), "{line}");
 }
@@ -2187,6 +2184,26 @@ fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_moun
             "atomos-test-setup.service".to_owned()
         ])
     );
+}
+
+/// What a measured image's line carries beyond its own: the words of the
+/// line of [`with_the_share_s_drivers`] built around [`measured_init`] that
+/// the same image built around [`common::init`] does not carry -- as the
+/// build writes it, whatever it names.
+fn measured_words() -> Vec<String> {
+    let line = |init: &[u8]| {
+        let made = uki_around(&with_the_share_s_drivers(), init).expect("an image");
+        std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
+            .expect("text")
+            .to_owned()
+    };
+    let plain = line(&common::init());
+    let plain: BTreeSet<&str> = plain.split(' ').collect();
+    line(&measured_init())
+        .split(' ')
+        .filter(|word| !plain.contains(word))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// [`common::init`] built for measuring: section headers whose names
@@ -2263,16 +2280,14 @@ fn with_the_share_s_drivers() -> Rootfs {
     image
 }
 
-/// The UKI of `image` around `init`, as [`uki`] makes one, with the rescue
-/// shell where `rescued`.
-fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, deliver::Error> {
+/// The UKI of `image` around `init`, as [`uki`] makes one.
+fn uki_around(image: &Rootfs, init: &[u8]) -> Result<Vec<u8>, deliver::Error> {
     let named = held(b"x").verity.cmdline();
     let ingredients = deliver::ingredients(image, &kernel(), init, true)?;
     deliver::bootable(
         ingredients,
         &kernel(),
         init,
-        rescued.then_some(b"a rescue shell".as_slice()),
         booted(true, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",

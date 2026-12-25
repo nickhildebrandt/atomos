@@ -24,8 +24,8 @@ atomos-engine = { workspace = true }
 # The initramfs the test's layer is written as, and the UKI read; and what a
 # test hands a machine, packed as a squashfs block is (`handed`).
 atomos-image = { workspace = true }
-# The test's layer, the test's line and the parameters of the rescue shell
-# and the breaking run, written once for the fitting and their readers.
+# The test's layer, the test's line and the breaking run's parameter,
+# written once for the fitting and their readers.
 atomos-image-names = { workspace = true }
 # The keyring's configuration, which the fitting writes into the image of a
 # machine under test on the virtual clock for the long run's periods

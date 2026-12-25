@@ -25,7 +25,7 @@
 //! serves another release's results.
 //!
 //! `atomos-engine`'s build script works out what invalidates a kept step, a
-//! block, an index, a rescue shell and a recipe's result;
+//! block, an index and a recipe's result;
 //! `atomos-test-image`'s a kept test image; `atomos-modules'` each module's;
 //! `atomos-scan`'s the reduced form of its feeds; `atomos-composition`'s
 //! each kind's realiser's (decision 0275 point 7). They share this crate, a
