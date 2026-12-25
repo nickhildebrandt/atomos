@@ -461,7 +461,8 @@ entries! {
         "The journal is not tamper-evident";
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
-    /// shipper its certificate, or a class's device (roadmap M7.5).
+    /// shipper its certificate, or a class's device (roadmap M7.5), until
+    /// the key a machine's TPM makes for itself (M18.10).
     UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held(Low), Configuration, None,
         "The machine does not ship its journal to the project's receiver";
     /// A project's password policy, which no image holds yet: nothing lays

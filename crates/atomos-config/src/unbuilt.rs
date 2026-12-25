@@ -10,8 +10,19 @@
 //! of a configuration is listed here, each a warning of its own in the
 //! catalogue (decision 0042), which both commands say and the manifest keeps.
 //!
-//! An entry goes when the part it names is built; the acceptance test's list
-//! of claims that may fail for the same reason goes with it.
+//! A part goes when it is built; the acceptance test's list of claims that
+//! may fail for the same reason goes with it.
+//!
+//! Each part is a debt (decision 0279 §5): [`PARTS`], the register, gives
+//! each its last day and the roadmap row whose work builds it, and the
+//! owner's grant where one widened it. This crate's tests write the register
+//! into `ci/configuration-unbuilt.tsv`, a list of exceptions the lists' rules
+//! hold (CONTRIBUTING §10): a debt past its day, or whose roadmap row is
+//! built or closed unbuilt, fails C-LISTS-1; a part the base commit's list
+//! has not, a later day or another roadmap row fails C-LISTS-2 but by the
+//! owner's grant -- so the register only shrinks, and a part built ends its
+//! debt. What is said is held to the register by construction: an [`Unbuilt`]
+//! is made from one of its parts.
 
 use atomos_catalogue::Entry;
 
@@ -19,11 +30,106 @@ use crate::schema::Config;
 use crate::schema::vault::Unlock;
 use crate::warnings::{self, Warning};
 
-/// One part of a configuration that nothing builds yet.
+/// A part of a configuration that nothing builds yet, as the register
+/// holds it: the warning every command says it as, and its debt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    /// The warning it is in the catalogue: its id is the part's subject in
+    /// `ci/configuration-unbuilt.tsv`.
+    pub entry: &'static Entry,
+    /// The debt's last day, `YYYY-MM-DD`: no more than 92 days ahead, and
+    /// moved later only by the owner's grant.
+    pub until: &'static str,
+    /// The roadmap row whose work builds the part, `M<milestone>.<item>`.
+    pub row: &'static str,
+    /// The owner's grant the part stands by, a settled question, `Q-<n>`:
+    /// what a part added, a later day or another roadmap row needs against
+    /// the base.
+    pub granted: Option<&'static str>,
+}
+
+/// A network without `socket:`: which socket it is on is the machine's
+/// settings', which atomos Setup's install program writes (M8.29).
+pub const NETWORK_SOCKETS: Part = Part {
+    entry: &warnings::UNBUILT_NETWORK_SOCKETS,
+    until: "2027-03-22",
+    row: "M8.29",
+    granted: None,
+};
+
+/// A vault its TPM opens, sealed to it by atomos Setup alone (M8.24).
+pub const TPM_STAGING: Part = Part {
+    entry: &warnings::UNBUILT_TPM_STAGING,
+    until: "2027-03-22",
+    row: "M8.24",
+    granted: None,
+};
+
+/// The receiver of pushed versions, which waits for the device key
+/// (M18.32).
+pub const RECEIVER: Part = Part {
+    entry: &warnings::UNBUILT_RECEIVER,
+    until: "2027-03-22",
+    row: "M18.32",
+    granted: None,
+};
+
+/// The journal's seal, which waits for atomos's own sealer (M4.123).
+pub const JOURNAL_SEALING: Part = Part {
+    entry: &warnings::UNBUILT_JOURNAL_SEALING,
+    until: "2027-03-22",
+    row: "M4.123",
+    granted: None,
+};
+
+/// The journal shipped to the project's receiver, which waits for the key
+/// a machine's TPM makes for it (M18.10).
+pub const TELEMETRY: Part = Part {
+    entry: &warnings::UNBUILT_TELEMETRY,
+    until: "2027-03-22",
+    row: "M18.10",
+    granted: None,
+};
+
+/// The project's password policy, held on the machine with the login's
+/// wiring (M6.29, after M22.16).
+pub const PASSWORD_POLICY: Part = Part {
+    entry: &warnings::UNBUILT_PASSWORD_POLICY,
+    until: "2027-03-22",
+    row: "M6.29",
+    granted: None,
+};
+
+/// A project's workloads and their entries, given to its cluster as
+/// objects while nothing runs them: their images reach no member until the
+/// images' delivery (M5.35), and each kind of entry waits for its provider
+/// ([`crate::workload::objects::PROVIDERS`]). Raised by the workloads'
+/// findings ([`crate::workload::findings`]), not by [`Unbuilt`].
+pub const WORKLOADS: Part = Part {
+    entry: &warnings::UNBUILT_WORKLOADS,
+    until: "2027-03-22",
+    row: "M5.35",
+    granted: None,
+};
+
+/// The register: every part of a configuration that nothing builds yet,
+/// in the catalogue's order of their warnings.
+pub const PARTS: &[&Part] = &[
+    &NETWORK_SOCKETS,
+    &TPM_STAGING,
+    &RECEIVER,
+    &JOURNAL_SEALING,
+    &TELEMETRY,
+    &PASSWORD_POLICY,
+    &WORKLOADS,
+];
+
+/// One part of a configuration that nothing builds yet, as a configuration
+/// says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unbuilt {
-    /// The warning it is in the catalogue.
-    pub entry: &'static Entry,
+    /// The part of the register it is.
+    pub part: &'static Part,
     /// What the configuration says, as it says it.
     pub about: &'static str,
     /// What the image has instead, and what it waits for.
@@ -41,10 +147,11 @@ impl Unbuilt {
         // Held, it is acknowledged for what the configuration says that
         // nothing builds -- its facts, whatever the image has instead; what
         // the run met is acknowledged for nothing.
-        let warning = if self.entry.kind == atomos_catalogue::Kind::Held {
-            Warning::held(self.entry, self.about, text)
+        let entry = self.part.entry;
+        let warning = if entry.kind == atomos_catalogue::Kind::Held {
+            Warning::held(entry, self.about, text)
         } else {
-            Warning::new(self.entry, text)
+            Warning::new(entry, text)
         };
         match self.at {
             Some((field, location)) => warning.at(field, location),
@@ -70,7 +177,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     if unbound {
         out.push(Unbuilt {
             at: None,
-            entry: &warnings::UNBUILT_NETWORK_SOCKETS,
+            part: &NETWORK_SOCKETS,
             about: "networks",
             instead: if config.is_persistent() {
                 "a network without `socket:` does not come up: which socket it is on is the \
@@ -92,7 +199,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     {
         out.push(Unbuilt {
             at: None,
-            entry: &warnings::UNBUILT_TPM_STAGING,
+            part: &TPM_STAGING,
             about: "vault: unlock: tpm",
             instead: "atomos Setup alone seals the vault's passphrase to the machine's TPM as it \
                       installs it (decision 0258), and Setup is not built (M8.24) -- until then \
@@ -116,7 +223,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
 pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
     config.journal_pool().map(|_| Unbuilt {
         at: None,
-        entry: &warnings::UNBUILT_JOURNAL_SEALING,
+        part: &JOURNAL_SEALING,
         about: "the journal's seal",
         instead: if config.ships_its_journal() {
             SHIPPED
@@ -154,7 +261,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
     if config.pushed().is_some() && config.vault.is_none() {
         return Some(Unbuilt {
             at: None,
-            entry: &warnings::UNBUILT_RECEIVER,
+            part: &RECEIVER,
             about: "administrators: pushed versions",
             instead: "the receiver an administrator's `atomos publish` reaches answers with the \
                       key the project made for the machine, which a vault gives it at boot, and \
@@ -165,7 +272,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
     }
     (config.device_of().is_some() && config.published.is_some()).then_some(Unbuilt {
         at: None,
-        entry: &warnings::UNBUILT_RECEIVER,
+        part: &RECEIVER,
         about: "administrators: pushed versions, on a class",
         instead: "a class's devices would answer an administrator's `atomos publish` with \
                       the one key the project made for the class, which a stolen device would \
@@ -179,11 +286,13 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
 /// The journal not shipped to the project's receiver (roadmap M7.5,
 /// decision 0122): a machine proves who it is with its certificate from
 /// the vault, which the keyring gives the shipper from the vault it opens
-/// at boot -- and a class's devices would share one between them.
+/// at boot -- and a class's devices would share one between them. What
+/// ends it is the key a machine's TPM makes for itself (M18.10, the
+/// register's row).
 fn telemetry(config: &Config) -> Option<Unbuilt> {
     (config.telemetry.is_some() && !config.ships_its_journal()).then_some(Unbuilt {
         at: None,
-        entry: &warnings::UNBUILT_TELEMETRY,
+        part: &TELEMETRY,
         about: "telemetry",
         instead: if config.device_of().is_some() {
             "a class's devices would prove who they are to the receiver with one certificate \
@@ -210,7 +319,7 @@ fn passwords(config: &Config) -> Option<Unbuilt> {
             "passwords.minimum_length",
             crate::schema::at(&passwords.minimum_length),
         )),
-        entry: &warnings::UNBUILT_PASSWORD_POLICY,
+        part: &PASSWORD_POLICY,
         about: "passwords",
         instead: "the minimum is held where a person's password is set or judged, and no image \
                   lays the login daemon or a way to set one yet: every account's password is \

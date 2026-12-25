@@ -7733,9 +7733,17 @@ key misspelt or out of place; a data row without its reason; an exception
 that is neither a debt nor a grant; a row marked a debt by its reason
 without a debt's columns; a debt past its day or more than 92
 days ahead; a debt whose row the roadmap does not hold, says no share of,
-or shows built -- 90 % or more, where a row built and landed waits for
-stage 3 -- and a grant that names no settled question fail. The driver says
-each debt in its last 14 days.
+shows built -- 90 % or more, where a row built and landed waits for
+stage 3 -- or closed unbuilt by the roadmap's own mark, a word and a day
+in bold, `**Dropped <YYYY-MM-DD>**`, or `Merged`, `Superseded`,
+`Replaced`, `Folded` or `Absorbed` with the rows its work went to, where
+no work of it is left to end the debt; and a grant that names no settled
+question fail. The driver says
+each debt in its last 14 days. A roadmap row the plan counts no days and
+no share for (Days 0, Done 0) is closed by its mark, so that a debt tied
+to it is never read as waiting on open work: the test of the roadmap's
+reader in atomos-conformance names each such row without a mark, but for
+the rows whose own work goes on, each named there with why.
 
 **C-LISTS-2** (class B, stage 1) compares the change with its base: what
 `ATOMOS_AFFECTED_BASE` names; else, on a branch ahead of `develop` -- a
@@ -7782,6 +7790,21 @@ continuous import` -- is judged as the data it wrote, not as a list kept by
 hand: its rows need no reason and admit no breach of their own, and its
 figures only fall per crate all the same. `.cargo/mutants.toml`'s exclusions are equivalent mutants, each with
 its reason: data, outside `ci/`.
+
+A register of the product's own Rust that admits breaches -- what the
+code does not yet do of the cryptography standard,
+`atomos_cryptography::policy::Status::Planned`, and what a configuration
+says that nothing builds, `atomos_config::unbuilt::PARTS` -- gives each
+row its debt, and the owner's grant where one widened it, as typed fields
+of the register's own type (`until`, `row`, `granted`), and its crate's
+test writes the register into a list of `ci/` --
+`ci/cryptography-planned.tsv`, `ci/configuration-unbuilt.tsv`,
+`@generated` and written again by `cargo xtask bless` -- and fails where
+the two differ. These rules then hold the register as a list of
+exceptions kept by hand, not as data a program wrote, against the base
+read from Git's objects as every list is: the Rust is never read a second
+way, and a row added, dated later or tied to another roadmap row stands
+only by the owner's grant that the register's row cites.
 
 ### The quarantine of flaky tests (C-QUARANTINE-1, C-QUARANTINE-2)
 

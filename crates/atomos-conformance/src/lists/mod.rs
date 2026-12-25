@@ -17,8 +17,10 @@
 //!   declaration, a row not of its columns, a data row without its reason,
 //!   an exception that is neither a debt nor a grant, a debt past its day,
 //!   longer than its list's horizon or whose row is built (90 % or more: a
-//!   row built and landed waits there until stage 3), and a grant that
-//!   names no settled question.
+//!   row built and landed waits there until stage 3) or closed unbuilt by
+//!   the roadmap's own mark -- dropped, or merged, superseded, replaced,
+//!   folded or absorbed into others -- and a grant that names no settled
+//!   question.
 //! - `BASE` holds the change against its base: a breach added to a list
 //!   the base has, a debt's last day moved later or dropped, a debt tied
 //!   to another roadmap row, a breach made data, a list of exceptions made
@@ -45,7 +47,7 @@ mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use self::records::{Question, is_question, is_row, questions, roadmap};
+use self::records::{Closed, Mark, Question, RoadmapRow, is_question, is_row, questions, roadmap};
 use crate::{Change, ChangeRule, Class, Day, Finding, Tree, quarantine};
 
 pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
@@ -120,7 +122,8 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
     holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
             is of those columns; a data row says why; an exception is a debt -- its last day, at \
             most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
-            ends it, not yet built -- or the owner's grant, a settled question",
+            ends it, open: neither built nor closed by the roadmap's mark -- or the owner's \
+            grant, a settled question",
     class: Class::Positive,
     places: &["ci/", ROADMAP, QUESTIONS],
     check: held_rows,
@@ -356,7 +359,7 @@ fn held_rows(change: &Change) -> Vec<Finding> {
 /// What a row's debt and grant are read against.
 struct Records {
     /// The roadmap's rows, where the tree has the roadmap.
-    roadmap: Option<BTreeMap<String, String>>,
+    roadmap: Option<BTreeMap<String, RoadmapRow>>,
     /// The owner's questions, where the tree has them.
     questions: Option<BTreeMap<String, Question>>,
     /// The day of the run.
@@ -430,12 +433,41 @@ impl Records {
                 "{ROADMAP} is not there: the row {ended_by} that ends {subject} cannot be read"
             ));
         };
-        match roadmap.get(ended_by).map(String::as_str) {
+        match roadmap.get(ended_by) {
             None => Some(format!(
                 "{subject} is ended by {ended_by}, which the roadmap does not hold: name the row \
                  whose work ends it"
             )),
-            Some(done) => match done.parse::<u32>() {
+            Some(RoadmapRow {
+                closed:
+                    Some(Closed {
+                        mark: Mark::Dropped,
+                        day,
+                        ..
+                    }),
+                ..
+            }) => Some(format!(
+                "{subject} is ended by {ended_by}, which the roadmap dropped on {day}: no work of \
+                 it is left to end the breach -- end it and take the row off, or tie it to the \
+                 row that can, with the owner's grant"
+            )),
+            Some(RoadmapRow {
+                closed: Some(Closed { mark, day, to }),
+                ..
+            }) => Some(format!(
+                "{subject} is ended by {ended_by}, which the roadmap {}{} on {day}: tie it to the \
+                 row its work went to, with the owner's grant",
+                mark.verb(),
+                to.as_deref().map_or_else(String::new, |to| {
+                    let joined = if matches!(mark, Mark::Merged | Mark::Folded) {
+                        "into"
+                    } else {
+                        "by"
+                    };
+                    format!(" {joined} {to}")
+                })
+            )),
+            Some(RoadmapRow { done, .. }) => match done.parse::<u32>() {
                 Err(_) => Some(format!(
                     "the roadmap's row {ended_by}, which ends {subject}, says no share done: \
                      {done}: give the row its Done column, a whole number of per cent"
@@ -1019,6 +1051,8 @@ pub fn ending(tree: &Tree, today: Day) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use proptest::prelude::*;
 
     use super::{BASE, ROWS, crate_of, ending};
@@ -1192,5 +1226,132 @@ mod tests {
             ["ci/a.tsv:3: a.rs ends on 2027-01-05: its row M0.8 is to end it before"]
         );
         assert_eq!(ending(&Tree::new(), today), Vec::<String>::new());
+    }
+
+    /// A register's row as its crate writes it into its list: its subject's
+    /// number, its last day in days from the run's, the roadmap row that
+    /// ends it ([`REGISTER_ROWS`]) and the question it cites, if any
+    /// ([`REGISTER_GRANTS`]).
+    type Entry = (u8, i64, usize, usize);
+
+    /// The roadmap rows a register's row may name: open, open at the last
+    /// share short of built, built, dropped, merged into the first,
+    /// superseded by it.
+    const REGISTER_ROWS: [&str; 6] = ["M0.1", "M0.2", "M0.3", "M0.4", "M0.5", "M0.6"];
+
+    /// What a register's row may cite: nothing, the settled question that
+    /// names its list, a settled one that names another list, an open one
+    /// that names it.
+    const REGISTER_GRANTS: [Option<&str>; 4] = [None, Some("Q-1"), Some("Q-2"), Some("Q-3")];
+
+    /// The list a register writes, `ci/cryptography-planned.tsv`'s form:
+    /// the generator's mark and declaration, then a row for each entry, its
+    /// reason its subject's own so that no row takes another's place.
+    fn register(entries: &[Entry], today: Day) -> String {
+        entries.iter().fold(
+            "# @generated\n# kind: exceptions\n# columns:\tpurpose\twhy\n".to_owned(),
+            |text, (subject, days, row, grant)| {
+                let grant = REGISTER_GRANTS[*grant]
+                    .map_or_else(String::new, |grant| format!("\tgranted: {grant}"));
+                text + &format!(
+                    "P{subject}\tuntil: {}\trow: {}{grant}\twhy of P{subject}\n",
+                    today.plus(*days),
+                    REGISTER_ROWS[*row]
+                )
+            },
+        )
+    }
+
+    /// The specification of C-LISTS-1 and C-LISTS-2 over a register's
+    /// list, written from CONTRIBUTING §10 and not from the rules: the
+    /// indices of `now`'s entries that fail against `base`'s. One fails
+    /// that ends before the run's day or more than 92 days after it, whose
+    /// row is built or closed, or that cites an open question; and,
+    /// unless it cites the question that names its list, settled on the
+    /// base (`settled`) and that the base's list cites nowhere, one whose
+    /// subject the base has not, or whose last day is later or row another
+    /// than the base's.
+    fn failing(base: &[Entry], now: &[Entry], settled: bool) -> BTreeSet<usize> {
+        let cited: BTreeSet<usize> = base.iter().map(|entry| entry.3).collect();
+        now.iter()
+            .enumerate()
+            .filter(|(_, (subject, days, row, grant))| {
+                let granted = *grant == 1 && settled && !cited.contains(&1);
+                let own = !(0..=92).contains(days) || *row >= 2 || *grant == 3;
+                let widened = match base.iter().find(|entry| entry.0 == *subject) {
+                    None => true,
+                    Some((_, was_days, was_row, _)) => days > was_days || row != was_row,
+                };
+                own || (widened && !granted)
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Entries with distinct subjects, as a register's are.
+    fn entries() -> impl Strategy<Value = Vec<Entry>> {
+        proptest::collection::vec((0_u8..8, -3_i64..96, 0_usize..6, 0_usize..4), 0..6).prop_map(
+            |mut entries| {
+                let mut seen = BTreeSet::new();
+                entries.retain(|entry| seen.insert(entry.0));
+                entries
+            },
+        )
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Property (model-based, over the registers' lists): for a
+        /// register's list on the base and in the change -- rows kept,
+        /// taken off, added, dated earlier or later, tied to another row,
+        /// granted or not, by a question settled on the base or only by the
+        /// change -- the rows the lists' rules find are exactly the rows the
+        /// specification says fail ([`failing`]).
+        /// Verifies: C-LISTS-1, C-LISTS-2
+        #[test]
+        fn a_register_s_list_fails_where_the_specification_says(
+            base in entries(),
+            now in entries(),
+            settled in any::<bool>(),
+        ) {
+            let today = Day::written("2026-12-22").expect("a day");
+            let tree = |entries: &[Entry], settled: bool| {
+                let mut tree = Tree::new();
+                tree.insert("ci/cryptography-planned.tsv", register(entries, today).as_bytes());
+                tree.insert(
+                    "docs/planning/roadmap.md",
+                    "| ID | Item | Days | Done | Source |\n|---|---|---|---|---|\n\
+                     | M0.1 | open | 1 | 0 | x |\n| M0.2 | open | 1 | 89 | x |\n\
+                     | M0.3 | built | 1 | 90 | x |\n\
+                     | M0.4 | **Dropped 2026-12-20** (owner): gone | 0 | 0 | x |\n\
+                     | M0.5 | **Merged 2026-12-21** into M0.1: one block | 0 | 0 | x |\n\
+                     | M0.6 | **Superseded 2026-12-21** by M0.1 (owner) | 0 | 0 | x |\n"
+                        .as_bytes(),
+                );
+                let first = if settled { "granted" } else { "**Open -- asked**" };
+                tree.insert(
+                    "docs/QUESTIONS.md",
+                    format!(
+                        "| ID | Answer |\n|---|---|\n\
+                         | Q-1 | {first} for `ci/cryptography-planned.tsv` |\n\
+                         | Q-2 | granted for `ci/a.tsv` |\n\
+                         | Q-3 | **Open -- for `ci/cryptography-planned.tsv`** |\n"
+                    )
+                    .as_bytes(),
+                );
+                tree
+            };
+            let change = Change { base: tree(&base, settled), tree: tree(&now, true), today };
+            let found: BTreeSet<usize> = (ROWS.check)(&change)
+                .into_iter()
+                .chain((BASE.check)(&change))
+                .map(|finding| {
+                    prop_assert_eq!(&finding.path, "ci/cryptography-planned.tsv");
+                    prop_assert!(finding.line >= 4, "{}", finding);
+                    Ok(finding.line - 4)
+                })
+                .collect::<Result<_, _>>()?;
+            prop_assert_eq!(found, failing(&base, &now, settled));
+        }
     }
 }
