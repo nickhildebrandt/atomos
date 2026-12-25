@@ -420,11 +420,12 @@ fn rotated(
     route.plan();
     let authority = kind == Rotated::SshHostAuthority;
     let files = route.run(making, || {
-        let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
+        let key = vault::administrator_key(asking)?;
+        let mut guard = vault::Guard::taken(project)?;
         if authority {
             ssh_hosts::replacing(project, at_once)?;
         }
-        derived::renewed(&read, &keys, asking)
+        derived::renewed(&read, &mut guard, &keys, &key)
     })?;
 
     let mut summary = Summary::new("Rotated");
