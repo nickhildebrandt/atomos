@@ -810,8 +810,18 @@ pub const GEN_DNS: i32 = 2;
 pub const GEN_URI: i32 = 6;
 /// OpenSSL's `GEN_IPADD`, defined in `<openssl/x509v3.h>`.
 pub const GEN_IPADD: i32 = 7;
+/// OpenSSL's `XKU_SSL_SERVER`, defined in `<openssl/x509v3.h>`.
+pub const XKU_SSL_SERVER: i32 = 1;
+/// OpenSSL's `XKU_SSL_CLIENT`, defined in `<openssl/x509v3.h>`.
+pub const XKU_SSL_CLIENT: i32 = 2;
+/// OpenSSL's `X509_PURPOSE_SSL_CLIENT`, defined in `<openssl/x509v3.h>`.
+pub const X509_PURPOSE_SSL_CLIENT: i32 = 1;
+/// OpenSSL's `X509_PURPOSE_SSL_SERVER`, defined in `<openssl/x509v3.h>`.
+pub const X509_PURPOSE_SSL_SERVER: i32 = 2;
 /// OpenSSL's `X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS`, defined in `<openssl/x509v3.h>`.
 pub const X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS: i32 = 4;
+/// OpenSSL's `X509_CHECK_FLAG_NEVER_CHECK_SUBJECT`, defined in `<openssl/x509v3.h>`.
+pub const X509_CHECK_FLAG_NEVER_CHECK_SUBJECT: i32 = 32;
 #[expect(
     clippy::identity_op,
     reason = "bindgen's layout assertion of ossl_param_st: it subtracts the expected offset 0 as it does every other, so that the index fails the build on a mismatch"
@@ -2009,6 +2019,11 @@ unsafe extern "C" {
     pub fn X509_VERIFY_PARAM_new() -> *mut X509_VERIFY_PARAM;
     /// OpenSSL's `X509_VERIFY_PARAM_free`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_free(param: *mut X509_VERIFY_PARAM);
+    /// OpenSSL's `X509_VERIFY_PARAM_set_purpose`, declared in `<openssl/x509_vfy.h>`.
+    pub fn X509_VERIFY_PARAM_set_purpose(
+        param: *mut X509_VERIFY_PARAM,
+        purpose: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_VERIFY_PARAM_get_purpose`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_VERIFY_PARAM_get_purpose(param: *const X509_VERIFY_PARAM) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_VERIFY_PARAM_set_auth_level`, declared in `<openssl/x509_vfy.h>`.
@@ -2496,4 +2511,6 @@ unsafe extern "C" {
         crit: ::std::os::raw::c_int,
         ext_struc: *mut ::std::os::raw::c_void,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `X509_get_extended_key_usage`, declared in `<openssl/x509v3.h>`.
+    pub fn X509_get_extended_key_usage(x: *mut X509) -> u32;
 }

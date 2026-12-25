@@ -188,6 +188,7 @@ members = [
     "crates/atomos-login-client",
     "crates/atomos-jsonpath",
     "crates/atomos-openssl",
+    "crates/atomos-pki",
     "crates/atomos-realtime",
     "crates/atomos-toolchain-file",
     "crates/atomos-netlink",
@@ -577,6 +578,7 @@ atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0"
 atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
 atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
+atomos-pki = { path = "crates/atomos-pki", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
@@ -594,7 +596,9 @@ missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 # `cargo llvm-cov` builds with `--cfg=coverage`: what only a build that
 # measures itself does, like the sandbox keeping its inner process's record.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+# `cargo kani` builds with `--cfg=kani`: the proof harnesses Kani alone
+# compiles, on the router's VM and in no stage (decision 0259, M0.140).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)", "cfg(kani)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }

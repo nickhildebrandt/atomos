@@ -186,8 +186,14 @@ impl PrivateKey {
         Ok(Self { key })
     }
 
+    /// The cryptography's key: what issues an admission certificate, by
+    /// `atomos-pki`'s profile.
+    pub(super) fn signing(&self) -> &key::PrivateKey {
+        &self.key
+    }
+
     /// Its 32-byte seed, in a box that wipes it: what a recovery key's
-    /// printed form writes, and what issues an admission certificate.
+    /// printed form writes.
     pub(super) fn seed(&self) -> Result<SecretBox<[u8; ED25519]>, Error> {
         self.key
             .ed25519_seed()

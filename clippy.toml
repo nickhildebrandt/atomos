@@ -164,6 +164,13 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # Decision 0346: every certificate atomos makes is a profile's, chosen by
+    # what it is for: atomos-pki's profiles are the one caller of the one
+    # encoder. The test world's TLS server in the crate below them, and the
+    # breakers that sign what no profile would -- an admission past its hour,
+    # a stolen intermediate's leaf, a chain outside the domain -- say why in
+    # an expect.
+    { path = "atomos_cryptography::certificate::issue", reason = "a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)", allow-invalid = true },
 ]
 
 disallowed-types = [

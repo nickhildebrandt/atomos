@@ -35,6 +35,9 @@ atomos-journal = { workspace = true }
 # holds for every log it anchors (decision 0097 as amended), and which the
 # machine's reading of the brake unit's files is the brake's instance of.
 atomos-ledger = { workspace = true }
+# The certificate the receiver shows over its key: the pinned profile
+# (decision 0346).
+atomos-pki = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

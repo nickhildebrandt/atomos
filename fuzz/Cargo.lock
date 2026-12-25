@@ -543,6 +543,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-pki",
  "atomos-programs",
  "atomos-recipe",
  "atomos-secret",
@@ -770,6 +771,7 @@ dependencies = [
  "atomos-pgwire",
  "atomos-picture",
  "atomos-picture-loader",
+ "atomos-pki",
  "atomos-places",
  "atomos-png",
  "atomos-polkit-agent-model",
@@ -1377,6 +1379,15 @@ dependencies = [
  "moxcms",
  "png",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-pki"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "thiserror",
 ]
 
 [[package]]
@@ -2013,6 +2024,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2049,6 +2061,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-pki",
  "atomos-secret",
  "hex",
  "thiserror",

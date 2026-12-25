@@ -275,6 +275,9 @@ atomos-palette = { workspace = true }
 # kiosk's records (the DQ-3 spike); and the names of the shell's units it
 # writes, which the desktop's acceptance reads the shell's parts by.
 atomos-peer = { workspace = true }
+# A Secure Boot signer's certificate and a receiver's pinned one, as their
+# profiles make them (decision 0346).
+atomos-pki = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,

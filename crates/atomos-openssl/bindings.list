@@ -447,6 +447,7 @@ X509V3_EXT_nconf_nid
 X509V3_set_ctx
 X509_ALGOR
 X509_ALGOR_get0
+X509_CHECK_FLAG_NEVER_CHECK_SUBJECT
 X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS
 X509_CRL
 X509_EXTENSION
@@ -462,6 +463,8 @@ X509_NAME_free
 X509_NAME_get_entry
 X509_NAME_get_index_by_NID
 X509_NAME_new
+X509_PURPOSE_SSL_CLIENT
+X509_PURPOSE_SSL_SERVER
 X509_REQ
 X509_STORE
 X509_STORE_CTX
@@ -488,6 +491,7 @@ X509_VERIFY_PARAM_set1_host
 X509_VERIFY_PARAM_set1_ip
 X509_VERIFY_PARAM_set_auth_level
 X509_VERIFY_PARAM_set_hostflags
+X509_VERIFY_PARAM_set_purpose
 X509_VERIFY_PARAM_set_time
 X509_VERIFY_PARAM_st
 X509_V_OK
@@ -499,6 +503,7 @@ X509_extension_st
 X509_free
 X509_get0_signature
 X509_get_ext_d2i
+X509_get_extended_key_usage
 X509_get_issuer_name
 X509_get_pubkey
 X509_get_serialNumber
@@ -524,6 +529,8 @@ X509_up_ref
 X509_verify
 X509_verify_cert
 X509_verify_cert_error_string
+XKU_SSL_CLIENT
+XKU_SSL_SERVER
 __BindgenOpaqueArray8
 __time_t
 asn1_object_st
