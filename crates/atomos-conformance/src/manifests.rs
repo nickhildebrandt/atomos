@@ -1732,8 +1732,9 @@ mod tests {
         ),
         (
             "C-CRATES-2",
-            "the harness and the revision linked by a build",
-            "atomos-a depends on atomos-testkit, which §5 does not permit",
+            "the harness, the revision and the cache epochs' crate linked by a build",
+            "atomos-a depends on atomos-epoch under [dependencies], and atomos-epoch is only ever \
+             a build dependency",
         ),
         (
             "C-CRATES-2",
@@ -1751,6 +1752,38 @@ mod tests {
             "a crate that links the login daemon's binding of Linux-PAM, which its row permits",
             "atomos-keyring depends on atomos-pam (a normal dependency), whose library \
              atomos-login alone links, whatever a row permits",
+        ),
+        (
+            "C-CRATES-4",
+            "a crate of the product reached through a leaf's build script",
+            "the CI's driver links atomos-product (atomos-xtask -> atomos-ci -> atomos-leaf -> \
+             atomos-product), which decision 0200's table does not list for it",
+        ),
+        (
+            "C-CRATES-4",
+            "a leaf the table lists that no build of the driver links",
+            "lists atomos-leaf for the CI's driver",
+        ),
+        (
+            "C-CRATES-4",
+            "a crate the driver links that has no row",
+            "has no row for atomos-leaf",
+        ),
+        (
+            "C-CRATES-4",
+            "the decision without its table",
+            "has no table headed",
+        ),
+        (
+            "C-CRATES-4",
+            "the decision moved away",
+            "is not in the index, so nothing says which crates the CI's driver links",
+        ),
+        (
+            "C-CRATES-4",
+            "the entry the table names gone from the workspace",
+            "holds the CI's driver's closure from atomos-xtask, its one entry, and the workspace \
+             has no such member",
         ),
         (
             "C-DEPS-2",
