@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written"
+description = "GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in"
 
 [dependencies]
 thiserror = { workspace = true }

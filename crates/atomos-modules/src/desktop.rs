@@ -249,6 +249,16 @@ pub const PACKAGES: &[&str] = &[
     "libgtk-4-1",
     "libadwaita-1-0",
     "libgtksourceview-5-0",
+    // The catalogues of GLib's messages and of libgweather's -- its
+    // conditions and its places' names, which the Clocks and the Weather
+    // look up in it (decision 0108) -- which no package the desktop
+    // installs depends on: libglib2.0-0t64 only recommends GLib's, and
+    // recommends are never installed. The desktop is always fully
+    // translated (decision 0105; the owner, 2026-12-20, Q12), which the
+    // claims `desktop:translated/glib20` and of libgweather's hold on the
+    // machine (roadmap M12.36).
+    "libglib2.0-data",
+    "libgweather-4-common",
     "libgstreamer1.0-0",
     "libgstreamer-plugins-base1.0-0",
     // The kit's About and release notes read AppStream data.

@@ -213,3 +213,180 @@ fn the_scan_service_is_claimed_where_the_machine_runs_it_and_nowhere_else() {
     assert!(!runs, "not carried until its reach is held (M22.130)");
     assert!(!named(&claims("")));
 }
+
+/// A message a toolkit's claim asks: its context, the message, and the
+/// digest of the translation it expects.
+type Asked = (Option<String>, String, String);
+
+/// The toolkit's claims of a machine of `source`: each catalogue's id, the
+/// files its breaker moves aside, in turn, and its messages.
+fn translated(source: &str) -> Vec<(String, Vec<String>, Vec<Asked>)> {
+    claims(source)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("desktop:translated/"))
+        .map(|claim| {
+            let Check::Translated {
+                domain,
+                release,
+                locale,
+                messages,
+            } = claim.check
+            else {
+                panic!("a catalogue's claim: {:?}", claim.check);
+            };
+            assert_eq!(claim.id, format!("desktop:translated/{domain}"));
+            assert!(!release.is_empty(), "{domain}: its release named");
+            assert!(source.contains(&format!("locale: {locale}\n")));
+            let Breaker::Commands { breaks, mends } = claim.breaker else {
+                panic!("a breaker of commands: {:?}", claim.breaker);
+            };
+            // Each file moved to a place of its own under /run, and each
+            // moved back.
+            let mut files = Vec::new();
+            let mut back = Vec::new();
+            for moved in breaks.split(" && ") {
+                let Some((file, aside)) = moved
+                    .strip_prefix("mv ")
+                    .and_then(|rest| rest.split_once(' '))
+                else {
+                    panic!("{breaks}");
+                };
+                let language = file.split('/').nth(4).unwrap_or_default();
+                assert_eq!(
+                    aside,
+                    format!("/run/atomos-broken-{language}-{domain}.mo"),
+                    "{breaks}"
+                );
+                back.push(format!("mv {aside} {file}"));
+                files.push(file.to_owned());
+            }
+            assert_eq!(mends, back.join(" && "));
+            let messages = messages
+                .into_iter()
+                .map(|message| (message.context, message.identifier, message.sha256))
+                .collect();
+            (claim.id, files, messages)
+        })
+        .collect()
+}
+
+/// The SHA-256 of `text`, as the claims name a translation.
+fn digest(text: &str) -> String {
+    hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()))
+}
+
+/// Verifies: R9.5. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_desktop_s_toolkit_is_claimed_in_its_locale_s_language_where_its_releases_translate() {
+    // a decision table over (a desktop session, yes or
+    // no) x (the locale: C, English, British English, German, Austrian
+    // German): a claim a catalogue the desktop's toolkit loads, for a
+    // desktop machine whose locale's lookup order reaches a language the
+    // releases translate (oracle: the row, and gettext's lookup order).
+    let six = [
+        "desktop:translated/gtk40",
+        "desktop:translated/libadwaita",
+        "desktop:translated/gtksourceview-5",
+        "desktop:translated/glib20",
+        "desktop:translated/libgweather-4.0",
+        "desktop:translated/libgweather-4.0-locations",
+    ];
+    for (locale, expected) in [
+        ("C.UTF-8", &[][..]),
+        ("en_US.UTF-8", &[][..]),
+        ("de_DE.UTF-8", &six[..]),
+        ("de_AT.UTF-8", &six[..]),
+    ] {
+        let source = format!("locale: {locale}\n");
+        assert_eq!(translated(&source), Vec::new(), "{locale}, no desktop");
+        let ids: Vec<String> = translated(&format!("{source}{}", a_desktop_with("")))
+            .into_iter()
+            .map(|(id, ..)| id)
+            .collect();
+        assert_eq!(ids, expected, "{locale}, a desktop");
+    }
+    // German, as GTK 4.18.6's po/de.po and libadwaita 1.7.6's say it, from
+    // de's catalogues for Germany and Austria alike.
+    for locale in ["de_DE.UTF-8", "de_AT.UTF-8"] {
+        let claims = translated(&format!("locale: {locale}\n{}", a_desktop_with("")));
+        let (_, files, messages) = &claims[0];
+        assert_eq!(files, &["/usr/share/locale/de/LC_MESSAGES/gtk40.mo"]);
+        assert_eq!(
+            messages,
+            &[
+                (
+                    None,
+                    "Pick a File".to_owned(),
+                    digest("Eine Datei w\u{e4}hlen")
+                ),
+                (
+                    Some("keyboard label".to_owned()),
+                    "Ctrl".to_owned(),
+                    digest("Strg")
+                ),
+            ]
+        );
+        let (_, files, messages) = &claims[1];
+        assert_eq!(files, &["/usr/share/locale/de/LC_MESSAGES/libadwaita.mo"]);
+        assert_eq!(
+            messages,
+            &[
+                (None, "Credits".to_owned(), digest("Mitwirkende")),
+                (None, "Legal".to_owned(), digest("Rechtshinweis")),
+            ]
+        );
+    }
+    // British English has catalogues of its own: claimed where a release
+    // has one, en_GB's, whose title is GTK's "Pick a File" as written.
+    let british = translated(&format!("locale: en_GB.UTF-8\n{}", a_desktop_with("")));
+    let gtk = british
+        .iter()
+        .find(|(id, ..)| id == "desktop:translated/gtk40")
+        .unwrap_or_else(|| panic!("GTK's en_GB catalogue"));
+    assert_eq!(gtk.1, ["/usr/share/locale/en_GB/LC_MESSAGES/gtk40.mo"]);
+    assert!(
+        gtk.2
+            .contains(&(None, "Pick a File".to_owned(), digest("Pick a File")))
+    );
+}
+
+/// Verifies: R9.5. Technique: boundary. Oracle: specification.
+#[test]
+fn a_message_is_expected_from_the_language_the_c_library_finds_it_in_first() {
+    // Brazilian Portuguese has catalogues of its own, and Portugal's
+    // Portuguese is pt's; Serbian in Latin script is sr@latin's, not
+    // Cyrillic sr's -- but where a release has no sr@latin catalogue, as
+    // libadwaita 1.7.6 has none, sr's, as the C library falls back to it.
+    // The breaker moves every catalogue on the way: GLib's pt_BR and pt
+    // say "Unnamed" alike, and the first alone moved would hold.
+    for (domain, locale, languages) in [
+        ("gtk40", "pt_BR.UTF-8", &["pt_BR", "pt"][..]),
+        ("gtk40", "pt_PT.UTF-8", &["pt"][..]),
+        ("gtk40", "sr_RS.UTF-8@latin", &["sr@latin", "sr"][..]),
+        ("gtk40", "sr_RS.UTF-8", &["sr"][..]),
+        ("libadwaita", "sr_RS.UTF-8@latin", &["sr"][..]),
+        ("glib20", "pt_BR.UTF-8", &["pt_BR", "pt"][..]),
+    ] {
+        let claims = translated(&format!("locale: {locale}\n{}", a_desktop_with("")));
+        let id = format!("desktop:translated/{domain}");
+        let (_, files, messages) = claims
+            .iter()
+            .find(|(claimed, ..)| *claimed == id)
+            .unwrap_or_else(|| panic!("{locale}: {domain}'s"));
+        let expected: Vec<String> = languages
+            .iter()
+            .map(|language| format!("/usr/share/locale/{language}/LC_MESSAGES/{domain}.mo"))
+            .collect();
+        assert_eq!(files, &expected, "{locale}");
+        // The digest expected is the first language's that translates.
+        let first = atomos_config::expectations::toolkit::rows()
+            .into_iter()
+            .find(|row| {
+                row.domain == domain
+                    && row.language == languages[0]
+                    && row.identifier == messages[0].1
+            })
+            .unwrap_or_else(|| panic!("{locale}: {domain} in {}", languages[0]));
+        assert_eq!(messages[0].2, first.sha256, "{locale}");
+    }
+}

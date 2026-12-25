@@ -51,6 +51,7 @@ mod storage;
 mod system;
 mod telemetry;
 pub(crate) mod time;
+pub mod toolkit;
 pub mod traffic;
 mod trust;
 mod updates;
@@ -1079,6 +1080,36 @@ pub enum Check {
         /// Absolute path inside the image.
         path: String,
     },
+
+    /// The messages of a catalogue are, for a locale, the translations
+    /// its upstream release gives them, as the C library looks each up:
+    /// the directories [`atomos_gettext::lookup_order`] names for the
+    /// locale under `/usr/share/locale`, the first catalogue of the domain
+    /// that holds the message answering it (roadmap M12.36).
+    Translated {
+        /// The gettext domain: `gtk40`.
+        domain: String,
+        /// The upstream release whose translations are expected:
+        /// `GTK 4.18.6`.
+        release: String,
+        /// The locale, as the configuration names it: `de_DE.UTF-8`.
+        locale: String,
+        /// The messages, each with its translation's digest.
+        messages: Vec<Translated>,
+    },
+}
+
+/// A message a [`Check::Translated`] asks, and the translation expected of
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Translated {
+    /// Its context (`msgctxt`), where it has one.
+    pub context: Option<String>,
+    /// The message (`msgid`).
+    pub identifier: String,
+    /// The SHA-256 of the translation its release gives it, in
+    /// hexadecimal.
+    pub sha256: String,
 }
 
 /// A TLS server, asked from a network as a client meets it: what

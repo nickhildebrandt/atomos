@@ -66,6 +66,15 @@ pub(crate) fn a_desktop_machine_showing(
 /// disk there, the one every start of it begins from, its first boot to
 /// come. Answers the key `ada` is logged in with.
 pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
+    a_desktop_built_in(at, BOUNDED_LOCALE)
+}
+
+/// The locale the bounded fixture writes.
+const BOUNDED_LOCALE: &str = "C.UTF-8";
+
+/// [`a_desktop_built`], its locale `locale` in place of the bounded
+/// fixture's: the language its person's session speaks.
+pub(crate) fn a_desktop_built_in(at: &Path, locale: &str) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -75,9 +84,15 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        let written = format!("locale: {BOUNDED_LOCALE}");
+        assert!(
+            fixture.contains(&written),
+            "the bounded fixture writes {written}"
+        );
         format!(
             "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n",
             edited(&fixture, EXAMPLE_KEY, public.trim())
+                .replace(&written, &format!("locale: {locale}"))
         )
     });
     looked_up_by_nobody(at);

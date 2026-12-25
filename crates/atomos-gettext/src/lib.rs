@@ -2,8 +2,9 @@
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
-//! translation up in, written; and the one [`Message`] type the desktop's
-//! code names its messages by, the template's source.
+//! translation up in, written and read; the directories the C library looks
+//! a locale's catalogue up in ([`lookup_order`]); and the one [`Message`]
+//! type the desktop's code names its messages by, the template's source.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -17,8 +18,13 @@
 //! alone (§5d rule 33). So the catalogue is read and the MO file written
 //! here, in the binary, byte for byte as `msgfmt` writes it -- which its
 //! oracle test holds -- for a test that runs an app in another language and,
-//! once the desktop module installs an app, for the build. It depends on
-//! nothing of this project: a file format both sides write.
+//! once the desktop module installs an app, for the build. An MO file is
+//! read back here too ([`mo::read`]), the one reader of the format: by the
+//! claim that a desktop session's toolkit speaks its person's language
+//! (`atomos-testd`'s `translated`, roadmap M12.36), which asks the catalogue
+//! the machine carries as the C library would. It depends on nothing of
+//! this project: a file format both sides write, and the build's side and
+//! the machine's both read.
 //!
 //! `polib`, the PO crate of crates.io, was not taken (decision 0105): it
 //! reads from a path or a line reader of its own, writes an MO file only to
@@ -45,12 +51,15 @@
 
 mod ellipsis;
 mod filling;
+mod locale;
 mod message;
+pub mod mo;
 mod reading;
 mod writing;
 
 pub use ellipsis::without_ellipsis;
 pub use filling::filled;
+pub use locale::lookup_order;
 pub use message::Message;
 pub use reading::{Error, read};
 
@@ -125,6 +134,16 @@ impl Catalogue {
             let (name, value) = line.split_once(':')?;
             (name.trim() == field).then(|| value.trim())
         })
+    }
+
+    /// The message of `context` and `identifier`, as the C library looks
+    /// it up by its key: the header is the one with no context and an
+    /// empty identifier.
+    #[must_use]
+    pub fn find(&self, context: Option<&str>, identifier: &str) -> Option<&Entry> {
+        self.entries
+            .iter()
+            .find(|entry| entry.context.as_deref() == context && entry.identifier == identifier)
     }
 
     /// The number of plural forms the language has, as the header's

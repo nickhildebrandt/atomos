@@ -39,6 +39,11 @@ atomos-error = { workspace = true }
 # and the reader of a name a feed lists, which an allowance is held to
 # (decision 0089): a leaf of the target's that reaches nothing of the build.
 atomos-feeds = { workspace = true }
+# The directories the C library looks a locale's catalogue up in, which a
+# desktop session's claims that its toolkit speaks its person's language
+# name (roadmap M12.36): GNU gettext's leaf, which the daemon reads the
+# catalogues with.
+atomos-gettext = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }

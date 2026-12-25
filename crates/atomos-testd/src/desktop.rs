@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims of a desktop session: what a page handed to the desktop opens
-//! in, and whether a page of the manual is there whole.
+//! in, whether a page of the manual is there whole, and whether its
+//! toolkit's catalogues translate what they are asked.
 //!
 //! **What a page opens in** is asked as GIO answers it for `GtkUriLauncher`
 //! and `g_app_info_get_default_for_type`, following the freedesktop
@@ -21,6 +22,9 @@
 //! an executable file -- by its path, or found on the system's `PATH` -- as
 //! GIO passes over one that is not.
 //!
+//! **What its toolkit says** is asked of the machine's catalogues, as the C
+//! library looks a message up ([`crate::translated`]).
+//!
 //! **A page of the manual** is asked of the files: the page, and each file
 //! it loads or links to and the search index it names, relative to it
 //! ([`atomos_testd::manual`]).
@@ -39,6 +43,9 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
             opens_in(root, &Dirs::of_the_environment(), media_type, entry)
         }
         ("manual-page", [page]) => whole(root, page),
+        ("translated", [domain, release, locale, messages @ ..]) => {
+            crate::translated::answer(root, domain, release, locale, messages)
+        }
         _ => return None,
     })
 }
@@ -666,5 +673,21 @@ mod tests {
             about("manual-page", &["/nonexistent/page.html"]).is_some_and(|answer| !answer.holds())
         );
         assert!(about("path-is", &["/", "anything"]).is_none());
+        // A catalogue no package installs: its claim is answered, and
+        // fails.
+        assert!(
+            about(
+                "translated",
+                &[
+                    "atomos-no-such-domain",
+                    "none 1",
+                    "de_DE.UTF-8",
+                    "-",
+                    "x",
+                    "00"
+                ]
+            )
+            .is_some_and(|answer| !answer.holds())
+        );
     }
 }

@@ -72,6 +72,7 @@ mod settling;
 mod systemd;
 mod tls;
 mod tracked;
+mod translated;
 mod tunnels;
 mod way;
 

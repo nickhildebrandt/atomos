@@ -51,3 +51,13 @@ postgresql-17
 # front end bound to atomos-wayland's input method and virtual keyboard,
 # and its keyboard engine composing dead keys and compose sequences there.
 fcitx5
+# The catalogues of the desktop's toolkit (roadmap M12.36): GTK's, GLib's,
+# GtkSourceView's and libgweather's two, each in the package that installs
+# it, and libadwaita's, which its library's package carries. The MO reader
+# reads every one of them, and the claims' table of translations is made of
+# them, each release held to the version pinned here.
+libgtk-4-common
+libadwaita-1-0
+libglib2.0-data
+libgtksourceview-5-common
+libgweather-4-common
