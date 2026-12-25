@@ -1,0 +1,42 @@
+[package]
+name = "atomos-monitor"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output"
+
+[package.metadata.atomos]
+domain = "desktop/session/compositor"
+
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "GPL-2.0-or-later"
+name = "mutter"
+source = "git+https://gitlab.gnome.org/GNOME/mutter"
+version = "41875922dabba1b03afd2edf3a5b5da8ad02ef9a"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "GPL-2.0-or-later"
+name = "kwin"
+source = "git+https://invent.kde.org/plasma/kwin"
+version = "6"
+
+[dependencies]
+# A monitor's scale, the one type of it, which the compositor draws at
+# (decision 0341).
+atomos-display-scale = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

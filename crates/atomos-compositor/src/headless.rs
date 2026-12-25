@@ -23,8 +23,8 @@
 //! the one its frame clock drew it for, as a monitor's frame is committed
 //! no earlier than that blank's refresh ([`crate::kms`], roadmap M22.358).
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
-use atomos_wayland::output::Scale;
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
