@@ -55,7 +55,9 @@ them. Any other entry is refused, nothing written:
    TPM, the hardware the configuration asks for -- one record
    (`atomos_hardware::asked::Asked`), what its parts hold, the UKI's copies
    and the phases and shares the build measured, which the UKI closes --
-   and the shortfalls it acknowledges, and each pool, on how many disks, the
+   the shortfalls and the findings of the hardware's rules it acknowledges,
+   whether the image takes the processors' microcode, which those rules
+   judge the machine by, and each pool, on how many disks, the
    least room a member's partition must have, and whether a member may be
    on a disk anybody can take out. An image whose vault its TPM opens is
    refused here, nothing written: only Setup seals the vault there
@@ -101,8 +103,15 @@ them. Any other entry is refused, nothing written:
    the requirements by (`atomos_hardware::asked::Asked::needs`), raised to
    the floor the image carries (`/etc/atomos/hardware-floor`, which every
    image carries): below the image's minimum it refuses, below its
-   recommended level it refuses unless the configuration acknowledges the
-   shortfall (decision 0154);
+   recommended level or at a held finding of the hardware's rules -- judged
+   for the image that runs, which Setup's is -- it refuses unless the
+   configuration acknowledges it (decision 0154), and it refuses an
+   acknowledgement this machine is known not to raise, as `atomos install`
+   does, by the one hold (`atomos_hardware::judged::held`; decision 0099 as
+   amended 2026-12-24). What a level or a rule needed and could not judge
+   is said once, neutrally -- `not judged, neither met nor short: ...`, as
+   `atomos doctor` says it -- and a fact that could not be read is warned
+   of; neither refuses;
 6. every disk held to what it must hold before any is written -- exactly as
    many as each pool declares, each large enough, none anybody can take out
    for a pool kept on the machine's own disks, every one admitted to be
