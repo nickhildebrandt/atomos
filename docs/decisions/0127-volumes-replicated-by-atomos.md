@@ -162,6 +162,21 @@ proves them.
    the same snapshots of the past; the newest snapshot common with each
    copy, and what a send holds, the caller keeps besides, so that an
    incremental send always finds a common one.
+   **Amended 2026-12-25** (M10.40 part 1, block copypath1; the coordinator's
+   ruling on its review): the grid judges a snapshot by its date only where
+   the boot clock vouches for it -- no later than an earlier vouched
+   snapshot of the same boot and its boot clock's time since allow, at the
+   fastest the clock runs, and no earlier than the chain's newest vouched
+   date -- and keeps every other snapshot, held as the grid keeps one dated
+   after now, never counting ages from it, until a vouched snapshot of a
+   later boot follows it (`atomos_replication::retention::kept_in_chain`).
+   A date moved back to the boot clock's bound was weighed and refused: a
+   boot whose clock was not yet set would date all of itself by a wrong
+   anchor, and the grid would thin it by dates nobody can vouch for. The
+   cost is kept snapshots: a clock that jumped forward keeps every snapshot
+   of its boot after the jump until the next boot, and only a time the
+   machine can trust ([decision 0207](0207-the-time-service.md)) ends that
+   sooner.
 
 11. **The interval is a central default per scope, with a per-service
     override, and each service's worst loss is shown** -- the owner's
@@ -331,6 +346,15 @@ proves them.
   level, the claims and the virtual-machine fault tests follow as their
   rows; none can be built before k3s, the workload schema and the CSI
   driver are.
+
+- **The hub's place of a volume** (amended 2026-12-25, M10.40 part 1; the
+  coordinator's ruling): `atomos-volume-backups/<volume>` of its holding
+  pool, beside the machines' `atomos-backups` and never within it --
+  replication-review §3.2's `atomos-backups/volumes/<volume>` would be the
+  place of a machine named `volumes`, whose receive account is delegated
+  below its part of `atomos-backups` and would reach every volume's
+  backups. The level below it is the hub's **chain** of the volume, as a
+  machine's is, never "generation", which is the fencing token's word.
 - **Not built, and not designed: the manual failover with two servers.**
   The owner decided that failover is automatic from three nodes or sites
   and manual with two. With two servers, etcd loses its quorum when one

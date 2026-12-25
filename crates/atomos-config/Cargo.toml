@@ -79,6 +79,12 @@ atomos-password-policy = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The fencing token of a replicated volume and its one reader, which a
+# copy's list of the backup's endpoint carries for each snapshot, and the
+# decisions a list read here is handed to -- whom a copy and the hub pull
+# from and how, a resume token's scope (decision 0127): a leaf every party
+# decides alike by (§5d rule 28).
+atomos-replication = { workspace = true }
 # The key `atomos edit` keeps its journal of writes under is held as a
 # secret: wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
@@ -101,6 +107,9 @@ atomos-vault = { workspace = true }
 # a file out from and reads every edit back with, so that the editor and
 # `validate` read a file alike (decisions 0101 and 0126).
 atomos-yaml = { workspace = true }
+# OpenZFS's resume token, whose record is compressed with zlib: inflated
+# to read what a copy at another site asks resumed (decision 0127).
+flate2 = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }

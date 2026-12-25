@@ -287,11 +287,21 @@ crates/atomos-replication/src/interval.rs	Duration::from_secs(327)	the worst los
 crates/atomos-replication/src/interval.rs	Duration::from_secs(3_600)	a recovery point asked
 crates/atomos-replication/src/interval.rs	Duration::from_secs(80)	a recovery point asked, too short for its transfer
 crates/atomos-replication/src/interval.rs	Duration::from_secs(90)	the least recovery point expected of a transfer and the floor
+crates/atomos-replication/src/interval.rs	Duration::from_millis(90_500)	a span said as a person reads it, with a fraction of a second
+crates/atomos-replication/src/interval.rs	Duration::from_nanos(1)	the least span said as a person reads it
+crates/atomos-replication/src/interval.rs	Duration::from_secs(1)	a span said as a person reads it: one second
+crates/atomos-replication/src/interval.rs	Duration::from_secs(3_601)	a span said as a person reads it: an hour and a second
+crates/atomos-replication/src/interval.rs	Duration::from_secs(59)	a span said as a person reads it: seconds alone
+crates/atomos-replication/src/interval.rs	Duration::from_secs(60)	a span said as a person reads it: one minute
+crates/atomos-replication/src/interval.rs	Duration::from_secs(7_322)	a span said as a person reads it: hours, minutes and seconds
 crates/atomos-replication/src/lease.rs	Duration::from_nanos(1)	the span a takeover's wait falls short by
 crates/atomos-replication/src/lease.rs	Duration::from_secs(3)	the time a drain is given, which the test passes
 crates/atomos-replication/src/lease.rs	Duration::from_secs(3_600)	the time a Lease was seen unchanged
 crates/atomos-replication/src/lease.rs	Duration::from_secs(60)	the time a drain is given
 crates/atomos-replication/src/retention.rs	Duration::from_hours(14 * 24)	the window a machine keeps its own snapshots for, which the grid is given and reaches back
+crates/atomos-replication/src/retention.rs	Duration::from_secs(1_000)	a boot clock's reading at a chain's first snapshot
+crates/atomos-replication/src/retention.rs	Duration::from_secs(300)	the boot clock's time between two snapshots, five minutes
+crates/atomos-replication/src/retention.rs	Duration::from_secs(600)	a boot clock's reading a snapshot was taken at
 crates/atomos-replication/src/timing.rs	Duration::from_micros(1_000_003)	a second hastened by the standard drift, expected
 crates/atomos-replication/src/timing.rs	Duration::from_millis(113_985)	the end of a belief expected of a renewal sent at 100 s
 crates/atomos-replication/src/timing.rs	Duration::from_millis(13_985)	the standard timing's belief, expected

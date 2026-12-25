@@ -26,8 +26,12 @@
 //!   decides and does nothing.
 //! - [`copies`]: what a copy pulls from whom, a former holder's tail set
 //!   aside, and how a copy's datasets stand.
+//! - [`hub`]: what a site's backup hub pulls of a volume -- its newest
+//!   snapshot, from the holder alone -- and whose signatures it takes.
+//! - [`resumption`]: whether a holder resumes a cut send for a copy at
+//!   another site: the resume token held to its scope.
 //! - [`retention`]: the thinning grid a holder and its copies keep their
-//!   snapshots by.
+//!   snapshots by, a date judged only where its boot clock vouches for it.
 //! - [`interval`]: how often a copy is made, and what a loss may cost.
 //!
 //! ## Why it is a crate of its own
@@ -44,7 +48,9 @@
 pub mod clock;
 pub mod copies;
 pub mod generation;
+pub mod hub;
 pub mod interval;
 pub mod lease;
+pub mod resumption;
 pub mod retention;
 pub mod timing;
