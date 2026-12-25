@@ -259,11 +259,18 @@ VisualOn's AAC encoder, so the consent's guard would refuse it; without it
 there is no VA-API decoding through GStreamer and no MP3 muxing for the
 Sound Recorder.
 
-**A second sound server is not the way.** A project that adds PulseAudio or
-JACK beside PipeWire through its own package list breaks the one sound
-stack (R18.7). No check refuses or warns of it yet: `validate` doing so, as
-the risk analysis decides, is roadmap M22.147. PipeWire's own layers,
-`pipewire-pulse` and `pipewire-alsa`, serve programs written for them.
+**A second sound server is not the way.** A project that adds PulseAudio,
+JACK or another sound server beside PipeWire breaks the one sound stack
+(R18.7), and is refused (roadmap M22.147,
+`atomos_config::media::OTHER_SERVERS`): a package of one that `packages` or
+a service's `package` names at its line, and one that another package needs
+or a step would install by the build, before its first step runs, naming
+what asks for it. Each refusal says what serves the server's programs
+instead: PipeWire's own layers, `pipewire-pulse` and `pipewire-alsa`, which
+the stack installs, and `pipewire-jack`, which a project may add for
+programs written for JACK while packages are Debian's (decision 0300 builds
+no JACK into the base of upstream releases; [one sound
+stack](../schema/README.md#one-sound-stack)).
 
 ## Example
 

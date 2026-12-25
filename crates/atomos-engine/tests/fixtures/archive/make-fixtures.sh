@@ -38,6 +38,10 @@
 #                      step installs
 #   busybox-static     a static program of the smallest kind -- it exits --
 #                      where the rescue shell is: what the initramfs carries
+#   pulseaudio         a sound server beside PipeWire, holding nothing: what
+#                      the build refuses before a step runs (M22.147)
+#   sound-panel        holding nothing, it depends on pulseaudio: a server
+#                      only another package needs, refused the same way
 
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -193,6 +197,12 @@ invoke-rc.d greeting start
 POSTINST
 chmod 755 "$work/greeting/DEBIAN/postinst"
 package greeting 2.0-1 main "$work/greeting" $'Priority: optional\nDepends: init-system-helpers'
+
+# A sound server beside PipeWire and a package that needs it, each holding
+# nothing: no image may carry the first (roadmap M22.147).
+mkdir -p "$work/pulseaudio" "$work/sound-panel"
+package pulseaudio 17.0-1 main "$work/pulseaudio" 'Priority: optional'
+package sound-panel 1.0-1 main "$work/sound-panel" $'Priority: optional\nDepends: pulseaudio'
 
 # The smallest static program for x86-64: one segment, `exit(0)`.
 mkdir -p "$work/busybox-static/usr/bin"

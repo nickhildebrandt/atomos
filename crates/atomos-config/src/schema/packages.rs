@@ -6,6 +6,11 @@
 //! field to turn that on: §12 makes every package attack surface and, under the
 //! RAM overlay model, memory that is spent immediately. What a system needs is
 //! written down.
+//!
+//! A package that ships or brings a sound server other than PipeWire is
+//! refused at its line, here and at a service's `package` alike: an image
+//! carries one sound stack ([`crate::media::OTHER_SERVERS`]). What a package
+//! only needs is the build's to refuse, which reads Debian's index.
 
 use atomos_yaml::Spanned;
 
@@ -25,7 +30,8 @@ pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), E
 }
 
 /// A package's name as Debian policy has one (5.6.1, held by
-/// [`atomos_debian::name::allowed`], decision 0273) -- at `field`, which is
+/// [`atomos_debian::name::allowed`], decision 0273), of no sound server
+/// but PipeWire ([`no_other_sound_server`]) -- at `field`, which is
 /// `packages` or a service's `package`.
 pub(super) fn package_name(
     path: &str,
@@ -34,7 +40,7 @@ pub(super) fn package_name(
 ) -> Result<(), Error> {
     let value = &package.value;
     if atomos_debian::name::allowed(value) {
-        return Ok(());
+        return no_other_sound_server(path, package, field);
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
@@ -48,6 +54,25 @@ pub(super) fn package_name(
         remedy: "give the binary package name as `apt-cache policy` prints it; a version \
                  constraint or a path is not a package name"
             .to_owned(),
+    }
+    .at())
+}
+
+/// Refused where the package ships or brings a sound server other than
+/// PipeWire ([`crate::media::other_server`]): said with what it is and
+/// what serves its programs instead.
+fn no_other_sound_server(path: &str, package: &Spanned<String>, field: &str) -> Result<(), Error> {
+    let Some(server) = crate::media::other_server(&package.value) else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(package),
+        field: field.to_owned(),
+        problem: format!("a second sound server: {}", server.is),
+        expected: crate::media::ONE_SOUND_STACK.to_owned(),
+        found: format!("{:?}", server.package),
+        remedy: format!("take it out: {}", server.instead),
     }
     .at())
 }

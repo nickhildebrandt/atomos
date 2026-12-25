@@ -57,7 +57,21 @@ and 300 MiB over the desktop without it.
    PulseAudio's protocol and ALSA's default device -- and no JACK layer
    until a program needs one. No other sound server. A project's own
    package list could still add one: `validate` refusing it or warning of
-   it, as the risk analysis decides, is roadmap M22.147 (R18.7).
+   it, as the risk analysis decides, is roadmap M22.147 (R18.7). (Amended
+   2026-12-25, block secondserver: refused, not warned of -- a second
+   server opens the sound card where PipeWire's indicator and each app's
+   declared capture do not reach, so no machine has one harmlessly, and
+   "no other sound stack shipped" leaves nothing to acknowledge.
+   `atomos_config::media::OTHER_SERVERS` names the nine packages of
+   Debian's release that ship or bring one; a package of them is refused
+   where `packages` or a service's `package` names it. `validate` reads no
+   archive's index, so one that another package needs, or a step would
+   install, is the build's to refuse, before its first step runs and
+   again in the finished tree. No claim on the running machine holds it:
+   the coordinator's ruling on the block's review (2026-12-25), a
+   departure from its brief, which asked for one per package -- the
+   build's check of the finished tree reads the package list a claim
+   would read a second time.)
 3. **One realtime mechanism, the login daemon's grant, and none until it
    is built.** PipeWire asks for realtime scheduling of its audio threads,
    from the person's `RLIMIT_RTPRIO` first, then on RTKit's interface over
