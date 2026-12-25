@@ -529,6 +529,25 @@ pub fn ended(status: ExitStatus) -> i32 {
         .unwrap_or(-1)
 }
 
+/// The record of a resume token as OpenZFS writes it
+/// (`get_receive_resume_token_impl`): the packed name-value list `packed`
+/// compressed with zlib at level 6, as its `gzip_compress` compresses it --
+/// what a reader of a token is held to, beside the tokens a real OpenZFS
+/// wrote.
+///
+/// # Errors
+///
+/// What zlib's compressor says, writing into memory.
+pub fn resume_record(packed: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+    use std::io::Write as _;
+    let mut compressing = atomos_archive_encoder::Encoder::new(
+        atomos_archive_encoder::Encoding::Zlib(6),
+        Vec::new(),
+    )?;
+    compressing.write_all(packed)?;
+    compressing.finish()
+}
+
 /// `words` with `ROOT` and `WORK` for `root` and `work`, split at each
 /// space.
 #[must_use]
@@ -548,7 +567,7 @@ mod tests {
 
     use super::{
         ANSWERS, Otherwise, Own, STEPS, Said, Step, arguments, call, ended, held, lines, piped,
-        read, unordered,
+        read, resume_record, unordered,
     };
 
     proptest! {
@@ -831,5 +850,20 @@ mod tests {
             arguments("load-key -L file://WORK/key ROOT/data", "p/r", "/w"),
             ["load-key", "-L", "file:///w/key", "p/r/data"]
         );
+    }
+    #[test]
+    fn a_resume_record_is_zlib_at_openzfs_s_level_and_inflates_to_its_list() {
+        // Technique: round trip; oracle: RFC 1950 (the header 0x78 0x9c of
+        // a stream at the default level, which OpenZFS's level 6 is) and
+        // zlib's own inflater.
+        use std::io::Read as _;
+        let packed: Vec<u8> = (0..=255_u8).cycle().take(1_000).collect();
+        let record = resume_record(&packed).expect("compressed in memory");
+        assert_eq!(record.get(..2), Some(&[0x78, 0x9c][..]));
+        let mut inflated = Vec::new();
+        flate2::read::ZlibDecoder::new(record.as_slice())
+            .read_to_end(&mut inflated)
+            .expect("a zlib stream");
+        assert_eq!(inflated, packed);
     }
 }
