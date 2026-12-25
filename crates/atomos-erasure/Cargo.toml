@@ -1,0 +1,36 @@
+[package]
+name = "atomos-erasure"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust with no dependency"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# The codec's performance budgets, judged on the thread's own time: in
+# every build but the one measured for coverage (§5d rules 33 and 45).
+[[test]]
+harness = false
+name = "budgets"
+
+[dev-dependencies]
+# The CRC-32 the golden vectors keep of the widest generators.
+atomos-crc = { workspace = true }
+# A budget's own time on its thread, and its trial (§5d rule 45).
+atomos-testkit = { workspace = true }
+# The golden vectors' bytes written as hexadecimal (§5d rule 28).
+hex = { workspace = true }
+# The tests a `harness = false` target lists and runs.
+libtest-mimic = { workspace = true }
+# Every pattern of shards against the reference decoder (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
