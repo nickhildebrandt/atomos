@@ -19,7 +19,7 @@ use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_shell::application;
 use atomos_shell::connection::Request;
 use atomos_shell::date_menu::{self, DateMenu, OPEN_ENTRY};
@@ -166,7 +166,7 @@ fn coloured() -> Item {
         title: "Bread".to_owned(),
         icon: Some("alarm-symbolic".to_owned()),
         time: Some(Time::StandsAt(600 * SECOND)),
-        colour: Some(Colour::Teal),
+        colour: Some(Accent::Teal),
         buttons: vec![button("Start", "start-timer", "t2")],
         ..Item::default()
     }
@@ -401,7 +401,7 @@ fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
     let live = serving(&clocks, CLOCKS_PATH, Interface::LiveItems, Vec::new());
     provided.follow(&bus(), declared());
     let (panel, _, _) = panel(&state);
-    for colour in Colour::ALL {
+    for colour in Accent::ALL {
         live.set(vec![Item {
             colour: Some(colour),
             ..timer()
