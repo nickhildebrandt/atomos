@@ -738,13 +738,13 @@ mod tests {
 
     use super::{Pending, World};
     use crate::entropy::Entropy;
-    use crate::planner::ReferencePlanner;
+    use crate::planner::planner;
     use crate::scenario::{Scenario, TARGET};
     use crate::trace::{Event, Refusal, Trace};
 
-    /// The digest of the reference planner's plan for `scenario`.
+    /// The digest of the planner's plan for `scenario`.
     fn digest(scenario: &Scenario) -> PlanDigest {
-        ReferencePlanner.plan(&scenario.fleet).digest
+        planner().plan(&scenario.fleet).digest
     }
 
     /// A world without faults, its lease held by the first incarnation.

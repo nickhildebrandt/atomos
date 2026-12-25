@@ -607,7 +607,7 @@ mod tests {
     };
 
     use super::Reference;
-    use crate::planner::ReferencePlanner;
+    use crate::planner::planner;
     use crate::scenario::Scenario;
     use crate::trace::Trace;
     use crate::world::World;
@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn a_lease_never_granted_holds_the_rollout_at_its_limit() {
         let scenario = Scenario::generate(1).without_faults();
-        let plan = &ReferencePlanner.plan(&scenario.fleet);
+        let plan = &planner().plan(&scenario.fleet);
         let world = World::new(&scenario, plan.digest, &mut Trace::new());
         let limit = Moment::START.after(plan.limits.lease);
         let before =
@@ -654,7 +654,7 @@ mod tests {
     #[test]
     fn an_observation_short_of_the_plan_s_groups_or_units_moves_nothing() {
         let scenario = Scenario::generate(1).without_faults();
-        let mut plan = ReferencePlanner.plan(&scenario.fleet);
+        let mut plan = planner().plan(&scenario.fleet);
         let world = World::new(&scenario, plan.digest, &mut Trace::new());
         // No migration: the roll begins at once.
         for group in &mut plan.groups {
