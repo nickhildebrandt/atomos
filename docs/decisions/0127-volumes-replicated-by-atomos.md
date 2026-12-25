@@ -11,6 +11,17 @@ the virtual-machine tests, which wait for k3s (M5.1), the workload schema
 synchronous option across sites, struck (roadmap M5.39 dropped) ·
 **Paragraphs:** §5, §7
 
+> **Read with** (2026-12-25, roadmap M5.121): this is the record of the
+> leases with self-fencing of the high-availability model. The model is
+> [decision 0376](0376-high-availability-in-the-application-one-replication-path-per-data-class.md),
+> whose class C is the volumes this record replicates; the volumes are
+> those [decision 0378](0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md)
+> lets a workload acknowledge, and a VM set's zvol ([decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md));
+> the site token of rule 2 is the site's standing (roadmap M5.30), whose
+> form the concept of several sites settles (D-20261224-1452-4; [decision
+> 0081](0081-the-site-switch-by-majority.md), as amended the same day).
+
 ## Context
 
 Databases and the S3 store replicate themselves (CloudNativePG, the S3's

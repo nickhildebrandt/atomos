@@ -6,7 +6,9 @@ escrow is a security act under the brake);
 [0161](0161-graded-containment.md);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
 ledger onto the one log engine, its anchor's protocol
-`atomos_ledger::anchor`)
+`atomos_ledger::anchor`);
+[0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md),
+2026-12-25 (no ledger in a VM set's instance)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -78,6 +80,20 @@ ledger onto the one log engine, its anchor's protocol
 > data or exposure never raises it: it is the project's, raised at its
 > `administrators` line and acknowledged once in the project's file. Who
 > is counted is unchanged: the owners, who hold `full`.
+
+> **Amended 2026-12-25** by [decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+> (roadmap M5.121; the owner's F8, voice, 2026-12-20 about 02:50; research
+> `stateless-ha.md` §4.7): **an instance of a VM set in atomos's own
+> cluster keeps no ledger and no anchor.** It runs no updater -- it is
+> replaced, never updated in place -- and its vTPM is gone with it, so a
+> count there would be lost at its replacement. The rule that acts are
+> counted where they take effect stands, and for what touches an instance
+> they take effect elsewhere: in the orchestrator that deploys its image,
+> the CA that certifies it and the Management Server. The CA and the
+> Management Server are executors named below, each keeping its own
+> ledger as it is built; the orchestrator joins them as an executor of
+> its own, as it is built (`stateless-ha.md` §4.7).
 
 ## Context
 

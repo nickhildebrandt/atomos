@@ -1,10 +1,51 @@
 # 0081 -- The site switch by majority, and the restore key held in parts
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-440), on Q-361 of 2026-12-12; not built (roadmap M5.30) · **Amends:**
-Q-361 and [0058](0058-the-backup-role.md) (who may open a failed site's
-backups) · **Research:** atomos-coordination `research/cluster-secrets.md`
-§4.10, §4.14, §7 question 3 · **Paragraphs:** §12, §14
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-440), on Q-361 of 2026-12-12; amended 2026-12-25 (below);
+not built (roadmap M5.30) · **Amends:** Q-361 and
+[0058](0058-the-backup-role.md) (who may open a failed site's backups) ·
+**Research:** atomos-coordination `research/cluster-secrets.md` §4.10,
+§4.14, §7 question 3; `research/replication-review.md` §2.4.3 ·
+**Paragraphs:** §12, §14 · **Amended by:**
+[0376](0376-high-availability-in-the-application-one-replication-path-per-data-class.md)
+(2026-12-25: Ceph struck, D-20261218-1800; two servers at one site,
+D-20261222-2056-5, item 6.3 (a)); Q-610 (2026-12-20: a small third site
+an ordinary site)
+
+> **Amended 2026-12-25** (roadmap M5.121; the owner's addendum to the
+> replication review of 2026-12-20, Q-610, D-20261225-0425, decisions
+> [0127](0127-volumes-replicated-by-atomos.md) and
+> [0376](0376-high-availability-in-the-application-one-replication-path-per-data-class.md)).
+> Only what is decided is written here.
+> - **Ceph is gone** (the owner, 2026-12-18, confirmed by voice
+>   2026-12-20): the alternative "a k3s or Ceph cluster stretched over
+>   sites" below stands for k3s alone; Ceph's stretch mode describes
+>   nothing atomos has.
+> - **Confirmed 2026-12-25: "Every site gets a k3s of its own; none is
+>   stretched over the sites"** (the owner, D-20261225-0425), as Q-361
+>   settled and the Decision below says.
+> - **A small third site is an ordinary site**: one whose images atomos
+>   builds, never a witness or a role that only votes
+>   ([Q-610](../QUESTIONS.md#settled), the owner, 2026-12-20).
+> - **Two servers at one site are two single-server clusters**, never one
+>   k3s cluster of two servers, whose etcd has no quorum once one is lost
+>   (the coordinator, 2026-12-22, D-20261222-2056-5, item 6.3 (a),
+>   following Q-580 and the owner's F10; decision 0376). The study
+>   siteconcept2 (2026-12-25) reads this item against D-20261225-0425;
+>   whether the two conflict is the coordinator's to rule on or to put to
+>   the owner.
+> - **What the grant's lease is, and what a cut-off site does, is decided
+>   with the whole concept of several sites** (the owner, 2026-12-24,
+>   D-20261224-1452-4), which records it. The owner's rules of 2026-12-25
+>   already bear on this record, for atomos's global systems: "a global
+>   one has one writer, and a site that cannot reach enough others only
+>   reads. Nothing is written at two sites and merged later. How an
+>   application's data behaves is its operator's choice"
+>   (D-20261225-0432); "blocks and wipes, like every global change, need
+>   the majority" (D-20261225-0437). The Decision's "stops its movable services, even
+>   for its own people" is read with them until that record is written.
+>   How the lease is built is roadmap M5.30's (`atomos-standing`) and
+>   M5.115's (its model check).
 
 ## Context
 
