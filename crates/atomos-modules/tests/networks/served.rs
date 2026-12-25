@@ -80,7 +80,7 @@ fn a_client_is_told_of_what_its_network_serves_and_nothing_left_out() {
         for path in [
             SERVED,
             atomos_config::expectations::lease_names_file("private").as_str(),
-            atomos_modules::kea::PROGRAM,
+            "/etc/systemd/system/atomos-lease-names.service",
         ] {
             assert_eq!(image.exists(path), dns, "{without}{path}");
         }
