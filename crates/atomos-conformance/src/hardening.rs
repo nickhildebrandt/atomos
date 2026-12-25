@@ -5,8 +5,9 @@
 //! switches hardening off.
 //!
 //! Units are rendered in Rust by one module (§5a), atomos-modules'
-//! `systemd`, whose `mod.rs` holds the baseline in `const BASELINE`. So
-//! three rules hold it:
+//! `systemd`, which writes the baseline every unit carries from the one
+//! table the claims read back too, atomos-config's `const UNIT_BASELINE`.
+//! So three rules hold it:
 //!
 //! - [`BASELINE`]: the baseline the unit module writes is the table its page,
 //!   `docs/modules/systemd-unit.md`, gives under "Every unit gets these" --
@@ -51,8 +52,9 @@ const UNIT_WRITERS_PARAGRAPH: &str = "\u{a7}12 one unit writer";
 /// The paragraph of hardening that has no switch.
 const SWITCHES_PARAGRAPH: &str = "\u{a7}12 not switchable";
 
-/// The file that writes the baseline into every unit.
-const WRITER: &str = "crates/atomos-modules/src/systemd/mod.rs";
+/// The file that holds the baseline the unit module writes into every unit,
+/// and the claims read back (`atomos_config::expectations::UNIT_BASELINE`).
+const WRITER: &str = "crates/atomos-config/src/expectations/unit_baseline.rs";
 
 /// The page that says what the baseline is.
 const PAGE: &str = "docs/modules/systemd-unit.md";
@@ -106,7 +108,7 @@ fn unreadable(path: &str, line: usize, what: &str) -> Finding {
         rule: BASELINE_PARAGRAPH,
         message: format!(
             "{what}: the page keeps the baseline in the table under \"Every unit gets these\", \
-             the code in const BASELINE, a slice of (\"Directive\", \"value\") pairs"
+             the code in const UNIT_BASELINE, a slice of (\"Directive\", \"value\") pairs"
         ),
     }
 }
@@ -147,19 +149,19 @@ fn pair(entry: &syn::Expr) -> Option<Pair> {
     }
 }
 
-/// The baseline the writer's `const BASELINE` writes; or the finding that
+/// The baseline the writer's `const UNIT_BASELINE` writes; or the finding that
 /// it could not be read.
 fn written(code: &[u8]) -> Result<Vec<Pair>, Finding> {
     let file = syntax::read(WRITER, code, BASELINE_PARAGRAPH)?;
     let Some(constant) = file.items.iter().find_map(|item| match item {
-        syn::Item::Const(constant) if constant.ident == "BASELINE" => Some(constant),
+        syn::Item::Const(constant) if constant.ident == "UNIT_BASELINE" => Some(constant),
         _ => None,
     }) else {
-        return Err(unreadable(WRITER, 0, "holds no const BASELINE"));
+        return Err(unreadable(WRITER, 0, "holds no const UNIT_BASELINE"));
     };
     let line = syntax::place(constant.ident.span()).0;
     let entries = array(&constant.expr)
-        .ok_or_else(|| unreadable(WRITER, line, "BASELINE is no slice the rule can read"))?;
+        .ok_or_else(|| unreadable(WRITER, line, "UNIT_BASELINE is no slice the rule can read"))?;
     entries
         .elems
         .iter()
@@ -168,7 +170,7 @@ fn written(code: &[u8]) -> Result<Vec<Pair>, Finding> {
                 unreadable(
                     WRITER,
                     line,
-                    "BASELINE holds an entry that is no pair of string literals",
+                    "UNIT_BASELINE holds an entry that is no pair of string literals",
                 )
             })
         })
@@ -281,8 +283,8 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
                 column: 0,
                 rule: BASELINE_PARAGRAPH,
                 message: format!(
-                    "says every unit gets {directive}={value}, and {WRITER}'s BASELINE does not \
-                     write it: hardening is the default; a service that genuinely needs it \
+                    "says every unit gets {directive}={value}, and {WRITER}'s UNIT_BASELINE does \
+                     not write it: hardening is the default; a service that genuinely needs it \
                      relaxed is a named exception, not a missing line"
                 ),
             });
@@ -488,7 +490,8 @@ fn switches(tree: &Tree) -> Vec<Finding> {
 pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
     (
         WRITER,
-        "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+        "const UNIT_BASELINE: &[(&str, &str)] = &[\n    \
+         (\"NoNewPrivileges\", \"yes\"),\n    \
          (\"ProtectSystem\", \"strict\"),\n    (\"ProtectHome\", \"yes\"),\n];\n",
     ),
     (
@@ -524,7 +527,8 @@ pub(crate) const BASELINE: Rule = Rule {
             files: &[
                 (
                     WRITER,
-                    "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+                    "const UNIT_BASELINE: &[(&str, &str)] = &[\n    \
+                     (\"NoNewPrivileges\", \"yes\"),\n    \
                      (\"ProtectSystem\", \"strict\"),\n];\n",
                 ),
                 WRITTEN_AND_SAID[1],
@@ -536,7 +540,7 @@ pub(crate) const BASELINE: Rule = Rule {
             files: &[
                 (
                     WRITER,
-                    "pub(crate) const BASELINE: [(&str, &str); 4] = [\n    \
+                    "pub(crate) const UNIT_BASELINE: [(&str, &str); 4] = [\n    \
                      (\"NoNewPrivileges\", \"yes\"),\n    (\"ProtectSystem\", \"strict\"),\n    \
                      (\"ProtectHome\", \"yes\"),\n    (\"UMask\", \"0077\"),\n];\n",
                 ),
@@ -549,7 +553,8 @@ pub(crate) const BASELINE: Rule = Rule {
             files: &[
                 (
                     WRITER,
-                    "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+                    "const UNIT_BASELINE: &[(&str, &str)] = &[\n    \
+                     (\"NoNewPrivileges\", \"yes\"),\n    \
                      (\"ProtectSystem\", \"full\"),\n    (\"ProtectHome\", \"yes\"),\n];\n",
                 ),
                 WRITTEN_AND_SAID[1],
@@ -573,7 +578,7 @@ pub(crate) const BASELINE: Rule = Rule {
             files: &[
                 (
                     WRITER,
-                    "const BASELINE: &[(&str, &str)] = &[(\"A\", \"b\"), PRIVATE];\n",
+                    "const UNIT_BASELINE: &[(&str, &str)] = &[(\"A\", \"b\"), PRIVATE];\n",
                 ),
                 (PAGE, "Every unit gets these:\n\nnothing.\n"),
             ],
@@ -799,17 +804,18 @@ mod tests {
             said(&BASELINE, &BASELINE.breakers[1].tree()),
             [
                 "docs/modules/systemd-unit.md:9:0: says every unit gets ProtectHome=yes, and \
-                 crates/atomos-modules/src/systemd/mod.rs's BASELINE does not write it: \
-                 hardening is the default; a service that genuinely needs it relaxed is a named \
-                 exception, not a missing line (\u{a7}12 baseline)"
+                 crates/atomos-config/src/expectations/unit_baseline.rs's UNIT_BASELINE does \
+                 not write it: hardening is the default; a service that genuinely needs it \
+                 relaxed is a named exception, not a missing line (\u{a7}12 baseline)"
             ]
         );
         assert_eq!(
             said(&BASELINE, &BASELINE.breakers[2].tree()),
             [
-                "crates/atomos-modules/src/systemd/mod.rs:5:0: writes UMask=0077 into every \
-                 unit, and docs/modules/systemd-unit.md does not say so: add it to the table \
-                 under \"Every unit gets these\", with why (\u{a7}8) (\u{a7}12 baseline)"
+                "crates/atomos-config/src/expectations/unit_baseline.rs:5:0: writes UMask=0077 \
+                 into every unit, and docs/modules/systemd-unit.md does not say so: add it to \
+                 the table under \"Every unit gets these\", with why (\u{a7}8) (\u{a7}12 \
+                 baseline)"
             ]
         );
         let mut changed: Vec<(String, usize)> = (BASELINE.check)(&BASELINE.breakers[3].tree())
@@ -820,7 +826,10 @@ mod tests {
         assert_eq!(
             changed,
             [
-                ("crates/atomos-modules/src/systemd/mod.rs".to_owned(), 3),
+                (
+                    "crates/atomos-config/src/expectations/unit_baseline.rs".to_owned(),
+                    3
+                ),
                 ("docs/modules/systemd-unit.md".to_owned(), 10)
             ]
         );
@@ -834,9 +843,9 @@ mod tests {
         assert_eq!(
             said(&BASELINE, &BASELINE.breakers[0].tree()),
             [
-                "crates/atomos-modules/src/systemd/mod.rs:0:0: is not there, and with it the one \
-                 place the \u{a7}12 baseline is written: point the rule at where it went \
-                 (\u{a7}12 baseline)",
+                "crates/atomos-config/src/expectations/unit_baseline.rs:0:0: is not there, and \
+                 with it the one place the \u{a7}12 baseline is written: point the rule at where \
+                 it went (\u{a7}12 baseline)",
                 "docs/modules/systemd-unit.md:0:0: is not there, and with it the statement of \
                  what the \u{a7}12 baseline is: point the rule at where it went (\u{a7}12 baseline)"
             ]
@@ -869,7 +878,7 @@ mod tests {
         assert_eq!(
             found,
             [
-                "crates/atomos-modules/src/systemd/mod.rs:1",
+                "crates/atomos-config/src/expectations/unit_baseline.rs:1",
                 "docs/modules/systemd-unit.md:0"
             ]
         );
@@ -891,19 +900,19 @@ mod tests {
     /// string literals, and from nothing else.
     #[test]
     fn the_baseline_is_read_from_pairs_of_string_literals_alone() {
-        let read = written(b"pub const BASELINE: [(&str, &str); 1] = [(\"A\", \"b\")];")
+        let read = written(b"pub const UNIT_BASELINE: [(&str, &str); 1] = [(\"A\", \"b\")];")
             .expect("a baseline");
         assert_eq!(read, [(("A".to_owned(), "b".to_owned()), 1)]);
         for unread in [
-            "const OTHER: &[(&str, &str)] = &[];\nfn BASELINE() {}",
-            "const BASELINE: &[(&str, &str)] = PAIRS;",
-            "const BASELINE: &[(&str, &str)] = &[(\"A\", \"b\", \"c\")];",
-            "const BASELINE: &[(&str, &str)] = &[(\"A\", 1)];",
-            "const BASELINE: &[(&str, &str)] = &[(\"A\",)];",
+            "const OTHER: &[(&str, &str)] = &[];\nfn UNIT_BASELINE() {}",
+            "const UNIT_BASELINE: &[(&str, &str)] = PAIRS;",
+            "const UNIT_BASELINE: &[(&str, &str)] = &[(\"A\", \"b\", \"c\")];",
+            "const UNIT_BASELINE: &[(&str, &str)] = &[(\"A\", 1)];",
+            "const UNIT_BASELINE: &[(&str, &str)] = &[(\"A\",)];",
         ] {
             let finding = written(unread.as_bytes()).expect_err(unread);
             assert!(
-                finding.message.contains("BASELINE"),
+                finding.message.contains("UNIT_BASELINE"),
                 "{unread}: {}",
                 finding.message
             );

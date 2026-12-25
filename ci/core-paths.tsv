@@ -93,6 +93,8 @@ crates/atomos-config/src/expectations/ssh.rs	expectation derivation, which decid
 crates/atomos-config/src/expectations/storage.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `storage` block, on ZFS ([decision 0054])
 crates/atomos-config/src/expectations/delivery.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from `target`
 crates/atomos-config/src/expectations/hardening.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Kernel hardening, claimed rather than assumed
+crates/atomos-config/src/expectations/kernel_settings.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- The kernel's settings an image holds, as one table the hardening module writes and the claims ask for
+crates/atomos-config/src/expectations/unit_baseline.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- The baseline every service unit carries and a browser's departures from it, as one table each
 crates/atomos-config/src/expectations/firewall.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `firewall` block
 crates/atomos-config/src/expectations/files.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `files` block
 crates/atomos-image/src/initramfs.rs	the image's layout on disk -- The initramfs

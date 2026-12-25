@@ -63,6 +63,10 @@ pub struct SshUser {
 /// carries the same one.
 pub const GENERATE: &str = "generate";
 
+/// The SSH server's unit, Debian's: the unit the ssh module enables and
+/// changes, and the claims restart and ask about.
+pub const SSH_UNIT: &str = "ssh.service";
+
 impl SshUser {
     /// Whether the build makes this account a pair.
     #[must_use]

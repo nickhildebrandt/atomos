@@ -680,9 +680,9 @@ mod tests {
     /// its `//!` (\u{a7}5d rule 5) above one function.
     const PLAN: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
 
-    /// The unit module, writing a baseline of one directive (\u{a7}12).
-    const UNITS: &str =
-        "//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n";
+    /// The baseline of one directive the unit module writes (\u{a7}12).
+    const UNITS: &str = "//! The baseline.\n\n/// What every unit gets.\npub const UNIT_BASELINE: \
+                         &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n";
 
     /// What each excepted unit writer writes: a unit's section (\u{a7}12).
     const WRITER: &str = "const UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n";
@@ -731,7 +731,9 @@ mod tests {
             ),
             (
                 "ci/cross-block-modules.tsv",
-                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
+                "# kind: data\n# columns:\tpath\twhy\n\
+                 crates/atomos-config/src/expectations/unit_baseline.rs\tevery unit's baseline\n"
+                    .to_owned(),
             ),
             (
                 "ci/text-readers.tsv",
@@ -758,7 +760,10 @@ mod tests {
                 "//! Saying.\n".to_owned(),
             ),
             ("crates/atomos-login/src/say.rs", "//! Saying.\n".to_owned()),
-            ("crates/atomos-modules/src/systemd/mod.rs", UNITS.to_owned()),
+            (
+                "crates/atomos-config/src/expectations/unit_baseline.rs",
+                UNITS.to_owned(),
+            ),
             ("docs/modules/systemd-unit.md", BASELINE.to_owned()),
             (
                 "crates/atomos-config/src/expectations/mod.rs",

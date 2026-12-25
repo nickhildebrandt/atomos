@@ -244,6 +244,76 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     }
 }
 
+/// Verifies: REQ-SEC-234. Technique: partition. Oracle: specification.
+#[test]
+fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
+    // Requirement (archreview-r5 R5-6; decision 0275 Context, the sysctl
+    // table written twice): the module writes no kernel setting that no
+    // claim asks the running machine for -- the half the test above leaves
+    // open, which let `net.ipv4.conf.default.accept_source_route` be written
+    // and never asked. Technique: partition over the two roles, which differ
+    // in the one setting the configuration decides. Oracle: the one table
+    // (`kernel_settings`), which the file is to be exactly, line for line,
+    // and each row's own claims, found among those derived by their id and
+    // asking the kernel for the row's key.
+    use atomos_config::expectations::{
+        Check, KERNEL_SETTINGS_FILE, KernelSetting, kernel_settings, kernel_settings_file,
+    };
+
+    for (config, forwards) in [(consumer(), false), (provider(), true)] {
+        let image = common::build_config(&config, &Nothing);
+        let written = text(&image, KERNEL_SETTINGS_FILE);
+        let settings: Vec<&str> = written
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            settings,
+            kernel_settings_file(forwards).lines().collect::<Vec<_>>()
+        );
+
+        let claims = expectations::derive(&config);
+        let asks = |id: &str, argument: &str| {
+            claims.iter().any(|claim| {
+                claim.id == id
+                    && matches!(
+                        &claim.check,
+                        Check::CommandOutputContains { argv, .. }
+                        | Check::CommandOutputExcludes { argv, .. }
+                            if argv.first().is_some_and(|program| program == "sysctl")
+                                && argv.last().is_some_and(|last| last == argument)
+                    )
+            })
+        };
+        for setting in kernel_settings(forwards) {
+            match setting {
+                KernelSetting::Held { facet, key, value } => {
+                    assert!(
+                        asks(&format!("hardening:{facet}"), key),
+                        "{key} = {value} is written and not asked for"
+                    );
+                }
+                KernelSetting::OffEverywhere { facet, switch } => {
+                    assert!(
+                        asks(
+                            &format!("hardening:{facet}"),
+                            &format!("net.ipv4.conf.all.{switch}")
+                        ),
+                        "{switch} is written off and not asked of `all`"
+                    );
+                    assert!(
+                        asks(
+                            &format!("hardening:{facet}/everywhere"),
+                            &format!("^net\\.ipv4\\.conf\\..*\\.{switch}$")
+                        ),
+                        "{switch} is written off and not asked of every interface"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
     // Requirement: a claim's command is a program the machine has
@@ -432,10 +502,46 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a step with no forwarding answer should be refused");
     };
     assert!(
-        error.to_string().contains("forwarding"),
+        error.to_string().contains("forwarding answer is not there"),
         "{}",
         atomos_error::said(&error)
     );
+}
+
+#[test]
+fn a_forwarding_answer_neither_true_nor_false_is_refused_rather_than_read_as_either() {
+    // Requirement (§12; REQ-SEC-234): the one setting the configuration
+    // decides is written from the planner's answer as it is, never guessed:
+    // an answer that is neither `true` nor `false` writes no file. Technique:
+    // boundary of the answer's two words. Oracle: the module's contract (Q-230).
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    let Err(error) = atomos_modules::hardening::Hardening.run(
+        &Step::new(
+            atomos_modules::hardening::ID,
+            "harden the kernel",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("forwards", "yes".to_owned()),
+        &mut Build {
+            image: &mut image,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) else {
+        panic!("a forwarding answer of \"yes\" should be refused");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("forwarding answer is \"yes\", neither true nor false"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(!image.exists(atomos_config::expectations::KERNEL_SETTINGS_FILE));
 }
 
 #[test]

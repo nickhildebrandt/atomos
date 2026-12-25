@@ -25,6 +25,7 @@
 
 use std::fmt::Write as _;
 
+use super::kernel_settings::{ALWAYS, KernelSetting, forwarding};
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
     unit_written,
@@ -32,71 +33,9 @@ use super::{
 use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
-use crate::schema::networks::Role;
-
-/// Settings that hold on every image, whatever it is for.
-///
-/// `rp_filter` is off here: the firewall filters reverse paths, once, before
-/// the connection tracker (`firewall:unspoofed/<network>` claims it).
-const ALWAYS: &[(&str, &str, &str)] = &[
-    ("syncookies", "net.ipv4.tcp_syncookies", "1"),
-    ("rp_filter/all", "net.ipv4.conf.all.rp_filter", "0"),
-    ("rp_filter/default", "net.ipv4.conf.default.rp_filter", "0"),
-    ("arp_filter/all", "net.ipv4.conf.all.arp_filter", "1"),
-    (
-        "arp_filter/default",
-        "net.ipv4.conf.default.arp_filter",
-        "1",
-    ),
-    (
-        "redirects/accept",
-        "net.ipv4.conf.all.accept_redirects",
-        "0",
-    ),
-    ("redirects/send", "net.ipv4.conf.all.send_redirects", "0"),
-    ("source_route", "net.ipv4.conf.all.accept_source_route", "0"),
-    ("martians", "net.ipv4.conf.all.log_martians", "1"),
-    ("aslr", "kernel.randomize_va_space", "2"),
-    ("kptr", "kernel.kptr_restrict", "2"),
-    ("dmesg", "kernel.dmesg_restrict", "1"),
-    // IPv6 is not partially supported. It is off, and "off" is checkable.
-    ("ipv6/all", "net.ipv6.conf.all.disable_ipv6", "1"),
-    ("ipv6/default", "net.ipv6.conf.default.disable_ipv6", "1"),
-    // Cut to atomos (§12e, the hardening module's page).
-    (
-        "martians/default",
-        "net.ipv4.conf.default.log_martians",
-        "1",
-    ),
-    (
-        "icmp/broadcasts",
-        "net.ipv4.icmp_echo_ignore_broadcasts",
-        "1",
-    ),
-    (
-        "icmp/bogus",
-        "net.ipv4.icmp_ignore_bogus_error_responses",
-        "1",
-    ),
-    ("ptrace", "kernel.yama.ptrace_scope", "2"),
-    ("core_dumps", "kernel.core_pattern", "|/bin/false"),
-    ("core_dumps/setuid", "fs.suid_dumpable", "0"),
-    ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
-    ("kexec", "kernel.kexec_load_disabled", "1"),
-    ("panic/reboots", "kernel.panic", "10"),
-    ("sysrq", "kernel.sysrq", "0"),
-    ("bpf/unprivileged", "kernel.unprivileged_bpf_disabled", "1"),
-    ("bpf/jit", "net.core.bpf_jit_harden", "2"),
-    ("perf", "kernel.perf_event_paranoid", "3"),
-    ("protected/fifos", "fs.protected_fifos", "2"),
-    ("protected/regular", "fs.protected_regular", "2"),
-    // Debian's or systemd's own values, said so that they are checked (the
-    // Kernel Self-Protection Project's, measurement 0063).
-    ("protected/symlinks", "fs.protected_symlinks", "1"),
-    ("protected/hardlinks", "fs.protected_hardlinks", "1"),
-    ("tiocsti", "dev.tty.legacy_tiocsti", "0"),
-    ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
-];
+use crate::schema::dns::RESOLVER_UNIT;
+use crate::schema::hardware::SUPPLICANT_UNIT;
+use crate::schema::networks::{BACKEND_UNIT, Role};
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
@@ -179,9 +118,12 @@ const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\0
 /// becoming its own account took before (2.1).
 pub const RESOLVER_EXPOSURE: u32 = 19;
 
-/// Resolver's unit, atomos's own (`atomos_modules::unbound::unit`): the one
-/// unit of Unbound's in an image (Q-091, the owner, 2026-12-23 07:20).
-pub const RESOLVER_UNIT: &str = "/etc/systemd/system/unbound.service";
+/// Where [`RESOLVER_UNIT`] is written: the one unit of Unbound's in an
+/// image (Q-091, the owner, 2026-12-23 07:20).
+#[must_use]
+pub fn resolver_unit_file() -> String {
+    format!("{ATOMOS_UNITS}/{RESOLVER_UNIT}")
+}
 
 /// What of Unbound's package an image does not carry, as dpkg is told to
 /// leave it out (`path-exclude`) where atomos runs Unbound under a unit of
@@ -220,8 +162,8 @@ pub const NAMING: &str = "atomos-lease-names";
 /// other ceilings do.
 pub const NAMING_EXPOSURE: u32 = 13;
 
-/// The ceiling for the network backend, NetworkManager: Debian's unit scores
-/// 7.8, the drop-in brings it to 3.1 (Q-091).
+/// The ceiling for the network backend, [`BACKEND_UNIT`]: Debian's unit
+/// scores 7.8, the drop-in brings it to 3.1 (Q-091).
 pub const BACKEND_EXPOSURE: u32 = 35;
 
 /// The ceiling for the keyring, `atomos-keyring`, in tenths: a unit of
@@ -441,7 +383,7 @@ pub const PERSON_UNITS: &str = "/usr/lib/systemd/user";
 /// needs no entry: it has finished before anything could reach it.
 pub const AS_SHIPPED: &[(&str, &str)] = &[
     (
-        "ssh.service",
+        crate::schema::SSH_UNIT,
         "sshd starts every login session, and a session is a child of what confines it: a \
          drop-in on sshd would confine every shell a user logs in to. It starts as root to \
          become whoever logs in, and separates its own privileges per connection",
@@ -510,7 +452,7 @@ pub struct Researched {
 /// the recheck its last day), class P.
 pub const RESEARCHED: &[Researched] = &[
     Researched {
-        unit: "ssh.service",
+        unit: crate::schema::SSH_UNIT,
         page: "docs/modules/ssh.md",
         checked: "2026-10-17",
         until: "2027-04-18",
@@ -564,19 +506,19 @@ pub const RESEARCHED: &[Researched] = &[
         until: "2027-05-04",
     },
     Researched {
-        unit: "NetworkManager.service",
+        unit: BACKEND_UNIT,
         page: "docs/modules/networkmanager.md",
         checked: "2026-10-17",
         until: "2027-04-18",
     },
     Researched {
-        unit: "wpa_supplicant.service",
+        unit: SUPPLICANT_UNIT,
         page: "docs/modules/drivers.md",
         checked: "2026-12-23",
         until: "2027-06-24",
     },
     Researched {
-        unit: "unbound.service",
+        unit: RESOLVER_UNIT,
         page: "docs/modules/unbound.md",
         checked: "2026-12-14",
         until: "2027-06-15",
@@ -1131,35 +1073,35 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// the claim, named; this crate's tests hold every unit [`holding`] knows to
 /// a row here.
 pub const UNPROFILED: &[Debt] = &[
-    unprofiled("atomos-keyring.service"),
+    unprofiled(KEYRING),
     unprofiled("atomos-feeds.service"),
     unprofiled("atomos-feeds-load.service"),
     unprofiled("atomos-feeds-sets.service"),
     unprofiled("atomos-ingress.service"),
     unprofiled("atomos-ingress@*.service"),
     unprofiled("atomos-ingress-clients.service"),
-    unprofiled("atomos-dyndns.service"),
-    unprofiled("atomos-node-journal.service"),
+    unprofiled(crate::schema::dyndns::UNIT),
+    unprofiled(crate::schema::telemetry::UNIT),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
-    unprofiled("atomos-time.service"),
-    unprofiled("atomos-time-steer.service"),
-    unprofiled("atomos-time-wait.service"),
+    unprofiled(crate::schema::time::SYNCHRONISER_UNIT),
+    unprofiled(crate::schema::time::STEERER_UNIT),
+    unprofiled(crate::schema::time::WAITER_UNIT),
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
     unprofiled(SCAND_UNIT),
-    unprofiled("atomos-time-serve.service"),
+    unprofiled(crate::schema::time::SERVER_UNIT),
     unprofiled("smartmontools.service"),
-    unprofiled("NetworkManager.service"),
+    unprofiled(BACKEND_UNIT),
     unprofiled("NetworkManager-dispatcher.service"),
     unprofiled("nm-priv-helper.service"),
-    unprofiled("wpa_supplicant.service"),
-    unprofiled("unbound.service"),
+    unprofiled(SUPPLICANT_UNIT),
+    unprofiled(RESOLVER_UNIT),
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::storage::ARC_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
-    unprofiled("ssh.service"),
+    unprofiled(crate::schema::SSH_UNIT),
     unprofiled("getty@*.service"),
     unprofiled("serial-getty@*.service"),
     unprofiled("dbus.service"),
@@ -1465,7 +1407,7 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
 }
 
 /// That the resolver, where one is served, runs under atomos's own unit and
-/// no other: systemd reads it from [`RESOLVER_UNIT`], as the `unbound`
+/// no other: systemd reads it from [`resolver_unit_file`], as the `unbound`
 /// account, reloaded by `unbound-control` and with nothing run around its
 /// start; and nothing of [`RESOLVER_NOT_UNPACKED`] is on the machine (Q-091,
 /// measurement 0225). Asked of the running machine, as systemd reads the
@@ -1478,22 +1420,21 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
 /// Class P: the unit systemd reads, its account, what runs around its start
 /// and its reload, and each path of [`RESOLVER_NOT_UNPACKED`] absent.
 fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
-    let served = config
-        .networks
-        .iter()
-        .any(|network| network.role.value == Role::Provider);
-    if !served {
+    if !config.provides_a_network() {
         return None;
     }
-    let unit = RESOLVER_UNIT.rsplit('/').next().unwrap_or(RESOLVER_UNIT);
-    let shown = |property: &str| format!("$(systemctl show -P {property} {unit})");
+    let shown = |property: &str| format!("$(systemctl show -P {property} {RESOLVER_UNIT})");
     let gone: Vec<String> = RESOLVER_NOT_UNPACKED
         .iter()
         .map(|path| format!("test ! -e {path}"))
         .collect();
     Some(Expectation {
-        breaker: dropped_in(unit, Section::Service, "ExecStartPre=/usr/bin/true\n"),
-        id: format!("hardening:own_unit/{unit}"),
+        breaker: dropped_in(
+            RESOLVER_UNIT,
+            Section::Service,
+            "ExecStartPre=/usr/bin/true\n",
+        ),
+        id: format!("hardening:own_unit/{RESOLVER_UNIT}"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -1501,10 +1442,11 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
+                    "test \"{}\" = {} && test \"{}\" = unbound && test -z \"{}{}\" && \
                      case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
                      esac && {}",
                     shown("FragmentPath"),
+                    resolver_unit_file(),
                     shown("User"),
                     shown("ExecStartPre"),
                     shown("ExecStopPost"),
@@ -1546,10 +1488,6 @@ const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
 
 /// Bluetooth's daemon's unit, which runs where a controller is.
 const BLUETOOTH: &str = "bluetooth.service";
-
-/// The radio's supplicant's unit, which runs where a radio is named, and
-/// which the bus starts for its name ([`confinement`]).
-const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -1667,7 +1605,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
     }
     if !config.networks.is_empty() {
-        daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
+        daemons.push((BACKEND_UNIT.to_owned(), BACKEND_EXPOSURE));
     }
     daemons.extend(radios(config));
     // The resolver, wherever the machine runs one: for the networks it
@@ -1676,16 +1614,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         config.resolution(),
         crate::schema::dns::Resolution::Local(_)
     ) {
-        daemons.push(("unbound.service".to_owned(), RESOLVER_EXPOSURE));
+        daemons.push((RESOLVER_UNIT.to_owned(), RESOLVER_EXPOSURE));
     }
     // And the DHCP server of each network it serves with a pool, one Kea
     // each (decision 0086).
     let pooled: Vec<&str> = config
         .networks
         .iter()
-        .filter(|network| {
-            network.role.value == crate::schema::networks::Role::Provider && network.dhcp.is_some()
-        })
+        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
         .map(|network| network.name.value.as_str())
         .collect();
     for network in &pooled {
@@ -1746,51 +1682,56 @@ fn sizing(config: &Config) -> Vec<(String, u32)> {
     units
 }
 
+/// The claims of one kernel setting: what the running kernel says of it,
+/// each broken by another value and mended by its own.
+fn claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> {
+    let held = |facet: &str, key: &str, value: &str| Expectation {
+        breaker: set(key, value),
+        id: format!("hardening:{facet}"),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: Check::CommandOutputContains {
+            argv: sysctl(key),
+            needle: value.to_owned(),
+        },
+    };
+    match setting {
+        KernelSetting::Held { facet, key, value } => vec![held(facet, key, value)],
+        KernelSetting::OffEverywhere { facet, switch } => vec![
+            held(facet, &format!("net.ipv4.conf.all.{switch}"), "0"),
+            // And on every interface, not only `all`: the interfaces that
+            // exist at boot were made before any setting was read.
+            Expectation {
+                // On one interface of them all: `lo`, which every machine has.
+                breaker: set(&format!("net.ipv4.conf.lo.{switch}"), "0"),
+                id: format!("hardening:{facet}/everywhere"),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::CommandOutputExcludes {
+                    argv: vec![
+                        "sysctl".to_owned(),
+                        "--all".to_owned(),
+                        "--pattern".to_owned(),
+                        format!("^net\\.ipv4\\.conf\\..*\\.{switch}$"),
+                    ],
+                    needle: "= 1".to_owned(),
+                },
+            },
+        ],
+    }
+}
+
 /// The standing promises, plus the one that follows from the role.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let standing = Origin::defaulted("hardening");
     let mut out: Vec<Expectation> = ALWAYS
         .iter()
-        .map(|(facet, key, value)| Expectation {
-            breaker: set(key, value),
-            id: format!("hardening:{facet}"),
-            level: Level::Three,
-            origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputContains {
-                argv: sysctl(key),
-                needle: (*value).to_owned(),
-            },
-        })
+        .flat_map(|&setting| claimed(setting, &standing))
         .collect();
 
-    // And on every interface, not only `all`: the kernel sends a redirect when
-    // `all` or the interface says so, and the interfaces that exist at boot
-    // were made before any setting was read. `lo` is always one of them.
-    for direction in ["accept", "send", "secure"] {
-        out.push(Expectation {
-            // On one interface of them all: `lo`, which every machine has.
-            breaker: set(&format!("net.ipv4.conf.lo.{direction}_redirects"), "0"),
-            id: format!("hardening:redirects/{direction}/everywhere"),
-            level: Level::Three,
-            origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputExcludes {
-                argv: vec![
-                    "sysctl".to_owned(),
-                    "--all".to_owned(),
-                    "--pattern".to_owned(),
-                    format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
-                ],
-                needle: "= 1".to_owned(),
-            },
-        });
-    }
-
-    // Forwarding is the one setting the configuration decides, and it decides
-    // it without a field: a machine that runs a network of its own is a
-    // router, and one that does not is not.
-    let router = config
-        .networks
-        .iter()
-        .find(|n| n.role.value == Role::Provider);
+    // Forwarding is the one setting the configuration decides ([`forwarding`]):
+    // the claim names the network that makes the machine a router.
+    let router = config.first_provided_network();
 
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
@@ -1835,22 +1776,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     root_in_its_own_pids(&mut out);
 
-    out.push(Expectation {
-        breaker: set(
-            "net.ipv4.ip_forward",
-            if router.is_some() { "1" } else { "0" },
-        ),
-        id: "hardening:ip_forward".to_owned(),
-        level: Level::Three,
-        origin: Origin::written(
+    out.extend(claimed(
+        forwarding(router.is_some()),
+        &Origin::written(
             "networks.role",
             router.map(|network| network.role.defined.line()),
         ),
-        check: Check::CommandOutputContains {
-            argv: sysctl("net.ipv4.ip_forward"),
-            needle: if router.is_some() { "1" } else { "0" }.to_owned(),
-        },
-    });
+    ));
 
     out
 }
@@ -2568,44 +2500,62 @@ const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
 /// [`KERNEL_COMMAND_LINE`] a breaker sets back.
 const KFENCE_INTERVAL: &str = "100";
 
-/// The §12 baseline as systemd reads it for every service unit: the values
-/// `systemctl show` reports, one property a line. `SystemCallFilter` is not
-/// among them, because systemd prints the whole set it expands to, and that
-/// set changes with systemd rather than with anything this project decides.
-/// Held to the unit module's own list by that module's tests.
-pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
-    ("NoNewPrivileges", "yes"),
-    ("ProtectSystem", "strict"),
-    ("ProtectHome", "yes"),
-    ("PrivateTmpEx", "disconnected"),
-    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
-    ("ProtectProc", "invisible"),
-    ("ProcSubset", "pid"),
-    ("ProtectKernelTunables", "yes"),
-    ("ProtectKernelModules", "yes"),
-    ("ProtectKernelLogs", "yes"),
-    ("ProtectControlGroups", "yes"),
-    ("ProtectClock", "yes"),
-    ("ProtectHostname", "yes"),
-    ("RestrictSUIDSGID", "yes"),
-    ("RemoveIPC", "yes"),
-    ("RestrictRealtime", "yes"),
-    ("RestrictNamespaces", "yes"),
-    ("LockPersonality", "yes"),
-    ("SystemCallArchitectures", "native"),
-    ("MemoryDenyWriteExecute", "yes"),
-    ("UMask", "0077"),
-    ("DevicePolicy", "closed"),
-];
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
     use super::{
-        A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
-        scan_service,
+        A_32_BIT_PROGRAM, Breaker, Check, KernelSetting, Origin, SCAN_EXPOSURE, UNHELD, claimed,
+        confinement_of, pattern_matches, scan_service,
     };
+    use crate::expectations::kernel_settings::kernel_settings;
+
+    /// Verifies: REQ-SEC-234. Technique: exhaustive. Oracle: specification.
+    #[test]
+    fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_its_own_name() {
+        // Requirement (archreview-r5 R5-6; sysctl.d(5)): the one table is
+        // written as lines `key = value` systemd-sysctl reads, a `*` standing
+        // for every interface, and each row is claimed under ids no other
+        // row's claims take -- so that the claims of two rows never stand
+        // for one another. Technique: exhaustive over the table of both
+        // roles. Oracle: sysctl.d(5)'s line form and the row's own fields.
+        let origin = Origin::defaulted("hardening");
+        let mut ids = std::collections::BTreeSet::new();
+        for forwards in [false, true] {
+            for setting in kernel_settings(forwards) {
+                let line = setting.written();
+                let (key, value) = line.split_once(" = ").expect("a key and its value");
+                match setting {
+                    KernelSetting::Held {
+                        key: held,
+                        value: holds,
+                        ..
+                    } => {
+                        assert_eq!((key, value), (held, holds));
+                        assert!(!key.contains('*'), "{key} names one setting");
+                    }
+                    KernelSetting::OffEverywhere { switch, .. } => {
+                        assert!(!switch.contains('.'), "{switch} is one part of a name");
+                        assert_eq!((key, value), (&*format!("net.ipv4.conf.*.{switch}"), "0"));
+                    }
+                }
+                assert!(
+                    key.split('.').all(|part| !part.is_empty()
+                        && part.bytes().all(|byte| byte.is_ascii_alphanumeric()
+                            || byte == b'_'
+                            || byte == b'*')),
+                    "{key} is a sysctl name"
+                );
+                // The rows of one role, each claimed under ids of its own:
+                // the other role's are the same rows.
+                if !forwards {
+                    for claim in claimed(setting, &origin) {
+                        assert!(ids.insert(claim.id.clone()), "{} twice", claim.id);
+                    }
+                }
+            }
+        }
+    }
 
     /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
     /// Gregorian calendar, as `date` counts it); none for what is no date.

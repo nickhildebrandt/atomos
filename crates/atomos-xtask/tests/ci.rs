@@ -183,7 +183,8 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "ci/cross-block-modules.tsv",
-        "# The modules of no one block.\n# kind: data\n# columns:\tpath\twhy\n",
+        "# The modules of no one block.\n# kind: data\n# columns:\tpath\twhy\n\
+         crates/atomos-config/src/expectations/unit_baseline.rs\tevery unit's baseline\n",
     ),
     (
         "crates/atomos-config/src/schema/users.rs",
@@ -209,8 +210,9 @@ const CONFORMANT: &[(&str, &str)] = &[
         "// SPDX-License-Identifier: Apache-2.0\n\n//! Saying.\n",
     ),
     (
-        "crates/atomos-modules/src/systemd/mod.rs",
-        "// SPDX-License-Identifier: Apache-2.0\n\n//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
+        "crates/atomos-config/src/expectations/unit_baseline.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The baseline.\n\n/// What every unit gets.\n\
+         pub const UNIT_BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
     ),
     (
         "docs/modules/systemd-unit.md",

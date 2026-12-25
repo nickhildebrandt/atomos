@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::expectations::{HARDENING_DROP_IN, UNIT_BASELINE};
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
@@ -17,7 +17,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, sayable_value};
-use super::{BASELINE, Capability, DIRECTORY, ID, PACKAGED, doing};
+use super::{Capability, DIRECTORY, ID, PACKAGED, doing};
 use crate::systemfile::{self, SystemFile};
 
 /// A daemon a package ships, and what it can live with (Q-091).
@@ -99,7 +99,7 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     if let Some((directive, _)) = daemon
         .lifted
         .iter()
-        .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
+        .find(|(directive, _)| !UNIT_BASELINE.iter().any(|(held, _)| held == directive))
     {
         return Some(format!("{directive} is not the baseline's to lift"));
     }
@@ -148,7 +148,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
          # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
     );
-    for (directive, value) in BASELINE {
+    for (directive, value) in UNIT_BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
         }

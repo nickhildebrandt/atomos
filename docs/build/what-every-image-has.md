@@ -58,7 +58,7 @@ is found by name meanwhile (Q-232).
 
 | File | What it says | Argued in |
 | --- | --- | --- |
-| `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
+| `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off and the kernel's reverse-path filter too, which the firewall does once instead; each one claimed on the running machine | [`hardening`](../modules/hardening.md) |
 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` | No person is granted a graphics card's primary node: Debian's `uaccess` tag taken off every `/dev/dri/card*`, so that a card is opened by logind for a session's compositor alone; render nodes keep theirs | [`hardening`](../modules/hardening.md#no-person-holds-a-graphics-card), [decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md) |
 | `/etc/systemd/system-generators/systemd-ssh-generator`, a link to `/dev/null` | systemd's generator that binds `sshd` to vsock and to local sockets of its own, masked: SSH is the `ssh` block's alone, and the generator failed at every boot of a virtual machine without vsock | [`hardening`](../modules/hardening.md#the-generators-no-atomos-machine-runs) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |

@@ -130,10 +130,10 @@ mod proof;
 pub const ID: ModuleId = ModuleId::new("firewall");
 
 /// The one file the ruleset lives in.
-const RULES: &str = "/etc/nftables.conf";
+const RULES: &str = atomos_config::schema::firewall::RULESET_FILE;
 
 /// What reads it at boot, which comes with the package.
-const UNIT: &str = "nftables.service";
+const UNIT: &str = atomos_config::schema::firewall::RULESET_UNIT;
 
 /// What a step says brings the networks up on a machine that has none.
 const NO_NETWORK: &str = "none";
@@ -912,7 +912,7 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
         build.image,
         &Changed {
             unit: network,
-            name: "20-atomos-firewall",
+            name: atomos_config::expectations::BACKEND_AFTER_RULESET,
             because: &[
                 "The firewall is always on (§12): the networks come up once the ruleset",
                 "is loaded, and not at all when it fails to load.",

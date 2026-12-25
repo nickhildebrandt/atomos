@@ -98,7 +98,7 @@ const NFT: &str = "/usr/sbin/nft";
 
 /// The firewall's unit, Debian's, which loads the ruleset -- and with it
 /// the sets, empty again -- at its start and at its reload.
-const NFTABLES: &str = "nftables.service";
+const NFTABLES: &str = atomos_config::schema::firewall::RULESET_UNIT;
 
 /// The module.
 #[derive(Debug)]
@@ -618,7 +618,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
 /// named one and no user of the moment (§12b). Started by a path unit while
 /// the fetcher's request [`LISTED`] is there, which it takes first
 /// ([`systemd::Watch`]), each time Debian's unit loads the ruleset, which
-/// empties the sets, and each time it reloads it, by [`RELOADED`].
+/// empties the sets, and each time it reloads it, by [`reloaded`].
 fn sets(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(SETS))?;
     let (groups, writable) = taking();
@@ -758,11 +758,14 @@ fn floored(
 /// systemd propagates a reload only to a unit that is active
 /// (`ReloadPropagatedFrom=`), and a oneshot's is not once it ran, which the
 /// path unit's start needs it not to be.
-pub const RELOADED: &str = "/etc/systemd/system/nftables.service.d/20-atomos-feeds-sets.conf";
+#[must_use]
+pub fn reloaded() -> String {
+    format!("/etc/systemd/system/{NFTABLES}.d/{RELOADED_NAME}.conf")
+}
 
-/// The drop-in [`RELOADED`], by its name.
+/// The drop-in [`reloaded`], by its name.
 const RELOADED_NAME: &str = "20-atomos-feeds-sets";
 
-/// systemd's client, which the drop-in [`RELOADED`] restarts the sets' unit
+/// systemd's client, which the drop-in [`reloaded`] restarts the sets' unit
 /// with.
 const SYSTEMCTL: &str = "/usr/bin/systemctl";

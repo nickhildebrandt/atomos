@@ -64,6 +64,12 @@ pub const RESILIENT: usize = 2;
 /// clear: the deviation from the standard, acknowledged.
 pub const IN_THE_CLEAR: &str = "none";
 
+/// The resolver's unit, Unbound's under a unit of atomos's own
+/// (`atomos_modules::unbound`): the name the unbound module writes it under
+/// and the units that follow the resolver name, and the claims stop, start
+/// and reload it by.
+pub const RESOLVER_UNIT: &str = "unbound.service";
+
 /// The resolvers atomos knows, each address with the name its certificate
 /// proves over TLS, as each provider publishes them: Quad9's
 /// (<https://quad9.net/service/service-addresses-and-features/>),

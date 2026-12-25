@@ -197,6 +197,11 @@ pub const RULE_MARKED: u32 = 34_000;
 /// default while its link is up, the next's when it is not.
 pub const RULE_IN_ITS_PLACE: u32 = 35_000;
 
+/// The network backend's unit, NetworkManager's: the unit the
+/// networkmanager module changes and the firewall module holds back until
+/// the ruleset is loaded, and the claims ask about.
+pub const BACKEND_UNIT: &str = "NetworkManager.service";
+
 /// How a machine comes by its address on a network: one of three ways, told
 /// apart by their variant and never by their text. A file writes `dhcp` or
 /// an address in `networks.address`, and a session by its `pppoe` block

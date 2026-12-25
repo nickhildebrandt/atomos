@@ -10,7 +10,13 @@
 //!
 //! Every setting here is already claimed by the derived expectations, which is
 //! the order this project works in: the claim exists, and this is what makes
-//! it true. A promise nothing produces is a sentence in a document.
+//! it true. A promise nothing produces is a sentence in a document. The
+//! kernel's settings are one table, `atomos_config::expectations`'s
+//! [`kernel_settings`], which this module writes and the claims read: a
+//! setting is never written that nothing claims, nor claimed that nothing
+//! writes.
+//!
+//! [`kernel_settings`]: atomos_config::expectations::kernel_settings
 //!
 //! ## Module loading stays open, and only what is signed and wanted loads
 //!
@@ -61,10 +67,9 @@
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
-use std::fmt::Write as _;
-
 use atomos_config::expectations::{
-    GRAPHICS_DEVICE_RULES, UDISKS_MOUNT_OPTIONS, graphics_device_rules, udisks_mount_options,
+    GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, UDISKS_MOUNT_OPTIONS, graphics_device_rules,
+    kernel_settings_file, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -80,9 +85,10 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("hardening");
 
-/// Where the settings go. The number puts them after a distribution's own,
-/// which is where a system's own answer belongs.
-const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
+/// The input of the step that says whether the machine forwards:
+/// `true` or `false`, what
+/// [`atomos_config::expectations::forwarding`] is told.
+const FORWARDS: &str = "forwards";
 
 /// The package of `sysctl(8)`, which the claims read each setting back
 /// with (`sysctl -n`) and the breaking tests change one with, on every
@@ -111,101 +117,6 @@ pub const MASKED_GENERATORS: &[(&str, &str)] = &[(
     "binds sshd to vsock and local sockets the ssh block does not declare",
 )];
 
-/// What every image gets, whatever it is for.
-///
-/// Each line is a promise the derived expectations already make, so the two
-/// are two halves of one statement: change one and the `mechanism` stage finds
-/// the other.
-///
-/// `rp_filter` is off: the firewall filters reverse paths before the
-/// connection tracker, strictly on every interface and loosely on a
-/// `WireGuard` tunnel, by the same route lookup -- the kernel's filter would
-/// look every forwarded packet's route up a second time.
-const ALWAYS: &[(&str, &str)] = &[
-    // Somebody flooding half-open connections does not get to fill the table.
-    ("net.ipv4.tcp_syncookies", "1"),
-    // A packet claiming to come from a direction it could not have come from
-    // is dropped by the firewall's early chain, once (`fib saddr . iif`): the
-    // kernel's own filter is off, on every interface made later too.
-    ("net.ipv4.conf.all.rp_filter", "0"),
-    ("net.ipv4.conf.default.rp_filter", "0"),
-    ("net.ipv4.conf.all.arp_filter", "1"),
-    ("net.ipv4.conf.default.arp_filter", "1"),
-    // Redirects are a way to be told where to send traffic by somebody who
-    // does not get to decide that. On every interface, by name or not: the
-    // kernel sends one when `all` *or* the interface says so, and takes one
-    // the same way on a machine that does not forward -- and an interface that
-    // exists when this file is read was made with the kernel's own 1, which
-    // `default` does not reach. `*` is every one systemd-sysctl finds, `all`
-    // and `default` among them, so those made later start at 0 too.
-    ("net.ipv4.conf.*.accept_redirects", "0"),
-    ("net.ipv4.conf.*.send_redirects", "0"),
-    // Source routing lets the sender pick the path, which is a way around
-    // every rule that depends on where a packet arrived.
-    ("net.ipv4.conf.all.accept_source_route", "0"),
-    ("net.ipv4.conf.default.accept_source_route", "0"),
-    // Impossible addresses are logged rather than ignored: they are the first
-    // sign of something misconfigured or somebody probing.
-    ("net.ipv4.conf.all.log_martians", "1"),
-    // The three that cost nothing at all.
-    ("kernel.randomize_va_space", "2"),
-    ("kernel.kptr_restrict", "2"),
-    ("kernel.dmesg_restrict", "1"),
-    // IPv6 is not partially supported. It is off, and "off" is checkable.
-    ("net.ipv6.conf.all.disable_ipv6", "1"),
-    ("net.ipv6.conf.default.disable_ipv6", "1"),
-    // Cut to atomos (§12e, the module's page), against CIS Debian 13 1.5 and
-    // 3.3 and the Kernel Self-Protection Project.
-    //
-    // A redirect from a gateway the machine already uses is still somebody
-    // else deciding where traffic goes (CIS 3.3.x); and an impossible address
-    // is logged on an interface made later, too.
-    ("net.ipv4.conf.*.secure_redirects", "0"),
-    ("net.ipv4.conf.default.log_martians", "1"),
-    // The kernel's own defaults, said so that they are checked: no answer to
-    // a ping sent to a broadcast address, nothing logged for a malformed
-    // ICMP error.
-    ("net.ipv4.icmp_echo_ignore_broadcasts", "1"),
-    ("net.ipv4.icmp_ignore_bogus_error_responses", "1"),
-    // Only a process with the right to may trace another (Yama's mode 2): a
-    // service that is taken over cannot read the memory of the next one.
-    ("kernel.yama.ptrace_scope", "2"),
-    // A program that crashes leaves no copy of its memory behind: not a core
-    // file beside it -- a file of its own (§12d), with whatever secret it
-    // held -- and not one of a program that changed its user. The kernel says
-    // that it crashed, in the journal.
-    ("kernel.core_pattern", "|/bin/false"),
-    ("fs.suid_dumpable", "0"),
-    // What the Kernel Self-Protection Project recommends and nothing here
-    // uses: no line discipline loaded for an account that asks, no other
-    // kernel started with kexec, no magic SysRq keys -- the rescue shell is
-    // how a stuck machine is reached -- and BPF for root alone, hardened.
-    ("dev.tty.ldisc_autoload", "0"),
-    ("kernel.kexec_load_disabled", "1"),
-    // A kernel that panics reboots ten seconds after, its message on the
-    // console, rather than staying where it stopped: Debian's stays, and a
-    // machine nobody sits at without a watchdog would stay with it (Q-296).
-    ("kernel.panic", "10"),
-    ("kernel.sysrq", "0"),
-    ("kernel.unprivileged_bpf_disabled", "1"),
-    ("net.core.bpf_jit_harden", "2"),
-    ("kernel.perf_event_paranoid", "3"),
-    // A FIFO or a file in a directory everybody may write to, sticky, that
-    // somebody else made is not opened for writing by its name.
-    ("fs.protected_fifos", "2"),
-    ("fs.protected_regular", "2"),
-    // Values the machine has already -- systemd's for the links, the Debian
-    // kernel's for the rest -- said so that they are checked: no link
-    // followed and no hard link made to a file somebody else owns, in a
-    // directory everybody may write to; no character pushed into another's
-    // terminal; and no page fault a user's program handles for the kernel,
-    // which is how a race in the kernel is held open long enough to win.
-    ("fs.protected_symlinks", "1"),
-    ("fs.protected_hardlinks", "1"),
-    ("dev.tty.legacy_tiocsti", "0"),
-    ("vm.unprivileged_userfaultfd", "0"),
-];
-
 /// The module.
 #[derive(Debug)]
 pub struct Hardening;
@@ -221,9 +132,7 @@ impl Module for Hardening {
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The one thing the configuration decides, and it decides it without a
-        // field: a machine that runs a network of its own is a router, and one
-        // that only joins other people's networks is not. A consumer-only
-        // machine that forwards is a router nobody asked for.
+        // field ([`forwarding`]).
         let routes = config.provides_a_network();
 
         let step = apt::installing(
@@ -238,46 +147,41 @@ impl Module for Hardening {
             ),
             [PROCPS],
         )
-        .writes(Place::path(SYSCTL))
+        .writes(Place::path(KERNEL_SETTINGS_FILE))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         Ok(vec![
             masked()
                 .fold(step, |step, (link, _)| step.writes(Place::path(link)))
-                .with("forwards", routes.to_string()),
+                .with(FORWARDS, routes.to_string()),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let image = &mut *build.image;
 
-        let Some(forwards) = step.inputs.get("forwards") else {
-            return Err(Error::Unsupported {
-                module: ID,
-                problem: "a step with no forwarding answer in it, which the planner does not \
-                          produce"
-                    .to_owned(),
-            });
+        let forwards = match step.inputs.get(FORWARDS).map(String::as_str) {
+            Some("true") => true,
+            Some("false") => false,
+            said => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step whose forwarding answer is {}, neither true nor false, which the \
+                         planner does not produce",
+                        said.map_or_else(|| "not there".to_owned(), |said| format!("{said:?}"))
+                    ),
+                });
+            }
         };
 
-        let mut contents = String::with_capacity(ALWAYS.len() * 48);
-        for (key, value) in ALWAYS {
-            let _ = writeln!(contents, "{key} = {value}");
-        }
-        // Written either way, and never left out: "forwarding is off" is a
-        // setting somebody can read, and an absent line is a default somebody
-        // has to look up.
-        let _ = writeln!(
-            contents,
-            "net.ipv4.ip_forward = {}",
-            if forwards == "true" { "1" } else { "0" }
-        );
-
+        // The settings the claims hold the machine to, from the one table
+        // both read.
         systemfile::install(
             image,
             &SystemFile {
-                path: SYSCTL.to_owned(),
-                contents,
+                path: KERNEL_SETTINGS_FILE.to_owned(),
+                contents: kernel_settings_file(forwards),
                 because: "§12, which is not a block in the configuration".to_owned(),
             },
         )?;

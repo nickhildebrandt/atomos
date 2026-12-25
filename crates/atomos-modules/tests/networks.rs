@@ -21,7 +21,7 @@ use atomos_testkit::timeout::Timeout;
 use common::files::text;
 use common::oracle::{contained, laid_out, scratch};
 use common::sandboxes::Nothing;
-use common::units::{UNBOUND_UNIT, confined};
+use common::units::{confined, unbound_unit};
 
 /// The gateway's project: the private network it runs, with a pool, under
 /// a subdomain of its own, and the uplink the internet reaches into.
@@ -1074,7 +1074,7 @@ fn the_groups_unbound_s_tls_offers_are_said_through_openssl() {
         assert!(policy.contains(line), "{line:?} in:\n{policy}");
     }
     assert!(policy.starts_with("# Written by atomos"), "{policy}");
-    let unit = text(&image, UNBOUND_UNIT);
+    let unit = text(&image, &unbound_unit());
     assert!(
         unit.contains("\nEnvironment=OPENSSL_CONF=/etc/unbound/openssl.cnf\n"),
         "{unit}"
@@ -1134,7 +1134,11 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::rootfs::Owner;
 
-    for path in [UNBOUND_UNIT, "/etc/unbound/openssl.cnf", RESOLVER] {
+    for path in [
+        unbound_unit().as_str(),
+        "/etc/unbound/openssl.cnf",
+        RESOLVER,
+    ] {
         let mut image = common::image();
         image
             .directory(path, 0o755, Owner::ROOT)
@@ -1755,7 +1759,7 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// it, and the naming service still running would see what it is to find
 /// when it starts again.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
-    let unbound = confined(image, UNBOUND_UNIT, &at.join("unbound.bpf"));
+    let unbound = confined(image, &unbound_unit(), &at.join("unbound.bpf"));
     let kea = confined(
         image,
         "/etc/systemd/system/atomos-kea@lan.service",
@@ -2333,12 +2337,12 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
     let temporary = scratch("atomos-tls-");
     let at = temporary.path();
     laid_out(&image, &["etc/"], at);
-    let unit = text(&image, UNBOUND_UNIT);
+    let unit = text(&image, &unbound_unit());
     let policy = unit
         .lines()
         .find_map(|line| line.strip_prefix("Environment="))
         .expect("the unit names the policy");
-    let unbound = confined(&image, UNBOUND_UNIT, &at.join("unbound.bpf"));
+    let unbound = confined(&image, &unbound_unit(), &at.join("unbound.bpf"));
     // Root of the namespace already, and the world's name under no
     // signature: a name of the test's own, which nothing above it proves
     // absent or present.
@@ -2445,7 +2449,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     };
     // The router across the pair, in a network namespace a process of its
     // own holds, sharing this one's mounts.
-    let unbound = confined(&built.image, UNBOUND_UNIT, &at.join("unbound.bpf"));
+    let unbound = confined(&built.image, &unbound_unit(), &at.join("unbound.bpf"));
     let router = format!(
         "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
          && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \
@@ -2493,7 +2497,7 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     let temporary = scratch("atomos-answered-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
-    let unbound = confined(&built.image, UNBOUND_UNIT, &at.join("unbound.bpf"));
+    let unbound = confined(&built.image, &unbound_unit(), &at.join("unbound.bpf"));
     let serving = format!(
         "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
          && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \

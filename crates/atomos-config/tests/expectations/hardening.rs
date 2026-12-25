@@ -25,7 +25,11 @@ fn every_image_claims_the_standing_hardening() {
         "hardening:syncookies",
         "hardening:rp_filter/all",
         "hardening:redirects/accept",
+        "hardening:redirects/secure",
         "hardening:source_route",
+        // The default for an interface made later, which the module writes
+        // too (archreview-r5 R5-6: written, and once asked by no claim).
+        "hardening:source_route/default",
         "hardening:martians",
         "hardening:aslr",
         "hardening:kptr",

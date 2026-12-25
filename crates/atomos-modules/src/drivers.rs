@@ -125,7 +125,7 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 /// (measurement 0064): confined like this, it scores 2.5 and joins its
 /// network as before.
 pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
-    unit: "wpa_supplicant.service",
+    unit: atomos_config::schema::hardware::SUPPLICANT_UNIT,
     because: &[
         "wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.",
         "It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,",

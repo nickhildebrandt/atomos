@@ -59,6 +59,7 @@ use std::fmt::Write as _;
 use std::num::NonZeroU8;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::expectations::{A_BROWSER, Departure, UNIT_BASELINE};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -787,7 +788,8 @@ pub enum Exception {
     /// is narrowed to the three its sandbox is made of rather than lifted, and
     /// `chroot` is the one system call it makes beyond the baseline's set.
     /// Each was measured: Chromium does not start without any of them, nor
-    /// with fewer namespaces.
+    /// with fewer namespaces. What is lifted and narrowed is one table,
+    /// [`A_BROWSER`], which the kiosk's claim reads `systemctl show` against.
     Browser,
     /// What loads a packet filter into the kernel and attaches it to the
     /// machine's interfaces (decision 0086): `bpf` is the one call that does
@@ -817,8 +819,10 @@ impl Exception {
         match self {
             // It compiles while it runs, and it reads what processor and how
             // much memory the machine has, which /proc says beside the
-            // processes.
-            Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
+            // processes: the table the kiosk's claim reads too.
+            Self::Browser => A_BROWSER.iter().any(|departure| {
+                matches!(departure, Departure::Lifted { directive: lifted, .. } if *lifted == directive)
+            }),
             // The realtime policies it sets, and the other users' processes
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
@@ -843,12 +847,18 @@ impl Exception {
     /// What a baseline directive says instead for this case, if it is
     /// narrowed rather than kept or lifted.
     fn narrows(self, directive: &str) -> Option<&'static str> {
-        match (self, directive) {
+        match self {
             // A user namespace to drop its rights in, and a process and a
             // network namespace of a page's own: what Chromium's sandbox is
             // made of. The others stay closed.
-            (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
-            _ => None,
+            Self::Browser => A_BROWSER.iter().find_map(|departure| match departure {
+                Departure::Narrowed {
+                    directive: narrowed,
+                    value,
+                } if *narrowed == directive => Some(*value),
+                _ => None,
+            }),
+            Self::PacketFilter | Self::PacketFilterTable | Self::RealtimeGrant => None,
         }
     }
 
@@ -858,8 +868,8 @@ impl Exception {
             Self::Browser => "runs a web browser and therefore has MemoryDenyWriteExecute \
                               lifted, because it compiles the scripts of the pages it shows; \
                               ProcSubset lifted, because it reads the processor and the memory \
-                              the machine has from /proc; RestrictNamespaces narrowed to user, \
-                              pid and net, which its sandbox confines each page in; and chroot \
+                              the machine has from /proc; RestrictNamespaces narrowed to net, \
+                              pid and user, which its sandbox confines each page in; and chroot \
                               allowed, which it shuts each page out of the file system with"
                 .to_owned(),
             Self::PacketFilter => "loads the XDP program that drops what the ruleset drops anyway \
@@ -1371,72 +1381,6 @@ impl Service {
 }
 
 // --- what is decided ---------------------------------------------------
-
-/// The directives every service gets, whatever it asked for.
-///
-/// [§12]'s baseline, plus the ones that cost nothing and close something. Each
-/// is here because turning it off would need an argument, and there is nowhere
-/// to make one.
-///
-/// `MemoryDenyWriteExecute` is in it, and what cannot live under it is a
-/// **named exception** ([`Exception::Browser`], §15.6) rather than a field: a
-/// caller says what it is running, not which directive to drop.
-///
-/// One that is **deliberately absent** is worth saying out loud, because its
-/// absence looks like an oversight. `PrivateDevices` takes away
-/// `/dev/net/tun`, which is what a VPN needs, and the block devices an
-/// installer needs. Taking every device away and handing some back is a
-/// blanket the caller then fights; device access is a **positive grant**,
-/// like a capability ([`Device`]), and lives in the caller's description
-/// where a reviewer can see it (§12).
-///
-/// [§12]: ../../../CONTRIBUTING.md
-const BASELINE: &[(&str, &str)] = &[
-    // The one that makes the others hold: no child of this can gain rights
-    // the parent did not have.
-    ("NoNewPrivileges", "yes"),
-    // The filesystem is read-only except for what the service was given.
-    ("ProtectSystem", "strict"),
-    ("ProtectHome", "yes"),
-    // What it writes to its temporary directories is its own, in a file
-    // system in memory of its own -- a tenth of the memory, systemd's own
-    // bound for one -- and gone when it stops; and so is the memory it
-    // shares between its processes. Neither is the machine's, where one
-    // service could fill half the memory for everybody (Q-229).
-    ("PrivateTmp", "disconnected"),
-    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
-    // A process table with nothing else in it.
-    ("ProtectProc", "invisible"),
-    ("ProcSubset", "pid"),
-    // The kernel is not the service's business.
-    ("ProtectKernelTunables", "yes"),
-    ("ProtectKernelModules", "yes"),
-    ("ProtectKernelLogs", "yes"),
-    ("ProtectControlGroups", "yes"),
-    ("ProtectClock", "yes"),
-    ("ProtectHostname", "yes"),
-    // No setuid binary it drops can be used to climb back out.
-    ("RestrictSUIDSGID", "yes"),
-    ("RemoveIPC", "yes"),
-    ("RestrictRealtime", "yes"),
-    ("RestrictNamespaces", "yes"),
-    ("LockPersonality", "yes"),
-    ("SystemCallArchitectures", "native"),
-    // The set a well-behaved service uses, and nothing beyond it.
-    ("SystemCallFilter", "@system-service"),
-    ("SystemCallErrorNumber", "EPERM"),
-    // No page is both writable and executable, so nothing this service was
-    // talked into downloading becomes something it runs. The runtimes that
-    // compile while they run are §15.6's named exception.
-    ("MemoryDenyWriteExecute", "yes"),
-    // What it creates is readable by nobody else.
-    ("UMask", "0077"),
-    // Devices are a positive grant (§12): the standard pseudo devices,
-    // `/dev/null` and `/dev/urandom` among them, and what the caller was
-    // granted -- where systemd's own default lets a unit that listed nothing
-    // reach every device there is.
-    ("DevicePolicy", "closed"),
-];
 
 impl Capability {
     /// The name the kernel and systemd use.
@@ -1967,7 +1911,9 @@ fn what_was_decided(out: &mut String, service: &Service) {
         session_confined(out, session);
     }
 
-    for (directive, value) in BASELINE {
+    // The directives every service gets, whatever it asked for: the one
+    // table the claims read back too, where each is argued.
+    for (directive, value) in UNIT_BASELINE {
         // An excepted unit is missing exactly the directives its case cannot
         // live with, and the unit says which and why a few lines down.
         if service
@@ -2278,8 +2224,6 @@ impl Module for SystemdUnit {
 
 #[cfg(test)]
 mod tests {
-    use super::BASELINE;
-
     /// Requirement: a generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
@@ -2411,31 +2355,5 @@ mod tests {
                 )),
             ]
         );
-    }
-
-    #[test]
-    fn what_the_claims_ask_systemd_is_the_baseline_this_writes() {
-        // The claim on the machine reads the baseline back through `systemctl
-        // show`; it lives with the configuration, which cannot see this list,
-        // so the two are held together here. Everything but the system call
-        // filter, whose expansion systemd decides.
-        // `PrivateTmp=` is shown as a yes or a no, and the word it was
-        // written with as `PrivateTmpEx=`.
-        let written: Vec<(&str, &str)> = BASELINE
-            .iter()
-            .copied()
-            .filter(|(directive, _)| {
-                !directive.starts_with("SystemCall") || *directive == "SystemCallArchitectures"
-            })
-            .map(|(directive, value)| match directive {
-                "PrivateTmp" => ("PrivateTmpEx", value),
-                _ => (directive, value),
-            })
-            .collect();
-        let mut claimed = atomos_config::expectations::BASELINE_AS_SYSTEMD_SHOWS.to_vec();
-        let mut written_sorted = written.clone();
-        claimed.sort_unstable();
-        written_sorted.sort_unstable();
-        assert_eq!(claimed, written_sorted);
     }
 }

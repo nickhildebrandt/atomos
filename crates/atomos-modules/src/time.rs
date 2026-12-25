@@ -614,8 +614,8 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
             (NTS_CERTIFICATE.to_owned(), GIVE.to_owned()),
             (NTS_KEY.to_owned(), GIVE.to_owned()),
         ];
-        service.requires = vec!["atomos-keyring.service".to_owned()];
-        service.after = vec!["atomos-keyring.service".to_owned()];
+        service.requires = vec![atomos_config::schema::vault::KEYRING_UNIT.to_owned()];
+        service.after = vec![atomos_config::schema::vault::KEYRING_UNIT.to_owned()];
     }
     service
 }

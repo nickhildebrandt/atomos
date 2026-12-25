@@ -15,19 +15,10 @@
 //! acceptance test's to see: it reads the guest's display, and a machine
 //! cannot look at its own screen from inside.
 
-use super::hardening::BASELINE_AS_SYSTEMD_SHOWS;
+use super::unit_baseline::{A_BROWSER, Departure, baseline_as_systemd_shows};
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG};
-
-/// What a browser is, against the baseline, as systemd shows it: its scripts
-/// compiled while it runs, `/proc` read beyond the processes, and the three
-/// namespaces its sandbox is made of.
-const A_BROWSER: &[(&str, &str)] = &[
-    ("MemoryDenyWriteExecute", "no"),
-    ("ProcSubset", "all"),
-    ("RestrictNamespaces", "net pid user"),
-];
 
 /// That the kiosk runs, shows what it shows as its account, on what it is
 /// shown on, after what it waits for, and is confined.
@@ -441,24 +432,16 @@ fn watched() -> Expectation {
 }
 
 /// The baseline as systemd reads the kiosk's units -- the program's with a
-/// browser's three differences when it shows a page -- and every other
-/// property where it was.
+/// browser's departures ([`A_BROWSER`], the table the unit module writes it
+/// from) when it shows a page -- and every other property where it was.
 fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
-    let properties: Vec<&str> = BASELINE_AS_SYSTEMD_SHOWS
-        .iter()
-        .map(|&(property, _)| property)
+    let properties: Vec<&str> = baseline_as_systemd_shows(&[])
+        .map(|(property, _)| property)
         .collect();
     // Sorted on both sides: systemd prints them in an order of its own.
-    let as_shown = |unit: &str, differences: &[(&str, &str)]| {
-        let expected: Vec<String> = BASELINE_AS_SYSTEMD_SHOWS
-            .iter()
-            .map(|&(property, value)| {
-                let value = differences
-                    .iter()
-                    .find(|(lifted, _)| *lifted == property)
-                    .map_or(value, |&(_, instead)| instead);
-                format!("'{property}={value}'")
-            })
+    let as_shown = |unit: &str, departures: &[Departure]| {
+        let expected: Vec<String> = baseline_as_systemd_shows(departures)
+            .map(|(property, value)| format!("'{property}={value}'"))
             .collect();
         format!(
             "[ \"$(systemctl show --property={} {unit}.service | sort)\" = \"$(printf '%s\\n' {} \

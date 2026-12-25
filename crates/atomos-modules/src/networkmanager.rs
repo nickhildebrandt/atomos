@@ -81,8 +81,8 @@ pub(crate) const PACKAGES: &[&str] = &["network-manager", "iproute2"];
 /// for it (Q-112).
 pub(crate) const DIALLING: &[&str] = &["ppp"];
 
-/// Its unit.
-pub(crate) const UNIT: &str = "NetworkManager.service";
+/// Its unit: the name the claims ask it by.
+pub(crate) const UNIT: &str = atomos_config::schema::networks::BACKEND_UNIT;
 
 /// What makes `network-online.target` mean something: it waits until
 /// `NetworkManager` has brought up the networks it was given. Debian's preset

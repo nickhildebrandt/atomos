@@ -13,8 +13,9 @@
 //! same key on every machine made from this file.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::openings::SSH_PORT;
 use crate::schema::firewall::Port;
-use crate::schema::{Config, SECURITY_KEY};
+use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
 
 /// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
 /// (the `ssh` module's page says why). One list for the module that writes it
@@ -272,9 +273,11 @@ pub const SSH_KNOWN_HOSTS: &str = "/etc/ssh/ssh_known_hosts";
 /// `ssh_config` includes first, so what it says wins.
 pub const SSH_CLIENT_CONFIGURATION: &str = "/etc/ssh/ssh_config.d/10-atomos.conf";
 
-/// The port SSH answers on. Not configurable: a non-standard port is
-/// obscurity, and the firewall already decides who may reach it.
-const SSH_PORT: u16 = 22;
+/// The SSH server's settings atomos writes -- [`SSH_POLICY`], who may log
+/// in, the host key -- in the directory Debian's `sshd_config` includes
+/// first, so what it says wins: written by the ssh module, and set aside by
+/// the breaker of the claims that sshd reads it.
+pub const SSH_SERVER_CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
 
 /// Reachability, access, and the absence of both where they were not declared.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -359,11 +362,11 @@ fn taken(name: &str, recorded_at: Option<u64>) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "mv {SSH_HOST_CERTIFICATE} {SSH_HOST_CERTIFICATE}.aside && systemctl restart \
-                 ssh.service"
+                 {SSH_UNIT}"
             ),
             mends: format!(
                 "mv {SSH_HOST_CERTIFICATE}.aside {SSH_HOST_CERTIFICATE} && systemctl restart \
-                 ssh.service"
+                 {SSH_UNIT}"
             ),
         },
         id: "ssh:host_certified".to_owned(),
@@ -489,14 +492,20 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
 /// The server reads its policy as it was written: every line of
 /// [`SSH_POLICY`] in its own reading, `sshd -T` -- the key exchanges,
 /// ciphers and MACs it offers and nothing else among them, keys alone, no
-/// forwarding, the limits on connections that have not logged in.
+/// forwarding, the limits on connections that have not logged in -- and the
+/// port the ssh module tells it, [`SSH_PORT`], the one the firewall opens.
+/// That port is sshd's own default too: the line proves the port the server
+/// answers on, not that the module wrote it, which the module's golden file
+/// shows.
 ///
 /// Verifies: STD-SEC-57
 /// Class: P.
 fn policy() -> Expectation {
     let lines: Vec<String> = SSH_POLICY
         .iter()
-        .map(|directive| super::quoted(&directive.reported()))
+        .map(SshDirective::reported)
+        .chain(std::iter::once(format!("port {SSH_PORT}")))
+        .map(|line| super::quoted(&line))
         .collect();
     Expectation {
         breaker: first_said(
@@ -534,6 +543,7 @@ fn agent_unit() -> String {
 /// where no vault keeps it.
 fn host_key(config: &Config) -> Vec<Expectation> {
     let agent = agent_unit();
+    let drop_ins = breaker_drop_ins();
     let mut out = vec![
         Expectation {
             // A second host key, which sshd answers with as well.
@@ -560,7 +570,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             // in case the stop took it along.
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop --job-mode=ignore-dependencies {agent}"),
-                mends: format!("systemctl start {agent} ssh.service"),
+                mends: format!("systemctl start {agent} {SSH_UNIT}"),
             },
             id: "ssh:host_key_agent".to_owned(),
             level: Level::Three,
@@ -574,15 +584,15 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             // until the machine starts again, and started on it.
             breaker: Breaker::Commands {
                 breaks: format!(
-                    "mkdir -p {BREAKER_DROP_INS} && \
+                    "mkdir -p {drop_ins} && \
                      printf '[Service]\\nSetCredential=withheld:x\\n' \
-                     > {BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                     systemctl daemon-reload && systemctl restart ssh.service"
+                     > {drop_ins}/99-atomos-breaker.conf && \
+                     systemctl daemon-reload && systemctl restart {SSH_UNIT}"
                 ),
                 mends: format!(
-                    "rm {BREAKER_DROP_INS}/99-atomos-breaker.conf && \
-                     rmdir --ignore-fail-on-non-empty {BREAKER_DROP_INS} && \
-                     systemctl daemon-reload && systemctl restart ssh.service"
+                    "rm {drop_ins}/99-atomos-breaker.conf && \
+                     rmdir --ignore-fail-on-non-empty {drop_ins} && \
+                     systemctl daemon-reload && systemctl restart {SSH_UNIT}"
                 ),
             },
             id: "ssh:host_key_withheld".to_owned(),
@@ -755,9 +765,11 @@ fn sealed_to_the_tpm() -> String {
     )
 }
 
-/// Where a breaker lays a drop-in over `ssh.service`: under `/run`, so that
+/// Where a breaker lays a drop-in over [`SSH_UNIT`]: under `/run`, so that
 /// one it left would go with the boot.
-const BREAKER_DROP_INS: &str = "/run/systemd/system/ssh.service.d";
+fn breaker_drop_ins() -> String {
+    format!("/run/systemd/system/{SSH_UNIT}.d")
+}
 
 /// The directives by which systemd gives a unit a credential, as its manager
 /// says them of a unit over the bus (systemd 257): each a list, empty for a
@@ -783,9 +795,9 @@ fn withheld_from_sshd() -> String {
          n=$(busctl get-property org.freedesktop.systemd1 \
          /org/freedesktop/systemd1/unit/ssh_2eservice org.freedesktop.systemd1.Service \"$p\" \
          2>/dev/null | cut -d' ' -f2); \
-         test \"$n\" = 0 || said=\"$said ssh.service is given credentials by $p;\"; done; \
-         held=$(echo $(ls -A /run/credentials/ssh.service 2>/dev/null)); \
-         test -z \"$held\" || said=\"$said ssh.service's credential directory holds $held;\"; \
+         test \"$n\" = 0 || said=\"$said {SSH_UNIT} is given credentials by $p;\"; done; \
+         held=$(echo $(ls -A /run/credentials/{SSH_UNIT} 2>/dev/null)); \
+         test -z \"$held\" || said=\"$said {SSH_UNIT}'s credential directory holds $held;\"; \
          test ! -e {SSH_HOST_KEY} || \
          said=\"$said a private key lies where sshd is told its host key;\"; \
          test -z \"$said\" || {{ echo \"sshd would hold a key:$said\"; exit 1; }}",
@@ -995,10 +1007,6 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     out
 }
 
-/// Where the ssh module writes what it decides (`atomos-modules`), which a
-/// breaker sets aside.
-const CONFIGURED: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
-
 /// Where a breaker says what sshd reads before anything else: the first
 /// value it reads of a setting is the one it keeps.
 const FIRST: &str = "/etc/ssh/sshd_config.d/00-atomos-broken.conf";
@@ -1021,7 +1029,7 @@ pub(super) fn audit_broken() -> Breaker {
 /// [`first_said`], and the running server told, where what it offers a
 /// client is asked: it offers what it read when it started.
 fn first_said_to_the_server(lines: &str) -> Breaker {
-    let reloaded = "systemctl reload ssh.service";
+    let reloaded = format!("systemctl reload {SSH_UNIT}");
     Breaker::Commands {
         breaks: format!("printf %s {} > {FIRST} && {reloaded}", super::quoted(lines)),
         mends: format!("rm {FIRST} && {reloaded}"),
@@ -1031,8 +1039,8 @@ fn first_said_to_the_server(lines: &str) -> Breaker {
 /// A breaker that moves what the ssh module wrote aside, and back.
 fn set_aside() -> Breaker {
     Breaker::Commands {
-        breaks: format!("mv {CONFIGURED} /run/atomos-broken-sshd.conf"),
-        mends: format!("mv /run/atomos-broken-sshd.conf {CONFIGURED}"),
+        breaks: format!("mv {SSH_SERVER_CONFIGURATION} /run/atomos-broken-sshd.conf"),
+        mends: format!("mv /run/atomos-broken-sshd.conf {SSH_SERVER_CONFIGURATION}"),
     }
 }
 

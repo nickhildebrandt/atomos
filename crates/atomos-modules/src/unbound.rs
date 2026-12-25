@@ -95,8 +95,8 @@ const CLIENT: &str = "bind9-dnsutils";
 /// All [`resolve`] installs: the resolver, its anchors and what asks it.
 pub(crate) const PACKAGES: &[&str] = &[PACKAGE, ANCHORS, CLIENT];
 
-/// Its unit, atomos's own ([`unit`]).
-pub(crate) const UNIT: &str = "unbound.service";
+/// Its unit, atomos's own ([`unit`]): the name the claims ask it by.
+pub(crate) const UNIT: &str = atomos_config::schema::dns::RESOLVER_UNIT;
 
 /// The resolver itself, which its unit starts.
 const PROGRAM: &str = "/usr/sbin/unbound";

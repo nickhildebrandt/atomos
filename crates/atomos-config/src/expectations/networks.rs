@@ -19,7 +19,10 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
 };
 use crate::schema::Config;
-use crate::schema::networks::{Addressing, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan};
+use crate::schema::networks::{
+    Addressing, BACKEND_UNIT, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan,
+};
+use crate::schema::vault::KEYRING_UNIT;
 
 /// Everything the network block claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -30,8 +33,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: Breaker::Commands {
-                breaks: "systemctl stop NetworkManager.service".to_owned(),
-                mends: "systemctl start NetworkManager.service".to_owned(),
+                breaks: format!("systemctl stop {BACKEND_UNIT}"),
+                mends: format!("systemctl start {BACKEND_UNIT}"),
             },
             id: "networks:backend".to_owned(),
             level: Level::Three,
@@ -43,7 +46,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     "systemctl".to_owned(),
                     "show".to_owned(),
                     "--property=ActiveState".to_owned(),
-                    "NetworkManager.service".to_owned(),
+                    BACKEND_UNIT.to_owned(),
                 ],
                 needle: "ActiveState=active".to_owned(),
             },
@@ -54,13 +57,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             // Everyone let in: polkit not asked, read after what atomos wrote.
             breaker: Breaker::Commands {
-                breaks: "printf '[main]\\nauth-polkit=false\\n' > \
-                         /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
-                         NetworkManager.service"
-                    .to_owned(),
-                mends: "rm /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
-                        NetworkManager.service"
-                    .to_owned(),
+                breaks: format!(
+                    "printf '[main]\\nauth-polkit=false\\n' > \
+                     /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
+                     {BACKEND_UNIT}"
+                ),
+                mends: format!(
+                    "rm /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
+                     {BACKEND_UNIT}"
+                ),
             },
             id: "networks:root_only".to_owned(),
             level: Level::Three,
@@ -194,7 +199,7 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
         check: Check::CommandOutputContains {
             argv: [
                 "journalctl",
-                "--unit=atomos-keyring.service",
+                &format!("--unit={KEYRING_UNIT}"),
                 "--output=cat",
                 "--no-pager",
             ]

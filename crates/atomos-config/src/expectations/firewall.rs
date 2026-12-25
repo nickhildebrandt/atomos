@@ -30,10 +30,11 @@ use super::{
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
 use crate::schema::firewall::{
-    Connections, Port, Protocol, Rated, Route, Way, network_concurrent_set, network_limit,
-    network_new_set, nft_named_limit, parse_port, peer_attempts_set, route_limit,
+    Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
+    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
+    peer_attempts_set, route_limit,
 };
-use crate::schema::networks::{Fixed, Isolation, Network, Role};
+use crate::schema::networks::{BACKEND_UNIT, Fixed, Isolation, Network, Role};
 
 /// The services atomos runs on a network it provides.
 ///
@@ -541,7 +542,7 @@ fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "nft -f /etc/nftables.conf && nft list set inet atomos {set} | grep -q \
+                    "nft -f {RULESET_FILE} && nft list set inet atomos {set} | grep -q \
                      'elements = ' && ! nft get element inet atomos {set} '{{ 255.255.255.254 }}' \
                      2>/dev/null"
                 ),
@@ -947,15 +948,16 @@ fn answering(config: &Config) -> Vec<Expectation> {
 /// reached before its ruleset is loaded -- every service waits for the
 /// network, not each for the ruleset), class P.
 fn before_the_network() -> Expectation {
+    let ordered = ordered();
     Expectation {
         // The firewall module's ordering of the network after the ruleset,
         // set aside.
         breaker: Breaker::Commands {
             breaks: format!(
-                "mv {ORDERED} /run/atomos-broken-ordering.conf && systemctl daemon-reload"
+                "mv {ordered} /run/atomos-broken-ordering.conf && systemctl daemon-reload"
             ),
             mends: format!(
-                "mv /run/atomos-broken-ordering.conf {ORDERED} && systemctl daemon-reload"
+                "mv /run/atomos-broken-ordering.conf {ordered} && systemctl daemon-reload"
             ),
         },
         id: "firewall:before_the_network".to_owned(),
@@ -965,10 +967,11 @@ fn before_the_network() -> Expectation {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
-                "for property in Requires After; do systemctl show --property=$property --value \
-                 NetworkManager.service | tr ' ' '\\n' | grep -qx nftables.service || exit 1; \
-                 done"
-                    .to_owned(),
+                format!(
+                    "for property in Requires After; do systemctl show --property=$property \
+                     --value {BACKEND_UNIT} | tr ' ' '\\n' | grep -qx {RULESET_UNIT} || exit 1; \
+                     done"
+                ),
             ],
         },
     }
@@ -1595,9 +1598,15 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
         .collect()
 }
 
-/// Where the firewall module has the network wait for the ruleset
-/// (`atomos-modules`), which a breaker sets aside.
-const ORDERED: &str = "/etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf";
+/// The drop-in, without `.conf`, by which the firewall module has the
+/// network backend ([`BACKEND_UNIT`]) wait for the ruleset and not come up
+/// without it (`atomos-modules`), which a breaker sets aside.
+pub const BACKEND_AFTER_RULESET: &str = "20-atomos-firewall";
+
+/// Where [`BACKEND_AFTER_RULESET`] is, as systemd reads it.
+fn ordered() -> String {
+    format!("/etc/systemd/system/{BACKEND_UNIT}.d/{BACKEND_AFTER_RULESET}.conf")
+}
 
 /// Where a breaker keeps the loaded ruleset while it is broken.
 const SAVED: &str = "/run/atomos-broken.nft";

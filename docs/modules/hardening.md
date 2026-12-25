@@ -36,7 +36,10 @@ or `Harden kernel settings, and enable IP forwarding`.
 ### The kernel settings
 
 Written as `key = value`, after the distribution's own files, which is where a
-system's own answer belongs:
+system's own answer belongs. The rows are one table,
+`atomos_config::expectations::kernel_settings`: the module writes the file from
+it and the claims below ask the running kernel for each of its rows, so that
+no setting is written that nothing asks for, nor asked for that nothing writes:
 
 | Setting | Value | Why | Claimed |
 | --- | --- | --- | --- |
@@ -45,13 +48,13 @@ system's own answer belongs:
 | `net.ipv4.conf.all.arp_filter`, `.default.arp_filter` | `1` | The same reasoning, for ARP | both |
 | `net.ipv4.conf.*.accept_redirects` | `0` | A redirect is being told where to send traffic by somebody who does not get to decide that. On **every** interface, not `all` and `default` alone: on a machine that does not forward the kernel takes one when `all` *or* the interface says so, and an interface that exists when the file is read — `lo`, the network card — was made with the kernel's own `1`, which `default` does not reach. `*` is every one systemd-sysctl finds, `default` among them, so those made later start at `0` too | `all`, and every interface |
 | `net.ipv4.conf.*.send_redirects` | `0` | The same, the other way — sent when `all` or the interface says so, router or not | `all`, and every interface |
-| `net.ipv4.conf.all.accept_source_route`, `.default.accept_source_route` | `0` | Source routing lets the sender pick the path, which is a way around every rule that depends on where a packet arrived | `all` |
+| `net.ipv4.conf.all.accept_source_route`, `.default.accept_source_route` | `0` | Source routing lets the sender pick the path, which is a way around every rule that depends on where a packet arrived | both |
 | `net.ipv4.conf.all.log_martians` | `1` | Impossible addresses are the first sign of something misconfigured or somebody probing | yes |
 | `kernel.randomize_va_space` | `2` | Costs nothing | yes |
 | `kernel.kptr_restrict` | `2` | Costs nothing | yes |
 | `kernel.dmesg_restrict` | `1` | Costs nothing | yes |
 | `net.ipv6.conf.all.disable_ipv6`, `.default.disable_ipv6` | `1` | IPv6 is not partially supported: it is off, and "off" is checkable | both |
-| `net.ipv4.conf.*.secure_redirects` | `0` | A redirect from a gateway the machine already uses is still somebody else deciding where traffic goes (CIS 3.3) | every interface |
+| `net.ipv4.conf.*.secure_redirects` | `0` | A redirect from a gateway the machine already uses is still somebody else deciding where traffic goes (CIS 3.3) | `all`, and every interface |
 | `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
 | `kernel.yama.ptrace_scope` | `2` | Only a process with the right to may trace another: a service that is taken over cannot read the next one's memory (CIS 1.5, KSPP) | yes |
@@ -448,7 +451,7 @@ Not taken, each with its reason:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-three claims, one per key marked claimed above |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `redirects/secure`, `source_route`, `source_route/default`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-five claims, one per key marked claimed above |
 | `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
 | `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |

@@ -7,7 +7,7 @@
 
 mod common;
 
-use atomos_config::expectations::RESOLVER_UNIT;
+use atomos_config::expectations::resolver_unit_file;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -55,7 +55,10 @@ const DHCP_UNIT: &str = "/etc/systemd/system/atomos-kea@private.service";
 /// each directive winning, against the record the module declares.
 #[test]
 fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
-    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER_UNIT);
+    let written = text(
+        &common::build_on(PROJECT, GATEWAY, &Nothing),
+        &resolver_unit_file(),
+    );
     let said = common::units::directives(&written);
     for (directive, value) in [
         ("Type", "notify"),
@@ -137,7 +140,7 @@ fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their
             .collect::<Vec<_>>()
     };
     for (directive, unit) in [
-        ("interface:", RESOLVER_UNIT),
+        ("interface:", resolver_unit_file().as_str()),
         (
             "control-interface:",
             "/etc/systemd/system/atomos-lease-names.service",
@@ -199,7 +202,7 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(image.read(RESOLVER_UNIT).is_none());
+    assert!(image.read(&resolver_unit_file()).is_none());
     assert!(image.read(DHCP_UNIT).is_none());
 }
 
@@ -773,7 +776,7 @@ fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
 fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it() {
     use common::oracle::{contained_with_accounts, laid_out, scratch};
     let built = common::built_assembled(common::router_of(false));
-    let unit = text(&built.image, RESOLVER_UNIT);
+    let unit = text(&built.image, &resolver_unit_file());
     let said = common::units::directives(&unit);
     let directive = |name: &str| {
         said.get(name)
@@ -813,7 +816,8 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     let at = temporary.path();
     laid_out(&built.image, &["etc/"], at);
     accounts_beside_the_machine_s(at, &account);
-    let confined = common::units::confined(&built.image, RESOLVER_UNIT, &at.join("unbound.bpf"));
+    let confined =
+        common::units::confined(&built.image, &resolver_unit_file(), &at.join("unbound.bpf"));
     // As its unit says: its account, its capabilities ambient and its
     // bounding set, no new privileges, its address families, its mask, and
     // its runtime directory made as systemd makes it. The rest of its
@@ -888,7 +892,7 @@ fn systemd_verifies_the_resolver_s_unit() {
         .replace("hardware: [wifi]\n", ""),
         &Nothing,
     );
-    let unit = text(&image, RESOLVER_UNIT);
+    let unit = text(&image, &resolver_unit_file());
     assert!(
         unit.contains("\nEnvironment=OPENSSL_CONF="),
         "over TLS:\n{unit}"
