@@ -21,24 +21,56 @@ pub struct Debt {
     pub granted: Option<String>,
 }
 
+/// What of a row's debt is missing or not of its form, each column's
+/// fault a variant, said with how to write it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unstated {
+    /// No last day.
+    #[error("has no last day: write `until: <YYYY-MM-DD>` before its why")]
+    NoLastDay,
+    /// A last day that is none of the calendar.
+    #[error("`until: {0}` is no day of the calendar: write `until: <YYYY-MM-DD>`")]
+    NoDay(String),
+    /// No roadmap row that ends it.
+    #[error("names no roadmap row that ends it: write `row: M<milestone>.<item>` before its why")]
+    NoRow,
+    /// A roadmap row not of its form.
+    #[error("`row: {0}` is no roadmap row: write `row: M<milestone>.<item>`")]
+    NotARow(String),
+}
+
 impl Debt {
     /// The debt `row` states: a last day of its form and a roadmap row of
-    /// its form; none where either is missing or misspelt.
-    #[must_use]
-    pub(crate) fn of(row: &Row) -> Option<Self> {
-        let until = row.until.as_deref().and_then(Day::written)?;
-        let ended_by = row.ended_by.as_deref().filter(|ended_by| is_id(ended_by))?;
-        Some(Self {
-            until,
-            row: ended_by.to_owned(),
-            granted: row.granted.clone(),
-        })
+    /// its form.
+    ///
+    /// # Errors
+    ///
+    /// Each column of the debt that is missing or misspelt, its last day's
+    /// before its row's.
+    pub(crate) fn of(row: &Row) -> Result<Self, Vec<Unstated>> {
+        let until = match row.until.as_deref() {
+            None => Err(Unstated::NoLastDay),
+            Some(said) => Day::written(said).ok_or_else(|| Unstated::NoDay(said.to_owned())),
+        };
+        let ended_by = match row.ended_by.as_deref() {
+            None => Err(Unstated::NoRow),
+            Some(said) if is_id(said) => Ok(said.to_owned()),
+            Some(said) => Err(Unstated::NotARow(said.to_owned())),
+        };
+        match (until, ended_by) {
+            (Ok(until), Ok(row_of)) => Ok(Self {
+                until,
+                row: row_of,
+                granted: row.granted.clone(),
+            }),
+            (until, ended_by) => Err(until.err().into_iter().chain(ended_by.err()).collect()),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Debt;
+    use super::{Debt, Unstated};
     use crate::Day;
     use crate::lists::row::Row;
 
@@ -58,15 +90,16 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-615. Technique: equivalence partitioning over a
-    /// debt's two columns and its grant. Oracle: specification --
-    /// CONTRIBUTING §10, a debt is its last day and the roadmap row that
-    /// ends it, each of its form, the grant carried as cited.
+    /// Verifies: REQ-CI-615, REQ-CI-674. Technique: equivalence
+    /// partitioning over a debt's two columns and its grant. Oracle:
+    /// specification -- CONTRIBUTING §10, a debt is its last day and the
+    /// roadmap row that ends it, each of its form, the grant carried as
+    /// cited, and each column missing or misspelt said by itself.
     #[test]
     fn a_debt_is_its_day_and_its_row_each_of_its_form_and_carries_its_grant() {
         assert_eq!(
             Debt::of(&row(Some("2027-01-07"), Some("M0.8"), Some("Q-1"))),
-            Some(Debt {
+            Ok(Debt {
                 until: Day::written("2027-01-07").expect("a day"),
                 row: "M0.8".to_owned(),
                 granted: Some("Q-1".to_owned()),
@@ -74,19 +107,36 @@ mod tests {
         );
         assert_eq!(
             Debt::of(&row(Some("2027-01-07"), Some("M0.8"), None)).map(|debt| debt.granted),
-            Some(None)
+            Ok(None)
         );
-        for (until, ended_by) in [
-            (None, Some("M0.8")),
-            (Some("2027-01-07"), None),
-            (Some("tomorrow"), Some("M0.8")),
-            (Some("2027-01-07"), Some("row 8")),
+        for (until, ended_by, said) in [
+            (None, Some("M0.8"), vec![Unstated::NoLastDay]),
+            (Some("2027-01-07"), None, vec![Unstated::NoRow]),
+            (
+                Some("tomorrow"),
+                Some("M0.8"),
+                vec![Unstated::NoDay("tomorrow".to_owned())],
+            ),
+            (
+                Some("2027-01-07"),
+                Some("row 8"),
+                vec![Unstated::NotARow("row 8".to_owned())],
+            ),
+            (None, None, vec![Unstated::NoLastDay, Unstated::NoRow]),
         ] {
             assert_eq!(
                 Debt::of(&row(until, ended_by, Some("Q-1"))),
-                None,
+                Err(said),
                 "{until:?} {ended_by:?}"
             );
         }
+        assert_eq!(
+            Unstated::NoDay("2026-13-01".to_owned()).to_string(),
+            "`until: 2026-13-01` is no day of the calendar: write `until: <YYYY-MM-DD>`"
+        );
+        assert_eq!(
+            Unstated::NotARow("soon".to_owned()).to_string(),
+            "`row: soon` is no roadmap row: write `row: M<milestone>.<item>`"
+        );
     }
 }

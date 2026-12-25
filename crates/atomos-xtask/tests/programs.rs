@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use atomos_ci::programs::kept::keys_of;
 use atomos_ci::programs::recorded::{self, Recorded};
 use atomos_syscall_process::locked::{self, Locked};
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -1054,26 +1054,30 @@ fn each_program_runs_in_a_network_of_its_own_but_what_needs_the_machine() {
     assert_eq!(one.steps[0].0[3], "2", "two runs of the one program");
 }
 
+/// The stage, `programs enter`, in `directory`, started by `prefix` and
+/// handed `rest`.
+fn entered_in(directory: &Path, prefix: &[&str], rest: &[&str]) -> Said {
+    let words: Vec<&str> = prefix
+        .iter()
+        .copied()
+        .chain([PROGRAM, "programs", "enter"])
+        .chain(rest.iter().copied())
+        .collect();
+    Run::new(words[0])
+        .args(&words[1..])
+        .current_dir(directory)
+        .output()
+        .expect("ran")
+        .into()
+}
+
 /// Verifies: REQ-CI-613. Technique: partition. Oracle: observation.
 /// The namespace's stage alone: the ports kept to their range, and each
 /// reason it starts nothing said with the shell's 126.
 #[test]
 fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
     let root = directory();
-    let entered = |prefix: &[&str], rest: &[&str]| -> Said {
-        let words: Vec<&str> = prefix
-            .iter()
-            .copied()
-            .chain([PROGRAM, "programs", "enter"])
-            .chain(rest.iter().copied())
-            .collect();
-        Run::new(words[0])
-            .args(&words[1..])
-            .current_dir(root.path())
-            .output()
-            .expect("ran")
-            .into()
-    };
+    let entered = |prefix: &[&str], rest: &[&str]| entered_in(root.path(), prefix, rest);
     let unshare = [
         "/usr/bin/unshare",
         "--user",
@@ -1110,16 +1114,65 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
         "{}",
         refused.all()
     );
-    // The kernel refusing a program of the stage's, which a mount namespace
-    // of this test's own covers with a file nobody can run: `ip`, which
-    // brings the loopback up, and the last stage, `setpriv`, every stage
-    // before it having run.
-    for (file, said) in [
-        ("/usr/sbin/ip", "network of its own: /usr/sbin/ip"),
-        ("/usr/bin/setpriv", "network of its own: Permission denied"),
+    // Outside a namespace of its own the loopback is not its to bring up; a
+    // runner that is not its parent ended first; a program that is not
+    // there.
+    for (words, said) in [
+        (
+            ["-", "own", "-", "--", "/bin/true"],
+            "could not be started in a network of its own: /usr/sbin/ip link set lo up ended with status",
+        ),
+        (
+            ["1", "machine", "-", "--", "/bin/true"],
+            "its runner ended before it started",
+        ),
+        (
+            ["-", "machine", "-", "--", "/no-such-program"],
+            "the program could not be started: No such file or directory",
+        ),
     ] {
-        let script = format!("/usr/bin/mount --bind /dev/null {file} && exec \"$0\" \"$@\"");
-        let covered = entered(
+        let unstarted = entered(&[], &words);
+        assert_eq!(unstarted.code, Some(126), "{words:?}: {}", unstarted.all());
+        assert!(
+            unstarted.output.contains(said),
+            "{words:?}: {}",
+            unstarted.all()
+        );
+    }
+    let misused = entered(&[], &["-", "world", "-", "--", "/bin/true"]);
+    assert_eq!(misused.code, Some(3), "{}", misused.all());
+}
+
+/// Verifies: REQ-CI-613, REQ-CI-672. Technique: fault-injection. Oracle:
+/// observation. What the stage needs, each taken from it, said with the
+/// shell's 126.
+#[test]
+fn the_stage_says_which_of_its_needs_it_lacks() {
+    let root = directory();
+    // What the stage needs, which a mount namespace of this test's own
+    // covers: `ip`, which brings the loopback up, and the last stage,
+    // `setpriv`, each a file nobody can run, every stage before it having
+    // run; and the kernel's lists of children, under a `/proc` that is none.
+    for (mount, network, said) in [
+        (
+            "--bind /dev/null /usr/sbin/ip",
+            "own",
+            "network of its own: /usr/sbin/ip",
+        ),
+        (
+            "--bind /dev/null /usr/bin/setpriv",
+            "own",
+            "the program could not be started: Permission denied",
+        ),
+        (
+            "-t tmpfs none /proc",
+            "machine",
+            "this kernel lists no task's children (CONFIG_PROC_CHILDREN)",
+        ),
+    ] {
+        let script = format!("/usr/bin/mount {mount} && exec \"$0\" \"$@\"");
+        let covered = entered_in(
+            root.path(),
             &[
                 "/usr/bin/unshare",
                 "--user",
@@ -1131,42 +1184,11 @@ fn the_namespace_s_stage_keeps_the_ports_and_says_why_it_starts_nothing() {
                 "-c",
                 &script,
             ],
-            &["-", "own", "-", "--", "/bin/true"],
+            &["-", network, "-", "--", "/bin/true"],
         );
-        assert_eq!(covered.code, Some(126), "{}", covered.all());
-        assert!(covered.output.contains(said), "{file}: {}", covered.all());
+        assert_eq!(covered.code, Some(126), "{mount}: {}", covered.all());
+        assert!(covered.output.contains(said), "{mount}: {}", covered.all());
     }
-    // Outside a namespace of its own the loopback is not its to bring up.
-    let outside = entered(&[], &["-", "own", "-", "--", "/bin/true"]);
-    assert_eq!(outside.code, Some(126), "{}", outside.all());
-    assert!(
-        outside
-            .output
-            .contains("could not be started in a network of its own: /usr/sbin/ip link set lo up ended with status"),
-        "{}",
-        outside.all()
-    );
-    // A runner that is not its parent: it ended first.
-    let orphaned = entered(&[], &["1", "machine", "-", "--", "/bin/true"]);
-    assert_eq!(orphaned.code, Some(126));
-    assert!(
-        orphaned
-            .output
-            .contains("its runner ended before it started"),
-        "{}",
-        orphaned.all()
-    );
-    let missing = entered(&[], &["-", "machine", "-", "--", "/no-such-program"]);
-    assert_eq!(missing.code, Some(126));
-    assert!(
-        missing
-            .output
-            .contains("could not be started on the machine's network"),
-        "{}",
-        missing.all()
-    );
-    let misused = entered(&[], &["-", "world", "-", "--", "/bin/true"]);
-    assert_eq!(misused.code, Some(3), "{}", misused.all());
 }
 
 /// Verifies: REQ-CI-611. Technique: partition. Oracle: specification.
@@ -1309,7 +1331,9 @@ fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
         root.path(),
         "inheriting",
         &[
-            "[ -e /proc/$PPID/fd/7 ] && echo runner-holds; [ -e /proc/$$/fd/7 ] || echo program-apart",
+            // Its parent is its stage, whose parent is the runner.
+            "read -r _ _ _ runner _ < /proc/$PPID/stat; [ -e /proc/$runner/fd/7 ] && echo runner-holds; \
+             [ -e /proc/$$/fd/7 ] || echo program-apart",
         ],
     );
     let results = root.path().join("results");
@@ -1626,5 +1650,390 @@ fn a_stage_that_cannot_be_bound_to_its_runner_starts_nothing() {
             .contains("it could not be bound to its runner"),
         "{}",
         entered.all()
+    );
+}
+
+/// The ways a planted program leaves a process running, each writing the
+/// ID of what it left to the file `id`: a child it did not wait for, the
+/// grandchild of a double fork, and a process that made a session of its
+/// own (`setsid -f`), which tells its ID through the named pipe `pipe`.
+fn leavings(id: &Path, pipe: &Path) -> [(&'static str, String); 3] {
+    let (id, pipe) = (id.display(), pipe.display());
+    [
+        ("a child", format!("sleep 1200 & echo $! > {id}")),
+        ("a double fork", format!("( sleep 1200 & echo $! > {id} )")),
+        (
+            "a session of its own",
+            format!(
+                "mkfifo {pipe}; setsid -f sh -c 'echo $$ > {pipe}; exec sleep 1200'; cat {pipe} > {id}"
+            ),
+        ),
+    ]
+}
+
+/// The line the stage names a process a program left by, but its name.
+const LEFT_LINE: &str = "the program left a process running as it ended, ended now: ";
+
+/// Verifies: REQ-CI-672. Technique: partition. Oracle: specification.
+/// A program that passes and leaves a process running, each way a process
+/// outlives its parent, in a network of its own and on the machine's: its
+/// step failed with the stage's 125, what it left named on its log by its
+/// ID, and ended.
+#[test]
+fn a_program_that_leaves_a_process_running_fails_its_step_and_the_process_is_named_and_ended() {
+    let root = directory();
+    for network in ["own", "machine"] {
+        for index in 0..3 {
+            let id = root.path().join(format!("{network}-{index}.id"));
+            let pipe = root.path().join(format!("{network}-{index}.pipe"));
+            let (way, script) = leavings(&id, &pipe)[index].clone();
+            let leaving = plant(
+                root.path(),
+                &format!("leaving-{network}-{index}"),
+                &[&script],
+            );
+            let run = steps_ran(
+                root.path(),
+                "1",
+                &root.path().join("history"),
+                &[Step {
+                    deadline: 60,
+                    recorded: &leaving,
+                    network,
+                }],
+                "",
+            );
+            let case = format!("{way} on the {network} network");
+            assert_eq!(run.said.code, Some(0), "{case}: {}", run.said.all());
+            let (done, log) = &run.steps[0];
+            assert_eq!(done[0], "failed", "{case}: {log}");
+            let left = written_id(&id);
+            assert!(
+                log.contains(LEFT_LINE) && log.contains(&format!(" ({left}")),
+                "{case}: {log}"
+            );
+            assert!(
+                log.ends_with("error: test failed: /bin/sh of its package ended with status 125\n"),
+                "{case}: {log}"
+            );
+            assert!(ends(left), "{case}: what the program left still runs");
+        }
+    }
+}
+
+/// Verifies: REQ-CI-672. Technique: partition. Oracle: specification.
+/// A program that killed its child and did not wait for it, and one whose
+/// orphan -- a double fork's grandchild -- ended and was reaped while it
+/// ran: nothing outlived either, and both pass.
+#[test]
+fn a_program_whose_processes_ended_with_it_or_before_passes() {
+    let root = directory();
+    for network in ["own", "machine"] {
+        let pipe = root.path().join(format!("{network}.pipe"));
+        let ended = plant(
+            root.path(),
+            &format!("ended-{network}"),
+            &[
+                "sleep 1200 & kill -KILL $!",
+                // Spun until the stage has reaped the orphan, which nothing
+                // says: its ID's directory goes as it is reaped.
+                &format!(
+                    "mkfifo {pipe}; ( sh -c 'echo $$ > {pipe}' & ); read orphan < {pipe}; \
+                     while [ -e /proc/$orphan ]; do :; done",
+                    pipe = pipe.display()
+                ),
+            ],
+        );
+        let run = steps_ran(
+            root.path(),
+            "2",
+            &root.path().join("history"),
+            &[Step {
+                deadline: 60,
+                recorded: &ended,
+                network,
+            }],
+            "",
+        );
+        let (done, log) = &run.steps[0];
+        assert_eq!(done[0], "ok", "on the {network} network: {log}");
+        // Each program said its start, and nothing more.
+        assert_eq!(
+            log, "     Running /bin/sh\n     Running /bin/sh\n",
+            "on the {network} network"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-672. Technique: scenario. Oracle: specification.
+/// What a left process started in turn, in a session of its own, which the
+/// end of its parent hands to the stage only once the stage has ended that
+/// parent: both named, both ended.
+#[test]
+fn what_a_left_process_started_is_found_as_it_is_handed_over_and_ended_too() {
+    let root = directory();
+    let [parent, child, pipe] =
+        ["parent.id", "child.id", "child.pipe"].map(|name| root.path().join(name));
+    let (parent_said, child_said, pipe) = (parent.display(), child.display(), pipe.display());
+    let leaving = plant(
+        root.path(),
+        "handed",
+        &[&format!(
+            "mkfifo {pipe}; sh -c 'setsid sleep 1200 & echo $! > {pipe}; exec sleep 1200' & \
+             echo $! > {parent_said}; cat {pipe} > {child_said}"
+        )],
+    );
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&leaving)],
+        "",
+    );
+    let (done, log) = &run.steps[0];
+    assert_eq!(done[0], "failed", "{log}");
+    let [parent, child] = [&parent, &child].map(|file| written_id(file));
+    let named: Vec<&str> = log
+        .lines()
+        .filter(|line| line.starts_with(LEFT_LINE))
+        .collect();
+    assert_eq!(named.len(), 2, "{log}");
+    assert!(named[0].contains(&format!(" ({parent}")), "{log}");
+    assert!(named[1].contains(&format!(" ({child}")), "{log}");
+    assert!(
+        ends(parent) && ends(child),
+        "what the program left still runs"
+    );
+}
+
+/// The stage, `programs enter`, handed `words` after its own, run by this
+/// test, which is no runner of it (`-`).
+fn staged(words: &[&str]) -> Said {
+    Run::new(PROGRAM)
+        .args(["programs", "enter", "-", "machine", "-", "--"])
+        .args(words)
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the stage ran")
+        .into()
+}
+
+/// Verifies: REQ-CI-672. Technique: scenario. Oracle: specification.
+/// `SIGTERM` to the stage's group, as the runner asks a program's group to
+/// end: the program hears it and ends as it chooses -- here once what it
+/// started has ended, with 0 -- and the stage, which notes the signal,
+/// outlives it and ends as its program did; a stage the signal ended would
+/// take its program with it (the bond's parent-death signal).
+#[test]
+fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_did() {
+    use std::os::unix::process::CommandExt as _;
+
+    let root = directory();
+    let pipe = root.path().join("started");
+    atomos_testkit::told::pipe(&pipe);
+    // Asked to end while it waits: it says so, waits for its `sleep`, which
+    // the group's signal ended, and passes.
+    let script = format!(
+        "trap 'echo asked' TERM; sleep 600 & echo $$ > {}; wait; wait; echo ended",
+        pipe.display()
+    );
+    let stage = atomos_testkit::run::command(PROGRAM)
+        .args([
+            "programs", "enter", "-", "machine", "-", "--", "/bin/sh", "-c",
+        ])
+        .arg(&script)
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("started");
+    let program = told(&pipe);
+    let group = Pid::from_child(stage.id()).expect("an ID");
+    kill_process_group(group, Signal::TERM).expect("signalled");
+    assert!(atomos_testkit::run::ended(&stage, Timeout::Start).expect("waited"));
+    let output = stage.wait_with_output().expect("reaped");
+    assert_eq!(
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).as_ref()
+        ),
+        (Some(0), "asked\nended\n")
+    );
+    assert!(ends(program), "the program outlived the stage");
+}
+
+/// Verifies: REQ-CI-672. Technique: decision-table. Oracle: specification.
+/// The stage's status: the program's own where it left nothing, 128 and
+/// the signal's number said where a signal ended it, the program's own
+/// where it failed and left a process -- which is named all the same --,
+/// and 125 where it passed and left one.
+#[test]
+fn the_stage_ends_as_its_program_did_but_where_it_passed_and_left_a_process() {
+    let passed = staged(&["/bin/sh", "-c", "echo passed"]);
+    assert_eq!((passed.code, passed.output.as_str()), (Some(0), "passed\n"));
+    let failed = staged(&["/bin/sh", "-c", "exit 3"]);
+    assert_eq!((failed.code, failed.output.as_str()), (Some(3), ""));
+    let killed = staged(&["/bin/sh", "-c", "kill -KILL $$"]);
+    assert_eq!(
+        (killed.code, killed.output.as_str()),
+        (Some(137), "the program was ended by SIGKILL\n")
+    );
+    for (script, code) in [
+        ("sleep 1200 & echo $!", 125),
+        ("sleep 1200 & echo $!; exit 3", 3),
+    ] {
+        let left = staged(&["/bin/sh", "-c", script]);
+        assert_eq!(left.code, Some(code), "{script}: {}", left.all());
+        let id: u32 = left
+            .output
+            .lines()
+            .next()
+            .and_then(|line| line.parse().ok())
+            .expect("the ID of what it left");
+        assert!(
+            left.output.contains(LEFT_LINE) && left.output.contains(&format!(" ({id}")),
+            "{script}: {}",
+            left.all()
+        );
+        assert!(ends(id), "{script}: what the program left still runs");
+    }
+}
+
+/// Verifies: REQ-CI-672. Technique: fault-injection. Oracle: specification.
+/// Each call the stage makes before the program starts that the kernel
+/// refuses -- the reaper, its signals, its own program's name, the start
+/// of the bond's stage --: it starts nothing, saying why with the shell's
+/// 126; and a wait it is refused, for the program's end or for what the
+/// program left: said, the stage failing.
+#[test]
+fn each_call_the_stage_is_refused_is_said_and_fails_it() {
+    let stage = |_: &Path| {
+        owned(&[
+            "programs", "enter", "-", "machine", "-", "--", "/bin/sh", "-c", "echo ran",
+        ])
+    };
+    for (refusal, said) in [
+        (
+            (["PR_SET_CHILD_SUBREAPER", "prctl", "EINVAL"], Which::First),
+            "it could not be made the reaper of what the program leaves (PR_SET_CHILD_SUBREAPER)",
+        ),
+        (
+            (["SIGINT", "rt_sigaction", "EINVAL"], Which::First),
+            "its signals could not be noted",
+        ),
+        (
+            (
+                ["/proc/self/exe", "readlink,readlinkat", "ENOENT"],
+                Which::First,
+            ),
+            "the driver's own program cannot be named",
+        ),
+        (
+            (["clone", "clone,clone3", "EAGAIN"], Which::First),
+            "programs bond",
+        ),
+    ] {
+        let (entered, _) = refused(refusal, b"", stage);
+        assert_eq!(entered.code, Some(126), "{refusal:?}: {}", entered.all());
+        assert!(
+            entered
+                .output
+                .starts_with("the program could not be started on the machine's network: ")
+                && entered.output.contains(said)
+                && !entered.output.lines().any(|line| line == "ran"),
+            "{refusal:?}: {}",
+            entered.all()
+        );
+    }
+    let (unwaited, _) = refused((["WNOWAIT", "waitid", "EINVAL"], Which::First), b"", stage);
+    assert_eq!(unwaited.code, Some(1), "{}", unwaited.all());
+    assert!(
+        unwaited
+            .output
+            .contains("the stage could not wait for the program's end"),
+        "{}",
+        unwaited.all()
+    );
+    let (unreaped, _) = refused(
+        (["WEXITED, NULL", "waitid", "EINVAL"], Which::First),
+        b"",
+        stage,
+    );
+    assert_eq!(unreaped.code, Some(125), "{}", unreaped.all());
+    assert!(
+        unreaped.output.starts_with("ran\n")
+            && unreaped
+                .output
+                .contains("what the program left could not be waited for"),
+        "{}",
+        unreaped.all()
+    );
+}
+
+/// Verifies: REQ-CI-612. Technique: partition. Oracle: specification.
+/// The bond's stage, `programs bond`, alone: bound to this test as its
+/// stage it turns into the program; bound to a stage that is not its
+/// parent, refused the bond by the kernel, or handed a program that is not
+/// there, it starts nothing, saying why with the shell's 126; and words it
+/// does not take are its misuse.
+#[test]
+fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
+    let bond = |words: &[&str]| -> Said {
+        Run::new(PROGRAM)
+            .args(["programs", "bond"])
+            .args(words)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the bond's stage ran")
+            .into()
+    };
+    let parent = std::process::id().to_string();
+    let turned = bond(&[&parent, "--", "/bin/echo", "turned"]);
+    assert_eq!((turned.code, turned.output.as_str()), (Some(0), "turned\n"));
+    let other = std::process::id().wrapping_add(1).to_string();
+    for (words, said) in [
+        (
+            vec![other.as_str(), "--", "/bin/true"],
+            "the program could not be started: its stage ended before it started\n",
+        ),
+        (
+            vec![parent.as_str(), "--", "/no-such-program"],
+            "the program could not be started: No such file or directory",
+        ),
+    ] {
+        let unstarted = bond(&words);
+        assert_eq!(unstarted.code, Some(126), "{words:?}: {}", unstarted.all());
+        assert!(
+            unstarted.output.starts_with(said),
+            "{words:?}: {}",
+            unstarted.all()
+        );
+    }
+    for words in [
+        &["seven", "--", "/bin/true"][..],
+        &[parent.as_str(), "-", "/bin/true"],
+        &[parent.as_str(), "--"],
+    ] {
+        let misused = bond(words);
+        assert_eq!(misused.code, Some(3), "{words:?}: {}", misused.all());
+        assert!(
+            misused
+                .errors
+                .contains("programs bond takes <stage> -- <program> [<argument>...]"),
+            "{words:?}: {}",
+            misused.all()
+        );
+    }
+    let (refused_bond, _) = refused(
+        (["PR_SET_PDEATHSIG", "prctl", "EINVAL"], Which::First),
+        b"",
+        |_| owned(&["programs", "bond", "1", "--", "/bin/true"]),
+    );
+    assert_eq!(refused_bond.code, Some(126), "{}", refused_bond.all());
+    assert!(
+        refused_bond
+            .output
+            .contains("it could not be bound to its stage"),
+        "{}",
+        refused_bond.all()
     );
 }

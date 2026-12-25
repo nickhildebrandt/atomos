@@ -24,7 +24,7 @@
 //! [`listing::listed`], the port's D9), where upstream listed every file.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -120,6 +120,15 @@ struct Shared {
     reading_task: RefCell<Option<glib::JoinHandle<()>>>,
     /// The decoding of the waveform being decoded.
     decoding: RefCell<Option<Decoding>>,
+    /// The caches being written, by their files: each write's task, with
+    /// the number it was asked by. The next write of a file, and a move or
+    /// deletion of it, waits for the write before it, so that a cache's
+    /// writes, moves and deletions happen in the order they were asked,
+    /// whatever order the worker threads end in: a recording kept and
+    /// renamed before its cache was written kept its cache at its old name.
+    writing: RefCell<HashMap<PathBuf, (u64, glib::JoinHandle<()>)>>,
+    /// How many caches' writes were asked.
+    writes: Cell<u64>,
 }
 
 /// A waveform's decoding: its pipeline, and the pipeline's bus with the
@@ -178,6 +187,8 @@ impl RecordingList {
                 reading: Cell::new(false),
                 reading_task: RefCell::new(None),
                 decoding: RefCell::new(None),
+                writing: RefCell::new(HashMap::new()),
+                writes: Cell::new(0),
             }),
         }
     }
@@ -598,7 +609,9 @@ impl RecordingList {
         }
     }
 
-    /// Writes `recording`'s cache of `peaks`, on a thread of its own; a
+    /// Writes `recording`'s cache of `peaks`, on a thread of its own, once
+    /// the write of that file asked before it has ended (a task that ends
+    /// however it ends: one that panicked leaves nothing to wait for); a
     /// cache that cannot be written is decoded again next time.
     pub fn keep(&self, recording: &Recording, peaks: &[f32]) {
         let Ok(cache) = Cache::new(recording.origin(), peaks) else {
@@ -606,14 +619,23 @@ impl RecordingList {
         };
         let path = self.shared.places.cache_of(&recording.file_name());
         let directory = self.shared.places.cache().to_owned();
-        glib::spawn_future_local(async move {
+        let before = self.under_way(&path);
+        let number = self.shared.writes.get() + 1;
+        self.shared.writes.set(number);
+        let list = self.clone();
+        let file = path.clone();
+        let key = path.clone();
+        let task = glib::spawn_future_local(async move {
+            if let Some(before) = before {
+                let _ = before.await;
+            }
             // Its directory made where it is missing, and the cache
             // replaced whole, so that a reader never sees half of one.
             let writing = move || {
                 std::fs::create_dir_all(&directory)
                     .and_then(|()| {
                         replace(
-                            &path,
+                            &file,
                             Attributes::masked(0o666),
                             Existing::Replaced,
                             |mut file| file.write_all(&cache.bytes()),
@@ -628,7 +650,27 @@ impl RecordingList {
                     &error,
                 );
             }
+            // Written: what comes next of the file waits for nothing more,
+            // unless another write of it was asked since.
+            let mut writing = list.shared.writing.borrow_mut();
+            if writing
+                .get(&path)
+                .is_some_and(|(asked, _)| *asked == number)
+            {
+                writing.remove(&path);
+            }
         });
+        self.shared.writing.borrow_mut().insert(key, (number, task));
+    }
+
+    /// The write of the cache `path` still asked, taken: what comes next of
+    /// that file awaits it.
+    fn under_way(&self, path: &Path) -> Option<glib::JoinHandle<()>> {
+        self.shared
+            .writing
+            .borrow_mut()
+            .remove(path)
+            .map(|(_, task)| task)
     }
 
     /// The recording the recorder kept at `path`, with its `peaks`, kept
@@ -666,7 +708,9 @@ impl RecordingList {
         Ok(recording)
     }
 
-    /// Renames `recording`'s file to `file`, and its cache with it.
+    /// Renames `recording`'s file to `file`, and its cache with it, once its
+    /// cache's write asked before has ended; a duration not found yet is
+    /// discovered again at its new name.
     ///
     /// # Errors
     ///
@@ -674,10 +718,19 @@ impl RecordingList {
     /// name is taken.
     pub async fn rename(&self, recording: &Recording, file: &str) -> Result<(), glib::Error> {
         let old = self.shared.places.cache_of(&recording.file_name());
+        // Its cache's write, where it is still under way, lands first.
+        if let Some(writing) = self.under_way(&old) {
+            let _ = writing.await;
+        }
         gio::File::for_path(recording.path())
             .set_display_name_future(file, glib::Priority::DEFAULT)
             .await?;
         recording.moved_to(&recording.path().with_file_name(file));
+        // A duration not found yet is found where the file is now: one
+        // being read reads the name the file had.
+        if recording.duration() == 0 {
+            self.discover(recording);
+        }
         let new = self.shared.places.cache_of(&recording.file_name());
         // A cache that cannot move is decoded again. It moves over a cache
         // a former recording of the new name left: the name is this
@@ -718,13 +771,22 @@ impl RecordingList {
             }
             other => other?,
         }
+        self.forget(recording).await;
+        Ok(())
+    }
+
+    /// Deletes `recording`'s cache, once its write asked before has ended:
+    /// a write that ended after its deletion would keep a cache of nothing.
+    async fn forget(&self, recording: &Recording) {
         let cache = self.shared.places.cache_of(&recording.file_name());
+        if let Some(writing) = self.under_way(&cache) {
+            let _ = writing.await;
+        }
         let removing = move || std::fs::remove_file(cache).map_err(Error::Cache);
         tidied(
             "a waveform's cache could not be deleted",
             joined(gio::spawn_blocking(removing).await),
         );
-        Ok(())
     }
 
     /// Copies `recording` to `destination`, over what is there: the person
@@ -1144,6 +1206,74 @@ mod tests {
         assert_eq!(deletions.borrow_mut().undo(number), Some(cancelled));
         listed();
         assert_eq!(names(&list), ["Cancelled", "Kept"]);
+        list.close();
+    }
+
+    /// State transition, oracle the cache directory's own listing: two
+    /// writes of a recording's cache asked at once, its rename and its
+    /// deletion each asked before any write has run -- as a write's thread
+    /// is late on a loaded machine (2026-12-24, schemaregistry2's stage 2:
+    /// a cache written after its rename stayed at the old name). Each waits
+    /// for the write before it: the cache is the last write's, at the name
+    /// the recording has, and gone with its deletion.
+    #[test]
+    fn a_cache_is_written_moved_and_deleted_in_the_order_asked() {
+        let root = tempfile::tempdir().expect("a directory");
+        let list = RecordingList::new(
+            Places::new(root.path().join("recordings"), root.path().join("cache")),
+            std::rc::Rc::default(),
+        );
+        let directory = list.places().recordings().to_owned();
+        std::fs::create_dir_all(&directory).expect("the recordings directory");
+        let path = directory.join("Recording 1.opus");
+        std::fs::write(&path, b"OggS").expect("a recording");
+        let info = gio::File::for_path(&path)
+            .query_info(
+                super::ATTRIBUTES,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                gio::Cancellable::NONE,
+            )
+            .expect("its information");
+        let recording = super::recording(&path, &info);
+        // The caches' directory, made by the first write.
+        let caches = || -> Vec<String> {
+            std::fs::read_dir(list.places().cache())
+                .expect("the caches' directory")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect()
+        };
+        // A context of the test's own, as the other tests of the list run
+        // the default one on threads of their own.
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                context.block_on(async {
+                    // None of the writes has run as the rename is asked.
+                    list.keep(&recording, &[0.0, 0.0]);
+                    list.keep(&recording, &[1.0]);
+                    list.rename(&recording, "Meeting.opus")
+                        .await
+                        .expect("renamed");
+                    assert_eq!(caches(), ["Meeting.opus.waveform"]);
+                    let written =
+                        std::fs::read(list.places().cache_of("Meeting.opus")).expect("the cache");
+                    let cache = super::peaks::read(&written).expect("a cache");
+                    // The last asked: a peak a cache keeps exactly, as it keeps
+                    // a byte of each.
+                    assert_eq!(cache.peaks(), [1.0]);
+                    // A write still to run as the deletion is asked.
+                    list.keep(&recording, &[0.5]);
+                    list.forget(&recording).await;
+                    assert_eq!(caches(), Vec::<String>::new());
+                });
+            })
+            .expect("the context");
         list.close();
     }
 }

@@ -71,7 +71,8 @@ pub struct Failed {
     /// Its package, where the log says it.
     #[serde(rename = "crate")]
     pub krate: Option<String>,
-    /// Its program's name, its hash taken off.
+    /// Its program's target, by its name, as the runner recorded it; its
+    /// program's file where the run kept no start of it.
     pub program: String,
     /// Its name, as libtest says it (`---- <test> stdout ----`); none for
     /// a program that failed naming no test.
@@ -313,7 +314,7 @@ echo 'test closes ... ok'
 "#;
 
     /// The quarantine's header.
-    const HEADER: &str = "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+    const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
     /// `git` asked in `root`, its own variables left out.
     fn git(root: &Path, arguments: &[&str]) {
@@ -339,7 +340,7 @@ echo 'test closes ... ok'
     fn held_in_quarantine(root: &Path) {
         let today = crate::verdict::today();
         let row = format!(
-            "atomos-files\twindow\tcloses\t{}\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
+            "atomos-files/test/window/closes\t{}\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
             atomos_conformance::quarantine::signature(
                 "crates/atomos-files/tests/window.rs:61:9",
                 "assertion failed: 3 windows"
@@ -375,14 +376,17 @@ echo 'test closes ... ok'
     /// A run's directory below `directory` whose job `affected/legacy`
     /// ran `program`, which failed `closes` -- the one finding the stage
     /// counted -- as the stage's log says, cargo having started it with
-    /// `environment`.
+    /// `environment`, built from atomos-files' test target `window` as
+    /// the runner recorded it.
     fn failed_run(directory: &Path, program: &Path, environment: &str) -> std::path::PathBuf {
         let run = directory.join("run");
         std::fs::create_dir_all(run.join("programs")).expect("made");
+        // The test's crate and target, as cargo started its program.
+        let beside = if environment.is_empty() { "" } else { "," };
         std::fs::write(
             run.join("programs/1-a-0.recorded"),
             format!(
-                "{{\"program\":\"{}\",\"arguments\":[],\"directory\":\"/\",\"environment\":{{{environment}}}}}\n",
+                "{{\"program\":\"{}\",\"arguments\":[],\"directory\":\"/\",\"environment\":{{\"CARGO_PKG_NAME\":\"atomos-files\"{beside}{environment}}},\"target\":\"test/window\"}}\n",
                 program.display()
             ),
         )
@@ -463,7 +467,7 @@ echo 'test closes ... ok'
         assert_eq!(written.quarantined, verdict.quarantined);
         let said = written.quarantined.expect("quarantined");
         assert!(
-            said[0].contains("atomos-files window closes: failed 2 of 5 runs"),
+            said[0].contains("atomos-files/test/window/closes: failed 2 of 5 runs"),
             "{said:?}"
         );
         let closes = verdict

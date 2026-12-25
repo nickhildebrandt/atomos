@@ -34,6 +34,7 @@ use atomos_syscall_process::process::{
     noted_signal, times_noted, waitid,
 };
 
+use crate::orphans;
 use crate::process::{Exit, GRACE, Program, REAPER};
 
 /// How often the reaper looks at its children.
@@ -42,9 +43,6 @@ const LOOK: Duration = Duration::from_millis(25);
 /// How long the reaper waits for what the driver left, past the
 /// [`GRACE`]: ended by `SIGKILL` by then, unless the kernel cannot end it.
 const LEFT_WITHIN: Duration = Duration::from_secs(30);
-
-/// How much of a left process's command line the reaper says.
-const LINE: usize = 160;
 
 /// The signals the reaper hands on to the driver.
 pub const HANDED_ON: [Signal; 3] = [Signal::INT, Signal::TERM, Signal::HUP];
@@ -197,11 +195,11 @@ fn ended_left() -> Vec<String> {
         } else {
             Signal::KILL
         };
-        for child in children() {
+        for child in orphans::children() {
             let new = !seen.contains(&child);
             if new {
                 seen.push(child);
-                named.push(name_of(child));
+                named.push(orphans::name_of(child));
             }
             if new || signal == Signal::KILL {
                 // A child unreaped: its ID, and its group's where it leads
@@ -232,58 +230,6 @@ fn reaped_all() -> bool {
     }
 }
 
-/// The process `pid`'s name, ID and command line, as the kernel says them
-/// (`/proc/<pid>/comm` and `cmdline`), so that the job that left it is
-/// found: `sleep (4242: sleep 600)`, its command line cut at [`LINE`]
-/// characters and without control characters; `? (4242)` where it ended
-/// before it was read.
-fn name_of(pid: Pid) -> String {
-    let id = pid.as_raw_nonzero();
-    let name = std::fs::read_to_string(format!("/proc/{id}/comm")).unwrap_or_default();
-    let name = name.trim();
-    let line = std::fs::read(format!("/proc/{id}/cmdline")).unwrap_or_default();
-    let line: String = String::from_utf8_lossy(&line)
-        .split('\0')
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .filter(|character| !character.is_control())
-        .take(LINE)
-        .collect();
-    let name = if name.is_empty() { "?" } else { name };
-    if line.is_empty() {
-        format!("{name} ({id})")
-    } else {
-        format!("{name} ({id}: {line})")
-    }
-}
-
-/// This process's children, as the kernel lists them for each of its
-/// threads (`/proc/self/task/<tid>/children`).
-fn children() -> Vec<Pid> {
-    children_in(std::path::Path::new("/proc/self/task"))
-}
-
-/// The children listed under `tasks`, a process's directory of threads:
-/// none where it cannot be read.
-fn children_in(tasks: &std::path::Path) -> Vec<Pid> {
-    let Ok(tasks) = std::fs::read_dir(tasks) else {
-        return Vec::new();
-    };
-    tasks
-        .filter_map(Result::ok)
-        .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
-        .flat_map(|listed| {
-            listed
-                .split_whitespace()
-                .filter_map(|pid| pid.parse().ok())
-                .filter_map(Pid::from_raw)
-                .collect::<Vec<_>>()
-        })
-        .collect()
-}
-
 /// Whether this driver was started by the reaper `told` names, and hears
 /// its end: the parent's death signal set, and the parent still the
 /// reaper after it was -- where the reaper had ended before, the driver
@@ -304,79 +250,7 @@ pub fn bound(told: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall_process::process::Pid;
-
-    use super::{bound, children_in, name_of};
-
-    #[test]
-    fn every_thread_s_children_are_read_and_none_where_there_are_no_threads() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let tasks = directory.path().join("task");
-        assert_eq!(children_in(&tasks), Vec::new());
-        for (thread, listed) in [("7", "12 13 "), ("8", "14"), ("9", "")] {
-            std::fs::create_dir_all(tasks.join(thread)).expect("made");
-            std::fs::write(tasks.join(thread).join("children"), listed).expect("written");
-        }
-        // A thread that ended between the listing and the read.
-        std::fs::create_dir_all(tasks.join("10")).expect("made");
-        let mut read = children_in(&tasks);
-        read.sort();
-        assert_eq!(
-            read,
-            [12, 13, 14]
-                .into_iter()
-                .filter_map(Pid::from_raw)
-                .collect::<Vec<_>>()
-        );
-    }
-
-    #[test]
-    fn a_process_is_named_as_the_kernel_names_it_or_by_its_id_alone() {
-        let own = Pid::from_child(std::process::id()).expect("an ID");
-        let comm = std::fs::read_to_string("/proc/self/comm").expect("read");
-        // Its program's path, as far as the line is said: a build directory
-        // as deep as coverage's is longer than that.
-        let program: String = std::env::args()
-            .next()
-            .expect("its program")
-            .chars()
-            .take(super::LINE)
-            .collect();
-        let named = name_of(own);
-        assert!(
-            named.starts_with(&format!(
-                "{} ({}: {program}",
-                comm.trim(),
-                std::process::id()
-            )),
-            "{named}"
-        );
-        // A command line longer than is said, cut, and a control character
-        // in it left out.
-        let long = format!("a\x1b{}", "b".repeat(super::LINE));
-        let mut child = atomos_testkit::run::command("/bin/sh")
-            .args(["-c", "echo; read _", &long])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .expect("started");
-        // Its first line said: the shell runs, its exec done.
-        let mut first = String::new();
-        std::io::BufRead::read_line(
-            &mut std::io::BufReader::new(child.stdout.take().expect("its output")),
-            &mut first,
-        )
-        .expect("read");
-        let said = name_of(Pid::from_child(child.id()).expect("an ID"));
-        drop(child.stdin.take());
-        child.wait().expect("ended");
-        let line = format!("/bin/sh -c echo; read _ a{}", "b".repeat(super::LINE));
-        let cut: String = line.chars().take(super::LINE).collect();
-        assert_eq!(said, format!("sh ({}: {cut})", child.id()));
-        // Above every pid_max the kernel allows: no such process.
-        let gone = Pid::from_raw(i32::MAX).expect("an ID");
-        assert_eq!(name_of(gone), format!("? ({})", i32::MAX));
-    }
+    use super::bound;
 
     #[test]
     fn a_driver_runs_only_under_the_reaper_that_started_it() {

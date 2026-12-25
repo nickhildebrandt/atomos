@@ -179,9 +179,22 @@ fn paused_kept_named() {
     until("the recording is renamed", || !row.editing());
     assert_eq!(names(&window), ["Meeting"]);
     assert!(places.recordings().join("Meeting.opus").exists());
-    until("its cache follows", || {
-        places.cache_of("Meeting.opus").exists()
-    });
+    // Renamed with its cache, whose write -- asked as the recording was
+    // kept -- the rename waited for, however late its thread was.
+    let caches: Vec<String> = std::fs::read_dir(places.cache())
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)))
+        .map(|entry| {
+            entry
+                .unwrap_or_else(|error| panic!("{}", super::said(&error)))
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(caches, ["Meeting.opus.waveform"]);
+    // Its duration, read again where it is now if the rename came while
+    // its file was read.
+    until("its duration is found", || row.recording().duration() > 0);
     // The next recording takes the next free number.
     started(&window);
     act(&window, "recorder.stop", None);

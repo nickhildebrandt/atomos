@@ -228,7 +228,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 verdict <job> <root> <run> <share>\n\
     \x20                    a test job's tests judged as a run starts it when the job's\n\
     \x20                    program ended: failed tests run again, the verdict written\n\
-    \x20 rerun <run> <test> [--program <name>] [--times <n>]\n\
+    \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
     \x20                    a test of a run's record run again as its stage ran it\n\
     \x20 gating [--ignored [--module <module>]] <ignored>\n\
     \x20                    the tests a stage runs of a test program: its listing, read\n\

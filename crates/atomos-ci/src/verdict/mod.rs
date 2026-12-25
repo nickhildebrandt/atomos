@@ -33,6 +33,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_conformance::Day;
+use atomos_conformance::lists::identity::Target;
 use atomos_conformance::quarantine::{self, Entry, Standing};
 
 use self::log::{Came, Read};
@@ -199,10 +200,13 @@ pub enum Class {
 /// R48-6): the judging writes none of its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Judged {
-    /// Its package, where the log says it.
+    /// Its package, as cargo named it to the program the run recorded the
+    /// start of; none where the run kept no start of it.
     pub krate: Option<String>,
-    /// Its program's name, its hash taken off.
-    pub program: String,
+    /// Its program's target, as cargo's artifact messages said it when
+    /// the runner recorded the program; none where the run kept no start
+    /// of it, or one without its target.
+    pub target: Option<Target>,
     /// Its program's file, by which its start is found again.
     pub file: String,
     /// Its name; none for a program that failed unnamed.
@@ -227,13 +231,14 @@ pub struct Judged {
 }
 
 impl Judged {
-    /// The test `test` of `program` -- none for a program that failed
-    /// naming none -- as its first run came out, before any repetition.
-    fn first(program: &log::Program, test: Option<&log::Ran>) -> Self {
+    /// The test `test` of `program`, whose start the run recorded as
+    /// `start` -- none for a program that failed naming none -- as its
+    /// first run came out, before any repetition.
+    fn first(program: &log::Program, start: Option<&Recorded>, test: Option<&log::Ran>) -> Self {
         let failed = test.is_none_or(|test| matches!(test.came, Came::Failed { .. }));
         Self {
-            krate: program.krate.clone(),
-            program: program.target.clone(),
+            krate: start.and_then(Recorded::package).map(str::to_owned),
+            target: start.and_then(|start| start.target.clone()),
             file: program.path.clone(),
             test: test.map(|test| test.name.clone()),
             outcome: match test.map(|test| &test.came) {
@@ -279,7 +284,10 @@ impl Verdict {
             .filter(|test| test.outcome == "failed" && test.class != Some(Class::Quarantined))
             .map(|test| program::Failed {
                 krate: test.krate.clone(),
-                program: test.program.clone(),
+                program: test
+                    .target
+                    .as_ref()
+                    .map_or_else(|| test.file.clone(), |target| target.name.clone()),
                 test: test.test.clone(),
             })
             .collect()
@@ -528,13 +536,14 @@ fn judge(
         {
             continue;
         }
+        // The test by the lists' one identity, read from its program's
+        // start as the runner recorded it from cargo.
+        let identity = start.and_then(|start| start.identity(&test.name));
         let holds = |entry: &&Entry| {
-            program.krate.as_deref() == Some(entry.krate.as_str())
-                && program.target == entry.target
-                && test.name == entry.test
+            identity.as_ref() == Some(&entry.test)
                 && quarantine::standing(entry, judging.today, 0) == Standing::Quarantined
         };
-        let mut judged = Judged::first(program, Some(test));
+        let mut judged = Judged::first(program, start, Some(test));
         let signature = match &test.came {
             Came::Failed { site, message } => Some(quarantine::signature(
                 site.as_deref().unwrap_or("-"),
@@ -578,17 +587,15 @@ fn judge(
         let class = match (failed, judged.runs > 1, flaky, holding) {
             (_, true, true, Some(entry)) => {
                 quarantined.push(format!(
-                    "{} {} {}: failed {} of {} runs; in quarantine until {}, mended by {} ({})",
-                    entry.krate,
-                    entry.target,
+                    "{}: failed {} of {} runs; in quarantine until {}, mended by {} ({})",
                     entry.test,
                     judged.failures,
                     judged.runs,
-                    entry.until,
-                    entry.row,
+                    entry.debt.until,
+                    entry.debt.row,
                     entry.owner
                 ));
-                judged.quarantine = Some(format!("{} until {}", entry.row, entry.until));
+                judged.quarantine = Some(format!("{} until {}", entry.debt.row, entry.debt.until));
                 Some(Class::Quarantined)
             }
             (false, _, _, _) => None,
@@ -605,7 +612,7 @@ fn judge(
     }
     for (program, _) in read.unnamed() {
         let program = &read.programs[program];
-        let mut judged = Judged::first(program, None);
+        let mut judged = Judged::first(program, starts.get(&program.path), None);
         judged.class = Some(Class::Unnamed);
         tests.push(judged);
     }
@@ -625,6 +632,8 @@ mod tests {
     use std::time::Instant;
 
     use atomos_conformance::Day;
+    use atomos_conformance::lists::debt::Debt;
+    use atomos_conformance::lists::identity::{Target, TestIdentity};
     use atomos_conformance::quarantine::{Entry, signature};
 
     use super::{
@@ -649,9 +658,11 @@ mod tests {
     fn entry(test: &str) -> Entry {
         Entry {
             line: 3,
-            krate: "atomos-files".to_owned(),
-            target: "window".to_owned(),
-            test: test.to_owned(),
+            test: TestIdentity {
+                crate_name: "atomos-files".to_owned(),
+                target: Target::of("test/window").expect("a target"),
+                test: test.to_owned(),
+            },
             signature: signature(SITE, MESSAGE),
             failed: 3,
             runs: 41,
@@ -659,9 +670,11 @@ mod tests {
             captured: vec!["a.log".to_owned(), "b.log".to_owned()],
             owner: "00-windowflakes".to_owned(),
             entered: day("2026-12-23"),
-            until: day("2026-12-30"),
-            row: "M0.180".to_owned(),
-            granted: None,
+            debt: Debt {
+                until: day("2026-12-30"),
+                row: "M0.180".to_owned(),
+                granted: None,
+            },
         }
     }
 
@@ -708,8 +721,12 @@ mod tests {
                 program: PROGRAM.to_owned(),
                 arguments: Vec::new(),
                 directory: "/w".to_owned(),
-                environment: BTreeMap::from([("RUST_TEST_THREADS".to_owned(), "2".to_owned())]),
+                environment: BTreeMap::from([
+                    ("RUST_TEST_THREADS".to_owned(), "2".to_owned()),
+                    ("CARGO_PKG_NAME".to_owned(), "atomos-files".to_owned()),
+                ]),
                 built: BTreeMap::new(),
+                target: Target::of("test/window"),
             },
         )])
     }
@@ -767,7 +784,7 @@ mod tests {
     fn the_tests_that_fail_a_job_are_its_failures_but_the_quarantined() {
         let judged = |test: Option<&str>, outcome: &str, class: Option<Class>| Judged {
             krate: Some("atomos-files".to_owned()),
-            program: "window".to_owned(),
+            target: Target::of("test/window"),
             file: PROGRAM.to_owned(),
             test: test.map(str::to_owned),
             outcome: outcome.to_owned(),
@@ -814,9 +831,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: decision table over a failure --
-    /// held by the quarantine or not, the same cause or another, in force
-    /// or expired, failing some repetitions or all -- the oracle 0259 §9:
+    /// Verifies: REQ-CI-603, REQ-CI-674. Technique: decision table over a
+    /// failure -- held by the quarantine or not, by its identity or one of
+    /// another kind of target, the same cause or another, in force or
+    /// expired, failing some repetitions or all -- the oracle 0259 §9:
     /// a flaky test held in force for its cause is quarantined and makes
     /// the job quarantined; every other combination leaves it failed.
     #[test]
@@ -838,8 +856,10 @@ mod tests {
         let said = verdict.quarantined.expect("quarantined");
         assert_eq!(said.len(), 1);
         assert!(
-            said[0]
-                .contains("failed 3 of 5 runs; in quarantine until 2026-12-30, mended by M0.180"),
+            said[0].starts_with(
+                "atomos-files/test/window/closes: failed 3 of 5 runs; in quarantine until \
+                 2026-12-30, mended by M0.180"
+            ),
             "{said:?}"
         );
         assert_eq!(
@@ -866,6 +886,29 @@ mod tests {
         let other = judged(&log(&["closes"], &[]), &[other_cause], "2026-12-24", 1);
         assert_eq!(other.tests[0].class, Some(Class::Flaky));
         assert_eq!(other.quarantined, None);
+        // The one identity: a row of another kind of target of the same
+        // name holds no test of this program, and a program recorded
+        // without its target is held by no row.
+        let mut other_kind = entry("closes");
+        other_kind.test.target = Target::of("bin/window").expect("a target");
+        let unheld = judged(&log(&["closes"], &[]), &[other_kind], "2026-12-24", 1);
+        assert_eq!(unheld.tests[0].class, Some(Class::Flaky));
+        // The log naming no package -- no failure line, a program outside
+        // a build directory -- holds it all the same: the start says it.
+        let silent = log(&["closes"], &[]).replace(
+            &format!("error: test failed: {PROGRAM} of atomos-files ended with status 101\n"),
+            "",
+        );
+        assert!(!silent.contains("of atomos-files"));
+        let held_still = judged(&silent, &held, "2026-12-24", 2);
+        assert_eq!(held_still.tests[0].class, Some(Class::Quarantined));
+        let mut untargeted = started();
+        for start in untargeted.values_mut() {
+            start.target = None;
+        }
+        let unknown = judged_of(&log(&["closes"], &[]), &held, "2026-12-24", 1, &untargeted);
+        assert_eq!(unknown.tests[0].class, Some(Class::Flaky));
+        assert_eq!(unknown.quarantined, None);
         // A second failure the quarantine does not hold.
         let two = judged(&log(&["closes", "moves"], &[]), &held, "2026-12-24", 1);
         assert_eq!(two.tests[0].class, Some(Class::Quarantined));
@@ -921,8 +964,30 @@ mod tests {
         assert_eq!(verdict.quarantined, None);
         let last = verdict.tests.last().expect("the unnamed program");
         assert_eq!(
-            (last.test.as_deref(), last.class, last.program.as_str()),
-            (None, Some(Class::Unnamed), "aborts")
+            (
+                last.test.as_deref(),
+                last.class,
+                last.file.as_str(),
+                last.krate.as_deref(),
+                last.target.as_ref()
+            ),
+            (
+                None,
+                Some(Class::Unnamed),
+                "/w/deps/aborts-00ff",
+                None,
+                None
+            )
+        );
+        // A test of a program the run recorded is said by its start: its
+        // package and its target as cargo said them.
+        let first = &verdict.tests[0];
+        assert_eq!(
+            (
+                first.krate.as_deref(),
+                first.target.as_ref().map(ToString::to_string)
+            ),
+            (Some("atomos-files"), Some("test/window".to_owned()))
         );
     }
 
@@ -1099,6 +1164,7 @@ mod tests {
             directory: "/w".to_owned(),
             environment: BTreeMap::from([("TZ".to_owned(), "UTC".to_owned())]),
             built: BTreeMap::new(),
+            target: None,
         };
         let whole = whole(&start, Path::new("/r/repeated")).said();
         assert!(
@@ -1150,10 +1216,10 @@ mod tests {
     /// its own reds: only a row its base holds alike is honoured.
     #[test]
     fn only_a_row_the_base_holds_alike_is_honoured() {
-        let header = "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+        let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
         let row = |test: &str, until: &str| {
             format!(
-                "atomos-files\twindow\t{test}\t{}\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
+                "atomos-files/test/window/{test}\t{}\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
                 signature(SITE, MESSAGE)
             )
         };
@@ -1168,7 +1234,7 @@ mod tests {
         assert_eq!(
             honoured
                 .iter()
-                .map(|entry| entry.test.as_str())
+                .map(|entry| entry.test.test.as_str())
                 .collect::<Vec<_>>(),
             ["closes"]
         );

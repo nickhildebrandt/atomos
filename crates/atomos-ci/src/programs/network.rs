@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The network a test program runs in (CONTRIBUTING §5d rule 33), and the
-//! bond that ends it with its runner.
+//! The network a test program runs in (CONTRIBUTING §5d rule 33).
 //!
 //! **A network of its own.** A user and a network namespace made for the
 //! program as it starts, its user and group mapped to themselves, the
@@ -12,36 +11,26 @@
 //!
 //! The driver forbids `unsafe` and links no `atomos-syscall`, whose calls a
 //! child would make between its fork and its exec. So the namespace is made
-//! by three programs in turn, each replacing the one before in the one
-//! process the runner started -- the same ID, the same parent, the same
-//! group, the same log:
+//! by programs in turn around the program's stage ([`super::stage`]):
 //!
 //! 1. util-linux's `unshare --user --map-current-user --net --keep-caps`,
 //!    which makes the namespaces and keeps the capabilities a user
-//!    namespace gives its creator, over that namespace alone;
-//! 2. the driver's own stage, `cargo xtask programs enter` ([`enter`]):
-//!    it binds itself to the runner (`PR_SET_PDEATHSIG`: the kernel kills
-//!    the program where the runner dies first -- killed itself, by the
-//!    OOM killer or a timeout's KILL, it can end no program's group --
-//!    and it ends at once where the runner died before the bond was made),
-//!    brings the loopback up (`ip link set lo up`) and keeps the ephemeral
-//!    ports to a range where one is asked;
+//!    namespace gives its creator, over that namespace alone, and turns
+//!    into
+//! 2. the stage, `cargo xtask programs enter`, which brings the loopback up
+//!    (`ip link set lo up`) and keeps the ephemeral ports to a range where
+//!    one is asked ([`made`]), and starts the program through
 //! 3. util-linux's `setpriv --inh-caps=-all --ambient-caps=-all`, which
 //!    gives every capability up before the program: run by a user who is
 //!    not root, it holds none.
 //!
 //! **The machine's network.** A program that needs the machine itself
 //! (`ci/machine-bound.tsv`), and the tests behind the `network` feature,
-//! run on it: started through the driver's stage alone, which binds it to
-//! the runner and makes no namespace.
+//! run on it: started through the stage alone, which makes no namespace.
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::ExitCode;
 use std::time::Duration;
-
-use atomos_output::Output;
-use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
 use super::bound::Network;
 use crate::process::Program;
@@ -55,12 +44,9 @@ pub const SETPRIV: &str = "/usr/bin/setpriv";
 /// iproute2's `ip`, which brings the loopback up.
 pub const IP: &str = "/usr/sbin/ip";
 
-/// The task of the driver's own the stage of step 2 is.
+/// The task of the driver's own the stage of step 2 is
+/// ([`super::stage::enter`]).
 pub const ENTER: [&str; 2] = ["programs", "enter"];
-
-/// The status of a program that could not be started, as a shell says it
-/// of a command it cannot run.
-pub const NOT_STARTED: u8 = 126;
 
 /// How long the loopback's `ip` may take.
 const LOOPBACK: Duration = Duration::from_secs(60);
@@ -172,39 +158,18 @@ pub fn entered(arguments: &[String]) -> Option<Entered> {
     })
 }
 
-/// `cargo xtask programs enter`: the program bound to its runner, in the
-/// network made for it, and turned into it (the module's step 2). Says why
-/// on its standard output -- the program's log -- and ends with
-/// [`NOT_STARTED`] where the program is not started.
-pub fn enter(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let Some(entered) = entered(arguments) else {
-        output.error(
-            "programs enter takes <runner> own|machine <low>-<high>|- -- <program> [<argument>...]",
-        );
-        return ExitCode::from(crate::task::USAGE);
-    };
-    let error = match prepared(&entered) {
-        Ok(program) => Unstarted::Exec(program.replace_this_process()),
-        Err(error) => error,
-    };
-    atomos_output::answer(&format!(
-        "the program could not be started {}: {}\n",
-        said(entered.network),
-        atomos_error::said(&error)
-    ));
-    ExitCode::from(NOT_STARTED)
+/// Where a program runs, as a person reads it.
+#[must_use]
+pub fn said(network: Network) -> &'static str {
+    match network {
+        Network::Own => "in a network of its own",
+        Network::Machine => "on the machine's network",
+    }
 }
 
-/// Why the stage did not turn into the program.
+/// Why the program's network could not be made.
 #[derive(Debug, thiserror::Error)]
-pub enum Unstarted {
-    /// It could not be bound to its runner.
-    #[error("it could not be bound to its runner")]
-    Bond(#[source] atomos_syscall_process::Errno),
-    /// Its runner ended before it started.
-    #[error("its runner ended before it started")]
-    RunnerEnded,
+pub enum Unmade {
     /// The loopback's `ip` could not be run.
     #[error(transparent)]
     Loopback(#[from] crate::process::Error),
@@ -219,56 +184,40 @@ pub enum Unstarted {
     /// The ephemeral ports could not be kept to their range.
     #[error("{PORTS} could not be written")]
     Ports(#[source] std::io::Error),
-    /// The kernel refused to turn this process into the program.
-    #[error(transparent)]
-    Exec(std::io::Error),
 }
 
-/// Where a program runs, as a person reads it.
-#[must_use]
-pub fn said(network: Network) -> &'static str {
-    match network {
-        Network::Own => "in a network of its own",
-        Network::Machine => "on the machine's network",
+/// The network `entered` names made, this process in it: the words of the
+/// program to start there, the program `entered` names, its capabilities
+/// given up first in a network of its own.
+///
+/// # Errors
+///
+/// [`Unmade`] where the loopback could not be brought up, or the ports
+/// kept to their range.
+pub fn made(entered: &Entered) -> Result<Vec<String>, Unmade> {
+    if entered.network == Network::Machine {
+        return Ok(entered.program.clone());
     }
-}
-
-/// The program `entered` names, this process bound to the runner and in
-/// its network: what this process is turned into.
-fn prepared(entered: &Entered) -> Result<Program, Unstarted> {
-    if let Some(runner) = entered.runner {
-        set_parent_process_death_signal(Some(Signal::KILL)).map_err(Unstarted::Bond)?;
-        if std::os::unix::process::parent_id() != runner {
-            return Err(Unstarted::RunnerEnded);
-        }
+    let said = Program::new(IP)
+        .args(["link", "set", "lo", "up"])
+        .output(LOOPBACK)?;
+    if !said.exit.success() {
+        return Err(Unmade::LoopbackRefused {
+            status: said.exit.status(),
+            said: String::from_utf8_lossy(&said.errors).trim_end().to_owned(),
+        });
     }
-    let environment: Vec<(OsString, OsString)> = std::env::vars_os().collect();
-    let (file, arguments) = match entered.network {
-        Network::Machine => (entered.program[0].clone(), entered.program[1..].to_vec()),
-        Network::Own => {
-            let said = Program::new(IP)
-                .args(["link", "set", "lo", "up"])
-                .output(LOOPBACK)?;
-            if !said.exit.success() {
-                return Err(Unstarted::LoopbackRefused {
-                    status: said.exit.status(),
-                    said: String::from_utf8_lossy(&said.errors).trim_end().to_owned(),
-                });
-            }
-            if let Some(ports) = entered.ports {
-                std::fs::write(PORTS, format!("{} {}\n", ports.low, ports.high))
-                    .map_err(Unstarted::Ports)?;
-            }
-            let mut arguments = vec![
-                "--inh-caps=-all".to_owned(),
-                "--ambient-caps=-all".to_owned(),
-                "--".to_owned(),
-            ];
-            arguments.extend(entered.program.iter().cloned());
-            (SETPRIV.to_owned(), arguments)
-        }
-    };
-    Ok(Program::new(file).args(arguments).environment(environment))
+    if let Some(ports) = entered.ports {
+        std::fs::write(PORTS, format!("{} {}\n", ports.low, ports.high)).map_err(Unmade::Ports)?;
+    }
+    let mut words = vec![
+        SETPRIV.to_owned(),
+        "--inh-caps=-all".to_owned(),
+        "--ambient-caps=-all".to_owned(),
+        "--".to_owned(),
+    ];
+    words.extend(entered.program.iter().cloned());
+    Ok(words)
 }
 
 #[cfg(test)]
@@ -283,9 +232,9 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-613. Technique: partition. Oracle: specification.
-    /// Own and machine, with ports and without: the module's three steps.
+    /// Own and machine, with ports and without: the module's steps.
     #[test]
-    fn a_program_is_started_through_the_namespace_s_steps_or_the_bond_alone() {
+    fn a_program_is_started_through_the_namespace_s_steps_or_the_stage_alone() {
         let own = command(
             Path::new("/driver"),
             Some(7),

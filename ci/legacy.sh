@@ -450,7 +450,9 @@ BREAKERS=(
     "check_property_names|breaker_property_names_held|-|round_trips_once holds round_trips"
     "check_test_steps|breaker_test_steps_uncounted|-|was not refused, saying: cargo ran 2 program(s), and its runner recorded 1"
     "check_test_steps|breaker_test_steps_doc_tests|-|was not refused, saying: doc tests are run by rustdoc"
-    "check_test_steps|breaker_test_steps_without_cargo|-|was not refused, saying: could not be recorded: its command starts no cargo"
+    "check_test_steps|breaker_test_steps_without_cargo|-|was not refused, saying: could not be recorded: its command runs no cargo test"
+    "check_test_steps|breaker_test_steps_cargo_options_refused|-|cargo's toolchain and own options before test refused its step"
+    "check_test_steps|breaker_test_steps_untargeted|-|was not refused, saying: cargo said no target it built"
     "check_test_steps|breaker_test_steps_asked_again|-|was asked of cargo again"
     "check_test_steps|breaker_test_steps_clash_unseen|-|did not run first, built again"
     "check_test_steps|breaker_test_steps_jobs_unread|-|a count of programs at once that is no count did not fail its step"
@@ -3032,7 +3034,8 @@ toml_strings() {
 # built and recorded: run with the driver's `programs record` as cargo's runner
 # (cargo_with_runner), which notes how cargo starts each program and starts
 # none. What cargo said begins the step's log; a build that failed is the
-# step's status, and a step whose command starts no cargo fails. A step
+# step's status, and a step whose command runs no cargo test of the form
+# cargo_with_runner reads fails. A step
 # whose command, up to the arguments its programs are handed, is one
 # recorded before among the steps run together starts the same programs, as
 # cargo would, and is recorded from that step with its own arguments
@@ -3099,7 +3102,9 @@ test_step_record() {
         why="rustc -vV names no host"
     elif ! cargo_with_runner "target.$HOST_TRIPLE.runner = [$(toml_strings "$TEST_PROGRAMS" programs record \
         "$TEST_STEPS/$step.recorded")]" "${started[@]}" >"$TEST_STEPS/$step.command"; then
-        why="its command starts no cargo, which would run its tests itself"
+        why="its command runs no cargo test: the word cargo, then +<toolchain> where it names one and cargo's"
+        why+=" own options where it has them, then test; a command of another form would run its tests"
+        why+=" itself, past the runner of the driver"
     fi
     if [ -n "$why" ]; then
         printf 'the step could not be recorded: %s\n' "$why" >"$TEST_STEPS/$step.log"
@@ -3117,22 +3122,47 @@ test_step_record() {
 
 # The words $@ of a step's command, each ended by a zero byte, with
 # `runner` -- the TOML of a runner for the host's own triple -- given on
-# cargo's command line right after the word `cargo`, where it goes before a
-# runner of the environment or of a configuration file. Fails, saying
-# nothing, where no word is `cargo`: such a command would run its tests
+# cargo's command line right after the word `cargo` and the toolchain
+# `+<toolchain>` where one follows it, where it goes before a runner of the
+# environment or of a configuration file, and cargo's artifact messages
+# asked of its `test` on its standard output
+# (`--message-format=json-render-diagnostics`, its diagnostics rendered on
+# its standard error as ever), which name the target each program is built
+# from (atomos_ci::programs::targets). Cargo's own options may stand between
+# the word `cargo` and `test` (cargo_option_words). Fails, saying nothing,
+# where no word is `cargo`, or where its subcommand, the first word after
+# it and its options, is not `test`: such a command would run its tests
 # itself, past the driver's runner, unbounded and one after another.
 cargo_with_runner() {
-    local runner="$1" word words=()
+    local runner="$1" at=0 taken
     shift
-    for word in "$@"; do
-        words+=("$word")
-        if [ -n "$runner" ] && [ "$word" = cargo ]; then
-            words+=(--config "$runner")
-            runner=""
-        fi
+    local words=("$@") started=()
+    while [ "$at" -lt ${#words[@]} ] && [ "${words[at]}" != cargo ]; do at=$((at + 1)); done
+    [ "$at" -lt ${#words[@]} ] || return 1
+    at=$((at + 1))
+    [[ "${words[at]:-}" != +* ]] || at=$((at + 1))
+    started=("${words[@]:0:at}" --config "$runner")
+    while taken="$(cargo_option_words "${words[at]:-}")" && [ "$taken" -gt 0 ]; do
+        started+=("${words[@]:at:taken}")
+        at=$((at + taken))
     done
-    [ -z "$runner" ] || return 1
-    printf '%s\0' "${words[@]}"
+    [ "${words[at]:-}" = test ] || return 1
+    started+=(test --message-format=json-render-diagnostics "${words[@]:at+1}")
+    printf '%s\0' "${started[@]}"
+}
+
+# How many words the word $1 of a cargo command, before its subcommand,
+# takes as one of cargo's own options: 2 for an option whose value is the
+# word after it (`--color`, `--config`, `-C`, `-Z`; each written with its
+# value joined is one word), 1 for any other word that begins with `-` but
+# `--`, 0 for a word that is no option -- the subcommand.
+cargo_option_words() {
+    case "$1" in
+        --color | --config | -C | -Z) printf '2\n' ;;
+        --) printf '0\n' ;;
+        -?*) printf '1\n' ;;
+        *) printf '0\n' ;;
+    esac
 }
 
 # Whether the step `step` is recorded from the step `earlier`, the one
@@ -3156,15 +3186,16 @@ test_step_again() {
 }
 
 # The step `step` recorded by its command, as test_step_record wrote it,
-# what cargo said in `log`: its status the build's, or 1 where cargo ran
-# doc tests (doc_tests_run) or a program the runner did not note
-# (programs_unrecorded), each said in the log.
+# what cargo said in `log` and its artifact messages in <step>.messages:
+# its status the build's, or 1 where cargo ran doc tests (doc_tests_run), a
+# program the runner did not note (programs_unrecorded), or a program its
+# messages name no target of (test_step_targets), each said in the log.
 test_step_recorded() {
     local step="$1" log="$2" status refused
     local -a command=()
     mapfile -d '' -t command <"$TEST_STEPS/$step.command"
     : >"$TEST_STEPS/$step.recorded"
-    "${command[@]}" >"$log" 2>&1
+    "${command[@]}" >"$TEST_STEPS/$step.messages" 2>"$log"
     status=$?
     if [ "$status" -eq 0 ]; then
         for refused in "$(doc_tests_run "$log")" "$(programs_unrecorded "$log" "$TEST_STEPS/$step.recorded")"; do
@@ -3173,8 +3204,18 @@ test_step_recorded() {
             status=1
         done
     fi
+    [ "$status" -ne 0 ] || test_step_targets "$step" >>"$log" 2>&1 || status=1
     printf '%s\n' "$status" >"$TEST_STEPS/$step.status"
     return "$status"
+}
+
+# Each program of the step `step` given in its recording the target of its
+# crate cargo built it from, as the step's artifact messages say it
+# (`cargo xtask programs targets`, atomos_ci::programs::targets): the
+# target a failed test is judged by, by the lists' one identity of a test.
+# Fails, saying why, where they name no target of one.
+test_step_targets() {
+    "$TEST_PROGRAMS" programs targets "$TEST_STEPS/$1.recorded" "$TEST_STEPS/$1.messages"
 }
 
 # Why a step is refused whose cargo ran doc tests, by what it said in `log`:
@@ -3207,7 +3248,8 @@ programs_unrecorded() {
 # planted cargo, which starts its programs through the runner it is given as
 # cargo does, and a planted test program: a step is refused where cargo ran a
 # program the runner did not note, where it ran doc tests, and where its
-# command starts no cargo; a group whose command is another's but for its
+# command runs no cargo test, while cargo's toolchain and own options before
+# `test` are its; a group whose command is another's but for its
 # programs' arguments is recorded from it, not asked of cargo again; a step
 # whose binary another step's build replaced runs first, built again as it
 # was recorded; a count of programs at once that is no count fails its
@@ -3307,14 +3349,20 @@ planted_test_steps() {
     export PLANTED_CALLS="$root/calls"
     unset ATOMOS_TEST_PROGRAMS_JOBS
 
-    # Refused: cargo ran a program past the runner; doc tests; no cargo.
+    # Refused: cargo ran a program past the runner; doc tests; no cargo;
+    # a cargo command whose subcommand is not test; a program cargo named
+    # no target of.
     if planted_case refused; then
         local -a refusals=("cargo ran 2 program(s), and its runner recorded 1"
-            "doc tests are run by rustdoc" "could not be recorded: its command starts no cargo")
+            "doc tests are run by rustdoc" "could not be recorded: its command runs no cargo test"
+            "could not be recorded: its command runs no cargo test"
+            "cargo said no target it built $root/program from")
         test_steps_begin
         test_step_record 0 "uncounted" - cargo test unrecorded "$root/program" "$root/program"
         test_step_record 0 "with doc tests" - cargo test doc "$root/program"
         test_step_record 0 "without cargo" - env PLANTED=1 true
+        test_step_record 0 "not a test" - cargo --locked build plain "$root/program"
+        test_step_record 0 "untargeted" - cargo test untargeted "$root/program"
         for step in "${!refusals[@]}"; do
             if [ "$(cat -- "$TEST_STEPS/$step.status")" -eq 0 ] \
                 || ! grep -qF -- "${refusals[step]}" "$TEST_STEPS/$step.log"; then
@@ -3322,6 +3370,21 @@ planted_test_steps() {
                 wrong=1
             fi
         done
+        test_steps_end
+    fi
+
+    # Cargo's toolchain and its own options before test, each of their
+    # forms: the runner given after the toolchain, the options kept.
+    if planted_case options; then
+        test_steps_begin
+        test_step_record 0 "with cargo's options" - cargo +planted --locked -Z planted-flag \
+            --config 'net.offline = true' -q test plain "$root/program" -- options
+        test_steps_run
+        if [ "$(cat -- "$TEST_STEPS/0.status")" -ne 0 ] || ! grep -qx 'planted: options' "$TEST_STEPS/0.log"; then
+            printf 'FAIL\tcargo'"'"'s toolchain and own options before test refused its step: %s\n' \
+                "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
+            wrong=1
+        fi
         test_steps_end
     fi
 
@@ -3559,24 +3622,30 @@ planted_case() {
 }
 
 # The planted cargo of check_test_steps:
-#   cargo --config <runner> test <how> <program>... [-- <argument>...]
-# says `Running` before each program and starts it through the runner, as
-# cargo does, and notes each call. <how>: plain; unrecorded, the runner
-# given the first program alone; doc, doc tests after; relink=<file>, which
-# its build first links anew -- a file of another inode -- and its programs
-# start as CARGO_BIN_EXE_planted.
+#   cargo [+<toolchain>] --config <runner> [<option>...] test
+#       --message-format=<format> <how> <program>... [-- <argument>...]
+# writes each program's artifact message on its standard output, a test
+# target `planted`, says `Running` on its standard error before each
+# program and starts it through the runner, as cargo does, and notes each
+# call. <how>: plain; unrecorded, the runner given the first program alone;
+# doc, doc tests after; untargeted, no artifact message; relink=<file>,
+# which its build first links anew -- a file of another inode -- and its
+# programs start as CARGO_BIN_EXE_planted.
 planted_cargo() {
     cat <<'CARGO'
 #!/usr/bin/env bash
 set -u
 runner=()
+case "${1:-}" in +*) shift ;; esac
 if [ "${1:-}" = --config ]; then
     words="${2#*= [}"
     words="${words%]}"
     eval "runner=(${words//\", \"/\" \"})"
     shift 2
 fi
+while [ $# -gt 0 ] && [ "$1" != test ]; do shift; done
 shift
+case "${1:-}" in --message-format=*) shift ;; esac
 how="$1"
 shift
 programs=()
@@ -3589,14 +3658,20 @@ case "$how" in
         cp -- "$binary" "$binary.next" && mv -- "$binary.next" "$binary" || exit 101
         export CARGO_BIN_EXE_planted="$binary" ;;
 esac
+if [ "$how" != untargeted ]; then
+    for program in "${programs[@]}"; do
+        printf '{"reason":"compiler-artifact","target":{"kind":["test"],"name":"planted"},"executable":"%s"}\n' \
+            "$program"
+    done
+fi
 count=0
 for program in "${programs[@]}"; do
-    printf '     Running %s\n' "$program"
+    printf '     Running %s\n' "$program" >&2
     count=$((count + 1))
     [ "$how" = unrecorded ] && [ "$count" -gt 1 ] && continue
     "${runner[@]}" "$program" "$@" || exit 101
 done
-[ "$how" != doc ] || printf '   Doc-tests planted\n'
+[ "$how" != doc ] || printf '   Doc-tests planted\n' >&2
 CARGO
 }
 
@@ -3614,6 +3689,16 @@ breaker_test_steps_doc_tests() {
 breaker_test_steps_without_cargo() {
     TEST_STEPS_CASES=refused
     cargo_with_runner() { shift; printf '%s\0' "$@"; }
+    check_test_steps
+}
+breaker_test_steps_cargo_options_refused() {
+    TEST_STEPS_CASES=options
+    cargo_option_words() { printf '0\n'; }
+    check_test_steps
+}
+breaker_test_steps_untargeted() {
+    TEST_STEPS_CASES=refused
+    test_step_targets() { :; }
     check_test_steps
 }
 breaker_test_steps_left_out_dropped() {

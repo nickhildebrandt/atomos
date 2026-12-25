@@ -15,6 +15,10 @@
 //! - `record <file> <program> [<argument>...]`: cargo's runner for a step's
 //!   recording pass (`target.<host>.runner`), which notes how cargo starts
 //!   `<program>` and runs nothing ([`recorded`]);
+//! - `targets <recorded> <messages>`: each program of `<recorded>` given the
+//!   target of its crate cargo built it from, as `<messages>`, cargo's
+//!   artifact messages of the step's build, say it ([`targets`]);
+//!   refused, writing nothing, where they name no target of a program;
 //! - `stale <recorded>...`: each recording with a program whose binaries
 //!   another build has replaced since, a line each;
 //! - `again <recorded> <handed> <to> <handing>`: the programs of
@@ -29,13 +33,19 @@
 //!   ([`schedule`]), each in the network [`bound`] says, made as
 //!   [`network`] makes it;
 //! - `enter <runner> own|machine <low>-<high>|- -- <program>...`: the stage
-//!   of the driver's own every program is started through ([`network`]).
+//!   of the driver's own every program is started through, in its network
+//!   ([`network`]), which fails the program that leaves a process running
+//!   ([`stage`]);
+//! - `bond <stage> -- <program>...`: the program bound to its stage, which
+//!   it turns into ([`stage::bond`]).
 
 pub mod bound;
 pub mod kept;
 pub mod network;
 pub mod recorded;
 pub mod schedule;
+pub mod stage;
+pub mod targets;
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -54,6 +64,19 @@ pub enum Error {
     /// A recording could not be made, read or written.
     #[error(transparent)]
     Recorded(#[from] recorded::Error),
+    /// Cargo's artifact messages name no target of a program, or one no
+    /// test identity names.
+    #[error(transparent)]
+    Targets(#[from] targets::Error),
+    /// Cargo's artifact messages could not be read.
+    #[error("{} could not be read", path.display())]
+    Messages {
+        /// The file of the messages.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
     /// A program was not handed what its step handed it, or a binary it
     /// starts was built again since.
     #[error(
@@ -105,13 +128,15 @@ const RUN: [&str; 9] = [
 
 /// How `cargo xtask programs` is used.
 const USAGE: &str = "usage: cargo xtask programs record <file> <program> [<argument>...]\n\
+                     \x20      cargo xtask programs targets <recorded> <messages>\n\
                      \x20      cargo xtask programs stale <recorded>...\n\
                      \x20      cargo xtask programs again <recorded> <handed> <to> <handing>\n\
                      \x20      cargo xtask programs run --jobs <count> --floor <seconds> \
                      --ceiling <seconds> --history <file> --times <file> --tier <tier> \
                      --commit <commit> --results <directory> --machine-bound <file> < steps\n\
                      \x20      cargo xtask programs enter <runner> own|machine <low>-<high>|- -- \
-                     <program> [<argument>...]";
+                     <program> [<argument>...]\n\
+                     \x20      cargo xtask programs bond <stage> -- <program> [<argument>...]";
 
 /// The values of `names` in `words`, in the order of `names`: none where a
 /// word is no name of them, a name has no value, or a name is given twice
@@ -142,6 +167,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
                 .map(|()| ExitCode::SUCCESS)
                 .map_err(Error::from)
         }
+        [part, recorded, messages] if part == "targets" => {
+            targeted(Path::new(recorded), Path::new(messages))
+        }
         [part, paths @ ..] if part == "stale" => {
             let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
             recorded::stale(&paths)
@@ -166,7 +194,8 @@ pub fn main(arguments: &[String]) -> ExitCode {
             Some(values) => run(values),
             None => return usage(&output),
         },
-        [part, rest @ ..] if part == "enter" => return network::enter(rest),
+        [part, rest @ ..] if part == "enter" => return stage::enter(rest),
+        [part, rest @ ..] if part == "bond" => return stage::bond(rest),
         _ => return usage(&output),
     };
     result.unwrap_or_else(|error| {
@@ -179,6 +208,19 @@ pub fn main(arguments: &[String]) -> ExitCode {
 fn usage(output: &Output) -> ExitCode {
     output.error(USAGE);
     ExitCode::from(crate::task::USAGE)
+}
+
+/// The `targets` part: the recording at `recorded` written again, each
+/// program with its target as cargo's artifact messages at `messages` say
+/// it; left as it was where they name no target of one.
+fn targeted(recorded: &Path, messages: &Path) -> Result<ExitCode, Error> {
+    let programs = recorded::read(recorded)?;
+    let said = std::fs::read_to_string(messages).map_err(|source| Error::Messages {
+        path: messages.to_owned(),
+        source,
+    })?;
+    recorded::write(recorded, &targets::targeted(&programs, &said)?)?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The `again` part.
@@ -246,7 +288,52 @@ fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{RUN, counted, named};
+    use std::collections::BTreeMap;
+    use std::process::ExitCode;
+
+    use super::{RUN, counted, main, named, recorded};
+
+    /// Verifies: REQ-CI-673. Technique: state transition. Oracle:
+    /// specification -- the recording written again with each program's
+    /// target where cargo's messages name them all, and left as it was,
+    /// the part failing, where they name none or cannot be read.
+    #[test]
+    fn the_targets_part_writes_each_program_s_target_into_its_recording() {
+        let directory = tempfile::tempdir().expect("the test's own files");
+        let path = directory.path().join("0.recorded");
+        let messages = directory.path().join("0.messages");
+        let program = recorded::Recorded::new(
+            "/t/linked-3".to_owned(),
+            Vec::new(),
+            "/t".to_owned(),
+            BTreeMap::new(),
+        );
+        recorded::write(&path, std::slice::from_ref(&program)).expect("recorded");
+        let part = |messages: &std::path::Path| {
+            main(&[
+                "targets".to_owned(),
+                path.display().to_string(),
+                messages.display().to_string(),
+            ])
+        };
+        // Unread, and naming no target: the recording as it was.
+        assert_eq!(part(&directory.path().join("none")), ExitCode::from(1));
+        std::fs::write(&messages, "").expect("the messages");
+        assert_eq!(part(&messages), ExitCode::from(1));
+        assert_eq!(recorded::read(&path).expect("read"), vec![program.clone()]);
+        std::fs::write(
+            &messages,
+            "{\"reason\":\"compiler-artifact\",\"target\":{\"kind\":[\"test\"],\"name\":\
+             \"linked\"},\"executable\":\"/t/linked-3\"}\n",
+        )
+        .expect("the messages");
+        assert_eq!(part(&messages), ExitCode::SUCCESS);
+        let read = recorded::read(&path).expect("read");
+        assert_eq!(
+            read[0].target.as_ref().map(ToString::to_string),
+            Some("test/linked".to_owned())
+        );
+    }
 
     /// Verifies: REQ-CI-611. Technique: boundary. Oracle: specification.
     /// A count, its least, and words that are none.

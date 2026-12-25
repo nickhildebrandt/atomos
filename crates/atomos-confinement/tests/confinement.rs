@@ -1295,11 +1295,14 @@ fn a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_w
         }
         let raw: i32 = process.parse().expect("a process ID");
         let pid = atomos_syscall_process::process::Pid::from_raw(raw).expect("a process ID");
-        // Gone, or a zombie its new parent has yet to wait for.
+        // Gone, or a zombie its new parent has yet to wait for (`Z`) or is
+        // waiting for now (`X`, until the kernel lets its ID go): a reaper
+        // that waits for its orphans as they end, as the runner's stage
+        // does, reaps it between two looks.
         let ended = || {
             std::fs::read_to_string(format!("/proc/{raw}/stat")).map_or(true, |stat| {
                 stat.rsplit_once(") ")
-                    .is_some_and(|(_, rest)| rest.starts_with('Z'))
+                    .is_some_and(|(_, rest)| rest.starts_with(['Z', 'X']))
             })
         };
         let deadline = Instant::now() + Timeout::Answer.duration();

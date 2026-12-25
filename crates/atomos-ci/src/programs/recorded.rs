@@ -3,9 +3,11 @@
 //! How cargo starts a step's test programs, as the driver noted it while it
 //! stood in as cargo's runner (decision 0144, point 1): each program's file,
 //! its arguments, the directory and the whole environment cargo started it
-//! in, and which build of each binary of its crate its tests start it was
-//! recorded beside. What cargo hands a test program is so taken from cargo
-//! itself, never rebuilt beside it.
+//! in, which build of each binary of its crate its tests start it was
+//! recorded beside, and the target of its crate cargo built it from, as
+//! cargo's artifact messages said it once the step's build had ended
+//! ([`super::targets`]). What cargo hands a test program is so taken from
+//! cargo itself, never rebuilt beside it.
 //!
 //! A step's recording is a file of one JSON object a line, a program each,
 //! in the order cargo started them. Three things are asked of it:
@@ -23,8 +25,12 @@ use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use atomos_conformance::lists::identity::{Target, TestIdentity};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+
+/// The variable cargo names the package a program is built of in.
+const PACKAGE: &str = "CARGO_PKG_NAME";
 
 /// The beginning of the name of each variable cargo names a binary of the
 /// crate in, which the crate's tests start.
@@ -45,6 +51,25 @@ pub struct Recorded {
     /// ([`built`]), by the binary's path.
     #[serde(default)]
     pub built: BTreeMap<String, String>,
+    /// The target of its crate cargo built it from, written `<lib|bin|
+    /// test>/<name>` as the lists' one identity of a test names it
+    /// ([`Target`]): none until cargo's artifact messages have said it
+    /// ([`super::targets`]), which a step's recording waits for.
+    #[serde(default, deserialize_with = "target_of")]
+    pub target: Option<Target>,
+}
+
+/// The target a recording's `target` field writes, `<lib|bin|test>/<name>`:
+/// any other text is no program's fields.
+fn target_of<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Target>, D::Error> {
+    let written = Option::<String>::deserialize(deserializer)?;
+    written
+        .map(|written| {
+            Target::of(&written).ok_or_else(|| {
+                serde::de::Error::custom(format!("{written:?} names no target of a crate"))
+            })
+        })
+        .transpose()
 }
 
 /// Why a recording could not be made or read.
@@ -113,6 +138,7 @@ impl Recorded {
             directory,
             environment,
             built,
+            target: None,
         }
     }
 
@@ -138,15 +164,39 @@ impl Recorded {
             ("environment", map(&self.environment)),
             ("built", map(&self.built)),
         ];
+        let target = self
+            .target
+            .as_ref()
+            .map(|target| ("target", Value::String(target.to_string())));
         let mut line = Value::Object(
             fields
                 .into_iter()
+                .chain(target)
                 .map(|(name, value)| (name.to_owned(), value))
                 .collect(),
         )
         .to_string();
         line.push('\n');
         line
+    }
+
+    /// The package cargo built it of, as cargo named it to the program
+    /// (`CARGO_PKG_NAME`); none where the environment recorded has not it.
+    #[must_use]
+    pub fn package(&self) -> Option<&str> {
+        self.environment.get(PACKAGE).map(String::as_str)
+    }
+
+    /// Its test `name` by the lists' one identity: its package and its
+    /// target as cargo said them, its full name as libtest says it; none
+    /// where the recording holds no package or no target.
+    #[must_use]
+    pub fn identity(&self, name: &str) -> Option<TestIdentity> {
+        Some(TestIdentity {
+            crate_name: self.package()?.to_owned(),
+            target: self.target.clone()?,
+            test: name.to_owned(),
+        })
     }
 
     /// The binaries its tests start that another build has replaced since
@@ -331,6 +381,8 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
+    use atomos_conformance::lists::identity::Target;
+
     use super::{Error, Recorded, again, built, handed, noted, read, stale, write};
 
     fn program(arguments: &[&str]) -> Recorded {
@@ -447,16 +499,46 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-CI-610. Technique: partition. Oracle: relation.
-    /// A recording read back as written, and each kind of broken line refused
-    /// by its number and column.
+    /// Verifies: REQ-CI-610, REQ-CI-673. Technique: partition. Oracle: relation.
+    /// A recording read back as written, its target where it has one, and
+    /// each kind of broken line refused by its number and column.
     #[test]
     fn a_recording_reads_back_as_written_and_a_line_of_no_program_is_named() {
         let directory = tempfile::tempdir().expect("the test's own files");
         let path = directory.path().join("recorded");
-        let programs = vec![program(&["a"]), program(&["b", "--exact"])];
+        let mut targeted = program(&["b", "--exact"]);
+        targeted.target = Target::of("test/window");
+        // A test of it by the one identity: its package and its target as
+        // cargo said them; none without the one or the other.
+        assert_eq!(program(&[]).identity("closes"), None);
+        assert_eq!(targeted.identity("closes"), None);
+        targeted
+            .environment
+            .insert("CARGO_PKG_NAME".to_owned(), "atomos-files".to_owned());
+        assert_eq!(targeted.package(), Some("atomos-files"));
+        assert_eq!(
+            targeted.identity("closes").map(|test| test.to_string()),
+            Some("atomos-files/test/window/closes".to_owned())
+        );
+        let programs = vec![program(&["a"]), targeted];
         write(&path, &programs).expect("the test's own files");
         assert_eq!(read(&path).expect("the test's own files"), programs);
+        // A target that is none of a crate's is no program's fields.
+        std::fs::write(
+            &path,
+            programs[1]
+                .line()
+                .replace("\"test/window\"", "\"bench/window\""),
+        )
+        .expect("the test's own files");
+        assert!(matches!(
+            read(&path),
+            Err(Error::Line {
+                line: 1,
+                why: "not a program's fields",
+                ..
+            })
+        ));
         std::fs::write(&path, "{\"program\": 1}\n").expect("the test's own files");
         let error = read(&path).err().map(|error| error.to_string());
         assert_eq!(

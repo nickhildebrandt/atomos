@@ -557,11 +557,24 @@ impl Program {
     ///
     /// Where it could not be started or waited for.
     pub fn run_in_place(&self) -> Result<Exit, Error> {
-        let mut child = self.spawned(&mut self.command())?;
+        let mut child = self.start_in_place()?;
         child
             .wait()
             .map(Exit::of)
             .map_err(Error::unwaited(self.said()))
+    }
+
+    /// Started in the caller's own group, its standard streams the
+    /// caller's, and left to the caller to wait for and reap: a program the
+    /// caller hands its terminal to ([`Program::run_in_place`]), and a test
+    /// program as its stage starts it, the stage reaping what the program
+    /// leaves ([`crate::programs::stage`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Start`] where it could not be started.
+    pub fn start_in_place(&self) -> Result<Child, Error> {
+        self.spawned(&mut self.command())
     }
 
     /// Started as the leader of a process group of its own, its standard
@@ -580,7 +593,7 @@ impl Program {
     /// This process turned into the program (`execve(2)`), its standard
     /// streams, its group and its parent this process's: a stage on the
     /// way to a program that is to run as though its starter had started it
-    /// -- the namespace of a test program's own ([`crate::programs::network`]).
+    /// -- a test program bound to its stage ([`crate::programs::stage`]).
     /// Returns only where the kernel refused, with what it said.
     #[must_use]
     pub fn replace_this_process(&self) -> std::io::Error {

@@ -439,18 +439,22 @@ fn drawn(range: &str, unprivileged: Option<&str>, random: u32) -> Option<u16> {
     u16::try_from(port).ok()
 }
 
-/// `process`, and every process it started as the kernel lists them now,
-/// sent `SIGKILL`: a server that never listened, ended, with what it forked
-/// -- and a program past its bound ([`crate::run`]). The test's own
-/// process is never signalled, nor a process that is gone
-/// already or a number no process can have. Whether `process` took it.
+/// `process`, and every process it started, sent `SIGKILL`: a server that
+/// never listened, ended, with what it forked -- and a program past its
+/// bound ([`crate::run`]). Each is stopped as it is found, and the processes
+/// are looked for again until nothing new appears
+/// ([`crate::processes::stopped_descendants`]): a child the server forked
+/// while one look read would outlive the test, a process left running, and
+/// a stopped process forks nothing. The test's own
+/// process is never signalled, nor a process that is gone already or a
+/// number no process can have. Whether `process` took it.
 pub(crate) fn stop(process: u32) -> bool {
     if process == std::process::id() {
         return false;
     }
-    // Listed before any is signalled: a child of a process that has ended
-    // is no longer listed as its.
-    let started = crate::processes::descendants(process);
+    // Listed before any is ended: a child of a process that has ended is
+    // no longer listed as its.
+    let started = crate::processes::stopped_descendants(process);
     let signalled = |pid: u32| {
         i32::try_from(pid)
             .ok()

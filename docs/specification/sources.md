@@ -155,7 +155,7 @@ entered by the block that adds it.
 | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) | amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | in force | owed: DESKTOP |
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
-| [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-24 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614 |
+| [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-24 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-672, REQ-CI-673 |
 | [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-21 | in force | REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
@@ -209,7 +209,7 @@ entered by the block that adds it.
 | [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | - | in force | owed: FORMAT |
 | [0252](../decisions/0252-folding-a-batch-three-way.md) | amended 2026-12-22 | in force | REQ-CI-29, REQ-CI-348, REQ-CI-505, REQ-CI-506, REQ-CI-507, REQ-CI-508, REQ-CI-509, REQ-CI-510, REQ-CI-511, REQ-CI-512, REQ-CI-513, REQ-CI-514, REQ-CI-515, REQ-CI-516 |
 | [0257](../decisions/0257-the-desktop-s-one-motion.md) | - | in force | REQ-PERM-98; owed: DESKTOP |
-| [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-24 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-616, REQ-CI-622, REQ-CI-653, REQ-SIMULATION-1; owed: TEST |
+| [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-24 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-616, REQ-CI-622, REQ-CI-653, REQ-CI-674, REQ-SIMULATION-1; owed: TEST
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
 | [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | owed: TEST |
@@ -860,7 +860,7 @@ entered by the block that adds it.
 | Q-547 | amended 2026-12-21 | in force | none: carried by 0145 |
 | Q-533 | - | in force | none: carried by 0132 |
 | Q-642 | - | in force | REQ-CI-436, REQ-CI-437 |
-| Q-643 | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-453, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-602, REQ-CI-603 |
+| Q-643 | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-453, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-602, REQ-CI-603, REQ-CI-674 |
 | Q-644 | - | in force | none: carried by 0259 |
 
 ## Entries of decided.md
@@ -1036,7 +1036,7 @@ entered by the block that adds it.
 | M0.131 | - | in force | REQ-CI-461, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-477 |
 | M0.132 | - | in force | REQ-CI-425 |
 | M0.133 | - | in force | REQ-CI-441 |
-| M0.134 | - | in force | REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-606 |
+| M0.134 | - | in force | REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-606, REQ-CI-673, REQ-CI-674 |
 | M0.135 | - | in force | REQ-CI-436 |
 | M0.136 | - | in force | REQ-UPDATE-180, REQ-VAULT-57; owed: TEST, STORAGE |
 | M0.137 | - | in force | none: every area it names records why it yields none there |
@@ -2354,7 +2354,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7 "Unit test your operating system" | - | in force | owed: TEST, CONFIG |
 | CONTRIBUTING §7 "The module contract" | - | in force | REQ-CI-556, REQ-CI-557; owed: MODULE |
 | CONTRIBUTING §7 "Expectations derived from the configuration" | - | in force | REQ-FIREWALL-15, REQ-FIREWALL-45; owed: CONFIG, TEST |
-| CONTRIBUTING §7a | - | in force | REQ-CI-411, REQ-CI-425, REQ-CI-428, REQ-CI-441, REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-461, REQ-CI-462, REQ-CI-468, REQ-CI-473, REQ-CI-478, REQ-VAULT-30 |
+| CONTRIBUTING §7a | - | in force | REQ-CI-411, REQ-CI-425, REQ-CI-428, REQ-CI-441, REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-461, REQ-CI-462, REQ-CI-468, REQ-CI-473, REQ-CI-478, REQ-VAULT-30, REQ-CI-674 |
 | CONTRIBUTING §7a "The specification" | - | in force | REQ-CI-69, REQ-CI-70, REQ-CI-459, REQ-CI-460 |
 | CONTRIBUTING §7a "The trace" | - | in force | REQ-CI-428, REQ-CI-461, REQ-CI-473, REQ-CI-477, REQ-CI-478 |
 | CONTRIBUTING §7a "Depth by integrity level" | - | in force | REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-441, REQ-CI-475 |

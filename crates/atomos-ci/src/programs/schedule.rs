@@ -70,8 +70,9 @@ use atomos_syscall_process::process::{
 
 use super::bound::{MachineBound, Network};
 use super::kept::{self, Measured};
-use super::network::{self, NOT_STARTED};
+use super::network;
 use super::recorded::{self, Recorded};
+use super::stage::NOT_STARTED;
 use crate::process::{Exit, Program, Started};
 
 /// How often the machine's load is looked at.
@@ -339,8 +340,11 @@ fn runnable_file(file: &Path) -> bool {
 /// How a program ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Status {
-    /// With this status, as Python's runner said it: its code, or minus
-    /// the signal that ended it.
+    /// With this status: its code -- the stage's, which is the program's
+    /// own, 128 and the signal's number where a signal ended the program,
+    /// and 125 where it passed and left a process running
+    /// ([`super::stage`]) -- or minus the signal that ended the stage
+    /// itself.
     Exited(i32),
     /// Past its deadline, or ended with the run.
     Hung,

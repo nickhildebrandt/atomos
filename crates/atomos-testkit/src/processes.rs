@@ -61,6 +61,52 @@ pub fn descendants(process: u32) -> Vec<u32> {
     descended(&parented_under(Path::new("/proc")), process)
 }
 
+/// The processes `process` started, and theirs, each stopped (`SIGSTOP`)
+/// as it is found, `process` first, and looked for again until a look finds
+/// nothing new: a stopped process starts nothing, so a process forked while
+/// a look reads is found by the next, and what is found can all be ended
+/// (CONTRIBUTING.md §5d rule 43). A process the signal no longer reaches --
+/// one ending -- is listed as it is.
+pub(crate) fn stopped_descendants(process: u32) -> Vec<u32> {
+    stopped_under(
+        &|| parented_under(Path::new("/proc")),
+        process,
+        &mut |pid| {
+            let _ = i32::try_from(pid).ok().and_then(Pid::from_raw).map(|pid| {
+                atomos_syscall_process::process::kill_process(
+                    pid,
+                    atomos_syscall_process::process::Signal::STOP,
+                )
+            });
+        },
+    )
+}
+
+/// [`stopped_descendants`], each process handed to `stop` as it is found
+/// and every look taken by `look`: `process` first, then each look's new
+/// descendants, until a look finds none.
+fn stopped_under(
+    look: &dyn Fn() -> BTreeMap<u32, Vec<u32>>,
+    process: u32,
+    stop: &mut dyn FnMut(u32),
+) -> Vec<u32> {
+    stop(process);
+    let mut found: Vec<u32> = Vec::new();
+    loop {
+        let new: Vec<u32> = descended(&look(), process)
+            .into_iter()
+            .filter(|pid| !found.contains(pid))
+            .collect();
+        if new.is_empty() {
+            return found;
+        }
+        for pid in new {
+            stop(pid);
+            found.push(pid);
+        }
+    }
+}
+
 /// Every process the `proc` filesystem at `proc` lists by number, by the
 /// parent its `stat` names. A process whose `stat` cannot be read has
 /// ended, and is none.
@@ -127,7 +173,11 @@ fn parent_of(stat: &[u8]) -> Option<u32> {
 /// # Errors
 ///
 /// What the kernel answered to `pidfd_open(2)` -- but [`Errno::SRCH`], a
-/// process gone -- or to `poll(2)`; a signal handled meanwhile
+/// process gone, and [`Errno::INVAL`], an ID that names no process now: one
+/// its reaper is releasing, its ID found an instant before it is let go
+/// (`pidfd_prepare`, no task of the ID's thread group left), as a reaper
+/// that waits for its orphans as they end -- the runner's stage -- does at
+/// any moment -- or to `poll(2)`; a signal handled meanwhile
 /// ([`Errno::INTR`]) is no answer, and the wait goes on for the time left
 /// (the kit's own `polled` module).
 pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
@@ -135,7 +185,7 @@ pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
         return Ok(true);
     };
     let named = match pidfd_open(pid, PidfdFlags::empty()) {
-        Err(Errno::SRCH) => return Ok(true),
+        Err(Errno::SRCH | Errno::INVAL) => return Ok(true),
         opened => opened?,
     };
     let deadline = Instant::now() + within;
@@ -147,13 +197,16 @@ pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::process::Stdio;
     use std::time::Duration;
 
     use proptest::collection::vec;
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
-    use super::{descendants, descended, ended_within, parent_of, parented_under};
+    use super::{
+        Pid, descendants, descended, ended_within, parent_of, parented_under, stopped_under,
+    };
     use crate::timeout::Timeout;
 
     /// State transition of a child, oracle `pidfd_open(2)`'s contract: running
@@ -321,5 +374,76 @@ mod tests {
         reaping.join().expect("every sibling reaped");
         drop(waiting.stdin.take());
         assert!(waiting.wait().expect("cat ended").success());
+    }
+
+    /// Scenario, oracle the shell's own word: a process that started one
+    /// and waits for it lists it, its parent as its `stat` names it, and the
+    /// process it started lists none.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_held_process_lists_what_it_started() {
+        use std::io::BufRead as _;
+
+        let mut shell = crate::run::command("sh")
+            .args(["-c", "sleep 600 & echo started; wait"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh runs");
+        let mut said = String::new();
+        std::io::BufReader::new(shell.stdout.take().expect("its output"))
+            .read_line(&mut said)
+            .expect("its word");
+        // Said once the shell forked the process that runs `sleep` -- which
+        // may not have become it yet: listed, the shell waiting for it.
+        assert_eq!(said, "started\n");
+        let started = descendants(shell.id());
+        let [sleeping] = started[..] else {
+            panic!("one process started, not {started:?}");
+        };
+        let stat = std::fs::read(format!("/proc/{sleeping}/stat")).expect("its stat");
+        assert_eq!(parent_of(&stat), Some(shell.id()));
+        assert_eq!(
+            descendants(sleeping),
+            Vec::<u32>::new(),
+            "sleep starts none"
+        );
+        let pid = i32::try_from(sleeping)
+            .ok()
+            .and_then(Pid::from_raw)
+            .expect("an ID");
+        atomos_syscall_process::process::kill_process(
+            pid,
+            atomos_syscall_process::process::Signal::KILL,
+        )
+        .expect("sleep ended");
+        assert!(shell.wait().expect("sh ended").success());
+    }
+
+    /// State transition, oracle the module's words: each process is stopped
+    /// as it is found, the first one first, and the walk is made again until
+    /// it finds nothing new -- fake looks in which a process's child shows
+    /// only from the look after its parent was stopped, as one forked while
+    /// the earlier look read does: each is found, and theirs, each stopped
+    /// once. One look alone finds 31 only.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn each_process_found_is_stopped_and_looked_for_again_until_nothing_new() {
+        let stopped = std::cell::RefCell::new(Vec::new());
+        // 30 started 31; 31 forked 32, and 32 forked 33, each while the look
+        // before read.
+        let look = || {
+            let stopped = stopped.borrow();
+            let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::from([(30, vec![31])]);
+            if stopped.contains(&31) {
+                children.insert(31, vec![32]);
+            }
+            if stopped.contains(&32) {
+                children.insert(32, vec![33]);
+            }
+            children
+        };
+        let found = stopped_under(&look, 30, &mut |pid| stopped.borrow_mut().push(pid));
+        assert_eq!(found, [31, 32, 33]);
+        assert_eq!(*stopped.borrow(), [30, 31, 32, 33]);
     }
 }

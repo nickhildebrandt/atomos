@@ -15,8 +15,8 @@ const TODAY: &str = "2026-12-23";
 macro_rules! list {
     ($($row:expr),* $(,)?) => {
         concat!(
-            "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t[runs:]\t\
-             [condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n",
+            "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t\
+             [captured:]\t[owner:]\t[entered:]\twhy\n",
             $($row),*
         )
     };
@@ -26,7 +26,7 @@ macro_rules! list {
 macro_rules! ledger {
     ($($row:expr),* $(,)?) => {
         concat!(
-            "# kind: data\n# columns:\tcrate\ttarget\ttest\tsignature\tentered\twhy\n",
+            "# kind: data\n# columns:\ttest\tsignature\tentered\twhy\n",
             $($row),*
         )
     };
@@ -39,7 +39,7 @@ macro_rules! entry {
     ($signature:expr, $failed:expr, $runs:expr, $captured:expr, $owner:expr, $entered:expr,
      $until:expr) => {
         concat!(
-            "atomos-files\twindow\tbrowser::tests::a_window_opens\t",
+            "atomos-files/test/window/browser::tests::a_window_opens\t",
             $signature,
             "\tfailed: ",
             $failed,
@@ -63,7 +63,7 @@ macro_rules! entry {
 macro_rules! entered {
     ($signature:expr, $entered:expr) => {
         concat!(
-            "atomos-files\twindow\tbrowser::tests::a_window_opens\t",
+            "atomos-files/test/window/browser::tests::a_window_opens\t",
             $signature,
             "\t",
             $entered,
@@ -142,7 +142,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
         tree: &[
             (
                 "ci/quarantine.tsv",
-                list!("atomos-files\t\tx\ty\tfailed: 1\twhy\n"),
+                list!("atomos-files/test/window/x\t\tfailed: 1\twhy\n"),
             ),
             LEDGER,
         ],
@@ -198,7 +198,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-files\twindow\tbrowser::tests::a_window_opens\t",
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
                     "\tfailed: 3\truns: 41\tcaptured: gate-1.log gate-2.log\towner: \
                      00-windowflakes\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
@@ -230,14 +230,15 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a program written as cargo's kind of target",
-        says: "names the test program `bin/window`",
+        name: "a test named without its target's kind",
+        says: "names the test `atomos-files/window/browser::tests::a_window_opens`: write it as \
+               the lists' one identity names a test",
         base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-files\tbin/window\tbrowser::tests::a_window_opens\t",
+                    "atomos-files/window/browser::tests::a_window_opens\t",
                     cause!(),
                     "\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
@@ -249,13 +250,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a quarantine on a grant alone",
-        says: "has no last day: a quarantine is a debt",
+        says: "has no last day: write `until: <YYYY-MM-DD>` before its why -- a quarantine is a \
+               debt",
         base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-files\twindow\tbrowser::tests::a_window_opens\t",
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
                     "\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tgranted: Q-643\twhy\n"
@@ -267,17 +269,50 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a last day without the row that mends it",
-        says: "names no roadmap row that mends it",
+        says: "names no roadmap row that ends it: write `row: M<milestone>.<item>`",
         base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-files\twindow\tbrowser::tests::a_window_opens\t",
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
                     cause!(),
                     "\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-windowflakes\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\twhy\n"
                 ),
+            ),
+            LEDGER,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row that mends it not of a roadmap row's form",
+        says: "`row: soon` is no roadmap row: write `row: M<milestone>.<item>`",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-files/test/window/browser::tests::a_window_opens\t",
+                    cause!(),
+                    "\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-windowflakes\t\
+                     entered: 2026-12-23\tuntil: 2026-12-30\trow: soon\twhy\n"
+                ),
+            ),
+            LEDGER,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a list of the former columns crate, target and test",
+        says: "declares the quarantine's former columns crate, target and test, which one test \
+               column replaced (archreview-r50 R50-9(a); decision 0082",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t\
+                 [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n",
             ),
             LEDGER,
         ],
@@ -458,8 +493,8 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a row of the ledger taken off",
-        says: "the row of browser::tests::a_window_opens entered 2026-12-01 that the ledger \
-               before holds is gone or changed: the ledger only grows",
+        says: "the row of atomos-files/test/window/browser::tests::a_window_opens entered \
+               2026-12-01 that the ledger before holds is gone or changed: the ledger only grows",
         base: &[(
             "ci/quarantine-entries.tsv",
             ledger!(
@@ -626,7 +661,7 @@ const SPECIFICATION: (&str, &str) = (
 const FIREWALL: (&str, &str) = (
     "ci/quarantine.tsv",
     list!(
-        "atomos-ingress\tatomos_ingress\trules::tests::a_port_opens\tsrc/rules.rs:9: a port\t\
+        "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port\t\
          failed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-portflakes\t\
          entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\tgranted: Q-643\twhy\n"
     ),
@@ -726,7 +761,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a test of the firewall whose function is not found",
-        says: "its function is found in no file of the test program atomos_ingress of \
+        says: "its function is found in no file of the test program lib/atomos_ingress of \
                atomos-ingress",
         base: &[],
         tree: &[
@@ -741,6 +776,68 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
+        name: "a test of the firewall's main program traced to a requirement of security",
+        says: "it verifies REQ-SEC-3, a requirement of security",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-ingress/bin/atomos-ingress/a_port_opens\tsrc/rules.rs:9: a port\tfailed: 3\t\
+                     runs: 41\tcondition: c\tcaptured: a b\towner: 00-portflakes\t\
+                     entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+                ),
+            ),
+            SPECIFICATION,
+            (
+                "crates/atomos-ingress/src/main.rs",
+                "/// Verifies: REQ-SEC-3.\n#[test]\nfn a_port_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a test of another program of the firewall, untraced",
+        says: "a test of the firewall is never in quarantine (decision 0259 §9): its \
+               documentation says no `Verifies:` trace",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-ingress/bin/probe/a_port_opens\tsrc/rules.rs:9: a port\tfailed: 3\t\
+                     runs: 41\tcondition: c\tcaptured: a b\towner: 00-portflakes\t\
+                     entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+                ),
+            ),
+            SPECIFICATION,
+            (
+                "crates/atomos-ingress/src/bin/probe.rs",
+                "#[test]\nfn a_port_opens() {}\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a test of a library of the firewall named otherwise than its crate",
+        says: "its function is found in no file of the test program lib/ingress of \
+               atomos-ingress",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-ingress/lib/ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: a port\tfailed: 3\t\
+                     runs: 41\tcondition: c\tcaptured: a b\towner: 00-portflakes\t\
+                     entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+                ),
+            ),
+            SPECIFICATION,
+            port!("    /// Verifies: REQ-NET-1.\n"),
+        ],
+        today: TODAY,
+    },
+    Pair {
         name: "a test of a firewall's test program, untraced",
         says: "is a test of the firewall",
         base: &[],
@@ -748,7 +845,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-config\tfiltering\ta_rule_filters\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
+                    "atomos-config/test/filtering/a_rule_filters\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
                      condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\t\
                      until: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -769,7 +866,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-config\tatomos_config\texpectations::updates::tests::a_floor_holds\t\
+                    "atomos-config/lib/atomos_config/expectations::updates::tests::a_floor_holds\t\
                      src/x.rs:1: x\tfailed: 1\truns: 2\tcondition: c\tcaptured: a b\towner: o\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -819,7 +916,7 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-modules\tpair\tcases::a_pair_forms\tsrc/x.rs:1: x\tfailed: 1\truns: \
+                    "atomos-modules/test/pair/cases::a_pair_forms\tsrc/x.rs:1: x\tfailed: 1\truns: \
                      2\tcondition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\t\
                      until: 2026-12-30\trow: M0.180\twhy\n"
                 ),
@@ -830,6 +927,27 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
                 "/// A pair forms.\n///\n/// Verifies: REQ-NET-1\n#[test]\nfn a_pair_forms() {}\n",
             ),
             ("crates/atomos-modules/tests/pair/notes.md", "not Rust\n"),
+            SPECIFICATION,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a test of a binary named as a guarded test program, untraced",
+        says: "",
+        base: &[],
+        tree: &[
+            (
+                "ci/quarantine.tsv",
+                list!(
+                    "atomos-modules/bin/pair/a_pair_forms\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
+                     condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\t\
+                     until: 2026-12-30\trow: M0.180\twhy\n"
+                ),
+            ),
+            (
+                "crates/atomos-modules/src/bin/pair.rs",
+                "#[test]\nfn a_pair_forms() {}\n",
+            ),
             SPECIFICATION,
         ],
         today: TODAY,

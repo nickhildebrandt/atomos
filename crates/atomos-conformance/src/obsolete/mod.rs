@@ -302,7 +302,7 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, Unread)>> {
             wrong.push((row.line, Unread::Decision(decision)));
             continue;
         };
-        let Some(debt) = Debt::of(&row) else {
+        let Ok(debt) = Debt::of(&row) else {
             wrong.push((row.line, Unread::Debtless));
             continue;
         };
