@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [The formats, From a terminal]
 ---
 
 # Archive Manager
@@ -10,6 +11,14 @@ and makes and changes archives. It is File Roller 44.8, GNOME's app for
 archives, rewritten in Rust. Where File Roller ran other programs for each
 format, Archive Manager reads and writes every format it knows itself, so
 it serves the same formats on every machine.
+
+{{#picture archive-manager-archive}}
+
+Like every app of the desktop, Archive Manager takes its light or dark
+style from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture archive-manager-dark}}
 
 ## The formats
 
@@ -31,6 +40,8 @@ encrypted archives or archives split into volumes.
 With no archive open, the window shows **Open** and **New Archive**, and a
 header bar with the main menu.
 
+{{#picture archive-manager-empty}}
+
 With an archive open, the window has two parts, as a file manager has:
 
 - The **sidebar** on the left shows the archive's folders as a tree. Its
@@ -40,9 +51,10 @@ With an archive open, the window has two parts, as a file manager has:
   it, the header bar holds, from the left, the button that shows or hides
   the sidebar, **Back** and **Forward**, **Extract** and the add button. In
   its middle is the **path bar**, which names the folder you are in, from
-  the archive's name down; each of its parts opens that folder. At its
-  right end are the **View Options** and, while the sidebar is hidden, the
-  main menu and the work in progress, which then have no other place.
+  the archive's name down; each of its parts opens that folder, and the
+  **Search** button follows it. At the header bar's right end are the
+  **View Options** and, while the sidebar is hidden, the main menu and the
+  work in progress, which then have no other place.
 
 A narrow window rearranges itself, so that the same window works beside
 another one or on a phone's screen:
@@ -57,6 +69,8 @@ another one or on a phone's screen:
   the add button and the sidebar's button leave the header bar; Ctrl++
   still adds files, and F9 or **Show Sidebar** in the View Options shows
   the sidebar.
+
+{{#picture archive-manager-narrowest}}
 
 The widths are counted in units that grow with the text size you set, so
 that large text moves them.
@@ -82,6 +96,8 @@ compression ratio and number of files. **Test Integrity** reads every file
 of the archive through to its end and says the first error it finds, or
 that it found none.
 
+{{#picture archive-manager-properties}}
+
 ## Search an archive
 
 Press Ctrl+F, or start typing while the list has the focus, and the path
@@ -90,6 +106,8 @@ contain what you type, in the folder you are in and every folder below it,
 whatever the case of the letters, each with the folder it is in. In the
 view of all files, the search covers the whole archive. Escape ends the
 search and returns the path bar and the folder.
+
+{{#picture archive-manager-search}}
 
 The search is the path bar's because both answer the same question, where
 a file is: a file manager searches the same way, so an archive is searched
@@ -111,6 +129,8 @@ list shows the archive:
   what gets extracted, so Archive Manager shows all of it. Turned off, the
   list, the sidebar and the search leave those names out.
 - **Show Sidebar**, or F9, shows the archive's folders beside the list.
+
+{{#picture archive-manager-all-files}}
 
 Archive Manager remembers these choices, and shows the next archive the
 same way.
@@ -137,6 +157,8 @@ Press **Extract**, or Ctrl+E. The dialog chooses:
 - **Do not overwrite newer files**, which keeps a file in the destination
   that is newer than the archive's.
 
+{{#picture archive-manager-extract}}
+
 Where a file of the same name is in the destination already, Archive
 Manager asks before it writes anything, and offers **Skip**, **Replace**,
 **Replace All** and **Replace Nothing**. When it is done, a message at the
@@ -157,6 +179,8 @@ Press **New Archive**, or Ctrl+N, and give its name, its type by its
 extension and its folder. Then add files with **Add Files** or Ctrl++, or
 folders with **Add Folders**, from the add button in the header bar.
 
+{{#picture archive-manager-new-archive}}
+
 Where Archive Manager can change the archive, you can also:
 
 - Rename a file or a folder with **Rename** or F2.
@@ -167,6 +191,10 @@ Where Archive Manager can change the archive, you can also:
   from one format to another. A message at the bottom of the window says
   when the new archive is written, and its **Open the Archive** button
   opens it.
+
+{{#picture archive-manager-rename}}
+
+{{#picture archive-manager-delete}}
 
 A change writes a new archive beside the old one, under a hidden name
 beginning with `.atomos-archive-`, and puts it in the old one's place only
@@ -194,6 +222,8 @@ such work in one place, the **operations indicator**:
   never flickers past, and stays three seconds after it ends, saying
   whether it finished or was cancelled, or why it failed.
 
+{{#picture archive-manager-operations}}
+
 The window never freezes while work runs: you can scroll, look around and
 open the menus, and the commands that act on the archive wait until its
 work has ended. Nothing the work does brings the window to the front.
@@ -216,6 +246,8 @@ that work with its progress and offers three answers:
   to its end.
 - **Cancel Operations**: all the work stops, and the window closes.
 - **Back**, or Escape: the window stays open.
+
+{{#picture archive-manager-closing-question}}
 
 If the work ends while the question is shown, there is nothing left to
 ask, and the window closes -- unless new work that writes started in the
@@ -250,7 +282,7 @@ so that no name can do it:
 
 - A name that climbs out of the archive, with a `..` in it, is refused
   when the archive is read, never extracted, and a bar over the list says
-  which names were refused. A leading `/` is dropped, as tar drops it.
+  how many names were refused. A leading `/` is dropped, as tar drops it.
 - Extraction opens every folder on the way to a file one at a time, from
   the destination, through the kernel's `openat2` with
   `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS`. No symbolic link is
@@ -267,6 +299,8 @@ so that no name can do it:
 - A file that is a symbolic link is not opened from the list: Archive
   Manager says to extract it to see where it points, because opening it
   would open whatever file it names.
+
+{{#picture archive-manager-refused}}
 
 One caveat remains. A symbolic link the archive holds is made as it is,
 even where it points outside the destination: Archive Manager never
@@ -306,6 +340,8 @@ extracted.
 | Shift+Ctrl+A | Selects none |
 | Delete | Deletes the selected files from the archive |
 | Escape | Ends the search, or the typing of a folder |
+
+{{#picture archive-manager-shortcuts}}
 
 Archive Manager has no Preferences: it remembers the choices of its
 dialogs and its views by itself.

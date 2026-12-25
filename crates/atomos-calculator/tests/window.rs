@@ -24,7 +24,7 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::main_loop::{settled, until, until_within};
-use atomos_desktop_testkit::{accessibility, picture, translations};
+use atomos_desktop_testkit::{accessibility, layout, picture, translations};
 use atomos_testkit::timeout::Timeout;
 
 #[path = "window/actions.rs"]
@@ -63,6 +63,10 @@ fn main() -> ExitCode {
         ),
         Test::new("keys_solve_an_equation_into_the_history", solved_by_keys),
         Test::new("typing_solves_and_a_failure_is_said", typed),
+        Test::new(
+            "a_failure_is_drawn_under_the_expression_it_leaves",
+            failure_drawn,
+        ),
         Test::new("undo_and_redo_restore_the_display", undo_redo),
         Test::new(
             "the_answer_is_used_and_a_history_row_inserts_it",
@@ -82,6 +86,10 @@ fn main() -> ExitCode {
         ),
         Test::new("the_character_dialog_inserts_a_code", character_code),
         Test::new("the_preferences_write_the_settings", preferences),
+        Test::new(
+            "the_preferences_are_drawn_over_the_window",
+            preferences_drawn,
+        ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
         Test::new("the_command_line_answers", command_line),
@@ -139,6 +147,14 @@ fn session_tests() -> Vec<Test> {
             tabs::moved,
         ),
         Test::new("the_picker_shows_a_view_in_the_selected_tab", tabs::picker),
+        Test::new(
+            "the_picker_lists_each_view_with_what_it_is_for",
+            tabs::picker_drawn,
+        ),
+        Test::new(
+            "a_second_tab_shows_the_tab_bar_and_keeps_its_own_view_and_history",
+            tabs::drawn,
+        ),
         Test::new(
             "the_keypad_switch_hides_the_keys_of_the_selected_tab",
             tabs::keypad,
@@ -511,6 +527,10 @@ fn names_tests() -> Vec<Test> {
         Test::new(
             "the_variables_popover_checks_stores_and_inserts",
             names::variable_names,
+        ),
+        Test::new(
+            "the_variables_popover_lists_each_kept_value",
+            names::variables_drawn,
         ),
         Test::new("the_variables_popover_inserts_a_constant", names::constants),
         Test::new(
@@ -952,6 +972,25 @@ fn typed() {
     window.destroy();
 }
 
+/// A failure, as a person sees it: the expression stays in the display,
+/// marked, and the reason is said under it; its picture is the golden
+/// `failure/window.png`.
+fn failure_drawn() {
+    let window = window(View::Basic);
+    let equation = on(&window).equation();
+    equation.insert("1\u{f7}0");
+    equation.solve();
+    solved(&equation);
+    assert_eq!(equation.display(), "1\u{f7}0");
+    assert_eq!(equation.status(), "Division by zero is undefined");
+    assert!(on(&window).display().has_css_class("error"));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("failure", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+}
+
 /// Undo and redo, by the window's actions.
 fn undo_redo() {
     let window = window(View::Basic);
@@ -1261,6 +1300,24 @@ fn preferences() {
         "the angle unit and the word size are a workspace's, not preferences"
     );
     settings.reset(setting::NUMBER_FORMAT);
+    dialog.close();
+    settled();
+    window.destroy();
+}
+
+/// The preferences over a window large enough to show every row, as a
+/// person sees them: their picture is the golden `preferences/window.png`.
+fn preferences_drawn() {
+    let window = window(View::Basic);
+    assert_eq!(layout::fits(&window, 720, 616), Vec::<String>::new());
+    registered().activate_action("preferences", None);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let dialog = window
+        .visible_dialog()
+        .unwrap_or_else(|| panic!("no dialog"));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("preferences", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     dialog.close();
     settled();
     window.destroy();

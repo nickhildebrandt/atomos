@@ -11,7 +11,8 @@
 
 use std::fmt::Write as _;
 
-use super::pictures;
+use super::Error;
+use crate::pictures;
 
 /// A colour, red, green and blue.
 pub(super) type Colour = [u8; 3];
@@ -414,9 +415,24 @@ pub(super) fn picture(width: u32, height: u32, drawn: &[Drawn]) -> Vec<u8> {
     pixels
 }
 
+/// `drawn` on the dark ground, `width` by `height`, as a PNG file named
+/// `what`; or the fault of a size PNG does not take.
+fn encoded(what: &str, width: u32, height: u32, drawn: &[Drawn]) -> Result<Vec<u8>, Error> {
+    pictures::encoded(&pictures::Pixels {
+        width,
+        height,
+        rgba: picture(width, height, drawn),
+    })
+    .map_err(|why| Error::Faults(vec![format!("the site's {what}: {why}")]))
+}
+
 /// The preview card a shared link shows: the mark and the name on the dark
 /// ground, `width` by `height`.
-pub(super) fn card(width: u32, height: u32) -> Vec<u8> {
+///
+/// # Errors
+///
+/// A size PNG does not take, a fault of the site's own.
+pub(super) fn card(width: u32, height: u32) -> Result<Vec<u8>, Error> {
     let (w, h) = (f64::from(width), f64::from(height));
     let size = h * 0.4;
     let scale = size / SIDE;
@@ -434,16 +450,16 @@ pub(super) fn card(width: u32, height: u32) -> Vec<u8> {
         ON_DARK.nucleus,
     );
     drawn.extend(letters);
-    pictures::encoded(&pictures::Pixels {
-        width,
-        height,
-        rgba: picture(width, height, &drawn),
-    })
+    encoded("preview card", width, height, &drawn)
 }
 
 /// The icon a phone keeps of the site: the mark on the dark ground, `side`
 /// pixels square.
-pub(super) fn icon(side: u32) -> Vec<u8> {
+///
+/// # Errors
+///
+/// A size PNG does not take, a fault of the site's own.
+pub(super) fn icon(side: u32) -> Result<Vec<u8>, Error> {
     let extent = f64::from(side) * 0.8;
     let scale = extent / SIDE;
     let inset = f64::from(side) * 0.1;
@@ -455,18 +471,18 @@ pub(super) fn icon(side: u32) -> Vec<u8> {
             colour: item.colour,
         })
         .collect();
-    pictures::encoded(&pictures::Pixels {
-        width: side,
-        height: side,
-        rgba: picture(side, side, &drawn),
-    })
+    encoded("icon", side, side, &drawn)
 }
 
 /// `/favicon.ico`, which a browser asks for unbidden: the icon at `side`
 /// pixels, its PNG held whole in an ICO file's one entry, as every browser
 /// since Windows Vista's reads it.
-pub(super) fn favicon(side: u8) -> Vec<u8> {
-    let png = icon(u32::from(side));
+///
+/// # Errors
+///
+/// A size PNG does not take, a fault of the site's own.
+pub(super) fn favicon(side: u8) -> Result<Vec<u8>, Error> {
+    let png = icon(u32::from(side))?;
     // An entry's header: its width and height (a byte each), no palette,
     // one plane, 32 bits a pixel, the PNG's length, and where it starts --
     // after the file's six bytes and the entry's sixteen.
@@ -474,14 +490,14 @@ pub(super) fn favicon(side: u8) -> Vec<u8> {
     file.extend(u32::try_from(png.len()).unwrap_or(u32::MAX).to_le_bytes());
     file.extend(22_u32.to_le_bytes());
     file.extend(png);
-    file
+    Ok(file)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        Drawn, ON_DARK, ON_PAGE, SIDE, Shape, card, distance, favicon, icon, mark, name, number,
-        picture, svg,
+        Drawn, Error, ON_DARK, ON_PAGE, SIDE, Shape, card, distance, favicon, icon, mark, name,
+        number, picture, svg,
     };
 
     /// The chunks of a PNG file, each its kind and its data, every CRC
@@ -584,15 +600,28 @@ mod tests {
             written.contains(" 0 0 1 "),
             "an arch of half a circle: {written}"
         );
-        for (file, side) in [(card(120, 63), (120_u32, 63_u32)), (icon(18), (18, 18))] {
+        for (file, side) in [
+            (card(120, 63).expect("a card"), (120_u32, 63_u32)),
+            (icon(18).expect("an icon"), (18, 18)),
+        ] {
             let header = &chunks(&file)[0].1;
             assert_eq!(header[..4], side.0.to_be_bytes());
             assert_eq!(header[4..8], side.1.to_be_bytes());
         }
-        let ico = favicon(32);
+        let ico = favicon(32).expect("a favicon");
         assert_eq!(ico[..8], [0, 0, 1, 0, 1, 0, 32, 32]);
         assert_eq!(ico[18..22], 22_u32.to_le_bytes());
-        assert_eq!(ico[22..], icon(32));
+        assert_eq!(ico[22..], icon(32).expect("an icon"));
+        // A side PNG does not take is the site's own fault, said by what it
+        // was to be.
+        let Err(Error::Faults(faults)) = card(0, 63) else {
+            panic!("a card of no width refused");
+        };
+        assert_eq!(
+            faults,
+            ["the site's preview card: it is 0 by 63 pixels, and a picture is 1 to 8192 each way"]
+        );
+        assert!(matches!(favicon(0), Err(Error::Faults(_))));
         assert_eq!(
             usize::try_from(u32::from_le_bytes([ico[14], ico[15], ico[16], ico[17]])),
             Ok(ico.len() - 22)

@@ -4,7 +4,8 @@
 //! up and home, the path bar, the sidebar, every file listed, the search
 //! in the path bar, the View Options -- the sort, hidden files -- the
 //! narrow list, the selection and the actions it turns on, the context
-//! menu, and the sort and layout kept across windows.
+//! menu, and the sort and layout kept across windows; and the pictures of
+//! the search and of every file listed.
 
 #![expect(
     clippy::disallowed_types,
@@ -55,6 +56,11 @@ pub(crate) fn navigation_tests() -> Vec<Test> {
         ),
         Test::new("the_context_menu_opens_by_key_and_by_click", context_menu),
         Test::new("the_sort_and_the_layout_are_kept_across_windows", sort_kept),
+        Test::new("the_search_is_drawn_with_each_hit_s_folder", search_drawn),
+        Test::new(
+            "every_file_listed_is_drawn_with_its_folder",
+            all_files_drawn,
+        ),
     ]
 }
 
@@ -873,4 +879,51 @@ fn sort_kept() {
         SortMethod::Name
     );
     let _ = registered();
+}
+
+/// A window showing the project archive, laid out for its pictures.
+fn pictured_project() -> (Window, tempfile::TempDir) {
+    let root = scratch("pictured-");
+    let path = made(root.path(), "project.tar.gz");
+    let window = super::pictured();
+    opened(&window, &path);
+    (window, root)
+}
+
+/// The search drawn: its words in the path bar, the files found below the
+/// folder listed, each with the folder it is in.
+fn search_drawn() {
+    let (window, _root) = pictured_project();
+    act(&window, "win.find", None);
+    let entry: gtk::SearchEntry = part(&window, "search_entry");
+    entry.set_text("txt");
+    entry.emit_by_name::<()>("search-changed", &[]);
+    settled();
+    assert_eq!(
+        names(&window),
+        ["intro.txt", "notes.txt", "readme.txt"].map(String::from)
+    );
+    assert!(column(&window, "path").is_visible());
+    super::compared(&window, "search");
+    part::<PathBar>(&window, "path_bar").leave();
+    window.destroy();
+}
+
+/// Every file of the archive listed at once, each with its folder.
+fn all_files_drawn() {
+    let (window, _root) = pictured_project();
+    act(&window, "win.list-mode", Some(&"all-files".to_variant()));
+    assert_eq!(
+        names(&window),
+        [
+            "data.bin",
+            "intro.txt",
+            "main.rs",
+            "notes.txt",
+            "readme.txt"
+        ]
+        .map(String::from)
+    );
+    super::compared(&window, "all-files");
+    window.destroy();
 }

@@ -1,6 +1,9 @@
 ---
 type: reference
 area: desktop
+offscreen: [Settings that come with the file, Keys, What it does not do yet, From a terminal]
+awaiting:
+  Print: M22.44
 ---
 
 # Text Editor
@@ -9,6 +12,8 @@ Text Editor edits plain text: notes, configuration files and program
 code, with each document in a tab of its own. It highlights the syntax of
 code, finds and replaces, and keeps your unsaved changes safe from one
 start to the next. It is GNOME Text Editor 51.0, rewritten in Rust.
+
+{{#picture text-editor-window}}
 
 ## Open and make documents
 
@@ -27,6 +32,10 @@ tab, Alt+1 to Alt+9 go to a tab by its number, and Shift+Ctrl+Page Down and
 Shift+Ctrl+Page Up move the tab. Ctrl+W closes the tab, and Shift+Ctrl+T
 opens the tab closed last again.
 
+{{#picture text-editor-tabs}}
+
+{{#picture text-editor-tab-button}}
+
 ## Save, and what is kept
 
 Ctrl+S saves the document; a new document asks where. **Save As**, or
@@ -40,6 +49,8 @@ quitting keeps the open windows and documents, drafts included, and the
 next start shows them as you left them. Closing a tab or a window with
 unsaved changes asks whether to save them.
 
+{{#picture text-editor-save-changes}}
+
 When another program changes a file you have open, a bar over the text
 says so and offers to read it again.
 
@@ -50,6 +61,8 @@ field. The search field says how many matches there are; Ctrl+G and Enter
 go to the next, Shift+Ctrl+G and Shift+Enter to the previous, and Escape
 closes the bar. Its options match case, match whole words only, or read
 the search as a regular expression. Ctrl+I goes to a line by its number.
+
+{{#picture text-editor-search}}
 
 ## The document's properties
 
@@ -62,6 +75,8 @@ and location, and settings of this document alone:
   (CR+LF) or the classic Mac OS (CR).
 - **Indentation**: tabs or spaces, and how wide.
 - **Statistics**: the lines, words and characters.
+
+{{#picture text-editor-properties}}
 
 A file the encoding chosen cannot read in full is shown with a bar that
 says so; choose another encoding there. Highlighting is off for a file of
@@ -87,6 +102,8 @@ offered none. Choosing one hands that app this file alone; an action
 that changes the file is handed it only where you may change it, and
 the window says **Could not run** with the action's name otherwise.
 
+{{#picture text-editor-file-action-refused}}
+
 ## Print
 
 **Print**, or Ctrl+P, prints the document in the font the window shows it
@@ -95,8 +112,11 @@ in, highlighted where it is.
 ## Preferences
 
 The colours follow the desktop's style, light, dark or high contrast; the
-Text Editor has no colour scheme of its own to choose. Preferences, Ctrl+,
-holds:
+Text Editor has no colour scheme of its own to choose.
+
+{{#picture text-editor-dark}}
+
+Preferences, Ctrl+, holds:
 
 | Group | Settings |
 | --- | --- |
@@ -104,6 +124,8 @@ holds:
 | Line Wrap | The right margin and its position; wrapping long lines, also Alt+W |
 | Indentation | Automatic indentation; tabs or spaces; the width of a tab and of an indentation step |
 | Behaviour | Discover Document Settings; Restore Session; clearing the list of recent documents |
+
+{{#picture text-editor-preferences}}
 
 Ctrl++ and Ctrl+- zoom the text in and out, and Ctrl+0 back to its size,
 as the row at the top of the main menu does. **Fullscreen** in the main

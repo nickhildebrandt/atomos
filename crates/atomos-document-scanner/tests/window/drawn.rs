@@ -3,7 +3,8 @@
 //! The window as a person and a screen reader meet it, held to its
 //! reference pictures and accessibility trees: the status page with no
 //! scanner and ready, the document of a turned page and a cropped one, the
-//! banner of a source that loses detail, the key's confirmation and the
+//! banner of a source that loses detail, the key's confirmation, a scan
+//! refused, the question before a page's file is replaced and the
 //! preferences; in German, in the dark and the high-contrast styles and at
 //! the smallest size; and the window held to the rulebook's interaction
 //! patterns (§23).
@@ -19,14 +20,22 @@ use atomos_document_scanner::application::{self, PROGRAM};
 use atomos_document_scanner::keys;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::preferences::Preferences;
+use atomos_document_scanner::settings;
 use atomos_document_scanner::window::Window;
+use atomos_document_scanner_model::advice;
+use atomos_document_scanner_model::export;
 use atomos_document_scanner_model::page::{CropChoice, PaperSize};
+use atomos_document_scanner_model::scanner::Condition;
+use serde_json::json;
 
 use super::editing::with_pages;
 use super::service::{
     PAPER_DPI, ScanService, Script, Shade, Step, capabilities, key_shown, refusal, source,
 };
-use super::{act, dialog_of, golden, idle, opened, registered, said, select, settled};
+use super::{
+    act, alert, chooser_answered, dialog_of, dismissed, golden, idle, opened, registered, respond,
+    said, scratch, select, settled, text,
+};
 
 /// The tests of this module.
 pub(crate) fn drawn_tests() -> Vec<Test> {
@@ -35,6 +44,11 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         Test::new("the_document_is_drawn_and_named", document_drawn),
         Test::new("the_lossy_banner_is_drawn_and_named", lossy),
         Test::new("the_key_s_confirmation_is_drawn_and_named", confirmation),
+        Test::new("a_refused_scan_s_dialog_is_drawn_and_named", refused),
+        Test::new(
+            "the_question_before_a_file_is_replaced_is_drawn_and_named",
+            replace_question,
+        ),
         Test::new("the_preferences_are_drawn_and_named", preferences),
         Test::new("the_window_is_drawn_and_named_in_german", german),
         Test::new("the_dark_style_is_drawn", dark),
@@ -144,6 +158,75 @@ fn confirmation() {
     act(&window, "win.scan", Some(&"single".to_variant()));
     let _ = dialog_of::<adw::AlertDialog>(&window);
     compared(&window, "confirm", "window");
+    window.destroy();
+}
+
+/// A scan from the feeder refused because the feeder is empty, as a person
+/// sees it: a dialog over the status page, its heading saying what failed,
+/// its body what to do, and its Close; no page is taken.
+fn refused() {
+    let service = ScanService::serving(Script::one_scanner());
+    service.script(|script| {
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "Condition",
+            json!({ "scanner": "office", "condition": Condition::FeederEmpty.word() }),
+        ))]);
+    });
+    let window = opened(&service);
+    act(&window, "win.scan", Some(&"adf".to_variant()));
+    assert_eq!(
+        alert(&window),
+        (
+            text(advice::FEEDER_EMPTY),
+            text(advice::CONDITION_FEEDER_EMPTY)
+        )
+    );
+    idle(&window);
+    assert_eq!(window.pages(), []);
+    compared(&window, "refused", "window");
+    dismissed(&window);
+    window.destroy();
+}
+
+/// The question before a page's file is replaced, as a person sees it: a
+/// document of two pages saved as PNG under `letter.png`, where the first
+/// page's file, `letter-1.png`, is there already; the dialog names that
+/// file, Cancel is its default and Replace is drawn as destructive.
+/// Cancelled, the file is left as it was.
+fn replace_question() {
+    let service = ScanService::serving(Script::one_scanner());
+    let window = with_pages(&service, &[Shade::Blue, Shade::Green], false);
+    window
+        .settings()
+        .set_string(settings::keys::SAVE_FORMAT, "image/png")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let directory = scratch("replace-drawn-");
+    let chosen = directory.path().join("letter.png");
+    let first = export::indexed(&chosen, 0, 2);
+    assert_eq!(first, directory.path().join("letter-1.png"));
+    std::fs::write(&first, b"kept").unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.save", None);
+    chooser_answered(
+        gtk::ResponseType::Accept,
+        Some(directory.path()),
+        Some("letter.png"),
+    );
+    let dialog = dialog_of::<adw::AlertDialog>(&window);
+    let heading = messages::filled(messages::REPLACE_HEADING, &["letter-1.png"]);
+    assert_eq!(dialog.heading(), Some(heading.into()));
+    assert_eq!(dialog.default_response().as_deref(), Some("cancel"));
+    assert_eq!(
+        dialog.response_appearance("replace"),
+        adw::ResponseAppearance::Destructive
+    );
+    compared(&window, "replace", "window");
+    respond(&window, &text(messages::CANCEL));
+    settled();
+    assert_eq!(
+        std::fs::read(&first).unwrap_or_else(|error| panic!("{}", said(&error))),
+        b"kept"
+    );
+    assert!(window.changed());
     window.destroy();
 }
 
