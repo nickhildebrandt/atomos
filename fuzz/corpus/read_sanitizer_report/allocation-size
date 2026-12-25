@@ -1,0 +1,4 @@
+==108166==ERROR: ThreadSanitizer: requested allocation size 0xffffffffffffffff exceeds maximum supported size of 0x10000000000
+    #0 0x55e6 in malloc /rustc/llvm/src/llvm-project/compiler-rt/lib/tsan/rtl/tsan_interceptors_posix.cpp:666:5
+    #1 0x55e7 in atomos_syscall::raw::pam::allocate /srv/work/blocks/atomos/crates/atomos-syscall/src/raw/pam.rs:241:27
+SUMMARY: ThreadSanitizer: allocation-size-too-big /srv/work/blocks/atomos/crates/atomos-syscall/src/raw/pam.rs:241:27 in atomos_syscall::raw::pam::allocate
