@@ -27,7 +27,7 @@ Window AtomosWeatherWindow [named]
                           Label GtkLabel "2\u{a0}\u{b0}C / 3\u{a0}\u{b0}C" [named]
                         List GtkListBox [named]
                           ListItem GtkListBoxRow
-                            Label GtkLabel "Highs falling over the coming days" [named]
+                            Label GtkLabel "Fallende H\u{f6}chsttemperaturen in den kommenden Tagen" [named]
                         Generic GtkOverlay
                           Group AdwViewStack
                             TabPanel AdwViewStackPage [named]
@@ -49,21 +49,21 @@ Window AtomosWeatherWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Wind" [named]
-                                        Label GtkLabel "4.0 km/h, gusts to 6.5 km/h, from the south \u{2014} southeast" [named]
+                                        Label GtkLabel "4.0 km/h, B\u{f6}en bis 6.5 km/h, aus south \u{2014} southeast" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Humidity" [named]
+                                        Label GtkLabel "Luftfeuchtigkeit" [named]
                                         Label GtkLabel "99%" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Pressure" [named]
+                                        Label GtkLabel "Luftdruck" [named]
                                         Label GtkLabel "1000.80 hPa" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Dew Point" [named]
+                                        Label GtkLabel "Taupunkt" [named]
                                         Label GtkLabel "2\u{a0}\u{b0}C" [named]
                           Group AdwPreferencesGroup
                             Generic GtkBox
@@ -72,26 +72,26 @@ Window AtomosWeatherWindow [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "UV Index" [named]
+                                        Label GtkLabel "UV-Index" [named]
                                         Label GtkLabel "0" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Fog" [named]
+                                        Label GtkLabel "Nebel" [named]
                                         Label GtkLabel "95%" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Sunrise" [named]
+                                        Label GtkLabel "Sonnenaufgang" [named]
                                         Label GtkLabel "09:18" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Sunset" [named]
+                                        Label GtkLabel "Sonnenuntergang" [named]
                                         Label GtkLabel "15:11" [named]
                         Generic GtkBox
                           Label GtkLabel "Vor 5 Minuten aktualisiert." [named]
-                          Label GtkLabel "Weather data from MET Norway, licensed under CC BY 4.0" [named]
+                          Label GtkLabel "Wetterdaten von MET Norway, lizenziert unter CC BY 4.0" [named]
                   Scrollbar GtkScrollbar
                     Generic GtkRange
                       None GtkGizmo
