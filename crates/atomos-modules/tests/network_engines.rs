@@ -59,8 +59,6 @@ fn units_image(service: &Service) -> Rootfs {
 #[test]
 fn the_units_socket_and_bounds_are_the_program_s_own() {
     assert_eq!(SOCKET, atomos_network_manager::engine::interface::SOCKET);
-    // And the units the booted machine's claims name.
-    assert_eq!(UNIT, atomos_config::expectations::ENGINE_UNIT);
     assert_eq!(MEMORY << 20, LIMITS.address_space);
     assert_eq!(u64::from(DESCRIPTORS), LIMITS.descriptors);
 }

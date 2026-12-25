@@ -21,6 +21,7 @@ use crate::schema::backup::{
     STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
     snapshot_unit,
 };
+use crate::schema::vault::KEYRING_UNIT;
 
 /// What the machine's backup claims: as a machine backed up, and as a hub.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -98,7 +99,7 @@ fn endpoint(backup: &Backup) -> Expectation {
              && [ -z \"$(shown CapabilityBoundingSet)\" ] && \
              ss -H -l -t -n \"sport = :{PORT}\" | grep -q . && {}",
             reading::says(
-                "--boot --quiet --output=cat --unit=atomos-keyring.service",
+                &format!("--boot --quiet --output=cat --unit={KEYRING_UNIT}"),
                 &[&quoted(&format!(
                     "{ENDPOINT_UNIT} was given its credential host"
                 ))],

@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 
 use atomos_config::expectations::kept::STOP_REFUSED;
 use atomos_config::expectations::{Breaker, Check, Level, derive, wire};
-use atomos_config::protection::{Held, Layer, RULESET, Taken, held};
+use atomos_config::protection::{Held, Layer, Taken, held};
+use atomos_config::schema::firewall::RULESET_UNIT;
 
 use common::claims::claim;
 
@@ -38,8 +39,8 @@ fn every_machine_keeps_its_firewall_on_and_where_the_program_is_attached_the_pro
         assert_eq!(sorted, units, "{name}: sorted, each once");
         assert!(
             units.contains(&Held {
-                unit: RULESET.to_owned(),
-                named: RULESET.to_owned(),
+                unit: RULESET_UNIT.to_owned(),
+                named: RULESET_UNIT.to_owned(),
                 layer: Layer::Firewall,
                 taken: Taken::Ruleset,
             }),
