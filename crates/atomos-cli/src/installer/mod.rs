@@ -310,13 +310,14 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
     };
     // The project's places and its machines assembled are both its list of
     // machines, in its order: every one, assembled once with the others.
-    let mut machines: Vec<Installed> = reading::places(Some(project))?
+    let mut machines: Vec<Installed> = project
+        .places()
         .into_iter()
-        .zip(reading::every_machine(project)?)
-        .map(|(place, (name, config))| Installed {
+        .zip(project.machines()?)
+        .map(|(place, machine)| Installed {
             place,
-            name,
-            config,
+            name: machine.name.clone(),
+            config: machine.config.clone(),
         })
         .collect();
     if let [Place::Machine { name, .. }] = &named[..]
@@ -335,7 +336,7 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
             project.display()
         );
     }
-    Ok(Delivered::Medium(project.clone(), machines))
+    Ok(Delivered::Medium(project.file().to_owned(), machines))
 }
 
 /// The machine `installed`, read from its finished build in `images` --

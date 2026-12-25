@@ -74,7 +74,7 @@ pub const WATCHDOG: &str = "10s";
 pub const STATE: &str = "atomos-kiosk";
 
 /// The kiosk.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kiosk {
     /// The account it runs as -- on a graphical display, its program, the

@@ -215,7 +215,7 @@ pub(crate) fn rights(
     summary.row(["Signed by", &owner.name]);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let opened = vault::opened(project, asking)?;
-    let listed = recipients(project)?;
+    let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     let anchor = vault::anchor_for(project, &changed)?;
     let mut written = match vaulted {

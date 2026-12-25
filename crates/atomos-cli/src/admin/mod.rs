@@ -44,30 +44,13 @@ use atomos_vault::project;
 use crate::vault::{self, Asking};
 
 /// The project's file whose path is `project`, as atomos reads it: its
-/// administrators' list among the rest.
+/// administrators' list among the rest ([`crate::reading::project_said`]).
 ///
 /// # Errors
 ///
 /// A file that does not read, or a project that is not one.
 pub(crate) fn read(project: &Path) -> Result<atomos_config::project::Project, Error> {
-    let display = project.display().to_string();
-    let source = crate::reading::hand_written(project)?;
-    Ok(crate::reading::project_read(project, &display, &source)?.0)
-}
-
-/// The owners of the project whose file is `project` -- the administrators
-/// it admitted who hold `full` (decision 0096): what its vault is encrypted
-/// to, and whose signature authors a version of it.
-///
-/// # Errors
-///
-/// As [`read`].
-pub(crate) fn owners(project: &Path) -> Result<Vec<Administrator>, Error> {
-    let read = read(project)?;
-    Ok(atomos_config::schema::administrators::owners(
-        &project.display().to_string(),
-        &read.administrators,
-    ))
+    crate::reading::project_said(project)
 }
 
 /// The administrator key `asking` opens, held to `administrators`: the key,
@@ -127,7 +110,7 @@ pub(crate) const RECOVERY: &str = "the recovery key";
 /// # Errors
 ///
 /// A recovery key that does not read.
-fn recipients_of(
+pub(crate) fn recipients(
     project: &Path,
     read: &atomos_config::project::Project,
 ) -> Result<Vec<Recipient>, Error> {
@@ -144,16 +127,6 @@ fn recipients_of(
         });
     }
     Ok(recipients)
-}
-
-/// Whom the vault of the project whose file is `project` is encrypted to:
-/// every owner it admits, and its recovery key where it has one.
-///
-/// # Errors
-///
-/// As [`read`].
-pub(crate) fn recipients(project: &Path) -> Result<Vec<Recipient>, Error> {
-    recipients_of(project, &read(project)?)
 }
 
 /// Today, as the administrators' days are counted.
@@ -616,7 +589,7 @@ pub(crate) fn add(
     summary.row(["Admitted by", &admitter.name]);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let mut opened = vault::opened(project, asking)?;
-    same_recipients(project, &opened, &recipients(project)?)?;
+    same_recipients(project, &opened, &recipients(project, &before)?)?;
     let anchor = vault::anchor_for(project, &changed)?;
     if owner {
         opened.admit(&entry.key)?;
@@ -954,7 +927,7 @@ pub(crate) fn remove(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let mut opened = vault::opened(project, asking)?;
-    let listed = recipients_of(project, &before)?;
+    let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     if !held_the_vault {
         // Encrypted to the same owners still; its anchor without them, so
@@ -1057,7 +1030,7 @@ fn removed_by_themselves(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let opened = vault::opened(project, asking)?;
-    let listed = recipients_of(project, &before)?;
+    let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     let staying: Vec<PublicKey> = listed
         .into_iter()

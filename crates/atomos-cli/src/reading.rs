@@ -13,9 +13,20 @@
 //! is read with each `${name}` the value of its variable, the project's ones
 //! known in every machine's file (decision 0282). What is checked, planned and
 //! built is that, so there is nothing left to look up anywhere behind it.
+//!
+//! **Once for the command** (decision 0016): a command reads its project
+//! into one [`Project`], and every machine it is about carries that one
+//! ([`Place::Machine`]). The project's file is read and its variables
+//! resolved when the command finds it; every machine's file, the first time
+//! any machine is asked for, and every machine assembled with the others
+//! then too -- each once, however many machines the command reads. So a
+//! variable whose command says something else each time it runs has one
+//! value in every machine of the run, and a project of many machines is
+//! read once, not once for each of them.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Error};
 use atomos_config::inputs;
@@ -82,10 +93,11 @@ pub(crate) enum Place {
     /// from. A person's configuration is always a machine of a project
     /// (Q-271), and one named alone is refused ([`places`]).
     File(PathBuf),
-    /// A machine of the project whose file `project` is.
+    /// A machine of `project`.
     Machine {
-        /// The project's file.
-        project: PathBuf,
+        /// The project, as the command read it: the one every machine of
+        /// the command carries.
+        project: Arc<Project>,
         /// The machine's name, its entry's.
         name: String,
         /// The machine's own file.
@@ -99,7 +111,7 @@ impl Place {
     pub(crate) fn home(&self) -> &Path {
         match self {
             Self::File(file) => file,
-            Self::Machine { project, .. } => project,
+            Self::Machine { project, .. } => project.file(),
         }
     }
 
@@ -116,7 +128,7 @@ impl Place {
     pub(crate) fn project(&self) -> Option<&Path> {
         match self {
             Self::File(_) => None,
-            Self::Machine { project, .. } => Some(project),
+            Self::Machine { project, .. } => Some(project.file()),
         }
     }
 
@@ -126,7 +138,9 @@ impl Place {
     pub(crate) fn keys(&self) -> PathBuf {
         match self {
             Self::File(file) => crate::material::beside(file),
-            Self::Machine { project, name, .. } => crate::material::beside(project).join(name),
+            Self::Machine { project, name, .. } => {
+                crate::material::beside(project.file()).join(name)
+            }
         }
     }
 
@@ -144,7 +158,7 @@ impl Place {
     pub(crate) fn shared_keys(&self) -> PathBuf {
         match self {
             Self::File(file) => crate::material::beside(file),
-            Self::Machine { project, .. } => crate::material::beside(project),
+            Self::Machine { project, .. } => crate::material::beside(project.file()),
         }
     }
 }
@@ -182,23 +196,10 @@ pub(crate) struct Located {
     /// it, and none where they are a part: what none of the machines raises
     /// can be said of all of them alone.
     pub(crate) acknowledged: Acknowledged,
-    /// The project's file read, where the places are every machine of it:
-    /// what its workloads and their entries derive is said of the project,
-    /// not of a machine, once its machines' files are read ([`platform`]).
-    pub(crate) project: Option<ProjectRead>,
-}
-
-/// A project's file, read with its variables filled: what [`platform`]
-/// reads its machines' files beside, and only it.
-pub(crate) struct ProjectRead {
-    /// The file.
-    file: PathBuf,
-    /// The file, as the command names it.
-    display: String,
-    /// What it says.
-    read: atomos_config::project::Project,
-    /// Its variables, filled.
-    variables: atomos_engine::variables::Resolved,
+    /// The project, where the places are every machine of it: what its
+    /// workloads and their entries derive is said of the project, not of a
+    /// machine, once its machines' files are read ([`platform`]).
+    pub(crate) project: Option<Arc<Project>>,
 }
 
 /// The project's acknowledgements, and the file they are written in.
@@ -211,23 +212,9 @@ pub(crate) struct Acknowledged {
 }
 
 impl Located {
-    /// Every machine of the project `file`, shown as `display`, read as
-    /// `read` with its `variables` filled: with its acknowledgements and the
+    /// Every machine of `project`: with its acknowledgements and the
     /// project.
-    fn every(
-        places: Vec<Place>,
-        reminders: Vec<Warning>,
-        file: PathBuf,
-        display: String,
-        read: atomos_config::project::Project,
-        variables: atomos_engine::variables::Resolved,
-    ) -> Self {
-        let project = ProjectRead {
-            file,
-            display,
-            read,
-            variables,
-        };
+    fn every(places: Vec<Place>, reminders: Vec<Warning>, project: Arc<Project>) -> Self {
         Self {
             places,
             reminders,
@@ -307,12 +294,10 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
             None => anyhow::bail!(no_project_here()),
         },
     };
-    let display = project.display().to_string();
-    let source = hand_written(&project)?;
-    let (read, variables) = project_read(&project, &display, &source)?;
-    let reminders = reminded(&display, &read)?;
-    let directory = crate::program::directory_of(&project);
-    let machines: Vec<Place> = read
+    let project = self::project(&project)?;
+    let reminders = reminded(&project.display, &project.read)?;
+    let machines: Vec<Place> = project
+        .read
         .machines
         .iter()
         .filter(|entry| match &only {
@@ -327,19 +312,23 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
             }
             Only::DescribedIn(file) => entry.file() == *file,
         })
-        .map(|entry| Place::Machine {
-            project: project.clone(),
-            name: entry.name.value.clone(),
-            file: directory.join(entry.file()),
-        })
+        .map(|entry| project.place(entry))
         .collect();
+    // More than one machine: the project's variables are said once, in a
+    // summary of the project's, rather than in each machine's (Q-617).
+    if machines.len() > 1 {
+        project.apart.get_or_init(|| ());
+    }
     let listed = |each: fn(&atomos_config::project::Entry) -> String| {
-        read.machines
+        project
+            .read
+            .machines
             .iter()
             .map(each)
             .collect::<Vec<_>>()
             .join(", ")
     };
+    let display = &project.display;
     match only {
         // Said as both, since it is either: `first-image.img` before the
         // build that makes it was read as a machine, and only said so
@@ -354,9 +343,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
              are {}",
             listed(atomos_config::project::Entry::file)
         ),
-        Only::Every => Ok(Located::every(
-            machines, reminders, project, display, read, variables,
-        )),
+        Only::Every => Ok(Located::every(machines, reminders, project)),
         Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
             places: machines,
             reminders,
@@ -447,16 +434,6 @@ fn no_project_here() -> String {
     )
 }
 
-/// One machine of a project, assembled, as [`every_machine`] assembles it.
-/// With every entry of the vault any machine of the project refers to.
-pub(crate) fn assembled(
-    project: &Path,
-    name: &str,
-) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
-    let (machine, referred) = resolution(project)?.machine(name)?;
-    Ok((machine.config, referred))
-}
-
 /// The project whose file is at `project`, as the cache names it: every
 /// link followed, or where it would be where it is not there.
 pub(crate) fn project_named(project: &Path) -> PathBuf {
@@ -471,43 +448,22 @@ pub(crate) fn project_named(project: &Path) -> PathBuf {
 /// which outlives the checkout -- with how much of the build machine's cache
 /// what its own builds alone use may take, where its file says
 /// (`cache.size`). None for a file that is no project's machine.
-///
-/// # Errors
-///
-/// The project's file does not read.
-pub(crate) fn project_cache(
-    place: &Place,
-) -> Result<Option<(atomos_cache::roots::Project, Option<u64>)>, Error> {
+pub(crate) fn project_cache(place: &Place) -> Option<(atomos_cache::roots::Project, Option<u64>)> {
     let Place::Machine { project, .. } = place else {
-        return Ok(None);
+        return None;
     };
-    let display = project.display().to_string();
-    let source = hand_written(project)?;
-    let (read, _) = project_read(project, &display, &source)?;
-    let size = read
+    let size = project
+        .read
         .cache
         .as_ref()
         .and_then(atomos_config::schema::cache::Cache::size_bytes);
-    Ok(Some((
+    Some((
         atomos_cache::roots::Project {
-            file: project_named(project),
-            name: read.name.value,
+            file: project_named(&project.file),
+            name: project.read.name.value.clone(),
         },
         size,
-    )))
-}
-
-/// Every machine of a project, by its name, assembled: the project read,
-/// every machine's file read -- one provider of each network is a fact about
-/// all of them -- and each put together with what of the project it is on.
-pub(crate) fn every_machine(
-    project: &Path,
-) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
-    Ok(resolution(project)?
-        .assembled()?
-        .into_iter()
-        .map(|machine| (machine.name, machine.config))
-        .collect())
+    ))
 }
 
 /// A project's file read with its variables resolved and put in (§14b,
@@ -541,21 +497,64 @@ pub(crate) fn project_read(
     Ok((read, resolved))
 }
 
-/// A project with every file of it read and every variable of them
-/// resolved (§14b): what any of its machines is assembled from.
-pub(crate) struct Resolution {
+/// A project as one command reads it (§14b, decision 0016): its file read
+/// and its variables resolved when the command finds it, and -- the first
+/// time any machine of it is asked for -- every machine's file read and its
+/// variables resolved, and every machine assembled with the others. Each
+/// once for the command: the command makes one ([`project`]), and every
+/// machine of it the command is about carries that one ([`Place::Machine`]).
+///
+/// What failed is not kept: a machine's file that did not read is read
+/// again by the next who asks, so that each who asks is told why with the
+/// error as it is.
+pub(crate) struct Project {
+    /// The project's file.
+    file: PathBuf,
     /// The project's file, as the commands name it.
     display: String,
-    /// The project.
-    project: atomos_config::project::Project,
+    /// The project's file as it was read: what the project's vault is held
+    /// to is the file the command read, and no other ([`Project::source`]).
+    source: String,
+    /// What the project's file says.
+    read: atomos_config::project::Project,
     /// The project's variables, filled.
     variables: atomos_engine::variables::Resolved,
-    /// Each machine's file, in the order of the project's entries.
-    machines: Vec<Written>,
+    /// That its variables are said apart, once, in a summary of the
+    /// project's ([`variables_said`]): the command is about more than one
+    /// of its machines, whose summaries say each its own alone.
+    apart: OnceLock<()>,
+    /// Every machine's file, read and its variables resolved.
+    written: OnceLock<Written>,
+    /// Every machine, assembled.
+    assembled: OnceLock<Assembled>,
+    /// That what the machines need of each other is met (Q-464): judged
+    /// once, where it is met.
+    met: OnceLock<()>,
+}
+
+impl std::fmt::Debug for Project {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Project")
+            .field("file", &self.file)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The files of a project's machines, each read once and its variables
+/// resolved once: the members of a router pair are described in one, and so
+/// are the entries that name one file -- a class's machines, each given the
+/// one value of that file's variables (§14b).
+struct Written {
+    /// Each file, in the order the project's entries first name it.
+    files: Vec<MachineFile>,
+    /// For each of the project's entries, in its order, its file's place in
+    /// `files`.
+    of_entry: Vec<usize>,
 }
 
 /// A machine's file, read, its variables resolved.
-struct Written {
+struct MachineFile {
     /// The file, as the commands name it.
     display: String,
     /// What it holds.
@@ -564,12 +563,20 @@ struct Written {
     variables: atomos_engine::variables::Resolved,
 }
 
+/// Every machine of a project, assembled.
+struct Assembled {
+    /// Each machine, in the order of the project's entries.
+    machines: Vec<Machine>,
+    /// Every entry of the project's vault any of them refers to.
+    referred: BTreeSet<String>,
+}
+
 /// What a command's reading step gathers of the place it reads.
 enum Gathered<'p> {
     /// A file of its own, as it is written, its own variables resolved.
     Alone(String, atomos_engine::variables::Resolved),
-    /// A machine of a project: the project resolved, and the machine's name.
-    Machine(Box<Resolution>, &'p str),
+    /// A machine of a project: the project, and the machine's name.
+    Machine(&'p Project, &'p str),
 }
 
 /// One machine of a project as a command has it once assembled.
@@ -583,98 +590,360 @@ pub(crate) struct Machine {
     pub(crate) variables: Vec<atomos_engine::variables::Filled>,
 }
 
-/// The project whose file is `project` and every machine's file of it,
-/// each file's variables resolved once.
+/// The project whose file is `file`, read and its variables resolved: the
+/// one a command reads its machines from ([`Project`]).
 ///
 /// # Errors
 ///
-/// A file does not read, or a variable cannot be filled.
-pub(crate) fn resolution(project: &Path) -> Result<Resolution, Error> {
-    let display = project.display().to_string();
-    let source = hand_written(project)?;
-    let (read, variables) = project_read(project, &display, &source)?;
-    Resolution::of(project, display, read, variables)
+/// The file does not read, a variable cannot be filled, or a `${name}` in
+/// it is refused.
+pub(crate) fn project(file: &Path) -> Result<Arc<Project>, Error> {
+    match handed(file) {
+        Some(project) => Ok(Arc::new(project)),
+        None => read_project(file).map(Arc::new),
+    }
 }
 
-impl Resolution {
-    /// The project whose file is `file`, shown as `display`, read as `read`
-    /// with its `variables` filled, and every machine's file of it, each
-    /// file's own variables resolved.
+/// What the project's file at `file` says, its variables put in: the
+/// reading [`first`] kept of it where there is one, or else read now -- for
+/// a command that reads the file and no machine of it.
+///
+/// # Errors
+///
+/// As [`project`].
+pub(crate) fn project_said(file: &Path) -> Result<atomos_config::project::Project, Error> {
+    match handed(file) {
+        Some(project) => Ok(project.read),
+        None => Ok(project_read(file, &file.display().to_string(), &hand_written(file)?)?.0),
+    }
+}
+
+/// The project whose file is `file`, read and its variables resolved.
+///
+/// # Errors
+///
+/// As [`project`].
+fn read_project(file: &Path) -> Result<Project, Error> {
+    let display = file.display().to_string();
+    let source = hand_written(file)?;
+    let (read, variables) = project_read(file, &display, &source)?;
+    Ok(Project {
+        file: file.to_owned(),
+        display,
+        source,
+        read,
+        variables,
+        apart: OnceLock::new(),
+        written: OnceLock::new(),
+        assembled: OnceLock::new(),
+        met: OnceLock::new(),
+    })
+}
+
+/// The projects read before the command, for what every command says first
+/// -- the velocity brake's alerts (decision 0097) -- each kept for the
+/// command's own reading of the same file ([`first`]).
+static FIRST: std::sync::Mutex<Vec<Project>> = std::sync::Mutex::new(Vec::new());
+
+/// What `using` makes of the project whose file is `file`, read before the
+/// command for what every command says first, and that reading handed to
+/// the command's own of the same file ([`project`]): the file read and its
+/// variables filled -- a `command:` run -- once in the run (§14b).
+///
+/// # Errors
+///
+/// As [`project`].
+pub(crate) fn first<T>(file: &Path, using: impl FnOnce(&Project) -> T) -> Result<T, Error> {
+    let project = read_project(file)?;
+    let made = using(&project);
+    FIRST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(project);
+    Ok(made)
+}
+
+/// The reading [`first`] kept, where it is of `file`, however the command
+/// names it -- taken, named as the command names it: the next reading of
+/// the file reads it as it is then.
+fn handed(file: &Path) -> Option<Project> {
+    let mut kept = FIRST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if kept.is_empty() {
+        return None;
+    }
+    let asked = std::fs::canonicalize(file).ok()?;
+    let at = kept
+        .iter()
+        .position(|project| std::fs::canonicalize(&project.file).is_ok_and(|read| read == asked))?;
+    Some(Project {
+        file: file.to_owned(),
+        display: file.display().to_string(),
+        ..kept.swap_remove(at)
+    })
+}
+
+/// The machine `name` of the project whose file is `file`, read as a command
+/// reads it: anew, so that what it is told is what the files say now.
+#[cfg(test)]
+pub(crate) fn machine_of(file: &Path, name: &str) -> Place {
+    project(file)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+        .places()
+        .into_iter()
+        .find(|place| matches!(place, Place::Machine { name: called, .. } if called == name))
+        .unwrap_or_else(|| panic!("{} has no machine {name}", file.display()))
+}
+
+/// The machine `name`, described in `file`, of a project whose file is
+/// `project` and which says nothing else -- read from no disk: what a test
+/// of where a machine's files and keys are kept needs, and nothing more.
+#[cfg(test)]
+pub(crate) fn machine_at(project: &Path, name: &str, file: &Path) -> Place {
+    let display = project.display().to_string();
+    let read = atomos_config::project::read_with(
+        &display,
+        &format!("name: test\nmachines:\n  - name: {name}\n    instances: one\n"),
+        &atomos_config::substitution::Scope {
+            own: None,
+            project: None,
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    Place::Machine {
+        project: Arc::new(Project {
+            file: project.to_owned(),
+            display,
+            source: String::new(),
+            read,
+            variables: atomos_engine::variables::Resolved::default(),
+            apart: OnceLock::new(),
+            written: OnceLock::new(),
+            assembled: OnceLock::new(),
+            met: OnceLock::new(),
+        }),
+        name: name.to_owned(),
+        file: file.to_owned(),
+    }
+}
+
+/// What `cell` holds, filled by `fill` where it holds nothing yet: filled
+/// once, and kept only where it was filled.
+fn once<T>(cell: &OnceLock<T>, fill: impl FnOnce() -> Result<T, Error>) -> Result<&T, Error> {
+    if let Some(filled) = cell.get() {
+        return Ok(filled);
+    }
+    let filled = fill()?;
+    Ok(cell.get_or_init(|| filled))
+}
+
+impl Project {
+    /// The project's file.
+    pub(crate) fn file(&self) -> &Path {
+        &self.file
+    }
+
+    /// The project's file, as the commands name it.
+    pub(crate) fn display(&self) -> &str {
+        &self.display
+    }
+
+    /// What the project's file says, its variables put in.
+    pub(crate) fn read(&self) -> &atomos_config::project::Project {
+        &self.read
+    }
+
+    /// The project's file as the command read it.
+    pub(crate) fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// The variables a machine of the project is said with: the project's
+    /// and its own -- its own alone where the project's are said apart
+    /// ([`variables_said`]).
+    fn said_with<'m>(&self, machine: &'m Machine) -> &'m [atomos_engine::variables::Filled] {
+        if self.apart.get().is_some() {
+            &machine.variables[self.variables.how.len()..]
+        } else {
+            &machine.variables
+        }
+    }
+
+    /// The machine of `entry`, the project's.
+    fn place(self: &Arc<Self>, entry: &atomos_config::project::Entry) -> Place {
+        Place::Machine {
+            project: Arc::clone(self),
+            name: entry.name.value.clone(),
+            file: crate::program::directory_of(&self.file).join(entry.file()),
+        }
+    }
+
+    /// Every machine of the project, in its order.
+    pub(crate) fn places(self: &Arc<Self>) -> Vec<Place> {
+        self.read
+            .machines
+            .iter()
+            .map(|entry| self.place(entry))
+            .collect()
+    }
+
+    /// Every machine's file, read and its own variables resolved -- once.
     ///
     /// # Errors
     ///
-    /// A machine's file does not read, or a variable of it cannot be filled.
-    fn of(
-        file: &Path,
-        display: String,
-        read: atomos_config::project::Project,
-        variables: atomos_engine::variables::Resolved,
-    ) -> Result<Self, Error> {
-        let directory = crate::program::directory_of(file);
-        let mut machines = Vec::with_capacity(read.machines.len());
-        for entry in &read.machines {
-            let file = directory.join(entry.file());
-            let display = file.display().to_string();
-            let source = hand_written(&file)?;
-            let declared = atomos_config::schema::variables::declared(&display, &source)?;
-            // A file's variables are read and run beside that file, as a lone
-            // file's are: a machine's file may lie below the project's.
-            let variables = atomos_engine::variables::resolve(
-                &display,
-                &declared,
-                crate::program::directory_of(&file),
-            )?;
-            machines.push(Written {
-                display,
-                source,
-                variables,
-            });
-        }
-        Ok(Self {
-            display,
-            project: read,
-            variables,
-            machines,
+    /// A machine's file is not there or does not read, or a variable of it
+    /// cannot be filled.
+    fn written(&self) -> Result<&Written, Error> {
+        once(&self.written, || {
+            let directory = crate::program::directory_of(&self.file);
+            let mut files: Vec<(String, MachineFile)> = Vec::new();
+            let mut of_entry = Vec::with_capacity(self.read.machines.len());
+            for entry in &self.read.machines {
+                let named = entry.file();
+                if let Some(at) = files.iter().position(|(file, _)| *file == named) {
+                    of_entry.push(at);
+                    continue;
+                }
+                let file = directory.join(&named);
+                let display = file.display().to_string();
+                let source = hand_written_or(&file, |error| {
+                    unread(&self.display, entry, &display, &error).into()
+                })?;
+                let declared = atomos_config::schema::variables::declared(&display, &source)?;
+                // A file's variables are read and run beside that file, as a
+                // lone file's are: a machine's file may lie below the
+                // project's.
+                let variables = atomos_engine::variables::resolve(
+                    &display,
+                    &declared,
+                    crate::program::directory_of(&file),
+                )?;
+                of_entry.push(files.len());
+                files.push((
+                    named,
+                    MachineFile {
+                        display,
+                        source,
+                        variables,
+                    },
+                ));
+            }
+            Ok(Written {
+                files: files.into_iter().map(|(_, file)| file).collect(),
+                of_entry,
+            })
         })
     }
 
-    /// Every machine, assembled: each machine's file read with its own
-    /// variables and its project's put in, and every one put together with
-    /// what of the project it is on -- every one, though one is asked for:
-    /// what a machine is told of the others is part of it.
+    /// Every machine, assembled -- once: each machine's file read with its
+    /// own variables and its project's put in, and every one put together
+    /// with what of the project it is on -- every one, though one is asked
+    /// for: what a machine is told of the others is part of it.
     ///
     /// # Errors
     ///
-    /// A machine's file is refused, or the project's machines together are.
-    pub(crate) fn assembled(&self) -> Result<Vec<Machine>, Error> {
-        let read = self.machine_files()?;
-        let used: Vec<_> = read
+    /// As [`Project::written`]; a machine's file is refused, or the
+    /// project's machines together are.
+    fn assembled(&self) -> Result<&Assembled, Error> {
+        once(&self.assembled, || {
+            let written = self.written()?;
+            let read = self.machine_files()?;
+            let used: Vec<_> = read
+                .iter()
+                .map(|(_, _, machine)| machine.used.clone())
+                .collect();
+            let assembled =
+                atomos_config::project::assemble_every(&self.read, &self.display, read)?;
+            // A machine's inputs are the project's variables its
+            // configuration holds -- those the project's file uses, and
+            // those its own file does -- and its own: one only another
+            // machine uses is none of its.
+            let machines: Vec<Machine> = assembled
+                .into_iter()
+                .zip(&written.of_entry)
+                .zip(used)
+                .map(|(((entry, _, config), &file), used)| Machine {
+                    name: entry.name.value.clone(),
+                    config,
+                    variables: self
+                        .variables
+                        .how
+                        .iter()
+                        .filter(|filled| {
+                            self.read.used.contains(&filled.name) || used.contains(&filled.name)
+                        })
+                        .chain(&written.files[file].variables.how)
+                        .cloned()
+                        .collect(),
+                })
+                .collect();
+            let referred = machines
+                .iter()
+                .flat_map(|machine| machine.config.references())
+                .map(|reference| reference.entry.into_owned())
+                .collect();
+            Ok(Assembled { machines, referred })
+        })
+    }
+
+    /// Every machine of the project, assembled ([`Project::assembled`]), in
+    /// its order.
+    ///
+    /// # Errors
+    ///
+    /// As [`Project::assembled`].
+    pub(crate) fn machines(&self) -> Result<&[Machine], Error> {
+        Ok(&self.assembled()?.machines)
+    }
+
+    /// Every entry of the project's vault any machine of it refers to.
+    ///
+    /// # Errors
+    ///
+    /// As [`Project::assembled`].
+    pub(crate) fn referred(&self) -> Result<&BTreeSet<String>, Error> {
+        Ok(&self.assembled()?.referred)
+    }
+
+    /// The machine called `name`, assembled as every one is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Project::assembled`], and the project has no machine called so,
+    /// or it is a member of a router pair whose addresses nothing holds yet.
+    pub(crate) fn machine(&self, name: &str) -> Result<&Machine, Error> {
+        let machine = self
+            .machines()?
             .iter()
-            .map(|(_, _, machine)| machine.used.clone())
-            .collect();
-        let assembled = atomos_config::project::assemble_every(&self.project, &self.display, read)?;
-        // A machine's inputs are the project's variables its configuration
-        // holds -- those the project's file uses, and those its own file
-        // does -- and its own: one only another machine uses is none of its.
-        Ok(assembled
-            .into_iter()
-            .zip(&self.machines)
-            .zip(used)
-            .map(|(((entry, _, config), written), used)| Machine {
-                name: entry.name.value.clone(),
-                config,
-                variables: self
-                    .variables
-                    .how
-                    .iter()
-                    .filter(|filled| {
-                        self.project.used.contains(&filled.name) || used.contains(&filled.name)
-                    })
-                    .chain(&written.variables.how)
-                    .cloned()
-                    .collect(),
-            })
-            .collect())
+            .find(|machine| machine.name == name)
+            .with_context(|| format!("{} has no machine called {name:?}", self.display))?;
+        // A member of a router pair waits for what holds the pair's addresses.
+        atomos_config::project::awaiting_vrrp(&self.display, &machine.config)?;
+        Ok(machine)
+    }
+
+    /// Whether what the project's machines need of each other is met
+    /// (Q-464), as `judge` says of every machine assembled: judged the first
+    /// time it is asked, and, where it is met, met for the command -- it is
+    /// a fact of every machine together, which nothing in the run changes.
+    /// What is not met is judged again by whoever asks, and said to them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Project::assembled`], and what `judge` refuses.
+    pub(crate) fn met<Unmet>(
+        &self,
+        judge: impl FnOnce(&[Machine]) -> Result<Result<(), Unmet>, Error>,
+    ) -> Result<Result<(), Unmet>, Error> {
+        if self.met.get().is_some() {
+            return Ok(Ok(()));
+        }
+        let judged = judge(self.machines()?)?;
+        if judged.is_ok() {
+            self.met.get_or_init(|| ());
+        }
+        Ok(judged)
     }
 
     /// Every machine's file of the project, each read with its own variables
@@ -683,7 +952,7 @@ impl Resolution {
     ///
     /// # Errors
     ///
-    /// A machine's file is refused.
+    /// As [`Project::written`], and a machine's file is refused.
     fn machine_files(
         &self,
     ) -> Result<
@@ -694,47 +963,111 @@ impl Resolution {
         )>,
         Error,
     > {
-        let mut read = Vec::with_capacity(self.machines.len());
-        for (entry, written) in self.project.machines.iter().zip(&self.machines) {
+        let written = self.written()?;
+        let mut read = Vec::with_capacity(self.read.machines.len());
+        for (entry, &file) in self.read.machines.iter().zip(&written.of_entry) {
+            let file = &written.files[file];
             let scope = atomos_config::substitution::Scope {
-                own: Some(&written.variables.values),
+                own: Some(&file.variables.values),
                 project: Some(atomos_config::substitution::Inherited {
                     file: &self.display,
-                    declared: &self.project.variables,
+                    declared: &self.read.variables,
                     values: &self.variables.values,
                 }),
             };
             let machine =
-                atomos_config::project::machine_with(&written.display, &written.source, &scope)?;
-            read.push((entry, written.display.clone(), machine));
+                atomos_config::project::machine_with(&file.display, &file.source, &scope)?;
+            read.push((entry, file.display.clone(), machine));
         }
         Ok(read)
     }
+}
 
-    /// The machine called `name`, assembled as [`Resolution::assembled`]
-    /// assembles every one, with every entry of the vault any machine of
-    /// the project refers to.
-    ///
-    /// # Errors
-    ///
-    /// As [`Resolution::assembled`], and the project has no machine called
-    /// so, or it is a member of a router pair whose addresses nothing holds
-    /// yet.
-    pub(crate) fn machine(&self, name: &str) -> Result<(Machine, BTreeSet<String>), Error> {
-        let assembled = self.assembled()?;
-        let referred = assembled
-            .iter()
-            .flat_map(|machine| machine.config.references())
-            .map(|reference| reference.entry.into_owned())
-            .collect();
-        let machine = assembled
-            .into_iter()
-            .find(|machine| machine.name == name)
-            .with_context(|| format!("{} has no machine called {name:?}", self.display))?;
-        // A member of a router pair waits for what holds the pair's addresses.
-        atomos_config::project::awaiting_vrrp(&self.display, &machine.config)?;
-        Ok((machine, referred))
+/// A machine's file, `display`, that `entry` of the project's file `project`
+/// names and that did not read, `error`: refused at the entry's line, which
+/// is where it is named -- by its `file`, or by its name where its file is
+/// the name's.
+fn unread(
+    project: &str,
+    entry: &atomos_config::project::Entry,
+    display: &str,
+    error: &std::io::Error,
+) -> atomos_config::error::Error {
+    // A `file` written where the entry is, or else its name -- which a
+    // member of a router pair is given at its pair's name.
+    let written = entry
+        .file
+        .as_ref()
+        .filter(|file| file.defined != entry.name.defined);
+    let (location, field) = written.map_or_else(
+        || (atomos_config::schema::at(&entry.name), "machines.name"),
+        |file| (atomos_config::schema::at(file), "machines.file"),
+    );
+    let machine = match entry.pair {
+        Some(_) => "router pair",
+        None => "machine",
+    };
+    let (found, remedy) = match error.kind() {
+        std::io::ErrorKind::NotFound => (
+            format!("nothing at {display}"),
+            "write the machine's file there -- a machine joins its project with a line here \
+             and a file of its own -- or name the file it is described in with the entry's \
+             `file`",
+        ),
+        std::io::ErrorKind::PermissionDenied => (
+            format!("{display}, which this user may not read"),
+            "give the user who runs atomos the right to read it, or name a file they may read \
+             with the entry's `file`",
+        ),
+        _ => (
+            format!(
+                "{display}, which did not read: {}",
+                atomos_error::said(error)
+            ),
+            "make the file readable where it is, or name another with the entry's `file`",
+        ),
+    };
+    atomos_config::error::Invalid {
+        path: project.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: format!(
+            "the {machine} {:?} is described in no file that reads",
+            entry.known_as()
+        ),
+        expected: format!("{display}, a file this user can read"),
+        found,
+        remedy: remedy.to_owned(),
     }
+    .at()
+}
+
+/// Each of `variables` a row of `summary`: its name, its value, and where it
+/// came from.
+fn variable_rows(summary: &mut Summary, variables: &[atomos_engine::variables::Filled]) {
+    for filled in variables {
+        summary.row([
+            filled.name.as_str(),
+            filled.value.as_str(),
+            &format!("from {}", filled.from),
+        ]);
+    }
+}
+
+/// The project's variables, said once for a command about more than one of
+/// its machines, `places`, in a summary of the project's -- each machine's
+/// says its own alone (Q-617: one value, said once, not once a machine).
+/// None where its machines' summaries say them, or it has none.
+pub(crate) fn variables_said(places: &[Place]) -> Option<Summary> {
+    let Some(Place::Machine { project, .. }) = places.first() else {
+        return None;
+    };
+    if project.apart.get().is_none() || project.variables.how.is_empty() {
+        return None;
+    }
+    let mut summary = Summary::new(format!("Variables of {}", project.display));
+    variable_rows(&mut summary, &project.variables.how);
+    Some(summary)
 }
 
 /// What the project's workloads and their entries derive, and what their
@@ -746,15 +1079,7 @@ impl Resolution {
 ///
 /// A machine's file that does not read; a workload's placement on a
 /// machine that provides a network.
-pub(crate) fn platform(
-    project: ProjectRead,
-) -> Result<atomos_config::workload::shown::Shown, Error> {
-    let project = Resolution::of(
-        &project.file,
-        project.display,
-        project.read,
-        project.variables,
-    )?;
+pub(crate) fn platform(project: &Project) -> Result<atomos_config::workload::shown::Shown, Error> {
     let files = project.machine_files()?;
     let read: Vec<(
         &atomos_config::project::Entry,
@@ -765,7 +1090,7 @@ pub(crate) fn platform(
         .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
         .collect();
     Ok(atomos_config::workload::shown::of(
-        &project.project,
+        &project.read,
         &project.display,
         &read,
     )?)
@@ -817,8 +1142,10 @@ pub(crate) fn checked(
             )?;
             Ok(Gathered::Alone(source, variables))
         }
+        // The project's machines' files, read and resolved by the first
+        // machine of the command that is read, and by none after it.
         Place::Machine { project, name, .. } => {
-            resolution(project).map(|resolution| Gathered::Machine(Box::new(resolution), name))
+            project.written().map(|_| Gathered::Machine(project, name))
         }
     })?;
 
@@ -828,9 +1155,13 @@ pub(crate) fn checked(
     // well formed".
     let (config, referred, variables) = route.run(reading.check, || {
         let (config, referred, variables) = match &read {
-            Gathered::Machine(resolution, name) => {
-                let (machine, referred) = resolution.machine(name)?;
-                (machine.config, Some(referred), machine.variables)
+            Gathered::Machine(project, name) => {
+                let machine = project.machine(name)?;
+                (
+                    machine.config.clone(),
+                    Some(project.referred()?),
+                    project.said_with(machine).to_vec(),
+                )
             }
             Gathered::Alone(source, variables) => (
                 atomos_config::project::alone_with(
@@ -1009,13 +1340,7 @@ impl Read {
         }
         if !self.variables.is_empty() {
             summary.section("Variables");
-            for filled in &self.variables {
-                summary.row([
-                    filled.name.as_str(),
-                    filled.value.as_str(),
-                    &format!("from {}", filled.from),
-                ]);
-            }
+            variable_rows(summary, &self.variables);
         }
         summary.section("Decisions");
         for decision in atomos_config::decisions::derive(&self.config) {
@@ -1431,9 +1756,19 @@ pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[
 /// the standard library says only that there is one somewhere, and a file
 /// saved in another encoding is usually right but for one accented letter.
 pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
+    hand_written_or(path, |error| {
+        Error::new(error).context(format!("cannot read {}", path.display()))
+    })
+}
+
+/// [`hand_written`], a file that cannot be read refused as `unread` says.
+fn hand_written_or(
+    path: &Path,
+    unread: impl FnOnce(std::io::Error) -> Error,
+) -> Result<String, Error> {
     finished_beside(path)?;
     let display = path.display();
-    let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
+    let bytes = std::fs::read(path).map_err(unread)?;
     String::from_utf8(bytes).map_err(|error| {
         let before = error
             .as_bytes()
@@ -1577,11 +1912,20 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_config::warnings::{self, Said, Warning};
+    use proptest::strategy::Strategy as _;
 
     use super::{
-        Absent, Place, Reading, assembled, backing_up, checked, hand_written, linking,
-        named_by_its_file, places, project_cache, restoring, warned,
+        Absent, Place, Reading, backing_up, checked, hand_written, linking, named_by_its_file,
+        places, project_cache, restoring, warned,
     };
+
+    /// The machine `name` of the project whose file is `project`, as a
+    /// command that reads the project anew has it.
+    fn assembled(project: &Path, name: &str) -> atomos_config::schema::Config {
+        super::project(project)
+            .and_then(|project| Ok(project.machine(name)?.config.clone()))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+    }
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
     /// project's file there given `after` where it holds `before`, its new
@@ -1695,7 +2039,7 @@ mod tests {
         // so no `cache.size` and no project its roots are of -- the
         // operator's cap alone holds.
         let place = Place::File(PathBuf::from("/nowhere/prober.atomos.yaml"));
-        assert_eq!(project_cache(&place).expect("no project to read"), None);
+        assert_eq!(project_cache(&place), None);
     }
 
     #[test]
@@ -1735,8 +2079,10 @@ mod tests {
             ),
         )
         .expect("written");
-        let assembled = super::resolution(&at.join("atomos.project.yaml"))
-            .and_then(|resolution| resolution.assembled())
+        let project = super::project(&at.join("atomos.project.yaml"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        let assembled = project
+            .machines()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
         let names = |machine: &super::Machine| -> Vec<String> {
             machine
@@ -1770,14 +2116,10 @@ mod tests {
         )
         .expect("written");
         std::os::unix::fs::symlink(&real, real.join("linked")).expect("linked");
-        let machine = |project: PathBuf| Place::Machine {
-            project,
-            name: "gw".to_owned(),
-            file: PathBuf::from("gw.atomos.yaml"),
-        };
+        let machine = |project: PathBuf| super::machine_of(&project, "gw");
         // Its file through a link, and its name as the file says it.
         assert_eq!(
-            project_cache(&machine(real.join("linked/atomos.project.yaml"))).expect("read"),
+            project_cache(&machine(real.join("linked/atomos.project.yaml"))),
             Some((
                 atomos_cache::roots::Project {
                     file: real.join("atomos.project.yaml"),
@@ -1790,7 +2132,7 @@ mod tests {
         // One that is not there is where it would be, and does not read.
         let gone = real.join("gone/atomos.project.yaml");
         assert_eq!(super::project_named(&gone), gone);
-        assert!(project_cache(&machine(gone)).is_err());
+        assert!(super::project(&gone).is_err());
         // And a path that is none stays as it is.
         assert_eq!(super::project_named(Path::new("")), PathBuf::new());
     }
@@ -1822,11 +2164,11 @@ mod tests {
     fn a_machine_keeps_its_own_keys_below_the_instance_s() {
         // Two machines of one project are two identities; the internal CA's
         // root is the whole instance's, above them.
-        let machine = Place::Machine {
-            project: PathBuf::from("office/atomos.project.yaml"),
-            name: "gw01".to_owned(),
-            file: PathBuf::from("office/gw01.atomos.yaml"),
-        };
+        let machine = super::machine_at(
+            Path::new("office/atomos.project.yaml"),
+            "gw01",
+            Path::new("office/gw01.atomos.yaml"),
+        );
         assert_eq!(machine.keys(), Path::new("office/atomos.project.keys/gw01"));
         assert_eq!(
             machine.shared_keys(),
@@ -1976,7 +2318,7 @@ mod tests {
         std::fs::create_dir_all(&shared).expect("another");
         let file = "wireguard-ber-ham-gw-hamburg.pub";
         let linked = |keys: &[&Path]| {
-            let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+            let mut config = assembled(&project, "gw-berlin");
             linking("gw-berlin", &mut config, keys, Absent::Refused)
                 .map(|()| config.links[0].peer.key.clone())
         };
@@ -1990,7 +2332,7 @@ mod tests {
         // For a run of the recipes alone: a key made for the run, a new one
         // each time.
         let made = || {
-            let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+            let mut config = assembled(&project, "gw-berlin");
             linking(
                 "gw-berlin",
                 &mut config,
@@ -2072,7 +2414,7 @@ mod tests {
         std::fs::create_dir_all(&keys).expect("a keys directory");
         let order = keys.join("restore.order");
         let restored = |name: &str| {
-            let (mut config, _) = assembled(&project, name).expect("assembled");
+            let mut config = assembled(&project, name);
             restoring(name, &mut config, &keys).map(|()| config.backup)
         };
         // None written: nothing carried.
@@ -2126,7 +2468,7 @@ mod tests {
         let key =
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
         let backed = |name: &str| {
-            let (mut config, _) = assembled(&project, name).expect("assembled");
+            let mut config = assembled(&project, name);
             backing_up(name, &mut config, &[&keys], Absent::Refused).map(|()| config.backup)
         };
         // In none of the places it is looked for: the command that makes it.
@@ -2138,7 +2480,7 @@ mod tests {
         );
         // For a run of the recipes alone: each half made for the run, as the
         // build writes one, without its comment.
-        let (mut config, _) = assembled(&project, "files").expect("assembled");
+        let mut config = assembled(&project, "files");
         backing_up(
             "files",
             &mut config,
@@ -2189,7 +2531,7 @@ mod tests {
             (Some(key), Some(key))
         );
         // A machine of no backup is told nothing.
-        let (mut config, _) = assembled(&project, "files").expect("assembled");
+        let mut config = assembled(&project, "files");
         config.backup = None;
         backing_up("files", &mut config, &[&keys], Absent::Refused).expect("nothing to read");
         // And a place that cannot be read is said, not passed over.
@@ -2197,5 +2539,457 @@ mod tests {
         std::fs::create_dir(keys.join("backup-pull-keeper.pub")).expect("a folder");
         let said = format!("{:#}", backed("files").expect_err("unread"));
         assert!(said.starts_with("reading "), "{said}");
+    }
+
+    /// The files a command of `name`'s made in `at`'s `runs/<name>`, each
+    /// once it ran (`mktemp`, below): how often it ran.
+    fn ran(at: &Path, name: &str) -> usize {
+        std::fs::read_dir(at.join("runs").join(name)).map_or(0, Iterator::count)
+    }
+
+    /// `variables` declaring `name`, whose command makes a file of its own
+    /// in `runs/<runs>` beside the file -- `mktemp`, which makes one each
+    /// time it runs and says its name: a value that moves -- that
+    /// directory made.
+    fn counted(at: &Path, name: &str, runs: &str) -> String {
+        std::fs::create_dir_all(at.join("runs").join(runs)).expect("made");
+        format!("variables:\n  - name: {name}\n    command: [/usr/bin/mktemp, -p, runs/{runs}]\n")
+    }
+
+    /// A project of `machines` in `at`, its file declaring `stamp` and each
+    /// machine's file `own`, both [`counted`], every machine's description
+    /// saying both. Answers the project's file.
+    fn counting(at: &Path, machines: &[&str]) -> PathBuf {
+        let project = at.join("atomos.project.yaml");
+        let entries = machines
+            .iter()
+            .map(|machine| format!("  - name: {machine}\n    instances: one\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        std::fs::write(
+            &project,
+            format!(
+                "name: counted\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n{entries}"
+            ),
+        )
+        .expect("a project");
+        for machine in machines {
+            std::fs::write(at.join(format!("{machine}.atomos.yaml")), "").expect("a machine");
+        }
+        // Their choices first: what writes them reads the files without
+        // their variables' values, which a `${name}` in them needs.
+        atomos_config::recommended::write(at).expect("their choices written");
+        let mut text = std::fs::read_to_string(&project).expect("the project");
+        text.push_str(&counted(at, "stamp", "project"));
+        std::fs::write(&project, text).expect("its variable");
+        for machine in machines {
+            let file = at.join(format!("{machine}.atomos.yaml"));
+            let mut text = std::fs::read_to_string(&file).expect("the machine");
+            text.push_str(&counted(at, "own", machine));
+            text.push_str("description: \"${stamp} ${own}\"\n");
+            std::fs::write(&file, text).expect("its variable");
+        }
+        project
+    }
+
+    /// Verifies: REQ-BUILD-696. Technique: partition over the number of a
+    /// project's machines -- one, two, many -- and state transition over
+    /// every way a command asks of its project: found, each machine read
+    /// and checked on a route of its own as validate and build read it,
+    /// every one asked again, each by its name and one it does not have, its
+    /// needs in the project, its workloads, its form in a message. Oracle:
+    /// §14b and decision 0016, "every variable is resolved once": each
+    /// file's command ran once -- one file in its directory -- and every
+    /// machine was read with the project's one value, which is one of what
+    /// it made; Q-617: that value said once -- in the one machine's
+    /// summary, or in a summary of the project's where there are more, and
+    /// then in no machine's; a machine it does not have is refused by its
+    /// name, and its form in a message names its file and none of the values
+    /// it filled.
+    #[test]
+    fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
+        for machines in [&["gw"][..], &["gw", "nas"], &["a", "b", "c", "d", "e"]] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let at = directory.path();
+            let file = counting(at, machines);
+            let located = super::located(Some(&file))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            let project = located.project.as_ref().expect("every machine of it");
+            // Nothing of a machine's is read before a machine is asked for.
+            assert_eq!((ran(at, "project"), ran(at, machines[0])), (1, 0));
+            crate::module::needs_met(&located.places)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+                .expect("nothing unmet");
+            let output = atomos_output::Output::new(false);
+            let mut stamps = std::collections::BTreeSet::new();
+            let mut said_by_machines = 0;
+            for place in &located.places {
+                let route = output.route("Read a machine");
+                let reading = Reading::on(&route);
+                let (_, read) = checked(place, &route, &reading)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+                // Read with: its description says the project's value.
+                let description = read.config.description.as_ref().expect("described");
+                stamps.extend(
+                    description
+                        .value
+                        .split_whitespace()
+                        .next()
+                        .map(str::to_owned),
+                );
+                said_by_machines += read
+                    .variables
+                    .iter()
+                    .filter(|filled| filled.name == "stamp")
+                    .count();
+            }
+            let of_the_project = super::variables_said(&located.places);
+            let apart = machines.len() > 1;
+            assert_eq!(
+                (said_by_machines, of_the_project.is_some()),
+                (usize::from(!apart), apart),
+                "{machines:?}"
+            );
+            if let (Some(summary), Some(stamp)) = (&of_the_project, stamps.first()) {
+                let shown = format!("{summary:?}");
+                assert!(shown.contains(stamp.as_str()), "{shown}");
+            }
+            for machine in machines {
+                project
+                    .machine(machine)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            }
+            let refused = project
+                .machine("absent")
+                .map(|_| ())
+                .expect_err("no such machine");
+            let said = atomos_error::said(refused.as_ref());
+            assert!(said.contains("has no machine called \"absent\""), "{said}");
+            let shown = format!("{project:?}");
+            assert!(
+                shown.contains("atomos.project.yaml") && !shown.contains("runs/project"),
+                "{shown}"
+            );
+            assert_eq!(project.places().len(), machines.len());
+            super::platform(project)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            assert_eq!(ran(at, "project"), 1, "{machines:?}");
+            for machine in machines {
+                assert_eq!(ran(at, machine), 1, "{machine} of {machines:?}");
+            }
+            let made: Vec<String> = std::fs::read_dir(at.join("runs/project"))
+                .expect("its runs")
+                .map(|made| {
+                    format!(
+                        "runs/project/{}",
+                        made.expect("an entry").file_name().to_string_lossy()
+                    )
+                })
+                .collect();
+            assert_eq!(stamps.into_iter().collect::<Vec<_>>(), made, "{machines:?}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-696. Technique: state transition -- the project
+    /// read first, for what every command says first; read by the command,
+    /// named another way; read again. Oracle: §14b and decision 0097 (the
+    /// fix round's finding 2): the project's command ran once for the alerts
+    /// and the command both; the command's reading names the file as the
+    /// command does; the next reading is of the file as it is then.
+    #[test]
+    fn a_project_read_before_the_command_is_the_command_s_own_reading() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let file = counting(at, &["gw", "nas"]);
+        let first = super::first(&file, |project| project.display().to_owned())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        assert_eq!(first, file.display().to_string());
+        let named = at.join(".").join(atomos_config::project::FILE);
+        let project = super::project(&named)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        project
+            .machines()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        assert_eq!(
+            (ran(at, "project"), ran(at, "gw"), project.display()),
+            (1, 1, named.display().to_string().as_str())
+        );
+        super::project(&file)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        assert_eq!(ran(at, "project"), 2, "read anew, once handed");
+    }
+
+    /// Verifies: REQ-BUILD-696. Technique: boundary -- the one file two
+    /// machines are described in, a router pair's members. Oracle: §14b:
+    /// its command ran once, and both members were read with its one value.
+    #[test]
+    fn a_router_pair_s_one_file_is_read_once_for_both_its_members() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let file = at.join("atomos.project.yaml");
+        std::fs::write(
+            &file,
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+             range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
+             192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - \
+             name: files\n    instances: one\nplane: files\n",
+        )
+        .expect("a project");
+        std::fs::write(
+            at.join("files.atomos.yaml"),
+            "networks:\n  - network: lan\n",
+        )
+        .expect("a machine");
+        let pair = at.join("gw.atomos.yaml");
+        std::fs::write(
+            &pair,
+            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
+             consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("the pair's");
+        atomos_config::recommended::write(at).expect("their choices written");
+        let mut text = std::fs::read_to_string(&pair).expect("the pair's");
+        text.push_str(&counted(at, "own", "gw"));
+        text.push_str("description: \"${own}\"\n");
+        std::fs::write(&pair, text).expect("its variable");
+        let project = super::project(&file)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        let members: Vec<(&str, Option<&str>)> = project
+            .machines()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+            .iter()
+            .filter(|machine| machine.name.starts_with("gw"))
+            .map(|machine| {
+                (
+                    machine.name.as_str(),
+                    machine
+                        .config
+                        .description
+                        .as_ref()
+                        .map(|description| description.value.as_str()),
+                )
+            })
+            .collect();
+        assert_eq!(ran(at, "gw"), 1);
+        assert_eq!(members.len(), 2, "{members:?}");
+        assert_eq!(members[0].1, members[1].1, "{members:?}");
+    }
+
+    /// Verifies: REQ-BUILD-697. Technique: partition over why a machine's
+    /// file does not read -- it is not there, this user may not read it, it
+    /// is no file -- and over how its entry names it -- by its name, by a
+    /// `file` of its own, by a router pair's name. Oracle: §6 and
+    /// archreview-r54 R54-8 (d): the refusal's identifier, the project
+    /// file's line that names it, the machine or the pair as the project
+    /// knows it, the file, and a remedy.
+    #[test]
+    fn a_machine_s_file_that_does_not_read_is_refused_at_its_project_s_line() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let file = at.join("atomos.project.yaml");
+        std::fs::write(
+            &file,
+            "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw01\n    \
+             instances: one\n  - name: nas\n    instances: one\n    file: \
+             machines/nas.atomos.yaml\n  - name: edge\n    instances: pair\n",
+        )
+        .expect("a project");
+        std::fs::create_dir(at.join("machines")).expect("made");
+        let refused = |entry: &str| {
+            let project = super::project(&file)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            let error = project.machines().map(<[_]>::len).expect_err("refused");
+            let config = error
+                .downcast_ref::<atomos_config::error::Error>()
+                .unwrap_or_else(|| panic!("{}", atomos_error::said(error.as_ref())));
+            assert_eq!(config.entry().id, "value-refused", "{entry}");
+            config.to_string()
+        };
+        let display = |name: &str| at.join(name).display().to_string();
+        let shown = file.display();
+        // Not there, named by its name: at the entry's name.
+        assert_eq!(
+            refused("gw01"),
+            format!(
+                "{shown}:6:11: machines.name: the machine \"gw01\" is described in no file that \
+                 reads\n  expected: {gw}, a file this user can read\n  found:    nothing at \
+                 {gw}\n  write the machine's file there -- a machine joins its project with a \
+                 line here and a file of its own -- or name the file it is described in with \
+                 the entry's `file`",
+                gw = display("gw01.atomos.yaml")
+            )
+        );
+        // Not to be read by this user.
+        std::fs::write(at.join("gw01.atomos.yaml"), "").expect("written");
+        std::fs::set_permissions(
+            at.join("gw01.atomos.yaml"),
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .expect("closed");
+        let said = refused("gw01");
+        std::fs::set_permissions(
+            at.join("gw01.atomos.yaml"),
+            std::fs::Permissions::from_mode(0o600),
+        )
+        .expect("opened");
+        assert!(
+            said.contains(&format!(
+                "found:    {}, which this user may not read\n  give the user who runs atomos the \
+                 right to read it",
+                display("gw01.atomos.yaml")
+            )),
+            "{said}"
+        );
+        // No file, named by a `file` of its own: at its `file`.
+        std::fs::create_dir(at.join("machines/nas.atomos.yaml")).expect("a directory");
+        let said = refused("nas");
+        assert!(
+            said.starts_with(&format!(
+                "{shown}:10:11: machines.file: the machine \"nas\" is described in no file that \
+                 reads\n  expected: {}, a file this user can read\n  found:    {}, which did \
+                 not read: ",
+                display("machines/nas.atomos.yaml"),
+                display("machines/nas.atomos.yaml")
+            )) && said.ends_with(
+                "\n  make the file readable where it is, or name another with the entry's `file`"
+            ),
+            "{said}"
+        );
+        // A router pair's one file, named by the pair's name: at its name.
+        std::fs::remove_dir(at.join("machines/nas.atomos.yaml")).expect("removed");
+        std::fs::write(at.join("machines/nas.atomos.yaml"), "").expect("written");
+        let said = refused("edge");
+        assert!(
+            said.starts_with(&format!(
+                "{shown}:11:11: machines.name: the router pair \"edge\" is described in no file \
+                 that reads\n  expected: {edge}, a file this user can read\n  found:    nothing \
+                 at {edge}\n",
+                edge = display("edge.atomos.yaml")
+            )),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-696. Technique: state transition of a project's
+    /// judgement of what its machines need of each other -- not met, met,
+    /// asked again. Oracle: Q-464 and §14b: a judgement that is not met is
+    /// made again by whoever asks next, and one that is met holds for the
+    /// command, asked of nobody again.
+    #[test]
+    fn what_the_machines_need_is_judged_until_it_is_met_and_then_held() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let project = super::project(&described(directory.path(), 2))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+        let mut judged = Vec::new();
+        let mut asked = |answer: Result<(), &'static str>| {
+            project
+                .met(|machines| {
+                    judged.push(machines.len());
+                    Ok(answer)
+                })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())))
+        };
+        assert_eq!(
+            asked(Err("a need nobody meets")),
+            Err("a need nobody meets")
+        );
+        assert_eq!(asked(Ok(())), Ok(()));
+        assert_eq!(asked(Err("asked of nobody")), Ok(()));
+        assert_eq!(judged, [2, 2]);
+    }
+
+    /// A project of `count` machines, `m0` to `m<count - 1>`, each
+    /// described as itself, in `at`: its file.
+    fn described(at: &Path, count: usize) -> PathBuf {
+        let project = at.join("atomos.project.yaml");
+        let entries = (0..count)
+            .map(|machine| format!("  - name: m{machine}\n    instances: one\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        std::fs::write(
+            &project,
+            format!(
+                "name: ordered\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n{entries}"
+            ),
+        )
+        .expect("a project");
+        for machine in 0..count {
+            std::fs::write(
+                at.join(format!("m{machine}.atomos.yaml")),
+                format!("description: machine {machine}\n"),
+            )
+            .expect("a machine");
+        }
+        atomos_config::recommended::write(at).expect("their choices written");
+        project
+    }
+
+    /// Every machine of the project whose file is `project`, as
+    /// `atomos_config::project::assemble_every` assembles it from its files
+    /// read here: each machine's configuration as it says itself.
+    fn every_one_assembled(project: &Path) -> Vec<String> {
+        let display = project.display().to_string();
+        let empty = atomos_config::substitution::Scope {
+            own: None,
+            project: None,
+        };
+        let read = atomos_config::project::read_with(
+            &display,
+            &std::fs::read_to_string(project).expect("the project"),
+            &empty,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let files = read
+            .machines
+            .iter()
+            .map(|entry| {
+                let file = project.with_file_name(entry.file()).display().to_string();
+                let source = std::fs::read_to_string(&file).expect("the machine");
+                let machine = atomos_config::project::machine_with(&file, &source, &empty)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                (entry, file, machine)
+            })
+            .collect();
+        atomos_config::project::assemble_every(&read, &display, files)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .into_iter()
+            .map(|(_, _, config)| format!("{config:?}"))
+            .collect()
+    }
+
+    proptest::proptest! {
+        // Each case writes and reads a project of up to six machines twice;
+        // 32 of them reach every order of three and many of six.
+        #![proptest_config(atomos_testkit::properties::with_cases(32))]
+
+        /// Verifies: REQ-BUILD-696. Technique: metamorphic property over
+        /// generated projects of one to six machines and every order of
+        /// asking for them by name. Oracle: assembly's own specification --
+        /// each machine as `assemble_every` gives it for the same files --
+        /// and the order the machines are asked in changes none of them.
+        #[test]
+        fn a_machine_asked_for_is_the_one_its_project_assembles_in_whatever_order(
+            (count, order) in (1usize..=6).prop_flat_map(|count| {
+                (
+                    proptest::strategy::Just(count),
+                    proptest::strategy::Just((0..count).collect::<Vec<_>>()).prop_shuffle(),
+                )
+            })
+        ) {
+            let directory = tempfile::tempdir().expect("a directory");
+            let file = described(directory.path(), count);
+            let expected = every_one_assembled(&file);
+            let project = super::project(&file)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            for &machine in &order {
+                let asked = project
+                    .machine(&format!("m{machine}"))
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+                proptest::prop_assert_eq!(&format!("{:?}", asked.config), &expected[machine]);
+            }
+        }
     }
 }

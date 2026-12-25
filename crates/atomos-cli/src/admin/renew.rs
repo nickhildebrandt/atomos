@@ -41,7 +41,7 @@ use atomos_vault::project;
 
 use super::{
     PRIVATE, READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name,
-    public_file, read, readable, recipients_of, recovery, renewed_in, same_recipients, taken_away,
+    public_file, read, readable, recipients, recovery, renewed_in, same_recipients, taken_away,
     today, without_renewals,
 };
 use crate::vault::{self, Asking};
@@ -428,7 +428,7 @@ fn renewed(
         });
     }
     let opened = vault::opened_with(project, old)?;
-    let before = recipients_of(project, read)?;
+    let before = recipients(project, read)?;
     same_recipients(project, &opened, &before)?;
     let anchor = vault::anchor_for(project, &source)?;
     let vault = Some(rekeyed(
@@ -529,7 +529,7 @@ fn finished_vault(
         before_anchor.founder = Some(then);
     }
     vault::held_to(project, &mut opened, &before_anchor)?;
-    let before: Vec<Recipient> = recipients_of(project, read)?
+    let before: Vec<Recipient> = recipients(project, read)?
         .into_iter()
         .map(|mut each| {
             if each.key == is {

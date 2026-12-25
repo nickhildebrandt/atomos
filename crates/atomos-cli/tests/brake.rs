@@ -306,6 +306,36 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
     assert!(shown.contains(", an approval beside it"), "{shown}");
 }
 
+/// Verifies: REQ-BUILD-696. Technique: partition over the commands that
+/// read the project's file and no machine of it -- an approval, the
+/// brake's record shown -- in a project the brake keeps a record of, whose
+/// alerts every command says first. Oracle: §14b (the fix round's
+/// findings 2 and 4): the project's command ran once in each run.
+#[test]
+fn an_approval_and_the_brake_s_record_shown_read_the_project_once() {
+    let (at, _, statement) = bert_released();
+    common::counting_variable(&at, "stamp");
+    let records = at.join("atomos.project.brake");
+    std::fs::create_dir_all(&records).expect("the records");
+    std::fs::write(records.join("elsewhere.ledger"), "changed by hand\n").expect("written");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "approve",
+            &hex::encode(statement),
+            "--because",
+            "bert joins the team",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(common::runs_of(&at, "stamp"), 1, "approve: {said}");
+    let (ok, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(ok, "{shown}");
+    assert_eq!(common::runs_of(&at, "stamp"), 2, "brake show: {shown}");
+}
+
 #[test]
 fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_complete() {
     let (at, name) = project_of_ada("four-eyes");

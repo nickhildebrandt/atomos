@@ -39,7 +39,7 @@ use super::at;
 use crate::error::Error;
 
 /// One file copied into the image.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileCopy {
     /// Source path on the build machine, relative to the configuration file.

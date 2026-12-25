@@ -447,6 +447,10 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
     let reading::Located {
         places, reminders, ..
     } = reading::located(file.as_deref())?;
+    // The project's variables, once, before its machines say theirs.
+    if let Some(variables) = reading::variables_said(&places) {
+        output.summary(&variables);
+    }
     let tested = tested(&places, (arguments, programs), &asking, output);
     reading::remind(output, &reminders);
     tested
@@ -535,7 +539,7 @@ fn tested_as_asked(
     // tests it, with the others booted beside it -- what it is to reach of
     // them is there to be reached.
     if let [reading::Place::Machine { project, name, .. }] = places {
-        let every = reading::places(Some(project))?;
+        let every = project.places();
         if every.len() > 1 {
             derived::for_the_project(&every, asking, output)?;
             return testing::project(&every, Some(name), asked, output);
@@ -777,6 +781,10 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         derived::for_the_project(&places, &asking, output)?;
     }
     let recording = testing::recording(report)?;
+    // The project's variables, once, before its machines say theirs.
+    if let Some(variables) = reading::variables_said(&places) {
+        output.summary(&variables);
+    }
     // One hold on the cache for the command, its project's machines' alike,
     // and one collection once it ends ([`cache::Commanding`]): said whether
     // the builds went through or not, and never in place of what stopped

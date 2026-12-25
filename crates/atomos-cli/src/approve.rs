@@ -171,11 +171,16 @@ pub(crate) fn approved(
     (asking, today): (&vault::Asking, Day),
     shown: &dyn Fn(&Summary) -> Result<(), Error>,
 ) -> Result<Approved, Error> {
+    // Read once for the command (§14b): its name, its owners, its
+    // machines.
     let read = crate::admin::read(project)?;
     let name = read.name.value.clone();
     // An approval's signers are owners: a machine verifies its approvals
     // against the owners its image lists alone (decision 0096).
-    let administrators = crate::admin::owners(project)?;
+    let administrators = atomos_config::schema::administrators::owners(
+        &project.display().to_string(),
+        &read.administrators,
+    );
     // Checked as the project was read: a recovery key that does not read
     // was refused there.
     let recovery = read
@@ -185,7 +190,7 @@ pub(crate) fn approved(
             atomos_config::schema::recovery::read(&project.display().to_string(), recovery).ok()
         })
         .map(|recovery| recovery.key);
-    let targets = targets(project, &name, arguments)?;
+    let targets = targets((project, &read), &name, arguments)?;
     let now = brake::now();
     let forecasts = forecasts(project, &administrators, &targets, &now)?;
     let statements: Vec<Statement> = forecasts
@@ -405,7 +410,7 @@ fn completed(
 }
 
 /// The publications `arguments` names, of the project `name` whose file is
-/// `project`, as the versions kept of each machine hold them, each with
+/// `project` and which reads as `read`, as the versions kept of each machine hold them, each with
 /// what the machine runs: the statements first, then the machines, each
 /// machine once.
 ///
@@ -415,13 +420,17 @@ fn completed(
 /// is; a machine with nothing to approve; a publication of another project
 /// or machine; `--against` or `--keys` for more than one; or one with
 /// nothing to count against.
-fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<Vec<Target>, Error> {
+fn targets(
+    (project, read): (&Path, &atomos_config::project::Project),
+    name: &str,
+    arguments: &ApproveArguments,
+) -> Result<Vec<Target>, Error> {
     anyhow::ensure!(
         !(arguments.statements.is_empty() && arguments.machines.is_empty()),
         "name what to approve: a statement a machine said it blocked, or --machine for a \
          publication held back"
     );
-    let stores = stores(project, arguments)?;
+    let stores = stores((project, read), arguments)?;
     let store = |machine: &str| {
         stores
             .iter()
@@ -537,14 +546,16 @@ fn counted_against(
 }
 
 /// Each machine `arguments` may name, by name, and where its versions are
-/// kept: every machine of the project whose file is `project`, in its keys
-/// directory -- or the one `--machine` names, in `--keys`.
+/// kept: every machine of the project whose file is `project`, `read`, in
+/// its keys directory -- or the one `--machine` names, in `--keys`.
 ///
 /// # Errors
 ///
-/// A project file that does not read, or `--keys` for more than one
-/// machine.
-fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, PathBuf)>, Error> {
+/// `--keys` for more than one machine.
+fn stores(
+    (project, read): (&Path, &atomos_config::project::Project),
+    arguments: &ApproveArguments,
+) -> Result<Vec<(String, PathBuf)>, Error> {
     if let Some(keys) = &arguments.keys {
         let [machine] = arguments.machines.as_slice() else {
             anyhow::bail!(
@@ -558,7 +569,7 @@ fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, P
             brake::store_of(project, machine, Some(keys)),
         )]);
     }
-    Ok(crate::admin::read(project)?
+    Ok(read
         .machines
         .iter()
         .map(|entry| {
