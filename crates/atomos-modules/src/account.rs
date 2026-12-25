@@ -37,10 +37,12 @@
 //! - **An id is never reused and never reassigned.** An account the image
 //!   already has is refused by name rather than merged into, because the two
 //!   would be the same person only by coincidence.
-//! - **An id comes from the name** (Q-125): the one the name leads to, or the
-//!   next free one when an account the image already has holds it. Not the
-//!   lowest free one, which moved every account after one that was removed --
-//!   and a pool holds its files' owners as numbers.
+//! - **An id comes from the entry** (Q-125, amended 2026-12-24): the one its
+//!   `uid` writes or else the one the name leads to, or the next free one
+//!   when an account the image already has holds it. Not the lowest free
+//!   one, nor one another declared account moved it to, which moved it
+//!   whenever an account was added or removed -- and a pool holds its
+//!   files' owners as numbers.
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
@@ -222,7 +224,7 @@ pub struct Account {
     /// Groups it joins, beyond its own. Each has to exist already.
     pub groups: Vec<String>,
     /// The id it is to have where it is free: the one its name leads to,
-    /// unless the configuration's other accounts moved it (Q-125).
+    /// or the one its entry writes (Q-125).
     pub wanted: u32,
 }
 
@@ -321,7 +323,7 @@ impl Account {
     }
 
     /// The same account, wanting this id rather than the one its name leads
-    /// to: where the configuration's other accounts moved it (Q-125).
+    /// to: the one its entry writes (`uid`, Q-125).
     #[must_use]
     pub fn wanting(mut self, id: u32) -> Self {
         self.wanted = id;

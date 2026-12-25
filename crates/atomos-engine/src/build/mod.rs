@@ -16,6 +16,7 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
+pub mod accounts;
 pub mod consent;
 pub(crate) mod laid;
 pub mod udisks;
@@ -67,6 +68,9 @@ pub struct Assembled {
     pub lock: Option<crate::lock::Lock>,
     /// The system itself.
     pub rootfs: Rootfs,
+    /// The ids of the finished tree's accounts, and the ones the project's
+    /// lock list kept for the declared ones as the build started.
+    pub ids: accounts::Ids,
     /// The cryptographic material this build produced, which the caller has to
     /// hand to the operator: the image is only half of what a build delivers
     /// (§13).
@@ -163,6 +167,12 @@ pub enum Error {
     /// acknowledged, or refused -- said before anything is packed.
     #[error(transparent)]
     Held(Box<atomos_config::error::Error>),
+
+    /// A declared account's id is held by one the image already had, on a
+    /// machine whose files outlive it, or the project's lock list kept
+    /// another for it (REQ-PERM-184, REQ-PERM-185) -- said at its line.
+    #[error(transparent)]
+    Accounts(Box<atomos_config::error::Error>),
 
     /// A step failed.
     #[error(transparent)]
@@ -787,14 +797,14 @@ fn held(
     // a warning of their own, and every package would otherwise be said to
     // be missing from indexes nobody has.
     let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
-    let moved = about_the_accounts(config, &assembled.rootfs);
-    assembled.warnings.extend(told.into_iter().chain(moved));
+    assembled.warnings.extend(told);
+    accounts::accounts_held(config, delivery.file, &assembled.ids)?;
     // Every finding is raised by now: each answered with the
     // configuration's acknowledgement, and each acknowledgement nothing
     // answered said -- and the build stops, before anything is packed or
     // written, at a held one nobody acknowledged or a refused one (decision
-    // 0154): what only the tree shows, an account's id the image held, or
-    // an acknowledgement that answers nothing.
+    // 0154): what only the tree shows, or an acknowledgement that answers
+    // nothing.
     let said = atomos_config::warnings::said(
         config,
         std::mem::take(&mut assembled.warnings),
@@ -1230,59 +1240,6 @@ fn without_tooling(
         removed: taken.packages,
         kept: taken.kept,
     })
-}
-
-/// The declared accounts that do not have the id their names and the others'
-/// lead to, because an account the image already had -- the root's, or one a
-/// package made -- held it (Q-125), on a machine whose pool keeps files that
-/// outlive the image (decision 0154): one for each account, at its line
-/// where it is declared. Said from the finished tree, so that it is said by
-/// every build and not only by the one whose step ran.
-fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
-    if config.pools.is_empty() {
-        return Vec::new();
-    }
-    let passwd = rootfs
-        .read("/etc/passwd")
-        .map_or_default(String::from_utf8_lossy);
-    let ids: Vec<(&str, u32)> = atomos_accounts::passwd::entries(&passwd)
-        .map(|entry| (entry.name, entry.uid))
-        .collect();
-    let planned = atomos_config::accounts::planned(&config.users);
-    let mut told = Vec::new();
-    for user in &config.users {
-        let name = &user.name.value;
-        // What its name leads to among the declared, and what the tree gave
-        // it: nothing to say of an account the tree has not made yet.
-        let Some((wanted, has)) = planned.get(name).zip(
-            ids.iter()
-                .find(|(account, _)| account == name)
-                .map(|(_, id)| *id),
-        ) else {
-            continue;
-        };
-        if has == *wanted {
-            continue;
-        }
-        let holder = ids
-            .iter()
-            .find(|(account, id)| *id == *wanted && account != name)
-            .map_or("another account", |(account, _)| account);
-        let warning = Warning::held(
-            &warnings::ACCOUNT_ID_HELD_BY_THE_IMAGE,
-            format!("id: {has}; its own: {wanted}; held by: {holder}"),
-            format!(
-                "the account {name:?} has id {has} rather than {wanted}, the one its name leads \
-                 to: {holder:?}, which the image already had, holds {wanted}. It keeps {has} \
-                 only while that is so -- files it owns on a pool would belong to another number \
-                 if it changes"
-            ),
-        )
-        .of(name.clone())
-        .at("users.name", atomos_config::schema::at(&user.name));
-        told.push(warning);
-    }
-    told
 }
 
 /// Stop where the workload's units, `tasking`, declare more tasks than the
@@ -1770,6 +1727,7 @@ fn assembled(
     crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue, rescue.as_ref())?;
     let shipped = (&supply.catalogue, rescue.as_ref());
     let lock = crate::lock::held(locking.as_ref(), tree, shipped, (&supply.upstream, &pins))?;
+    let (ids, lock) = accounts::of_the_tree(config, &rootfs, locking.as_ref(), lock);
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
@@ -1797,6 +1755,7 @@ fn assembled(
         plan,
         lock,
         rootfs,
+        ids,
         material,
         fetched: fetcher.totals(),
         recipes: recipes.asked(),
@@ -2907,68 +2866,6 @@ mod tests {
             }
             assert!(
                 matches!(crate::build::debian(&image(None)), Err(crate::build::Error::Debian(release)) if release.is_empty())
-            );
-        }
-
-        #[test]
-        fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
-            use atomos_modulekit::rootfs::{Entry, Rootfs};
-            let accounts =
-                "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n";
-            let config = atomos_config::recommended::alone(
-                "gw.atomos.yaml",
-                "gw",
-                &format!(
-                    "{accounts}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - \
-                     name: srv\n        path: /srv\n"
-                ),
-            )
-            .expect("it reads");
-            // ada's name leads to 36398, which a package's account holds here;
-            // grace has her own.
-            let passwd = "root:x:0:0::/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n\
-                      ada:x:36399:36399::/home/ada:/bin/bash\n\
-                      grace:x:47091:47091::/home/grace:/bin/bash\n";
-            let rootfs =
-                Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(passwd, 0o644))].into())
-                    .expect("a tree");
-            let told = crate::build::about_the_accounts(&config, &rootfs);
-            assert_eq!(told.len(), 1, "{told:?}");
-            assert_eq!(told[0].id(), "account-id-held-by-the-image");
-            // Known by the tree alone: `validate` leaves an acknowledgement
-            // of it to the build.
-            assert_eq!(told[0].entry.known, atomos_catalogue::Known::Tree);
-            assert!(
-                told[0]
-                    .text
-                    .starts_with("the account \"ada\" has id 36399 rather than 36398"),
-                "{}",
-                told[0].text
-            );
-            assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
-            // One for each account, at its line (decision 0154).
-            assert_eq!(told[0].subject.as_deref(), Some("ada"));
-            assert_eq!(
-                told[0]
-                    .at
-                    .as_ref()
-                    .map(|(field, location)| (field.as_str(), location.line)),
-                Some(("users.name", 2))
-            );
-            // No pool: nothing the account owns outlives the image.
-            let unpooled =
-                atomos_config::recommended::alone("gw.atomos.yaml", "gw", accounts).expect("reads");
-            assert_eq!(
-                crate::build::about_the_accounts(&unpooled, &rootfs),
-                Vec::new()
-            );
-            // Nothing declared, or nothing made yet: nothing to say.
-            let none =
-                atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-            assert_eq!(crate::build::about_the_accounts(&none, &rootfs), Vec::new());
-            assert_eq!(
-                crate::build::about_the_accounts(&config, &Rootfs::default()),
-                Vec::new()
             );
         }
     }

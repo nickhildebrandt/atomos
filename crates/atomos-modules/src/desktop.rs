@@ -596,7 +596,6 @@ impl Legacy for Desktop {
             .map_or_default(|carried| carried.programs());
         // The one person the session opens for: the check step refused a
         // desktop for more than one until the login screen exists.
-        let planned = atomos_config::accounts::planned(&config.users);
         let shares = Shares::of(config);
         Ok(desktop
             .value
@@ -609,10 +608,10 @@ impl Legacy for Desktop {
                 // for the account, which waits for both installs. A person
                 // the file declares no account for is the check's to refuse.
                 persons_steps(&person.value, declared, &programs).chain(
-                    planned.get(&person.value).map(|uid| {
+                    atomos_config::accounts::id_of(&config.users, &person.value).map(|uid| {
                         crate::memory::held_step(
                             ID,
-                            (&person.value, *uid),
+                            (&person.value, uid),
                             SeatSession::Desktop(desktop),
                             shares,
                         )

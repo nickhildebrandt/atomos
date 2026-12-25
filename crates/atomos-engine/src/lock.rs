@@ -100,7 +100,10 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
     /// A line no lock list has.
-    #[error("a line that is none of `archive`, `release`, `index`, `download` and `package`")]
+    #[error(
+        "a line that is none of `archive`, `release`, `index`, `download`, `package` and \
+         `account`"
+    )]
     Unknown,
     /// A field that is empty, or holds white space or a control character.
     #[error("a field that is empty, or holds white space or a control character")]
@@ -203,6 +206,10 @@ pub struct Lock {
     releases: Vec<ReleaseFile>,
     downloads: Vec<Download>,
     packages: Vec<Pinned>,
+    /// The id each declared account of an image was given, by image and
+    /// name: kept, so that a later version that would give it another is
+    /// refused rather than moving it (REQ-PERM-185).
+    accounts: BTreeMap<String, BTreeMap<String, u32>>,
 }
 
 impl Lock {
@@ -215,6 +222,7 @@ impl Lock {
             releases,
             downloads: Vec::new(),
             packages: Vec::with_capacity(packages.len()),
+            accounts: BTreeMap::new(),
         };
         for package in packages {
             lock.insert(package);
@@ -326,6 +334,24 @@ impl Lock {
             .filter(move |package| package.images.contains(image))
     }
 
+    /// The id each declared account of `image` was given, by name, as the
+    /// lock list keeps them: none for an image no build kept any of.
+    #[must_use]
+    pub fn ids_of(&self, image: &str) -> BTreeMap<String, u32> {
+        self.accounts.get(image).cloned().unwrap_or_default()
+    }
+
+    /// The image `image` as giving its declared accounts `ids` and no
+    /// others: an account no longer declared goes, and is given what its
+    /// entry gives if it comes back.
+    pub fn keep_ids(&mut self, image: &str, ids: BTreeMap<String, u32>) {
+        if ids.is_empty() {
+            self.accounts.remove(image);
+        } else {
+            self.accounts.insert(image.to_owned(), ids);
+        }
+    }
+
     /// The image `image` as installing `packages` and nothing else: taken off
     /// every package it pinned before -- one no image installs any more goes
     /// -- and put on each of these.
@@ -418,6 +444,11 @@ impl Lock {
             ];
             words.extend(package.images.iter().map(String::as_str));
             line(&words);
+        }
+        for (image, ids) in &self.accounts {
+            for (name, id) in ids {
+                line(&["account", image, name, &id.to_string()]);
+            }
         }
         text
     }
@@ -791,6 +822,15 @@ fn took(
                 return Err(Error::Unordered { line: number });
             }
             lock.packages.push(package);
+        }
+        ["account", image, name, id] => {
+            let id = id.parse().map_err(|_| malformed(Malformed::Number))?;
+            // Each once, in their order: what [`Lock::text`] writes, which
+            // [`as_written`] holds the whole file to.
+            lock.accounts
+                .entry((*image).to_owned())
+                .or_default()
+                .insert((*name).to_owned(), id);
         }
         _ => return Err(malformed(Malformed::Unknown)),
     }

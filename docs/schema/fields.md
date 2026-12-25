@@ -258,6 +258,7 @@ row of each.
 | `users.name` | identity | Refused: the account's name |
 | `users.service` | fact | Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100) |
 | `users.shell` | choice | choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none |
+| `users.uid` | fact | derived: the id the account's name leads to (Q-125); may be written on any account, and is needed where two accounts' would meet, refused naming both and a free id to write on the one that is new |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.file` | fact | none; one of `value`, `file` and `command` is written |

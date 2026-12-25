@@ -336,7 +336,7 @@ fn the_seat_session_s_account_is_asked_what_every_login_together_holds() {
         let field = SeatSession::of(&config)
             .expect("a seat session")
             .accounts_field();
-        let uid = atomos_config::accounts::planned(&config.users)[account];
+        let uid = atomos_config::accounts::id_of(&config.users, account).expect("its id");
         let id = format!("memory:seat/{account}");
         let held = claim(&asked, &id);
         // Said from the account's place in the block, not the block's own:
@@ -402,7 +402,7 @@ fn memory_total() -> u64 {
 fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>) -> bool {
     let asked = claims(DESKTOP);
     let config = alone(DESKTOP).expect("a desktop session parses");
-    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let uid = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
     let atomos_config::expectations::Check::CommandSucceeds { argv } =
         &claim(&asked, "memory:seat/ada").check
     else {
