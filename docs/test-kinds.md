@@ -262,6 +262,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-xml | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
+| atomos-yaml-edit | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |
 | atomos-compositor-interface | yes | no -- one record, its reader and its writer, held by its unit tests; the harness's tests hold it as it reads the records a run kept | yes | yes |
 | atomos-synthetic | yes | no -- `atomos-cli`'s test of `validate` plans the project it writes, and `atomos-ci`'s tests measure it | yes | no -- it reads no input but its scale; the plan's text it counts is atomos's own, held by its unit test |
