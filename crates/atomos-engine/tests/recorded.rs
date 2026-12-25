@@ -14,6 +14,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_engine::manifest::{Archive, Package};
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, ReleaseFile};
@@ -40,7 +41,7 @@ fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, 
     recorded::heard(
         Some(recorded),
         (&with_debian(), &Cache::none()),
-        true,
+        (true, &Mirrors::network()),
         &snapshot(trixie),
         common::moment(1_900_000_000),
         &common::patience(Duration::ZERO),
@@ -102,20 +103,21 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
     assert_eq!(
         origin
             .fetch(
-                "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
-                &snapshot("trixie.InRelease")
+                "debian/pool/main/v/vim/vim.deb",
+                &snapshot("trixie.InRelease"),
+                None
             )
             .ok(),
-        Some(b"vim".to_vec())
+        Some((b"vim".to_vec(), Vec::new()))
     );
     assert!(matches!(origin, Origin::Snapshot(_)));
 }
 
 #[test]
 fn a_record_a_snapshot_says_otherwise_of_is_refused_naming_the_line() {
-    // Recorded from a trixie whose index changed since: the import the
-    // record's date leads to holds another index under that name.
-    let recorded = record_of(&answered("trixie-updates.InRelease"), Vec::new());
+    // Recorded from trixie as it was in July, its index changed since: the
+    // import the record's date leads to holds another index under that name.
+    let recorded = record_of(&answered("trixie-2026-07-11.InRelease"), Vec::new());
     let refused = heard(&recorded, "trixie.InRelease")
         .expect_err("another state")
         .0;
@@ -126,9 +128,9 @@ fn a_record_a_snapshot_says_otherwise_of_is_refused_naming_the_line() {
              main/binary-amd64/Packages \
              4f2c68d67001d595fbd343f6dbad44468953a51c4d9dec3a4803249f6e295940 56620099` where the \
              record says `{TRIXIE} main/binary-amd64/Packages \
-             a855cb0d5a041e97b7e449de8de7c233ef6207f10c7ba62df6a77a887a461f13 15274`: that is not \
-             the state it names",
-            import("debian", "20261007T090000Z")
+             be70297f6ea499e8ef0bd93906719298c795bc3dc4ce72560f13e6c9836bfedb 56561288`: that is \
+             not the state it names",
+            import("debian", "20260912T093000Z")
         )
     );
 }
@@ -177,13 +179,13 @@ fn a_release_file_asked_for_and_not_recorded_or_recorded_and_not_asked_for_is_re
     );
     let mut more = releases.clone();
     more.push(ReleaseFile {
-        url: "http://deb.debian.org/debian/dists/trixie-updates/InRelease".to_owned(),
+        path: "debian/dists/trixie-updates/InRelease".to_owned(),
         ..releases[0].clone()
     });
     assert_eq!(
         recall(&[0; 32], &more),
-        "the record names http://deb.debian.org/debian/dists/trixie-updates/InRelease, which \
-         this build does not ask for: the modules are not those it was built with"
+        "the record names debian/dists/trixie-updates/InRelease, which this build does not ask \
+         for: the modules are not those it was built with"
     );
 }
 
@@ -197,7 +199,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
     let offline = recorded::heard(
         Some(&recorded),
         (&with_debian(), &Cache::none()),
-        true,
+        (true, &Mirrors::network()),
         &|url: &str| {
             Err(atomos_oci::fetch::Error::Unfetched {
                 url: url.to_owned(),
@@ -225,7 +227,7 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
         recorded::heard(
             Some(recorded),
             around,
-            installs,
+            (installs, &Mirrors::network()),
             &unasked,
             common::then(),
             &common::patience(Duration::ZERO),
@@ -248,24 +250,30 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     let (heard, origin) = recorded::heard(
         Some(&nothing),
         around,
-        false,
+        (false, &Mirrors::network()),
         &unasked,
         common::then(),
         &common::patience(Duration::ZERO),
     )
     .expect("nothing");
-    assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
+    assert_eq!(
+        (heard.asked, origin),
+        (Asked::Nothing, Origin::Archive(Mirrors::network()))
+    );
     // A build from no record asks the archive as it is now.
     let (heard, origin) = recorded::heard(
         None,
         around,
-        false,
+        (false, &Mirrors::network()),
         &unasked,
         common::then(),
         &common::patience(Duration::ZERO),
     )
     .expect("asked");
-    assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
+    assert_eq!(
+        (heard.asked, origin),
+        (Asked::Nothing, Origin::Archive(Mirrors::network()))
+    );
 }
 
 #[test]
@@ -277,7 +285,7 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: Some("e".repeat(64)),
-            url: Some("http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb".to_owned()),
+            path: Some("debian/pool/main/e/emacs/emacs.deb".to_owned()),
             built_from: None,
             source: None,
             built_using: Vec::new(),
@@ -289,7 +297,7 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
     let given = recorded::Taken::new(Some(&recorded), &origin, &download);
     let directory = common::directory("nowhere");
     let wanted = atomos_oci::fetch::Wanted {
-        sources: vec!["http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb".to_owned()],
+        sources: vec!["debian/pool/main/e/emacs/emacs.deb".to_owned()],
         sha256: "e".repeat(64),
         size: 9,
         into: directory.path().join(format!("{}.deb", "e".repeat(64))),
@@ -315,7 +323,7 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
     let refused = recorded::heard(
         Some(&recorded),
         (&with_debian(), &Cache::none()),
-        true,
+        (true, &Mirrors::network()),
         &|url: &str| {
             if url.ends_with("/InRelease") {
                 Err(not_found(url))
