@@ -15,7 +15,8 @@ mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modules::media::{
-    CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES, packages,
+    BLUETOOTH, CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES,
+    WIREPLUMBER, WITHOUT_PERMISSION_STORE, packages, turned_off, wireplumber,
 };
 
 use common::files::text;
@@ -55,6 +56,7 @@ fn a_machine_that_makes_no_sound_carries_no_media_stack() {
     for name in SOUND.iter().chain(FRAMEWORK).chain(CONSENTED) {
         assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
+    assert!(!image.exists(WIREPLUMBER));
     for service in &SOUND_SERVICES {
         assert!(!image.exists(&service.drop_in()), "{}", service.unit);
         assert!(
@@ -171,6 +173,59 @@ fn a_desktop_session_never_autoplugs_the_decoders_r22_18_refuses() {
         .try_into()
         .expect("one step");
     assert!(!step.inputs.contains_key("unranked"));
+}
+
+/// What WirePlumber is told of the image (decision table: a sound card
+/// alone, a sound card with Bluetooth, a desktop session without either;
+/// oracle: decision 0274's one permission service, which leaves the
+/// portal's store to no image, and the drivers' Bluetooth plugin, laid with
+/// a sound card and Bluetooth both): the portal's permission store and its
+/// script off on every machine, Bluetooth off where no plugin of
+/// PipeWire's is laid; the file read back as WirePlumber's syntax writes it.
+#[test]
+fn wireplumber_is_told_what_the_image_has() {
+    let all_off = "wireplumber.profiles = {\n  main = {\n    \
+                   support.portal-permissionstore = disabled\n    \
+                   script.client.access-portal = disabled\n    \
+                   hardware.bluetooth = disabled\n  }\n}\n";
+    let bluetooth_on = "wireplumber.profiles = {\n  main = {\n    \
+                        support.portal-permissionstore = disabled\n    \
+                        script.client.access-portal = disabled\n  }\n}\n";
+    for (source, written, input) in [
+        (
+            "hardware: [audio]\n",
+            all_off,
+            "support.portal-permissionstore script.client.access-portal hardware.bluetooth",
+        ),
+        (
+            "hardware: [audio, bluetooth]\n",
+            bluetooth_on,
+            "support.portal-permissionstore script.client.access-portal",
+        ),
+        (
+            DESKTOP,
+            all_off,
+            "support.portal-permissionstore script.client.access-portal hardware.bluetooth",
+        ),
+    ] {
+        let (image, _) = asked_and_written("", source);
+        let said = text(&image, WIREPLUMBER);
+        let lines: Vec<&str> = said.lines().filter(|line| !line.starts_with('#')).collect();
+        let setting = format!("{}\n", lines.join("\n"));
+        assert_eq!(setting, written, "{source:?}");
+        let [step] = steps("", source).try_into().expect("one step");
+        assert_eq!(
+            step.inputs.get("wireplumber-off").map(String::as_str),
+            Some(input),
+            "{source:?}"
+        );
+    }
+    assert_eq!(turned_off(true), WITHOUT_PERMISSION_STORE);
+    assert_eq!(turned_off(false).last(), Some(&BLUETOOTH));
+    assert_eq!(
+        wireplumber(&[]),
+        "wireplumber.profiles = {\n  main = {\n  }\n}\n"
+    );
 }
 
 #[test]
