@@ -131,3 +131,6 @@ crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGra
 crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
 crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
+crates/atomos-pdf-lab/src/text.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+crates/atomos-pdf-lab/tests/common/mod.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
+crates/atomos-pdf-lab/tests/raster.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with

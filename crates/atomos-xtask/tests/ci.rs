@@ -2002,7 +2002,7 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
     // task's.
     let said = fixture.xtask(&["manual", "check"], &[]);
     assert_eq!(said.code, Some(101), "{said:?}");
-    for task in ["oracles", "wayland"] {
+    for task in ["oracles", "wayland", "pdf-lab"] {
         let said = fixture.xtask(&[task], &[("CARGO", "/nonexistent/cargo")]);
         assert_eq!(said.code, Some(1), "{task}: {said:?}");
         assert!(

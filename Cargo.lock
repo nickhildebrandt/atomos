@@ -1848,6 +1848,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-oci",
  "atomos-output",
+ "atomos-pdf-lab",
  "atomos-png",
  "atomos-programs",
  "atomos-removal",
@@ -2326,10 +2327,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pdf-lab"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-oci",
+ "atomos-picture",
+ "atomos-picture-loader",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "flate2",
+ "hex",
+ "png",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-oci",
+ "atomos-output",
+ "atomos-pdf-lab",
  "atomos-testkit",
  "brotli-decompressor",
  "flate2",

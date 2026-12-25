@@ -6,13 +6,17 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the PDF engine's corpus surveyed and fetched: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
 host = "tool"
+# Conveyed under the GPL, as a program that links GPL code is (decision
+# D-20261224-1329-2, amending 0103): the PDF lab it links reads a page by
+# the decode helper's PNG decoder. The tool, not the manual it builds.
+licence = "GPL-3.0-or-later"
 
 [[bin]]
 name = "atomos-manual-build"
@@ -53,6 +57,9 @@ atomos-namespace = { workspace = true }
 atomos-oci = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
+# The PDF engine's corpus: its tables, its survey and its store (decision
+# 0254 section 8, roadmap M22.193).
+atomos-pdf-lab = { workspace = true }
 # A PNG's chunks, walked and framed by the one reader of its framing
 # (decision 0251).
 atomos-png = { workspace = true }

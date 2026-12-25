@@ -1,0 +1,56 @@
+[package]
+name = "atomos-pdf-lab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped"
+
+[package.metadata.atomos]
+domain = "tools"
+
+[dependencies]
+# A ZIP or tar archive that holds a corpus file, read under atomos's own
+# bounds (decisions 0114, 0135).
+atomos-archive = { workspace = true }
+# SHA-256, every file's pin (decision 0074).
+atomos-cryptography = { workspace = true }
+# Why a file could not be fetched, said with its causes in one line.
+atomos-error = { workspace = true }
+# The workspace's one fetch scheduler, which fetches a file named by its
+# digest into its place and keeps it only once it is that file (PF-3).
+atomos-oci = { workspace = true }
+# A page an engine drew, read from the PNG file it wrote by the one reader
+# of PNG, the decode helper's decoder, its samples as the file holds them
+# (ci/formats.tsv).
+atomos-picture = { workspace = true }
+atomos-picture-loader = { workspace = true }
+# A file kept in the store by the one replacement of a file's content,
+# synced before it is named (§5d rule 52).
+atomos-syscall-process = { workspace = true }
+# A tar archive packed with gzip, unpacked on the system's zlib as every
+# inflate of the workspace (decision 0039).
+flate2 = { workspace = true }
+# A digest written as hexadecimal digits: the one place (decision 0053).
+hex = { workspace = true }
+# hayro's test manifests, which the survey lists its files from.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# NFKC, the one form two texts are compared in.
+unicode-normalization = { workspace = true }
+
+[dev-dependencies]
+# Files hosted on the loopback, what the store is filled from in its
+# tests.
+atomos-testkit = { workspace = true }
+# The pages a test reads, written by png's own encoder, beside the one
+# reader (`tests:` of ci/formats.tsv).
+png = { workspace = true }
+# The measures' properties over any page.
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
-//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland` and
-//! `generate`, which `cargo xtask` hands to this program, built in the product's own debug
+//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
+//! `pdf-lab` and `generate`, which `cargo xtask` hands to this program, built in the product's own debug
 //! profile beside the crates it links, so that the CI's driver links none
 //! of them.
 //!
-//! Six tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Seven tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
 //! the website, built from `site/` with the manual (roadmap M14.47); the
 //! Debian programs the oracle tests ask, pinned and laid out (decision
 //! 0077); the Wayland protocols' checked-in code, updated to upstream's
-//! newest releases (roadmap M22.74); and every file of the repository
+//! newest releases (roadmap M22.74); the PDF engine's corpus, surveyed
+//! from its pinned sources and fetched by its digests (decision 0254
+//! section 8, roadmap M22.193); and every file of the repository
 //! generated from the tree, written again or compared with what its
 //! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
 //! Nothing here is shipped, and nothing here runs another program (§3): the
@@ -31,6 +33,7 @@ mod desktop;
 mod generated;
 mod manual;
 mod oracles;
+mod pdf_lab;
 mod site;
 mod wayland;
 
@@ -89,6 +92,13 @@ enum Task {
         #[command(subcommand)]
         what: WaylandTask,
     },
+    /// The PDF engine's corpus, `crates/atomos-pdf-lab/data/corpus.tsv`
+    /// (decision 0254 section 8).
+    PdfLab {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: PdfLabTask,
+    },
     /// Every file of the repository generated from the tree, as
     /// `ci/generated.tsv` names it, written again where it differs from
     /// what its generator writes.
@@ -116,6 +126,34 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+/// What can be done with the PDF engine's corpus.
+#[derive(Debug, Subcommand)]
+enum PdfLabTask {
+    /// Write the corpus table again from the sources table: every source
+    /// listed at its pinned version, every file fetched for its SHA-256.
+    Survey {
+        /// The file the table is written to. Defaults to
+        /// `crates/atomos-pdf-lab/data/corpus.tsv`.
+        #[arg(long)]
+        into: Option<PathBuf>,
+    },
+    /// Fetch every file the corpus table pins into a store, each kept only
+    /// where it is that file.
+    Fill {
+        /// The store's directory. Defaults to `target/pdf-corpus`.
+        #[arg(long)]
+        into: Option<PathBuf>,
+    },
+    /// Write the files the corpus table makes seeds into the corpus of the
+    /// fuzz target that reads a whole file, `read_pdf_cross_reference`.
+    Seeds {
+        /// The store they are fetched into first. Defaults to
+        /// `target/pdf-corpus`.
+        #[arg(long)]
+        store: Option<PathBuf>,
+    },
 }
 
 /// What can be done with the oracles' packages.
@@ -223,6 +261,9 @@ enum Error {
     /// The generated files'.
     #[error(transparent)]
     Generated(#[from] generated::Error),
+    /// The PDF corpus's.
+    #[error(transparent)]
+    PdfLab(#[from] pdf_lab::Error),
 }
 
 /// What can be done with the manual.
@@ -267,7 +308,7 @@ fn main() -> ExitCode {
             &tasks.task,
             (&plain(Path::new(manual::SOURCE)), &target),
             &output,
-            (&registry, &download),
+            (&registry, &download, &pdf_lab::Lab::pinned()),
         )
     }) {
         Ok(()) => ExitCode::SUCCESS,
@@ -340,12 +381,12 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
 /// A task, on the manual in `source` and the workspace above it, its output
 /// under `target` where it is not told where; what it pins pinned from the
 /// archive the modules of `registry` describe, and what it fetches fetched
-/// with `download`.
+/// with `download`; the PDF corpus's tasks on `lab`.
 fn run(
     task: &Task,
     (source, target): (&Path, &Path),
     output: &Output,
-    (registry, download): (&Registry, oracles::Download<'_>),
+    (registry, download, lab): (&Registry, oracles::Download<'_>, &pdf_lab::Lab),
 ) -> Result<(), Error> {
     match task {
         Task::Manual { what } => match what {
@@ -436,6 +477,10 @@ fn run(
             output,
             download,
         ),
+        Task::PdfLab { what } => {
+            pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
+                .map_err(Error::from)
+        }
         Task::Generate {
             check,
             names,
@@ -544,7 +589,7 @@ mod tests {
             &task(None),
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("built");
         let compositor = target
@@ -567,7 +612,7 @@ mod tests {
                 &task(Some(elsewhere.path().to_owned())),
                 (&source, target.path()),
                 &output,
-                (&registry, &nothing),
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
             ),
             Err(Error::Desktop(desktop::Error::Destination { .. }))
         ));
@@ -595,7 +640,7 @@ mod tests {
             &task(ManualTask::Build { into: None }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("built");
         assert!(target.path().join("manual/html/index.html").is_file());
@@ -607,7 +652,7 @@ mod tests {
             }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("followed");
         std::fs::remove_file(target.path().join("manual/html/desktop/calculator.html"))
@@ -618,7 +663,7 @@ mod tests {
             }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect_err("a page is missing");
         assert!(
@@ -630,7 +675,7 @@ mod tests {
             &task(ManualTask::Check),
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("checked");
     }
@@ -684,7 +729,7 @@ mod tests {
                 },
                 (&source, target.path()),
                 &output,
-                (&registry, &nothing),
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
             )
         };
         // The manual is built first, where the site takes it from.
@@ -701,7 +746,7 @@ mod tests {
             },
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("the manual built");
         let release = site::tests::released();
@@ -742,7 +787,7 @@ mod tests {
             },
             (&source, target.path()),
             &output,
-            (&registry, &nothing),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("followed");
         // Without a release, where it is told: the download page says that
@@ -781,7 +826,11 @@ mod tests {
             },
             (&workspace.path().join("manual"), target.path()),
             &Output::new(false),
-            (&oracles::tests::registry(false), &nothing),
+            (
+                &oracles::tests::registry(false),
+                &nothing,
+                &crate::pdf_lab::Lab::pinned(),
+            ),
         )
         .expect("pinned");
         let lock =
@@ -808,7 +857,7 @@ mod tests {
             &task(OraclesTask::Pin),
             places,
             &output,
-            (&installing, &archive),
+            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("pinned");
         let lock = workspace.path().join(oracles::LOCK);
@@ -824,7 +873,7 @@ mod tests {
                 &task(OraclesTask::Pin),
                 places,
                 &output,
-                (&installing, &nothing)
+                (&installing, &nothing, &crate::pdf_lab::Lab::pinned())
             ),
             Err(Error::Oracles(oracles::Error::Unasked(_)))
         ));
@@ -833,7 +882,13 @@ mod tests {
         let lay = |lock, into| Task::Oracles {
             what: OraclesTask::Lay { lock, into },
         };
-        run(&lay(None, None), places, &output, (&installing, &archive)).expect("laid out");
+        run(
+            &lay(None, None),
+            places,
+            &output,
+            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+        )
+        .expect("laid out");
         let laid: Vec<_> = std::fs::read_dir(target.path().join(oracles::LAID))
             .expect("laid out in the target directory")
             .collect();
@@ -851,12 +906,17 @@ mod tests {
             &lay(Some(elsewhere), Some(into.clone())),
             places,
             &output,
-            (&installing, &archive),
+            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
         )
         .expect("laid out");
         assert_eq!(std::fs::read_dir(&into).expect("laid out there").count(), 1);
         assert!(matches!(
-            run(&lay(None, None), places, &output, (&installing, &archive)),
+            run(
+                &lay(None, None),
+                places,
+                &output,
+                (&installing, &archive, &crate::pdf_lab::Lab::pinned())
+            ),
             Err(Error::Oracles(oracles::Error::File { .. }))
         ));
     }
@@ -879,7 +939,7 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &download),
+                (&registry, &download, &crate::pdf_lab::Lab::pinned()),
             )
             .expect("updated");
         }
@@ -899,7 +959,7 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &download)
+                (&registry, &download, &crate::pdf_lab::Lab::pinned())
             ),
             Err(Error::Wayland(_))
         ));
@@ -923,7 +983,7 @@ mod tests {
                 },
                 places,
                 &output,
-                (&registry, &nothing),
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
             )
         };
         // Without the driver's names, its row is of no generator.
@@ -1037,5 +1097,33 @@ mod tests {
             source: std::io::Error::new(std::io::ErrorKind::NotFound, "gone"),
         };
         assert_eq!(atomos_error::said(&error), "reading manual/book.toml: gone");
+    }
+
+    /// Verifies: REQ-PDF-49. Technique: scenario.
+    /// Oracle: the program's dispatch -- `pdf-lab` is the lab's task, on
+    /// the lab it is handed, its error the program's.
+    #[test]
+    fn the_pdf_corpus_s_tasks_run_on_the_lab_they_are_handed() {
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let lab = crate::pdf_lab::Lab {
+            corpus: "not a table".to_owned(),
+            ..crate::pdf_lab::Lab::pinned()
+        };
+        let refused = run(
+            &super::Task::PdfLab {
+                what: super::PdfLabTask::Fill { into: None },
+            },
+            (&plain(Path::new(manual::SOURCE)), target.path()),
+            &Output::new(false),
+            (&oracles::tests::registry(false), &nothing, &lab),
+        )
+        .expect_err("a corpus table that does not read");
+        assert!(
+            matches!(
+                refused,
+                super::Error::PdfLab(crate::pdf_lab::Error::Manifest(_))
+            ),
+            "{refused:?}"
+        );
     }
 }

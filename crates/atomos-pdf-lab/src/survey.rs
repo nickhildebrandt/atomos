@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The survey: the corpus table written from the sources table (decision
+//! 0254 section 8, roadmap M22.193; CONTRIBUTING section 5d rule 7, a
+//! table of data a published source defines is generated from that
+//! source). Each source is listed as its [`Listing`] says, at the version
+//! it is pinned at; every file listed is fetched and its SHA-256 and size
+//! taken from its bytes, and where it is fetched from is written beside
+//! them.
+//!
+//! - A file whose bytes were given already -- hayro copies pdf.js's,
+//!   PDFBox's and PDFium's test files -- is one file: the first source in
+//!   the table's order keeps it under its path, the gates of every source
+//!   that gave it are its gates, and the copies are counted
+//!   ([`Surveyed::repeated`]).
+//! - A file that cannot be fetched -- a `.link` whose server is gone -- is
+//!   left out and said ([`Surveyed::unfetched`]); so is a file the corpus
+//!   table cannot hold -- an empty one, a name with a tab -- with the
+//!   reader's reason ([`Surveyed::refused`]).
+//! - The fuzz targets' seeds ([`Gate::Seed`]) are the [`SEEDS`] files of
+//!   at most [`SEED_MOST_BYTES`] bytes, of terms that let a file be
+//!   committed, that [`SEED_SEED`] chooses: small, so that every seed is
+//!   read within the replay's budget; and committable as they are -- a
+//!   file the repository would read as a text with letters beyond ASCII
+//!   (UTF-8 with no NUL byte, CONTRIBUTING section 1) is no seed, as a
+//!   corpus file is never rewritten.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Cursor;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use atomos_oci::fetch::{Fetcher, Scheduler};
+
+use crate::manifest::{Digest, Entry, Gate, Listing, Manifest, Packing, Source, order_key};
+use crate::store::{ASKING, MOST_ARCHIVE_BYTES};
+
+/// How many files are the fuzz targets' seeds.
+pub const SEEDS: usize = 32;
+
+/// The largest a seed may be.
+pub const SEED_MOST_BYTES: u64 = 16 << 10;
+
+/// The seed the seeds are chosen by: the day the survey was made,
+/// 2026-12-24, written as a number.
+pub const SEED_SEED: u64 = 20_261_224;
+
+/// The most bytes a file fetched by itself may have.
+pub const MOST_FILE_BYTES: u64 = 1 << 30;
+
+/// The hosts the survey asks: GitHub's archives and raw files, and hayro's
+/// asset host -- another host's, in place of each, for a test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hosts {
+    /// Where a GitHub repository's tree at a commit is had as a tar archive
+    /// packed with gzip: `<codeload>/<owner>/<repository>/tar.gz/<commit>`.
+    pub codeload: String,
+    /// Where a file of it is had by itself:
+    /// `<raw>/<owner>/<repository>/<commit>/<path>`.
+    pub raw: String,
+    /// Where hayro keeps the test files it does not carry:
+    /// `<hayro>/<kind>/<name>.pdf`.
+    pub hayro: String,
+}
+
+impl Hosts {
+    /// The hosts the corpus is published on.
+    #[must_use]
+    pub fn published() -> Self {
+        Self {
+            codeload: "https://codeload.github.com".to_owned(),
+            raw: "https://raw.githubusercontent.com".to_owned(),
+            hayro: "https://hayro-assets.dev".to_owned(),
+        }
+    }
+}
+
+/// What the survey found.
+#[derive(Debug, Default)]
+pub struct Surveyed {
+    /// Every file, source by source in the table's order, each source's by
+    /// path.
+    pub entries: Vec<Entry>,
+    /// The files that could not be fetched: where from, and why.
+    pub unfetched: Vec<(String, String)>,
+    /// The files the corpus table cannot hold: their paths, and why.
+    pub refused: Vec<(String, String)>,
+    /// How many files of each source were given already, by an earlier
+    /// source or by itself.
+    pub repeated: BTreeMap<String, usize>,
+}
+
+/// Why a source could not be listed at all.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Its home is not a GitHub repository, which its listing needs.
+    #[error("{source_name}: {home} is no GitHub repository, which a {listing} listing needs")]
+    NotGitHub {
+        /// The source.
+        source_name: String,
+        /// Its home.
+        home: String,
+        /// The listing's kind.
+        listing: &'static str,
+    },
+    /// What lists its files could not be fetched.
+    #[error("{source_name}: {url} could not be had")]
+    Fetched {
+        /// The source.
+        source_name: String,
+        /// The URL.
+        url: String,
+        /// Why, as the scheduler says it.
+        #[source]
+        source: atomos_oci::fetch::Error,
+    },
+    /// The archive or the test manifest does not read.
+    #[error("{source_name}: {url} does not read: {why}")]
+    Unread {
+        /// The source.
+        source_name: String,
+        /// Its URL.
+        url: String,
+        /// Why.
+        why: String,
+    },
+}
+
+/// A file listed: its name in the source, its bytes, and where it is
+/// fetched from.
+struct Listed {
+    name: String,
+    bytes: Vec<u8>,
+    origin: String,
+    member: Option<String>,
+}
+
+/// The owner and repository of a GitHub home.
+fn github(source: &Source, listing: &'static str) -> Result<(String, String), Error> {
+    source
+        .home
+        .strip_prefix("https://github.com/")
+        .and_then(|rest| rest.split_once('/'))
+        .filter(|(owner, repository)| {
+            !owner.is_empty() && !repository.is_empty() && !repository.contains('/')
+        })
+        .map(|(owner, repository)| (owner.to_owned(), repository.to_owned()))
+        .ok_or_else(|| Error::NotGitHub {
+            source_name: source.name.clone(),
+            home: source.home.clone(),
+            listing,
+        })
+}
+
+/// `path` as a URL's path holds it (RFC 3986 section 2): every byte but
+/// the unreserved characters and `/` written as `%` and its two
+/// hexadecimal digits -- a space in "Isartor test files" among them.
+fn escaped(path: &str) -> String {
+    path.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+/// Whether `name` is a PDF file's, by its suffix.
+fn is_pdf(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".pdf")
+}
+
+/// The bytes at `url`, at most `most`, for `source`.
+fn fetched(source: &Source, url: &str, fetcher: &Fetcher, most: u64) -> Result<Vec<u8>, Error> {
+    fetcher.bytes(url, most).map_err(|error| Error::Fetched {
+        source_name: source.name.clone(),
+        url: url.to_owned(),
+        source: error,
+    })
+}
+
+/// The members of the archive at `url`, packed as `packing`, each by its
+/// path and bytes, that `wanted` takes.
+fn members(
+    source: &Source,
+    url: &str,
+    packing: Packing,
+    fetcher: &Fetcher,
+    wanted: &dyn Fn(&str) -> bool,
+) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let archive = fetched(source, url, fetcher, MOST_ARCHIVE_BYTES)?;
+    let unread = |why: String| Error::Unread {
+        source_name: source.name.clone(),
+        url: url.to_owned(),
+        why,
+    };
+    let limits = atomos_archive::limits::Limits::default();
+    let mut members = Vec::new();
+    match packing {
+        Packing::TarGz => {
+            let mut reader = atomos_archive::tar::Reader::bounded(
+                flate2::read::GzDecoder::new(Cursor::new(archive)),
+                limits,
+            );
+            while let Some(member) = reader
+                .next_member()
+                .map_err(|error| unread(atomos_error::said(&error)))?
+            {
+                let name = String::from_utf8_lossy(&member.name).into_owned();
+                let file = matches!(
+                    member.kind,
+                    atomos_archive::tar::Kind::Regular | atomos_archive::tar::Kind::Contiguous
+                );
+                if file && wanted(&name) {
+                    let bytes = reader
+                        .contents(member.size)
+                        .map_err(|error| unread(atomos_error::said(&error)))?;
+                    members.push((name, bytes));
+                }
+            }
+        }
+        Packing::Zip => {
+            let mut input = Cursor::new(archive);
+            let read = atomos_archive::zip::read(&mut input, &limits)
+                .map_err(|error| unread(atomos_error::said(&error)))?;
+            for entry in read.entries {
+                if entry.kind == atomos_archive::zip::Kind::File && wanted(&entry.name) {
+                    let bytes = entry
+                        .contents(&mut input)
+                        .map_err(|error| unread(atomos_error::said(&error)))?;
+                    members.push((entry.name, bytes));
+                }
+            }
+        }
+    }
+    Ok(members)
+}
+
+/// The path of a member of a GitHub tree archive beneath `path`, without
+/// the archive's first directory (`<repository>-<commit>/`) or `path`.
+fn beneath<'a>(member: &'a str, path: &str) -> Option<&'a str> {
+    let (_, inside) = member.split_once('/')?;
+    if path == "." {
+        return Some(inside);
+    }
+    inside.strip_prefix(path)?.strip_prefix('/')
+}
+
+/// The members of `source`'s GitHub tree at its version beneath `path` whose
+/// names `suffix` ends, each by its path beneath `path` and its path in
+/// the repository, with its bytes.
+fn tree(
+    source: &Source,
+    path: &str,
+    suffix: &dyn Fn(&str) -> bool,
+    fetcher: &Fetcher,
+    hosts: &Hosts,
+) -> Result<Vec<(String, String, Vec<u8>)>, Error> {
+    let (owner, repository) = github(source, "tree or links")?;
+    let url = format!(
+        "{}/{owner}/{repository}/tar.gz/{}",
+        hosts.codeload, source.version
+    );
+    let members = members(source, &url, Packing::TarGz, fetcher, &|name| {
+        suffix(name) && beneath(name, path).is_some()
+    })?;
+    Ok(members
+        .into_iter()
+        .filter_map(|(member, bytes)| {
+            let inside = member
+                .split_once('/')
+                .map(|(_, inside)| inside.to_owned())?;
+            Some((beneath(&member, path)?.to_owned(), inside, bytes))
+        })
+        .collect())
+}
+
+/// Each of `files` -- a name and the URL it is fetched from -- fetched,
+/// [`ASKING`] at once, as the store fetches; and the URLs that could not
+/// be had, with why, in their order.
+fn each_fetched(
+    files: &[(String, String)],
+    fetcher: &Fetcher,
+) -> (Vec<Listed>, Vec<(String, String)>) {
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new((Vec::new(), Vec::new()));
+    std::thread::scope(|scope| {
+        for _ in 0..ASKING {
+            scope.spawn(|| {
+                while let Some((name, origin)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let answer = fetcher.bytes(origin, MOST_FILE_BYTES);
+                    let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+                    match answer {
+                        Ok(bytes) => done.0.push(Listed {
+                            name: name.clone(),
+                            bytes,
+                            origin: origin.clone(),
+                            member: None,
+                        }),
+                        Err(error) => done.1.push((origin.clone(), atomos_error::said(&error))),
+                    }
+                }
+            });
+        }
+    });
+    let (had, mut gone) = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    gone.sort();
+    (had, gone)
+}
+
+/// The files `source` lists, each fetched, and the files that could not
+/// be.
+fn listed(
+    source: &Source,
+    fetcher: &Fetcher,
+    hosts: &Hosts,
+    unfetched: &mut Vec<(String, String)>,
+) -> Result<Vec<Listed>, Error> {
+    let fetch_each = |files: Vec<(String, String)>, unfetched: &mut Vec<(String, String)>| {
+        let (had, gone) = each_fetched(&files, fetcher);
+        unfetched.extend(gone);
+        had
+    };
+    match &source.listing {
+        Listing::Tree(path) => {
+            let (owner, repository) = github(source, "tree")?;
+            Ok(tree(source, path, &is_pdf, fetcher, hosts)?
+                .into_iter()
+                .map(|(name, inside, bytes)| Listed {
+                    name,
+                    bytes,
+                    origin: format!(
+                        "{}/{owner}/{repository}/{}/{}",
+                        hosts.raw,
+                        source.version,
+                        escaped(&inside)
+                    ),
+                    member: None,
+                })
+                .collect())
+        }
+        Listing::Links(path) => {
+            let links = tree(
+                source,
+                path,
+                &|name| name.strip_suffix(".link").is_some(),
+                fetcher,
+                hosts,
+            )?
+            .into_iter()
+            .map(|(name, _, written)| {
+                (
+                    name.trim_end_matches(".link").to_owned(),
+                    String::from_utf8_lossy(&written).trim().to_owned(),
+                )
+            })
+            .collect();
+            Ok(fetch_each(links, unfetched))
+        }
+        Listing::Archive(url) => {
+            let packing = Packing::of(url).unwrap_or(Packing::TarGz);
+            Ok(members(source, url, packing, fetcher, &is_pdf)?
+                .into_iter()
+                .map(|(member, bytes)| Listed {
+                    name: member.clone(),
+                    bytes,
+                    origin: url.clone(),
+                    member: Some(member),
+                })
+                .collect())
+        }
+        Listing::Hayro(kind) => {
+            let named = hayro(source, kind, fetcher, hosts)?;
+            Ok(fetch_each(named, unfetched))
+        }
+    }
+}
+
+/// The files hayro's test manifest of `kind` names, each by its name and
+/// the URL it is fetched from.
+fn hayro(
+    source: &Source,
+    kind: &str,
+    fetcher: &Fetcher,
+    hosts: &Hosts,
+) -> Result<Vec<(String, String)>, Error> {
+    let (owner, repository) = github(source, "hayro")?;
+    let raw = format!(
+        "{}/{owner}/{repository}/{}/tests",
+        hosts.raw, source.version
+    );
+    let url = format!("{raw}/manifest_{kind}.json");
+    let unread = |why: String| Error::Unread {
+        source_name: source.name.clone(),
+        url: url.clone(),
+        why,
+    };
+    let written = fetched(source, &url, fetcher, MOST_FILE_BYTES)?;
+    let items: Vec<serde_json::Value> =
+        serde_json::from_slice(&written).map_err(|error| unread(atomos_error::said(&error)))?;
+    let mut named = Vec::new();
+    for item in items {
+        // An item is its name, or an object naming it with what hayro's
+        // runner reads: `link` where a custom file is on the asset host,
+        // `file` where it lies elsewhere in the repository.
+        let (id, link, file) = match &item {
+            serde_json::Value::String(id) => (id.as_str(), false, None),
+            serde_json::Value::Object(fields) => (
+                fields
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| unread(format!("an item without an id: {item}")))?,
+                fields.get("link").and_then(serde_json::Value::as_bool) == Some(true),
+                fields.get("file").and_then(serde_json::Value::as_str),
+            ),
+            other => return Err(unread(format!("an item that is no name: {other}"))),
+        };
+        let origin = if kind != "custom" || link {
+            format!("{}/{kind}/{}.pdf", hosts.hayro, escaped(id))
+        } else {
+            let file = file.map_or_else(|| format!("pdfs/custom/{id}.pdf"), str::to_owned);
+            format!("{raw}/{}", escaped(&file))
+        };
+        named.push((format!("{id}.pdf"), origin));
+    }
+    Ok(named)
+}
+
+/// Every source of `sources` listed through `scheduler` from `hosts`, each
+/// file fetched, held once, and the seeds chosen.
+///
+/// # Errors
+///
+/// [`Error`] for the first source that cannot be listed at all.
+pub fn survey(sources: &Manifest, scheduler: &Scheduler, hosts: &Hosts) -> Result<Surveyed, Error> {
+    let fetcher = scheduler.fetcher();
+    let mut surveyed = Surveyed::default();
+    let mut kept: BTreeMap<Digest, usize> = BTreeMap::new();
+    let mut uncommittable = BTreeSet::new();
+    for source in sources.sources() {
+        let mut files = listed(source, &fetcher, hosts, &mut surveyed.unfetched)?;
+        files.sort_by(|a, b| a.name.cmp(&b.name));
+        for file in files {
+            let digest = Digest::of(&file.bytes);
+            if let Some(index) = kept.get(&digest) {
+                surveyed.entries[*index]
+                    .gates
+                    .extend(source.gates.iter().copied());
+                *surveyed.repeated.entry(source.name.clone()).or_default() += 1;
+                continue;
+            }
+            let entry = Entry {
+                path: format!("{}/{}", source.name, file.name),
+                digest,
+                size: u64::try_from(file.bytes.len()).unwrap_or(u64::MAX),
+                origin: file.origin,
+                member: file.member,
+                gates: source.gates.clone(),
+            };
+            match sources.admits(&entry) {
+                Ok(()) => {
+                    if !committable(&file.bytes) {
+                        uncommittable.insert(surveyed.entries.len());
+                    }
+                    kept.insert(digest, surveyed.entries.len());
+                    surveyed.entries.push(entry);
+                }
+                Err(why) => surveyed.refused.push((entry.path, why.to_string())),
+            }
+        }
+    }
+    choose_seeds(sources, &mut surveyed.entries, &uncommittable);
+    Ok(surveyed)
+}
+
+/// Whether `bytes` can be committed as they are, as a seed is: the
+/// repository holds a file with no NUL byte that is UTF-8 as a text, whose
+/// letters are ASCII (CONTRIBUTING section 1), and a corpus file is never
+/// rewritten -- so a file with a NUL byte, one that is not UTF-8, or one
+/// that is ASCII.
+fn committable(bytes: &[u8]) -> bool {
+    bytes.contains(&0) || std::str::from_utf8(bytes).is_err() || bytes.is_ascii()
+}
+
+/// The seeds chosen among `entries`: of terms that are redistributed, at
+/// most [`SEED_MOST_BYTES`], committable as they are (their indices not
+/// among `uncommittable`), the first [`SEEDS`] in [`SEED_SEED`]'s order
+/// ([`order_key`]).
+fn choose_seeds(sources: &Manifest, entries: &mut [Entry], uncommittable: &BTreeSet<usize>) {
+    let mut candidates: Vec<([u8; 32], usize)> = entries
+        .iter()
+        .enumerate()
+        .filter(|(index, entry)| {
+            !uncommittable.contains(index)
+                && entry.size <= SEED_MOST_BYTES
+                && sources
+                    .source(entry.source())
+                    .and_then(|source| sources.terms(source))
+                    .is_some_and(|terms| terms.redistributed)
+        })
+        .map(|(index, entry)| (order_key(SEED_SEED, &entry.path), index))
+        .collect();
+    candidates.sort_unstable();
+    for (_, index) in candidates.into_iter().take(SEEDS) {
+        entries[index].gates.insert(Gate::Seed);
+    }
+}
+
+/// The corpus table of `entries`, as `corpus.tsv` holds it.
+#[must_use]
+pub fn written(entries: &[Entry]) -> String {
+    let mut table = String::from(
+        "# The corpus files (decision 0254 section 8, roadmap M22.193), each by its\n\
+         # SHA-256 and size, fetched from its origin by atomos_pdf_lab::store.\n\
+         # @generated by `cargo xtask pdf-lab survey` (atomos_pdf_lab::survey)\n\
+         # from sources.tsv and the sources it names; never edited by hand.\n\
+         # kind: data\n\
+         # columns:\tpath\tsha256\tsize\torigin\tmember\tgates\n",
+    );
+    table.extend(entries.iter().map(Entry::row));
+    table
+}

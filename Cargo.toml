@@ -223,6 +223,7 @@ members = [
     "crates/atomos-recovery",
     "crates/atomos-pam",
     "crates/atomos-intake",
+    "crates/atomos-pdf-lab",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -542,6 +543,7 @@ atomos-usb = { path = "crates/atomos-usb", version = "0.1.0" }
 atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
+atomos-pdf-lab = { path = "crates/atomos-pdf-lab", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
 atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
 atomos-terminal-text = { path = "crates/atomos-terminal-text", version = "0.1.0" }
