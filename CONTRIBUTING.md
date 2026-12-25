@@ -1251,6 +1251,7 @@ can test.
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped |
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
+| `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, which the bench operates its copies by and the effect stage's test founds them by |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
@@ -2345,6 +2346,13 @@ inherited from the workspace, each by the crate it is:
   test of a project's run (decision 0277 §6). It is a check, as
   `atomos-cyclonedx` is, and the direction table names it on no crate's
   line.
+- `atomos-example-operation` depends on nothing at all: data alone, how
+  each example that builds only with an administrator is operated to its
+  first build (roadmap M15.116). `atomos-ci` depends on it, whose bench
+  operates its copies of the examples by it, so it links nothing of the
+  product; `atomos-cli`'s tests take it as a development dependency, the
+  effect stage's test of each example founding the example by the same
+  data, so that the two cannot drift apart.
 - `atomos-frametrace` depends on `atomos-output`, through which its
   commands say what they judged, and on nothing else of this project.
   `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its

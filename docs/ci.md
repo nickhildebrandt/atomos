@@ -596,13 +596,13 @@ init`, with a key of the bench run's own -- made in the run's directory,
 under a passphrase drawn for the run, removed when the run ends -- and then
 `atomos validate` asked until it is content, each refusal answered by the
 write or the vault entry it asks for. What the bench may write is data,
-each write keyed by what its refusal says (`STUDIO_OPERATED` and
-`OFFICE_OPERATED` in `crates/atomos-ci/src/bench/scenario.rs`): the
-studio's three machines' `updates`, the one administrator acknowledged, the
+each write keyed by what its refusal says (`STUDIO` and `OFFICE` of the
+crate `atomos-example-operation`, the one data the effect stage's test of
+each example founds it by too): the studio's three machines' `updates`, the
 desks' unbuilt receiver acknowledged, the router's two vault entries
 generated, and the desks' socket; the office's two machines' `updates`, the
-one administrator acknowledged, the file server's unbuilt receiver
-acknowledged, and the gateway's vault entry generated. A refusal nothing answers,
+file server's unbuilt receiver acknowledged, and the gateway's vault entry
+generated. A refusal nothing answers,
 or answered already, stops the bench; so does a write of the candidate's
 data that its `atomos` never asks for, so that the data cannot outlive its
 refusal. The version before is operated as far as the data reaches; where
