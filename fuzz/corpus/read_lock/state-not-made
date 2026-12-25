@@ -5,12 +5,12 @@
 # repository. Not edited by hand.
 base sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 archive eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-release http://deb.debian.org/debian/dists/trixie/InRelease 1789199741
+release debian/dists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1791300000
+release debian-security/dists/trixie-security/InRelease 1791300000
 index main/binary-amd64/Packages bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 56620099
 index main/binary-hurd-amd64/Packages absent
-package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 http://deb.debian.org/debian/pool/main/libssl3t64_3.5.1-1_amd64.deb gw nas
-package vim 2:9.1.1230-2 amd64 5a927d87afcb4aa5a0779ee65683d4402700f443d42636d54359a4509dedd57f 1003 http://deb.debian.org/debian/pool/main/vim_2:9.1.1230-2_amd64.deb gw
-package zfsutils-linux 2.3.2-2 amd64 1088009c53b08e813883d43fd1d31f373eee71dfa33ad4c119308701e5a095dd 1014 http://deb.debian.org/debian/pool/main/zfsutils-linux_2.3.2-2_amd64.deb nas
+package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 debian/pool/main/libssl3t64_3.5.1-1_amd64.deb gw nas
+package vim 2:9.1.1230-2 amd64 5a927d87afcb4aa5a0779ee65683d4402700f443d42636d54359a4509dedd57f 1003 debian/pool/main/vim_2:9.1.1230-2_amd64.deb gw
+package zfsutils-linux 2.3.2-2 amd64 1088009c53b08e813883d43fd1d31f373eee71dfa33ad4c119308701e5a095dd 1014 debian/pool/main/zfsutils-linux_2.3.2-2_amd64.deb nas
