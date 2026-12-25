@@ -18,7 +18,7 @@ use std::path::Path;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{powered_off_at_once, tail};
 use crate::acceptance::slots::{
     Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
     the_firmware, writes_said,
@@ -155,9 +155,8 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         publication.contains(&format!("flipped fell back to {}", sealed.second.version)),
         "{publication}"
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .expect("the machine shut down");
+    // An ordinary shutdown, held up by nothing (measurement 0358).
+    powered_off_at_once(&mut machine);
     drop(machine);
 
     runs_on_without_its_vault(&sealed, &at);
@@ -167,9 +166,9 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
 /// the seal is handed on -- its headers hold -- and opens nothing; the
 /// keyring opens nothing either, asks for nothing, says how the vault is
 /// recovered, its fallback is asked, and the machine runs on: no halt
-/// (decision 0152).
+/// (decision 0152); powered off, its stop is held up by nothing it started.
 fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
-    let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
+    let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, true));
     let refused = plain(&machine.waiting_for(
         "the machine running on without its vault, or halted",
         Timeout::Boot.duration(),
@@ -191,4 +190,9 @@ fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
     for line in [HALTED, "atomos-ask-password-serial"] {
         assert!(!refused.contains(line), "{line}:\n{}", tail(&refused));
     }
+    // Powered off at once: nothing it started holds its stop up, the
+    // failed keyring's fallback among them (measurement 0358). Decision
+    // 0152 §7 took away the halt by the keyring's failure, so the power-off
+    // is the stop that is left to hold.
+    powered_off_at_once(&mut machine);
 }
