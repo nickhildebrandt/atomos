@@ -886,6 +886,7 @@ pub(crate) mod tests {
         needs: &[],
         carried: true,
         tested_on_machines: false,
+        plane: false,
         profile: "release",
     };
 
