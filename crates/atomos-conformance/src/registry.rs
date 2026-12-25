@@ -39,7 +39,9 @@ use crate::{CHANGE_RULES, RULES};
 
 /// The rules a book states with an id that no check of this crate holds:
 /// decision 0264's conditions of the composition model, each by its id in
-/// its table, which `atomos-composition` holds by construction; and two of
+/// its table, which `atomos-composition` holds by construction -- the
+/// eleventh, the finished image's accounts and groups what the composition
+/// meets, `atomos_engine::derived` before packing; and two of
 /// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
 /// examples, run as the pages show them (C-DOCS-2), and every build ending
 /// with what its image needs (C-DOCS-4).
@@ -54,6 +56,7 @@ pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-8",
     "C-COMPOSITION-9",
     "C-COMPOSITION-10",
+    "C-COMPOSITION-11",
     "C-DOCS-2",
     "C-DOCS-4",
 ];
@@ -303,7 +306,7 @@ mod tests {
         );
         assert_eq!(IDS[stated], "C-COMPOSITION-1");
         assert!(IDS.iter().all(|id| registered(id)));
-        for id in ["C-COMPOSITION-11", "C-LISTS-3", "R6.6", "C-UNSAFE-1 ", ""] {
+        for id in ["C-COMPOSITION-12", "C-LISTS-3", "R6.6", "C-UNSAFE-1 ", ""] {
             assert!(!registered(id), "{id:?} registered");
         }
     }
