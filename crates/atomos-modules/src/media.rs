@@ -26,6 +26,21 @@
 //!   WirePlumber and the PulseAudio server carry a drop-in with what a
 //!   person's service manager can lay on them ([`systemd::UserDaemon`]),
 //!   realtime scheduling refused, so that no service takes it for itself.
+//! - **A sound device plugged in takes the sound** (the coordinator's ruling
+//!   on lane soundcontinuity's review, D-20261224-0540): WirePlumber, given
+//!   no choice of the person's, makes the device of the highest
+//!   `priority.session` the default and moves every stream with no target
+//!   of its own there. Its ALSA monitor ranks a USB card as the machine's
+//!   own (1009 both) and keeps the default it has; atomos ranks a USB or
+//!   Bluetooth device's playback and capture above every card of the
+//!   machine's own ([`PLUGGED_IN`]), so that a headset plugged in takes the
+//!   default and the running streams, and pulled out the sound goes back.
+//!   A display's sound -- HDMI, `DisplayPort`, a USB card's HDMI profile -- is
+//!   not raised: a monitor plugged in is seldom meant to speak. A choice the
+//!   person makes by hand (`default.configured.*`) WirePlumber ranks above
+//!   every priority and remembers, as it does a device chosen before when
+//!   that one goes, so it wins from then on, also when the device is
+//!   plugged in again.
 //! - **GStreamer, with a desktop session** (R22.18): its base and good sets,
 //!   its PipeWire elements, GTK 4's paintable sink and GTK's own media
 //!   backend -- and, where the project consents to codecs under patent pools
@@ -89,6 +104,52 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/61-atomos-media.conf";
 
 /// The input that carries [`NEVER_PLAYED_BY`], with a desktop session alone.
 const UNRANKED: &str = "unranked";
+
+/// WirePlumber's drop-in of the media stack: [`plugged_in`].
+pub const PLUGGED_IN: &str = "/etc/wireplumber/wireplumber.conf.d/61-atomos-plugged-in.conf";
+
+/// The profiles of a USB card's node that are its own sound -- ALSA's card
+/// profiles' names (`analog-stereo`, `iec958-stereo`, `mono-fallback`,
+/// `multichannel-output`, `pro-output-0`) -- and not a display's: no
+/// `hdmi-`.
+pub const PLUGGED_PROFILES: [&str; 5] = ["analog", "iec958", "mono", "multichannel", "pro"];
+
+/// The `priority.session` of a plugged-in device's playback and of its
+/// capture: above WirePlumber's own for any card of the machine's (1009
+/// and 2009 at most, a Bluetooth device's 1010 and 2010).
+pub const PLUGGED_PRIORITY: (u32, u32) = (1500, 2500);
+
+/// What [`PLUGGED_IN`] holds: WirePlumber's ALSA and Bluetooth monitors'
+/// rules that raise a USB card's own profiles and a Bluetooth device's nodes
+/// to [`PLUGGED_PRIORITY`] -- appended to WirePlumber's own rules, as its
+/// fragments' arrays are.
+#[must_use]
+pub fn plugged_in() -> String {
+    let profiles = PLUGGED_PROFILES.join("|");
+    let (playback, capture) = PLUGGED_PRIORITY;
+    let rule = |name: &str, priority: u32| {
+        format!(
+            "  {{\n    matches = [ {{ node.name = \"~{name}\" }} ]\n    \
+             actions = {{ update-props = {{ priority.session = {priority} }} }}\n  }}\n"
+        )
+    };
+    format!(
+        "# A sound device a person plugs in takes the default and the running streams;\n\
+         # a display's sound does not. A person's own choice ranks above these.\n\
+         monitor.alsa.rules = [\n{}{}]\n\
+         monitor.bluez.rules = [\n{}{}]\n",
+        rule(
+            &format!("^alsa_output\\\\.usb-.*\\\\.({profiles})-"),
+            playback
+        ),
+        rule(
+            &format!("^alsa_input\\\\.usb-.*\\\\.({profiles})-"),
+            capture
+        ),
+        rule("^bluez_output\\\\.", playback),
+        rule("^bluez_input\\\\.", capture),
+    )
+}
 
 /// What [`ENVIRONMENT`] holds: GStreamer's ranks of its features, each of
 /// [`NEVER_PLAYED_BY`] at NONE.
@@ -217,7 +278,7 @@ impl Module for Media {
                 .flat_map(|service| [Some(service.drop_in()), service.socket_drop_in()])
                 .flatten()
                 .map(Place::path)
-                .fold(step, Step::writes),
+                .fold(step.writes(Place::path(PLUGGED_IN)), Step::writes),
         ])
     }
 
@@ -235,6 +296,16 @@ impl Module for Media {
                 },
             )?;
         }
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: PLUGGED_IN.to_owned(),
+                contents: plugged_in(),
+                because: "a USB or Bluetooth sound device plugged in takes the default and the \
+                          running streams, a display's sound does not (media)"
+                    .to_owned(),
+            },
+        )?;
         SOUND_SERVICES
             .iter()
             .try_for_each(|service| systemd::harden_user(build.image, service))
