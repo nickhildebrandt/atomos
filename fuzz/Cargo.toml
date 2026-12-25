@@ -707,6 +707,12 @@ atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 # (`read_pdf_font`, `read_cmap`, `read_type1`).
 atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
 
+# An OSCAL catalogue, read as the Grundschutz++ catalogue's pin reads it
+# (`read_oscal_catalogue`, roadmap M14.30), and a release of the catalogue
+# read as the pin admits one (`pin_grundschutz_catalogue`).
+atomos-compliance = { path = "../crates/atomos-compliance" }
+atomos-oscal = { path = "../crates/atomos-oscal" }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -2587,3 +2593,11 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "read_oscal_catalogue"
+path = "targets/read_oscal_catalogue.rs"
+
+[[bin]]
+name = "pin_grundschutz_catalogue"
+path = "targets/pin_grundschutz_catalogue.rs"
