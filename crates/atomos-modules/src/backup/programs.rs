@@ -5,13 +5,14 @@
 //! the powers of ZFS's that account was given and nothing else. Their
 //! placeholders, `@NAME@`, are filled by [`program`] from the schema's names.
 
+use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS, ENDPOINT_ACCOUNT, LOCAL_KEEP_DAYS,
     MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
     ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
-    RESTORED, RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOT_PREFIX, SNAPSHOTS,
-    SNAPSHOTTED, STAGING, THIN_ACCOUNT, THINS,
+    RESTORED, RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING,
+    THIN_ACCOUNT, THINS,
 };
 
 /// Where a hub keeps what it knows of each machine it pulls, a file each,
