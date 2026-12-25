@@ -1,0 +1,16 @@
+TN:unit,diff
+SF:/src/a.c
+VER:4e3f1a
+FNL:0,3,9
+FNA:0,2,main
+FN:12,helper
+FNDA:0,helper
+BRDA:5,e0,thrown,1
+BRDA:5,1,!enable,-
+MCDC:6,2,t,1,0,enable
+MCDC:6,2,f,0,1,ready
+DA:3,2,d41d8cd98f00b204e9800998ecf8427e
+DA:4,0
+LF:2
+LH:1
+end_of_record

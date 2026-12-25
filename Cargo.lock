@@ -593,6 +593,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-code-coverage"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-xml",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [

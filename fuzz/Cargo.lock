@@ -289,6 +289,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-code-coverage"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-xml",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
@@ -704,6 +715,7 @@ dependencies = [
  "atomos-cbor",
  "atomos-ci",
  "atomos-clocks-model",
+ "atomos-code-coverage",
  "atomos-composition",
  "atomos-compositor",
  "atomos-config",
