@@ -6,8 +6,7 @@ that find the system's slot on any disk and read it
 through dm-verity -- below `modules`, with their own `modules.dep`,
 `modules.softdep` and `modules.alias`, chosen from the disks' drivers and
 atomos-init's declarations as roots (roadmap M15.71), about 2.5 MB ([the init](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity),
-decision 0061) -- the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
-[the init](../boot/atomos-init.md)), the image's own command line at
+decision 0061) -- the image's own command line at
 `atomos/cmdline` -- the bytes of the UKI's `.cmdline` again, where no boot
 entry replaces them, which the init reads the root from and holds the
 kernel's line to ([decision 0102](../decisions/0102-the-image-s-own-command-line.md),
@@ -16,6 +15,16 @@ of all, the processor's microcode, on a real machine whose project consents
 to what is proprietary. The root filesystem is not in it: it lies in its slot on the disk
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
 on every machine (decision 0063).
+
+**No shell, and no program but `atomos-init` and the loader and libraries
+it names** (D-20261224-1352, Q-094 as amended): a root shell on a console is
+root without a credential, and a machine whose version does not start gives
+way to the version before by itself, then to the version before or its
+atomos Setup chosen in the boot menu
+([the init](../boot/atomos-init.md#if-it-fails-one-sentence-says-why-and-what-comes-next)).
+A check of class S holds every program of the initramfs to `atomos-init`
+and what it names (`crates/atomos-engine/tests/deliver.rs`, and on a built
+image `crates/atomos-cli/tests/acceptance/building.rs`).
 
 It travels inside the [UKI](uki.md) as the `.initrd` section, so it is never a
 file on a disk anywhere.

@@ -5,8 +5,10 @@
 //! `modules.dep`, `modules.softdep` and `modules.alias` `depmod` would write
 //! for them, read out of each module's `.modinfo` by the one reader of the
 //! kernel's modules ([`atomos_kernel_modules::modinfo`]); and in a measured
-//! run (roadmap M0.101) those of the machine's share, with the first program
-//! that mounts it ([`measured`]).
+//! run (roadmap M0.101) those of the machine's share: among them for a
+//! guest of `atomos-init`, which mounts the share itself
+//! ([`atomos_init::measurement`]), and with a first program of the guest's
+//! own that mounts it for a guest that is a script ([`measured_script`]).
 
 use std::collections::BTreeMap;
 
@@ -20,7 +22,7 @@ use atomos_kernel_modules::{aliases, dependencies};
 use super::Parts;
 
 /// Of [`MODULES`], the drivers of a measured machine's share and every
-/// module they need (`atomos_engine::measured::DRIVERS`, roadmap M0.101).
+/// module they need (`atomos_init::measurement::DRIVERS`, roadmap M0.101).
 pub(super) const FOR_THE_SHARE: [&str; 10] = [
     "crypto/crc32c_generic.ko.xz",
     "drivers/nvdimm/libnvdimm.ko.xz",
@@ -34,11 +36,17 @@ pub(super) const FOR_THE_SHARE: [&str; 10] = [
     "fs/ext4/ext4.ko.xz",
 ];
 
-/// Where a measured guest's first program finds the `busybox` it is a
-/// script of: apart from `/bin`, where `atomos-init` looks for a rescue
-/// shell, so that a measured guest's init finds the shells an unmeasured
-/// one does.
+/// Where a measured script guest's first program finds the `busybox` it is
+/// a script of: apart from `/bin`, so that the guest's own script finds
+/// what an unmeasured one does.
 pub(super) const MEASUREMENT_SHELL: &str = "atomos/measurement/busybox";
+
+/// The first program the kernel starts in a measured script guest's
+/// initramfs ([`measured_script`]).
+const FIRST_PROGRAM: &str = "atomos/measurement/init";
+
+/// Where a measured script guest's share drivers are in its initramfs.
+const DRIVERS_IN_THE_ARCHIVE: &str = "atomos/measurement/modules";
 
 /// Of [`MODULES`], those an image's initramfs carries for `atomos-init`
 /// (decision 0061, roadmap M15.71): squashfs and the overlay, the system is
@@ -85,9 +93,17 @@ pub(super) const FOR_THE_ESP: [&str; 4] = [
 /// of just them -- as the build's `deliver` takes them out of what `depmod`
 /// wrote, read here as `depmod` reads them: out of each module's
 /// `.modinfo`, what it depends on, what it loads around itself and the
-/// devices it is for.
+/// devices it is for. In a measured run the share's drivers too
+/// ([`FOR_THE_SHARE`]), as a measured image's initramfs carries them for its
+/// `atomos-init`.
 pub(super) fn initramfs_modules(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    drivers_of(parts, &FOR_THE_INITRAMFS)
+    match atomos_testkit::measured::measurement() {
+        Some(_) => drivers_of(
+            parts,
+            &[&FOR_THE_INITRAMFS[..], &FOR_THE_SHARE[..]].concat(),
+        ),
+        None => drivers_of(parts, &FOR_THE_INITRAMFS),
+    }
 }
 
 /// The modules `relatives` -- of [`MODULES`], each with every module it
@@ -165,15 +181,18 @@ pub(super) fn module_info(compressed: &[u8]) -> Modinfo {
     modinfo::read(&module).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// In a measured run (`atomos_testkit::measured`, roadmap M0.101), `fs`
-/// given what a measured image's initramfs carries for its machine's share
-/// -- its drivers, in the order the build's `atomos_engine::measured::ordered`
-/// loads them, which `modules.dep` is written for here out of each
-/// module's `.modinfo`, as `depmod` writes it; a `busybox` of its own; and
-/// the first program that mounts the share and becomes `/init` -- and
-/// `line`, the UKI's command line, with the parameter that starts that
-/// program; `line` as it is in any other run.
-pub(super) fn measured(parts: &Parts, fs: &mut Initramfs, line: &str) -> String {
+/// In a measured run (`atomos_testkit::measured`, roadmap M0.101), a
+/// script guest's `fs` given what mounts its machine's share before its
+/// script runs -- the share's drivers, in the order the build's
+/// `atomos_engine::measured::ordered` loads them, which `modules.dep` is
+/// written for here out of each module's `.modinfo`, as `depmod` writes it;
+/// a `busybox` of its own; and a first program, a script of it, that mounts
+/// the share, names it to the programs the guest runs and becomes `/init` --
+/// and `line`, the UKI's command line, with the parameter that starts that
+/// program; `line` as it is in any other run. A guest of `atomos-init`
+/// needs none of it: a measured `atomos-init` mounts the share itself
+/// ([`measured_line`]).
+pub(super) fn measured_script(parts: &Parts, fs: &mut Initramfs, line: &str) -> String {
     use atomos_engine::measured;
 
     if atomos_testkit::measured::measurement().is_none() {
@@ -202,7 +221,7 @@ pub(super) fn measured(parts: &Parts, fs: &mut Initramfs, line: &str) -> String 
         let relative = path.trim_start_matches("kernel/");
         let name = relative.rsplit('/').next().unwrap_or(relative);
         fs.add(
-            &format!("{}/{name}", measured::DRIVERS_IN_THE_ARCHIVE),
+            &format!("{DRIVERS_IN_THE_ARCHIVE}/{name}"),
             0o644,
             Entry::File(parts.module(relative)),
         )
@@ -212,20 +231,60 @@ pub(super) fn measured(parts: &Parts, fs: &mut Initramfs, line: &str) -> String 
     fs.add(MEASUREMENT_SHELL, 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
     fs.add(
-        measured::INIT,
+        FIRST_PROGRAM,
         0o755,
-        Entry::File(measured::first_program(&format!("/{MEASUREMENT_SHELL}"), &names).into_bytes()),
+        Entry::File(first_program(&format!("/{MEASUREMENT_SHELL}"), &names).into_bytes()),
     )
     .unwrap();
-    measured_line(line)
+    format!("{line} rdinit=/{FIRST_PROGRAM}")
 }
 
-/// `line`, the UKI's command line, as a guest of this run is started with
-/// it: in a measured run with the parameter that starts the measurement's
-/// first program ([`measured`]).
+/// The first program of a measured script guest's initramfs, a script of
+/// the `busybox` at `busybox` there, which loads `modules` -- the files
+/// under [`DRIVERS_IN_THE_ARCHIVE`], in the order they load in -- mounts the
+/// share -- its device waited for five seconds at most, as libnvdimm makes
+/// it after its drivers' load returns ([`atomos_init::measurement::DEVICE`])
+/// -- and becomes the guest's `/init`, with the share named to what it
+/// runs; with none, it becomes `/init` unmeasured. What it says goes to the
+/// kernel's log, as a measured `atomos-init` says it
+/// ([`atomos_init::measurement::KEPT`]).
+fn first_program(busybox: &str, modules: &[&str]) -> String {
+    use atomos_init::measurement::{DEVICE, IN_THE_INITRAMFS, KEPT, RECORD, UNKEPT};
+    let said = |what: &str| format!("echo \"{what}\" >/dev/kmsg");
+    format!(
+        "#!{busybox} sh\n\
+         # A measured script guest's first program (atomos, roadmap M0.101).\n\
+         B={busybox}\n\
+         $B mount -t devtmpfs devtmpfs /dev\n\
+         for module in {modules}; do\n\
+         \x20   $B insmod /{DRIVERS_IN_THE_ARCHIVE}/$module || {refused}\n\
+         done\n\
+         n=0\n\
+         while [ ! -b {DEVICE} ] && [ $n -lt 50 ]; do $B usleep 100000; n=$((n + 1)); done\n\
+         $B mkdir -p {IN_THE_INITRAMFS}\n\
+         if [ -b {DEVICE} ] && $B mount -t ext4 -o dax=always,sync {DEVICE} {IN_THE_INITRAMFS}; then\n\
+         \x20   $B chmod 1777 {IN_THE_INITRAMFS}\n\
+         \x20   export LLVM_PROFILE_FILE={IN_THE_INITRAMFS}/{RECORD}\n\
+         \x20   {kept}\n\
+         else\n\
+         \x20   {unkept}\n\
+         fi\n\
+         $B umount /dev\n\
+         exec /init \"$@\"\n",
+        modules = modules.join(" "),
+        refused = said("atomos-measurement: $module did not load"),
+        kept = said(KEPT),
+        unkept = said(UNKEPT),
+    )
+}
+
+/// `line`, the UKI's command line, as a guest of `atomos-init` is started
+/// with it: in a measured run naming the record on the share
+/// ([`atomos_init::measurement::VARIABLE`]), which the measured
+/// `atomos-init` mounts and counts into.
 pub(super) fn measured_line(line: &str) -> String {
     match atomos_testkit::measured::measurement() {
-        Some(_) => format!("{line}{}", atomos_engine::measured::PARAMETER),
+        Some(_) => format!("{line} {}", atomos_init::measurement::VARIABLE),
         None => line.to_owned(),
     }
 }
