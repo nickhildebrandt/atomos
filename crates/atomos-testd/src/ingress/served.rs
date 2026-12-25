@@ -40,11 +40,13 @@ fn served(interface: &str, units: &mut dyn Units) -> Result<Said, String> {
                 "{interface} is not there, and its Kea runs: bound to nothing that is"
             ));
         }
+        // Found by the message's name and the interface the entry begins
+        // with, never by its prose (decision 0256).
         let missing = atomos_ingress::assessment::missing(interface);
         return units
             .said()?
             .into_iter()
-            .find(|said| said.contains(&missing))
+            .find(|said| said.starts_with(&missing))
             .map(content)
             .ok_or_else(|| {
                 format!(
@@ -176,12 +178,30 @@ mod tests {
         missing.keas = Looks::of([Ok(running(&[("guests", kea("b", 1, &[5]))]))]);
         missing.said = Some(Ok(vec![
             "something else".to_owned(),
-            atomos_ingress::assessment::missing("lan"),
+            format!(
+                "{}no interface here, and none of its sockets is (52:54:00:00:00:03)",
+                atomos_ingress::assessment::missing("lan")
+            ),
         ]));
         assert_eq!(
             asked(&mut missing),
             crate::answer::content(atomos_ingress::assessment::missing("lan")).written()
         );
+        // Another network said missing, or lan named past the entry's start:
+        // not lan's.
+        let mut other = machine(None);
+        other.keas = Looks::of([Ok(BTreeMap::new())]);
+        other.said = Some(Ok(vec![
+            format!(
+                "{}no interface here",
+                atomos_ingress::assessment::missing("lanes")
+            ),
+            format!(
+                "[network-unmade] {}",
+                atomos_ingress::assessment::missing("lan")
+            ),
+        ]));
+        assert_ne!(asked(&mut other), "held");
         let mut unsaid = machine(None);
         unsaid.keas = Looks::of([Ok(BTreeMap::new())]);
         assert_eq!(

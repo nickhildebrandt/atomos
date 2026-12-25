@@ -14,10 +14,19 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
 use atomos_hotplug::kernel;
-use atomos_hotplug::program::{self, Announcements, Places};
+use atomos_hotplug::program::{self, Announcements, Places, SIGNALS_LOST};
+use atomos_hotplug::service::{USB_NAME, USB_STATE};
+use atomos_journal::entry::Entry;
+use atomos_journal::message::hotplug::{
+    LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE, MODULE_TABLES_UNFORMED,
+    PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE, SLEEP_DELAY_REFUSED,
+    USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD, USB_RUNTIME_DIRECTORY_UNUSABLE,
+    USB_SERVICE_WORDS_REFUSED, USB_STATE_SEEN,
+};
+use atomos_journal::{Journal, Priority, Recorded, Recording};
 use atomos_testkit::timeout::Timeout;
 
-use common::{KEYBOARD, Machine, STICK};
+use common::{KEYBOARD, Machine, STICK, is, said};
 
 /// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
 /// The program's one argument every atomos program takes; decision 0068.
@@ -44,10 +53,14 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
             .output()
             .expect("the program runs");
         assert_eq!(out.status.code(), Some(2), "{words:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-hotplug: it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`\n"
+        // Its standard error no journal's stream: the entry as text, its
+        // priority and its message's name before it, one line.
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            said.starts_with(&format!("<3>[{}] ", USB_SERVICE_WORDS_REFUSED.name)),
+            "{said}"
         );
+        assert_eq!(said.lines().count(), 1, "{said}");
     }
 }
 
@@ -82,18 +95,52 @@ fn closed() -> kernel::Error {
     kernel::Error::Read(atomos_syscall_process::Errno::PIPE)
 }
 
-/// Reads `heard` into `journal` until it contains `wanted`, or the test's
-/// patience is spent: whether it does.
-fn heard_until(heard: &mpsc::Receiver<Vec<u8>>, journal: &mut String, wanted: &str) -> bool {
+/// Reads `heard` into `journal` until an entry of it is `wanted`, or the
+/// test's patience is spent: whether one is.
+fn heard_until(
+    heard: &mpsc::Receiver<Recorded>,
+    journal: &mut Vec<Recorded>,
+    wanted: impl Fn(&Recorded) -> bool,
+) -> bool {
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !journal.contains(wanted) {
+    while !journal.iter().any(&wanted) {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         match heard.recv_timeout(left) {
-            Ok(bytes) => journal.push_str(&String::from_utf8_lossy(&bytes)),
+            Ok(entry) => journal.push(entry),
             Err(_) => return false,
         }
     }
     true
+}
+
+/// An entry that says the USB interface `name` is held while the machine
+/// is `state`.
+fn held(name: &'static str, state: &'static str) -> impl Fn(&Recorded) -> bool {
+    move |entry| {
+        is(
+            entry,
+            &USB_HELD,
+            Priority::Notice,
+            &[(USB_NAME, name), (USB_STATE, state)],
+        )
+    }
+}
+
+/// An entry that says the service sees the machine `state`.
+fn seen(state: &'static str) -> impl Fn(&Recorded) -> bool {
+    move |entry| {
+        is(
+            entry,
+            &USB_STATE_SEEN,
+            Priority::Info,
+            &[(USB_STATE, state)],
+        )
+    }
+}
+
+/// An entry of `message` at the warning level.
+fn warned(message: &'static atomos_journal::message::Message) -> impl Fn(&Recorded) -> bool {
+    move |entry| is(entry, message, Priority::Warning, &[])
 }
 
 /// The places of `machine`, with a bus nobody listens on.
@@ -128,10 +175,10 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
         machine.plug("1-1", KEYBOARD, false);
         let (wake, told) = UnixStream::pair().expect("a pair");
         let (ready, readied) = mpsc::channel();
-        let (said, heard) = mpsc::channel::<Vec<u8>>();
+        let (entries, heard) = mpsc::channel::<Recorded>();
         let places = places(&machine);
         std::thread::spawn(move || {
-            let mut journal = Journal(said);
+            let mut journal = Sent(entries);
             program::serve(
                 &places,
                 seat,
@@ -152,19 +199,17 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
         wake.write_all(b"x").expect("announced");
         assert!(switched(&machine, "1-2", "1-2", "1"));
         wake.write_all(b"x").expect("announced");
-        let mut journal = String::new();
+        let mut journal = Vec::new();
         assert!(
-            heard_until(
-                &heard,
-                &mut journal,
-                "the USB 1-2:1.0 is held while the machine is locked"
-            ),
-            "{journal}"
+            heard_until(&heard, &mut journal, held("1-2:1.0", "locked")),
+            "{journal:?}"
         );
-        assert!(journal.contains("the machine is locked"), "{journal}");
-        if seat.is_some() {
-            assert!(journal.contains("<4>atomos-hotplug: logind cannot be reached, so nobody counts as present until it is"), "{journal}");
-        }
+        assert!(journal.iter().any(seen("locked")), "{journal:?}");
+        assert_eq!(
+            journal.iter().any(warned(&LOGIND_UNREACHABLE)),
+            seat.is_some(),
+            "{journal:?}"
+        );
         assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
         drop(wake);
     }
@@ -185,13 +230,13 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
     machine.plug("1-2", STICK, false);
     let (wake, told) = UnixStream::pair().expect("a pair");
     let (ready, readied) = mpsc::channel();
-    let (said, heard) = mpsc::channel::<Vec<u8>>();
+    let (entries, heard) = mpsc::channel::<Recorded>();
     let places = Places {
         bus: bus.address().to_owned(),
         ..places(&machine)
     };
     std::thread::spawn(move || {
-        let mut journal = Journal(said);
+        let mut journal = Sent(entries);
         program::serve(
             &places,
             Some("seat0"),
@@ -218,27 +263,19 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
     logind.stop();
     machine.plug("1-3", STICK, false);
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    let mut journal = String::new();
-    while std::time::Instant::now() < deadline && !journal.contains("logind cannot be heard") {
+    let mut journal = Vec::new();
+    while std::time::Instant::now() < deadline && !journal.iter().any(warned(&LOGIND_LOST)) {
         wake.write_all(b"x").expect("announced");
-        journal.extend(
-            heard
-                .try_iter()
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
-        );
+        journal.extend(heard.try_iter());
         std::thread::yield_now();
     }
-    assert!(journal.contains("<4>atomos-hotplug: logind cannot be heard, so nobody counts as present until it is again"), "{journal}");
+    assert!(journal.iter().any(warned(&LOGIND_LOST)), "{journal:?}");
     wake.write_all(b"x").expect("announced");
     assert!(switched(&machine, "1-3", "1-3", "1"));
     wake.write_all(b"x").expect("announced");
     assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "the USB 1-3:1.0 is held while the machine is locked"
-        ),
-        "{journal}"
+        heard_until(&heard, &mut journal, held("1-3:1.0", "locked")),
+        "{journal:?}"
     );
     assert_eq!(machine.switch("1-3", "1-3:1.0"), "0");
     assert_eq!(machine.switch("1-4", "1-4:1.0"), "1");
@@ -253,14 +290,14 @@ fn serving(
     seat: Option<&'static str>,
 ) -> (
     UnixStream,
-    mpsc::Receiver<Vec<u8>>,
+    mpsc::Receiver<Recorded>,
     std::thread::JoinHandle<()>,
 ) {
     let (wake, told) = UnixStream::pair().expect("a pair");
     let (ready, readied) = mpsc::channel();
-    let (said, heard) = mpsc::channel::<Vec<u8>>();
+    let (entries, heard) = mpsc::channel::<Recorded>();
     let thread = std::thread::spawn(move || {
-        let mut journal = Journal(said);
+        let mut journal = Sent(entries);
         program::serve(
             &places,
             seat,
@@ -301,10 +338,10 @@ fn a_restart_keeps_the_latch_as_it_was() {
     drop(wake);
     thread.join().expect("ended");
     let (mut wake, heard, thread) = serving(places.clone(), Some("seat0"));
-    let mut journal = String::new();
+    let mut journal = Vec::new();
     assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
+        heard_until(&heard, &mut journal, seen("unlocked")),
+        "{journal:?}"
     );
     machine.plug("1-2", STICK, false);
     wake.write_all(b"x").expect("announced");
@@ -314,36 +351,32 @@ fn a_restart_keeps_the_latch_as_it_was() {
     // Locked, heard, ended, started again: still locked.
     logind.send(common::logind::lock());
     assert!(
-        heard_until(&heard, &mut journal, "the machine is locked"),
-        "{journal}"
+        heard_until(&heard, &mut journal, seen("locked")),
+        "{journal:?}"
     );
     drop(wake);
     thread.join().expect("ended");
     machine.plug("1-3", STICK, false);
     let (mut wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
+    let mut journal = Vec::new();
     wake.write_all(b"x").expect("announced");
     assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "the USB 1-3:1.0 is held while the machine is locked"
-        ),
-        "{journal}"
+        heard_until(&heard, &mut journal, held("1-3:1.0", "locked")),
+        "{journal:?}"
     );
     seat.locked.store(true, Ordering::SeqCst);
     logind.send(common::logind::hint(true));
     seat.locked.store(false, Ordering::SeqCst);
     logind.send(common::logind::hint(false));
     assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
+        heard_until(&heard, &mut journal, seen("unlocked")),
+        "{journal:?}"
     );
     machine.plug("1-4", STICK, false);
     wake.write_all(b"x").expect("announced");
     assert!(switched(&machine, "1-4", "1-4", "1"));
     wake.write_all(b"x").expect("announced");
-    assert!(switched(&machine, "1-4", "1-4:1.0", "1"), "{journal}");
+    assert!(switched(&machine, "1-4", "1-4:1.0", "1"), "{journal:?}");
     assert_eq!(
         machine.switch("1-3", "1-3:1.0"),
         "0",
@@ -394,13 +427,10 @@ fn a_run_lets_the_sleep_wait_until_it_remembered_what_was_there() {
     assert!(seat.let_go(), "let go");
     // Let go only once the round of the sleep said so: said already, not
     // waited for.
-    let journal: String = heard
-        .try_iter()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .collect();
+    let journal: Vec<Recorded> = heard.try_iter().collect();
     assert!(
-        journal.contains("the machine is locked"),
-        "let go before the round of the sleep: {journal}"
+        journal.iter().any(seen("locked")),
+        "let go before the round of the sleep: {journal:?}"
     );
     // Woken: the stick comes back on its port, the same.
     machine.unplug("1-2");
@@ -448,16 +478,14 @@ fn a_refused_inhibitor_is_said_once() {
         assert!(switched(&machine, "1-2", "1-2:1.0", "1"), "{garbled}");
         drop(wake);
         thread.join().expect("ended");
-        let journal: String = heard
-            .try_iter()
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .collect();
+        let journal: Vec<Recorded> = heard.try_iter().collect();
         assert_eq!(
             journal
-                .matches("logind lets nothing delay the sleep")
+                .iter()
+                .filter(|entry| warned(&SLEEP_DELAY_REFUSED)(entry))
                 .count(),
             1,
-            "{garbled}: {journal}"
+            "{garbled}: {journal:?}"
         );
         logind.stop();
     }
@@ -493,15 +521,19 @@ fn a_latch_that_cannot_be_kept_is_said_once() {
     assert!(switched(&machine, "1-2", "1-2", "1"));
     drop(wake);
     thread.join().expect("ended");
-    let journal: String = heard
-        .try_iter()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .collect();
-    assert_eq!(
-        journal.matches("the latch cannot be kept").count(),
-        1,
-        "{journal}"
-    );
+    let journal: Vec<Recorded> = heard.try_iter().collect();
+    // Unreadable as it starts, and not kept: each said once.
+    for message in [&PRESENCE_LATCH_UNREADABLE, &PRESENCE_LATCH_NOT_KEPT] {
+        assert_eq!(
+            journal
+                .iter()
+                .filter(|entry| warned(message)(entry))
+                .count(),
+            1,
+            "{}: {journal:?}",
+            message.name
+        );
+    }
 }
 
 /// Verifies: REQ-PERIPHERAL-16. Technique: fault-injection. Oracle: specification.
@@ -519,13 +551,13 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
     let machine = Machine::new();
     let (wake, told) = UnixStream::pair().expect("a pair");
     let (ready, readied) = mpsc::channel();
-    let (said, heard) = mpsc::channel::<Vec<u8>>();
+    let (entries, heard) = mpsc::channel::<Recorded>();
     let places = Places {
         bus: bus.address().to_owned(),
         ..places(&machine)
     };
     std::thread::spawn(move || {
-        let mut journal = Journal(said);
+        let mut journal = Sent(entries);
         program::serve(
             &places,
             Some("seat0"),
@@ -537,10 +569,10 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
     readied
         .recv_timeout(Timeout::Answer.duration())
         .expect("ready");
-    let mut journal = String::new();
+    let mut journal = Vec::new();
     assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
+        heard_until(&heard, &mut journal, seen("unlocked")),
+        "{journal:?}"
     );
     // Its inhibitor handed out: nothing of logind's is in flight.
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
@@ -550,12 +582,8 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
     assert_eq!(seat.inhibited(), 1);
     bus.stop();
     assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "<4>atomos-hotplug: logind cannot be heard, so nobody counts as present until it is again"
-        ),
-        "{journal}"
+        heard_until(&heard, &mut journal, warned(&LOGIND_LOST)),
+        "{journal:?}"
     );
     machine.plug("1-2", STICK, false);
     let mut wake = wake;
@@ -563,12 +591,8 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
     assert!(switched(&machine, "1-2", "1-2", "1"));
     wake.write_all(b"x").expect("announced");
     assert!(
-        heard_until(
-            &heard,
-            &mut journal,
-            "the USB 1-2:1.0 is held while the machine is locked"
-        ),
-        "{journal}"
+        heard_until(&heard, &mut journal, held("1-2:1.0", "locked")),
+        "{journal:?}"
     );
     drop(wake);
     logind.stop();
@@ -581,7 +605,7 @@ fn a_run_without_its_runtime_directory_ends_and_says_why() {
     let machine = Machine::new();
     std::fs::write(machine.runtime(), "").expect("a file in its place");
     let (_wake, told) = UnixStream::pair().expect("a pair");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     program::serve(
         &places(&machine),
         None,
@@ -589,11 +613,12 @@ fn a_run_without_its_runtime_directory_ends_and_says_why() {
         &mut || {},
         &mut journal,
     );
-    let journal = String::from_utf8(journal).expect("text");
-    assert!(
-        journal.starts_with("<3>atomos-hotplug: its runtime directory "),
-        "{journal}"
+    assert_eq!(
+        journal.said(),
+        [USB_RUNTIME_DIRECTORY_UNUSABLE.name],
+        "{journal:?}"
     );
+    assert_eq!(journal.entries[0].priority, Priority::Error);
 }
 
 /// Verifies: REQ-PERIPHERAL-3, REQ-PERIPHERAL-11. Technique: fault-injection. Oracle: specification.
@@ -606,7 +631,7 @@ fn kernel_tables_of_another_form_are_said_and_match_nothing() {
     std::fs::write(machine.modules().join("modules.alias"), "usbhid\n").expect("a table");
     std::fs::write(machine.runtime(), "").expect("a file in its place");
     let (_wake, told) = UnixStream::pair().expect("a pair");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     program::serve(
         &places(&machine),
         None,
@@ -614,34 +639,30 @@ fn kernel_tables_of_another_form_are_said_and_match_nothing() {
         &mut || {},
         &mut journal,
     );
-    let journal = String::from_utf8(journal).expect("text");
-    let mut lines = journal.lines();
-    let first = lines.next().unwrap_or_default();
-    assert!(
-        first.starts_with("<4>atomos-hotplug: the kernel's tables of its modules in ")
-            && first.contains("are not of their form")
-            && first.contains("modules.alias"),
-        "{journal}"
+    assert_eq!(
+        journal.said(),
+        [
+            MODULE_TABLES_UNFORMED.name,
+            USB_RUNTIME_DIRECTORY_UNUSABLE.name
+        ],
+        "{journal:?}"
     );
-    assert!(
-        lines
-            .next()
-            .is_some_and(|line| line.starts_with("<3>atomos-hotplug: its runtime directory ")),
-        "{journal}"
-    );
+    assert_eq!(journal.entries[0].priority, Priority::Warning);
+    assert_eq!(journal.entries[1].priority, Priority::Error);
 }
 
-/// A journal a test reads from another thread.
-struct Journal(mpsc::Sender<Vec<u8>>);
+/// A journal a test reads from another thread: each entry sent as it is
+/// said, kept as a [`Recording`] keeps it.
+struct Sent(mpsc::Sender<Recorded>);
 
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let _ = self.0.send(bytes.to_vec());
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+impl Journal for Sent {
+    fn record(&mut self, entry: &Entry<'_>) {
+        let mut recording = Recording::default();
+        recording.record(entry);
+        for kept in recording.entries {
+            // The test gone, nobody reads it.
+            let _ = self.0.send(kept);
+        }
     }
 }
 
@@ -667,10 +688,10 @@ fn a_sleep_said_while_the_inhibitor_is_asked_for_is_heard_at_once() {
         ..places(&machine)
     };
     let (wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
+    let mut journal = Vec::new();
     assert!(
-        heard_until(&heard, &mut journal, "the machine is locked"),
-        "{journal}"
+        heard_until(&heard, &mut journal, seen("locked")),
+        "{journal:?}"
     );
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while !seat.let_go() && std::time::Instant::now() < deadline {
@@ -699,16 +720,16 @@ fn logind_reached_again_is_asked_at_once() {
         ..places(&machine)
     };
     let (mut wake, heard, thread) = serving(places, Some("seat0"));
-    let mut journal = String::new();
+    let mut journal = Vec::new();
     assert!(
-        heard_until(&heard, &mut journal, "logind cannot be reached"),
-        "{journal}"
+        heard_until(&heard, &mut journal, warned(&LOGIND_UNREACHABLE)),
+        "{journal:?}"
     );
     let logind = common::logind::Logind::start(&bus, common::logind::Seat::unlocked());
     wake.write_all(b"n").expect("announced");
     assert!(
-        heard_until(&heard, &mut journal, "the machine is unlocked"),
-        "{journal}"
+        heard_until(&heard, &mut journal, seen("unlocked")),
+        "{journal:?}"
     );
     drop(wake);
     thread.join().expect("ended");
@@ -721,15 +742,17 @@ fn logind_reached_again_is_asked_at_once() {
 /// (the coordinator, 2026-12-23).
 #[test]
 fn signals_lost_are_said_and_none_lost_is_not() {
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     program::said_lost(0, &mut journal);
-    assert_eq!(journal, b"");
+    assert!(journal.entries.is_empty(), "{journal:?}");
     program::said_lost(3, &mut journal);
-    let said = String::from_utf8_lossy(&journal);
-    assert!(
-        said.contains("3 of logind's signals were lost to a full connection"),
-        "{said}"
-    );
+    assert_eq!(journal.said(), [LOGIND_SIGNALS_LOST.name]);
+    assert!(said(
+        &journal.entries,
+        &LOGIND_SIGNALS_LOST,
+        Priority::Warning,
+        &[(SIGNALS_LOST, "3")]
+    ));
 }
 
 /// `machine` laid out as a machine's root: its sysfs at `sys`, the runtime
@@ -758,28 +781,25 @@ fn started_to_open_opens_every_gate_below_the_root() {
     machine.plug("1-2", STICK, false);
     let root = rooted(&machine);
     let never = || -> Result<Told, kernel::Error> { panic!("nothing is listened to") };
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::started(&["open"], &root, never, None, &mut journal),
         0
     );
     assert_eq!(machine.switch("1-2", "1-2"), "1");
-    assert!(
-        String::from_utf8_lossy(&journal)
-            .starts_with("<2>atomos-hotplug: the service that decides"),
-        "{}",
-        String::from_utf8_lossy(&journal)
-    );
+    assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
+    assert_eq!(journal.entries[0].priority, Priority::Critical);
     let usbcore = machine
         .sys()
         .join("module/usbcore/parameters/authorized_default");
     std::fs::remove_file(&usbcore).expect("removed");
     std::fs::create_dir(&usbcore).expect("a directory");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::started(&["open"], &root, never, None, &mut journal),
         1
     );
+    assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
 }
 
 /// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
@@ -793,7 +813,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     let machine = Machine::new();
     machine.plug("1-1", KEYBOARD, false);
     let root = rooted(&machine);
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let refused = || -> Result<Told, kernel::Error> {
         Err(kernel::Error::Listen(atomos_syscall_process::Errno::ACCESS))
     };
@@ -801,24 +821,24 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         program::started(&["serve"], &root, refused, None, &mut journal),
         1
     );
-    let said = String::from_utf8_lossy(&journal);
-    assert!(
-        said.starts_with(
-            "<3>atomos-hotplug: the kernel's announcements of its devices cannot be listened to: "
-        ),
-        "{said}"
+    assert_eq!(
+        journal.said(),
+        [USB_ANNOUNCEMENTS_UNHEARD.name],
+        "{journal:?}"
     );
-    let mut journal = Vec::new();
+    assert_eq!(journal.entries[0].priority, Priority::Error);
+    let mut journal = Recording::default();
     let seated = ["serve", "--seat", "seat0"];
     assert_eq!(
         program::started(&seated, &root, refused, None, &mut journal),
         1
     );
+    assert_eq!(journal.said(), [USB_ANNOUNCEMENTS_UNHEARD.name]);
     let systemd = machine.directory.path().join("notify");
     let socket = std::os::unix::net::UnixDatagram::bind(&systemd).expect("systemd's socket");
     let (wake, told) = UnixStream::pair().expect("a pair");
     drop(wake);
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let notify = systemd.to_str().expect("a path");
     let status = program::started(
         &["serve"],
@@ -833,14 +853,24 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     socket.set_nonblocking(true).expect("not waited for");
     let length = socket.recv(&mut told).expect("told");
     assert_eq!(&told[..length], b"READY=1");
-    let said = String::from_utf8_lossy(&journal);
-    assert!(!said.contains("not of their form"), "{said}");
+    assert!(
+        journal.of(&MODULE_TABLES_UNFORMED).is_empty(),
+        "{journal:?}"
+    );
+    // The announcements ended: said, and the run with them.
+    assert_eq!(
+        journal.said().last(),
+        Some(&USB_ANNOUNCEMENTS_UNHEARD.name),
+        "{journal:?}"
+    );
     // What it started with decided: the keyboard configured, its interface
     // coming with the next round, which no announcement makes here.
-    assert_eq!(machine.switch("1-1", "1-1"), "1", "{said}");
-    let mut journal = Vec::new();
+    assert_eq!(machine.switch("1-1", "1-1"), "1", "{journal:?}");
+    let mut journal = Recording::default();
     assert_eq!(
         program::started(&["close"], &root, refused, None, &mut journal),
         2
     );
+    assert_eq!(journal.said(), [USB_SERVICE_WORDS_REFUSED.name]);
+    assert_eq!(journal.entries[0].priority, Priority::Error);
 }

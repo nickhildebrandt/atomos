@@ -37,6 +37,10 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Message};
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::message::printd::{
+    PRINT_CONNECTION_TURNED_AWAY, PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_peer::Refusal;
 use atomos_peer::User;
@@ -234,14 +238,16 @@ pub fn serve(
         let stream = match listener.accept() {
             Ok((stream, _)) => {
                 if let Some((priority, line)) = backoff.accepted(socket) {
-                    service.say(priority, line);
+                    service.journal(|journal| journal.say(priority, &ACCEPTING_AGAIN, line));
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(socket, &error);
                 if let Some((priority, line)) = line {
-                    service.say(priority, line);
+                    service.journal(|journal| {
+                        journal.say(priority, &CONNECTION_NOT_ACCEPTED, line);
+                    });
                 }
                 #[expect(
                     clippy::disallowed_methods,
@@ -267,10 +273,13 @@ pub fn serve(
         let caller = match admission {
             Ok(caller) => caller,
             Err(crowded) => {
-                service.say(
-                    Priority::Warning,
-                    format_args!("a connection is closed: {crowded}"),
-                );
+                service.journal(|journal| {
+                    journal.say(
+                        Priority::Warning,
+                        &PRINT_CONNECTION_TURNED_AWAY,
+                        format_args!("a connection is closed: {crowded}"),
+                    );
+                });
                 let mut stream = stream;
                 let _ = http::answer(&mut stream, (503, "Service Unavailable"), None, true);
                 continue;
@@ -316,13 +325,17 @@ pub fn ended(
             0
         }
         Ok(Ended::Closed) => {
-            crate::say(journal, Priority::Error, "its socket was shut down");
+            journal.say(
+                Priority::Error,
+                &PRINT_SOCKET_LOST,
+                "its socket was shut down",
+            );
             1
         }
         Err(errno) => {
-            crate::say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PRINT_SOCKET_LOST,
                 format_args!(
                     "its socket could not be waited on: {}",
                     atomos_error::said(&std::io::Error::from(*errno))
@@ -427,13 +440,16 @@ fn encoded(service: &Service, answer: &Message) -> Answered {
     match answer.bytes() {
         Ok(bytes) => Answered::Ipp(bytes),
         Err(error) => {
-            service.say(
-                Priority::Error,
-                format_args!(
-                    "an answer could not be written: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            service.journal(|journal| {
+                journal.say(
+                    Priority::Error,
+                    &PRINT_REQUEST_FAILED,
+                    format_args!(
+                        "an answer could not be written: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+            });
             Answered::Status((500, "Internal Server Error"))
         }
     }
@@ -445,6 +461,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
+    use atomos_journal::Recording;
+    use atomos_journal::message::printd::{PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST};
     use atomos_journal::notify::Supervisor;
     use atomos_peer::accounts::Accounts;
 
@@ -452,6 +470,7 @@ mod tests {
         Answered, CONNECTIONS, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted,
         encoded, ended, left,
     };
+    use crate::Shared;
     use crate::jobs::PATIENCE;
     use crate::printers::Network;
     use crate::service::{Places, Service};
@@ -476,11 +495,11 @@ mod tests {
     /// the lines said.
     #[test]
     fn each_end_is_told_or_said_with_its_status() {
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let mut told = Told::default();
         assert_eq!(ended(&Ok(Ended::Idle), &mut journal, &mut told), 0);
         assert_eq!(told.0, ["STOPPING=1"]);
-        assert_eq!(journal, b"");
+        assert!(journal.entries.is_empty(), "{journal:?}");
         assert_eq!(told.watchdog(), None);
         assert_eq!(ended(&Ok(Ended::Closed), &mut journal, &mut told), 1);
         assert_eq!(
@@ -492,15 +511,19 @@ mod tests {
             1
         );
         assert_eq!(told.0.len(), 1, "a failure tells systemd nothing");
-        assert_eq!(
-            String::from_utf8(journal)
-                .expect("text")
-                .lines()
-                .collect::<Vec<_>>(),
-            [
-                "<3>atomos-printd: its socket was shut down",
-                "<3>atomos-printd: its socket could not be waited on: Bad file descriptor (os error 9)",
-            ]
+        assert_eq!(journal.said(), ["print-socket-lost", "print-socket-lost"]);
+        let lost = journal.of(&PRINT_SOCKET_LOST);
+        assert!(
+            lost.iter()
+                .all(|entry| entry.priority == atomos_journal::Priority::Error)
+        );
+        // The second with the kernel's cause.
+        assert!(
+            lost[1].text.ends_with(&format!(
+                ": {}",
+                std::io::Error::from(atomos_syscall_process::Errno::BADF)
+            )),
+            "{journal:?}"
         );
     }
 
@@ -601,7 +624,7 @@ mod tests {
     #[test]
     fn an_answer_that_cannot_be_written_is_said_and_answered_500() {
         let directory = tempfile::tempdir().expect("a directory");
-        let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
+        let journal = Shared::default();
         let service = Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
@@ -614,7 +637,7 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal),
+            Box::new(journal.clone()),
         );
         let mut answer = Message::new(0, 1);
         answer.groups.push(Group {
@@ -628,10 +651,11 @@ mod tests {
             encoded(&service, &answer),
             Answered::Status((500, "Internal Server Error"))
         ));
-        let said = std::fs::read_to_string(directory.path().join("journal")).expect("the journal");
-        assert!(
-            said.starts_with("<3>atomos-printd: an answer could not be written: "),
-            "{said}"
+        let said = journal.recording();
+        assert_eq!(said.said(), ["print-request-failed"]);
+        assert_eq!(
+            said.of(&PRINT_REQUEST_FAILED)[0].priority,
+            atomos_journal::Priority::Error
         );
         answer.groups.clear();
         assert!(matches!(encoded(&service, &answer), Answered::Ipp(_)));
