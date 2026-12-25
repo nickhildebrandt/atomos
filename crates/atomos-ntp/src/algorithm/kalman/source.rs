@@ -314,8 +314,32 @@ impl MeasurementNoiseEstimator for FixedMeasurementNoise {
     }
 }
 
+/// The variance of the offset of a filter still starting up, in seconds
+/// squared, whose samples' longest round trip took `max_roundtrip`
+/// seconds: half that round trip, squared. An NTP measurement's offset
+/// lies within half its round trip of the true offset, however unevenly
+/// the delay falls on the way there and back (RFC 5905 section 8); so does
+/// the mean of several, and that bound is taken as the standard deviation,
+/// which is more than a uniform error over it has. Upstream put the round
+/// trip itself, in seconds, where a variance in seconds squared belongs:
+/// that made a sample of 50 ms as uncertain as 224 ms, and the selection,
+/// which takes an interval of two standard deviations and a quarter of the
+/// round trip up to [`AlgorithmConfiguration::maximum_source_uncertainty`],
+/// took no source whose first answer took longer than about 15 ms until
+/// its eighth sample, two minutes later at the shortest poll interval. Now
+/// it takes one whose answers took up to 200 ms from the first: 1.25 round
+/// trips are the quarter of a second. The hypervisor's clock, whose
+/// placeholder round trip is a second, starts half as uncertain as before
+/// and is still never taken before its eighth reading: a quarter of that
+/// second alone fills the interval.
+fn initial_variance(max_roundtrip: f64) -> f64 {
+    sqr(max_roundtrip / 2.0)
+}
+
+
 /// A filter's first eight measurements, averaged before the Kalman filter
-/// starts from them.
+/// starts from them: until then the source's estimate is their mean, its
+/// standard deviation half their longest round trip ([`initial_variance`]).
 #[derive(Debug, Clone)]
 struct InitialSourceFilter<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> {
     /// The noise estimator.
@@ -624,7 +648,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
                             0.0,
                         ]),
                         uncertainty: Matrix::new([
-                            [max_roundtrip, 0.0],
+                            [initial_variance(max_roundtrip), 0.0],
                             [0.0, INITIALISATION_FREQUENCY_UNCERTAINTY],
                         ]),
                         time: last_measurement.localtime,
@@ -772,7 +796,7 @@ mod tests {
     use super::KalmanSourceController;
     use super::{
         AveragingBuffer, FixedMeasurementNoise, KalmanState, MeasurementNoiseEstimator,
-        SourceState, TwoWayKalmanSourceController, chi_1,
+        SourceState, TwoWayKalmanSourceController, chi_1, initial_variance,
     };
     use crate::algorithm::kalman::matrix::{Matrix, Vector};
     use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
@@ -854,6 +878,33 @@ mod tests {
             PollInterval::from_exponent(4)
         );
         assert!((filter.observe().offset.to_seconds() - 0.15).abs() < 1e-6);
+    }
+
+    /// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_starting_filter_s_offset_is_as_uncertain_as_half_its_longest_round_trip() {
+        // RFC 5905 section 8's bound, taken as the standard deviation: half
+        // the longest round trip so far, never the round trip's seconds
+        // taken as the variance, as upstream's form had (decision 0153
+        // item 6).
+        let start = NtpInstant::now();
+        let mut filter = filter();
+        for (sample, (round_trip, longest)) in [(0.040, 0.040), (0.010, 0.040), (0.120, 0.120)]
+            .into_iter()
+            .enumerate()
+        {
+            let at = 16 * u32::try_from(sample).expect("small");
+            let message = filter
+                .handle_measurement(measured(start, at, 0.5, round_trip))
+                .expect("a snapshot from the first");
+            let uncertainty = message.inner.offset_uncertainty();
+            assert!(
+                (uncertainty - longest / 2.0).abs() < 1e-6,
+                "after {round_trip} s: {uncertainty}"
+            );
+            assert!((message.inner.delay - longest).abs() < 1e-6);
+        }
+        assert!((initial_variance(0.2) - 0.01).abs() < 1e-15);
     }
 
     #[test]

@@ -192,6 +192,15 @@ still the writable layer in memory and no pool is imported
   raise is not the boot's one step and leaves the clock marked
   unsynchronised: the first authenticated time still steps it once.
 
+- **The first step comes at the first answers.** A source counts from its
+  first answer, its offset as uncertain as half its round trip -- within
+  which an NTP measurement lies of the true offset, however unevenly the
+  delay falls on the two ways (RFC 5905 section 8) -- so that the
+  selection's quarter of a second holds a path of up to 200 ms
+  ([decision 0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md),
+  item 6; M5.197). Upstream's form took no source over some 15 ms until
+  its eighth sample, two minutes on at 16 s apart.
+
 A saved time rolled back raises the clock less; one in the future is
 bounded by the image's horizon and stepped back by the first authenticated
 time; and the raise gives the synchroniser nothing it did not have, as it

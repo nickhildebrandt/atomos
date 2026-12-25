@@ -4,7 +4,8 @@
 2026-12-20: chrony replaced by ntpd-rs adopted, R-110; agreement counted
 per operator, time-service Q1); the crate's shape, its interface and the
 changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
-§7, §11d · roadmap M5.151 ·
+§7, §11d · roadmap M5.151 · amended 2026-12-25, a starting filter's
+uncertainty (item 6's third, the builder's; M5.197) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -118,13 +119,46 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
    before it can ask for the same step twice. The error estimates carry
    the offset still to be corrected, which the clock is off by until a
    slew has taken it away.
-6. **Two faults of upstream's corrected.**
+6. **Three faults of upstream's corrected.**
    - A source's filter passes over a measurement whose round trip is an
      outlier, unless the one before was passed over too. Upstream never
      clears that flag after a good measurement, so after the first outlier
      it never passed over another; atomos clears it.
    - A leap indicator of 3, unsynchronised, reaches the leap vote only as
      unknown; upstream panics there where a selection let one through.
+   - A filter still starting up -- before its eighth sample -- gives the
+     selection the mean of its samples with half their longest round trip
+     as its standard deviation (amended 2026-12-25, M5.197): an NTP
+     measurement's offset lies within half its round trip of the true one,
+     however unevenly the delay falls on the two ways (RFC 5905 section
+     8), and so does a mean of several. Upstream put the round trip itself,
+     in seconds, where the variance in seconds squared belongs (its
+     "quick startup", eb1978f7f of 2023-06-15, whose issue #725 asked for
+     "some fixed large value" and gave no reason for that form; unchanged
+     to 1.9.0, and its Kalman filter is gone from its 2.0 line): the
+     selection, which takes an interval of two standard deviations and a
+     quarter of the round trip up to a quarter of a second, took no source
+     whose first answer took more than some 15 ms before its eighth, two
+     minutes on at the shortest poll interval -- on the internet, where
+     20 to 50 ms are common, nearly every start. Now 1.25 round trips are
+     the bound: a source counts from its first answer over a path of up to
+     200 ms. Nothing gets easier for who delays an answer or answers
+     falsely. Who delays every answer near the client, whatever the
+     operator, moves the first step by at most half the round trip, 100 ms
+     at 200 ms -- some 7.6 ms before, at 15 ms -- and never more than the
+     same delay moves a source after its eighth sample, which the
+     selection takes up to a round trip of a second. A liar chooses its
+     own round trip, the time it held the request being its word, so its
+     uncertainty was its choice under either form; where honest operators
+     agree, it pulls the step no further than their interval reaches,
+     1.25 of their round trip and never more than the quarter of a second
+     the selection allows any source -- where upstream gave a source over
+     a 10 ms path some 0.2 s already. The quorum of operators and RFC
+     5905's span decide as before, and the steerer's bounds are unchanged.
+     The crate's integration tests hold to it a liar an hour off over a
+     millisecond beside honest operators, a liar just inside and just
+     outside honest intervals of 40 ms round trips, and an answer held back
+     150 ms one way.
 7. **A negative acknowledgement counts.** A source asks for a new key
    exchange (`NtpSourceAction::Reset`) when its cookies are gone, when
    three polls in a row went unanswered -- as upstream -- and after two

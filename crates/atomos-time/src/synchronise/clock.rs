@@ -282,21 +282,94 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
+    use atomos_ntp::time::NtpDuration;
     use atomos_syscall::net::{
         AddressFamily, RecvFlags, Shutdown, SocketAddrUnix, SocketType, accept, bind, listen, recv,
         send, shutdown, socket,
     };
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
-    use atomos_time_record::Status;
+    use atomos_time_record::{State, Status};
 
     use super::SET;
     use crate::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request};
     use crate::synchronise::tests::{
-        Ahead, EPOCH, NANOSECONDS, Prepared, agreed, client, configuration, context, due,
-        responder, said, steering, steering_marked, stopped, synchroniser,
+        Ahead, EPOCH, NANOSECONDS, Prepared, agreed, answered_over, client, configuration, context,
+        due, responder, said, steering, steering_marked, stopped, synchroniser,
     };
     use crate::synchronise::{LAST_RETRY, Outcome, synchronise};
+
+    /// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+    ///
+    /// The steerer's mark and the record (decision 0153 item 6): a process
+    /// started again on a clock already set -- a breaker's restart, a
+    /// crash's -- whose one server answers over 40 ms there and back is
+    /// synchronised at that server's first answer, its source taken from
+    /// the first as uncertain as half the round trip, and is never
+    /// stepped. Upstream's form counted the round trip itself as the
+    /// variance and took no source over some 15 ms before its eighth
+    /// answer, two minutes on at the shortest interval, and the burst is
+    /// granted only while the clock is not set -- the start again under
+    /// load that stayed unsynchronised for 72 to 95 s.
+    #[test]
+    fn a_process_started_again_on_a_set_clock_is_synchronised_at_a_far_server_s_first_answer() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let behind = Arc::new(Mutex::new(0));
+        let (responder, address) = responder();
+        let mut journal = Vec::new();
+        let (status, changes, steerer) =
+            steering_marked(directory.path(), (&behind, EPOCH, true), || {
+                let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
+                // The kernel marks the clock set: the process finds it so.
+                synchroniser.started(
+                    Ok((false, 16_000)),
+                    (Ok(None), whole(1_800_000_000)),
+                    &mut journal,
+                );
+                let (agreed, opening, sealing) = agreed(8);
+                synchroniser.asking(0, agreed, address, &mut journal);
+                synchroniser.timers(&mut journal);
+                answered_over(
+                    &responder,
+                    (&opening, &sealing),
+                    NtpDuration::from_seconds(0.040),
+                );
+                synchroniser.waited(Timeout::Answer.duration(), &mut journal);
+                synchroniser.status()
+            });
+        assert!(status.synchronised, "{status:?}");
+        assert_eq!(status.sources[0].state, State::Agreeing, "{status:?}");
+        // Released and marked unsynchronised, as every start marks it, then
+        // marked synchronised at the first answer; never stepped.
+        let marks: Vec<&Change> = changes
+            .iter()
+            .filter(|change| matches!(change, Change::Release | Change::Status(_)))
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                &Change::Release,
+                &Change::Status(Leap::Unsynchronised),
+                &Change::Status(Leap::None),
+            ],
+            "{changes:?}"
+        );
+        assert!(
+            !changes
+                .iter()
+                .any(|change| matches!(change, Change::Step(_))),
+            "{changes:?}"
+        );
+        assert!(
+            steerer.contains("the clock is now synchronised"),
+            "{steerer}"
+        );
+        assert!(
+            said(&journal).contains("the clock was set before this process started"),
+            "{}",
+            said(&journal)
+        );
+    }
 
     #[test]
     fn a_step_the_steerer_refuses_leaves_the_clock_unsynchronised() {

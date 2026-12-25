@@ -1352,6 +1352,19 @@ mod tests {
     /// The request `responder` took, opened with `opening`, answered with
     /// the wall clock's time, sealed with `sealing`, and a cookie.
     pub(super) fn answered(responder: &UdpSocket, opening: &Key, sealing: &Key) {
+        answered_over(responder, (opening, sealing), NtpDuration::ZERO);
+    }
+
+    /// [`answered`], its round trip as the client measures it `longer`
+    /// than the loopback's: the answer says it left that long before the
+    /// request came -- which no honest server says, and which the client's
+    /// arithmetic (RFC 5905 section 8) takes as a round trip that long
+    /// more, half of it each way. A path that long, without a pause.
+    pub(super) fn answered_over(
+        responder: &UdpSocket,
+        (opening, sealing): (&Key, &Key),
+        longer: NtpDuration,
+    ) {
         let mut datagram = [0_u8; 2048];
         let (length, from) = heard(responder, &mut datagram);
         // The request is the client's, sealed with its key.
@@ -1367,8 +1380,8 @@ mod tests {
                     root_dispersion: NtpDuration::ZERO,
                     reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                     reference_timestamp: now,
-                    receive: now,
-                    transmit: now,
+                    receive: now + longer / 2,
+                    transmit: now - longer / 2,
                 },
                 &[vec![42; 16]],
                 sealing,
