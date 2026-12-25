@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+	Nothing this machine reaches can set the clock	new in the port (decision 0207): the clock not synchronised because no time server and no hypervisor's clock can set it, which the time service says and upstream's page has no state for
 	The level meter could not start	new in the port (decision 0241): a meter whose stream the sound server refused, answered unreadably or did not start within the page's bound; upstream's level bar stays empty unsaid
 	The speaker test could not start	new in the port (decision 0241): the speaker test's sound the sound server refused, answered unreadably or did not start within the page's bound; upstream's test stays silent unsaid
 	Front Left	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
