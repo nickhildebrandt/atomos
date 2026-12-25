@@ -1,33 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The commands the harness sends a TPM. The keys that identify it, read
-//! for the privacy check: its endorsement keys, made again from the
-//! endorsement hierarchy's seed by the TCG's default templates, and the
-//! storage root key systemd keeps the public half of.
+//! What identifies a TPM and what it was made as, asked by the commands of
+//! [`super::commands`] for the capture: the keys the privacy check refuses
+//! in an archive, and the fixed properties the `tpm` topic keeps.
 //!
-//! An endorsement key is the TPM's for its life, and its certificate names
-//! the TPM's maker and the chip; no archive may hold it (decision 0263's
-//! capture). It is read the way `tpm2_createek` reads it: `TPM2_CreatePrimary`
-//! under `TPM_RH_ENDORSEMENT` with the default template -- the TCG EK
-//! Credential Profile 2.5's L-1 (RSA 2048) and L-2 (NIST P-256) -- gives
-//! the same key every time, persisted or not; the object is flushed at
-//! once, and nothing of the TPM is written. The commands go through the
-//! kernel's resource manager, `/dev/tpmrm0`, as plain writes and reads:
-//! one command a write, its response a read (TPM 2.0 Library, Part 3).
+//! **The keys.** An endorsement key is the TPM's for its life, and its
+//! certificate names the TPM's maker and the chip; no archive may hold it
+//! (decision 0263's capture). It is read the way `tpm2_createek` reads it:
+//! `TPM2_CreatePrimary` under `TPM_RH_ENDORSEMENT` with the default
+//! template -- the TCG EK Credential Profile 2.5's L-1 (RSA 2048) and L-2
+//! (NIST P-256) -- gives the same key every time, persisted or not; the
+//! object is flushed at once, and nothing of the TPM is written. The
+//! storage root key's public half is the file `systemd-tpm2-setup` writes;
+//! [`read`] reads it, and a response's, to its unique part: an RSA key's
+//! modulus, an ECC key's point.
 //!
-//! [`fixed_properties`] asks the TPM what it was made as -- its maker, its
-//! family and its firmware's version -- by `TPM2_GetCapability`, for the
-//! `tpm` capture.
-//!
-//! [`read`] reads a `TPM2B_PUBLIC` -- a response's or the file
-//! `systemd-tpm2-setup` writes -- to its unique part: an RSA key's modulus,
-//! an ECC key's point.
+//! **The properties.** [`fixed_properties`] asks the TPM what it was made
+//! as -- its maker, its family and its firmware's version -- by one
+//! `TPM2_GetCapability`, and keeps nothing of the properties that say
+//! what was done with it.
 
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 
-/// The resource manager's device.
-pub const DEVICE: &str = "/dev/tpmrm0";
+use super::commands::{self, ENDORSEMENT};
+use super::{Error, Reader, error_number};
 
 /// The public half of the storage root key, as `systemd-tpm2-setup`
 /// writes it.
@@ -39,10 +36,6 @@ pub const POLICY_A: [u8; 32] = [
     0x83, 0x71, 0x97, 0x67, 0x44, 0x84, 0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24,
     0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52, 0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa,
 ];
-
-/// The most a response is: the TPM's own `MAX_RESPONSE_SIZE` on every
-/// chip that exists.
-pub const MOST_RESPONSE: usize = 4_096;
 
 /// `TPM_ALG_RSA`.
 const RSA: u16 = 0x0001;
@@ -65,9 +58,6 @@ pub enum Template {
 }
 
 impl Template {
-    /// Both, the RSA key first.
-    pub const ALL: [Self; 2] = [Self::Rsa, Self::Ecc];
-
     /// The template, a `TPMT_PUBLIC`.
     #[must_use]
     pub fn public(self) -> Vec<u8> {
@@ -101,124 +91,20 @@ impl Template {
         }
         public
     }
-
-    /// `TPM2_CreatePrimary` of the template under the endorsement
-    /// hierarchy, authorised by its empty password.
-    #[must_use]
-    pub fn command(self) -> Vec<u8> {
-        let template = self.public();
-        let mut body = Vec::new();
-        // TPM_RH_ENDORSEMENT.
-        body.extend(0x4000_000b_u32.to_be_bytes());
-        // One password session (TPM_RS_PW), empty nonce, no attributes,
-        // the empty password.
-        body.extend(9_u32.to_be_bytes());
-        body.extend(0x4000_0009_u32.to_be_bytes());
-        body.extend([0x00, 0x00, 0x00, 0x00, 0x00]);
-        // inSensitive: no user authorisation, no data.
-        body.extend([0x00, 0x04, 0x00, 0x00, 0x00, 0x00]);
-        body.extend(sized(&template));
-        // outsideInfo empty, no PCRs.
-        body.extend([0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
-        framed(0x8002, 0x0000_0131, &body)
-    }
 }
 
-/// `TPM2_FlushContext` of `handle`.
-#[must_use]
-pub fn flush(handle: u32) -> Vec<u8> {
-    framed(0x8001, 0x0000_0165, &handle.to_be_bytes())
-}
-
-/// `bytes` behind its size as 16 bits.
-fn sized(bytes: &[u8]) -> Vec<u8> {
-    let mut sized = u16::try_from(bytes.len())
-        .unwrap_or(u16::MAX)
-        .to_be_bytes()
-        .to_vec();
-    sized.extend(bytes);
-    sized
-}
-
-/// A command of `tag` and `code` with `body`.
-fn framed(tag: u16, code: u32, body: &[u8]) -> Vec<u8> {
-    let size = u32::try_from(body.len() + 10).unwrap_or(u32::MAX);
-    let mut command = tag.to_be_bytes().to_vec();
-    command.extend(size.to_be_bytes());
-    command.extend(code.to_be_bytes());
-    command.extend(body);
-    command
-}
-
-/// Why a key was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The device could not be written or read.
-    #[error("the TPM could not be asked")]
-    Reached(#[source] std::io::Error),
-    /// The TPM answered with an error code.
-    #[error("the TPM refused {command} with code {code:#x}")]
-    Refused {
-        /// The command.
-        command: &'static str,
-        /// `TPM_RC`.
-        code: u32,
-    },
-    /// What was read is not what the format says.
-    #[error("the TPM's answer ends before its {0}")]
-    Short(&'static str),
-    /// A key of a kind no endorsement key is.
-    #[error("the key is of algorithm {0:#06x}, neither RSA nor ECC")]
-    Algorithm(u16),
-}
-
-/// What a reader has read of a TPM structure.
-struct Cursor<'a> {
-    bytes: &'a [u8],
-}
-
-impl<'a> Cursor<'a> {
-    /// The next `count` bytes, said as `what` where they are missing.
-    fn take(&mut self, count: usize, what: &'static str) -> Result<&'a [u8], Error> {
-        if self.bytes.len() < count {
-            return Err(Error::Short(what));
+/// A scheme read past: its algorithm and the details it has.
+fn scheme(reader: &mut Reader<'_>, what: &'static str) -> Result<(), Error> {
+    match reader.u16(what)? {
+        NULL | RSAES => {}
+        ECDAA => {
+            reader.take(4, what)?;
         }
-        let (taken, rest) = self.bytes.split_at(count);
-        self.bytes = rest;
-        Ok(taken)
-    }
-
-    /// The next 16 bits.
-    fn u16(&mut self, what: &'static str) -> Result<u16, Error> {
-        let taken = self.take(2, what)?;
-        Ok(u16::from_be_bytes([taken[0], taken[1]]))
-    }
-
-    /// The next 32 bits.
-    fn u32(&mut self, what: &'static str) -> Result<u32, Error> {
-        let taken = self.take(4, what)?;
-        Ok(u32::from_be_bytes([taken[0], taken[1], taken[2], taken[3]]))
-    }
-
-    /// The next sized buffer, a `TPM2B`.
-    fn sized(&mut self, what: &'static str) -> Result<&'a [u8], Error> {
-        let size = self.u16(what)?;
-        self.take(usize::from(size), what)
-    }
-
-    /// A scheme, its algorithm and the details it has.
-    fn scheme(&mut self, what: &'static str) -> Result<(), Error> {
-        match self.u16(what)? {
-            NULL | RSAES => {}
-            ECDAA => {
-                self.take(4, what)?;
-            }
-            _ => {
-                self.take(2, what)?;
-            }
+        _ => {
+            reader.take(2, what)?;
         }
-        Ok(())
     }
+    Ok(())
 }
 
 /// A `TPM2B_PUBLIC` read to its unique part: an RSA key's modulus, an ECC
@@ -229,52 +115,32 @@ impl<'a> Cursor<'a> {
 /// [`Error::Short`] where the structure ends early, [`Error::Algorithm`]
 /// for a key of another kind.
 pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut cursor = Cursor { bytes };
-    let public = cursor.sized("public area")?;
-    let mut cursor = Cursor { bytes: public };
-    let kind = cursor.u16("type")?;
-    cursor.take(6, "name algorithm and attributes")?;
-    cursor.sized("policy")?;
-    if cursor.u16("symmetric algorithm")? != NULL {
-        cursor.take(4, "symmetric key size and mode")?;
+    unique(Reader { bytes }.sized("public area")?)
+}
+
+/// A `TPMT_PUBLIC` read to its unique part (as [`read`]).
+fn unique(public: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut reader = Reader { bytes: public };
+    let kind = reader.u16("type")?;
+    reader.take(6, "name algorithm and attributes")?;
+    reader.sized("policy")?;
+    if reader.u16("symmetric algorithm")? != NULL {
+        reader.take(4, "symmetric key size and mode")?;
     }
-    cursor.scheme("scheme")?;
+    scheme(&mut reader, "scheme")?;
     match kind {
         RSA => {
-            cursor.take(6, "key size and exponent")?;
-            Ok(cursor.sized("modulus")?.to_vec())
+            reader.take(6, "key size and exponent")?;
+            Ok(reader.sized("modulus")?.to_vec())
         }
         ECC => {
-            cursor.take(2, "curve")?;
-            cursor.scheme("key derivation")?;
-            let mut point = cursor.sized("point's x")?.to_vec();
-            point.extend(cursor.sized("point's y")?);
+            reader.take(2, "curve")?;
+            scheme(&mut reader, "key derivation")?;
+            let mut point = reader.sized("point's x")?.to_vec();
+            point.extend(reader.sized("point's y")?);
             Ok(point)
         }
         other => Err(Error::Algorithm(other)),
-    }
-}
-
-/// `command` written to `device` and its response read: what follows the
-/// response's header.
-fn asked<'a>(
-    device: &mut (impl Read + Write),
-    command: &[u8],
-    named: &'static str,
-    response: &'a mut [u8; MOST_RESPONSE],
-) -> Result<&'a [u8], Error> {
-    device.write_all(command).map_err(Error::Reached)?;
-    let length = device.read(response).map_err(Error::Reached)?;
-    let mut cursor = Cursor {
-        bytes: &response[..length],
-    };
-    cursor.take(6, "header")?;
-    match cursor.u32("response code")? {
-        0 => Ok(cursor.bytes),
-        code => Err(Error::Refused {
-            command: named,
-            code,
-        }),
     }
 }
 
@@ -286,27 +152,36 @@ fn asked<'a>(
 /// [`Error`] where the TPM could not be asked, refused, or answered what
 /// does not read.
 pub fn endorsement_key(
-    device: &mut (impl Read + Write),
+    device: &mut (impl Read + Write + ?Sized),
     template: Template,
 ) -> Result<Vec<u8>, Error> {
-    let mut response = [0_u8; MOST_RESPONSE];
-    let answer = asked(
-        device,
-        &template.command(),
-        "TPM2_CreatePrimary",
-        &mut response,
-    )?;
-    let mut cursor = Cursor { bytes: answer };
-    let handle = cursor.u32("object handle")?;
-    cursor.take(4, "parameter size")?;
-    let key = read(cursor.bytes);
-    let mut flushed = [0_u8; MOST_RESPONSE];
-    asked(device, &flush(handle), "TPM2_FlushContext", &mut flushed)?;
+    let object = commands::create_primary(device, ENDORSEMENT, &template.public())?;
+    let key = unique(&object.public);
+    commands::flushed(device, object.handle)?;
     key
 }
 
-/// `TPM_CAP_TPM_PROPERTIES`.
-pub const PROPERTIES: u32 = 0x0000_0006;
+/// `TPM_RC_ASYMMETRIC` and `TPM_RC_CURVE`, by their format-1 numbers: the
+/// chip has no ECC, or not the curve asked for.
+const NO_CURVE: [u32; 2] = [0x001, 0x026];
+
+/// The machine's endorsement keys made on `device`: the RSA key every TPM
+/// makes, and the ECC key where the chip has P-256.
+///
+/// # Errors
+///
+/// [`Error`] where a key was not made and read, but for a chip that has no
+/// P-256: the check would not know what to look for.
+pub fn endorsement_keys(device: &mut (impl Read + Write + ?Sized)) -> Result<Vec<Vec<u8>>, Error> {
+    let mut keys = vec![endorsement_key(device, Template::Rsa)?];
+    match endorsement_key(device, Template::Ecc) {
+        Ok(key) => keys.push(key),
+        Err(Error::Refused { code, .. })
+            if error_number(code).is_some_and(|number| NO_CURVE.contains(&number)) => {}
+        Err(error) => return Err(error),
+    }
+    Ok(keys)
+}
 
 /// `PT_FIXED`: the first of the properties a TPM is made with, its maker,
 /// its family, its firmware's version and its limits (TPM 2.0 Part 2,
@@ -336,16 +211,6 @@ pub const FIXED_NAMES: [&str; 13] = [
     "FIRMWARE_VERSION_1",
     "FIRMWARE_VERSION_2",
 ];
-
-/// `TPM2_GetCapability` of `count` properties of `capability` from
-/// `property`.
-#[must_use]
-pub fn capability(capability: u32, property: u32, count: u32) -> Vec<u8> {
-    let mut body = capability.to_be_bytes().to_vec();
-    body.extend(property.to_be_bytes());
-    body.extend(count.to_be_bytes());
-    framed(0x8001, 0x0000_017a, &body)
-}
 
 /// A TPM's fixed properties: its answer, and each property by its tag
 /// with its value.
@@ -402,31 +267,17 @@ impl Properties {
 ///
 /// [`Error`] where the TPM could not be asked, refused, or answered what
 /// does not read.
-pub fn fixed_properties(device: &mut (impl Read + Write)) -> Result<Properties, Error> {
-    let mut response = [0_u8; MOST_RESPONSE];
-    let answer = asked(
-        device,
-        &capability(PROPERTIES, FIXED, MOST_PROPERTIES),
-        "TPM2_GetCapability",
-        &mut response,
-    )?;
-    let mut cursor = Cursor { bytes: answer };
-    let more = cursor.take(1, "more data")?[0];
-    cursor.take(4, "capability")?;
-    let count = cursor.u32("property count")?;
-    let mut values = Vec::new();
-    let mut ended = false;
-    for _ in 0..count {
-        let tag = cursor.u32("property")?;
-        let value = cursor.u32("property's value")?;
-        if (FIXED..VARIABLE).contains(&tag) {
-            values.push((tag, value));
-        } else {
-            ended = true;
-        }
-    }
-    let mut kept = vec![if ended { 0 } else { more }];
-    kept.extend(PROPERTIES.to_be_bytes());
+pub fn fixed_properties(device: &mut (impl Read + Write + ?Sized)) -> Result<Properties, Error> {
+    let listed = commands::properties(device, FIXED, MOST_PROPERTIES)?;
+    let values: Vec<(u32, u32)> = listed
+        .values
+        .iter()
+        .copied()
+        .filter(|(tag, _)| (FIXED..VARIABLE).contains(tag))
+        .collect();
+    let ended = values.len() < listed.values.len();
+    let mut kept = vec![u8::from(listed.more && !ended)];
+    kept.extend(commands::PROPERTIES.to_be_bytes());
     kept.extend(
         u32::try_from(values.len())
             .unwrap_or(u32::MAX)
@@ -442,43 +293,13 @@ pub fn fixed_properties(device: &mut (impl Read + Write)) -> Result<Properties, 
     })
 }
 
-/// A response code of format 1 (TPM 2.0 Part 2, 6.6.3): an error about a
-/// handle, a parameter or a session, its number in bits 0 to 5.
-const FORMAT_ONE: u32 = 0x080;
-
-/// The number of a format-1 response code.
-const FORMAT_ONE_NUMBER: u32 = 0x03f;
-
-/// `TPM_RC_ASYMMETRIC` and `TPM_RC_CURVE`, by their format-1 numbers: the
-/// chip has no ECC, or not the curve asked for.
-const NO_CURVE: [u32; 2] = [0x001, 0x026];
-
-/// The machine's endorsement keys made on `device`: the RSA key every TPM
-/// makes, and the ECC key where the chip has P-256.
-///
-/// # Errors
-///
-/// [`Error`] where a key was not made and read, but for a chip that has no
-/// P-256: the check would not know what to look for.
-pub fn endorsement_keys(device: &mut (impl Read + Write)) -> Result<Vec<Vec<u8>>, Error> {
-    let mut keys = vec![endorsement_key(device, Template::Rsa)?];
-    match endorsement_key(device, Template::Ecc) {
-        Ok(key) => keys.push(key),
-        Err(Error::Refused { code, .. })
-            if code & FORMAT_ONE != 0 && NO_CURVE.contains(&(code & FORMAT_ONE_NUMBER)) => {}
-        Err(error) => return Err(error),
-    }
-    Ok(keys)
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::{Read, Write};
 
-    use super::{
-        Error, MOST_RESPONSE, Properties, Template, capability, endorsement_key, endorsement_keys,
-        fixed_properties, flush, read,
-    };
+    use super::{Properties, Template, endorsement_key, endorsement_keys, fixed_properties, read};
+    use crate::tpm::commands::PROPERTIES;
+    use crate::tpm::{Error, MOST_RESPONSE, flush};
 
     /// A TPM that answers each command written with the next response
     /// given, and keeps what it was written.
@@ -509,12 +330,40 @@ pub(crate) mod tests {
         }
     }
 
-    /// A response of `code` with `body`.
+    /// A response of `code` without an authorization area, as
+    /// `TPM2_GetCapability`'s, `TPM2_FlushContext`'s and every refusal
+    /// are (TPM 2.0 Part 1, 18.8), with `body`.
     pub(crate) fn response(code: u32, body: &[u8]) -> Vec<u8> {
-        let mut bytes = vec![0x80, 0x02];
+        let mut bytes = vec![0x80, 0x01];
         bytes.extend(u32::try_from(body.len() + 10).expect("small").to_be_bytes());
         bytes.extend(code.to_be_bytes());
         bytes.extend(body);
+        bytes
+    }
+
+    /// `TPM2_CreatePrimary`'s answer of the object `handle` whose
+    /// `TPMT_PUBLIC` is `public`, as TPM 2.0 Part 3, 24.1, lays it out:
+    /// the handle, the parameters' size, the public area, empty creation
+    /// data and hash, a ticket of no digest and the object's Name.
+    pub(crate) fn created_primary(handle: u32, public: &[u8]) -> Vec<u8> {
+        let mut parameters = sized(public);
+        parameters.extend([0x00, 0x00, 0x00, 0x00]);
+        parameters.extend([0x80, 0x21, 0x40, 0x00, 0x00, 0x0b, 0x00, 0x00]);
+        parameters.extend(sized(&crate::tpm::commands::name(public)));
+        let mut bytes = vec![0x80, 0x02];
+        bytes.extend(
+            u32::try_from(10 + 4 + 4 + parameters.len())
+                .expect("small")
+                .to_be_bytes(),
+        );
+        bytes.extend(0_u32.to_be_bytes());
+        bytes.extend(handle.to_be_bytes());
+        bytes.extend(
+            u32::try_from(parameters.len())
+                .expect("small")
+                .to_be_bytes(),
+        );
+        bytes.extend(parameters);
         bytes
     }
 
@@ -550,6 +399,30 @@ pub(crate) mod tests {
         public
     }
 
+    /// The command that makes the endorsement key of `template`:
+    /// `TPM2_CreatePrimary` under the endorsement hierarchy, by its empty
+    /// password, of the template.
+    fn create_primary(template: Template) -> Vec<u8> {
+        let mut command = vec![0x80, 0x02];
+        let mut body = Vec::new();
+        // TPM_RH_ENDORSEMENT.
+        body.extend(0x4000_000b_u32.to_be_bytes());
+        // One password session (TPM_RS_PW), an empty nonce, the session
+        // kept, the empty password.
+        body.extend(9_u32.to_be_bytes());
+        body.extend(0x4000_0009_u32.to_be_bytes());
+        body.extend([0x00, 0x00, 0x01, 0x00, 0x00]);
+        // inSensitive: no user authorisation, no data.
+        body.extend([0x00, 0x04, 0x00, 0x00, 0x00, 0x00]);
+        body.extend(sized(&template.public()));
+        // outsideInfo empty, no PCRs.
+        body.extend([0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+        command.extend(u32::try_from(body.len() + 10).expect("small").to_be_bytes());
+        command.extend(0x0000_0131_u32.to_be_bytes());
+        command.extend(body);
+        command
+    }
+
     #[test]
     fn the_rsa_template_is_the_tcg_s_default_l_1_and_its_command_is_create_primary() {
         let public = Template::Rsa.public();
@@ -558,22 +431,22 @@ pub(crate) mod tests {
             &public[..8],
             [0x00, 0x01, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2]
         );
-        let command = Template::Rsa.command();
-        assert_eq!(&command[..2], [0x80, 0x02]);
+        let mut tpm = Scripted {
+            responses: vec![
+                created_primary(0x8000_0001, &made(Template::Rsa, 1)),
+                response(0, &[]),
+            ],
+            written: Vec::new(),
+        };
+        endorsement_key(&mut tpm, Template::Rsa).expect("made");
+        assert_eq!(tpm.written[0], create_primary(Template::Rsa));
         assert_eq!(
-            u32::from_be_bytes(command[2..6].try_into().expect("four")),
-            u32::try_from(command.len()).expect("small")
-        );
-        assert_eq!(
-            &command[6..14],
-            [0x00, 0x00, 0x01, 0x31, 0x40, 0x00, 0x00, 0x0b]
-        );
-        assert_eq!(
-            flush(0x8000_0001),
+            tpm.written[1],
             [
                 0x80, 0x01, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x00, 0x01, 0x65, 0x80, 0x00, 0x00, 0x01
             ]
         );
+        assert_eq!(flush(0x8000_0001), tpm.written[1]);
         // The template reads as an RSA key of a modulus of 256 noughts.
         assert_eq!(read(&sized(&public)).expect("reads"), vec![0; 256]);
         let ecc = Template::Ecc.public();
@@ -583,26 +456,26 @@ pub(crate) mod tests {
     #[test]
     fn an_endorsement_key_is_made_read_and_flushed() {
         for (template, length) in [(Template::Rsa, 256), (Template::Ecc, 64)] {
-            let mut created = 0x8000_0002_u32.to_be_bytes().to_vec();
-            created.extend(0_u32.to_be_bytes());
-            created.extend(sized(&made(template, 0xa5)));
             let mut tpm = Scripted {
-                responses: vec![response(0, &created), response(0, &[])],
+                responses: vec![
+                    created_primary(0x8000_0002, &made(template, 0xa5)),
+                    response(0, &[]),
+                ],
                 written: Vec::new(),
             };
             let key = endorsement_key(&mut tpm, template).expect("made");
             assert_eq!(key, vec![0xa5; length], "{template:?}");
-            assert_eq!(tpm.written, [template.command(), flush(0x8000_0002)]);
+            assert_eq!(tpm.written, [create_primary(template), flush(0x8000_0002)]);
         }
     }
 
     /// The responses of a key of `template` made as handle `handle` and
     /// flushed.
     fn made_and_flushed(template: Template, handle: u32, fill: u8) -> [Vec<u8>; 2] {
-        let mut created = handle.to_be_bytes().to_vec();
-        created.extend(0_u32.to_be_bytes());
-        created.extend(sized(&made(template, fill)));
-        [response(0, &created), response(0, &[])]
+        [
+            created_primary(handle, &made(template, fill)),
+            response(0, &[]),
+        ]
     }
 
     #[test]
@@ -685,11 +558,11 @@ pub(crate) mod tests {
             Err(Error::Reached(_))
         ));
         // A key made and then not flushed is said, its key not handed on.
-        let mut created = 0x8000_0003_u32.to_be_bytes().to_vec();
-        created.extend(0_u32.to_be_bytes());
-        created.extend(sized(&made(Template::Rsa, 1)));
         let mut tpm = Scripted {
-            responses: vec![response(0, &created), response(0x101, &[])],
+            responses: vec![
+                created_primary(0x8000_0003, &made(Template::Rsa, 1)),
+                response(0x101, &[]),
+            ],
             written: Vec::new(),
         };
         assert!(matches!(
@@ -699,6 +572,20 @@ pub(crate) mod tests {
                 code: 0x101
             })
         ));
+        // A key made whose public area is no key is flushed all the same,
+        // and said.
+        let mut tpm = Scripted {
+            responses: vec![
+                created_primary(0x8000_0004, &[0x00, 0x08]),
+                response(0, &[]),
+            ],
+            written: Vec::new(),
+        };
+        assert!(matches!(
+            endorsement_key(&mut tpm, Template::Rsa),
+            Err(Error::Short("name algorithm and attributes"))
+        ));
+        assert_eq!(tpm.written[1], flush(0x8000_0004));
         assert_eq!(MOST_RESPONSE, 4_096);
     }
 
@@ -753,11 +640,13 @@ pub(crate) mod tests {
             written: Vec::new(),
         };
         let properties = fixed_properties(&mut tpm).expect("asked");
-        assert_eq!(tpm.written, [capability(6, 0x100, 128)]);
-        assert_eq!(
-            &tpm.written[0][..10],
-            [0x80, 0x01, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x01, 0x7a]
-        );
+        // TPM2_GetCapability of the TPM's properties, 128 of them from
+        // PT_FIXED on, without sessions.
+        let mut asked = vec![0x80, 0x01, 0x00, 0x00, 0x00, 0x16, 0x00, 0x00, 0x01, 0x7a];
+        asked.extend(PROPERTIES.to_be_bytes());
+        asked.extend(0x100_u32.to_be_bytes());
+        asked.extend(128_u32.to_be_bytes());
+        assert_eq!(tpm.written, [asked]);
         // The answer kept as the TPM laid it out, the variable property
         // taken out of it and its count, and no more to come.
         let mut fixed = vec![0];
@@ -793,7 +682,7 @@ pub(crate) mod tests {
             .table(),
             "0x000000ff\t0x00000000\t-\n"
         );
-        // An answer that ends before a property it counts.
+        // An answer that ends before a property it counts, or inside one.
         let mut tpm = Scripted {
             responses: vec![response(0, &body[..body.len() - 2])],
             written: Vec::new(),
@@ -801,6 +690,14 @@ pub(crate) mod tests {
         assert!(matches!(
             fixed_properties(&mut tpm),
             Err(Error::Short("property's value"))
+        ));
+        let mut tpm = Scripted {
+            responses: vec![response(0, &body[..9])],
+            written: Vec::new(),
+        };
+        assert!(matches!(
+            fixed_properties(&mut tpm),
+            Err(Error::Short("property"))
         ));
     }
 }
