@@ -22,6 +22,9 @@ atomos-secret = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Every code written and read back, and what a hand makes of it, against
 # the code's distance (§7: every parser boundary); the afl target is
 # fuzz/targets/read_recovery_code.rs.

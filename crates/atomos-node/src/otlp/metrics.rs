@@ -1140,6 +1140,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Technique: property (any request the model holds). Oracle:
         /// relation -- the round trip, and the length counted equal to
         /// the bytes written.
