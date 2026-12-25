@@ -15,6 +15,7 @@ description = "The location service of the atomos Desktop (decision 0201): where
 carried = false
 domain = "desktop/session/location"
 role = "service"
+serves = ["Location"]
 
 [package.metadata.atomos.origin]
 kind = "own"
