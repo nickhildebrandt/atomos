@@ -812,6 +812,23 @@ enum Broken {
     None(String),
 }
 
+/// The line the breaking run says of `claim` -- its id and its origin --
+/// as it `came` out, having `took` milliseconds, `at`, in milliseconds
+/// since the Unix epoch: `TESTD broken <word> <id> [<origin>]`, after a
+/// tab why -- empty where there is nothing to say -- after another
+/// `took=` and how long breaking, asking, mending and asking again took,
+/// and after a third `at=` and when, so that the run's record of the claim
+/// says when its breaking was judged (roadmap M0.268).
+fn broken_line(came: &Broken, (id, origin): (&str, &str), (took, at): (u128, u64)) -> String {
+    let detail = match came {
+        Broken::Failed(why) | Broken::Held(why) | Broken::Unmended(why) | Broken::None(why) => why,
+    };
+    format!(
+        "TESTD broken {} {id} [{origin}]\t{detail}\ttook={took}\tat={at}",
+        came.word()
+    )
+}
+
 impl Broken {
     fn word(&self) -> &'static str {
         match self {
@@ -960,25 +977,18 @@ pub(crate) fn run_over(
             &crate::fixtures::ask,
         );
         let took = began.elapsed().as_millis();
-        let detail = match &came {
-            Broken::Failed(why) => {
-                failed += 1;
-                why
-            }
-            Broken::Held(why) | Broken::Unmended(why) => {
-                wrong += 1;
-                why
-            }
-            Broken::None(why) => {
-                none += 1;
-                why
-            }
-        };
+        match &came {
+            Broken::Failed(_) => failed += 1,
+            Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
+            Broken::None(_) => none += 1,
+        }
         println!(
-            "TESTD broken {} {} [{}]\t{detail}\ttook={took}",
-            came.word(),
-            claim.id,
-            claim.origin
+            "{}",
+            broken_line(
+                &came,
+                (&claim.id, &claim.origin),
+                (took, crate::answer::now())
+            )
         );
     }
     println!(
@@ -996,8 +1006,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
-        declared, keymap_broken, run_over,
+        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, broken_line,
+        by_its_kind, declared, keymap_broken, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
@@ -1010,6 +1020,40 @@ mod tests {
             live: false,
             kind: kind.to_owned(),
             fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn each_line_of_the_breaking_run_says_how_the_claim_came_out_why_and_when() {
+        // Technique: partition of how a claim comes out of being broken,
+        // with a reason and without one. Oracle: the line's form, which
+        // `atomos test` reads (docs/boot/testd.md): the word, the claim,
+        // why after a tab -- empty where nothing is said -- `took=` after
+        // another and `at=` after a third (roadmap M0.268).
+        let at = 1_798_134_594_123;
+        for (came, said) in [
+            (
+                Broken::Failed("nothing matched".to_owned()),
+                "TESTD broken failed a:b [a:1]\tnothing matched\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::Failed(String::new()),
+                "TESTD broken failed a:b [a:1]\t\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::Held("it held".to_owned()),
+                "TESTD broken held a:b [a:1]\tit held\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::Unmended("why".to_owned()),
+                "TESTD broken unmended a:b [a:1]\twhy\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::None("no breaker".to_owned()),
+                "TESTD broken none a:b [a:1]\tno breaker\ttook=212\tat=1798134594123",
+            ),
+        ] {
+            assert_eq!(broken_line(&came, ("a:b", "a:1"), (212, at)), said);
         }
     }
 
@@ -1165,7 +1209,7 @@ mod tests {
                 asks.set(asks.get() + 1);
                 match std::fs::remove_file(&imported) {
                     Ok(()) if marked.exists() => Answer::Failed("broken".to_owned()),
-                    Ok(()) => Answer::Ok,
+                    Ok(()) => Answer::Ok(crate::answer::value("imported")),
                     Err(error) => {
                         Answer::Failed(format!("nothing to import: {}", atomos_error::said(&error)))
                     }
@@ -2086,7 +2130,10 @@ mod tests {
     #[test]
     fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
         use crate::answer::Answer;
-        assert_eq!(super::why_failed(Answer::Ok), None);
+        assert_eq!(
+            super::why_failed(Answer::Ok(crate::answer::value("gw"))),
+            None
+        );
         assert_eq!(
             super::why_failed(Answer::Measured("38 ns".to_owned())),
             None

@@ -26,6 +26,10 @@ path = "src/main.rs"
 atomos-ci = { workspace = true }
 
 [dev-dependencies]
+# A QEMU test's record's console, kept gzip-compressed as the test kit
+# keeps it, which `cargo xtask claims` reads back (roadmap M0.268), packed
+# by the workspace's one encoder.
+atomos-archive-encoder = { workspace = true }
 # The width table a test's repository holds, made from its character
 # database as the lint stage's rule of §6b makes it (archreview R26-9).
 atomos-conformance = { workspace = true }

@@ -480,7 +480,7 @@ mod tests {
                     if claim.id.ends_with(FAILS) {
                         Answer::Failed("its own failure".to_owned())
                     } else {
-                        Answer::Ok
+                        Answer::Ok(crate::answer::content(""))
                     }
                 })(&claim)
             })
@@ -522,7 +522,14 @@ mod tests {
                 ("layers:lower_layers_serve", "attack"),
             ],
         );
-        assert_eq!(answered, [Answer::Ok, Answer::Ok, Answer::Ok]);
+        assert_eq!(
+            answered,
+            [
+                Answer::Ok(crate::answer::content("")),
+                Answer::Ok(crate::answer::content("")),
+                Answer::Ok(crate::answer::content(""))
+            ]
+        );
         assert_eq!(
             made,
             [
@@ -640,7 +647,7 @@ mod tests {
         assert_eq!(made, Vec::<String>::new());
         let web = "Id=web.service\nSlice=workload.slice\nActiveState=active\nSubState=running\n";
         let (answered, _, ran) = asked_of(vec![listed, ("systemctl show", true, web)], &attack);
-        assert_eq!(answered, [Answer::Ok]);
+        assert_eq!(answered, [Answer::Ok(crate::answer::content(""))]);
         assert_eq!(
             ran.last(),
             Some(&("systemctl start web.service".to_owned(), BACK_WITHIN)),
@@ -656,7 +663,10 @@ mod tests {
             );
             assert_eq!(
                 (answered, made),
-                (vec![Answer::Ok], vec!["exhaustion:fork_bomb".to_owned()])
+                (
+                    vec![Answer::Ok(crate::answer::content(""))],
+                    vec!["exhaustion:fork_bomb".to_owned()]
+                )
             );
             assert!(
                 ran.iter()
@@ -769,7 +779,7 @@ mod tests {
                 Answer::Failed(outlived.to_owned()),
                 not_judged.clone(),
                 not_judged,
-                Answer::Ok
+                Answer::Ok(crate::answer::content(""))
             ]
         );
         assert_eq!(made, ["exhaustion:fork_bomb_outlives", "system:hostname"]);
