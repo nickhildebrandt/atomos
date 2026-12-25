@@ -63,7 +63,7 @@ system's own answer belongs:
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
 | `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
 | `kernel.panic` | `10` | A kernel that panics reboots ten seconds after, its message on the console; Debian's stays where it stopped, and a machine without a watchdog with it (Q-296) | yes |
-| `kernel.sysrq` | `0` | No magic SysRq keys; a stuck machine is reached through the rescue shell (KSPP) | yes |
+| `kernel.sysrq` | `0` | No magic SysRq keys: nothing at the keyboard acts on the kernel without a credential (KSPP) | yes |
 | `kernel.unprivileged_bpf_disabled`, `net.core.bpf_jit_harden` | `1`, `2` | BPF for root alone, for good, and its compiled programs hardened (KSPP) | both |
 | `kernel.perf_event_paranoid` | `3` | No performance counters for an account that is not root — Debian's own value, said | yes |
 | `fs.protected_fifos`, `fs.protected_regular` | `2`, `2` | A FIFO or a file somebody else made in a directory everybody may write to is not opened for writing by its name (KSPP) — both were `0` on an atomos machine | both |

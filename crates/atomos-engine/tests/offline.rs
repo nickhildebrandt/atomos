@@ -35,7 +35,9 @@ use atomos_modulekit::sources::Sources;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOM, ROOT, Seen, fixtures};
+use common::offline::{
+    GREETING, INSTALLING, Installs, LAYING, ROOM, ROOT, SECOND, Seen, fixtures,
+};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -89,8 +91,8 @@ const TESTS: &[(&str, Test)] = &[
         refused_without_a_sandbox,
     ),
     (
-        "a package, an index and the rescue shell's package damaged in the cache are each \
-         thrown away and fetched again, and the image is the same",
+        "a package and an index damaged in the cache are each thrown away and fetched again, \
+         and the image is the same",
         damaged_in_the_cache,
     ),
     (
@@ -102,8 +104,9 @@ const TESTS: &[(&str, Test)] = &[
         held_to_too_little,
     ),
     (
-        "an archive without a rescue shell is said, and the image carries none",
-        without_a_rescue_shell,
+        "a build from one component of the archive, at the version asked for, fetches nothing \
+         of the other",
+        from_one_component,
     ),
     (
         "a build whose archive cannot be reached builds from what an earlier one heard, and says \
@@ -265,7 +268,7 @@ impl Building {
             project: "",
             machine: MACHINE,
             root,
-            components: &["main", "rescue"],
+            components: &["main", "extra"],
             names: Some(&[GREETING.name]),
             lock,
             mode: Mode::Kept,
@@ -536,8 +539,7 @@ fn the_log_said(logged: &[String], built: &Built) {
 /// What a build of [`Building::of`] left in the image, as its record says:
 /// the root's packages and the greeting, installed by dpkg in the sandbox --
 /// the greeting's maintainer script ran there, or the step would have failed
-/// -- each with the checksum the index names; and the rescue shell, out of
-/// its package, in the initramfs.
+/// -- each with the checksum the index names.
 fn installed_the_root_and_the_greeting(built: &Built) {
     let mut held = holds(built);
     held.sort();
@@ -548,14 +550,6 @@ fn installed_the_root_and_the_greeting(built: &Built) {
         .collect();
     wanted.sort();
     assert_eq!(held, wanted);
-    // The rescue shell, out of its package, in the initramfs.
-    let initramfs: Vec<(&str, &str)> = built
-        .manifest
-        .initramfs
-        .iter()
-        .map(|package| (package.name.as_str(), package.version.as_str()))
-        .collect();
-    assert_eq!(initramfs, [(RESCUE.name, RESCUE.version)]);
 }
 
 /// Verifies: REQ-BUILD-17, REQ-BUILD-18. Technique: state-transition.
@@ -643,12 +637,11 @@ fn installs_and_says(work: &Path) {
     // sandbox asked for once the archive was read, before a package is
     // fetched.
     assert_eq!(
-        outcome.stages[..4],
+        outcome.stages[..3],
         [
             "Verify signed Debian archive release",
             "Read package indexes",
             "Check build sandbox",
-            "Fetch rescue shell (busybox-static)",
         ]
     );
     every_stage_began_and_ended(&outcome);
@@ -700,10 +693,7 @@ fn installs_and_says(work: &Path) {
     let mut wanted: Vec<(&str, &str)> = ROOT
         .iter()
         .copied()
-        .chain([
-            (RESCUE.name, RESCUE.version),
-            (GREETING.name, GREETING.version),
-        ])
+        .chain([(GREETING.name, GREETING.version)])
         .collect();
     wanted.sort_unstable();
     assert_eq!(pinned, wanted);
@@ -728,7 +718,6 @@ fn installs_and_says(work: &Path) {
 
     // Each file fetched once, every package by the address the index names.
     assert_eq!(served.fetched(GREETING.file), 1);
-    assert_eq!(served.fetched(RESCUE.file), 1);
     assert_eq!(served.fetched("dists/trixie/InRelease"), 1);
 
     // The variable it was read with, and the atomos that built it.
@@ -824,7 +813,6 @@ fn from_the_cache(work: &Path) {
     // that the cache keeps.
     assert_eq!(served.fetched("dists/trixie/InRelease"), 2);
     assert_eq!(served.fetched(GREETING.file), 1);
-    assert_eq!(served.fetched(RESCUE.file), 1);
 }
 
 /// What `then` gives, done on a thread of its own under `no_new_privs`,
@@ -865,7 +853,6 @@ fn from_the_cache_without_a_sandbox(work: &Path) {
     assert_eq!(built.lock, first.lock);
     assert_eq!(served.fetched(RELEASE_FILE), 2);
     assert_eq!(served.fetched(GREETING.file), 1);
-    assert_eq!(served.fetched(RESCUE.file), 1);
     let logged = log.heard();
     assert!(
         logged.iter().any(|(_, line)| line.starts_with(
@@ -883,8 +870,7 @@ fn refused_without_a_sandbox(work: &Path) {
     // error guessing, an empty cache under no_new_privs. Oracle: the step
     // named and the requirement it is short of, with what to do; of the
     // archive only what says which steps the cache holds was asked -- its
-    // release file and its indexes -- and no package, the rescue shell's
-    // neither.
+    // release file and its indexes -- and no package.
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let outcome =
@@ -921,7 +907,6 @@ fn refused_without_a_sandbox(work: &Path) {
         "only the release file and the indexes: {fetched:?}"
     );
     assert_eq!(served.fetched(GREETING.file), 0);
-    assert_eq!(served.fetched(RESCUE.file), 0);
     // Refused in the stage that asks the sandbox, which began and did not
     // end, after the archive's two: no stage after it began.
     let check = outcome
@@ -1010,8 +995,7 @@ fn damaged_in_the_cache(work: &Path) {
     // Requirement: Q-307 -- each download checked against its signed
     // checksum on every read, a broken one thrown away and fetched again.
     // Technique: fault injection -- a byte changed in the kept package the
-    // step installs, in each kept index and in the rescue shell's kept
-    // package -- then a fresh build, which reads every one of them. Oracle:
+    // step installs and in each kept index -- then a fresh build, which reads every one of them. Oracle:
     // each damaged file fetched exactly once more and whole again on the
     // disk afterwards, every other download not at all, and the image the
     // one the undamaged cache built (§13).
@@ -1033,10 +1017,8 @@ fn damaged_in_the_cache(work: &Path) {
         .join("packages/pool")
         .join(format!("{greeting_sha256}.deb"));
     flipped(&pooled);
-    let rescue_sha256 = common::sha256(&std::fs::read(served_file(RESCUE.file)).expect("its file"));
     let blobs = work.join("cache/blobs");
     let blob = |sha256: &str| blobs.join(&sha256[..2]).join(&sha256[2..]);
-    flipped(&blob(&rescue_sha256));
     let indexes: Vec<&String> = before
         .keys()
         .filter(|path| path.contains("/by-hash/SHA256/"))
@@ -1056,7 +1038,7 @@ fn damaged_in_the_cache(work: &Path) {
 
     let after = served.every_fetched();
     for (path, times) in &after {
-        let damaged = path == GREETING.file || path == RESCUE.file || indexes.contains(&path);
+        let damaged = path == GREETING.file || indexes.contains(&path);
         let wanted = before[path] + usize::from(damaged || path == RELEASE_FILE);
         assert_eq!(*times, wanted, "{path}: before {before:?}, after {after:?}");
     }
@@ -1068,10 +1050,6 @@ fn damaged_in_the_cache(work: &Path) {
     let digest = |sha256: &str| {
         atomos_oci::digest::Digest::read(&format!("sha256:{sha256}")).expect("a digest")
     };
-    assert!(
-        cache.blob(&digest(&rescue_sha256), None).is_some(),
-        "kept again"
-    );
     for index in &indexes {
         let named = index.rsplit('/').next().expect("its hash");
         assert!(
@@ -1146,7 +1124,7 @@ fn held_to_too_little(work: &Path) {
     );
 }
 
-fn without_a_rescue_shell(work: &Path) {
+fn from_one_component(work: &Path) {
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
     let outcome = a_whole_build(
@@ -1167,13 +1145,7 @@ fn without_a_rescue_shell(work: &Path) {
         ),
         ("20261214T0900Z", "20261214T0900Z")
     );
-    assert_eq!(said_ids(built), ["no-rescue-shell"]);
-    let none = &built.warnings[0].warning.text;
-    assert!(
-        none.contains("`atomos.rescue` on this image's command line would find nothing"),
-        "{none}"
-    );
-    assert_eq!(built.manifest.initramfs, Vec::new());
+    assert_eq!(said_ids(built), Vec::<&str>::new());
     let pinned: Vec<&str> = built
         .lock
         .as_ref()
@@ -1188,7 +1160,7 @@ fn without_a_rescue_shell(work: &Path) {
         .collect();
     wanted.sort_unstable();
     assert_eq!(pinned, wanted);
-    assert_eq!(served.fetched(RESCUE.file), 0);
+    assert_eq!(served.fetched(SECOND.file), 0);
 }
 
 fn archive_unreachable(work: &Path) {
@@ -1216,7 +1188,6 @@ fn archive_unreachable(work: &Path) {
     // Every step from the cache, as of that answer, and the same image.
     assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
     assert_eq!(holds(built), holds(first));
-    assert_eq!(built.manifest.initramfs, first.manifest.initramfs);
 }
 
 fn acknowledged_in_vain(work: &Path) {
@@ -1359,15 +1330,11 @@ fn cache_unkept(work: &Path) {
         .collect();
     assert!(unstored.contains(&"the packed image"), "{unstored:?}");
     // And the downloads it fetched and could not keep, each said (Q-307):
-    // an index as it was fetched, and the rescue shell's package.
+    // an index as it was fetched.
     assert!(
         unstored
             .iter()
             .any(|summary| summary.ends_with("/binary-amd64/Packages.xz")),
-        "{unstored:?}"
-    );
-    assert!(
-        unstored.contains(&"the rescue shell's package"),
         "{unstored:?}"
     );
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
@@ -1688,7 +1655,7 @@ fn kept_in_bounds(work: &Path) {
     let served = Served::start(&fixtures());
     let lock = Lock::default();
     // The package the image installs instead.
-    let instead: &'static [&'static str] = &[RESCUE.name];
+    let instead: &'static [&'static str] = &[SECOND.name];
     // The image with the greeting, and the time to the next build.
     let (with, collected) = built_and_collected(work, Building::of(served.root(), lock.clone()));
     assert_eq!(
@@ -1772,7 +1739,7 @@ fn two_at_once(work: &Path) {
         ..Policy::reached(None)
     };
     let greeting: &'static [&'static str] = &[GREETING.name];
-    let rescue: &'static [&'static str] = &[RESCUE.name];
+    let second: &'static [&'static str] = &[SECOND.name];
     let of = |named, names| Building {
         named,
         names: Some(names),
@@ -1784,7 +1751,7 @@ fn two_at_once(work: &Path) {
                 built_and_collected_by(work, of("gw", greeting), &strict)
             })),
             scope.spawn(atomos_testkit::heard::inherited(|| {
-                built_and_collected_by(work, of("ap", rescue), &strict)
+                built_and_collected_by(work, of("ap", second), &strict)
             })),
         ];
         for one in both {
@@ -1798,7 +1765,7 @@ fn two_at_once(work: &Path) {
     // Neither took what the other held: built again, each from the cache
     // whole, and nothing fetched again.
     let fetched = served.fetched(GREETING.file);
-    for (named, names) in [("gw", greeting), ("ap", rescue)] {
+    for (named, names) in [("gw", greeting), ("ap", second)] {
         let (outcome, collected) = built_and_collected_by(work, of(named, names), &strict);
         let built = finished(&outcome);
         assert!(built.report.ran.is_empty(), "{named}: {:?}", built.report);

@@ -16,7 +16,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{
     BEFORE, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_its_libraries, another_system_s_disk,
-    disk_guest, finished_builds, firmware, measured, reported, uki_of, vm_disk,
+    disk_guest, finished_builds, firmware, measured_script, reported, uki_of, vm_disk,
     with_finished_builds,
 };
 
@@ -137,7 +137,7 @@ fn admitted_guest_image(parts: &Parts, script: &str) -> (Vec<u8>, Vec<u8>) {
         .expect("box's UKI");
     with_finished_builds(&mut fs, builds, &["box"]);
     // Measured in a measured run: the guest runs `atomos`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured_script(parts, &mut fs, "console=ttyS0 panic=1");
     (uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes()), uki)
 }
 
