@@ -27,7 +27,7 @@ What it decides without a field:
 
 | Path | What it becomes | Why |
 | --- | --- | --- |
-| `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>` and `HOME_URL`, the project's home page. The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
+| `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>`, `HOME_URL`, the project's home page, and `BUG_REPORT_URL`, `mailto:` the project's one contact address (Q-420). The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
 | `/etc/issue` | `\S \n \l`: the system's name, the host name and the terminal | What `agetty` shows above a console's login. `\S` is `PRETTY_NAME`, read from `os-release` as the login is shown, so the two cannot say different things |
 | `/etc/issue.net` | `atomos <release>` | What a remote login's server shows where it is told to; it takes no escape, so it says the name itself |
 | `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |

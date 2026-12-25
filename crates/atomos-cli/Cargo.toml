@@ -23,7 +23,8 @@ host = "command-line"
 # the images, not for this machine: mode 0644, so that their libraries are
 # none of the package's dependencies. The dependencies are the command
 # line's own, read from its ELF by dpkg-shlibdeps ($auto). The maintainer is
-# the project, under the one address it is reached at (F43).
+# the project, under the one address it is reached at (F43, Q-420):
+# `atomos_namespace::ADDRESS`, which tests/released.rs holds it to.
 [package.metadata.deb]
 assets = [
     ["target/release/atomos", "usr/lib/atomos/", "755"],
@@ -309,6 +310,10 @@ pulldown-cmark = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+# This manifest's `[package.metadata.deb]` read as TOML, for the Debian
+# package's maintainer, which tests/released.rs holds to the project's one
+# address (Q-420), in a plain test of its own.
+toml = { workspace = true }
 
 [features]
 # The acceptance test needs QEMU, nested virtualisation and a network for the

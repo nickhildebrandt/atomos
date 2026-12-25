@@ -7,7 +7,8 @@
 //! debug build, which every test starts alone in a directory of its own
 //! (`common::atomos`, the one constructor of a run of it): a program not
 //! handed to it is missing on every machine, never found in `target/debug`
-//! beside it (2026-12-17).
+//! beside it (2026-12-17). And the package's maintainer is the project, at
+//! its one address.
 
 #[expect(
     dead_code,
@@ -27,6 +28,9 @@ const LOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
 /// The workspace's crates, whose manifests it reads: what each builds, and
 /// the Debian package's assets in atomos-cli's.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
+/// atomos-cli's manifest, whose `[package.metadata.deb]` the Debian package
+/// is made from.
+const MANIFEST: &str = include_str!("../Cargo.toml");
 
 /// What ci/release-flags.sh's `release_programs` says of the checkout at
 /// `root`: whether it succeeded, the package and the program of each line,
@@ -732,6 +736,29 @@ fn the_release_builds_and_gathers_the_desktop_programs_the_table_derives() {
         })
         .collect();
     assert_eq!(listed, derived);
+}
+
+/// Verifies: REQ-NAMESPACE-14. Technique: partition. Oracle: specification.
+///
+/// The Debian package's maintainer is the project, at its one contact
+/// address (Q-420; decision 0069), in Debian policy 5.6.2's form of the
+/// field: a name, then the address in angle brackets. cargo-deb takes the
+/// maintainer from this manifest's `[package.metadata.deb]` --
+/// ci/release-package.sh and ci/package-check.sh from there too -- so it
+/// stays text there, held to `atomos_namespace::ADDRESS`.
+#[test]
+fn the_debian_package_s_maintainer_is_the_project_at_its_one_address() {
+    let manifest: toml::Table = MANIFEST.parse().expect("the manifest is TOML");
+    let maintainer = manifest
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("deb"))
+        .and_then(|deb| deb.get("maintainer"))
+        .and_then(toml::Value::as_str);
+    assert_eq!(
+        maintainer,
+        Some(format!("atomos <{}>", atomos_namespace::ADDRESS).as_str())
+    );
 }
 
 /// A checkout of one package, `atomos-cli`, whose binary is `atomos-tool`,

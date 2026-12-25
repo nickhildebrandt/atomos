@@ -49,6 +49,10 @@ const TERMINAL: &str = "terminal.html";
 /// the next build may empty it.
 const MARK: &str = ".atomos-site-build";
 
+/// The repository's security policy (Q-611): where `security.txt`'s
+/// `Policy` points, as the forge shows the repository's files.
+const POLICY: &str = "SECURITY.md";
+
 /// The directory of a build that is uploaded, whole, into a web server's
 /// root.
 pub(crate) const PUBLIC: &str = "public";
@@ -138,6 +142,12 @@ pub(crate) enum Error {
         /// Why not.
         why: &'static str,
     },
+}
+
+/// Where the forge that shows the repository's files at `files` shows its
+/// security policy.
+fn policy(files: &str) -> String {
+    format!("{files}{POLICY}")
 }
 
 /// What an input or output error met while `doing` something to `path`
@@ -880,6 +890,8 @@ fn written(
                     ("description", Value::from(site.description.as_str())),
                     ("repository", Value::from(site.repository.as_str())),
                     ("files", Value::from(site.files.as_str())),
+                    ("address", Value::from(atomos_namespace::ADDRESS)),
+                    ("policy", Value::from(policy(&site.files))),
                 ]),
             ),
             (
@@ -1200,7 +1212,7 @@ fn written(
     if let Some(dated) = dated {
         write(
             &public.join(".well-known/security.txt"),
-            pages::security(url, &site.repository, dated).as_bytes(),
+            pages::security(url, &policy(&site.files), dated).as_bytes(),
         )?;
     }
     let manifest = pages::manifest(
@@ -1579,6 +1591,8 @@ pub(crate) mod tests {
         <link rel=\"icon\" href=\"{{ root }}{{ assets['mark.svg'] }}\">\
         <link rel=\"apple-touch-icon\" href=\"{{ root }}{{ assets['touch-icon.png'] }}\">\
         <link rel=\"manifest\" href=\"{{ root }}manifest.webmanifest\">\
+        <p><a href=\"mailto:{{ site.address }}\">{{ site.address }}</a>, \
+        <a href=\"{{ site.policy }}\">the policy</a></p>\
         <script src=\"{{ root }}{{ assets['site.js'] }}\" defer></script>{{ body|safe }}";
 
     /// A build of the small workspace's site, for its address.
@@ -1678,6 +1692,25 @@ pub(crate) mod tests {
             page(".well-known/security.txt").contains("Expires: 2027-12-20T00:00:00Z\n"),
             "{}",
             page(".well-known/security.txt")
+        );
+        // Where a weakness is reported, said alike by security.txt and by
+        // every page: the project's one address (Q-420), and the policy as
+        // the forge shows the repository's files (Q-611).
+        assert!(
+            page(".well-known/security.txt").contains(
+                "Contact: mailto:info@ts13.de\n\
+                 Expires: 2027-12-20T00:00:00Z\n\
+                 Policy: https://example.org/r/blob/main/SECURITY.md\n"
+            ),
+            "{}",
+            page(".well-known/security.txt")
+        );
+        assert!(
+            start.contains(
+                "<a href=\"mailto:info@ts13.de\">info@ts13.de</a>, \
+                 <a href=\"https://example.org/r/blob/main/SECURITY.md\">the policy</a>"
+            ),
+            "{start}"
         );
         // Every asset named by its digest, the manifest's icons by theirs.
         let manifest = page("manifest.webmanifest");
@@ -1880,6 +1913,68 @@ pub(crate) mod tests {
             "{}",
             page("about/index.html")
         );
+    }
+
+    /// Verifies: REQ-NAMESPACE-14. Technique: partition. Oracle: specification.
+    ///
+    /// The repository's own layout, set around each kind of page -- the
+    /// start page, a page beneath it, and the page of an address that has
+    /// none -- says on every one where a weakness is reported: the project's
+    /// one address as a link a mail program opens, the security policy as
+    /// the forge shows it, and the address in the structured data's
+    /// organisation (schema.org's `email`).
+    #[test]
+    fn every_page_of_the_repository_s_layout_names_where_a_weakness_is_reported() {
+        let workspace = workspace();
+        let root = workspace.path();
+        put(
+            root,
+            "site/templates/layout.html",
+            include_str!("../../../../site/templates/layout.html"),
+        );
+        // The two typefaces the layout loads first, by the names it gives
+        // them: what the fonts hold is no part of what is asserted.
+        put(root, "site/assets/sora-600.woff2", "");
+        put(root, "site/assets/jetbrains-mono-400.woff2", "");
+        // And the two pages every page of it links to.
+        let site = std::fs::read_to_string(root.join("site/site.yaml")).expect("the site");
+        put(
+            root,
+            "site/site.yaml",
+            &site.replacen(
+                "missing: 404.html\n",
+                "\x20 - {template: download.html, address: download/, title: t, description: d}\n\
+                 \x20 - {template: impressum.html, address: impressum/, title: t, description: d}\n\
+                 missing: 404.html\n",
+                1,
+            ),
+        );
+        put(root, "site/templates/download.html", "<h1>d</h1>");
+        put(root, "site/templates/impressum.html", "<h1>e</h1>");
+        let into = root.join("target/site");
+        let manual = copied_into(root, &into);
+        written(
+            &inputs(root, None).expect("read"),
+            &settings(),
+            &into,
+            &manual,
+        )
+        .expect("written");
+        for file in ["index.html", "about/index.html", "404.html"] {
+            let page = std::fs::read_to_string(into.join("public").join(file)).expect("a page");
+            assert!(
+                page.contains(
+                    "by email to <a href=\"mailto:info@ts13.de\">info@ts13.de</a>, as its \
+                     <a href=\"https://example.org/r/blob/main/SECURITY.md\">security \
+                     policy</a> says."
+                ),
+                "{file}: {page}"
+            );
+            assert!(
+                page.contains("\"email\": \"info@ts13.de\""),
+                "{file}: {page}"
+            );
+        }
     }
 
     #[test]

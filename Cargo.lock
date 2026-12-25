@@ -501,6 +501,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
  "ureq",
 ]
 
@@ -665,6 +666,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-namespace",
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
@@ -1691,6 +1693,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-modulekit",
  "atomos-modules",
+ "atomos-namespace",
  "atomos-oci",
  "atomos-output",
  "atomos-png",

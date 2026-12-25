@@ -15,3 +15,4 @@ VERSION_ID=0.1.0
 PRETTY_NAME="atomos 0.1.0"
 IMAGE_ID=node1
 HOME_URL="https://atomos.ts13.de"
+BUG_REPORT_URL="mailto:info@ts13.de"
