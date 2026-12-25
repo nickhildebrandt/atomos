@@ -18,7 +18,7 @@ it keeps data
 such service, at its `name`, and lists the parts of its surface -- its
 ports by every network its `reachable_from` names, its unit, the paths it
 `reads` and the datasets that hold them -- and the tests [`atomos coverage
-show`](../cli.md#atomos-coverage-show) proposes for it, or why it proposes
+show`](../../manual/src/guides/testing/write-tests-of-your-own.md#see-what-your-tests-reach) proposes for it, or why it proposes
 none:
 
 ```text
