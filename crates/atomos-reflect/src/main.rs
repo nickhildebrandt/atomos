@@ -13,34 +13,31 @@ use std::process::ExitCode;
 use atomos_error::said;
 use atomos_event_loop::Signals;
 use atomos_journal::Priority;
+use atomos_journal::message::reflect::{REFLECTOR_NOT_STARTED, REFLECTOR_WORDS_REFUSED};
 use atomos_journal::notify::Systemd;
-use atomos_reflect::serving::{Protocol, Reflecting, Settings, say};
+use atomos_reflect::serving::{Protocol, Reflecting, Settings, on_one_line};
 use atomos_reflect::table;
 use atomos_syscall_process::process::Signal;
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     // Which atomos made it (decision 0068), or what it reflects.
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = &mut std::io::stderr().lock();
+    let journal = &mut atomos_journal::Process;
     let (Some(protocol), Some(path)) = (
         words.first().and_then(|word| Protocol::named(word)),
         words.get(1).filter(|_| words.len() == 2),
     ) else {
-        say(
-            journal,
+        atomos_journal::say(
             Priority::Error,
-            format_args!(
+            &REFLECTOR_WORDS_REFUSED,
+            on_one_line(format_args!(
                 "it takes two arguments, mdns or ssdp and the table's path, or --version, and \
                  was given: {}",
                 words.join(" ")
-            ),
+            )),
         );
         return ExitCode::from(2);
     };
@@ -63,7 +60,7 @@ fn main() -> ExitCode {
             ExitCode::from(reflecting.serve(signals, &mut Systemd::of_the_process(), journal))
         }
         Err(text) => {
-            say(journal, Priority::Error, text);
+            atomos_journal::say(Priority::Error, &REFLECTOR_NOT_STARTED, on_one_line(text));
             ExitCode::FAILURE
         }
     }

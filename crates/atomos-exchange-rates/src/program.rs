@@ -2,21 +2,26 @@
 
 //! The program's two runs, as its units start them -- [`fetch`] by the
 //! timer, [`answer`] for each connection on the socket -- and what each
-//! says to the journal: the program's lines, each said whole through
-//! [`say`] (§5d rule 27). Nothing said names a caller, and nothing is said
+//! says to the journal: the program's lines, each a message of the
+//! journal's catalogue (`atomos_journal::message::exchange_rates`, §5d
+//! rule 27). Nothing said names a caller, and nothing is said
 //! for each request: a state is said as it changes -- the fetcher's runs,
 //! a document held that does not read as the fetcher finds it -- and the
 //! answerer says at Error only what fails it, at Debug what a caller
 //! meets.
 
-use std::fmt;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use atomos_error::said;
-use atomos_journal::Priority;
-use atomos_journal::entry::Entry;
+use atomos_journal::message::exchange_rates::{
+    EXCHANGE_RATES_AHEAD_OF_THE_CLOCK, EXCHANGE_RATES_CONNECTION_ENDED,
+    EXCHANGE_RATES_CONNECTION_UNTAKEN, EXCHANGE_RATES_CURRENT, EXCHANGE_RATES_HELD_UNREADABLE,
+    EXCHANGE_RATES_KEPT, EXCHANGE_RATES_NO_CACHE, EXCHANGE_RATES_NOT_FETCHED,
+    EXCHANGE_RATES_NOT_KEPT, EXCHANGE_RATES_NOT_PUBLISHED,
+};
+use atomos_journal::{Journal, Priority};
 use jiff::Timestamp;
 
 use crate::answering::{self, PATIENCE};
@@ -40,14 +45,6 @@ pub const FETCH_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.s
 /// The timer that starts the fetcher on working days and at boot.
 pub const TIMER_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.timer");
 
-/// The program's journal line of `priority`, said from the line that calls
-/// it: `<6>atomos-exchange-rates: ...` where it is written as text.
-#[track_caller]
-pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: impl fmt::Display) {
-    let message = format!("atomos-exchange-rates: {text}");
-    journal.record(&Entry::new(priority, &message));
-}
-
 /// The fetcher's run at `now`, its rates held in `cache` (systemd's
 /// `CACHE_DIRECTORY`), asked of `fetcher`: the exit status, 1 where it
 /// has no cache or could not keep what it fetched.
@@ -56,12 +53,12 @@ pub fn fetch(
     cache: Option<PathBuf>,
     fetcher: &Fetcher,
     now: Timestamp,
-    journal: &mut dyn atomos_journal::Journal,
+    journal: &mut dyn Journal,
 ) -> u8 {
     let Some(cache) = cache else {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &EXCHANGE_RATES_NO_CACHE,
             "it keeps the rates in the cache directory systemd names, and systemd named none \
              (CACHE_DIRECTORY)",
         );
@@ -73,38 +70,38 @@ pub fn fetch(
         unreadable.push(said(error));
     });
     for why in unreadable {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &EXCHANGE_RATES_HELD_UNREADABLE,
             format!("{why}; the ECB's are fetched in their place"),
         );
     }
     match renewed {
         Ok(Renewed::Newest(date)) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Debug,
+                &EXCHANGE_RATES_CURRENT,
                 format!("the rates of {date} held are the newest published; the ECB was not asked"),
             );
         }
         Ok(Renewed::Kept { date, newest }) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                &EXCHANGE_RATES_KEPT,
                 format!("the ECB's rates of {date} are kept"),
             );
             if date < newest {
-                say(
-                    journal,
+                journal.say(
                     Priority::Info,
+                    &EXCHANGE_RATES_NOT_PUBLISHED,
                     format!("the ECB has not published the rates of {newest} yet"),
                 );
             }
         }
         Ok(Renewed::Unpublished { answered, newest }) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                &EXCHANGE_RATES_NOT_PUBLISHED,
                 format!(
                     "the ECB's newest rates are of {answered}, as held; it has not published \
                      those of {newest} yet"
@@ -112,9 +109,9 @@ pub fn fetch(
             );
         }
         Ok(Renewed::Ahead { answered, today }) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &EXCHANGE_RATES_AHEAD_OF_THE_CLOCK,
                 format!(
                     "the ECB's document is of {answered}, after {today}, the day in Frankfurt by \
                      the machine's clock; the rates held stay"
@@ -122,21 +119,21 @@ pub fn fetch(
             );
         }
         Ok(Renewed::Unfetched(error)) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &EXCHANGE_RATES_NOT_FETCHED,
                 format!("{}; the rates held stay", said(&error)),
             );
         }
         Ok(Renewed::Malformed(error)) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &EXCHANGE_RATES_NOT_FETCHED,
                 format!("{}; the rates held stay", said(&error)),
             );
         }
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &EXCHANGE_RATES_NOT_KEPT, said(&error));
             return 1;
         }
     }
@@ -153,12 +150,12 @@ pub fn answer(
     cache: Option<PathBuf>,
     connection: Result<OwnedFd, std::io::Error>,
     now: &dyn Fn() -> Timestamp,
-    journal: &mut dyn atomos_journal::Journal,
+    journal: &mut dyn Journal,
 ) -> u8 {
     let Some(cache) = cache else {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &EXCHANGE_RATES_NO_CACHE,
             "it reads the rates in the cache directory systemd names, and systemd named none \
              (CACHE_DIRECTORY)",
         );
@@ -167,9 +164,9 @@ pub fn answer(
     let stream = match connection {
         Ok(connection) => UnixStream::from(connection),
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &EXCHANGE_RATES_CONNECTION_UNTAKEN,
                 format!(
                     "standard input, the connection, could not be taken: {}",
                     said(&error)
@@ -185,9 +182,9 @@ pub fn answer(
     // The state the fetcher says as it finds it: here, a caller's answer,
     // said at Debug, which the unit keeps out of the journal.
     for why in unreadable {
-        say(
-            journal,
+        journal.say(
             Priority::Debug,
+            &EXCHANGE_RATES_HELD_UNREADABLE,
             format!("{why}; a caller was answered that none are held"),
         );
     }
@@ -195,7 +192,7 @@ pub fn answer(
         Ok(()) => 0,
         Err(error) => {
             let (priority, status) = ended(&error);
-            say(journal, priority, said(&error));
+            journal.say(priority, &EXCHANGE_RATES_CONNECTION_ENDED, said(&error));
             status
         }
     }
