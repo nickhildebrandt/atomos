@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §7, the accuracy statement: every public function that returns a number
-//! which may be rounded says, in the first paragraph of its documentation,
+//! §7, the accuracy statement: every function that returns a number which
+//! may be rounded says, in the first paragraph of its documentation,
 //! how far its result may lie from the exact one.
 //!
 //! MPFR states correct rounding for every function it offers and proves it
@@ -13,12 +13,14 @@
 //! records by name, never an exemption by silence.
 //!
 //! [`RULE`]: of every inherent `impl` of a listed type in its crate's
-//! `src/`, outside the tests, every `pub fn` -- a `pub const fn` too, a
-//! `pub(crate)` one not -- whose return type names `Self` or a type the
-//! list names for that crate, wherever in the type (an `Option`, a
-//! `Result`, a tuple, a reference), carries exactly one documentation line
-//! `Accuracy: <form>`, in its documentation's first paragraph, the form one
-//! of four:
+//! `src/`, outside the tests, every function -- a `const fn` too, and
+//! whatever its visibility: a `pub(crate)` or private one is held as a
+//! `pub` one, for a caller inside the crate reads the same contract and a
+//! narrowed visibility is no exemption -- whose return type names `Self`
+//! or a type the list names for that crate, wherever in the type (an
+//! `Option`, a `Result`, a tuple, a reference), carries exactly one
+//! documentation line `Accuracy: <form>`, in its documentation's first
+//! paragraph, the form one of four:
 //!
 //! - `exact`: no rounding at all;
 //! - `correctly rounded (nearest, ties to even)`: the exact result rounded
@@ -336,10 +338,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
                 let syn::ReturnType::Type(_, returned) = &function.sig.output else {
                     continue;
                 };
-                if is_test(&function.attrs)
-                    || !matches!(function.vis, syn::Visibility::Public(_))
-                    || !names_held(returned, self.types)
-                {
+                if is_test(&function.attrs) || !names_held(returned, self.types) {
                     continue;
                 }
                 let name = format!("{of}::{}", function.sig.ident);
@@ -608,8 +607,9 @@ const TYPES: &str = "pub struct Float(u32);\npub struct Complex(Float, Float);\n
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}7 accuracy statement",
-    holds: "every public function of a listed type that returns a number which may be rounded \
-            states its accuracy, once, in the first paragraph of its documentation",
+    holds: "every function of a listed type, whatever its visibility, that returns a number \
+            which may be rounded states its accuracy, once, in the first paragraph of its \
+            documentation",
     // Positive (decision 0279): it states what each function held carries,
     // a line of one of four forms, against the list of what is held.
     class: Class::Positive,
@@ -627,6 +627,32 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-alpha/src/float.rs",
                     "impl Float {\n    /// The sum.\n    pub fn add(&self, other: &Self) -> Self { \
+                     Self(self.0) }\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a function within the crate that states no accuracy",
+            files: &[
+                ALPHA,
+                ("crates/atomos-alpha/src/types.rs", TYPES),
+                (
+                    "crates/atomos-alpha/src/float.rs",
+                    "impl Float {\n    /// The sum.\n    pub(crate) fn add(&self, other: &Self) -> \
+                     Self { Self(self.0) }\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a private function that states no accuracy",
+            files: &[
+                ALPHA,
+                ("crates/atomos-alpha/src/types.rs", TYPES),
+                (
+                    "crates/atomos-alpha/src/float.rs",
+                    "impl Float {\n    /// The sum.\n    fn add(&self, other: &Self) -> Self { \
                      Self(self.0) }\n}\n",
                 ),
             ],
@@ -772,7 +798,8 @@ pub(crate) const RULE: Rule = Rule {
     ],
     passers: &[
         Case {
-            name: "each form, stated once in the first paragraph, and the functions not held",
+            name: "each form, stated once in the first paragraph, whatever the visibility, and \
+                   the functions not held",
             files: &[
                 ALPHA,
                 ("crates/atomos-alpha/src/types.rs", TYPES),
@@ -789,8 +816,9 @@ pub(crate) const RULE: Rule = Rule {
                      \x20   /// The sum.\n    /// Accuracy: no bound: each partial sum rounds.\n\
                      \x20   pub fn sum(&self) -> Self { Self(0) }\n\
                      \x20   /// Whether it is zero.\n    pub fn is_zero(&self) -> bool { true }\n\
-                     \x20   /// Within the crate.\n    pub(crate) fn raw(&self) -> Self { Self(0) }\n\
-                     \x20   fn own(&self) -> Self { Self(0) }\n\
+                     \x20   /// Within the crate.\n    /// Accuracy: exact\n\
+                     \x20   pub(crate) fn raw(&self) -> Self { Self(0) }\n\
+                     \x20   /// Its own.\n    /// Accuracy: exact\n    fn own(&self) -> Self { Self(0) }\n\
                      \x20   #[cfg(test)]\n    pub fn sample() -> Self { Self(1) }\n\
                      }\n\
                      impl core::ops::Neg for Float { type Output = Self; fn neg(self) -> Self { \
@@ -925,9 +953,10 @@ mod tests {
     }
 
     /// Verifies: §7 accuracy statement. Technique: decision-table. Oracle: specification.
-    /// Every rule of the table: a function is held where it is `pub`, of an
-    /// inherent impl of a listed type outside the tests, and names `Self`
-    /// or a listed type in what it returns; held, it is found where its
+    /// Every rule of the table: a function is held, whatever its
+    /// visibility -- `pub`, `pub(crate)` or private --, where it is of an
+    /// inherent impl of a listed type outside the tests and names `Self` or
+    /// a listed type in what it returns; held, it is found where its
     /// statement is missing, twice, after the first paragraph or in no
     /// form, and passes where it is once, in a form, in the first
     /// paragraph -- the whole of what is found stated.
@@ -946,6 +975,7 @@ mod tests {
                      \x20   pub fn stated(&self) -> (Self, bool) { (Self(0), true) }\n\
                      \x20   /// A truth.\n    pub fn truth(&self) -> bool { true }\n\
                      \x20   /// The crate's.\n    pub(crate) fn inner(&self) -> Self { Self(0) }\n\
+                     \x20   /// Its own.\n    fn own(&self) -> Option<Self> { None }\n\
                      \x20   #[cfg(test)]\n    pub fn planted() -> Self { Self(0) }\n\
                      \x20   /// Nothing returned.\n    pub fn clear(&mut self) {}\n\
                      }\n\
@@ -978,6 +1008,8 @@ mod tests {
                  by their qualification after a space, `.`, `,`, `;` or `:`, the last by its \
                  reason (C-ACCURACY-1, \u{a7}7 accuracy statement)"
                     .to_owned(),
+                format!("crates/atomos-alpha/src/float.rs:21:19: Float::inner {NONE}"),
+                format!("crates/atomos-alpha/src/float.rs:23:8: Float::own {NONE}"),
             ]
         );
     }
