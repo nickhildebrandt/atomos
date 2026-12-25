@@ -27,6 +27,13 @@ atomos-image = { workspace = true }
 # The test's layer, the test's line and the parameters of the rescue shell
 # and the breaking run, written once for the fitting and their readers.
 atomos-image-names = { workspace = true }
+# The keyring's configuration, which the fitting writes into the image of a
+# machine under test on the virtual clock for the long run's periods
+# (Q-266): its place and its writer, the ones the keyring reads it by, as
+# the modules write the time service's file. §5 permits the edge in this
+# direction alone: the build knows what runs on the target, never the other
+# way round.
+atomos-keyring = { workspace = true }
 # A tunnel's profile with the test's own device let in, as the writer of
 # every profile writes a peer's group (Q-251).
 atomos-settings = { workspace = true }
@@ -41,9 +48,6 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The word the keyring reads its short periods by (Q-266), held equal to
-# the one the fitting writes.
-atomos-keyring = { workspace = true }
 # The image tree a shipped image is delivered from.
 atomos-modulekit = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

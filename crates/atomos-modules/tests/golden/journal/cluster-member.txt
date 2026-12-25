@@ -130,6 +130,14 @@ The hardware test harness began or ended one step of a run on this machine -- a 
 
 What to do: Nothing: the entry marks a step. Where a step began and no end follows, the harness stopped within it; read its controller's output.
 
+-- 7140dfc322fe44f7922280d7458c1fb8
+Subject: The periods the keyring keeps the internal CA's certificates by
+Defined-By: atomos
+
+The keyring said at its start which periods it keeps. ATOMOS_PERIODS is shipped where they are an image's own, and short where the keyring's configuration says so: the long run's, which only the image of a machine under test on the virtual clock is given. The entry's message says how long the internal CA's servers' intermediate lasts, how long before its end another is issued, and how often the watch looks.
+
+What to do: Nothing, where it says shipped, or short on a machine under test. Short anywhere else means the machine carries a keyring configuration no build of its image writes: install the image as its build made it.
+
 -- 69596718e1b3455e80f2933faa90733f
 Subject: The most memory a unit held
 Defined-By: atomos

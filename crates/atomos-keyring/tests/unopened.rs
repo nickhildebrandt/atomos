@@ -10,11 +10,12 @@ use atomos_testkit::run::Run;
 
 #[test]
 fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
-    assert!(
-        !Path::new(atomos_keyring::VAULT).exists(),
-        "a vault at {} on the machine that runs the test",
-        atomos_keyring::VAULT
-    );
+    for place in [atomos_keyring::VAULT, atomos_keyring::configuration::FILE] {
+        assert!(
+            !Path::new(place).exists(),
+            "{place} on the machine that runs the test"
+        );
+    }
     // The way alone, and with the runtime vault's place and a word more:
     // three words that are neither `keep` nor `early` are the unit's too.
     for words in [
@@ -27,8 +28,18 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{words:?}: {said}");
+        // First the periods it keeps, as a machine without a configuration
+        // of the keyring's keeps them (Q-266), then the reason it stops.
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines.len(), 2, "{words:?}: {said}");
         assert!(
-            said.starts_with(&format!(
+            lines[0].starts_with(
+                "<6>[keyring-periods] atomos-keyring: keeps the periods an image ships"
+            ),
+            "{words:?}: {said}"
+        );
+        assert!(
+            lines[1].starts_with(&format!(
                 "<2>atomos-keyring: the vault at {} cannot be read",
                 atomos_keyring::VAULT
             )),
