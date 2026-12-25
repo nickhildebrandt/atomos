@@ -28,8 +28,9 @@
 //! **A TPM's clock gone back** ([`went_back`]) -- its owner cleared, its
 //! firmware replaced -- is no clock an entry made before can be measured
 //! by: the executor records it as the start of a new epoch, as it does a
-//! ledger that did not read ([`crate::ledger`]), and every act is held for
-//! a day from then.
+//! ledger that did not read ([`crate::ledger`]), and for a day from then
+//! every act counted is taken as past its limit: an owner's executed and
+//! alerted, anyone else's held.
 
 /// The directory the units that read the clocks and the ledger's anchor
 /// leave what they read in, shown the executor read-only.
