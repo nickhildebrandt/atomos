@@ -60,10 +60,10 @@ const PLACES: &[&str] = &[PACKAGES, LOCK];
 /// and its libraries.
 const LOCKED: &str = "# atomos.project.lock: every package the images of this project install.\n\
                       archive 4853d49b\n\
-                      release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544\n\
+                      release debian/dists/trixie/InRelease 1795252544\n\
                       index main/binary-amd64/Packages 2efd6103 56634892\n\
-                      package libunbound8 1.22.0-2 amd64 ab12 512 http://deb.debian.org/l.deb oracles\n\
-                      package unbound 1.22.0-2 amd64 cd34 1024 http://deb.debian.org/u.deb oracles\n";
+                      package libunbound8 1.22.0-2 amd64 ab12 512 debian/pool/l.deb oracles\n\
+                      package unbound 1.22.0-2 amd64 cd34 1024 debian/pool/u.deb oracles\n";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {

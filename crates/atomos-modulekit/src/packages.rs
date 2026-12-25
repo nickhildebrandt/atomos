@@ -445,7 +445,7 @@ mod tests {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             file: Wanted {
-                url: format!("https://deb.example/{file}"),
+                path: format!("debian/pool/main/{file}"),
                 file: file.to_owned(),
                 size: 1,
             },
