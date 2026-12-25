@@ -202,6 +202,7 @@ members = [
     "crates/atomos-colour",
     "crates/atomos-crc",
     "crates/atomos-monotonic",
+    "crates/atomos-erasure",
     "crates/atomos-hardware-admission-interface",
     "crates/atomos-png",
     "crates/atomos-accounts",
