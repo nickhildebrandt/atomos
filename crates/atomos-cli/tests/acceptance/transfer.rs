@@ -156,17 +156,29 @@ pub(crate) fn text_passes_between_two_apps(
         "the selected answer dragged and dropped",
     );
     a_copy_outlives_the_program_that_made_it(machine, port, (key, root), held);
+    // The Text Editor closed where it was moved: the next step opens a file
+    // in it, and it comes back there (decision 0361, `text-editor-opened`).
     as_ada(
         port,
         key,
         &format!("systemctl --user stop {TEXT_EDITOR} && {RESTORE_STATE}"),
         "the Text Editor could not be stopped",
     );
-    // The pointer parked again where the arranged apps left it, off the
-    // windows the steps after draw and compare.
-    point(&mut monitor(machine), PARKED, SCREEN)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let _ = settled(machine, "the Text Editor gone");
+    // The last step on the arranged apps: each taken back by its header bar
+    // to where a first start puts it, the Calculator above first, and the
+    // pointer parked off the windows the steps after draw and compare --
+    // every app comes back where it was closed (decision 0361), and the
+    // steps after this one start them where a first start does.
+    let mut qmp = monitor(machine);
+    for (from, to) in [((916, 276), (540, 236)), ((200, 78), (320, 78))] {
+        drag(&mut qmp, from, to, SCREEN)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    point(&mut qmp, PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drop(qmp);
+    let _ = settled(machine, "the two apps taken back");
 }
 
 /// The Text Editor's text, copied there by Control+C, is pasted into it
@@ -222,7 +234,8 @@ fn a_copy_outlives_the_program_that_made_it(
         &activations(&[EDITOR]),
         "the Text Editor could not be started anew",
     );
-    // Its window drawn anew, centred, and given the keyboard.
+    // Its window drawn anew where it was closed (decision 0361), and given
+    // the keyboard.
     let _ = first_screen_that(machine, "the Text Editor started anew", |now| {
         *now != closed
     });
