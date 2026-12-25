@@ -14,9 +14,9 @@ use atomos_testkit::qemu::workspace;
 use crate::acceptance::atomos_test::{
     atomos_test_told, shared_with_every_test, the_prober_held_its_own_claims,
 };
+use crate::acceptance::beside::{installed_beside_another_system, read_at};
 use crate::acceptance::building::{every_machine_keyed, every_program, machine_keys};
 use crate::acceptance::projects::INSTALLED;
-use crate::acceptance::slots::{installed_beside_another_system, read_at};
 use crate::acceptance::vaulted::atomos_installed;
 
 #[test]
