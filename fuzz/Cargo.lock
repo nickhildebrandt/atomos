@@ -286,6 +286,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-objects",
  "hex",
  "thiserror",
 ]
@@ -784,7 +785,6 @@ dependencies = [
  "hex",
  "jiff",
  "netlink-packet-route",
- "netlink-packet-sock-diag",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -1090,6 +1090,7 @@ dependencies = [
  "atomos-network-plan",
  "netlink-packet-core",
  "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "thiserror",
 ]
 
@@ -1176,6 +1177,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-objects"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -1760,7 +1768,9 @@ dependencies = [
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mounts",
+ "atomos-netlink",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",

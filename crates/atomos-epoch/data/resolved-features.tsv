@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	1940c96a6520f765
+inputs	7ea150d63b5cf293
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -117,6 +117,7 @@ workspace	atomos-network-pppoe 0.1.0	-
 workspace	atomos-node 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
+workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
@@ -584,6 +585,7 @@ workspace-tests	atomos-network-pppoe 0.1.0	-
 workspace-tests	atomos-node 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
+workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
@@ -1054,6 +1056,7 @@ atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,std
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
+atomos-cli	netlink-packet-sock-diag 0.5.0	-
 atomos-cli	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
 atomos-cli	percent-encoding 2.3.2	alloc,default,std
@@ -1069,6 +1072,7 @@ atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_json 1.0.157	default,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
+atomos-cli	smallvec 1.16.1	-
 atomos-cli	strsim 0.11.1	-
 atomos-cli	syn 2.0.119	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
@@ -1249,6 +1253,7 @@ atomos-manual-build	mdbook-summary 0.5.4	-
 atomos-manual-build	memchr 2.8.3	alloc,default,std
 atomos-manual-build	netlink-packet-core 0.9.0	-
 atomos-manual-build	netlink-packet-route 0.34.0	-
+atomos-manual-build	netlink-packet-sock-diag 0.5.0	-
 atomos-manual-build	new_debug_unreachable 1.0.6	-
 atomos-manual-build	num-modular 0.6.5	-
 atomos-manual-build	num-order 1.2.0	default

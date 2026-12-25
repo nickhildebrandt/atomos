@@ -27,10 +27,10 @@
 
 use std::fmt;
 
-use crate::name::{Invalid, ModuleName, Name, PackageName, UnitName, debian_name};
-use crate::namespace::Namespace;
-use crate::object::{Aggregate, DbusName, Object};
-use crate::path::{NormalPath, TreePath};
+use atomos_objects::{
+    Aggregate, DbusName, Invalid, ModuleName, Name, Namespace, NormalPath, Object, PackageName,
+    TreePath, UnitName, debian_name,
+};
 
 /// A node of the composition.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -816,14 +816,15 @@ impl atomos_graph::Canonical for Node {
 
 #[cfg(test)]
 mod tests {
+    use atomos_objects::{
+        DbusName, Invalid, ModuleName, Name, Namespace, NormalPath, Object, PackageName, Role,
+        TreePath, UnitName,
+    };
+
     use super::{
         Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node,
         Package, ResourceIdentity, ResourceKind, Slot, Tree,
     };
-    use crate::name::{Invalid, ModuleName, Name, PackageName, UnitName};
-    use crate::namespace::{Namespace, Role};
-    use crate::object::{DbusName, Object};
-    use crate::path::{NormalPath, TreePath};
 
     fn path(text: &str) -> TreePath {
         TreePath::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

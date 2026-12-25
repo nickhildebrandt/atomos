@@ -3,7 +3,8 @@
 The requirements of the resource vocabulary -- the closed set of what a
 module declares, the objects each declaration claims, and the canonical
 text a machine's declarations are kept in (decision 0275 points 1, 2, 4, 5,
-7, 8 and 10; roadmap M3.136; crate `atomos-composition`) -- each once, with
+7, 8 and 10; roadmap M3.136; crates `atomos-composition` and, for the
+objects and the words they are spelled in, `atomos-objects`) -- each once, with
 a stable identifier that is never reused (decision 0259, proposed: a page
 per area). A test names the requirement it verifies in the first line of
 its doc comment, as `Verifies: REQ-RESOURCE-<n>`. Two spellings of one
@@ -27,4 +28,5 @@ the critical part and is not specified here.
 | REQ-RESOURCE-18 | What holds together shall not contradict: loading a kernel module and giving it options, one port opened to two zones or by two modules, a directive systemd adds to (a list, a condition, an assertion, a filter) set by two drop-ins (but for the empty value that resets it, which decides it), two members of one group, and a unit and its being boot-critical shall claim apart or contribute, and the composition shall record them together; a contribution shall count as such only for an object its aggregate holds, so that an account's home and a directory there contradict. | the primitivesplan review's finding D4; M3.136 | in force | functional.correctness | major | test: partition, scenario |
 | REQ-RESOURCE-19 | The vocabulary shall give an object of the locked core, every object one of them includes and every object that includes one of them the mark that no declaration displaces it; every other object shall be displaceable; nothing shall be locked by default. | the owner's answer CD-F5 (b) (2026-12-22); the draft decision on conflict detection (M3.165) | in force | security.integrity | major | test: partition |
 
-Tests without a file are unit tests of `atomos-composition`.
+Tests without a file are unit tests of `atomos-composition` or of
+`atomos-objects`.

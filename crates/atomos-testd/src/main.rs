@@ -65,6 +65,7 @@ mod provider;
 mod radios;
 mod read_cost;
 mod settling;
+mod sockets;
 mod systemd;
 mod tls;
 mod tracked;
@@ -495,6 +496,7 @@ fn round(
         count("unbuilt")
     );
     evidence::said("the round");
+    sockets::said("the round", claims);
     (held, failed)
 }
 

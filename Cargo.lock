@@ -566,6 +566,7 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-objects",
  "hex",
  "proptest",
  "thiserror",
@@ -1701,6 +1702,7 @@ dependencies = [
  "atomos-syscall-process",
  "netlink-packet-core",
  "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "proptest",
  "thiserror",
 ]
@@ -1809,6 +1811,14 @@ dependencies = [
  "atomos-secret",
  "atomos-testkit",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-objects"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
  "thiserror",
 ]
 
@@ -2726,7 +2736,9 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-modules",
  "atomos-mounts",
+ "atomos-netlink",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-peer",
  "atomos-reflect",
  "atomos-secret",

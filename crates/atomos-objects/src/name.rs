@@ -605,7 +605,8 @@ impl PackageName {
 }
 
 /// Whether a text is a package's name in Debian Policy's characters.
-pub(crate) fn debian_name(text: &str) -> bool {
+#[must_use]
+pub fn debian_name(text: &str) -> bool {
     text.len() >= 2
         && text.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())
         && text.chars().all(|character| {

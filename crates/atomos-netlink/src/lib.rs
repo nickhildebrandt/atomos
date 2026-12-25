@@ -18,6 +18,9 @@
 //!   [`DUMPS`] times.
 //! - [`route`]: the route family's links, addresses, routes, rules and
 //!   neighbours, as the kernel says them.
+//! - [`diagnostics`]: the sockets' diagnostics -- every socket of a network
+//!   namespace, of the internet's, the Unix and the packet families, with
+//!   what the kernel says of each.
 //!
 //! **The messages are `netlink-packet-core`'s** (decision 0121), each
 //! family's payload its own crate's or, for a family no maintained crate
@@ -65,6 +68,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod diagnostics;
 pub mod route;
 
 use std::io;
@@ -91,6 +95,10 @@ pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};
 pub use netlink_packet_route::route::RouteMessage;
 // A routing rule's message, read by `route::rule`.
 pub use netlink_packet_route::rule::RuleMessage;
+// The sockets' diagnostics' internet and Unix messages, which
+// `diagnostics` reads and a caller frames its own requests in and reads
+// its answers through (decision 0312 §4).
+pub use netlink_packet_sock_diag::SockDiagMessage;
 
 /// The highest errno the kernel has (`MAX_ERRNO`, `include/linux/err.h`):
 /// the code of an error message, or of the end of a dump, is nought or an

@@ -26,18 +26,18 @@
 
 use std::fmt;
 
+use atomos_objects::{
+    Aggregate, Aspect, DropInTarget, Invalid, Name, NormalPath, Object, SocketKey, TreePath,
+    decimal,
+};
+
 use crate::footprint::{Claim, Footprint, Grants, Need, Place, Read};
-use crate::name::{Invalid, Name};
 use crate::node::{Interface, ResourceIdentity, ResourceKind};
-use crate::number::decimal;
-use crate::object::{Aggregate, Aspect, DropInTarget, Object};
-use crate::path::{NormalPath, TreePath};
 use crate::resource::{
     Account, BootCritical, Cmdline, Command, Content, Credential, Directory, Download, DropIn,
     Edit, Enablement, File, Group, Identifier, KernelModule, Link, Opening, Owner, Owns, Piece,
     Sections, Setting, Start, Sysctl, Tmpfiles, Unit, Value,
 };
-use crate::socket::SocketKey;
 use crate::term::{Term, Termed, atom, refused};
 
 /// A resource: one typed declaration of a piece of a machine's state, of
