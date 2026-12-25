@@ -117,8 +117,8 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         touchpad-latency, gestures, overview, window-switcher, files-resize,
         files-resize-reference (GNOME Files, opened by its operator over the folder
         the claim lays out; --samples: their runs, given 70 s each and fifteen
-        minutes besides unless --within says), lid, camera, sound, wifi, idle-lit,
-        idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
+        minutes besides unless --within says), lid, camera, sound, wifi, idle-memory,
+        idle-lit, idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
         against its budget, --samples: the most starts of each app cold and warm, 15 to
         45), and rollback, which judges a trial reboot --rollback left on the machine and
         takes it away
@@ -163,6 +163,7 @@ pub const CLAIMS: [&str; 22] = [
     "camera",
     "sound",
     "wifi",
+    "idle-memory",
     "rollback",
     "idle-lit",
     "idle-blanked",
@@ -353,10 +354,13 @@ impl Numbers {
     /// each cycle its seconds and a minute more, and two seconds a
     /// sample -- an hour of suspend cycles is given its hour. Cycles and
     /// seconds not given count as the most any claim of the harness takes
-    /// by default: three cycles of sixty seconds (the suspend claim's).
-    /// Samples not given count as none: the latency claims' default most,
-    /// 1,000 motions, takes about a minute, well within the ten minutes.
-    /// Counted saturating, so that no number overflows it.
+    /// by default: three cycles of sixty seconds (the suspend claim's),
+    /// sixteen minutes, which also cover the longest single wait any claim
+    /// makes by default, `idle-memory`'s 300 seconds at rest, with the ten
+    /// minutes every claim is given beside it. Samples not given count as
+    /// none: the latency claims' default most, 1,000 motions, takes about a
+    /// minute, well within the ten minutes. Counted saturating, so that no
+    /// number overflows it.
     #[must_use]
     pub fn within(&self) -> Duration {
         let cycles = u64::from(self.cycles.unwrap_or(3));
@@ -467,7 +471,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -2352,7 +2356,8 @@ mod tests {
         assert_eq!(numbers.within(), Duration::from_mins(10 + 200 * 75 / 60));
         assert_eq!(Numbers::default().options(), Vec::<String>::new());
         // Three cycles of sixty seconds where none are named: the suspend
-        // claim's own default.
+        // claim's own default, which covers idle-memory's 300 s at rest
+        // and the ten minutes every claim is given beside it.
         assert_eq!(Numbers::default().within(), Duration::from_mins(16));
         let sampled = Numbers {
             samples: Some(100),
