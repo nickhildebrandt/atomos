@@ -5,7 +5,7 @@
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::time::{Clock, Monotonic};
-use atomos_wayland::output::Scale;
+use atomos_display_scale::Scale;
 
 /// A headless screen of 64x48 pixels at 60 Hz on `CLOCK_MONOTONIC`, which
 /// a test's screen wraps and draws through.

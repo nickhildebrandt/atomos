@@ -26,10 +26,10 @@ use atomos_compositor::session::{self, Session};
 use atomos_compositor::shell::HandedRole;
 use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
+use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 
 use common::keyboard::us;
