@@ -1042,7 +1042,7 @@ impl<'a> Base<'a> {
         }
         // The flags of the stage's build, its program's start's, and none
         // the judging inherited.
-        let uninherited = crate::release::build::UNINHERITED
+        let uninherited = atomos_cargo::environment::UNINHERITED
             .iter()
             .fold(Program::cargo(), Program::env_remove);
         let cargo = for_the_build(&start.environment)
@@ -1215,9 +1215,9 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     /// Cargo for the planted builds: the one that built these tests,
     /// handed none of the flags of the build that runs them -- the coverage
     /// stage's among them -- which a build a test starts never inherits
-    /// ([`crate::release::build::UNINHERITED`]).
+    /// ([`atomos_cargo::environment::UNINHERITED`]).
     fn cargo() -> crate::process::Program {
-        crate::release::build::UNINHERITED.iter().fold(
+        atomos_cargo::environment::UNINHERITED.iter().fold(
             crate::process::Program::new(CARGO),
             crate::process::Program::env_remove,
         )
