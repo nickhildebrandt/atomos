@@ -14,7 +14,9 @@ use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::Calculation;
 use atomos_calculator_model::workspace::worksheet::{self, KeptWindow};
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 
 use super::{fresh_settings, keyed, on, registered, said, scratch, settled, toasted, until};
 
@@ -155,8 +157,8 @@ pub(crate) fn closed_by_its_tab() {
 }
 
 /// A file that cannot be read is set aside, under a name not taken, the
-/// window says so, and the session is written anew; a session kept
-/// nowhere restores nothing.
+/// window and the journal say so, and the session is written anew; a
+/// session kept nowhere restores nothing.
 pub(crate) fn set_aside() {
     let directory = scratch("session-");
     let file = directory.path().join("windows");
@@ -165,6 +167,10 @@ pub(crate) fn set_aside() {
     let (window, was_kept) = application::reopened(&registered(), &fresh_settings(), &session);
     assert!(!was_kept);
     toasted(&window, "\u{201c}windows.unreadable\u{201d}");
+    let unread = journal::awaited(Sought::Failure(
+        "the windows of the last session could not be read",
+    ));
+    assert_eq!(unread.priority(), Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
         Some("not a session\n".to_owned())
@@ -178,6 +184,10 @@ pub(crate) fn set_aside() {
     let (window, _) =
         application::reopened(&registered(), &fresh_settings(), &Session::kept_in(file));
     toasted(&window, "\u{201c}windows.unreadable.2\u{201d}");
+    let unread = journal::awaited(Sought::Failure(
+        "the windows of the last session could not be read",
+    ));
+    assert_eq!(unread.priority(), Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
         Some("not a session\n".to_owned()),
@@ -216,8 +226,8 @@ pub(crate) fn refused() {
     settled();
 }
 
-/// A write that fails is said in a toast, and the next change written
-/// once it can be.
+/// A write that fails is said in a toast and in the journal, and the next
+/// change written once it can be.
 pub(crate) fn unsaved() {
     let directory = scratch("session-");
     let file = directory.path().join("windows");
@@ -226,6 +236,9 @@ pub(crate) fn unsaved() {
     let window = kept_window(&session);
     keyed(&window, "5+5=");
     toasted(&window, "The windows could not be kept");
+    let failed_write = Sought::Failure("the windows could not be kept");
+    let unkept = journal::awaited(failed_write);
+    assert_eq!(unkept.priority(), Priority::Warning);
     written(&session);
     permitted(directory.path(), 0o700);
     keyed(&window, "6+6=");
@@ -233,11 +246,16 @@ pub(crate) fn unsaved() {
         on_file(&file).len() == 1
     });
     written(&session);
-    // The last window's write fails with no window left to say it in.
+    // Every failure of the first writes found, so that the next wait finds
+    // the closed window's: the last window's write fails with no window left
+    // to say it in, and is said in the journal alone.
+    journal::passed_over();
     permitted(directory.path(), 0o500);
     window.close();
     settled();
     written(&session);
+    let unshown = journal::awaited(failed_write);
+    assert_eq!(unshown.priority(), Priority::Warning);
     permitted(directory.path(), 0o700);
     assert_eq!(on_file(&file)[0].sheets[0].calculations.len(), 2);
 }

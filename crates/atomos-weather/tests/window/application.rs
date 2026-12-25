@@ -10,6 +10,8 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_weather::application;
 use atomos_weather::window::Window;
 
@@ -108,12 +110,15 @@ fn runs() {
     settled();
 }
 
-/// Icons that do not register leave the window without them.
+/// Icons that do not register leave the window without them, which the
+/// journal says.
 fn unregistered() {
     application::started(Err(glib::Error::new(
         gio::ResourceError::Internal,
         "no bundle",
     )));
+    let failure = journal::awaited(Sought::Failure("the icons could not be registered"));
+    assert_eq!(failure.priority(), Priority::Error);
     application::started(Ok(()));
 }
 

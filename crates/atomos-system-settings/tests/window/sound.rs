@@ -12,6 +12,8 @@ use std::os::unix::net::UnixListener;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_pulseaudio::{self as pulse, DESCRIPTOR};
 use atomos_system_settings::page::Page;
 use atomos_system_settings::sources::Sources;
@@ -162,7 +164,8 @@ fn coming_and_going() {
 }
 
 /// A device chosen, a volume set and a muting toggled are each asked of
-/// the server, which takes them: nothing is refused.
+/// the server, which takes them: nothing is refused. A change it refuses
+/// is said in a toast and warned of in the journal.
 fn changed() {
     let daemon = Daemon::started();
     let directory = scratch("sources-");
@@ -225,6 +228,8 @@ fn changed() {
     };
     until("the refusal is said", || refusals() > 0);
     assert_eq!(refusals(), 1, "only the last change was refused");
+    let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
+    assert_eq!(failure.priority(), Priority::Warning);
     // The page shows the server's word again: without a session manager,
     // which would make the chosen device the default, the server's
     // default stays the speakers.
@@ -251,7 +256,8 @@ fn without_devices() {
 
 /// A server not started yet: the page says it does not answer, and shows
 /// its devices once it starts where the page looks for it; then it goes
-/// away, which is said, and is followed again as it comes back.
+/// away, which is said, and is followed again as it comes back. The
+/// journal notes the server away each time the page comes to say so.
 fn server_absent() {
     let place = atomos_testkit::shallow::directory("pulse")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
@@ -267,17 +273,28 @@ fn server_absent() {
         "{:?}",
         texts(&page)
     );
+    let absent = journal::awaited(Sought::Failure(
+        "a setting's service could not be followed: the sound server could not be followed: \
+         the sound server's socket failed",
+    ));
+    assert_eq!(absent.priority(), Priority::Notice);
     let mut daemon = Daemon::started_at(place, super::daemon::DEVICES);
     until("the devices are shown once the server starts", || {
         texts(&page).iter().any(|text| text == "Test Speakers")
     });
-    // The server goes away, and comes back.
+    // The server goes away, and comes back: said gone again, an entry after
+    // those said before it went -- among them, said as this test began, the
+    // end of the server of the test before, which the page of its destroyed
+    // window still follows, in the same words.
+    journal::passed_over();
     daemon.stop();
     until("the server's going is said", || {
         texts(&page)
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     });
+    let gone = journal::awaited(Sought::Failure("a setting's service could not be followed"));
+    assert_eq!(gone.priority(), Priority::Notice);
     daemon.resume();
     until("the devices are shown once the server is back", || {
         texts(&page).iter().any(|text| text == "Test Speakers")
@@ -369,7 +386,7 @@ fn page_of(
 /// connection opens, an error answering the state's query -- after
 /// packets the page does not know, which it passes over -- a reply it
 /// cannot read, a reply of nothing it asked, and a connection reset. Each ends the connection, and the page says that the
-/// server does not answer.
+/// server does not answer, which the journal notes.
 fn server_breaking() {
     let answers: [Answer; 4] = [
         |_, tag| vec![answer_to(tag + 7, &[pulse::VERSION])],
@@ -396,14 +413,42 @@ fn server_breaking() {
             _ => opened(command, tag),
         },
     ];
+    // What each server's breach is said as, in the order of the servers.
+    let said = [
+        Sought::Field(
+            "MESSAGE",
+            "a setting's service could not be followed: the sound server could not be followed: \
+             the sound server answered tag 7, not the command waited for",
+        ),
+        Sought::Field(
+            "MESSAGE",
+            "a setting's service could not be followed: the sound server could not be followed: \
+             the sound server answered error 5",
+        ),
+        Sought::Failure(
+            "a setting's service could not be followed: the sound server could not be followed: \
+             the sound server's packet breaks the protocol",
+        ),
+        Sought::Field(
+            "MESSAGE",
+            "a setting's service could not be followed: the sound server could not be followed: \
+             the sound server answered tag 103, not the command waited for",
+        ),
+        Sought::Failure(
+            "a setting's service could not be followed: the sound server could not be followed: \
+             the sound server's socket failed",
+        ),
+    ];
     let servers = answers.into_iter().map(scripted).chain([resetting()]);
-    for (place, server) in servers {
+    for ((place, server), breach) in servers.zip(said) {
         let (window, page, _directory) = page_of(&place, Timeout::Answer.duration());
         until("the broken server is said not to answer", || {
             texts(&page)
                 .iter()
                 .any(|text| text == "The service that owns this setting does not answer.")
         });
+        let broken = journal::awaited(breach);
+        assert_eq!(broken.priority(), Priority::Notice);
         window.destroy();
         settled();
         drop(server);
@@ -438,7 +483,7 @@ fn opened(command: u32, tag: u32) -> Vec<Vec<u8>> {
 }
 
 /// A server that refuses this client: the page says it does not let this
-/// account read it.
+/// account read it, and the journal notes it.
 fn server_denying() {
     let (place, server) =
         scripted(|_, tag| vec![packet(&[pulse::command::ERROR, tag, pulse::ACCESS])]);
@@ -451,13 +496,19 @@ fn server_denying() {
         "{:?}",
         texts(&page)
     );
+    let denied = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the sound server could not be followed: \
+         the sound server answered error 1",
+    ));
+    assert_eq!(denied.priority(), Priority::Notice);
     window.destroy();
     settled();
     drop(server);
 }
 
 /// A server that takes the connection and never answers: the page says it
-/// does not answer, once the deadline has passed.
+/// does not answer, once the deadline has passed, and the journal notes it.
 fn server_silent() {
     let (place, server) = scripted(|_, _| Vec::new());
     let (window, page, _directory) = page_of(&place, SHORT);
@@ -468,6 +519,12 @@ fn server_silent() {
         "{:?}",
         texts(&page)
     );
+    let silent = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the sound server could not be followed: \
+         the sound server did not answer within 200ms",
+    ));
+    assert_eq!(silent.priority(), Priority::Notice);
     window.destroy();
     settled();
     drop(server);
@@ -475,7 +532,7 @@ fn server_silent() {
 
 /// A server that opens the connection and then answers nothing: the
 /// state's queries go unanswered, and the page says that the server does
-/// not answer once the deadline has passed.
+/// not answer once the deadline has passed, as the journal notes.
 fn server_falling_silent() {
     let (place, server) = scripted(opened);
     let (window, page, _directory) = page_of(&place, SHORT);
@@ -484,6 +541,12 @@ fn server_falling_silent() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     });
+    let silent = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the sound server could not be followed: \
+         the sound server did not answer within 200ms",
+    ));
+    assert_eq!(silent.priority(), Priority::Notice);
     window.destroy();
     settled();
     drop(server);
@@ -491,8 +554,8 @@ fn server_falling_silent() {
 
 /// A server that hangs -- halted, its socket still taking what is sent --
 /// while the person mutes: the change goes unanswered, the page says that
-/// the server does not answer once the deadline has passed, and it follows
-/// the server again once it goes on.
+/// the server does not answer once the deadline has passed, as the journal
+/// notes, and it follows the server again once it goes on.
 fn server_halted() {
     let daemon = Daemon::started();
     let directory = scratch("sources-");
@@ -516,6 +579,12 @@ fn server_halted() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     });
+    let hung = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the sound server could not be followed: \
+         the sound server did not answer within 5s",
+    ));
+    assert_eq!(hung.priority(), Priority::Notice);
     daemon.go_on();
     until("the devices are shown once the server goes on", || {
         texts(&page).iter().any(|text| text == "Test Speakers")

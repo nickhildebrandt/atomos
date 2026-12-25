@@ -20,8 +20,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::layout;
 use atomos_desktop_testkit::main_loop::until_telling;
+use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
 use atomos_text_editor::messages::{self, translated};
@@ -810,10 +812,10 @@ const FILE_MANAGER_INTERFACE: &str = r#"<node>
 </node>"#;
 
 /// "Open in Files" asks the file manager to show the folder; with no file
-/// manager on the bus a toast says it could not (requirement: "Open in
-/// Files is in the pane's menu"; technique: partition by the file
-/// manager's presence; oracle: the freedesktop.org file manager
-/// interface's `ShowFolders` and the program's message).
+/// manager on the bus a toast says it could not, and the journal why
+/// (requirement: "Open in Files is in the pane's menu"; technique:
+/// partition by the file manager's presence; oracle: the freedesktop.org
+/// file manager interface's `ShowFolders` and the program's message).
 fn in_files() {
     let root = scratch();
     let (window, pane) = folder_opened(root.path());
@@ -826,6 +828,8 @@ fn in_files() {
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
             .any(|label| label.label() == toast)
     });
+    let unshown = journal::awaited(Sought::Failure("the folder could not be opened in Files"));
+    assert_eq!(unshown.priority(), Priority::Warning);
 
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
