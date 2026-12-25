@@ -249,7 +249,13 @@ that fails where the rule is broken.
   is root's, and no process of the person's can end it: root alone can.
   The kernel's out-of-memory killer cannot, for the holder's unit takes it
   out of the killer's choice (`OOMScoreAdjust=-1000`): it holds one
-  descriptor and no data, so its end would free nothing, and the QEMU
+  descriptor and no data, so its end would free nothing. Nor can a kill
+  of the workload's whole slice (decision 0152), which the session's unit
+  stands in: the holder stands in the agent's layer (`base-agent.slice`),
+  beside the logins it keeps a way in for (amended 2026-12-25: laid in
+  the workload's slice first, it was killed with the kiosk's browser and
+  the session's unit, and its failure put the consoles back on the screen
+  for good). The QEMU
   test reads the value from the running unit and from the holder's
   `oom_score_adj` (the coordinator, 2026-12-25). Whoever is root needs no
   race for a console, so the window is accepted and named here (the
