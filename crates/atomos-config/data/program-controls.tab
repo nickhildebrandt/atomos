@@ -11,8 +11,6 @@
 # (an interface) comes from the program's configuration.
 # package	program	control	evidence
 # The controls the observation showed: each row's attempt is in the table.
-chrony	chrony.service	clock	observed
-chrony	chronyd-restricted.service	clock	observed
 network-manager	NetworkManager.service	device@rfkill	observed
 network-manager	NetworkManager.service	link@	observed
 nftables	nftables.service	netfilter	observed

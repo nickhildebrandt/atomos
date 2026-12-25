@@ -19,6 +19,8 @@ use atomos_modulekit::registry::Registry;
 use crate::build::Error;
 use crate::index::Catalogue;
 use crate::lock::Locking;
+use crate::mirror::Mirrors;
+use crate::mirror::race::{Chosen, Setting};
 use crate::plan::Plan;
 use crate::progress::{self, Progress};
 use crate::recorded::{Origin, Recorded};
@@ -45,6 +47,9 @@ pub(crate) struct Supply {
     pub(crate) unread: Option<Warning>,
     /// What the store could not keep of the answer and of the indexes.
     pub(crate) unkept: Vec<Unstored>,
+    /// Each place whose answer for a release file was not taken, with why
+    /// ([`upstream::Heard::passed_over`]).
+    pub(crate) passed_over: Vec<crate::mirror::PassedOver>,
 }
 
 /// Where each stage of [`supplied`] is among its caller's stages.
@@ -70,22 +75,33 @@ pub(crate) fn supplied(
     taken: (Option<&Recorded>, Option<&Locking>),
     (registry, cache): (&Registry, &Cache),
     plan: &Plan,
-    fetch: Fetch<'_>,
+    (fetch, mirrors): (Fetch<'_>, &Mirrors),
     (progress, at): (&dyn Progress, Stages),
 ) -> Result<Supply, Error> {
     let (heard, origin, behind) = progress::stage(progress, at.release, || {
         crate::lock::heard(
             taken,
             (registry, cache),
-            plan.installs(),
+            (plan.installs(), mirrors),
             fetch,
             SystemTime::now(),
             &Patience::default(),
         )
     })?;
-    // From where this takes what it installs: the archive, or the imports
-    // of snapshot.debian.org a record's or a lock list's state is in.
-    let taken = |url: &str| origin.fetch(url, fetch);
+    // From where this takes what it installs: the build machine's mirrors,
+    // or the imports of snapshot.debian.org a record's or a lock list's
+    // state is in -- an index held to the hash its path names, and every
+    // place passed over for it said with the release files'.
+    let passed = std::sync::Mutex::new(heard.passed_over);
+    let taken = |path: &str| {
+        origin.fetch(path, fetch, None).map(|(bytes, over)| {
+            passed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend(over);
+            bytes
+        })
+    };
     let mut unkept: Vec<Unstored> = heard.unkept.into_iter().collect();
     let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
         catalogue((&heard.indexes, &heard.asked), cache, &taken, plan)
@@ -98,7 +114,38 @@ pub(crate) fn supplied(
         behind,
         unread,
         unkept,
+        passed_over: passed
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
     })
+}
+
+/// Where this build reaches Debian's archives ([`crate::mirror::race`]):
+/// as the build machine's `setting` names them, from the mirror its last
+/// race chose, or from the winner of a race run now -- each candidate asked
+/// by a fetcher of `fetcher`'s scheduler of its own, stopped once the race
+/// is decided: what the losers still fetch ends there. Nothing is raced
+/// where nothing is installed, nor where no module asks the archive.
+pub(crate) fn reached(
+    setting: &Setting,
+    (registry, cache): (&Registry, &Cache),
+    fetcher: &atomos_oci::fetch::Fetcher,
+    installs: bool,
+) -> Chosen {
+    let now = SystemTime::now();
+    let Some((rest, accept)) = installs
+        .then(|| upstream::raced(registry, cache, now))
+        .flatten()
+    else {
+        return crate::mirror::race::unraced(setting);
+    };
+    let racing = std::sync::Arc::new(fetcher.sibling());
+    let asking = std::sync::Arc::clone(&racing);
+    let fetch: crate::mirror::race::Owned =
+        std::sync::Arc::new(move |url: &str| fetched(&asking, url, upstream::LARGEST_RELEASE));
+    let chosen = crate::mirror::race::chosen(setting, cache, (&rest, &accept), &fetch, now);
+    racing.stop("the race for the archive's mirror was decided");
+    chosen
 }
 
 /// The archive's other files -- its release files, its indexes -- fetched
@@ -108,11 +155,20 @@ pub(crate) fn supplied(
 pub(crate) fn files_from(
     fetcher: &atomos_oci::fetch::Fetcher,
 ) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
-    move |url: &str| {
-        fetcher
-            .bytes(url, FETCHED_AT_MOST)
-            .map_err(upstream::Unfetched::from)
-    }
+    move |url: &str| fetched(fetcher, url, FETCHED_AT_MOST)
+}
+
+/// The file at `url`, fetched by `fetcher`, of at most `at_most` bytes: an
+/// archive's file, from wherever this build reaches the archive -- and a
+/// raced candidate's release file, of at most what one is.
+fn fetched(
+    fetcher: &atomos_oci::fetch::Fetcher,
+    url: &str,
+    at_most: u64,
+) -> Result<Vec<u8>, upstream::Unfetched> {
+    fetcher
+        .bytes(url, at_most)
+        .map_err(upstream::Unfetched::from)
 }
 
 /// A small file no hash names yet, whose consumer reads it whole -- a
@@ -147,7 +203,7 @@ pub(crate) fn ahead(
             wanted.entry(entry.sha256.clone()).or_insert_with(|| {
                 (
                     crate::pool::Package {
-                        url: entry.url.clone(),
+                        path: entry.path.clone(),
                         file: one.file.file.clone(),
                         sha256: entry.sha256.clone(),
                         size: entry.size,
@@ -337,7 +393,7 @@ mod tests {
         let installs = plan(&["dash"]);
         let unserved = |url: &str| -> Result<Vec<u8>, Unfetched> {
             Err(Unfetched::Unrecorded {
-                url: url.to_owned(),
+                path: url.to_owned(),
             })
         };
         let index = Index {
