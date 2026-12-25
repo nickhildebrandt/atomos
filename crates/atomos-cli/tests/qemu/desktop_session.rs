@@ -42,7 +42,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance;
 use crate::acceptance::booted::{
     every_attack_made, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
-    reported, tail,
+    powered_off_at_once, reported, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
@@ -921,9 +921,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // Last of all, as it ends the session: the console held against every
     // way her processes took it, and the session ended with its holder.
     the_console_stays_its_holder_s(&machine, port, (&key, &root));
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    // Shut down as a person ends a day, by the power button: held up by
+    // nothing the session or the machine runs (measurement 0358).
+    powered_off_at_once(&mut machine);
 
     // Booted once more, made to break what it claims (Q-230).
     broken_again(
@@ -1488,7 +1488,8 @@ fn a_workload_s_memory_bomb_beside_a_desktop_session_kept_three_ways() {
                         std::fs::copy(started_from(at), started_from(&one))
                             .expect("a copy of the disk not yet started from");
                         let DesktopMachine { machine, port, .. } =
-                            a_desktop_started(at, &one, key, acceptance::desktop::PROCESSORS).session();
+                            a_desktop_started(at, &one, key, acceptance::desktop::PROCESSORS)
+                                .session();
                         it_handed_over(&plain(
                             &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
                         ));
@@ -1617,7 +1618,8 @@ fn a_desktop_machine_s_logins_kept_and_weighed_against_attacks_beside_and_inside
                             std::fs::copy(started_from(at), started_from(&one))
                                 .expect("a copy of the disk not yet started from");
                             let DesktopMachine { machine, port, .. } =
-                                a_desktop_started(at, &one, key, acceptance::desktop::PROCESSORS).session();
+                                a_desktop_started(at, &one, key, acceptance::desktop::PROCESSORS)
+                                    .session();
                             it_handed_over(&plain(
                                 &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
                             ));
