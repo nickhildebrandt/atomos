@@ -33,7 +33,7 @@ use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Inhibition, Services};
-use atomos_desktop_testkit::{accessibility, layout, picture, translations};
+use atomos_desktop_testkit::{accessibility, layout, motion, picture, translations};
 
 use common::fixture;
 use pictures::golden;
@@ -1123,17 +1123,17 @@ fn asked_on_close() {
 /// With animations on, as on a desktop, the question fades out: Keep
 /// Running closes the window all the same, the work running on.
 fn faded() {
-    let settings = gtk::Settings::default().unwrap_or_else(|| panic!("no settings"));
-    settings.set_gtk_enable_animations(true);
-    let operations = operations();
-    let window = window_with(&Indicator::default(), 600);
-    let writing = operations.start("Saving notes", Scope::Write);
-    window.close();
-    let asked = question(&operations);
-    assert!(adw::is_animations_enabled(&asked));
-    answered(&asked, "_Keep Running");
-    awaited("closed as the question faded out", || !window.is_visible());
-    settings.set_gtk_enable_animations(false);
+    let (operations, _window, writing) = motion::animated(|| {
+        let operations = operations();
+        let window = window_with(&Indicator::default(), 600);
+        let writing = operations.start("Saving notes", Scope::Write);
+        window.close();
+        let asked = question(&operations);
+        assert!(adw::is_animations_enabled(&asked));
+        answered(&asked, "_Keep Running");
+        awaited("closed as the question faded out", || !window.is_visible());
+        (operations, window, writing)
+    });
     assert!(operations.asking().is_none());
     assert!(writing.running());
     writing.finish();

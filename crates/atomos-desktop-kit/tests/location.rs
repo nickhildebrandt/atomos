@@ -531,6 +531,10 @@ fn location_typed() {
     assert!(entry.has_css_class("error"));
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stack of the kit's path bar (rulebook R20.8)"
+)]
 fn modes_switched() {
     let Header { window, bar, .. } = header_window(WIDTHS[1]);
     let stack = one_in::<gtk::Stack>(&bar);

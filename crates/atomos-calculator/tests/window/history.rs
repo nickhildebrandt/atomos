@@ -5,6 +5,11 @@
 //! toggle and F9; where it sits at each width and what the settings keep
 //! of it; the tape it restores and clears; its pictures and its tree.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use adw::prelude::*;
 use atomos_calculator::history;
 use atomos_calculator::history_entry::HistoryEntry;

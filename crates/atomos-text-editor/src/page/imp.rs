@@ -5,6 +5,11 @@
 //! `src/editor-page.c`, `src/editor-page-actions.c`,
 //! `src/editor-info-bar.c`).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the template's stack, held by its widget's struct and given its kind by atomos_desktop_kit::motion as the widget is constructed (rulebook R20.8); the module's, since gtk4-macros' CompositeTemplate names each child's type again in an impl of its own"
+)]
+
 use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
