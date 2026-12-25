@@ -130,8 +130,9 @@ its image. `atomos build --test` reads both as `atomos test` does.
 
 What boots is not the image that ships but **the image made from it for a
 test**. Its stub, its kernel and its root file system are the image's as
-they are. Its kernel command line adds the serial console and the journal
-on that console. After the image's own archive comes an
+they are. Its kernel command line adds the serial console, the journal
+on that console, and every record of the kernel's audit in its log, the
+printk rate limit off. After the image's own archive comes an
 archive of the test's parts, which `atomos-init` lays over the root: the
 test daemon, the claims it reads and its unit.
 
@@ -807,6 +808,32 @@ in one test and left unbroken in the others.
 
 An image that was made for a test already is booted as it is and not
 broken, and the run says so.
+
+### A refusal of AppArmor fails the run
+
+Every run ends by asking the image's daemon once more whether AppArmor
+refused anything in the boot (`hardening:apparmor/nothing_denied`). The
+daemon reads the kernel's own audit records -- never a line a program wrote
+that only looks like one -- names each refusal by its profile, its
+operation and what it was asked of, and says whether any of those records
+could have been lost unseen.
+
+A breaker whose break is a refusal declares the refusal it provokes: the
+profile, the operation and the object's name. The breaking run excuses
+exactly that refusal while the breaker is broken, and holds the breaker `✗`
+where it never came. Every other refusal fails the run.
+
+A machine the project's own QEMU tests boot is judged on its serial line by
+the same reader of the kernel's records. Any refusal printed there fails
+the test that booted it, as does a record that does not read, the kernel's
+notice that it lost records or lines, a serial number of its records
+missing where the console shows the kernel's notices -- the level its
+records are printed at -- and a console that shows the kernel's lines
+without them. Only the lines the kernel began are read, never one journald
+forwarded; a line a process writes straight to the console the serial line
+cannot tell from the kernel's, which the daemon's claim can. A breaker's
+declared refusal is excused by the daemon alone: breakers run under `atomos
+test`, whose machines the daemon's claim judges.
 
 ## Leaving out what is asked
 
