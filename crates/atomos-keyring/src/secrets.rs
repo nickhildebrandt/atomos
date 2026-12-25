@@ -124,6 +124,7 @@ mod tests {
 
     const UUID: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 
+    /// Verifies: REQ-VAULT-129. Technique: partition. Oracle: specification.
     #[test]
     fn a_table_gives_each_secret_by_its_profile_and_setting() {
         let table = read(&format!(
@@ -157,6 +158,7 @@ mod tests {
         assert!(read("").unwrap_or_else(|why| panic!("{why}")).is_empty());
     }
 
+    /// Verifies: REQ-VAULT-134. Technique: syntax. Oracle: specification.
     #[test]
     fn a_line_the_profiles_maker_would_not_write_is_refused_with_its_number() {
         for (text, why) in [
@@ -276,6 +278,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-134. Technique: property. Oracle: invariant.
+        ///
         /// Totality (§7: a parser answers or refuses): whatever the table
         /// holds, it is read -- never more secrets than it has lines -- or
         /// refused at one of its lines.
@@ -288,11 +292,12 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-VAULT-129. Technique: property, metamorphic. Oracle: relation.
+        ///
         /// Round trip with the maker's form (decision 0032): the lines the
         /// profiles' maker writes for any secrets -- each profile's setting
         /// once -- read as those secrets, whatever header, empty lines and
-        /// remarks lie between them (a metamorphic relation: they change
-        /// nothing).
+        /// remarks lie between them (they change nothing).
         #[test]
         fn the_lines_the_maker_writes_read_back_as_its_secrets(
             secrets in proptest::collection::vec(a_secret(), 0..8),
@@ -316,8 +321,9 @@ mod tests {
             proptest::prop_assert_eq!(read(&text), Ok(wanted));
         }
 
-        /// Error guessing, one field of each kind put out of form, with the
-        /// module's specification as the oracle (decision 0032: no part of
+        /// Verifies: REQ-VAULT-134. Technique: property, syntax. Oracle: specification.
+        ///
+        /// One field of each kind put out of form (decision 0032: no part of
         /// the table is answered from): good lines, then one the maker
         /// would not write, then anything, is refused at that line's number.
         #[test]

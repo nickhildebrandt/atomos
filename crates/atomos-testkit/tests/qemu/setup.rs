@@ -64,7 +64,9 @@ done
 $B mount -t securityfs securityfs /sys/kernel/security
 $B tail -c 3072 /sys/kernel/security/tpm0/binary_bios_measurements > /events
 /bin/send events /events && echo PROBE done
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -136,7 +138,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> (String, Vec<
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its probe:\n{said}"

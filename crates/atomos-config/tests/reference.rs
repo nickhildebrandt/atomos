@@ -663,6 +663,8 @@ fn an_acknowledgement_is_near_its_day_a_month_before_it_lapses() {
     );
 }
 
+/// Verifies: REQ-PERM-134. Technique: partition. Oracle: specification (the reference's
+/// grants).
 #[test]
 fn every_machine_of_the_reference_takes_a_version_from_its_owners_alone() {
     // Decision 0096: publishing is `full`'s. What each machine is told of
@@ -746,6 +748,8 @@ fn reference_holds(
         .holds(right)
 }
 
+/// Verifies: REQ-PERM-138. Technique: decision-table. Oracle: specification (the reference's
+/// grants).
 #[test]
 fn the_reference_s_rights_are_held_where_it_grants_them_or_full() {
     // Decision 0096, asked of the reference's administrators: ada and bert

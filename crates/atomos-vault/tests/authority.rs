@@ -54,6 +54,7 @@ fn a_pair_s_authority_is_a_root_that_reads_back_as_one() {
     assert_ne!(certificate, made().certificate().expect("another root's"));
 }
 
+/// Verifies: REQ-VAULT-139. Technique: partition. Oracle: relation.
 #[test]
 fn the_root_is_kept_whole_and_read_back_as_it_was() {
     let root = made();
@@ -406,6 +407,8 @@ fn an_intermediate_issues_for_its_own_usage_alone_and_a_root_for_a_domain_alone(
     );
 }
 
+/// Verifies: REQ-VAULT-141. Technique: partition. Oracle: specification (Q-365 as the
+/// coordinator ruled it, 2026-12-23).
 #[test]
 fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
     // A leaf's names: names under the domain alone, so

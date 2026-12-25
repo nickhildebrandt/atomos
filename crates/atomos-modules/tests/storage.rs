@@ -81,6 +81,7 @@ fn every_place_on_the_esp_spells_atomos_s_directory_as_its_owner() {
     }
 }
 
+/// Verifies: REQ-BOOT-154. Technique: partition. Oracle: specification.
 #[test]
 fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     let image = build(INSTALLED, &Recording::default());
@@ -138,6 +139,7 @@ fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: partition. Oracle: specification.
 #[test]
 fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_started() {
     // The flagship keeps Kea's leases on its pool (decision 0094); its
@@ -213,6 +215,7 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
 /// which the image's audit holds the unit to -- `StateDirectory=atomos-scand`
 /// of the account `atomos-scand`, systemd's own mode 0755 -- and
 /// tmpfiles.d(5)'s `d` line and systemd.mount(5)'s `What=` and `Where=`.
+/// Verifies: REQ-PERM-26. Technique: partition. Oracle: reference (`systemd-tmpfiles`).
 #[test]
 fn a_desktop_on_a_pool_keeps_the_scanners_keys_in_a_dataset_where_it_runs_the_scan_service() {
     use atomos_config::state::SCANNER_KEYS;
@@ -392,6 +395,7 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     assert_eq!(mode(".config/dconf"), (0o750, uid));
 }
 
+/// Verifies: REQ-BOOT-154. Technique: partition. Oracle: specification.
 #[test]
 fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced() {
     let image = build(INSTALLED, &Recording::default());
@@ -751,6 +755,7 @@ pools:
         path: /var/papers
 ";
 
+/// Verifies: REQ-VAULT-73. Technique: partition. Oracle: specification.
 #[test]
 fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     let image = build(ENCRYPTED, &Recording::default());
@@ -830,6 +835,8 @@ pools:
         path: /srv
 ";
 
+/// Verifies: REQ-VAULT-64, REQ-VAULT-110, REQ-VAULT-274. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_the_rest() {
     let image = build(ENCRYPTED_FIRST, &Recording::default());
@@ -1606,6 +1613,7 @@ fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-PERM-22. Technique: partition. Oracle: specification.
 #[test]
 #[expect(
     clippy::disallowed_methods,

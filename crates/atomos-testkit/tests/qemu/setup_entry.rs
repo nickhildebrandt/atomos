@@ -131,7 +131,9 @@ $B sync
 echo "PROBE entries $($B ls $E | $B tr '\n' ' ')"
 echo "PROBE uki $(cd $U && $B ls atomos_* | $B tr '\n' ' ')"
 echo PROBE done
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -435,7 +437,7 @@ fn started(at: &Path, disk: &Path, acts: &str, chosen: Chosen<'_>) -> String {
     if matches!(chosen, Chosen::AtTheMenu) {
         chosen_at_the_menu(&machine);
     }
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     // The evidence, whole, in the run's log as well as in a failure's.
     eprintln!("{said}");
     assert!(

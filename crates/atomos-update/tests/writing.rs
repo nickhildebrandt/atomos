@@ -308,6 +308,7 @@ fn a_version_systemd_boot_would_not_start_first_is_refused_before_anything_is_wr
     }
 }
 
+/// Verifies: REQ-UPDATE-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
     let machine = Machine::new(Some(BEFORE));
@@ -332,6 +333,8 @@ fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
     assert!(machine.slot_b() == slot_b, "slot B changed");
 }
 
+/// Verifies: REQ-UPDATE-12, REQ-UPDATE-16, REQ-UPDATE-36, REQ-SIGN-110. Technique: exhaustive.
+/// Oracle: specification.
 #[test]
 fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() {
     // A disk of 4096-byte sectors is updated as one of 512: the parts go
@@ -374,6 +377,7 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
     }
 }
 
+/// Verifies: REQ-UPDATE-30, REQ-UPDATE-31. Technique: scenario. Oracle: specification.
 #[test]
 fn the_free_slot_s_uki_goes_first_the_verity_partition_after_the_system_and_the_uki_last() {
     let machine = Machine::new(Some(BEFORE));
@@ -410,6 +414,7 @@ fn the_free_slot_s_uki_goes_first_the_verity_partition_after_the_system_and_the_
     );
 }
 
+/// Verifies: REQ-UPDATE-26. Technique: state-transition. Oracle: specification.
 #[test]
 fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
     let machine = Machine::new(Some(BEFORE));
@@ -495,6 +500,8 @@ fn nothing_is_written_where_no_uki_is_under_the_name_of_the_version_its_image_sa
     written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
 }
 
+/// Verifies: REQ-UPDATE-19, REQ-UPDATE-20, REQ-UPDATE-27. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     let machine = Machine::new(None);
@@ -566,6 +573,7 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     );
 }
 
+/// Verifies: REQ-UPDATE-14. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_started_with_no_root_hash_writes_nothing() {
     // No root hash shown -- a verified root made without the identifier
@@ -585,6 +593,7 @@ fn a_machine_started_with_no_root_hash_writes_nothing() {
     assert!(handing.names().is_empty(), "{:?}", handing.names());
 }
 
+/// Verifies: REQ-SIGN-89, REQ-SIGN-91. Technique: partition. Oracle: specification.
 #[test]
 fn an_unsigned_manifest_is_refused_and_nothing_is_written() {
     let error = refused(Left::AsItWas, |machine| {
@@ -607,6 +616,7 @@ fn an_unsigned_manifest_is_refused_and_nothing_is_written() {
     assert!(atomos_error::said(&error).contains("carries no signature"));
 }
 
+/// Verifies: REQ-SIGN-90. Technique: partition. Oracle: specification.
 #[test]
 fn a_manifest_signed_by_another_than_an_administrator_is_refused() {
     let error = refused(Left::AsItWas, |machine| {
@@ -619,6 +629,7 @@ fn a_manifest_signed_by_another_than_an_administrator_is_refused() {
     );
 }
 
+/// Verifies: REQ-SIGN-102, REQ-SIGN-97. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_whose_list_refuses_a_line_takes_no_update_and_names_the_line() {
     // The contract of the administrators' list (decisions 0057, 0097): a
@@ -700,6 +711,8 @@ fn a_manifest_changed_after_it_was_signed_or_past_its_day_is_refused() {
     );
 }
 
+/// Verifies: REQ-SIGN-100, REQ-UPDATE-33, REQ-UPDATE-27. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_part_changed_after_it_was_signed_is_refused_the_slot_cleared_and_the_version_noted() {
     let error = refused(Left::Cleared { noted: true }, |machine| {
@@ -722,6 +735,7 @@ fn a_part_changed_after_it_was_signed_is_refused_the_slot_cleared_and_the_versio
     );
 }
 
+/// Verifies: REQ-SIGN-100, REQ-UPDATE-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_verity_partition_or_a_uki_not_the_manifest_s_is_refused_too() {
     let error = refused(Left::Cleared { noted: true }, |machine| {
@@ -755,6 +769,7 @@ fn a_verity_partition_or_a_uki_not_the_manifest_s_is_refused_too() {
     );
 }
 
+/// Verifies: REQ-UPDATE-20, REQ-UPDATE-22. Technique: partition. Oracle: specification.
 #[test]
 fn a_version_older_than_the_one_that_runs_is_refused() {
     // Of the minimum's day, and older by the hour: the version that runs
@@ -780,6 +795,7 @@ fn a_version_older_than_the_one_that_runs_is_refused() {
     );
 }
 
+/// Verifies: REQ-UPDATE-22, REQ-SIGN-113. Technique: partition. Oracle: specification.
 #[test]
 fn a_version_older_than_the_minimum_takes_no_version_below_it() {
     // QA's gap (M9.19): a version a month older than the one marked good
@@ -830,6 +846,7 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it() {
     assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
 }
 
+/// Verifies: REQ-UPDATE-21. Technique: partition. Oracle: specification.
 #[test]
 fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     // The floor's unit left nothing -- no TPM, or the unit failed -- or left
@@ -873,6 +890,7 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
 }
 
+/// Verifies: REQ-UPDATE-23. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
     // `floor check` found another program's index at the counter's handle,
@@ -903,6 +921,7 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
     assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
 }
 
+/// Verifies: REQ-UPDATE-25, REQ-UPDATE-22. Technique: boundary. Oracle: specification.
 #[test]
 fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
     // Decision 0078, "The residual risk": the counter counted ahead, past
@@ -959,6 +978,7 @@ fn error_kind(error: &Error) -> Option<&Refusal> {
     }
 }
 
+/// Verifies: REQ-SIGN-101. Technique: partition. Oracle: specification.
 #[test]
 fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
     let error = refused(Left::Noted, |machine| {
@@ -1675,6 +1695,8 @@ fn a_part_cut_short_is_tried_again() {
     );
 }
 
+/// Verifies: REQ-UPDATE-17, REQ-SIGN-89. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_manifest_that_does_not_come_whole_is_tried_again() {
     // A command that hands nothing at all: the manifest asked for, and
@@ -1784,6 +1806,8 @@ fn a_version_in_place_never_started_beside_one_counted_is_written_already() {
     assert!(machine.slot_b() == slot_b, "slot B written again");
 }
 
+/// Verifies: REQ-UPDATE-35, REQ-UPDATE-33. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
     // Where the UKI goes, something the ESP will not write over.
@@ -1805,6 +1829,8 @@ fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
     assert!(!entry(&machine, &format!("atomos_{NEWER}+3-0.conf")).exists());
 }
 
+/// Verifies: REQ-SIGN-110, REQ-UPDATE-33. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside() {
     // The UKI of a version under its staged name and the one it was put in
@@ -1873,6 +1899,7 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     assert!(!machine.path(&staged).exists());
 }
 
+/// Verifies: REQ-UPDATE-39. Technique: partition. Oracle: specification.
 #[test]
 fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written() {
     // `bootctl set-default` of the version that runs, from long ago: a
@@ -1912,6 +1939,7 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
     assert!(machine.slot_b() == slot_b, "slot B changed");
 }
 
+/// Verifies: REQ-UPDATE-43. Technique: partition. Oracle: specification.
 #[test]
 fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written() {
     // A staged UKI whose long name's pieces a power cut left deleted, so
@@ -1947,6 +1975,8 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
     );
 }
 
+/// Verifies: REQ-UPDATE-38, REQ-UPDATE-27. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn a_version_written_and_never_started_is_taken_again_and_one_passed_over_is_not() {
     // Requirement: roadmap M5.244 -- a restart not admitted leaves the
@@ -2015,6 +2045,8 @@ fn a_version_written_and_never_started_is_taken_again_and_one_passed_over_is_not
     ));
 }
 
+/// Verifies: REQ-UPDATE-10, REQ-UPDATE-29. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
     let machine = Machine::new(None);
@@ -2096,6 +2128,8 @@ impl Medium for Spoiling {
     }
 }
 
+/// Verifies: REQ-UPDATE-32, REQ-SIGN-100. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
     let machine = Machine::new(None);
@@ -2180,6 +2214,7 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
     );
 }
 
+/// Verifies: REQ-UPDATE-33. Technique: boundary, fault-injection. Oracle: specification.
 #[test]
 fn a_slot_is_cleared_at_both_ends_and_no_further() {
     let machine = Machine::new(None);
@@ -2212,6 +2247,8 @@ fn a_slot_is_cleared_at_both_ends_and_no_further() {
     assert!(written::cleared(&device, length).is_err());
 }
 
+/// Verifies: REQ-UPDATE-23, REQ-UPDATE-123. Technique: fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says() {
     // The report says what the machine runs whatever its TPM (`minimum

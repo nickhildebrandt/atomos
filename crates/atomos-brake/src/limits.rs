@@ -457,6 +457,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-94, REQ-UPDATE-105. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_lower_of_two_takes_each_window_apart_and_a_raise_is_named() {
         let running = Limits::default();

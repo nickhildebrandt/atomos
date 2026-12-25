@@ -735,6 +735,7 @@ fn agent_call(
         .expect("a call")
 }
 
+/// Verifies: REQ-VAULT-129, REQ-VAULT-131. Technique: partition. Oracle: specification.
 #[test]
 fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let bus = network_manager_s_bus("answered");
@@ -911,6 +912,7 @@ fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() 
     }
 }
 
+/// Verifies: REQ-VAULT-129, REQ-VAULT-130. Technique: partition, syntax. Oracle: specification.
 #[test]
 fn questions_the_agent_does_not_answer_are_refused_by_name() {
     let bus = network_manager_s_bus("refusals");
@@ -988,6 +990,7 @@ fn questions_the_agent_does_not_answer_are_refused_by_name() {
     assert_eq!(cancelled.body().expect("its body"), []);
 }
 
+/// Verifies: REQ-VAULT-128. Technique: partition. Oracle: specification.
 #[test]
 fn nobody_but_network_manager_is_answered() {
     let bus = network_manager_s_bus("stranger");
@@ -1114,6 +1117,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
+/// Verifies: REQ-VAULT-131. Technique: partition. Oracle: specification.
 #[test]
 fn network_manager_there_first_is_registered_with_at_once() {
     let bus = network_manager_s_bus("there-first");
@@ -1830,7 +1834,7 @@ fn credential_given(socket: &Path) -> Vec<u8> {
     given
 }
 
-/// Requirement: the owner, 2026-12-23 07:20 (no makeshift: the keyring's
+/// The owner, 2026-12-23 07:20 (no makeshift: the keyring's
 /// agent asks the system bus once, never again every second) and decision
 /// 0031 (the keyring holds the vault for as long as the machine runs) -- an
 /// agent whose connection to the bus ended has ended: a bus that ended it
@@ -1839,8 +1843,8 @@ fn credential_given(socket: &Path) -> Vec<u8> {
 /// that dies is `dbus.service`'s failure to say, not the keyring's); it
 /// shows it as the unit's status too, and the vault goes on answering its
 /// other callers.
-/// Technique: state transition -- registered and answering, then the bus
-/// ended under it. Oracle: systemd.service(5) -- the keyring's `Restart=no`,
+/// The states: registered and answering, then the bus ended under it.
+/// Decided by systemd.service(5) -- the keyring's `Restart=no`,
 /// and Debian's `dbus.service`, which names no `Restart=` -- and the owner's
 /// rule of 2026-12-23 that a fault is detected and warned of, never mended
 /// by itself: the end is final, and said as such.

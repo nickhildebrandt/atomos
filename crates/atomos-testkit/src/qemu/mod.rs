@@ -39,6 +39,8 @@ mod power_cut;
 
 mod said;
 
+mod marked;
+
 pub mod probe_data;
 
 use std::num::{NonZeroU32, NonZeroU64};

@@ -570,9 +570,11 @@ fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
     );
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition, the same classes
-/// as the machine's, asked of the configuration: what the running
-/// machine's script embeds is what `holding` says.
+/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition. Oracle: specification (the
+/// classes of `holding`).
+///
+/// The same classes as the machine's, asked of the configuration: what the
+/// running machine's script embeds is what `holding` says.
 #[test]
 fn a_unit_s_holding_is_its_claim_first_then_a_grant_then_its_reason_then_its_ceiling() {
     use atomos_config::expectations::{AS_SHIPPED, UnitHolding, claimed, holding};
@@ -658,11 +660,13 @@ fn a_supplicant_the_bus_would_start_again_is_held_stopped_while_broken() {
     );
 }
 
-/// Verifies: STD-SEC-34. Requirement: every packaged daemon atomos holds
-/// under a ceiling cites its dated research. Technique: every configuration
-/// a module's page shows and every example, every unit under a ceiling that
-/// is not atomos's own unit or an operator's service. Oracle: `RESEARCHED`,
-/// whose rows the crate's own test holds to the module pages.
+/// Verifies: STD-SEC-34. Technique: exhaustive. Oracle: invariant (each such unit a row of
+/// `RESEARCHED`, whose rows the crate's own test holds to the module pages).
+///
+/// Every packaged daemon atomos holds under a ceiling cites its dated
+/// research. Asked of every configuration a module's page shows and every
+/// example, of every unit under a ceiling that is not atomos's own unit or an
+/// operator's service.
 #[test]
 fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
     let configurations = super::common::configurations();
@@ -858,7 +862,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
     )
 }
 
-/// Requirement: the resolver runs under atomos's own unit and no other --
+/// The resolver runs under atomos's own unit and no other --
 /// systemd reads it from `/etc`, as the `unbound` account, reloaded through
 /// its control program, nothing run around its start -- and nothing of
 /// Debian's unit, its helper or its System V script is on the machine

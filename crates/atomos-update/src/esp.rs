@@ -1239,6 +1239,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-100. Technique: boundary. Oracle: specification.
     #[test]
     fn bytes_are_written_where_each_piece_starts_and_held_to_the_manifest() {
         let bytes = vec![7u8; (1 << 20) + 5];
@@ -1304,6 +1305,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-100. Technique: partition, boundary, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn bytes_that_are_not_the_manifest_s_are_refused() {
         let failed = |source| Error::Io {
@@ -1796,6 +1799,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-29. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn the_room_is_asked_before_anything_is_taken_away_counting_what_will_be() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1845,6 +1849,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-26. Technique: partition. Oracle: specification.
     #[test]
     fn a_version_that_runs_counted_is_on_trial_and_one_blessed_is_not() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1883,6 +1888,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-27. Technique: partition. Oracle: specification.
     #[test]
     fn a_version_with_no_try_left_is_not_tried_again_however_its_count_is_spelled() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1920,6 +1926,7 @@ mod tests {
         assert!(!esp.counts_none("20261114t0800z").expect("listed"));
     }
 
+    /// Verifies: REQ-UPDATE-43. Technique: partition. Oracle: specification.
     #[test]
     fn a_staged_uki_s_alias_and_a_version_s_are_aliases_and_nothing_else_is() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1982,14 +1989,15 @@ mod tests {
         assert_eq!(esp.aliased(), Vec::<PathBuf>::new());
     }
 
-    /// Requirement: decisions 0067 and 0078 -- the updater reads the
+    /// Verifies: REQ-UPDATE-61, REQ-UPDATE-26. Technique: state-transition, fault-injection.
+    /// Oracle: specification (`atomos_init::esp::trial`'s decision table, a row a state).
+    ///
+    /// Decisions 0067 and 0078 -- the updater reads the
     /// boot's state as a version on trial by the one reader PID 1 and the
     /// trial's generator ask, over the entries the mounted ESP lists.
-    /// Technique: state transition through the filesystem -- never counted,
+    /// The states, through the filesystem -- never counted,
     /// on trial with a try left, on trial with none, marked good, marked
     /// bad, renamed by another -- and the three it cannot be read in.
-    /// Oracle: `atomos_init::esp::trial`'s decision table, one row of each
-    /// state.
     #[test]
     fn a_boot_s_state_on_trial_is_read_from_the_entries_the_esp_lists() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -2112,6 +2120,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-42, REQ-UPDATE-41. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn a_staged_file_goes_unless_its_version_s_uki_is_beside_it() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -2292,6 +2302,7 @@ mod tests {
         out
     }
 
+    /// Verifies: REQ-UPDATE-39. Technique: decision-table, partition. Oracle: specification.
     #[test]
     fn an_entry_named_to_the_boot_loader_other_than_the_newest_is_a_pin() {
         let temporary = tempfile::tempdir().expect("a directory");
@@ -2400,6 +2411,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-100, REQ-UPDATE-34. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn a_uki_that_is_not_the_manifest_s_leaves_nothing_on_the_esp() {
         let directory = tempfile::tempdir().expect("a directory");

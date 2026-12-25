@@ -854,6 +854,7 @@ mod tests {
         assert!(said.starts_with(&gone.display().to_string()), "{said}");
     }
 
+    /// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification (the value set).
     #[test]
     fn a_file_s_attributes_are_read_whole() {
         // A read that takes the question how long an answer is for a read of
@@ -874,6 +875,7 @@ mod tests {
         assert_eq!(read.expect("read")["user.atomos"], [1, 2, 3]);
     }
 
+    /// Verifies: REQ-PERM-49. Technique: partition. Oracle: specification.
     #[test]
     fn an_access_control_list_not_carried_is_said_with_its_kind_and_path() {
         assert_eq!(

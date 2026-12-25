@@ -638,6 +638,7 @@ mod tests {
     /// given (REQ-SERVING-2). Technique: fault-injection, the process's
     /// table of descriptors held full in a child of its own. Oracle:
     /// accept(2)'s `EMFILE`, and atomos-serving's pauses and lines.
+    /// Verifies: REQ-VAULT-104. Technique: partition. Oracle: specification.
     #[test]
     fn a_connection_the_unit_has_no_descriptor_for_is_waited_out_said_and_given_its_share() {
         if ran_in_a_child(
@@ -817,6 +818,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-25. Technique: partition, fault-injection.
+    /// Oracle: relation (the key sealed opens again with the passphrase that opened the vault).
     #[test]
     fn the_unlock_key_alone_is_held_a_minute_at_most_once_the_early_key_is_given() {
         // Decision 0258 as amended 2026-12-23: what the early unit holds for

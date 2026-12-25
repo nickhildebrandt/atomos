@@ -662,6 +662,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-123. Technique: boundary. Oracle: specification.
     #[test]
     fn a_process_with_threads_is_refused_and_one_with_one_is_not() {
         // A test runs on a thread of the harness's.
@@ -674,6 +675,7 @@ mod tests {
         assert!(matches!(alone(2), Err(Error::Threads { threads: 2 })));
     }
 
+    /// Verifies: REQ-PERM-123. Technique: boundary. Oracle: specification.
     #[test]
     fn landlock_below_abi_6_is_refused_and_never_confines_by_less() {
         let helpers = (LANDLOCK_ABI, "6.12");
@@ -706,6 +708,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-124. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_made_in_code_with_a_call_no_helper_may_make_is_refused_before_it_is_installed() {
         // Refused before the kernel is asked, on a thread of the test's

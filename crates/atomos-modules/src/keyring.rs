@@ -1153,7 +1153,11 @@ mod tests {
         );
     }
 
-    /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
+    /// Verifies: REQ-VAULT-81, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-258. Technique: partition.
+    /// Oracle: specification (systemd.service(5), systemd.exec(5), systemd.unit(5) and decision
+    /// 0031).
+    ///
+    /// Q-115 and decision 0031 -- the keyring opens the vault
     /// the one way the configuration names, ready once it is open or known
     /// not to, with no fallback and no retry; Q-499 -- a vault that does not
     /// open stops nothing but what needs it, its cause on the console;
@@ -1167,6 +1171,10 @@ mod tests {
     /// (`FailureAction=` defaults to `none`; stopping is ordered in reverse
     /// of starting) and systemd.exec(5) -- the directives that say each
     /// requirement -- Q-499 and decision 0152.
+    /// owner, 2026-12-23 07:20: no retry loop on the bus). For each way a
+    /// vault opens at boot, each unit is rendered through the unit module and
+    /// read line by line for the directives that say each requirement, and
+    /// stopping ordered in reverse of starting.
     #[test]
     fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
         for way in AT_BOOT {
@@ -1306,6 +1314,10 @@ mod tests {
     /// systemd.unit(5) -- `Wants=` and `After=` start and order without
     /// failing with the unit, `Requires=` would -- and systemd.exec(5),
     /// whose `-` prefix makes a path that is not there no failure.
+    /// not a machine that stops. Each way a vault opens, with the runtime
+    /// vault kept: `Wants=` and `After=` start and order without failing
+    /// with the unit, `Requires=` would, and the `-` prefix makes a path
+    /// that is not there no failure.
     #[test]
     fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_for_it() {
         for way in AT_BOOT {
@@ -1839,7 +1851,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-115 -- where the vault opens with a passphrase, the
+    /// Q-115 -- where the vault opens with a passphrase, the
     /// serial line asks for it as the console does, where there is a serial
     /// line and it is not the kernel's console already; archreview-r21 --
     /// asked while a question is there, by an agent that answers the ones
@@ -2024,7 +2036,7 @@ mod tests {
             .find(|step| step.inputs.contains_key(UNLOCK))
     }
 
-    /// Requirement: Q-399 and Q-128 -- the early unit is written only where
+    /// Q-399 and Q-128 -- the early unit is written only where
     /// the first pool is encrypted, and the device vault is kept wherever
     /// there is a pool, for every way the vault opens (decision 0258).
     /// Technique: equivalence partitioning over the way the vault opens and
@@ -2122,7 +2134,7 @@ mod tests {
         image
     }
 
-    /// Requirement: Q-399 and decision 0258 -- the keyring's units are
+    /// Q-399 and decision 0258 -- the keyring's units are
     /// written for the three ways a vault opens alone. Technique: error
     /// guessing -- a step carrying a word no way is, or none, which the
     /// planner never gives it. Oracle: the three ways as decided -- such a
@@ -2174,7 +2186,7 @@ mod tests {
         assert!(image.changes().is_empty());
     }
 
-    /// Requirement: section 11c -- one file has one writer, which the engine
+    /// Section 11c -- one file has one writer, which the engine
     /// holds a step to by the places it declares. Technique: equivalence
     /// partitioning over the way the vault opens and the pool, the declared
     /// places compared with what running the step wrote. Oracle: the image

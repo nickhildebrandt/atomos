@@ -3046,7 +3046,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
 | crates/atomos-testkit/src/namespaces.rs | minor | CONTRIBUTING §7; CONTRIBUTING §10 | a test process's namespaces of its own, entered before its first thread, and the harness after them |
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
-| crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
+| crates/atomos-testkit/src/oracle.rs | critical | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); REQ-CI-570; REQ-CI-771 | Debian's programs an oracle test asks, laid over the machine's; a layer laid in the wrong order lets an oracle read the machine's files for the image's and pass |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
 | crates/atomos-testkit/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236) |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | the files a peer test stands the machine in by, and the control group namespace a test's process is told as the host in |

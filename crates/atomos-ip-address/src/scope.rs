@@ -308,6 +308,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-93. Technique: boundary, partition.
+    /// Oracle: specification (the IANA registry's globally reachable 192.0.0.9 and 192.0.0.10).
     #[test]
     fn the_anycast_of_pcp_and_turn_stays_reachable_and_their_neighbours_do_not() {
         assert!(globally_reachable(address("192.0.0.9")));
@@ -318,6 +320,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-93. Technique: partition, boundary.
+    /// Oracle: specification (the IANA special-purpose registry).
+    ///
     /// Requirement: a public address is globally reachable and an address
     /// of each block the registry marks not reachable, or of multicast, is
     /// not (RFC 6890, RFC 8190). Technique: one address of each partition,

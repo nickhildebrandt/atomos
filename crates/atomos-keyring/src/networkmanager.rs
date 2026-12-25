@@ -1096,6 +1096,11 @@ mod tests {
 
     use super::{Refusal, ending};
 
+    /// Verifies: REQ-VAULT-131. Technique: state-transition. Oracle: specification.
+    ///
+    /// Decision 0032 -- the keyring registers with each
+    /// The transitions are over the bus's word of the name, the
+    /// What decides is the D-Bus specification's `NameOwnerChanged` -- the name, its
     #[test]
     fn a_bus_that_ended_in_order_is_said_at_notice_and_every_other_end_at_error() {
         // Between two whole messages: an end in order, whether the bus

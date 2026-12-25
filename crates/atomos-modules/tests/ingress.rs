@@ -95,6 +95,8 @@ fn values(unit: &str, directive: &str) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-FIREWALL-138, REQ-FIREWALL-141, REQ-PERM-59, REQ-FIREWALL-134.
+/// Technique: scenario. Oracle: specification.
 #[test]
 fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket() {
     let image = build_config(&on(PROJECT, ROUTER), &Nothing);
@@ -342,6 +344,8 @@ fn compiled(directory: &std::path::Path) -> Vec<u8> {
     std::fs::read(directory.join("ingress.o")).expect("the object")
 }
 
+/// Verifies: REQ-FIREWALL-134. Technique: exhaustive. Oracle: reference (every link file
+/// Debian's udev ships, read itself).
 #[test]
 #[ignore = "an oracle: needs the pinned udev, and the mechanism stage runs it"]
 fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {

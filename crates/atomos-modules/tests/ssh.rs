@@ -11,6 +11,9 @@ mod common;
 // the package.
 #[path = "ssh/packaging.rs"]
 mod packaging;
+// What sshd itself reads the files of this build with.
+#[path = "ssh/reader.rs"]
+mod reader;
 
 use std::sync::Mutex;
 
@@ -23,6 +26,7 @@ use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
+use reader::{Reader, included_from};
 
 /// A sandbox that leaves behind what `openssh-server` leaves behind.
 ///
@@ -120,6 +124,7 @@ const CONFIGURATION: &str = "/etc/ssh/sshd_config";
 
 // --- off unless asked for ----------------------------------------------
 
+/// Verifies: REQ-LOGIN-88. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     // Not the package, not the configuration, not the step. An account with
@@ -230,6 +235,7 @@ fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
 
 // --- what it says ------------------------------------------------------
 
+/// Verifies: REQ-LOGIN-90, REQ-LOGIN-92. Technique: partition. Oracle: specification.
 #[test]
 fn keys_are_the_only_way_in() {
     let sandbox = OpensshPackaging::default();
@@ -250,6 +256,7 @@ fn keys_are_the_only_way_in() {
     }
 }
 
+/// Verifies: REQ-LOGIN-93, REQ-LOGIN-94. Technique: partition. Oracle: specification.
 #[test]
 fn nothing_is_carried_through_the_connection_but_the_session() {
     // A forwarded port is a way into a network for something that was only
@@ -383,6 +390,7 @@ fn the_machine_s_own_client_asks_a_project_s_machine_for_the_register_s_lists() 
     }
 }
 
+/// Verifies: REQ-LOGIN-89. Technique: partition. Oracle: specification.
 #[test]
 fn only_the_accounts_the_block_names_may_log_in() {
     // `archivist` is an account with a key on it, which is exactly the situation
@@ -399,6 +407,7 @@ fn only_the_accounts_the_block_names_may_log_in() {
 
 // --- what it takes away again ------------------------------------------
 
+/// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
 #[test]
 fn the_host_keys_the_package_made_do_not_ship() {
     // They were made in the build sandbox, so every machine built from this
@@ -415,6 +424,7 @@ fn the_host_keys_the_package_made_do_not_ship() {
     assert!(left.is_empty(), "{left:?}");
 }
 
+/// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
 #[test]
 fn this_machine_makes_its_own_host_keys_on_its_first_boot() {
     // The package's own unit does it, so nothing here needs root or a unit of
@@ -432,6 +442,7 @@ fn this_machine_makes_its_own_host_keys_on_its_first_boot() {
     );
 }
 
+/// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
 #[test]
 fn the_unit_that_makes_the_keys_asks_about_the_keys() {
     // The packaged unit asks ConditionFirstBoot, which is a question about the
@@ -501,6 +512,7 @@ fn sftp_is_sshd_s_own_for_the_accounts_the_block_names() {
 
 // --- the port ----------------------------------------------------------
 
+/// Verifies: REQ-LOGIN-88, REQ-FIREWALL-34. Technique: partition. Oracle: specification.
 #[test]
 fn the_port_is_open_where_the_block_said_and_nowhere_else() {
     // The firewall writes this, not this module -- a ruleset has one writer.
@@ -535,6 +547,7 @@ const GENERATED: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: p
      role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nssh:\n  reachable_from: \
      [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
 
+/// Verifies: REQ-LOGIN-89. Technique: partition. Oracle: specification.
 #[test]
 fn a_generated_public_key_is_the_one_the_account_gets() {
     // The half the operator keeps never comes near this: what the image gets is
@@ -683,6 +696,7 @@ fn a_generated_key_changes_the_step_it_is_in() {
     );
 }
 
+/// Verifies: REQ-LOGIN-100. Technique: partition. Oracle: specification.
 #[test]
 fn a_build_that_produced_no_key_for_a_generated_account_says_so() {
     // The account would be created with no key at all, `sshd` would let it in,
@@ -799,6 +813,7 @@ fn host_keys(image: &Rootfs) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_makes_one_host_key_and_it_is_ed25519() {
     // Debian's unit runs `ssh-keygen -A`, every kind it knows, RSA and ECDSA
@@ -850,6 +865,7 @@ fn the_unit_that_makes_the_key_runs_under_the_baseline() {
     }
 }
 
+/// Verifies: REQ-LOGIN-102. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     // No pool, so no vault keeps the key (Q-114): it is sealed to the TPM and
@@ -1020,6 +1036,7 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
     );
 }
 
+/// Verifies: REQ-LOGIN-102, REQ-BOOT-121. Technique: scenario. Oracle: specification.
 #[test]
 fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barrier_holds() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
@@ -1103,6 +1120,8 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
     assert!(!directory.contains("DeviceAllow="), "{directory}");
 }
 
+/// Verifies: REQ-LOGIN-102. Technique: state-transition. Oracle: specification (the first
+/// key replaced is kept aside, a later one is not).
 #[test]
 fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
     // The words, the runtime directory and the places are atomos-init's
@@ -1321,6 +1340,7 @@ const SEAL: &str = "/etc/systemd/system/atomos-ssh-host-key-seal.service";
 /// The file of the unit that makes the sealed key's directory.
 const DIRECTORY: &str = "/etc/systemd/system/atomos-ssh-host-key-directory.service";
 
+/// Verifies: REQ-LOGIN-102. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     // The first boot makes it and hands it to the keyring, which keeps it on the
@@ -1490,6 +1510,7 @@ fn sshd_is_given_no_key_and_signs_through_the_agent_that_holds_it() {
     }
 }
 
+/// Verifies: REQ-LOGIN-103. Technique: partition. Oracle: specification.
 #[test]
 fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_socket() {
     // An ssh-agent of its own: it is up once the program systemd started has
@@ -1552,6 +1573,7 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
     }
 }
 
+/// Verifies: REQ-PERM-25. Technique: partition. Oracle: specification.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -1627,72 +1649,6 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 
 // --- what sshd itself says (§7) ------------------------------------------
 
-/// The configuration this build writes, `configuration`, its include of
-/// OpenSSH's own directory moved into `directory`: never the directory of
-/// the machine the test runs on, whose files are not the image's.
-fn included_from(configuration: &str, directory: &std::path::Path) -> String {
-    configuration.replace(
-        "Include /etc/ssh/sshd_config.d/*.conf",
-        &format!("Include {}/sshd_config.d/*.conf", directory.display()),
-    )
-}
-
-/// What `sshd` reads the files of this build with: a directory of the
-/// test's own, and a host key made in it for the occasion, which `sshd`
-/// wants to start from.
-struct Reader {
-    directory: tempfile::TempDir,
-    key: std::path::PathBuf,
-}
-
-impl Reader {
-    fn new() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-sshd-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let key = directory.path().join("host_key");
-        let made = atomos_testkit::run::pinned("ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
-            .arg(&key)
-            .output()
-            .expect("unshare runs");
-        assert!(made.status.success(), "a host key for the occasion");
-        Self { directory, key }
-    }
-
-    /// `sshd`, given `arguments`, reading `configuration`, its include
-    /// moved into the test's directory.
-    fn read(&self, configuration: &str, arguments: &[&str]) -> std::process::Output {
-        let file = self.directory.path().join("sshd_config");
-        std::fs::write(&file, included_from(configuration, self.directory.path()))
-            .expect("written");
-        atomos_testkit::run::pinned("/usr/sbin/sshd")
-            .args(arguments)
-            .arg("-f")
-            .arg(&file)
-            .arg("-h")
-            .arg(&self.key)
-            .output()
-            .expect("unshare runs")
-    }
-
-    /// `sshd -T`'s reading for a connection by `user`, lowercase: what it
-    /// would do for that account.
-    fn read_for(&self, configuration: &str, user: &str) -> String {
-        let effective = self.read(
-            configuration,
-            &[
-                "-T",
-                "-C",
-                &format!("user={user},host=client,addr=192.168.10.20"),
-            ],
-        );
-        assert!(effective.status.success(), "{effective:?}");
-        String::from_utf8_lossy(&effective.stdout).to_lowercase()
-    }
-}
-
 /// Verifies: STD-SEC-57, REQ-SEC-253, REQ-LOGIN-97. Technique: differential.
 /// Oracle: reference.
 ///
@@ -1726,8 +1682,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         ] {
             assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
         }
-        // Verifies: STD-SEC-57
-        // Class: P.
+        // Class: P (STD-SEC-57).
         // Every line of the policy as the policy says sshd reports it, the
         // line `ssh:policy` holds the running server to -- its main part,
         // as the claim asks it, no connection given (oracle: Debian's own
@@ -2272,6 +2227,8 @@ fn printed(output: Option<&std::process::Output>) -> String {
     })
 }
 
+/// Verifies: REQ-LOGIN-103. Technique: scenario, fault-injection. Oracle: reference
+/// (Debian's sshd, ssh-agent and ssh-keyscan: the key a client is shown).
 #[test]
 #[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh-agent, ssh-add, ssh-keygen, ssh-keyscan and sh, and kill, and the mechanism stage runs it"]
 fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
@@ -2664,6 +2621,8 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
     );
 }
 
+/// Verifies: REQ-LOGIN-89. Technique: partition. Oracle: approved (the golden fragment
+/// `ssh/administered-diagnostics-fragment`).
 #[test]
 fn the_login_configuration_where_an_administrator_holds_diagnostics_is_its_golden_copy() {
     // The configuration sshd reads, for the machine where dora holds
@@ -2686,6 +2645,9 @@ fn accounts_of(config: &atomos_config::schema::Config) -> [String; 3] {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-LOGIN-89. Technique: property. Oracle: invariant (`AllowUsers` is
+    /// `ssh.users` in its order, and the accounts are those of a project admitting none).
+    ///
     /// Whatever rights the administrators the project admits hold, on
     /// whichever of its machines or sites, and wherever the machine is:
     /// `sshd` lets in exactly the accounts `ssh.users` names, in its order,
@@ -2800,6 +2762,8 @@ fn a_tree_in_the_way_of_the_certificate_or_the_revocation_list_is_said_by_name()
     }
 }
 
+/// Verifies: REQ-LOGIN-106, REQ-LOGIN-110, REQ-LOGIN-111. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_certified_machine_shows_its_certificate_and_trusts_the_authority_refusing_the_revoked() {
     let config = certified(Some(CERTIFICATE), &[REVOKED, ALSO_REVOKED]);
@@ -2866,6 +2830,7 @@ fn a_certified_machine_shows_its_certificate_and_trusts_the_authority_refusing_t
     );
 }
 
+/// Verifies: REQ-LOGIN-113. Technique: state-transition. Oracle: specification.
 #[test]
 fn during_a_rotation_s_transition_the_authority_it_replaced_is_trusted_beside_the_new_one() {
     // The authority a rotation replaced: what a machine not built again
@@ -2893,6 +2858,7 @@ fn during_a_rotation_s_transition_the_authority_it_replaced_is_trusted_beside_th
     )));
 }
 
+/// Verifies: REQ-LOGIN-106, REQ-LOGIN-110. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_whose_key_is_not_certified_yet_trusts_the_authority_and_shows_no_certificate() {
     let image = common::build_config(&certified(None, &[]), &OpensshPackaging::default());

@@ -238,6 +238,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-201. Technique: boundary. Oracle: specification.
     #[test]
     fn days_later_count_over_a_month_s_and_a_year_s_end() {
         assert_eq!(day("2027-12-12").days_later(30), day("2028-01-11"));

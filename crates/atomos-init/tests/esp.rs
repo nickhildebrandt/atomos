@@ -91,6 +91,8 @@ proptest::proptest! {
     // the fuzz target repair_esp runs the long search.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
+    /// Verifies: REQ-BOOT-86. Technique: property, fault-injection. Oracle: invariant (no
+    /// panic).
     #[test]
     fn a_damaged_esp_is_read_and_repaired_without_a_panic(
         flips in proptest::collection::vec(

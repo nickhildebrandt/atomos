@@ -199,6 +199,7 @@ mod tests {
         message(FAILED, &body)
     }
 
+    /// Verifies: REQ-FIREWALL-103. Technique: decision-table. Oracle: specification.
     #[test]
     fn an_entry_is_chosen_where_a_set_holds_either_end() {
         let tracked = |source: [u8; 4], destination: [u8; 4]| Tracked {
@@ -223,6 +224,7 @@ mod tests {
         let _: &[Network] = &sets;
     }
 
+    /// Verifies: REQ-FIREWALL-103. Technique: boundary. Oracle: specification.
     #[test]
     fn nothing_is_asked_of_the_kernel_for_no_networks() {
         assert_eq!(forget(&[]).expect("nothing asked"), 0);

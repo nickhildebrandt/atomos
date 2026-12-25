@@ -131,6 +131,8 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
     }
 }
 
+/// Verifies: REQ-SIGN-107. Technique: partition. Oracle: specification (each machine's UKI
+/// and manifest as given, beside each other).
 #[test]
 fn a_machine_whose_version_is_no_moment_has_no_menu_and_the_version_is_said() {
     // Its entry would have no name: refused, the version said.

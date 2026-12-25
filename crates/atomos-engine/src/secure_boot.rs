@@ -315,6 +315,7 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-SIGN-51. Technique: partition. Oracle: specification.
     #[test]
     fn a_signer_that_would_end_before_it_begins_is_refused_by_its_profile() {
         // Boundary of a certificate's lifetime (decision 0346): its end a

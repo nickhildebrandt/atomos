@@ -2666,6 +2666,7 @@ mod tests {
         assert!(image.exists("/etc/stray"));
     }
 
+    /// Verifies: REQ-LOGIN-141. Technique: partition. Oracle: specification.
     #[test]
     #[expect(
         clippy::disallowed_methods,

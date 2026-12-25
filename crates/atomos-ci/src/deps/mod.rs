@@ -1300,6 +1300,7 @@ mod tests {
         assert!(super::machete_planned(Tier::Release));
     }
 
+    /// Verifies: REQ-DEP-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_job_takes_its_run_s_files_where_the_driver_names_them() {
         // Partition: a directory named; a name of none or of no directory,
@@ -1392,6 +1393,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_tool_that_stopped_is_quoted_by_its_last_error() {
         // Partition: an error line before a help line; no error line; nothing.

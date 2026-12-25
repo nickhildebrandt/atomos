@@ -104,6 +104,8 @@ fn reached() -> impl Strategy<Value = Count> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-BOOT-112. Technique: property, differential.
+    /// Oracle: reference (systemd-boot 257's reader, transliterated).
     #[test]
     fn every_name_s_count_is_read_as_systemd_boot_reads_it(name in names()) {
         let named = read(&name).expect("a name that ends in .conf");
@@ -120,6 +122,8 @@ proptest! {
         prop_assert_eq!(read(&named.to_string()).expect("a name"), named);
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: property, differential.
+    /// Oracle: reference (systemd-boot 257's rename, transliterated).
     #[test]
     fn every_start_renames_a_counted_name_as_systemd_boot_does(name in names()) {
         let named = read(&name).expect("a name that ends in .conf");
@@ -146,6 +150,7 @@ proptest! {
         prop_assert!(before.left() <= TRIES);
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: property. Oracle: invariant.
     #[test]
     fn a_count_systemd_bless_boot_marks_bad_keeps_no_try_and_its_done_count(
         before in counts()

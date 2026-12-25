@@ -1817,12 +1817,14 @@ mod tests {
         Step::new(crate::ssh::ID, "make a check", Limit::minutes(1))
     }
 
-    /// Requirement: decision 0078 -- a check that fails for good on a
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-60. Technique: partition. Oracle: specification
+    /// (decision 0078's two cases; `OnFailure=` as systemd.unit(5) reads it).
+    ///
+    /// Decision 0078 -- a check that fails for good on a
     /// machine an administrator signs versions for falls back at once; on
-    /// any other it is said and nothing more. Technique: equivalence
-    /// partitioning over the two machines, each word carried and read back
-    /// (a round trip). Oracle: the decision's two cases, and systemd.unit(5)
-    /// -- `OnFailure=` starts its units as the unit enters the failed state.
+    /// any other it is said and nothing more. The two machines, each word
+    /// carried and read back (a round trip); `OnFailure=` starts its units
+    /// as the unit enters the failed state.
     #[test]
     fn a_failed_check_falls_back_only_where_versions_are_signed_and_the_step_says_which() {
         for (published, failed, word) in [
@@ -1876,6 +1878,13 @@ mod tests {
     /// partitioning over the pass (none, a path, a relative path, a path
     /// with a space, one with a specifier's `%`, a line's end). Oracle: systemd.unit(5)
     /// (`AssertPathExists=`, a drop-in directory `<unit>.d/`).
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (`Before=boot-complete.target`, `RestartMode=direct`; systemd.unit(5)'s `.requires/`
+    /// and `OnFailure=`; systemd.service(5)'s `Restart=`, whose default is `no`).
+    ///
+    /// Decision 0078 -- a check whose first verdict stands is
+    /// a relative link, a package's by its absolute path. The two kinds of
+    /// check and the two places a unit is, the whole drop-in compared.
     #[test]
     fn a_check_whose_pass_is_its_own_file_has_the_target_assert_it() {
         let asserting = "/etc/systemd/system/boot-complete.target.d/atomos-own.service.conf";
@@ -2085,7 +2094,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a step kept from an earlier build is kept with what it
+    /// A step kept from an earlier build is kept with what it
     /// did, and one that says nothing the planner wrote is no check at all.
     /// Technique: error guessing -- no word, and a word of another
     /// vocabulary. Oracle: the two words the planner writes.
@@ -2103,7 +2112,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0067 -- what the units `atomos-trial-generator`
+    /// Decision 0067 -- what the units `atomos-trial-generator`
     /// lays it over do to the machine as they succeed or fail, and how long the one
     /// that runs may. Technique: equivalence partitioning over each flag,
     /// both set and none, the whole text compared. Oracle: systemd.unit(5)'s
@@ -2183,7 +2192,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the drop-in is carried, never laid
+    /// Decision 0067 -- the drop-in is carried, never laid
     /// over a unit by the build, and each line is one line. Technique:
     /// equivalence partitioning of the path -- relative, under the units'
     /// directories of the system's and of a person's manager, under `/run`,

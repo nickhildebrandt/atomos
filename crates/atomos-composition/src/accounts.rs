@@ -201,6 +201,8 @@ mod tests {
         Accounts::read(passwd, group, packaged)
     }
 
+    /// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification (decision 0026's
+    /// tables, each name and its packages written out by hand).
     #[test]
     fn each_name_is_made_by_its_packages_by_its_table() {
         let accounts = read(PASSWD, GROUP, PACKAGED)

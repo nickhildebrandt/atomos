@@ -445,8 +445,10 @@ mod tests {
         owner: None,
     };
 
+    /// Verifies: REQ-VAULT-47. Technique: partition. Oracle: specification.
+    ///
     /// systemd.exec(5): a credential is the file of its name, its bytes as
-    /// they were handed over. The oracle is the bytes written.
+    /// they were handed over.
     #[test]
     fn a_credential_is_read_as_the_bytes_it_was_handed_over_as() {
         let directory = laid(&[
@@ -484,9 +486,11 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-49. Technique: partition. Oracle: specification.
+    ///
     /// A line's end is the file's, never the secret's: one `\n` or `\r\n`
-    /// at the end goes, anything else stays (equivalence classes of the
-    /// endings a file is written with).
+    /// at the end goes, anything else stays, whatever endings a file is
+    /// written with.
     #[test]
     fn a_text_loses_one_line_s_end_and_nothing_else() {
         let directory = laid(&[
@@ -662,6 +666,8 @@ mod tests {
     /// `/proc/<pid>/mem` is a regular file that answers a read at an
     /// address the process has not mapped -- its first page, below
     /// `vm.mmap_min_addr` -- with `EIO`.
+    /// Verifies: REQ-VAULT-47. Technique: fault-injection. Oracle: specification.
+    ///
     #[test]
     fn a_credential_that_cannot_be_read_says_why_beneath() {
         let directory = laid(&[]);
@@ -692,8 +698,11 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-47. Technique: boundary. Oracle: specification (1 MiB, systemd's
+    /// `CREDENTIAL_SIZE_MAX`).
+    ///
     /// The bound: a credential of exactly `LONGEST` bytes is read, one byte
-    /// more is refused (boundary values of systemd's `CREDENTIAL_SIZE_MAX`).
+    /// more is refused.
     #[test]
     fn a_credential_is_read_up_to_systemd_s_bound_and_refused_past_it() {
         let longest = LONGEST;
@@ -908,8 +917,9 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Any bytes handed over come back the same (a property test; the
-        /// oracle is the bytes written).
+        /// Verifies: REQ-VAULT-47. Technique: property. Oracle: relation (a round trip).
+        ///
+        /// Any bytes handed over come back the same.
         #[test]
         fn any_credential_comes_back_as_it_was_handed_over(
             contents in proptest::collection::vec(any::<u8>(), 0..4096),

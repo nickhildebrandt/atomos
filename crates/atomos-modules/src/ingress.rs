@@ -1777,6 +1777,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     #[test]
     fn a_kept_object_is_laid_and_nothing_is_compiled() {
         let workshop = Workshop {
@@ -1805,6 +1806,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: fault-injection. Oracle: specification.
     #[test]
     fn each_refusal_is_the_step_s_end_and_says_what_it_was_doing() {
         for (workshop, expected) in [
@@ -2044,6 +2046,7 @@ mod tests {
         assert!(said(done).contains("the compiler made no ingress.o"));
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     #[test]
     fn a_build_without_a_facility_or_a_step_without_its_attachments_is_refused() {
         assert!(said(ran(None, &step(Some("1:lan=early"))).0).contains("no build facility"));
@@ -2072,6 +2075,7 @@ mod tests {
         assert_ne!(once, key(&[1; 32], &[package("1")], &"00".repeat(32)));
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     #[test]
     fn the_object_is_built_from_source_and_signed_by_nobody() {
         assert!(Ingress.builds_from_source());
