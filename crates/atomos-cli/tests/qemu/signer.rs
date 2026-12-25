@@ -212,8 +212,8 @@ fn booted_with_the_signer() -> String {
     signing_keys(&at.join("keys"));
     build_from(&at, &configuration.display().to_string());
     // The disk it starts from again, around the test image that lays the
-    // signer.
-    let disk = output(&at, "qcow2");
+    // signer: the raw one the installer wrote.
+    let disk = acceptance::building::its_raw_disk(&at);
     let fitted = signed_as_built(
         &at,
         &atomos_engine::deliver::tested_laying(
