@@ -34,7 +34,8 @@ use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 
 use atomos_camera_model::camera::{self, Camera};
-use atomos_camera_model::path::{CONVERTERS, JPEG_DECODERS, Unit};
+use atomos_camera_model::path::{CONVERTERS, JPEG_DECODERS};
+use atomos_encoding::unit::Unit;
 use gstreamer::prelude::*;
 
 use crate::modes;

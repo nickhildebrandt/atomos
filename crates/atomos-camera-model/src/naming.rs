@@ -98,7 +98,7 @@ fn names_a_file(template: &str) -> bool {
 /// The name of the `attempt`th file of a capture of `kind` at `stamp`,
 /// named by `template`, its message translated: `{date}` filled with the
 /// stamp, " (`attempt`)" from the second attempt on, and `extension`, its
-/// format's ([`crate::profile`]). A template that cannot name a file gives
+/// format's (`atomos_encoding`'s). A template that cannot name a file gives
 /// way to the English message.
 #[must_use]
 pub fn file_name(kind: Kind, template: &str, stamp: &str, attempt: u32, extension: &str) -> String {

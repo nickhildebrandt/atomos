@@ -13,7 +13,9 @@
 //! 1. the interface definitions `data/ui/*.ui`, in the order of their names,
 //!    each element marked `translatable="yes"` in document order, with its
 //!    `context` and its `comments`;
-//! 2. the model's messages, [`atomos_camera_model::text::messages`];
+//! 2. the model's messages, [`atomos_camera_model::text::messages`], then
+//!    the catalogue of encodings' sentences, labels and facts,
+//!    [`atomos_encoding::explanation::messages`], with their notes;
 //! 3. the kit's, [`atomos_desktop_kit::translation::MESSAGES`], with the
 //!    notes [`atomos_desktop_kit::translation::note`] gives them;
 //! 4. the program's own, [`atomos_camera::messages::all`];
@@ -108,6 +110,11 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             "the model's messages",
             atomos_camera_model::text::messages(),
             messages::note,
+        )?
+        .messages(
+            "the catalogue of encodings' messages",
+            atomos_encoding::explanation::messages(),
+            atomos_encoding::explanation::note,
         )?
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
