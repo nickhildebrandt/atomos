@@ -84,6 +84,7 @@ impl Display {
             .replace(Some((settings.clone(), handler)));
         self.enable_completions(&settings.strv(crate::settings::keys::ENABLED_COMPLETIONS));
         self.bind_status(equation);
+        self.bind_form(equation);
         for property in ["status", "in-solve"] {
             equation.connect_notify_local(
                 Some(property),
@@ -136,6 +137,41 @@ impl Display {
                 .sync_create()
                 .build();
         }
+    }
+
+    /// Binds the result's form to its parts (Q-601): the marker of a text
+    /// that is not the value, and the switch shown where the result offers
+    /// another form, its tooltip and its name the form it switches to.
+    fn bind_form(&self, equation: &Equation) {
+        let imp = self.imp();
+        equation
+            .bind_property("approximate", &*imp.approximate_marker, "visible")
+            .sync_create()
+            .build();
+        equation
+            .bind_property("switchable", &*imp.form_button, "visible")
+            .sync_create()
+            .build();
+        equation
+            .bind_property("switch-label", &*imp.form_button, "tooltip-text")
+            .sync_create()
+            .build();
+        equation.connect_switch_label_notify(glib::clone!(
+            #[weak(rename_to = display)]
+            self,
+            move |equation| display.name_switch(equation)
+        ));
+        self.name_switch(equation);
+    }
+
+    /// Names the switch of the result's form as its tooltip says it.
+    //
+    // A mirror, not a binding: an accessible property, which no property
+    // carries.
+    fn name_switch(&self, equation: &Equation) {
+        self.imp()
+            .form_button
+            .update_property(&[gtk::accessible::Property::Label(&equation.switch_label())]);
     }
 
     /// Binds the keyboard mode's parts: the on-screen keyboard's hint, the
