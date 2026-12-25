@@ -8,7 +8,9 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{activation, typing};
+use atomos_journal::Priority;
 use atomos_shell::app_item::AppItem;
 use atomos_shell::caption_item::CaptionItem;
 use atomos_shell::connection::Request;
@@ -538,6 +540,13 @@ fn a_launch_that_fails_is_said() {
     asked.borrow_mut().clear();
     overview.dock().emit_by_name::<()>("activate", &[&0_u32]);
     settled();
+    // Said to the journal, with the reason.
+    let failure = journal::awaited(Sought::Failure("the app could not be launched"));
+    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(
+        failure.message(),
+        "the app could not be launched: no desktop entry test.atomos.Gone.desktop"
+    );
     // Not launched, the overview stays.
     assert_eq!(commands(&asked), []);
     assert!(overview.is_visible());

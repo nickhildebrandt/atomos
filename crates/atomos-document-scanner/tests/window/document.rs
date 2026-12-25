@@ -12,6 +12,7 @@ use std::path::Path;
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_document_scanner::drafting;
 use atomos_document_scanner::jpeg;
@@ -23,6 +24,7 @@ use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
 use atomos_document_scanner_model::pixels::{Colour, Pixels};
+use atomos_journal::Priority;
 
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
@@ -292,8 +294,9 @@ fn unnamed_format() {
     window.destroy();
 }
 
-/// A document that cannot be written is said with what to do, and keeps
-/// its changes; nothing half written is left.
+/// A document that cannot be written is said with what to do, and in the
+/// journal as a warning, and keeps its changes; nothing half written is
+/// left.
 fn failed() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
@@ -303,6 +306,8 @@ fn failed() {
         alert(&window),
         (text(advice::FAILED_TO_SAVE), text(advice::WRITE_FAILED))
     );
+    let failure = journal::awaited(Sought::Failure("the document could not be saved"));
+    assert_eq!(failure.priority(), Priority::Warning);
     dismissed(&window);
     assert!(window.changed());
     assert_eq!(

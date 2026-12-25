@@ -105,6 +105,7 @@ mod registry;
 mod roadmap;
 mod rule_ids;
 mod rustdoc;
+mod said_tests;
 mod search;
 mod secrets;
 mod settings;
@@ -529,6 +530,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     journal_readers::RULE,
     lock::RULE,
+    said_tests::RULE,
     markers::RULE,
     character_database::RULE,
     records::RULE,
@@ -856,6 +858,7 @@ mod tests {
         "C-WAITS-1",
         "C-JOURNAL-1",
         "R22.61",
+        "C-TESTCODE-7",
         "C-COMMIT-1",
         "C-UNICODE-1",
         "C-RECORDS-1",

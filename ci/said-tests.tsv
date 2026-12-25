@@ -1,0 +1,77 @@
+# The tests the desktop's harness runs whose names have the word said,
+# told or warned and that wait for no journal entry, though CONTRIBUTING.md
+# 5d rule 27 has a window test named for what its app says assert the
+# entry -- only ever fewer. Each line: <crate>, a tab, the target, a tab,
+# the test's name, a tab, the debt's until: and row:, then what its word
+# means instead -- what the window shows, a peer is sent or a check
+# reports. Held by the lint stage's rule "§5d rule 27 said"
+# (atomos-conformance, said_tests.rs), which fails a test so named that
+# waits for no entry and is not here, and a row whose test waits for one
+# or is gone. M0.417 ends each row: the test named for what it checks, or
+# its entry asserted.
+# Exceptions: each row admits a test named for an entry it does not assert.
+# kind: exceptions
+# columns:	crate	target	test	why
+atomos-archive-manager	window	entries_with_refused_names_are_left_out_and_said	until: 2027-03-25	row: M0.417	said in the window's alert, which the test reads; the entries left out are the person's archive's, and the app journals no failure for them
+atomos-calculator	window	typing_solves_and_a_failure_is_said	until: 2027-03-25	row: M0.417	said in the status line: a division by zero is the person's input refused, which the app shows and does not journal
+atomos-camera	window	the_portal_already_on_the_bus_is_told_at_once_and_a_dropped_watch_tells_nobody	until: 2027-03-25	row: M0.417	told to the watch the camera's portal answers, which the test counts
+atomos-clocks	window	a_new_zone_is_said_and_ticked	until: 2027-03-25	row: M0.417	said to the clock's listeners as a change of zone, which the test counts
+atomos-clocks	window	an_unanswered_alarm_is_missed_and_said_so	until: 2027-03-25	row: M0.417	said in the alarm's title, which the test reads; a missed alarm is no failure and goes to no journal
+atomos-clocks-alarms	service	an_alarm_ringing_as_the_service_ended_is_said_and_rung_again	until: 2027-03-25	row: M0.417	said to the service's clients on the bus, a ringing alarm's notification, which the test asserts by what its clients were sent
+atomos-console	window	a_command_s_end_is_said_with_its_code	until: 2027-03-25	row: M0.417	said in the tab's banner, which the test reads; a command's end is no failure and goes to no journal
+atomos-console	window	a_command_that_ends_before_its_answer_is_said	until: 2027-03-25	row: M0.417	said in the tab's banner, which the test reads; a command's end is no failure and goes to no journal
+atomos-desktop-kit	motion	a_page_added_later_is_told_once_under_its_own_page	until: 2027-03-25	row: M0.417	told to the motion's watcher, a page's move, which the test counts
+atomos-desktop-kit	operations	progress_and_status_are_said_while_it_runs_and_not_after	until: 2027-03-25	row: M0.417	said in the operations' indicator, which the test reads
+atomos-desktop-kit	operations	the_dock_is_told_the_weighted_progress_in_whole_percent	until: 2027-03-25	row: M0.417	told to the dock over the bus, which the test reads
+atomos-desktop-kit	operations	work_that_ends_with_no_window_is_told_in_one_notification	until: 2027-03-25	row: M0.417	told in a notification the fake server receives, which the test reads
+atomos-desktop-testkit	conformance	a_context_menu_a_list_holds_is_said_cut_and_an_empty_one_as_empty	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_menu_too_large_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_page_unwritten_unlisted_or_outside_the_desktop_directory_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_path_bar_beside_a_search_of_its_own_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_primary_button_of_another_look_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_sidebar_without_the_menu_or_uncollapsed_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_template_s_stack_without_the_kit_s_call_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_window_given_no_time_to_fit_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_window_too_wide_for_the_smallest_size_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	a_window_without_one_primary_menu_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	an_app_no_launcher_can_reach_on_the_bus_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	an_app_that_opens_no_files_and_takes_open_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	breakpoints_at_other_widths_are_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	breakpoints_made_in_code_are_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	every_broken_rule_of_a_key_table_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	every_broken_rule_of_a_menu_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	long_work_outside_the_indicator_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	motions_given_in_code_are_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	motions_given_in_templates_are_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	properties_told_once_for_each_change_pass_and_are_set_back	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	properties_untold_or_told_unchanged_are_said_with_what_gtk_warned_of	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	conformance	stacks_the_kit_moves_pass_and_every_other_motion_is_said	until: 2027-03-25	row: M0.417	said by the kit's conformance check in what it finds, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	display	a_catalogue_that_cannot_be_compiled_is_said	until: 2027-03-25	row: M0.417	said by the kit's translations in their error, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	display	a_missing_reference_is_said_with_the_remedy	until: 2027-03-25	row: M0.417	said by the kit's picture comparison in its failure, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	display	pictures_that_cannot_be_kept_are_said	until: 2027-03-25	row: M0.417	said by the kit's picture comparison in its failure, which the test holds; a test kit's report, no program's journal
+atomos-desktop-testkit	display	the_session_manager_s_fake_answers_as_told_and_records_each_request_in_order	until: 2027-03-25	row: M0.417	told to the session manager's fake, which answers as the test set it; no entry
+atomos-greeter	window	conversation::a_session_refused_is_said	until: 2027-03-25	row: M0.417	said in the greeter's window, which the test reads
+atomos-greeter	window	conversation::a_wrong_password_is_said_and_asked_again	until: 2027-03-25	row: M0.417	said in the greeter's window, which the test reads
+atomos-greeter	window	conversation::an_unavailable_service_is_said	until: 2027-03-25	row: M0.417	said in the greeter's window, which the test reads
+atomos-greeter	window	top_bar::a_refusal_is_said_to_the_journal	until: 2027-03-25	row: M0.417	said to the journal the greeter is handed (Rc<dyn Fn>), which the test hands and reads: the second way of saying the journalsays block folds into atomos_journal
+atomos-login-client	password_buffer	an_insertion_is_told_to_its_listeners_as_a_mask	until: 2027-03-25	row: M0.417	told to the buffer's listeners, which the test records
+atomos-polkit-agent	window	pam_s_information_and_error_are_shown_as_pam_said_them	until: 2027-03-25	row: M0.417	what PAM said, shown in the dialog, which the test reads
+atomos-shell	window	overview::the_areas_are_told_once_per_change	until: 2027-03-25	row: M0.417	told to the compositor as the overview's areas, which the test counts
+atomos-shell-interface	serving	a_change_is_said_once_and_whole	until: 2027-03-25	row: M0.417	said on the bus as one signal, which the test receives
+atomos-sound-recorder	window	a_date_past_the_calendar_is_not_said	until: 2027-03-25	row: M0.417	not said in the row: a date past the calendar is shown as none, which the test reads
+atomos-system-monitor	window	a_refused_signal_is_said	until: 2027-03-25	row: M0.417	said in the window's toast, which the test reads
+atomos-system-monitor	window	details_read_late_leave_the_end_said	until: 2027-03-25	row: M0.417	said in the process dialog, which the test reads
+atomos-text-editor	window	a_draft_that_cannot_be_written_is_said_to_every_writer	until: 2027-03-25	row: M0.417	said to each write that waited for it, as its error, which the test holds
+atomos-text-editor	window	a_failed_load_is_said_kept_from_editing_and_retried	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads; a document that does not load goes to no journal
+atomos-text-editor	window	a_file_on_a_volume_that_cannot_be_mounted_is_said	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads; a document that does not load goes to no journal
+atomos-text-editor	window	a_file_that_cannot_be_read_is_said	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads; a document that does not load goes to no journal
+atomos-text-editor	window	a_reload_that_fails_is_said_and_a_draft_has_none	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads; a document that does not load goes to no journal
+atomos-text-editor	window	a_remnant_s_draft_read_back_is_said_to_be_one_again	until: 2027-03-25	row: M0.417	said in the banner over the text, which the test reads; a remnant is the person's text, which the app does not journal
+atomos-text-editor	window	a_restored_draft_is_said_and_dismissed	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads
+atomos-text-editor	window	characters_no_encoding_read_are_said_and_read_in_another	until: 2027-03-25	row: M0.417	said in the page's info bar, which the test reads
+atomos-text-editor	window	every_page_setting_is_written_read_and_its_source_told	until: 2027-03-25	row: M0.417	told in the page settings' source, which the test reads
+atomos-text-editor	window	standard_input_no_encoding_reads_is_said	until: 2027-03-25	row: M0.417	said by the document's loading as its error, which the test holds; the app journals standard input it cannot read (application/windows.rs, "reading standard input"), on a path the test does not take
+atomos-text-editor	window	the_part_read_of_a_file_gone_since_is_kept_drafted_and_said	until: 2027-03-25	row: M0.417	said in the banner over the text and in the question at closing, which the test reads; the part read of a file gone is the person's text, which the app does not journal
+atomos-weather	window	an_out_of_date_forecast_is_said	until: 2027-03-25	row: M0.417	said in the window, which the test reads
+atomos-weather	window	the_apparent_temperature_is_said_where_it_reads_otherwise	until: 2027-03-25	row: M0.417	said in the window, which the test reads
+atomos-weather	window	the_polar_day_and_night_are_said	until: 2027-03-25	row: M0.417	said in the window, which the test reads

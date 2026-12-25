@@ -25,8 +25,10 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
@@ -330,7 +332,8 @@ fn extract_answering(
 }
 
 /// The failures of an extraction: a folder that cannot be made, a
-/// destination that cannot be written, conflicts that cannot be read.
+/// destination that cannot be written, conflicts that cannot be read; each
+/// said in an alert and in the journal as a warning.
 fn extraction_failures() {
     let (window, root, _path) = operated("project.tar.gz");
     let file = root.path().join("a-file");
@@ -354,6 +357,8 @@ fn extraction_failures() {
         body.starts_with("Could not create the destination folder"),
         "{body}"
     );
+    let unmade = journal::awaited(Sought::Failure("the destination folder could not be made"));
+    assert_eq!(unmade.priority(), Priority::Warning);
     respond(&window, "_Close");
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -364,6 +369,10 @@ fn extraction_failures() {
         alert(&window).0,
         "An error occurred while extracting files."
     );
+    let extracting = Sought::Failure("An error occurred while extracting files.");
+    let unwritten = journal::awaited(extracting);
+    assert_eq!(unwritten.priority(), Priority::Warning);
+    assert_eq!(journal::count(extracting), 1, "one entry an extraction");
     respond(&window, "_Close");
     let asking = Request {
         replace: Replace::Nothing,
@@ -376,6 +385,9 @@ fn extraction_failures() {
         alert(&window).0,
         "An error occurred while extracting files."
     );
+    let unread = journal::awaited(extracting);
+    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(journal::count(extracting), 2, "one entry an extraction");
     respond(&window, "_Close");
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -793,7 +805,8 @@ fn saved_as() {
     window.destroy();
 }
 
-/// The test of an archive: passed, and a damaged archive's failure.
+/// The test of an archive: passed, and a damaged archive's failure, said
+/// in an alert and in the journal as a warning.
 fn tested() {
     let (window, root, _path) = operated("project.tar.gz");
     act(&window, "win.test-archive", None);
@@ -812,6 +825,8 @@ fn tested() {
     std::fs::write(&path, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.test-archive", None);
     assert_eq!(alert(&window).0, "An error occurred while testing archive.");
+    let failure = journal::awaited(Sought::Failure("An error occurred while testing archive."));
+    assert_eq!(failure.priority(), Priority::Warning);
     respond(&window, "_Close");
     window.destroy();
 }
@@ -1271,7 +1286,8 @@ fn waiting(control: &atomos_archive_manager_model::control::Control) -> Result<(
 /// bottom while the sidebar shows: its progress read from the engine's
 /// control, the window's changes off while it runs, cancelled by the
 /// indicator's Cancel and said by nothing else. A panic in the work is
-/// said as a fault, by the alert and by the operation.
+/// said as a fault, by the alert, by the operation and by the journal as a
+/// warning.
 fn stopped() {
     let (window, _root, _path) = operated("project.tar.gz");
     let session = window.session();
@@ -1325,6 +1341,12 @@ fn stopped() {
     let (heading, body) = alert(&window);
     assert_eq!(heading, "An error occurred while testing archive.");
     assert_eq!(body, "An error occurred.");
+    let fault = journal::awaited(Sought::Failure("An error occurred while testing archive."));
+    assert_eq!(fault.priority(), Priority::Warning);
+    assert_eq!(
+        fault.message(),
+        "An error occurred while testing archive.: the operation's thread ended in a panic"
+    );
     respond(&window, "_Close");
     // The engine's failure is said in the operation, in words.
     let fail = Gate::default();

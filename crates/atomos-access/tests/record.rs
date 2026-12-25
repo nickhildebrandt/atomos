@@ -111,8 +111,8 @@ fn a_mediator_s_record_reads_back_as_itself() {
     assert_eq!(
         &names[..5],
         [
-            "PRIORITY",
             "SYSLOG_IDENTIFIER",
+            "PRIORITY",
             "MESSAGE_ID",
             "CODE_FILE",
             "CODE_LINE"
