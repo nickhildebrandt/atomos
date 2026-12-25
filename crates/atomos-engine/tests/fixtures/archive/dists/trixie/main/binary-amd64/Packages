@@ -64,3 +64,28 @@ Filename: pool/main/i/init-system-helpers/init-system-helpers_1.69_amd64.deb
 Size: 1004
 SHA256: 03c903367539c0105ff88719c334ff73a44a9d68c65625c02a2f1782a1cd8812
 
+Package: pulseaudio
+Version: 17.0-1
+Architecture: amd64
+Priority: optional
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: pulseaudio, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/p/pulseaudio/pulseaudio_17.0-1_amd64.deb
+Size: 752
+SHA256: 71850792d9634bb9bf00cf8682f675a39053a4e5b0f6eb871480f6fb13c66634
+
+Package: sound-panel
+Version: 1.0-1
+Architecture: amd64
+Priority: optional
+Depends: pulseaudio
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: sound-panel, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/s/sound-panel/sound-panel_1.0-1_amd64.deb
+Size: 768
+SHA256: d92a25753986895b8fa8a424dbb62b0dbf66de2ac7b4457a2339642666fb8b29
+
