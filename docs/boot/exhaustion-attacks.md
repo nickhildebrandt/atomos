@@ -34,9 +34,13 @@ is asked the same way the kill claim asks it (`layers:lower_layers_serve`):
 What each claim measured -- the stall, the pages read back, the files opened,
 the lines journald kept -- it writes to the journal under `atomos-layers`,
 where a failed run is read back. A machine with nothing above its base is
-asked all the same: the attackers are its workload. The catalogue is asked
-with every other claim, at every boot of a test, so it is kept short: all of
-it takes well under a minute.
+asked all the same: the attackers are its workload. Each claim of the
+catalogue is of the kind `attack`, asked only in the attack round of a start
+that asks for it (decision 0152, amended 2026-12-25; [the test
+daemon](testd.md)): after every other claim, each attack once the machine is
+back as it was before the round. Asked with every other claim at every
+boot of a test, as until then, it took 17 to 50 seconds of each start and
+the memory the claims and tests beside it needed.
 
 ## The catalogue
 

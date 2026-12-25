@@ -257,6 +257,31 @@ pub(crate) fn every_claim_it_makes_about_itself(
     );
 }
 
+/// The attack round was made on the start that `said` it (decision 0152):
+/// an attack of the catalogue answered, and no claim said to be the round's
+/// -- a start asked for it with [`atomos_testkit::qemu::attacked`]. Whether
+/// each held is [`every_claim_it_makes_about_itself`]'s.
+pub(crate) fn every_attack_made(said: &str) {
+    let reported = reported(said);
+    let unmade: Vec<&&str> = reported
+        .iter()
+        .filter(|line| line.contains(THE_ATTACK_ROUND))
+        .collect();
+    assert!(
+        unmade.is_empty()
+            && reported
+                .iter()
+                .any(|line| line.starts_with("TESTD ok exhaustion:")
+                    || line.starts_with("TESTD failed exhaustion:")),
+        "the start was asked the attack round and did not make it: {unmade:?}\n{}",
+        tail(said)
+    );
+}
+
+/// What the daemon says of an attack on a start that does not ask the
+/// attack round, beside the claim's line.
+const THE_ATTACK_ROUND: &str = "the attack round's, which this start does not ask";
+
 /// Each claim `failing` names failed on the boot that `said` it, as its
 /// daemon was told (`atomos.failing`): a claim named so is asked, said and
 /// never waited for, and one that held, or that the image no longer makes,
@@ -331,6 +356,22 @@ fn a_failed_line_the_console_lost_is_a_failure() {
         .collect::<Vec<_>>()
         .join("\n");
     every_failure_read(&lost);
+}
+
+#[test]
+fn an_attack_answered_was_made() {
+    every_attack_made(
+        "[   40.1] atomos-testd[664]: TESTD ok exhaustion:fork_bomb [exhaustion:-]\t\ttook=20\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "the start was asked the attack round and did not make it")]
+fn an_attack_said_to_be_the_round_s_was_not_made() {
+    every_attack_made(
+        "[    9.1] atomos-testd[664]: TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\tthe \
+         attack round's, which this start does not ask (decision 0152)\ttook=0\n",
+    );
 }
 
 /// A round the daemon said whole: one claim held, one failed, and its

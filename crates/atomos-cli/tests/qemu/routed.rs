@@ -6,10 +6,14 @@
 //! 0176's (`real_world`).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, described, enclosing, plain, workspace};
+use atomos_testkit::qemu::{
+    Machine, attacked, booted_from, card, described, enclosing, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use crate::acceptance::booted::{
+    every_attack_made, every_claim_it_makes_about_itself, it_handed_over, tail,
+};
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, cables_pulled_and_reset, on_wires_alone,
@@ -56,11 +60,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // round after the cables come back has to wait for the bond to agree
     // again, which is what proves it does: told it failed, that round failed
     // in a merge tier.
+    // The router's effect test of the attacks (decision 0152):
+    // its start asks their round.
+    let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
+    its_router.credentials.push(attacked());
     let router_described = machine::Machine {
         // On the prober's wire: started in the test's workspace, which
         // holds both machines' directories.
         directory: enclosing(&[&router_at, &world_at]),
-        ..the_router(&router_at, &own, the_world_s_wire(&world_at), &[])
+        ..its_router
     };
     let client_described = machine::Machine {
         memory: atomos_qemu::machine::mebibytes(2048),
@@ -131,6 +139,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         );
     }
     every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
+    every_attack_made(&router_said);
     every_claim_it_makes_about_itself(&client_said, &[], 20);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on

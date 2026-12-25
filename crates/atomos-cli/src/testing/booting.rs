@@ -449,21 +449,22 @@ impl Boot<'_> {
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
         // The claims left out, as a system credential of the image's, which
-        // its daemon reads before it asks anything.
-        let credentials = self
-            .keys
-            .left_out
-            .map(|left| {
-                let file = at.join("left-out.credential");
-                std::fs::write(
-                    &file,
-                    format!("io.systemd.credential:atomos.left-out={left}"),
-                )
-                .with_context(|| format!("writing {}", file.display()))
-                .map(|()| vec![file])
-            })
-            .transpose()?
-            .unwrap_or_default();
+        // its daemon reads before it asks anything; and the attack round
+        // asked, which a run makes of every attack it does not leave out
+        // (decision 0152) -- an ordinary start of a test machine makes none.
+        let credential = |name: &str, value: &str| {
+            let file = at.join(format!("{name}.credential"));
+            std::fs::write(
+                &file,
+                format!("io.systemd.credential:atomos.{name}={value}"),
+            )
+            .with_context(|| format!("writing {}", file.display()))
+            .map(|()| file)
+        };
+        let mut credentials = vec![credential("attacks", "asked")?];
+        if let Some(left) = self.keys.left_out {
+            credentials.push(credential("left-out", left)?);
+        }
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),

@@ -760,6 +760,7 @@ fn check(check: &Check) -> Vec<String> {
             listed("command-excludes", Some(needle), argv)
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
+        Check::Attack { argv } => listed("attack", None, argv),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
@@ -2613,6 +2614,7 @@ mod tests {
                 needle: String::new(),
             },
             Check::CommandSucceeds { argv: Vec::new() },
+            Check::Attack { argv: Vec::new() },
             Check::CommandRefused {
                 argv: Vec::new(),
                 needle: String::new(),

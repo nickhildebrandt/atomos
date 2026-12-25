@@ -165,7 +165,7 @@ fn attack(attack: Attack<'_>) -> Expectation {
         id: format!("exhaustion:{id}"),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::CommandSucceeds {
+        check: Check::Attack {
             argv: bash(worst + 50, &script),
         },
     }
@@ -329,7 +329,7 @@ fn file_descriptors() -> Expectation {
         id: "exhaustion:file_descriptors".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::CommandSucceeds {
+        check: Check::Attack {
             argv: bash(60, &script),
         },
     }
@@ -385,7 +385,7 @@ fn log_flood() -> Expectation {
         id: "exhaustion:log_flood".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::CommandSucceeds {
+        check: Check::Attack {
             argv: bash(90, &script),
         },
     }
@@ -534,7 +534,7 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
         id: "exhaustion:disk_fill".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::CommandSucceeds {
+        check: Check::Attack {
             argv: bash(120, &script),
         },
     })
