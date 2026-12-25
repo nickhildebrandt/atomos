@@ -31,7 +31,7 @@ use super::{
     AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
     reassigned,
 };
-use crate::accounts::MACHINE_PIDS;
+use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::networks::Role;
@@ -1822,6 +1822,53 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
     });
 }
 
+/// Where a breaker writes a unit in a PID namespace of its own that is
+/// stopped by `SIGTERM`, and takes it away again.
+const UNREACHED: &str = "/etc/systemd/system/atomos-broken-stop.service";
+
+/// Every service unit systemd knows on the running machine whose commands
+/// each run the first process of a PID namespace of its own is stopped by
+/// `SIGKILL`, the one signal the kernel gives such a process from outside
+/// unasked, or says why its program answers `SIGTERM` (measurement 0358):
+/// the build's audit asks it of the units the image holds; this asks
+/// systemd, with every drop-in it reads -- `/run`'s, an instance's, a
+/// credential's -- every unit, loaded or only installed, that does neither
+/// named. A template is no unit of its own: its instances are, as systemd
+/// lists them. systemd says a unit's `KillSignal=` as its number.
+fn stops_reach_their_services(out: &mut Vec<Expectation>) {
+    let script = format!(
+        "held=''\n\
+         for unit in $(systemctl list-units --type=service --all --plain --no-legend --full | \
+         while read -r unit rest; do echo \"$unit\"; done) \
+         $(systemctl list-unit-files --type=service --no-legend --full | \
+         while read -r unit rest; do echo \"$unit\"; done); do\n\
+         \x20 case \"$unit\" in *@.service) continue ;; esac\n\
+         \x20 case \" $held \" in *\" $unit \"*) continue ;; esac\n\
+         \x20 [ \"$(systemctl show -P PrivatePIDs \"$unit\")\" = yes ] || continue\n\
+         \x20 [ \"$(systemctl show -P KillSignal \"$unit\")\" = 9 ] && continue\n\
+         \x20 systemctl cat \"$unit\" 2>/dev/null | grep -q '^{STOP_ANSWERED}=.*[^[:space:]]' && continue\n\
+         \x20 held=\"$held $unit\"\n\
+         done\n\
+         test -z \"$held\" || {{ echo \"stopped by a signal its PID namespace drops:$held\"; exit 1; }}\n"
+    );
+    out.push(Expectation {
+        // A unit in a PID namespace of its own, stopped by SIGTERM.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\nPrivatePIDs=yes\\n' > \
+                 {UNREACHED} && systemctl daemon-reload"
+            ),
+            mends: format!("rm -f {UNREACHED} && systemctl daemon-reload"),
+        },
+        id: "hardening:stops_reach_their_services".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    });
+}
+
 /// Debian's daemons, run under the drop-in that confines them or a unit of
 /// atomos's own in its place: systemd's own
 /// measure of what each unit may do, held under its ceiling on the running
@@ -2326,6 +2373,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(every_process_profiled(config));
     }
     root_in_its_own_pids(&mut out);
+    stops_reach_their_services(&mut out);
 
     forwarding(config, &mut out);
     kubelet(config, &mut out);

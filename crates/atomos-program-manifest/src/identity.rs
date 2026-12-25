@@ -61,8 +61,10 @@ pub enum User {
 /// so against `kill(-1)` the namespace is root's alone -- an account's unit
 /// has one where it is asked for what else it hides ([`Pids::Own`]): as the
 /// first of one, a program is given
-/// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end. The
+/// no signal it has no handler for but `SIGKILL`, which would change how a
+/// service that keeps running is stopped -- so root runs only what runs to
+/// its end, and what runs to its end is stopped by `SIGKILL`
+/// ([`crate::Stopped::AsAnything`]), as a halt or a shutdown stops it mid-run. The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
