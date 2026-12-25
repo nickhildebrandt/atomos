@@ -28,7 +28,7 @@ pub mod actions {
     /// The group's name.
     pub const GROUP: &str = "sound";
     /// Chooses the default output, by its name.
-    pub const OUTPUT: &str = "sound.output";
+    pub(crate) const OUTPUT: &str = "sound.output";
     /// Chooses the default input, by its name.
     pub const INPUT: &str = "sound.input";
     /// Sets an output's volume: `(name, percent)`.
@@ -46,29 +46,29 @@ pub mod messages {
     use atomos_gettext::Message;
 
     /// The output's group.
-    pub const OUTPUT: Message = Message::new("Output");
+    pub(crate) const OUTPUT: Message = Message::new("Output");
     /// The output's device.
-    pub const OUTPUT_DEVICE: Message = Message::new("_Output Device");
+    pub(crate) const OUTPUT_DEVICE: Message = Message::new("_Output Device");
     /// The output's volume.
     pub const OUTPUT_VOLUME: Message = Message::new("O_utput Volume");
     /// No output's row.
-    pub const OUTPUT_NONE_TITLE: Message = Message::new("Output Device");
+    pub(crate) const OUTPUT_NONE_TITLE: Message = Message::new("Output Device");
     /// No output.
-    pub const OUTPUT_NONE: Message = Message::new("No Output Devices");
+    pub(crate) const OUTPUT_NONE: Message = Message::new("No Output Devices");
     /// The input's group.
-    pub const INPUT: Message = Message::new("Input");
+    pub(crate) const INPUT: Message = Message::new("Input");
     /// The input's device.
-    pub const INPUT_DEVICE: Message = Message::new("_Input Device");
+    pub(crate) const INPUT_DEVICE: Message = Message::new("_Input Device");
     /// The input's volume.
-    pub const INPUT_VOLUME: Message = Message::new("I_nput Volume");
+    pub(crate) const INPUT_VOLUME: Message = Message::new("I_nput Volume");
     /// No input's row.
-    pub const INPUT_NONE_TITLE: Message = Message::new("Input Device");
+    pub(crate) const INPUT_NONE_TITLE: Message = Message::new("Input Device");
     /// No input.
-    pub const INPUT_NONE: Message = Message::new("No Input Devices");
+    pub(crate) const INPUT_NONE: Message = Message::new("No Input Devices");
     /// The button that mutes: its tooltip and name.
-    pub const MUTE: Message = Message::new("Mute");
+    pub(crate) const MUTE: Message = Message::new("Mute");
     /// The button where the scale stands at nothing.
-    pub const UNMUTE: Message = Message::new("Unmute");
+    pub(crate) const UNMUTE: Message = Message::new("Unmute");
     /// The scale's name.
     pub const VOLUME: Message = Message::new("Volume");
 }
@@ -306,7 +306,7 @@ pub fn view(devices: &Devices) -> View {
 
 /// Every message the page can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![
         messages::OUTPUT,
         messages::OUTPUT_DEVICE,

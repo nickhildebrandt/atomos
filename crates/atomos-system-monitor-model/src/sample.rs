@@ -80,7 +80,8 @@ pub enum Extra {
 
 impl Extra {
     /// Every one, in the order above.
-    pub const ALL: [Self; 4] = [
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 4] = [
         Self::Writable,
         Self::SecurityContext,
         Self::WaitingChannel,
@@ -114,7 +115,7 @@ impl Extras {
 
     /// It with `extra`.
     #[must_use]
-    pub const fn with(self, extra: Extra) -> Self {
+    pub(crate) const fn with(self, extra: Extra) -> Self {
         Self(self.0 | extra.bit())
     }
 }

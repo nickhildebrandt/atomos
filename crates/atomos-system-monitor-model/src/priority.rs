@@ -7,15 +7,15 @@
 use atomos_gettext::Message;
 
 /// A nice value below -7.
-pub const VERY_HIGH: Message = Message::new("Very High");
+pub(crate) const VERY_HIGH: Message = Message::new("Very High");
 /// From -7 to -3.
-pub const HIGH: Message = Message::new("High");
+pub(crate) const HIGH: Message = Message::new("High");
 /// From -2 to 2.
-pub const NORMAL: Message = Message::new("Normal");
+pub(crate) const NORMAL: Message = Message::new("Normal");
 /// From 3 to 6.
-pub const LOW: Message = Message::new("Low");
+pub(crate) const LOW: Message = Message::new("Low");
 /// From 7 on.
-pub const VERY_LOW: Message = Message::new("Very Low");
+pub(crate) const VERY_LOW: Message = Message::new("Very Low");
 
 /// The word of the nice value `nice`.
 #[must_use]

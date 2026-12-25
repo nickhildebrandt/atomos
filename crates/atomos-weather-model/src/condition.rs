@@ -326,7 +326,7 @@ impl Condition {
 
     /// The symbol's name MET writes, without a variant.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::ClearSky => "clearsky",
             Self::Fair => "fair",
@@ -375,7 +375,7 @@ impl Condition {
     /// The condition's precipitation; none for the sky's conditions and
     /// fog.
     #[must_use]
-    pub fn precipitation(self) -> Option<Precipitation> {
+    pub(crate) fn precipitation(self) -> Option<Precipitation> {
         use Intensity::{Heavy, Light, Moderate};
         use Kind::{Rain, Sleet, Snow};
         let (kind, intensity, showers, thunder) = match self {
@@ -447,7 +447,7 @@ impl Condition {
     /// of its own, from 1 to 41, so a choice by it is never a tie; 0 is an
     /// unknown symbol's ([`Symbol::severity`]).
     #[must_use]
-    pub fn severity(self) -> u8 {
+    pub(crate) fn severity(self) -> u8 {
         match self {
             Self::ClearSky => 1,
             Self::Fair => 2,
@@ -477,7 +477,7 @@ impl Condition {
     /// where its message says exactly what MET's symbol means, the app's
     /// otherwise.
     #[must_use]
-    pub fn message(self) -> (Domain, Message) {
+    pub(crate) fn message(self) -> (Domain, Message) {
         match self {
             Self::ClearSky => (Domain::Libgweather, text::CLEAR_SKY),
             Self::Fair => (Domain::Weather, text::FAIR),
@@ -537,7 +537,7 @@ impl Condition {
 
     /// The condition's text, in its catalogue.
     #[must_use]
-    pub fn text(self) -> Text {
+    pub(crate) fn text(self) -> Text {
         let (domain, message) = self.message();
         Text::Message {
             domain,
@@ -551,7 +551,7 @@ impl Condition {
 impl Variant {
     /// The suffix MET writes after the condition's name, without its `_`.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Day => "day",
             Self::Night => "night",
@@ -561,24 +561,6 @@ impl Variant {
 }
 
 impl Icon {
-    /// The icon's name without its size: Adwaita's symbolic icon is this
-    /// with `-symbolic`.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Clear => "weather-clear",
-            Self::ClearNight => "weather-clear-night",
-            Self::FewClouds => "weather-few-clouds",
-            Self::FewCloudsNight => "weather-few-clouds-night",
-            Self::Overcast => "weather-overcast",
-            Self::Fog => "weather-fog",
-            Self::ShowersScattered => "weather-showers-scattered",
-            Self::Showers => "weather-showers",
-            Self::Snow => "weather-snow",
-            Self::Storm => "weather-storm",
-        }
-    }
-
     /// GNOME Weather's large picture, the current conditions'
     /// (`src/app/city.ts`).
     #[must_use]
@@ -617,7 +599,7 @@ impl Icon {
 
     /// Adwaita's symbolic icon of the same picture: the search result's.
     #[must_use]
-    pub fn symbolic(self) -> &'static str {
+    pub(crate) fn symbolic(self) -> &'static str {
         match self {
             Self::Clear => "weather-clear-symbolic",
             Self::ClearNight => "weather-clear-night-symbolic",
@@ -648,16 +630,6 @@ impl Symbol {
     pub fn condition(self) -> Option<Condition> {
         match self.drawn {
             Drawn::Known { condition, .. } => Some(condition),
-            Drawn::Unknown(_) => None,
-        }
-    }
-
-    /// The variant MET drew, where the condition has them; none for an
-    /// unknown symbol, whose code alone says what it is.
-    #[must_use]
-    pub fn variant(self) -> Option<Variant> {
-        match self.drawn {
-            Drawn::Known { variant, .. } => variant,
             Drawn::Unknown(_) => None,
         }
     }
@@ -794,10 +766,7 @@ mod tests {
                 let symbol = Symbol::new(condition, variant).expect("a symbol of MET's");
                 let code = symbol.code();
                 assert_eq!(code.parse::<Symbol>(), Ok(symbol), "{code}");
-                assert_eq!(
-                    (symbol.condition(), symbol.variant()),
-                    (Some(condition), variant)
-                );
+                assert_eq!(symbol.condition(), Some(condition));
                 assert_eq!(symbol.severity(), condition.severity());
                 assert_eq!(symbol.precipitation(), condition.precipitation());
                 codes.insert(code);
@@ -849,8 +818,8 @@ mod tests {
             let symbol = code.parse::<Symbol>().expect("a symbol's form");
             assert_eq!(symbol.code(), code, "{code}");
             assert_eq!(
-                (symbol.condition(), symbol.variant(), symbol.precipitation()),
-                (None, None, None),
+                (symbol.condition(), symbol.precipitation()),
+                (None, None),
                 "{code}"
             );
             assert_eq!(symbol.severity(), 0, "{code}");
@@ -1016,13 +985,9 @@ mod tests {
         ];
         for (code, expected, word) in rows {
             assert_eq!(icon(code), expected, "{code}");
-            assert_eq!(expected.word(), word);
             assert_eq!(expected.large(), format!("{word}-large"));
             assert_eq!(expected.small(), format!("{word}-small"));
             assert_eq!(expected.symbolic(), format!("{word}-symbolic"));
-        }
-        for icon in [Icon::Clear, Icon::Snow, Icon::Storm, Icon::Overcast] {
-            assert!(icon.large().starts_with(icon.word()));
         }
         assert_eq!(
             "heavyrain"

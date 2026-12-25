@@ -30,7 +30,7 @@ fn to_radians_scale(precision: u32, half_circle: i64) -> Float {
 
 /// The angle in radians (`mpc_to_radians`).
 #[must_use]
-pub fn to_radians(angle: &Number, unit: AngleUnit) -> Number {
+pub(crate) fn to_radians(angle: &Number, unit: AngleUnit) -> Number {
     match unit.half_circle() {
         None => angle.clone(),
         Some(half_circle) => {
@@ -43,7 +43,7 @@ pub fn to_radians(angle: &Number, unit: AngleUnit) -> Number {
 
 /// The angle in radians turned into the unit (`mpc_from_radians`).
 #[must_use]
-pub fn from_radians(angle: &Number, unit: AngleUnit) -> Number {
+pub(crate) fn from_radians(angle: &Number, unit: AngleUnit) -> Number {
     match unit.half_circle() {
         None => angle.clone(),
         Some(half_circle) => {
@@ -200,6 +200,8 @@ impl Number {
     }
 
     /// A result of an inverse function, out of radians where it is real.
+    /// Accuracy: exact in radians and for a complex value; a real one in degrees or gradians
+    /// within 4.1 ulp from 6 bits of precision, as [`Number::argument`] turns it.
     fn inverse_result(value: Complex, unit: AngleUnit) -> Self {
         let result = Self::of_complex(value);
         if result.is_complex() {
@@ -312,7 +314,7 @@ impl Number {
     /// `sinh\u{207b}\u{b9} x`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
     #[must_use]
-    pub fn inverse_hyperbolic_sine(&self) -> Self {
+    pub(crate) fn inverse_hyperbolic_sine(&self) -> Self {
         Self::of_complex(self.value().inverse_hyperbolic_sine(self.precision()))
     }
 
@@ -322,7 +324,7 @@ impl Number {
     /// # Errors
     ///
     /// A real below one has no real inverse hyperbolic cosine.
-    pub fn inverse_hyperbolic_cosine(&self) -> Result<Self, Error> {
+    pub(crate) fn inverse_hyperbolic_cosine(&self) -> Result<Self, Error> {
         if !self.is_complex() && self.compare(&Self::integer(self.precision(), 1)) == Ordering::Less
         {
             return Err(Error::mathematical(text::INVERSE_HYPERBOLIC_COSINE_DOMAIN));
@@ -338,7 +340,7 @@ impl Number {
     /// # Errors
     ///
     /// A real outside `(-1, 1)` has no real inverse hyperbolic tangent.
-    pub fn inverse_hyperbolic_tangent(&self) -> Result<Self, Error> {
+    pub(crate) fn inverse_hyperbolic_tangent(&self) -> Result<Self, Error> {
         if self.outside_unit_interval(true) {
             return Err(Error::mathematical(text::INVERSE_HYPERBOLIC_TANGENT_DOMAIN));
         }

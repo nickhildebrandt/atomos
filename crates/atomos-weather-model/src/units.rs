@@ -127,7 +127,7 @@ pub fn written(value: f64, decimals: usize, radix: char) -> String {
 /// (`Math.round`, libgweather's `floor (x + 0.5)`), written as [`written`]
 /// writes it.
 #[must_use]
-pub fn whole(value: f64, radix: char) -> String {
+pub(crate) fn whole(value: f64, radix: char) -> String {
     written((value + 0.5).floor(), 0, radix)
 }
 
@@ -163,7 +163,7 @@ impl Units {
 
     /// The apparent temperature: "Feels like 2°".
     #[must_use]
-    pub fn feels_like(self, celsius: f64) -> Text {
+    pub(crate) fn feels_like(self, celsius: f64) -> Text {
         let value = whole(self.system.temperature(celsius), self.radix);
         Text::with(text::FEELS_LIKE, vec![Text::Literal(value)])
     }
@@ -240,30 +240,9 @@ impl Units {
     }
 }
 
-/// The 16 compass points as a value standing alone (libgweather's
-/// `wind_direction_caps_str`), from north clockwise.
-const POINTS: [Message; 16] = [
-    text::NORTH,
-    text::NORTH_NORTHEAST,
-    text::NORTHEAST,
-    text::EAST_NORTHEAST,
-    text::EAST,
-    text::EAST_SOUTHEAST,
-    text::SOUTHEAST,
-    text::SOUTH_SOUTHEAST,
-    text::SOUTH,
-    text::SOUTH_SOUTHWEST,
-    text::SOUTHWEST,
-    text::WEST_SOUTHWEST,
-    text::WEST,
-    text::WEST_NORTHWEST,
-    text::NORTHWEST,
-    text::NORTH_NORTHWEST,
-];
-
 /// The 16 compass points inside a sentence (libgweather's
 /// `wind_direction_str`), from north clockwise.
-const POINTS_IN_SENTENCE: [Message; 16] = [
+const POINTS: [Message; 16] = [
     text::NORTH_IN_SENTENCE,
     text::NORTH_NORTHEAST_IN_SENTENCE,
     text::NORTHEAST_IN_SENTENCE,
@@ -284,7 +263,7 @@ const POINTS_IN_SENTENCE: [Message; 16] = [
 
 /// The point of 16 a direction in degrees falls in: north is 0 degrees,
 /// each point 22.5 degrees wide and centred on its direction.
-fn point(degrees: f64, points: &[Message; 16]) -> Option<Message> {
+fn point(degrees: f64) -> Option<Message> {
     if !degrees.is_finite() {
         return None;
     }
@@ -294,30 +273,21 @@ fn point(degrees: f64, points: &[Message; 16]) -> Option<Message> {
         clippy::cast_sign_loss,
         reason = "the sector is a whole number from 0 to 16, which the modulo folds"
     )]
-    let index = (sector as usize) % points.len();
-    points.get(index).copied()
-}
-
-/// The compass point a wind blows from, as a value standing alone:
-/// "Southwest".
-#[must_use]
-pub fn direction(degrees: Option<f64>) -> Text {
-    degrees
-        .and_then(|degrees| point(degrees, &POINTS))
-        .map_or_else(Text::missing, |point| Text::libgweather(point, Vec::new()))
+    let index = (sector as usize) % POINTS.len();
+    POINTS.get(index).copied()
 }
 
 /// The compass point a wind blows from, inside a sentence: "southwest".
 #[must_use]
-pub fn direction_in_sentence(degrees: Option<f64>) -> Text {
+pub(crate) fn direction(degrees: Option<f64>) -> Text {
     degrees
-        .and_then(|degrees| point(degrees, &POINTS_IN_SENTENCE))
+        .and_then(point)
         .map_or_else(Text::missing, |point| Text::libgweather(point, Vec::new()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{System, Units, direction, direction_in_sentence, whole, written};
+    use super::{System, Units, direction, whole, written};
 
     const METRIC: Units = Units {
         system: System::Metric,
@@ -455,26 +425,25 @@ mod tests {
     #[test]
     fn a_wind_s_direction_is_a_compass_point() {
         let rows = [
-            (0.0, "North"),
-            (11.24, "North"),
-            (11.25, "North \u{2014} Northeast"),
-            (87.0, "East"),
-            (160.1, "South \u{2014} Southeast"),
-            (341.3, "North \u{2014} Northwest"),
-            (348.75, "North"),
-            (360.0, "North"),
-            (-90.0, "West"),
+            (0.0, "north"),
+            (11.24, "north"),
+            (11.25, "north \u{2014} northeast"),
+            (87.0, "east"),
+            (160.1, "south \u{2014} southeast"),
+            (225.0, "southwest"),
+            (341.3, "north \u{2014} northwest"),
+            (348.75, "north"),
+            (360.0, "north"),
+            (-90.0, "west"),
         ];
         for (degrees, point) in rows {
             assert_eq!(direction(Some(degrees)).to_string(), point, "{degrees}");
         }
-        assert_eq!(direction(None).to_string(), "\u{2014}");
-        assert_eq!(direction_in_sentence(Some(225.0)).to_string(), "southwest");
         assert_eq!(
-            direction_in_sentence(Some(30.0)).to_string(),
+            direction(Some(30.0)).to_string(),
             "north \u{2014} northeast"
         );
-        assert_eq!(direction_in_sentence(None).to_string(), "\u{2014}");
+        assert_eq!(direction(None).to_string(), "\u{2014}");
         assert_eq!(direction(Some(f64::NAN)).to_string(), "\u{2014}");
     }
 
