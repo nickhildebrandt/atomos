@@ -1012,6 +1012,7 @@ mod tests {
                 summary: "Install packages: vim".to_owned(),
                 key,
                 outcome: crate::miss::Outcome::Ran(crate::miss::Miss::Absent),
+                cost: crate::accounting::Cost::default(),
             }],
             // What the step took, which a build from the record does not
             // read: held only to be there.
