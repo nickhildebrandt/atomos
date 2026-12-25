@@ -1,30 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/algorithm/kalman/combiner.rs`; changed by atomos
-//! as the crate's `ATTRIBUTION.md` says file by file.
+//! atomos's own.
+//!
+//! Adopted from ntp-proto 1.9.0's `src/algorithm/kalman/combiner.rs`, which it
+//! follows no longer: Statime replaced that algorithm by statime-algo's
+//! (decision 0153 item 12); what atomos changed from it is in the crate's
+//! `ATTRIBUTION.md`.
 //!
 //! The selected sources combined into one estimate, each weighted by its
 //! uncertainty, and the leap second they announce by majority.
 
 use std::collections::BTreeMap;
 
-use super::source::KalmanState;
+use super::source::FilterState;
 use super::{AlgorithmConfiguration, SourceSnapshot};
 use crate::configuration::Origin;
-use crate::packet::NtpLeapIndicator;
-use crate::time::NtpDuration;
+use crate::packet::LeapIndicator;
+use crate::time::SignedDuration;
 
 /// The combined estimate.
 pub(super) struct Combine<Index: Copy> {
     /// The estimate.
-    pub(super) estimate: KalmanState,
+    pub(super) estimate: FilterState,
     /// The sources it is made of, the most certain first.
     pub(super) sources: Vec<Index>,
     /// The shortest round trip to a reference among them.
-    pub(super) delay: NtpDuration,
+    pub(super) delay: SignedDuration,
     /// The leap second a majority of the operators announces; no warning
     /// without a majority.
-    pub(super) leap_indicator: NtpLeapIndicator,
+    pub(super) leap_indicator: LeapIndicator,
 }
 
 /// The leap second a strict majority of the operators that speak of leap
@@ -34,8 +38,8 @@ pub(super) struct Combine<Index: Copy> {
 /// they are split -- counted, so that it is no vote for a leap second; a
 /// source that says nothing of leap seconds (`Unknown`: the hypervisor's
 /// clock, which carries none) is not counted at all.
-fn vote_leap<Index: Copy>(selection: &[SourceSnapshot<Index>]) -> NtpLeapIndicator {
-    let mut by_origin: BTreeMap<Origin, Vec<Option<NtpLeapIndicator>>> = BTreeMap::new();
+fn vote_leap<Index: Copy>(selection: &[SourceSnapshot<Index>]) -> LeapIndicator {
+    let mut by_origin: BTreeMap<Origin, Vec<Option<LeapIndicator>>> = BTreeMap::new();
     for snapshot in selection {
         if speaks(snapshot.leap_indicator) {
             by_origin
@@ -44,27 +48,26 @@ fn vote_leap<Index: Copy>(selection: &[SourceSnapshot<Index>]) -> NtpLeapIndicat
                 .push(Some(snapshot.leap_indicator));
         }
     }
-    let votes: Vec<Option<NtpLeapIndicator>> =
-        by_origin.values().map(|said| majority(said)).collect();
-    majority(&votes).unwrap_or(NtpLeapIndicator::NoWarning)
+    let votes: Vec<Option<LeapIndicator>> = by_origin.values().map(|said| majority(said)).collect();
+    majority(&votes).unwrap_or(LeapIndicator::NoWarning)
 }
 
 /// Whether `indicator` says anything of a leap second: the selection
 /// takes no unsynchronised source, and `Unknown` says nothing.
-const fn speaks(indicator: NtpLeapIndicator) -> bool {
+const fn speaks(indicator: LeapIndicator) -> bool {
     matches!(
         indicator,
-        NtpLeapIndicator::NoWarning | NtpLeapIndicator::Leap59 | NtpLeapIndicator::Leap61
+        LeapIndicator::NoWarning | LeapIndicator::Leap59 | LeapIndicator::Leap61
     )
 }
 
 /// The indicator more than half of `said` says, an undecided one (`None`)
 /// counted against every indicator.
-fn majority(said: &[Option<NtpLeapIndicator>]) -> Option<NtpLeapIndicator> {
+fn majority(said: &[Option<LeapIndicator>]) -> Option<LeapIndicator> {
     [
-        NtpLeapIndicator::NoWarning,
-        NtpLeapIndicator::Leap59,
-        NtpLeapIndicator::Leap61,
+        LeapIndicator::NoWarning,
+        LeapIndicator::Leap59,
+        LeapIndicator::Leap61,
     ]
     .into_iter()
     .find(|indicator| {
@@ -105,9 +108,9 @@ pub(super) fn combine<Index: Copy>(
     used.sort_by(|one, other| one.1.total_cmp(&other.1));
     let delay = selection
         .iter()
-        .map(|snapshot| NtpDuration::from_seconds(snapshot.delay) + snapshot.source_delay)
+        .map(|snapshot| SignedDuration::from_seconds(snapshot.delay) + snapshot.source_delay)
         .min()
-        .unwrap_or(NtpDuration::MAX);
+        .unwrap_or(SignedDuration::MAX);
     Some(Combine {
         estimate,
         sources: used.into_iter().map(|(index, _)| index).collect(),
@@ -120,32 +123,32 @@ pub(super) fn combine<Index: Copy>(
 mod tests {
     use super::{combine, vote_leap};
     use crate::algorithm::kalman::matrix::{Matrix, Vector};
-    use crate::algorithm::kalman::source::KalmanState;
+    use crate::algorithm::kalman::source::FilterState;
     use crate::algorithm::kalman::{AlgorithmConfiguration, SourceSnapshot};
     use crate::configuration::{Operator, Origin};
-    use crate::packet::NtpLeapIndicator;
-    use crate::time::{NtpDuration, NtpTimestamp};
+    use crate::packet::LeapIndicator;
+    use crate::time::{SignedDuration, Timestamp};
 
     fn snapshot(
         index: usize,
         offset: f64,
         variance: f64,
-        leap: NtpLeapIndicator,
+        leap: LeapIndicator,
     ) -> SourceSnapshot<usize> {
         SourceSnapshot {
             index,
             origin: Origin::Server(Operator(u32::try_from(index).expect("few"))),
-            state: KalmanState {
+            state: FilterState {
                 state: Vector::new_vector([offset, 0.0]),
                 uncertainty: Matrix::new([[variance, 0.0], [0.0, 1e-12]]),
-                time: NtpTimestamp::default(),
+                time: Timestamp::default(),
             },
             wander: 0.0,
             delay: 0.01,
-            source_uncertainty: NtpDuration::from_seconds(0.001),
-            source_delay: NtpDuration::from_seconds(0.002),
+            source_uncertainty: SignedDuration::from_seconds(0.001),
+            source_delay: SignedDuration::from_seconds(0.002),
             leap_indicator: leap,
-            last_update: NtpTimestamp::default(),
+            last_update: Timestamp::default(),
             starting: false,
         }
     }
@@ -154,8 +157,8 @@ mod tests {
     #[test]
     fn the_more_certain_source_weighs_more_and_comes_first() {
         let selection = [
-            snapshot(0, 1.0, 1e-2, NtpLeapIndicator::NoWarning),
-            snapshot(1, 0.0, 1e-6, NtpLeapIndicator::NoWarning),
+            snapshot(0, 1.0, 1e-2, LeapIndicator::NoWarning),
+            snapshot(1, 0.0, 1e-6, LeapIndicator::NoWarning),
         ];
         let combined =
             combine(&selection, &selection, &AlgorithmConfiguration::default()).expect("combined");
@@ -166,7 +169,7 @@ mod tests {
             combined.estimate.offset()
         );
         assert!((combined.delay.to_seconds() - 0.012).abs() < 1e-6);
-        assert_eq!(combined.leap_indicator, NtpLeapIndicator::NoWarning);
+        assert_eq!(combined.leap_indicator, LeapIndicator::NoWarning);
         let ignoring = AlgorithmConfiguration {
             ignore_server_dispersion: true,
             ..AlgorithmConfiguration::default()
@@ -179,9 +182,9 @@ mod tests {
     /// Verifies: REQ-TIME-12, REQ-TIME-18, REQ-TIME-39. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_leap_second_is_announced_by_majority_alone() {
-        use NtpLeapIndicator::{Leap59, Leap61, NoWarning, Unknown, Unsynchronised};
+        use LeapIndicator::{Leap59, Leap61, NoWarning, Unknown, Unsynchronised};
 
-        let leap = |indicators: &[NtpLeapIndicator]| {
+        let leap = |indicators: &[LeapIndicator]| {
             let selection: Vec<_> = indicators
                 .iter()
                 .enumerate()
@@ -202,7 +205,7 @@ mod tests {
     /// Verifies: REQ-TIME-12, REQ-TIME-38, REQ-TIME-39. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_leap_second_is_voted_once_per_operator() {
-        use NtpLeapIndicator::{Leap61, NoWarning, Unknown};
+        use LeapIndicator::{Leap61, NoWarning, Unknown};
 
         let of = |origin, indicator| SourceSnapshot {
             origin,
