@@ -9,22 +9,10 @@ use crate::{Fixture, TOOLS};
 
 #[test]
 fn the_control_groups_of_a_run_are_the_driver_s_task() {
-    // A test's groups in a run's tree, ended: its processes killed, the
-    // groups empty. The tree is a stand-in's, the kernel's own unreached.
+    // A test's groups are ended by the acceptance runner itself
+    // (atomos_ci::admission, its tests); the command line lays the tree and
+    // bears a test into it, and says so where it is asked anything else.
     let fixture = Fixture::new(TOOLS);
-    let scope = fixture.directory.path().join("atomos-acceptance-7-1.scope");
-    for group in ["tests/a_test", "builds/a_test"] {
-        std::fs::create_dir_all(scope.join(group)).expect("made");
-        std::fs::write(scope.join(group).join("cgroup.events"), "populated 0\n").expect("written");
-    }
-    let place = scope.display().to_string();
-    let said = fixture.xtask(&["control-groups", "end", &place, "a_test"], &[]);
-    assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
-    let killed = std::fs::read_to_string(scope.join("tests/a_test/cgroup.kill")).expect("written");
-    assert_eq!(killed, "1");
-    let said = fixture.xtask(&["control-groups", "end", &place, "another_test"], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.errors.contains("could not be written"), "{said:?}");
     let said = fixture.xtask(&["control-groups", "lay"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
