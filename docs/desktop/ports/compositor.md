@@ -380,7 +380,19 @@ Every **F** has a test that pins it, in the crate named.
   scales 1, 1.5 and 2 (`tests/cursor.rs`); each head's plane carrying the
   image drawn for its own scale, kept per scale, and a head whose image
   outgrows its plane drawing the pointer while the other keeps its plane,
-  at scales 1, 1.5 and 2 (`kms/cursor/mod.rs`); the cursor's size at a
+  at scales 1, 1.5 and 2, the buffers the first size the planes recommend
+  (`SIZE_HINTS`) that the image fits, moved into larger ones at once in
+  one commit that keeps the pointer on the screen and into smaller ones
+  once they held, a pointer alternating between 48 and 200 pixels making
+  buffers three times, of two sizes, in fifty-one changes, a plane turned off before
+  its new buffers show, a size refused -- larger at once, smaller at its
+  time -- or refused for want of DRM's master and the plane let go until
+  the mode set, an image too large for any plane leaving their size to
+  the next, a size needed while away made by the mode set, and a still
+  pointer and an unchanged screen committing nothing
+  (`kms/cursor/mod.rs`); the planes' size hints read from their blob, any
+  bytes among them (property test), the size chosen, waited for and
+  fallen back on, and a picture reframed (`kms/cursor/plan.rs`); the cursor's size at a
   scale (`cursor.rs`); the capability and blank ioctls' layouts and
   answers in `atomos-syscall`.
   The device glue on a virtio GPU in QEMU

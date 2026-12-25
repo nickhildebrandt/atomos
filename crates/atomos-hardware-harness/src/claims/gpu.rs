@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::command::Settings;
-use crate::injection::{Device, Hardware, Pointing};
+use crate::injection::{self, Hardware, Pointing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -278,35 +278,8 @@ pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> R
         );
     }
     let (before, _) = clients(machine, &pids);
-    if let Err(error) = drive.attach(Device::Pointer) {
-        let verdict = if error.absent() {
-            Verdict::Unmet
-        } else {
-            Verdict::Invalid
-        };
-        return record(
-            verdict,
-            Vec::new(),
-            vec![format!(
-                "the virtual pointer was not attached: {}",
-                atomos_error::said(&error)
-            )],
-        );
-    }
-    let stepped = (0..motions).try_for_each(|index| {
-        drive.pause(GAP);
-        drive.step(index)
-    });
-    let detached = drive.detach();
-    if let Err(error) = stepped.and(detached) {
-        return record(
-            Verdict::Invalid,
-            Vec::new(),
-            vec![format!(
-                "the pointer's motions were not injected: {}",
-                atomos_error::said(&error)
-            )],
-        );
+    if let Err((verdict, why)) = injection::pointer_moved(drive, motions, GAP) {
+        return record(verdict, Vec::new(), vec![why]);
     }
     drive.pause(SETTLING);
     let (after, nodes) = clients(machine, &pids);
