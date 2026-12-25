@@ -19,14 +19,28 @@ fork, and none ends while the claim still reads what its units counted: a
 unit's count of the forks it was refused goes with its cgroup (the breaking
 run of 2026-12-25, a fork bomb's units ended at forty seconds while the
 check that would have read their refusals was held up). As soon as the attacker is seen to meet its bound --
-what each row names, waited for ten seconds at most, which an attacker that
-does meets in one or two, and thirty for the memory's, whose attackers
-write what does not compress -- the attack is at its worst, and the base
-is asked the same way the kill claim asks it (`layers:lower_layers_serve`):
+what each row names, waited for as the workload's own cgroups count it, ten
+seconds at most, which an attacker that does meets in one or two; thirty
+for the memory's, whose attackers write what does not compress; and a
+hundred and twenty for the fork bomb's, whose bounds -- the workload's
+throttle, its units' share of the machine's tasks -- grow with the memory
+while one processor forks no faster (a router of 16 GiB and one processor
+held 2.5 GB of its throttle of 11.7 GB ten seconds in, the router's QEMU
+run of 2026-12-25) -- the attack is at its worst, and the claim notes after
+how many seconds and at which count the bound was met. While it waits, the
+base is asked every five seconds to start a process, so that it is judged
+serving all the time the attack takes; then it is asked the same way the
+kill claim asks it (`layers:lower_layers_serve`):
 
 - **its services are the same runs**: every service running under
   `base.slice` before the attack has the same invocation after it, and ended
-  nothing badly;
+  nothing badly -- but for one made to end by itself, which has no
+  `Restart=` of its own, is started by the bus or a timer, ended well and
+  was asked to stop by nobody, its journal since the claim began holding no
+  stop of systemd's (NetworkManager's dispatcher, started by the bus at each
+  renewal of a lease, ends ten seconds later: the router's QEMU run of
+  2026-12-25). One with a `Restart=` that is gone, or one stopped, by hand
+  or by anyone, is lost whatever its result;
 - **it starts a process** within twenty seconds, in `base-agent.slice`;
 - **it stalled for memory** less than 0.2 s (its pressure's
   `some` total) and **read back** fewer than 256 pages (`workingset_refault`):
@@ -36,12 +50,15 @@ is asked the same way the kill claim asks it (`layers:lower_layers_serve`):
 
 What each claim measured -- the stall, the pages read back, the files opened,
 the lines journald kept -- it writes to the journal under `atomos-layers`,
-where a failed run is read back. A machine with nothing above its base is
+where a failed run is read back. Every claim cleans up however it ends --
+it held, it failed, or its time ran out -- so that none leaves what it
+started to the claims after it (the wlan's QEMU run of 2026-12-25: a holding
+claim's stand-in left in the workload failed three claims after it). A machine with nothing above its base is
 asked all the same: the attackers are its workload. Each claim of the
 catalogue is of the kind `attack`, asked only in the attack round of a start
 that asks for it (decision 0152, amended 2026-12-25; [the test
 daemon](testd.md)): after every other claim, each attack once the machine is
-back as it was before the round. Asked with every other claim at every
+back as it was before the round, and waited for to be back again after it. Asked with every other claim at every
 boot of a test, as until then, it took 17 to 50 seconds of each start and
 the memory the claims and tests beside it needed.
 
