@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	1940c96a6520f765
+inputs	f3818e09ee18a354
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -17,6 +17,7 @@ workspace	anstyle-parse 1.0.0	default,utf8
 workspace	anstyle-query 1.1.5	-
 workspace	anyhow 1.0.104	default,std
 workspace	ar_archive_writer 0.5.5	-
+workspace	arrayvec 0.7.9	-
 workspace	assert_matches 1.5.0	-
 workspace	atomic_refcell 0.1.14	default
 workspace	atomos-accounts 0.1.0	-
@@ -121,6 +122,7 @@ workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
 workspace	atomos-output 0.1.0	-
+workspace	atomos-paint 0.1.0	-
 workspace	atomos-palette 0.1.0	-
 workspace	atomos-password-policy 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
@@ -151,6 +153,7 @@ workspace	atomos-reflect 0.1.0	-
 workspace	atomos-removal 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
+workspace	atomos-resample 0.1.0	-
 workspace	atomos-revision 0.1.0	-
 workspace	atomos-ruleset 0.1.0	-
 workspace	atomos-scan 0.1.0	-
@@ -206,6 +209,8 @@ workspace	bitflags 2.13.2	std
 workspace	block-buffer 0.12.1	-
 workspace	brotli 9.1.6	alloc-stdlib,std
 workspace	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc
+workspace	bytemuck_derive 1.12.1	-
 workspace	byteorder-lite 0.1.0	default,std
 workspace	bytes 1.12.1	default,std
 workspace	bzip2 0.6.1	bzip2-sys
@@ -222,6 +227,7 @@ workspace	clap_complete 4.6.11	default
 workspace	clap_derive 4.6.7	default
 workspace	clap_lex 1.1.1	-
 workspace	clap_mangen 0.3.4	default
+workspace	color 0.3.3	bytemuck,std
 workspace	colorchoice 1.0.5	-
 workspace	const-oid 0.10.3	-
 workspace	core_detect 1.0.0	default
@@ -241,9 +247,13 @@ workspace	either 1.19.0	std,use_std
 workspace	elasticlunr-rs 3.1.0	-
 workspace	equivalent 1.0.3	-
 workspace	escape8259 0.5.4	-
+workspace	etagere 0.3.1	-
+workspace	euclid 0.22.14	-
 workspace	fastrand 2.5.0	-
 workspace	fastrand 2.5.0	alloc,default,std
 workspace	fdeflate 0.3.7	-
+workspace	fearless_simd 1.4.0	std
+workspace	fearless_simd_macros 0.1.0	-
 workspace	field-offset 0.3.7	-
 workspace	find-msvc-tools 0.1.13	-
 workspace	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
@@ -291,6 +301,7 @@ workspace	gstreamer-video-sys 0.25.4	v1_16,v1_18,v1_20,v1_22,v1_24,v1_26
 workspace	gtk4 0.11.5	gio_v2_80,gnome_46,gnome_47,gnome_48,v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace	gtk4-macros 0.11.5	default
 workspace	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
+workspace	guillotiere 0.7.0	-
 workspace	handlebars 6.4.4	default
 workspace	hashbrown 0.17.2	-
 workspace	hashbrown 0.17.2	default-hasher,equivalent
@@ -314,6 +325,7 @@ workspace	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 workspace	jiff-core 1.1.1	alloc,std
 workspace	jobserver 0.1.35	-
 workspace	kstring 2.0.5	default,std,unsafe
+workspace	kurbo 0.13.2	std
 workspace	lazy_static 1.5.1	-
 workspace	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
@@ -323,6 +335,7 @@ workspace	liblzma-sys 0.4.9	bindgen
 workspace	libtest-mimic 0.8.2	-
 workspace	libudev-sys 0.1.4	-
 workspace	libz-sys 1.1.33	-
+workspace	linebender_resource_handle 0.1.1	std
 workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 workspace	lock_api 0.4.14	atomic_usize,default
 workspace	log 0.4.34	alloc,std
@@ -358,6 +371,7 @@ workspace	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 workspace	parking_lot 0.12.5	default
 workspace	parking_lot_core 0.9.12	-
 workspace	pastey 0.2.3	-
+workspace	peniko 0.6.1	bytemuck,std
 workspace	percent-encoding 2.3.2	alloc,default,std
 workspace	pest 2.9.7	default,memchr,std
 workspace	pest_derive 2.9.7	default,std
@@ -371,6 +385,7 @@ workspace	phf_shared 0.13.1	default,std
 workspace	pin-project-lite 0.2.19	-
 workspace	pkg-config 0.3.34	-
 workspace	png 0.18.1	-
+workspace	polycool 0.4.0	std
 workspace	precomputed-hash 0.1.1	-
 workspace	prettyplease 0.3.0	-
 workspace	proc-macro-crate 3.5.0	-
@@ -405,8 +420,8 @@ workspace	shlex 2.0.1	default,std
 workspace	simd-adler32 0.3.10	const-generics,default,std
 workspace	siphasher 1.0.5	default,std
 workspace	slab 0.4.12	std
-workspace	smallvec 1.16.1	-
-workspace	smallvec 1.16.1	const_generics,const_new,union,write
+workspace	smallvec 1.16.7	-
+workspace	smallvec 1.16.7	const_generics,const_new,union,write
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	stacker 0.1.25	-
@@ -415,7 +430,7 @@ workspace	string_cache 0.9.0	-
 workspace	string_cache_codegen 0.6.1	-
 workspace	strsim 0.11.1	-
 workspace	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
-workspace	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+workspace	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit-mut
 workspace	syn 3.0.10	full,parsing,printing,visit
 workspace	system-deps 7.0.8	-
 workspace	system-deps 9.0.1	default
@@ -451,6 +466,8 @@ workspace	ureq-proto 0.6.4	client
 workspace	utf8-zero 0.8.1	default,std
 workspace	utf8parse 0.2.2	default
 workspace	vcpkg 0.2.15	-
+workspace	vello_common 0.5.0	std
+workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace	version-compare 0.2.2	-
 workspace	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -484,6 +501,7 @@ workspace-tests	anstyle-parse 1.0.0	default,utf8
 workspace-tests	anstyle-query 1.1.5	-
 workspace-tests	anyhow 1.0.104	default,std
 workspace-tests	ar_archive_writer 0.5.5	-
+workspace-tests	arrayvec 0.7.9	-
 workspace-tests	assert_matches 1.5.0	-
 workspace-tests	atomic_refcell 0.1.14	default
 workspace-tests	atomos-accounts 0.1.0	-
@@ -588,6 +606,7 @@ workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
+workspace-tests	atomos-paint 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-password-policy 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
@@ -618,6 +637,7 @@ workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
+workspace-tests	atomos-resample 0.1.0	-
 workspace-tests	atomos-revision 0.1.0	-
 workspace-tests	atomos-ruleset 0.1.0	-
 workspace-tests	atomos-scan 0.1.0	-
@@ -673,6 +693,8 @@ workspace-tests	bitflags 2.13.2	std
 workspace-tests	block-buffer 0.12.1	-
 workspace-tests	brotli 9.1.6	alloc-stdlib,std
 workspace-tests	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace-tests	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc
+workspace-tests	bytemuck_derive 1.12.1	-
 workspace-tests	byteorder-lite 0.1.0	default,std
 workspace-tests	bytes 1.12.1	default,std
 workspace-tests	bzip2 0.6.1	bzip2-sys
@@ -689,6 +711,7 @@ workspace-tests	clap_complete 4.6.11	default
 workspace-tests	clap_derive 4.6.7	default
 workspace-tests	clap_lex 1.1.1	-
 workspace-tests	clap_mangen 0.3.4	default
+workspace-tests	color 0.3.3	bytemuck,std
 workspace-tests	colorchoice 1.0.5	-
 workspace-tests	const-oid 0.10.3	-
 workspace-tests	core_detect 1.0.0	default
@@ -708,8 +731,12 @@ workspace-tests	either 1.19.0	std,use_std
 workspace-tests	elasticlunr-rs 3.1.0	-
 workspace-tests	equivalent 1.0.3	-
 workspace-tests	escape8259 0.5.4	-
+workspace-tests	etagere 0.3.1	-
+workspace-tests	euclid 0.22.14	-
 workspace-tests	fastrand 2.5.0	alloc,default,std
 workspace-tests	fdeflate 0.3.7	-
+workspace-tests	fearless_simd 1.4.0	std
+workspace-tests	fearless_simd_macros 0.1.0	-
 workspace-tests	field-offset 0.3.7	-
 workspace-tests	find-msvc-tools 0.1.13	-
 workspace-tests	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
@@ -757,6 +784,7 @@ workspace-tests	gstreamer-video-sys 0.25.4	v1_16,v1_18,v1_20,v1_22,v1_24,v1_26
 workspace-tests	gtk4 0.11.5	gio_v2_80,gnome_46,gnome_47,gnome_48,v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace-tests	gtk4-macros 0.11.5	default
 workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
+workspace-tests	guillotiere 0.7.0	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	hashbrown 0.17.2	default-hasher,equivalent
 workspace-tests	heck 0.5.0	-
@@ -780,6 +808,7 @@ workspace-tests	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 workspace-tests	jiff-core 1.1.1	alloc,std
 workspace-tests	jobserver 0.1.35	-
 workspace-tests	kstring 2.0.5	default,std,unsafe
+workspace-tests	kurbo 0.13.2	std
 workspace-tests	lazy_static 1.5.1	-
 workspace-tests	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
@@ -789,6 +818,7 @@ workspace-tests	liblzma-sys 0.4.9	bindgen
 workspace-tests	libtest-mimic 0.8.2	-
 workspace-tests	libudev-sys 0.1.4	-
 workspace-tests	libz-sys 1.1.33	-
+workspace-tests	linebender_resource_handle 0.1.1	std
 workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
 workspace-tests	lock_api 0.4.14	atomic_usize,default
 workspace-tests	log 0.4.34	alloc,std
@@ -824,6 +854,7 @@ workspace-tests	pango-sys 0.22.11	v1_42,v1_44,v1_46,v1_48,v1_50,v1_52
 workspace-tests	parking_lot 0.12.5	default
 workspace-tests	parking_lot_core 0.9.12	-
 workspace-tests	pastey 0.2.3	-
+workspace-tests	peniko 0.6.1	bytemuck,std
 workspace-tests	percent-encoding 2.3.2	alloc,default,std
 workspace-tests	pest 2.9.7	default,memchr,std
 workspace-tests	pest_derive 2.9.7	default,std
@@ -837,6 +868,7 @@ workspace-tests	phf_shared 0.13.1	default,std
 workspace-tests	pin-project-lite 0.2.19	-
 workspace-tests	pkg-config 0.3.34	-
 workspace-tests	png 0.18.1	-
+workspace-tests	polycool 0.4.0	std
 workspace-tests	precomputed-hash 0.1.1	-
 workspace-tests	prettyplease 0.3.0	-
 workspace-tests	proc-macro-crate 3.5.0	-
@@ -872,8 +904,8 @@ workspace-tests	shlex 2.0.1	default,std
 workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
 workspace-tests	slab 0.4.12	std
-workspace-tests	smallvec 1.16.1	-
-workspace-tests	smallvec 1.16.1	const_generics,const_new,union,write
+workspace-tests	smallvec 1.16.7	-
+workspace-tests	smallvec 1.16.7	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	stacker 0.1.25	-
@@ -882,7 +914,7 @@ workspace-tests	string_cache 0.9.0	-
 workspace-tests	string_cache_codegen 0.6.1	-
 workspace-tests	strsim 0.11.1	-
 workspace-tests	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
-workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit-mut
 workspace-tests	syn 3.0.10	full,parsing,printing,visit
 workspace-tests	system-deps 7.0.8	-
 workspace-tests	system-deps 9.0.1	default
@@ -918,6 +950,8 @@ workspace-tests	ureq-proto 0.6.4	client
 workspace-tests	utf8-zero 0.8.1	default,std
 workspace-tests	utf8parse 0.2.2	default
 workspace-tests	vcpkg 0.2.15	-
+workspace-tests	vello_common 0.5.0	std
+workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace-tests	version-compare 0.2.2	-
 workspace-tests	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace-tests	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -1294,7 +1328,7 @@ atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	sharded-slab 0.1.7	-
 atomos-manual-build	shlex 2.0.1	default,std
 atomos-manual-build	siphasher 1.0.5	default,std
-atomos-manual-build	smallvec 1.16.1	-
+atomos-manual-build	smallvec 1.16.7	-
 atomos-manual-build	stacker 0.1.25	-
 atomos-manual-build	string_cache 0.9.0	-
 atomos-manual-build	string_cache_codegen 0.6.1	-

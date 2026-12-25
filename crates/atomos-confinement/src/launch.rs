@@ -149,17 +149,25 @@ pub fn opened(path: &Path, longest: u64) -> Result<File, Input> {
     Ok(file)
 }
 
-/// A helper's environment: where a build measured for coverage counts, if
-/// anywhere, and nothing else of its parent's (decision 0139, "Coverage").
+/// The bound of glibc's arenas a helper starts with: one, the main arena,
+/// shared by every thread. glibc otherwise gives each thread that
+/// allocates an arena of its own and reserves 64 MiB of address space for
+/// it, which a helper's `RLIMIT_AS` counts whole though little of it is
+/// touched -- half a gibibyte at eight threads (measurement 0362).
+pub const ARENAS: &str = "GLIBC_TUNABLES=glibc.malloc.arena_max=1";
+
+/// A helper's environment: glibc's arenas bounded ([`ARENAS`]), where a
+/// build measured for coverage counts, if anywhere, and nothing else of
+/// its parent's (decision 0139, "Coverage").
 #[must_use]
 pub fn environment() -> Vec<OsString> {
-    std::env::var_os("LLVM_PROFILE_FILE")
-        .map(|file| {
-            let mut variable = OsString::from("LLVM_PROFILE_FILE=");
-            variable.push(file);
-            variable
-        })
-        .into_iter()
+    let coverage = std::env::var_os("LLVM_PROFILE_FILE").map(|file| {
+        let mut variable = OsString::from("LLVM_PROFILE_FILE=");
+        variable.push(file);
+        variable
+    });
+    std::iter::once(OsString::from(ARENAS))
+        .chain(coverage)
         .collect()
 }
 
@@ -470,15 +478,15 @@ mod tests {
     }
 
     #[test]
-    fn a_helpers_environment_is_where_coverage_counts_and_nothing_else() {
-        let expected: Vec<std::ffi::OsString> = std::env::var_os("LLVM_PROFILE_FILE")
-            .map(|file| {
-                let mut variable = std::ffi::OsString::from("LLVM_PROFILE_FILE=");
-                variable.push(file);
-                variable
-            })
-            .into_iter()
-            .collect();
+    fn a_helpers_environment_is_its_arenas_bound_where_coverage_counts_and_nothing_else() {
+        let mut expected = vec![std::ffi::OsString::from(
+            "GLIBC_TUNABLES=glibc.malloc.arena_max=1",
+        )];
+        expected.extend(std::env::var_os("LLVM_PROFILE_FILE").map(|file| {
+            let mut variable = std::ffi::OsString::from("LLVM_PROFILE_FILE=");
+            variable.push(file);
+            variable
+        }));
         assert_eq!(environment(), expected);
     }
 
