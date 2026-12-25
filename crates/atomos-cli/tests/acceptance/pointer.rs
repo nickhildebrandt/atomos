@@ -11,7 +11,8 @@
 //! - **The frames.** QEMU's picture of the screen (`screendump`) is the
 //!   scanned-out frame alone: a virtio GPU's cursor is handed to QEMU's
 //!   display apart from it, and is on no picture. A pointer moved over the
-//!   bare background therefore leaves every picture as it was -- where the
+//!   bare background therefore leaves every picture as it was but for the
+//!   clock in the shell's panel, which turns by itself -- where the
 //!   compositor drew it into the frames instead, as on QEMU's standard VGA,
 //!   which has no cursor plane, every picture shows it where it rests.
 //! - **The compositor's word.** Its statistics, said as it stops, count the
@@ -34,6 +35,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::desktop::{
     SCREEN, as_ada, every_app_stopped, first_screen_that, served, settled, the_session_s_apps_run,
+    timeless,
 };
 use super::frames::{COMMAND, said};
 
@@ -144,25 +146,27 @@ fn stopped(port: u16, key: &Path) {
 
 /// The pointer on `machine`'s cursor plane, `ada` logged in over SSH at
 /// `port` with `key`: moved over the bare background, no picture of the
-/// screen changes; moved again across a window -- whose toolkit gives the
-/// pointer images of its own as it enters, which the compositor draws into
-/// the plane's buffer -- and the compositor, stopped and waited for until
-/// it ended, says it showed at least the first moves on the plane, and it
-/// never gave the plane up.
+/// screen changes but for the panel's clock ([`timeless`]); moved again
+/// across a window -- whose toolkit gives the pointer images of its own as
+/// it enters, which the compositor draws into the plane's buffer -- and the
+/// compositor, stopped and waited for until it ended, says it showed at
+/// least the first moves on the plane, and it never gave the plane up.
 pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: &Path) {
     served(machine);
     let units = the_session_s_apps_run(machine, port, key);
     let bare = every_app_stopped(machine, port, key);
+    let still = timeless(&bare);
     let mut changed = Vec::new();
     moved_through(machine, |point, shown| {
         assert!(
             bare_around(&bare, point),
             "the pointer at {point:?} is near more than the background"
         );
-        let differing = shown.differing(&bare, 0);
+        let shown = timeless(&shown);
+        let differing = shown.differing(&still, 0);
         println!(
             "the pointer at {point:?}: {differing:?} pixel(s) of the frame changed, within {:?}",
-            bare.changed(&shown).map(|(_, region)| region.to_string())
+            still.changed(&shown).map(|(_, region)| region.to_string())
         );
         if differing != Some(0) {
             changed.push(point);
