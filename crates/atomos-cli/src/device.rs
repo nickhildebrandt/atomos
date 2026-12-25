@@ -1747,7 +1747,7 @@ pub(crate) mod tests {
             path: "held.raw".into(),
             file,
             bytes: bytes.len() as u64,
-            sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+            sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
         }
     }
 
@@ -1786,7 +1786,7 @@ pub(crate) mod tests {
         assert_eq!(&written[4096..], system.as_slice());
         // Written to since it was verified: refused by what was written.
         let mut changed = held_in_memory(b"a system");
-        changed.sha256 = hex::encode(atomos_cryptography::digest::sha256(b"another"));
+        changed.sha256 = hex::encode(atomos_cryptography::digest::content(b"another"));
         let said = atomos_error::said(
             super::streamed(
                 &mut file,

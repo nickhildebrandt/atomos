@@ -342,7 +342,7 @@ impl Ingress {
 ///
 /// [`Error::Unsupported`], naming the object's digest and the pinned one.
 fn held_to(object: &[u8], pinned: &str) -> Result<(), Error> {
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     hasher.update(object);
     let digest = hex::encode(hasher.finish());
     if digest == pinned {
@@ -896,7 +896,7 @@ mod tests {
 
     /// The SHA-256 of `object`, in hexadecimal.
     fn digest(object: &[u8]) -> String {
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         hasher.update(object);
         hex::encode(hasher.finish())
     }

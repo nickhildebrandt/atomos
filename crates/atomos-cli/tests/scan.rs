@@ -274,7 +274,7 @@ fn tables_end_as_the_fixtures_say(tables: &str) {
     // When the tracker's export was fetched, and its digest on a line of
     // its own: the fixtures' export.
     let row = report_line(tables, "debian-security-tracker");
-    let digest = hex::encode(atomos_cryptography::digest::sha256(&tracker));
+    let digest = hex::encode(atomos_cryptography::digest::content(&tracker));
     let moments = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
     // When it was fetched, and the moment its content is of: its
     // publisher's Last-Modified, as it published the export.

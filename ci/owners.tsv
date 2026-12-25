@@ -188,6 +188,22 @@ method	gtk4::prelude::GtkApplicationExt::uninhibit	crates/atomos-desktop-kit/src
 method	std::thread::sleep	ci/pauses.tsv:path,ci/polls.tsv:path,crates/atomos-bluetooth/tests/client.rs,crates/atomos-cache/src/arriving.rs,crates/atomos-ci/tests/sweep.rs,crates/atomos-cli/src/publish/mod.rs,crates/atomos-cli/src/testing/breaking.rs,crates/atomos-cli/src/testing/building.rs,crates/atomos-cli/src/testing/switch.rs,crates/atomos-cli/tests/acceptance/desktop_shell.rs,crates/atomos-cli/tests/acceptance/mirrored.rs,crates/atomos-cli/tests/acceptance/pointer.rs,crates/atomos-cli/tests/acceptance/shell_memory.rs,crates/atomos-cli/tests/qemu/clocked.rs,crates/atomos-confinement/src/trace.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-desktop-testkit/src/display.rs,crates/atomos-device-signer/src/serving.rs,crates/atomos-device-simulator/src/lib.rs,crates/atomos-device-simulator/src/usb.rs,crates/atomos-dyndns/src/main.rs,crates/atomos-engine/src/sandbox/kept.rs,crates/atomos-engine/src/snapshot.rs,crates/atomos-engine/tests/common/offline.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/src/program.rs,crates/atomos-hardware-harness/src/pace.rs,crates/atomos-https/src/link.rs,crates/atomos-https/tests/link.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-keyring/src/early.rs,crates/atomos-keyring/src/give.rs,crates/atomos-keyring/src/keep.rs,crates/atomos-keyring/src/watch.rs,crates/atomos-location/src/program.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-node/src/program.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-output/src/board.rs,crates/atomos-output/src/timeline.rs,crates/atomos-printd/src/serving.rs,crates/atomos-printd/tests/serving.rs,crates/atomos-scand/src/serving.rs,crates/atomos-syscall/src/event/epoll.rs,crates/atomos-testd/src/breaking.rs,crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/held.rs,crates/atomos-testd/src/nts.rs,crates/atomos-testd/src/probe/audits.rs,crates/atomos-testd/src/probe/clock.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testd/src/probe/forged.rs,crates/atomos-testd/src/probe/lookup.rs,crates/atomos-testd/src/probe/mod.rs,crates/atomos-testd/src/probe/reflect.rs,crates/atomos-testd/src/provider.rs,crates/atomos-testd/src/scanners/standing.rs,crates/atomos-testd/src/settling.rs,crates/atomos-testd/src/woken.rs,crates/atomos-testkit/src/hosted.rs,crates/atomos-testkit/src/own_time.rs,crates/atomos-testkit/src/published.rs,crates/atomos-testkit/src/received.rs,crates/atomos-testkit/src/screen.rs,crates/atomos-testkit/src/served.rs,crates/atomos-time/src/serve.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/lookup.rs,crates/atomos-time/tests/serve.rs,crates/atomos-time/tests/steered.rs,crates/atomos-time/tests/stopped.rs,crates/atomos-usb/src/device.rs,crates/atomos-usb/src/ippusb/channel.rs,crates/atomos-wake/src/serving.rs,crates/atomos-wayland/tests/clients.rs,crates/atomos-xtask/tests/advisory_snapshot.rs	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 method	std::thread::sleep_until	-	where-depended	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 method	std::thread::park_timeout	-	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
+# §13: a SHA-256 is made by the constructor of what it is of -- one value's
+# content, a named standard, a name another program shares, or the framing
+# -- in atomos_cryptography::digest alone (decision 0159, Left), so that
+# every digest says at its call why it is computed. OpenSSL's SHA-256 is
+# named there and nowhere else -- its name for a signer by the standard's
+# policy::Digest, OpenSSL's digest by name by the two formats that have no
+# other, dpkg's MD5 and CHAP's -- but in atomos-openssl's own tests of what
+# it binds, which no crate but atomos-cryptography links (C-CRYPTO-1). The
+# kernel's SHA-256 (AF_ALG) is the programs' that link the C library alone:
+# PID 1's machine identity and the hardware harness's firmware (decisions
+# 0039, 0263).
+method	atomos_openssl::sha::sha256	crates/atomos-openssl/tests/core.rs	where-depended	a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)
+method	atomos_openssl::hash::MessageDigest::sha256	crates/atomos-cryptography/src/digest.rs,crates/atomos-cryptography/src/policy.rs,crates/atomos-openssl/tests/core.rs,crates/atomos-openssl/tests/pkey.rs,crates/atomos-openssl/tests/x509.rs	where-depended	a signature takes its digest by the standard's name for it, atomos_cryptography::policy::Digest (CONTRIBUTING.md §13, decision 0159)
+method	atomos_openssl::hash::hash	crates/atomos-cryptography/src/chap.rs,crates/atomos-cryptography/src/digest.rs,crates/atomos-openssl/tests/core.rs	where-depended	a digest is one of atomos_cryptography::digest's named digests; OpenSSL's digest by its name is dpkg's MD5 and CHAP's alone, which have no other (CONTRIBUTING.md §13, decision 0159)
+method	atomos_syscall::net::alg::sha256	crates/atomos-hardware-harness/src/capture/firmware.rs,crates/atomos-init/src/machine_id.rs,crates/atomos-syscall/src/net/alg.rs	where-depended	the kernel's SHA-256 is a program's that links the C library alone, PID 1 and the hardware harness (decisions 0039, 0263); every other is atomos_cryptography::digest's (CONTRIBUTING.md §13)
+method	atomos_cryptography::digest::Pinned::of	crates/atomos-release-index/src/timestamp.rs	where-depended	a signed statement's pin is made where the statement names its value, the release timestamp alone: what atomos signs rests on SHA-512 (REQ-SIGN-95), and a value is pinned by it nowhere else (CONTRIBUTING.md §13, decision 0159)
 
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
@@ -208,6 +224,10 @@ type	ureq::unversioned::transport::SocksConnector	-	where-depended	a proxy is as
 type	ureq::unversioned::transport::ConnectProxyConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::WarnOnNoSocksConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
+# §13: OpenSSL's SHA-256 state is atomos_cryptography::digest's alone,
+# which makes a digest only by the constructor of what it is of (decision
+# 0159, Left).
+type	atomos_openssl::sha::Sha256	crates/atomos-cryptography/src/digest.rs,crates/atomos-openssl/tests/core.rs	where-depended	a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)
 # A warning of atomos's own is an entry of the warnings catalogue, returned
 # to the command and said once at the end (decision 0042, CONTRIBUTING
 # §6a); a warning logged where it happens would not be in that overview.
@@ -231,6 +251,10 @@ crate	mdbook-markdown	atomos-manual-build,mdbook-driver,mdbook-html	-	the manual
 crate	mdbook-preprocessor	atomos-manual-build,mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
 crate	mdbook-renderer	mdbook-driver,mdbook-html	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
 crate	mdbook-summary	mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
+# §13: RustCrypto's SHA-2 would be a second SHA-256 beside
+# atomos_cryptography::digest's; mdbook-html, of the manual's toolchain,
+# names its assets by it.
+crate	sha2	mdbook-html	-	a SHA-256 is atomos_cryptography::digest's (CONTRIBUTING.md §13, decision 0159); the manual's toolchain names its assets by its own, outside the product (decision 0070)
 # Three crates no crate may bring back (decision 0068, amended 2026-12-20):
 # gitoxide, which read the commit a build is made from until the tooling
 # stated it with Git itself, and the SHA-1 with collision detection

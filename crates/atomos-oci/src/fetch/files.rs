@@ -32,7 +32,6 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use atomos_cache::arriving::still_named;
-use atomos_cryptography::digest::Sha256;
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -137,7 +136,7 @@ pub(super) fn verified(
     wanted: &Wanted,
     lock: &Lock,
 ) -> Result<Hashed, Error> {
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     hashed_prefix(file, wanted.size, &mut hasher, path)?;
     let found = hex::encode(hasher.finish());
     if found != wanted.sha256 {
@@ -220,7 +219,7 @@ pub(super) fn present(wanted: &Wanted) -> bool {
 pub(super) fn held(wanted: &Wanted) -> Option<File> {
     let mut file = read_only(&wanted.into)?;
     let metadata = file.metadata().ok()?;
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     let fits = metadata.is_file()
         && metadata.len() == wanted.size
         && hasher.update_from(&mut file).is_ok()
@@ -242,7 +241,7 @@ pub(super) fn held(wanted: &Wanted) -> Option<File> {
 pub(super) fn hashed_prefix(
     file: &mut File,
     length: u64,
-    hasher: &mut Sha256,
+    hasher: &mut atomos_cryptography::digest::Hashing,
     path: &Path,
 ) -> Result<(), Error> {
     let copied = file
@@ -326,7 +325,7 @@ mod tests {
     }
 
     fn wanted_of(directory: &Path, content: &[u8]) -> Wanted {
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
+        let sha256 = hex::encode(atomos_cryptography::digest::content(content));
         Wanted {
             sources: vec!["http://archive.test/a.deb".to_owned()],
             into: directory.join(format!("{sha256}.deb")),
@@ -397,7 +396,7 @@ mod tests {
         std::fs::write(partial(&wanted, 4), &content[4..]).expect("the second");
         assert_eq!(
             joined(&wanted, &spans, &lock).expect("joined"),
-            Hashed::Other(hex::encode(atomos_cryptography::digest::sha256(
+            Hashed::Other(hex::encode(atomos_cryptography::digest::content(
                 b"abcd456789"
             )))
         );
@@ -522,15 +521,15 @@ mod tests {
         let directory = scratch();
         let path = directory.path().join("partial");
         std::fs::write(&path, b"0123456789").expect("written");
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         let mut file = File::open(&path).expect("opened");
         hashed_prefix(&mut file, 4, &mut hasher, &path).expect("the first four bytes");
         assert_eq!(
             hex::encode(hasher.finish()),
-            hex::encode(atomos_cryptography::digest::sha256(b"0123"))
+            hex::encode(atomos_cryptography::digest::content(b"0123"))
         );
         // Shorter than it was when it was looked at.
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         assert!(matches!(
             hashed_prefix(&mut file, 11, &mut hasher, &path),
             Err(Error::Io { path: said, source }) if said == path && source.to_string().contains("shorter")

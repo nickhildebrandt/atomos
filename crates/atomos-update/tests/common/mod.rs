@@ -274,7 +274,7 @@ pub(crate) fn administrators(key: &PrivateKey) -> Vec<Administrator> {
 pub(crate) fn running_manifest(key: &PrivateKey) -> Manifest {
     let held = |bytes: &[u8]| Held {
         bytes: bytes.len() as u64,
-        sha256: atomos_cryptography::digest::sha256(bytes),
+        sha256: atomos_cryptography::digest::content(bytes),
     };
     Manifest {
         project: "office".to_owned(),
@@ -315,7 +315,7 @@ impl Update {
         ));
         let held = |bytes: &[u8]| Held {
             bytes: bytes.len() as u64,
-            sha256: atomos_cryptography::digest::sha256(bytes),
+            sha256: atomos_cryptography::digest::content(bytes),
         };
         let manifest = Manifest {
             project: "office".to_owned(),
@@ -982,7 +982,7 @@ impl Machine {
     /// Every file on the ESP with its bytes, hashed together: what a
     /// failure leaves as it was.
     pub(crate) fn esp_hashed(&self) -> String {
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         let mut pending = vec![self.path("efi")];
         let mut files = Vec::new();
         // The brake's ledger aside: it records the publish judged, whatever

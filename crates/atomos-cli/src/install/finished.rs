@@ -401,7 +401,7 @@ pub(crate) mod tests {
         let output = |format, bytes: &[u8]| atomos_engine::manifest::Output {
             format,
             bytes: bytes.len() as u64,
-            sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+            sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
         };
         let mut outputs = vec![output("uki", uki)];
         for ((format, ending), bytes) in [
@@ -449,7 +449,7 @@ pub(crate) mod tests {
         assert_eq!(held.bytes, 16);
         assert_eq!(
             held.sha256,
-            hex::encode(atomos_cryptography::digest::sha256(b"MZ, systemd-boot"))
+            hex::encode(atomos_cryptography::digest::content(b"MZ, systemd-boot"))
         );
         // Another file put at its name: what was opened is read.
         let other = at.join("other");

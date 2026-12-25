@@ -508,7 +508,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     let later = "20261213T1300Z";
     let adding = declaring(later, true);
     let files = adding.served(&machine.key);
-    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
+    let statement = atomos_cryptography::digest::content(&files["manifest"]);
     let approved = |key: Option<&PrivateKey>| {
         let mut files = files.clone();
         if let Some(key) = key {
@@ -689,7 +689,7 @@ fn a_push_cut_short_keeps_what_it_wrote_and_the_next_asks_for_the_rest_alone() {
     assert_eq!(noted.written.bytes, 100);
     assert_eq!(
         noted.written.sha256,
-        atomos_cryptography::digest::sha256(&update.system[..100])
+        atomos_cryptography::digest::content(&update.system[..100])
     );
     // Pushed again by the administrator, who is there: the system asked
     // for from byte 100, written, the note taken away.

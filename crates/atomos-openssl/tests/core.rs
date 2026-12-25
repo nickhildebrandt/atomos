@@ -15,7 +15,7 @@ use atomos_openssl::base64::{decode_block, encode_block};
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::hash::{MessageDigest, hash};
 use atomos_openssl::pkey::{PKey, Private};
-use atomos_openssl::sha::{Sha256, sha1, sha224, sha256, sha384, sha512};
+use atomos_openssl::sha::{sha1, sha224, sha256, sha384, sha512};
 use atomos_openssl::symm::Cipher;
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
@@ -45,6 +45,14 @@ proptest! {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-openssl's own tests of the digests it binds, in the layer no crate but atomos-cryptography links (decision 0261, C-CRYPTO-1; CONTRIBUTING.md §13)"
+    )]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "OpenSSL's SHA-256 state, which this layer binds and no crate but atomos-cryptography links (decision 0261, C-CRYPTO-1; CONTRIBUTING.md §13)"
+    )]
     fn every_digest_of_arbitrary_bytes_is_the_same_by_each_interface(
         bytes in proptest::collection::vec(any::<u8>(), 0..1024),
         cuts in proptest::collection::vec(any::<usize>(), 0..8),
@@ -58,7 +66,7 @@ proptest! {
         // The same bytes in parts, cut where the cuts fall.
         let mut cuts: Vec<usize> = cuts.iter().map(|cut| cut % (bytes.len() + 1)).collect();
         cuts.sort_unstable();
-        let mut parts = Sha256::new();
+        let mut parts = atomos_openssl::sha::Sha256::new();
         let mut start = 0;
         for cut in cuts.into_iter().chain([bytes.len()]) {
             parts.update(&bytes[start..cut]);

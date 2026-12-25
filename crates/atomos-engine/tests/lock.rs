@@ -55,7 +55,7 @@ fn pinned(name: &str, version: &str, root: &str, images: &[&str]) -> Pinned {
         name: name.to_owned(),
         version: version.to_owned(),
         architecture: "amd64".to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::sha256(
+        sha256: hex::encode(atomos_cryptography::digest::content(
             format!("{name} {version}").as_bytes(),
         )),
         size: 1000 + name.len() as u64,

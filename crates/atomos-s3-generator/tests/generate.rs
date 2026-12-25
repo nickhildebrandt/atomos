@@ -162,8 +162,8 @@ fn a_file_that_is_not_the_one_pinned_or_not_read_is_refused() {
         let (_directory, malformed) = changed(|model| {
             std::fs::write(model.join(file), bytes).expect("written");
             let pins = std::fs::read_to_string(model.join("pins.yaml")).expect("read");
-            let sha = hex::encode(atomos_cryptography::digest::sha256(bytes.as_bytes()));
-            let original = hex::encode(atomos_cryptography::digest::sha256(
+            let sha = hex::encode(atomos_cryptography::digest::content(bytes.as_bytes()));
+            let original = hex::encode(atomos_cryptography::digest::content(
                 &std::fs::read(Path::new(FIXTURE).join(pins::MODEL).join(file)).expect("read"),
             ));
             std::fs::write(model.join("pins.yaml"), pins.replace(&original, &sha))

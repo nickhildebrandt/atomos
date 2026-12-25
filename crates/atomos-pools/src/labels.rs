@@ -135,7 +135,10 @@ fn checksummed(label: &[u8], range: std::ops::Range<usize>, at: u64) -> bool {
         let from = end + 8 + index * 8;
         verified[from..from + 8].copy_from_slice(&ordered(word));
     }
-    let sum = atomos_cryptography::digest::sha256(&verified);
+    let sum = atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::ZfsLabelChecksum,
+        &verified,
+    );
     let expected = &block[end + 8..];
     sum.as_chunks::<8>()
         .0

@@ -698,7 +698,7 @@ mod tests {
                 let held = Store::at(store, Duration::ZERO).is_err();
                 state.held.push(held);
             }
-            let statement = atomos_cryptography::digest::sha256(files.manifest());
+            let statement = atomos_cryptography::digest::content(files.manifest());
             state.approvals.push(files.approval(&statement));
             let signed = atomos_update::manifest::read(files.manifest())?;
             let settings = atomos_update::settings::Settings {
@@ -742,7 +742,7 @@ mod tests {
             {
                 let mut bytes = Vec::new();
                 files.part(part, 0)?.read_to_end(&mut bytes)?;
-                if atomos_cryptography::digest::sha256(&bytes) != held.sha256 {
+                if atomos_cryptography::digest::content(&bytes) != held.sha256 {
                     return Ok(Verdict::Failed {
                         said: format!("{part:?} is not its manifest's"),
                     });
@@ -903,7 +903,7 @@ mod tests {
             // what the version carries.
             let held = |bytes: &[u8]| atomos_update::manifest::Held {
                 bytes: u64::try_from(bytes.len()).unwrap_or_default(),
-                sha256: atomos_cryptography::digest::sha256(bytes),
+                sha256: atomos_cryptography::digest::content(bytes),
             };
             let proof = atomos_update::proof::of_a_build(
                 ("office", "gw"),
@@ -1616,7 +1616,7 @@ mod tests {
     /// by its statement. Answers the statement.
     fn approved_in(store: &Path, approval: &[u8]) -> [u8; 32] {
         let planned = std::fs::read(store.join(super::store::PLANNED)).expect("held back");
-        let statement = atomos_cryptography::digest::sha256(&planned);
+        let statement = atomos_cryptography::digest::content(&planned);
         super::store::kept_before(store).expect("kept before");
         // Over the manifest published, as `atomos approve` puts it.
         moved(
@@ -1709,7 +1709,7 @@ mod tests {
             [Some(b"atomos-brake-approval\n".to_vec())]
         );
         assert_eq!(
-            atomos_cryptography::digest::sha256(
+            atomos_cryptography::digest::content(
                 &std::fs::read(store.join(super::store::MANIFEST)).expect("published")
             ),
             statement

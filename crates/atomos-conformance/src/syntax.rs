@@ -616,8 +616,6 @@ mod tests {
             "//! A crate.\n\n#![forbid(unsafe_code)]\n\nmod deep;\n",
         );
         tree.insert("ci/macros.tsv", "# none\n");
-        // The digests' list, which \u{a7}13 digests finds absent otherwise.
-        tree.insert("ci/digests.tsv", "");
         tree.insert(
             "crates/atomos-wayland-protocols/src/generated/mod.rs",
             "//! Generated.\n",

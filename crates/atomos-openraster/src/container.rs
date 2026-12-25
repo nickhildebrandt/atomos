@@ -10,7 +10,6 @@ use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
 use atomos_archive::zip::{self, Entry, Header, Kind, Method, Writer};
-use atomos_cryptography::digest::sha256;
 
 use crate::limits::Limits;
 use crate::png::{self, Colour};
@@ -167,7 +166,9 @@ impl<'a> Reading<'a, '_> {
     fn layer(&mut self, layer: Layer<Files>) -> Result<Layer<Content<'a>>, Error> {
         let (pixels, header) = self.picture(&layer.content.source)?;
         let editable = match layer.content.extension {
-            Some(extension) if extension.rendered == Some(sha256(&pixels)) => {
+            Some(extension)
+                if extension.rendered == Some(atomos_cryptography::digest::content(&pixels)) =>
+            {
                 Some(self.editable(extension, header)?)
             }
             Some(extension) => {
@@ -458,7 +459,7 @@ impl<'p> Plan<'p> {
                     }
                 };
                 Some(Extension {
-                    rendered: Some(sha256(pixels)),
+                    rendered: Some(atomos_cryptography::digest::content(pixels)),
                     original,
                     mask,
                     drawing,

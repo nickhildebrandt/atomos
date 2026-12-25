@@ -8,6 +8,8 @@
 //! the signature -- so that a signature made for one purpose is no
 //! signature for another.
 
+use atomos_cryptography::digest::{Sha2, SignatureFormat};
+
 use super::Error;
 use super::key::{KIND, PrivateKey, PublicKey};
 use crate::wire::{Reader, put_string};
@@ -156,7 +158,7 @@ impl Signature {
     /// that names this very signature, and no other, holds.
     #[must_use]
     pub fn digest(&self) -> String {
-        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(
+        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::content(
             self.to_string().as_bytes(),
         ));
         format!("SHA256:{}", digest.trim_end_matches('='))
@@ -220,10 +222,11 @@ impl std::fmt::Display for Signature {
 /// field, the digest's name and the message's digest.
 fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Vec<u8> {
     let digest = if hash == "sha256" {
-        atomos_cryptography::digest::sha256(message).to_vec()
+        Sha2::Sha256
     } else {
-        atomos_cryptography::digest::sha512(message).to_vec()
-    };
+        Sha2::Sha512
+    }
+    .of(SignatureFormat::SshSig, message);
     let mut out = MAGIC.to_vec();
     put_string(&mut out, namespace.as_bytes());
     put_string(&mut out, b"");

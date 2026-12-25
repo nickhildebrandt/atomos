@@ -164,7 +164,7 @@ impl Alone {
 #[must_use]
 pub fn alone(source: &Path, under: &Path) -> Alone {
     let bytes = std::fs::read(source).expect("the program to copy");
-    let digest = atomos_cryptography::digest::sha256(&bytes);
+    let digest = atomos_cryptography::digest::content(&bytes);
     let mut first = [0u8; 8];
     first.copy_from_slice(&digest[..8]);
     let content = format!("{:016x}", u64::from_be_bytes(first));

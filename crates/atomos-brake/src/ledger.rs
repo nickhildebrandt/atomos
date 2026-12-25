@@ -61,8 +61,6 @@
 
 use std::fmt::Write as _;
 
-use atomos_cryptography::digest::sha256;
-
 use crate::class::Class;
 use crate::clock::{Reading, elapsed};
 use crate::limits::Window;
@@ -320,7 +318,7 @@ impl Entry {
     /// The SHA-256 of its line: what the next entry names.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        sha256(self.line().as_bytes())
+        atomos_cryptography::digest::content(self.line().as_bytes())
     }
 
     /// The acts it records as decided -- carried forward or not.
@@ -351,7 +349,7 @@ impl Ledger {
         let entry = ledger.next(
             at,
             Record::Broken(Cause::Unread {
-                ledger: sha256(broken),
+                ledger: atomos_cryptography::digest::content(broken),
             }),
         );
         ledger.entries.push(entry);
@@ -1330,7 +1328,7 @@ mod tests {
         };
         assert_eq!(
             entry.digest(),
-            atomos_cryptography::digest::sha256(entry.line().as_bytes())
+            atomos_cryptography::digest::content(entry.line().as_bytes())
         );
         assert_eq!(entry.acted(), None);
     }

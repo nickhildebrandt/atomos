@@ -348,7 +348,7 @@ pub fn verified(
         said: field(&text, "pkg.rust", "version")
             .unwrap_or_default()
             .to_owned(),
-        digest: hex::encode(atomos_cryptography::digest::sha256(manifest)),
+        digest: hex::encode(atomos_cryptography::digest::content(manifest)),
         artefacts: artefacts(&text),
     })
 }
@@ -611,7 +611,7 @@ mod tests {
         assert_eq!(toolchain.version, "1.100.1");
         assert_eq!(
             toolchain.manifest,
-            hex::encode(atomos_cryptography::digest::sha256(&fixture(
+            hex::encode(atomos_cryptography::digest::content(&fixture(
                 "dist/channel-rust-1.100.1.toml"
             )))
         );
@@ -647,7 +647,7 @@ mod tests {
         assert_eq!(release.said, "1.100.1 (0000000 2026-11-27)");
         assert_eq!(
             release.digest,
-            hex::encode(atomos_cryptography::digest::sha256(&bytes))
+            hex::encode(atomos_cryptography::digest::content(&bytes))
         );
         let hashes: Vec<(&str, &str)> = release
             .artefacts
@@ -825,7 +825,7 @@ mod tests {
                 (*name).to_owned(),
                 Component {
                     url,
-                    sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+                    sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
                 },
             );
         }

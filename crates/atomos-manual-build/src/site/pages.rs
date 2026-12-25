@@ -70,14 +70,14 @@ fn levels() -> Vec<Vec<[u8; 32]>> {
     let mut levels: Vec<Vec<[u8; 32]>> = vec![
         (0..BLOCKS)
             .map(|block| {
-                atomos_cryptography::digest::sha256(format!("atomos block {block}").as_bytes())
+                atomos_cryptography::digest::content(format!("atomos block {block}").as_bytes())
             })
             .collect(),
     ];
     while let Some(level) = levels.last().filter(|level| level.len() > 1) {
         let above = level
             .chunks(2)
-            .map(|pair| atomos_cryptography::digest::sha256(&pair.concat()))
+            .map(|pair| atomos_cryptography::digest::content(&pair.concat()))
             .collect();
         levels.push(above);
     }
@@ -395,8 +395,9 @@ pub(super) fn manual_policy(inline: &Inline) -> String {
             .map(|text| {
                 format!(
                     " 'sha256-{}'",
-                    atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(
-                        text.as_bytes()
+                    atomos_cryptography::base64::encode(&atomos_cryptography::digest::standard(
+                        atomos_cryptography::digest::Standard::CspHashSource,
+                        text.as_bytes(),
                     ))
                 )
             })
@@ -647,14 +648,14 @@ mod tests {
             filled("{{ v.root }} {{ v.nodes[0].hash }}", tree.clone()),
             format!(
                 "{0} {0}",
-                hex::encode(atomos_cryptography::digest::sha256(
+                hex::encode(atomos_cryptography::digest::content(
                     &[digest(1), digest(2)].concat()
                 ))
             )
         );
         assert_eq!(
             digest(7),
-            atomos_cryptography::digest::sha256(b"atomos block 0")
+            atomos_cryptography::digest::content(b"atomos block 0")
         );
         assert_eq!(
             filled("{{ v.view }} | {{ v.signed }}", tree.clone()),

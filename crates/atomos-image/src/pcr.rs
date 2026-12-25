@@ -43,8 +43,6 @@
 //! `systemd-measure` byte for byte, and to a software TPM that opens what is
 //! sealed with it.
 
-use atomos_cryptography::digest::{Sha256, sha256};
-
 use crate::uki;
 
 /// The PCR the stub measures the image into, and the signed policy binds:
@@ -126,9 +124,14 @@ pub enum Error {
 /// `pcr` extended with `event`: the new value is SHA-256 of the old one and
 /// the event's SHA-256, as a TPM extends a bank.
 fn extend(pcr: &[u8; 32], event: &[u8]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::TpmExtend,
+    );
     hasher.update(pcr);
-    hasher.update(&sha256(event));
+    hasher.update(&atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TpmExtend,
+        event,
+    ));
     hasher.finish()
 }
 
@@ -222,14 +225,19 @@ pub fn policy(value: &[u8; 32]) -> [u8; 32] {
     // PCR 11 the fourth bit of the second.
     let mut bitmap = [0u8; 3];
     bitmap[usize::from(KERNEL_BOOT_PCR / 8)] = 1 << (KERNEL_BOOT_PCR % 8);
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::TpmPolicy,
+    );
     hasher.update(&[0u8; 32]);
     hasher.update(&POLICY_PCR.to_be_bytes());
     hasher.update(&1u32.to_be_bytes());
     hasher.update(&SHA256_BANK.to_be_bytes());
     hasher.update(&[3]);
     hasher.update(&bitmap);
-    hasher.update(&sha256(value));
+    hasher.update(&atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TpmPolicy,
+        value,
+    ));
     hasher.finish()
 }
 

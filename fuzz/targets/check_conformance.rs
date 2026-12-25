@@ -8,8 +8,8 @@
 //! gtk-rs macros, the hand-written errors, the string errors, the tests'
 //! helpers, the ignore reasons, the oracle groups, the core paths, the
 //! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
-//! digests a build computes itself, the crates' direction, the data's
-//! places and the text formats' readers), the configuration's rulebook as a book that numbers its rules
+//! crates' direction, the data's places and the text formats' readers),
+//! the configuration's rulebook as a book that numbers its rules
 //! (C-RULES-1), Cargo's configuration, `ci/pauses.tsv` (C-TEST-44) and
 //! `ci/polls.tsv` (C-CODE-44), read row by row, and the registry of
 //! generated files, held to the files it names (C-GENERATED-1), the owner
@@ -36,7 +36,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 39] = [
+const PATHS: [&str; 38] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -61,7 +61,6 @@ const PATHS: [&str; 39] = [
     "ci/parser-names.tsv",
     "ci/cross-block-modules.tsv",
     "ci/owners.tsv",
-    "ci/digests.tsv",
     "clippy.toml",
     "deny.toml",
     "ci/text-readers.tsv",

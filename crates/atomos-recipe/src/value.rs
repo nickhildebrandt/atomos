@@ -162,7 +162,7 @@ impl Sha256 {
     /// The digest of `bytes`.
     #[must_use]
     pub fn of(bytes: &[u8]) -> Self {
-        Self(atomos_cryptography::digest::sha256(bytes))
+        Self(atomos_cryptography::digest::content(bytes))
     }
 
     /// Its thirty-two bytes.

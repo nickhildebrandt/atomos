@@ -319,7 +319,12 @@ impl Digest {
         }
     }
 
-    /// OpenSSL's for it, as its signing interface takes it.
+    /// OpenSSL's for it, as its signing interface takes it: the one name a
+    /// signature takes its digest by.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a signature takes its digest by the standard's name for it, policy::Digest, alone (CONTRIBUTING.md §13, decision 0159)"
+    )]
     pub(crate) fn message_digest(self) -> atomos_openssl::hash::MessageDigest {
         match self {
             Self::Sha256 => atomos_openssl::hash::MessageDigest::sha256(),

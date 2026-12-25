@@ -221,7 +221,7 @@ pub fn range_of(user: &User) -> Range<u32> {
 /// account on every machine.
 #[must_use]
 pub fn derived(name: &str, range: Range<u32>) -> u32 {
-    let digest = atomos_cryptography::digest::sha256(name.as_bytes());
+    let digest = atomos_cryptography::digest::content(name.as_bytes());
     let mut first = [0u8; 8];
     first.copy_from_slice(&digest[..8]);
     let length = u64::from(range.end - range.start);

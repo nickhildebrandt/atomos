@@ -975,7 +975,6 @@ mod tests {
             tree.insert("ci/long-files.tsv", "");
             tree.insert("ci/own-binaries.tsv", "");
             tree.insert("ci/macros.tsv", "# none\n");
-            tree.insert("ci/digests.tsv", "");
             // The names' lists, which \u{a7}5d rules 14 to 19 find absent
             // otherwise.
             for list in [

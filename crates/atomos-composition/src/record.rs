@@ -588,7 +588,7 @@ impl Composition {
     /// which the build's record takes in (Q-328).
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        atomos_cryptography::digest::sha256(self.canonical().as_bytes())
+        atomos_cryptography::digest::content(self.canonical().as_bytes())
     }
 
     /// The composition a record holds.

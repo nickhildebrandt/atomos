@@ -285,7 +285,14 @@ impl SocketAddress for SocketAddrUnix {
 }
 
 /// An address of the kernel's crypto API, `struct sockaddr_alg`: the kind
-/// of algorithm and its name.
+/// of algorithm and its name. Made in this crate alone: the crypto API is
+/// reached through [`crate::net::alg`], whose SHA-256 is the programs'
+/// that link the C library alone (CONTRIBUTING.md §13); no other crate
+/// makes an address of its own.
+///
+/// ```compile_fail
+/// let _ = atomos_syscall::net::SocketAddrAlg::new("hash", "sha256");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SocketAddrAlg {
     kind: [u8; 14],
@@ -299,7 +306,7 @@ impl SocketAddrAlg {
     ///
     /// [`Errno::NAMETOOLONG`] for a kind of 14 bytes or more or a name of 64
     /// or more: each ends with a NUL inside its field.
-    pub fn new(kind: &str, name: &str) -> Result<Self, Errno> {
+    pub(crate) fn new(kind: &str, name: &str) -> Result<Self, Errno> {
         let (kind, name) = (kind.as_bytes(), name.as_bytes());
         let mut address = Self {
             kind: [0; 14],

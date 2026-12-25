@@ -725,10 +725,6 @@ mod tests {
                 "# kind: data\n# columns:\tpath\tmacros\twhy\n".to_owned(),
             ),
             (
-                "ci/digests.tsv",
-                "# kind: data\n# columns:\tpath\tof\twhy\n".to_owned(),
-            ),
-            (
                 "ci/long-files.tsv",
                 "# kind: exceptions\n# columns:\tpath\twhy\n".to_owned(),
             ),

@@ -164,6 +164,22 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # §13: a SHA-256 is made by the constructor of what it is of -- one value's
+    # content, a named standard, a name another program shares, or the framing
+    # -- in atomos_cryptography::digest alone (decision 0159, Left), so that
+    # every digest says at its call why it is computed. OpenSSL's SHA-256 is
+    # named there and nowhere else -- its name for a signer by the standard's
+    # policy::Digest, OpenSSL's digest by name by the two formats that have no
+    # other, dpkg's MD5 and CHAP's -- but in atomos-openssl's own tests of what
+    # it binds, which no crate but atomos-cryptography links (C-CRYPTO-1). The
+    # kernel's SHA-256 (AF_ALG) is the programs' that link the C library alone:
+    # PID 1's machine identity and the hardware harness's firmware (decisions
+    # 0039, 0263).
+    { path = "atomos_openssl::sha::sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
+    { path = "atomos_openssl::hash::MessageDigest::sha256", reason = "a signature takes its digest by the standard's name for it, atomos_cryptography::policy::Digest (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
+    { path = "atomos_openssl::hash::hash", reason = "a digest is one of atomos_cryptography::digest's named digests; OpenSSL's digest by its name is dpkg's MD5 and CHAP's alone, which have no other (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
+    { path = "atomos_syscall::net::alg::sha256", reason = "the kernel's SHA-256 is a program's that links the C library alone, PID 1 and the hardware harness (decisions 0039, 0263); every other is atomos_cryptography::digest's (CONTRIBUTING.md §13)", allow-invalid = true },
+    { path = "atomos_cryptography::digest::Pinned::of", reason = "a signed statement's pin is made where the statement names its value, the release timestamp alone: what atomos signs rests on SHA-512 (REQ-SIGN-95), and a value is pinned by it nowhere else (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -186,6 +202,10 @@ disallowed-types = [
     { path = "ureq::unversioned::transport::ConnectProxyConnector", reason = "a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::unversioned::transport::WarnOnNoSocksConnector", reason = "an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::unversioned::transport::WarnOnMissingTlsProvider", reason = "an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # §13: OpenSSL's SHA-256 state is atomos_cryptography::digest's alone,
+    # which makes a digest only by the constructor of what it is of (decision
+    # 0159, Left).
+    { path = "atomos_openssl::sha::Sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
 ]
 
 disallowed-macros = [

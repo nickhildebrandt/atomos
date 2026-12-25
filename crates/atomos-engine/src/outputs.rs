@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(written.format, "uki");
         assert_eq!(
             written.sha256,
-            hex::encode(atomos_cryptography::digest::sha256(b"MZ uki"))
+            hex::encode(atomos_cryptography::digest::content(b"MZ uki"))
         );
         assert_eq!(written.bytes, 6);
     }

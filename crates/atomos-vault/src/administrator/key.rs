@@ -122,8 +122,10 @@ impl PublicKey {
     /// of its blob in base64, the padding left off.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let digest =
-            atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(&self.blob()));
+        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OpenSshFingerprint,
+            &self.blob(),
+        ));
         format!("SHA256:{}", digest.trim_end_matches('='))
     }
 

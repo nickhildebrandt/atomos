@@ -10,7 +10,7 @@
 //! read for. A field marked critical that this does not understand makes the
 //! signature one that is not understood, and so not good (RFC 9580, 5.2.3.7).
 
-use atomos_cryptography::digest::{Revoking, Sha2};
+use atomos_cryptography::digest::{Revoking, Sha2, SignatureFormat};
 
 use super::Error;
 use super::key::PublicKey;
@@ -143,7 +143,7 @@ impl Over {
     /// The digest of `bytes`.
     fn of(self, bytes: &[u8]) -> Vec<u8> {
         match self {
-            Self::Signing(digest) => digest.of(bytes),
+            Self::Signing(digest) => digest.of(SignatureFormat::OpenPgp, bytes),
             Self::Revoking(digest) => digest.of(bytes),
         }
     }
@@ -508,7 +508,7 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use atomos_cryptography::digest::{Revoking, Sha2, md5_listed};
+    use atomos_cryptography::digest::{Revoking, Sha2, SignatureFormat, md5_listed};
     use atomos_cryptography::key::{Kind as KeyKind, PrivateKey, RsaBits};
 
     use super::{Error, Kind, PublicKey, Signature, Value, subpackets};
@@ -666,7 +666,7 @@ pub(super) mod tests {
         message.extend_from_slice(&body);
         message.extend_from_slice(&[0x04, 0xff]);
         message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
-        let digest = atomos_cryptography::digest::sha256(&message);
+        let digest = Sha2::Sha256.of(SignatureFormat::OpenPgp, &message);
         body.extend_from_slice(&[0, 0]);
         body.extend_from_slice(&digest[..2]);
         body.extend(sign(&message, &digest));
@@ -752,7 +752,7 @@ pub(super) mod tests {
         let md5: Digest = |bytes| md5_listed(bytes).expect("MD5").to_vec();
         let md5 = ed25519_made_as((0x20, 1, md5), &private, data);
         assert!(!md5.revocation_made_by(&key, &[data]), "MD5");
-        let sha256: Digest = |bytes| Sha2::Sha256.of(bytes);
+        let sha256: Digest = |bytes| Sha2::Sha256.of(SignatureFormat::OpenPgp, bytes);
         let strong = ed25519_made_as((0x20, 8, sha256), &private, data);
         assert!(strong.revocation_made_by(&key, &[data]) && strong.made_by(&key, &[data]));
     }

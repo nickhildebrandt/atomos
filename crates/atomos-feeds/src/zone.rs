@@ -136,7 +136,7 @@ pub fn including(about: &[String], published: &Path, canary: &Name) -> String {
 /// A zone's text around `body`: its origin, its comments, its SOA -- the
 /// serial `body`'s digest -- and its NS.
 fn framed(origin: &str, about: &[String], body: &str) -> String {
-    let digest = atomos_cryptography::digest::sha256(body.as_bytes());
+    let digest = atomos_cryptography::digest::content(body.as_bytes());
     // A serial of one at the least: RFC 1982's arithmetic has no use for
     // nought, and nothing that reads the zone tells the two apart otherwise.
     let serial = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]).max(1);

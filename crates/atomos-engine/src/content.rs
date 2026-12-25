@@ -32,7 +32,7 @@ use std::collections::BTreeMap;
 use std::io::Read as _;
 
 use atomos_archive::tar::{self, Kind, Reader};
-use atomos_cryptography::digest::{Framed, git_object_name, sha256};
+use atomos_cryptography::digest::{Framed, git_object_name};
 
 /// The domain of the canonical SHA-256.
 pub const DOMAIN: &str = "atomos release content";
@@ -180,7 +180,7 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
         object.extend_from_slice(&bytes);
         let taken = Taken {
             member,
-            sha256: sha256(&bytes),
+            sha256: atomos_cryptography::digest::content(&bytes),
             blob: git_object_name(&object),
         };
         if members.insert(path, taken).is_some() {

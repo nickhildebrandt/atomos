@@ -1223,7 +1223,7 @@ mod tests {
         framed.extend(u16::try_from(length).expect("short").to_be_bytes());
         framed.extend(&binary[3..3 + length]);
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::sha256(&framed)),
+            hex::encode(atomos_cryptography::digest::content(&framed)),
             KEY_SHA256
         );
         assert_eq!(
@@ -1412,7 +1412,7 @@ mod tests {
                 name: PACKAGE.to_owned(),
                 version: VERSION.to_owned(),
                 architecture: "amd64".to_owned(),
-                sha256: hex::encode(atomos_cryptography::digest::sha256(local.deb())),
+                sha256: hex::encode(atomos_cryptography::digest::content(local.deb())),
                 source: format!(
                     "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
                      .tar.gz"
@@ -1611,7 +1611,7 @@ mod tests {
                 name: PACKAGE.to_owned(),
                 version: "1:2.4.5-1".to_owned(),
                 architecture: "amd64".to_owned(),
-                sha256: hex::encode(atomos_cryptography::digest::sha256(local.deb())),
+                sha256: hex::encode(atomos_cryptography::digest::content(local.deb())),
                 source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
             }]
         );

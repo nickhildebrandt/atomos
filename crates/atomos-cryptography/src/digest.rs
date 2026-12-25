@@ -6,19 +6,40 @@
 //! OpenSSL's, whose SHA-NI path is two and a half times SHA-512's on the
 //! machines atomos targets.
 //!
-//! SHA-384 and SHA-512 are here for the formats that name them -- an
-//! OpenPGP signature packet ([`Sha2`]). Two digests are a format's names for
-//! something and nothing verifies by them, so each is offered under a name
-//! that says which: SHA-1 as an OpenPGP v4 key fingerprint
-//! ([`sha1_fingerprint`]) and as Git's name for an object
+//! A SHA-256 is made only by the constructor of what it is of (CONTRIBUTING
+//! §13, [decision 0159], *Left*), so that every digest says at its call why
+//! it is computed and none is written as a bare hash:
+//!
+//! - [`content`]: the digest of one value's own bytes -- a file, a package,
+//!   a blob, a statement -- read whole or in pieces;
+//! - [`standard`]: bytes in an order a standard fixes, the [`Standard`]
+//!   named;
+//! - [`shared`]: a name a program outside the workspace computes by the
+//!   same rule, the [`Shared`] named;
+//! - [`framed`]: a thing named by its parts, a domain and fields each
+//!   framed by its length ([`Framed`]).
+//!
+//! [`Hashing`] is the same four fed piece by piece; it has no constructor
+//! but these. OpenSSL's SHA-256 is named in this module alone: Clippy
+//! refuses its type and functions everywhere else (`ci/owners.tsv`).
+//!
+//! SHA-384 and SHA-512 are here for the signatures that name them -- an
+//! OpenPGP signature packet, OpenSSH's SSHSIG ([`Sha2`]). Two digests are a
+//! format's names for something and nothing verifies by them, so each is
+//! offered under a name that says which: SHA-1 as an OpenPGP v4 key
+//! fingerprint ([`sha1_fingerprint`]) and as Git's name for an object
 //! ([`git_object_name`]), MD5 as dpkg's `md5sums` lists a file
-//! ([`md5_listed`]). [`Revoking`] names the two digests an OpenPGP
+//! ([`md5_listed`]). [`Pinned`] is the SHA-512 a signed statement pins a
+//! value by. [`Revoking`] names the two digests an OpenPGP
 //! revocation alone is honoured over. [`Checksum`] names the digests a
 //! protocol fixes over the bytes it carries -- S3's `ETag` and `Content-MD5`,
 //! its `x-amz-checksum-*` headers -- each compared with what the peer sent,
 //! none ever a signature's digest, at once or fed piece by piece
 //! ([`Checksummer`]).
+//!
+//! [decision 0159]: ../../../docs/decisions/0159-the-dependency-model-s-engine.md#left
 
+use std::fmt;
 use std::io;
 use std::num::NonZeroUsize;
 
@@ -27,34 +48,170 @@ use atomos_openssl::hash::MessageDigest;
 /// How long a SHA-256 digest is, in bytes.
 pub const SHA256: usize = 32;
 
-/// The SHA-256 of `bytes`, at once.
-#[must_use]
-pub fn sha256(bytes: &[u8]) -> [u8; SHA256] {
-    atomos_openssl::sha::sha256(bytes)
+/// OpenSSL's SHA-256 state, which this module alone names.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a SHA-256 is made by the constructor of what it is of, in atomos_cryptography::digest alone (CONTRIBUTING.md §13, decision 0159)"
+)]
+type State = atomos_openssl::sha::Sha256;
+
+/// A standard that lays out the bytes a SHA-256 is taken over, by its own
+/// name: what a [`standard`] digest is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standard {
+    /// RFC 7469, section 2.4: a public key's pin, the SHA-256 of a
+    /// certificate's DER-encoded `SubjectPublicKeyInfo`.
+    SpkiPin,
+    /// TPM 2.0, Part 1, section 16: the Name of an object or an NV index,
+    /// the digest of its public area under its name algorithm.
+    TpmName,
+    /// TPM 2.0, Part 1, section 17.2: a PCR extended, the SHA-256 of its
+    /// value and the event's digest, and the event's digest itself.
+    TpmExtend,
+    /// TPM 2.0, Part 3, section 23: a policy digest -- `TPM2_PolicyPCR`'s
+    /// (23.7), over the policy before, the command code, the selection and
+    /// the PCRs' digest; `TPM2_PolicyAuthorize`'s (23.16), over the policy
+    /// before, the command code and the key's Name, then the reference --
+    /// and the `aHash` `TPM2_PolicyAuthorize` checks the key's signature
+    /// over, the approved policy and its reference.
+    TpmPolicy,
+    /// Microsoft's Authenticode, the PE image hash a UEFI signature is over:
+    /// the headers and sections in their order, the checksum and the
+    /// certificate table's entry left out.
+    Authenticode,
+    /// RFC 5652, section 11.2: a CMS signature's `messageDigest` attribute,
+    /// the digest of the content it signs.
+    CmsMessageDigest,
+    /// RFC 4034, section 5.1.4, with RFC 4509's SHA-256: a DS record's
+    /// digest, over the owner's name in wire form and the DNSKEY's RDATA.
+    DelegationSigner,
+    /// dm-verity's hash tree (the kernel's `verity` target, format 1): each
+    /// block's digest over the salt, then the block.
+    DmVerity,
+    /// RFC 9162, section 2.1.1: a Merkle tree's leaf hash, `0x00` before the
+    /// entry, and node hash, `0x01` before the two children.
+    MerkleTreeHash,
+    /// C2SP's signed note: a key's ID, the first four bytes of the SHA-256
+    /// of its name, a line feed, its type byte and its key.
+    SignedNoteKeyId,
+    /// Content Security Policy Level 3, section 2.3.1: a hash source, the
+    /// digest of an inline script's or style's text.
+    CspHashSource,
+    /// RFC 5905, section 7.3: an IPv6 server's reference identifier, the
+    /// first four bytes of a digest of its address (the standard takes
+    /// MD5's; atomos SHA-256's, which `atomos-ntp` says why).
+    NtpReferenceIdentifier,
+    /// The OCI image specification's descriptor digest, `sha256:` and the
+    /// digest of a manifest's or a blob's bytes as a registry serves them.
+    OciDescriptor,
+    /// OpenZFS's label checksum: SHA-256 over a label's block with the
+    /// block's own offset written as the verifier.
+    ZfsLabelChecksum,
+    /// OpenSSH's key fingerprint, `SHA256:` and the digest of the key's
+    /// public blob in unpadded base64, as `ssh-keygen -l` writes it.
+    OpenSshFingerprint,
+    /// AWS Signature Version 4: the digest of a canonical request in the
+    /// string to sign, and, signing `aws-chunked`, of a chunk's data and of
+    /// the trailer's lines in the string to sign it fixes for each.
+    AwsSignatureV4,
+}
+
+/// A signature format that names the SHA-2 its signature is made over:
+/// what a signature's [`Sha2`] digest is taken for, and nothing else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignatureFormat {
+    /// RFC 9580, section 5.2.4: what an OpenPGP signature is made over --
+    /// the signed data, then the packet's hashed part and its trailer --
+    /// under the hash algorithm the packet names (EX-5).
+    OpenPgp,
+    /// OpenSSH's `PROTOCOL.sshsig`: the digest of the message an SSHSIG
+    /// signs, under the hash it names, `sha256` or `sha512`.
+    SshSig,
+    /// FIPS 186-5's ECDSA on a key's curve, under the digest of the curve's
+    /// strength -- SHA-256 on P-256, SHA-384 on P-384 -- which a key inside
+    /// a TPM names as its scheme.
+    Ecdsa,
+}
+
+/// A program outside the workspace that names something by a SHA-256 of
+/// its own rule, which atomos computes alike: what a [`shared`] digest is
+/// of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shared {
+    /// `ci/manual-diagrams.sh`, which names a drawing with `sha256sum`: the
+    /// recipe's digest in hexadecimal, a line feed, the source.
+    ManualDiagram,
+    /// systemd's name for a PCR policy's signing key, `pkfp` in a UKI's
+    /// `.pcrsig` and what `systemd-cryptenroll` binds to: the digest of the
+    /// public key as PKCS #1 writes it (`i2d_PublicKey`).
+    SystemdKeyFingerprint,
+    /// k3s's join token, `K10`, the digest of the servers' certificate
+    /// authority as k3s holds it, in hexadecimal, then `::` and the secret:
+    /// what a joining member checks the servers' authority by.
+    K3sJoinToken,
+}
+
+/// What a [`Hashing`] is of, which it says when it is printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Of {
+    /// One value's own bytes.
+    Content,
+    /// Bytes a standard lays out.
+    Standard(Standard),
+    /// A name another program computes alike.
+    Shared(Shared),
+    /// What a signature of a format is made over.
+    Signature(SignatureFormat),
 }
 
 /// A SHA-256 fed piece by piece, for what is not in memory at once: a file
-/// read through it, a structure written field by field.
-#[derive(Clone, Default)]
-pub struct Sha256(atomos_openssl::sha::Sha256);
+/// read through it, a structure written field by field. Made only by the
+/// constructor of what it is of.
+#[derive(Clone)]
+pub struct Hashing {
+    /// What it is of.
+    of: Of,
+    /// OpenSSL's state.
+    state: State,
+}
 
-impl std::fmt::Debug for Sha256 {
-    /// By its name alone: its state is no value to anyone reading.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Sha256")
+impl fmt::Debug for Hashing {
+    /// By what it is of alone: its state is no value to anyone reading.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Hashing").field(&self.of).finish()
     }
 }
 
-impl Sha256 {
-    /// A digest of nothing yet.
+impl Hashing {
+    /// A digest of nothing yet, of `of`.
+    fn of(of: Of) -> Self {
+        Self {
+            of,
+            state: State::default(),
+        }
+    }
+
+    /// The digest of one value's own bytes, fed in pieces.
     #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn content() -> Self {
+        Self::of(Of::Content)
+    }
+
+    /// The digest of bytes `standard` lays out, fed in pieces.
+    #[must_use]
+    pub fn standard(standard: Standard) -> Self {
+        Self::of(Of::Standard(standard))
+    }
+
+    /// The digest of a name `shared` computes alike, fed in pieces.
+    #[must_use]
+    pub fn shared(shared: Shared) -> Self {
+        Self::of(Of::Shared(shared))
     }
 
     /// `bytes` fed in, after what was before.
     pub fn update(&mut self, bytes: &[u8]) {
-        self.0.update(bytes);
+        self.state.update(bytes);
     }
 
     /// Everything `read` holds fed in, after what was before, read a
@@ -76,11 +233,11 @@ impl Sha256 {
     /// The digest of everything fed in.
     #[must_use]
     pub fn finish(self) -> [u8; SHA256] {
-        self.0.finish()
+        self.state.finish()
     }
 }
 
-/// How much a stream is read at once to be hashed ([`Sha256::update_from`],
+/// How much a stream is read at once to be hashed ([`Hashing::update_from`],
 /// [`in_pieces`]): a mebibyte, the fewest reads before a larger piece stops
 /// paying (measurement 0370).
 pub const PIECE: usize = 1 << 20;
@@ -94,7 +251,7 @@ const PIECE_SIZE: NonZeroUsize = match NonZeroUsize::new(PIECE) {
 
 /// Everything `read` holds read to its end, a [`PIECE`] at most at a time,
 /// each piece handed to `each` as it is read; how many bytes there were.
-/// The one loop a stream is read by to be hashed ([`Sha256::update_from`])
+/// The one loop a stream is read by to be hashed ([`Hashing::update_from`])
 /// or copied where it is hashed on its way, a bound on its size or a write
 /// of each piece in `each`.
 ///
@@ -131,6 +288,31 @@ fn in_pieces_of<E: From<io::Error>>(
     }
 }
 
+/// The digest `digest` gives over `bytes`, at once.
+fn once(mut digest: Hashing, bytes: &[u8]) -> [u8; SHA256] {
+    digest.update(bytes);
+    digest.finish()
+}
+
+/// The SHA-256 of one value's own bytes -- a file, a package, a blob, a
+/// statement -- at once.
+#[must_use]
+pub fn content(bytes: &[u8]) -> [u8; SHA256] {
+    once(Hashing::content(), bytes)
+}
+
+/// The SHA-256 of `bytes`, laid out as `standard` fixes, at once.
+#[must_use]
+pub fn standard(standard: Standard, bytes: &[u8]) -> [u8; SHA256] {
+    once(Hashing::standard(standard), bytes)
+}
+
+/// The SHA-256 of `bytes`, as `shared` computes a name by it, at once.
+#[must_use]
+pub fn shared(shared: Shared, bytes: &[u8]) -> [u8; SHA256] {
+    once(Hashing::shared(shared), bytes)
+}
+
 /// A SHA-256 over a domain and a list of fields, each framed by its
 /// length: the one way atomos names a thing by what it is made of -- a
 /// cache key, a kept entry, a state.
@@ -143,14 +325,21 @@ fn in_pieces_of<E: From<io::Error>>(
 /// same fields: a step's key is never a kept block's. The idea is NIST SP
 /// 800-185's `TupleHash`, its framing written as atomos's other formats
 /// write a length.
-#[derive(Debug, Clone)]
-pub struct Framed(Sha256);
+#[derive(Clone)]
+pub struct Framed(State);
+
+impl fmt::Debug for Framed {
+    /// By its name alone: its state is no value to anyone reading.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Framed")
+    }
+}
 
 impl Framed {
     /// A digest of `domain`, what kind of name it is, and no field yet.
     #[must_use]
     pub fn new(domain: &str) -> Self {
-        let mut framed = Self(Sha256::new());
+        let mut framed = Self(State::default());
         framed.field(domain.as_bytes());
         framed
     }
@@ -169,6 +358,36 @@ impl Framed {
     }
 }
 
+/// The SHA-512 a signed statement pins a value by, so that a reader takes
+/// no other value beside it: a release timestamp's index note, named by it.
+/// What atomos signs rests on SHA-512 (REQ-SIGN-95), and a digest pinned
+/// inside a signed statement is part of what is signed. Of a type of its
+/// own, which a [`content`] digest is never mistaken for; made by
+/// [`Pinned::of`], which Clippy refuses but in the one file `ci/owners.tsv`
+/// grants it, or read back as a statement wrote it ([`Pinned::read`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pinned([u8; 64]);
+
+impl Pinned {
+    /// The pin of `bytes`, the value's own bytes.
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        Self(atomos_openssl::sha::sha512(bytes))
+    }
+
+    /// A pin as a statement wrote it, read back.
+    #[must_use]
+    pub const fn read(bytes: [u8; 64]) -> Self {
+        Self(bytes)
+    }
+
+    /// Its bytes, as a statement writes them.
+    #[must_use]
+    pub const fn bytes(&self) -> &[u8; 64] {
+        &self.0
+    }
+}
+
 /// The [`Framed`] digest of `domain` and `fields`, at once.
 #[must_use]
 pub fn framed(domain: &str, fields: &[&[u8]]) -> [u8; SHA256] {
@@ -179,8 +398,10 @@ pub fn framed(domain: &str, fields: &[&[u8]]) -> [u8; SHA256] {
     digest.finish()
 }
 
-/// The SHA-2 digests a format names and a signature may be made over:
-/// what an OpenPGP signature packet says it hashed (EX-5).
+/// The SHA-2 digests a signature is made over, as its format names the
+/// one it took: what an OpenPGP signature packet says it hashed
+/// ([`SignatureFormat::OpenPgp`]; EX-5), and the hash an SSHSIG signs
+/// ([`SignatureFormat::SshSig`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sha2 {
     /// SHA-256.
@@ -192,33 +413,43 @@ pub enum Sha2 {
 }
 
 impl Sha2 {
-    /// The digest of `bytes`.
+    /// The digest of `bytes`, laid out as the signature `format` fixes,
+    /// that a signature of this digest is made over. Only a signature
+    /// format is taken, never another standard:
+    ///
+    /// ```compile_fail
+    /// use atomos_cryptography::digest::{Sha2, Standard};
+    ///
+    /// let _ = Sha2::Sha512.of(Standard::DmVerity, b"bytes");
+    /// ```
     #[must_use]
-    pub fn of(self, bytes: &[u8]) -> Vec<u8> {
+    pub fn of(self, format: SignatureFormat, bytes: &[u8]) -> Vec<u8> {
         match self {
-            Self::Sha256 => sha256(bytes).to_vec(),
-            Self::Sha384 => sha384(bytes).to_vec(),
-            Self::Sha512 => sha512(bytes).to_vec(),
+            Self::Sha256 => once(Hashing::of(Of::Signature(format)), bytes).to_vec(),
+            Self::Sha384 => atomos_openssl::sha::sha384(bytes).to_vec(),
+            Self::Sha512 => atomos_openssl::sha::sha512(bytes).to_vec(),
         }
     }
 
     /// How long its digest is, in bytes.
     #[must_use]
     pub fn length(self) -> usize {
+        self.policy().length()
+    }
+
+    /// The cryptography standard's name for it, which OpenSSL's for a
+    /// verifier is taken from.
+    pub(crate) fn policy(self) -> crate::policy::Digest {
         match self {
-            Self::Sha256 => SHA256,
-            Self::Sha384 => 48,
-            Self::Sha512 => 64,
+            Self::Sha256 => crate::policy::Digest::Sha256,
+            Self::Sha384 => crate::policy::Digest::Sha384,
+            Self::Sha512 => crate::policy::Digest::Sha512,
         }
     }
 
     /// OpenSSL's name for it, for a verifier.
     pub(crate) fn message_digest(self) -> MessageDigest {
-        match self {
-            Self::Sha256 => MessageDigest::sha256(),
-            Self::Sha384 => MessageDigest::sha384(),
-            Self::Sha512 => MessageDigest::sha512(),
-        }
+        self.policy().message_digest()
     }
 }
 
@@ -259,18 +490,6 @@ impl Revoking {
     }
 }
 
-/// The SHA-384 of `bytes`.
-#[must_use]
-pub fn sha384(bytes: &[u8]) -> [u8; 48] {
-    atomos_openssl::sha::sha384(bytes)
-}
-
-/// The SHA-512 of `bytes`.
-#[must_use]
-pub fn sha512(bytes: &[u8]) -> [u8; 64] {
-    atomos_openssl::sha::sha512(bytes)
-}
-
 /// SHA-1 as a format's name for something, never as a signature's digest:
 /// an OpenPGP v4 key fingerprint (RFC 9580, 5.5.4.2; EX-5). What atomos
 /// trusts a key by is the SHA-256 of the same bytes.
@@ -297,6 +516,10 @@ pub fn git_object_name(object: &[u8]) -> [u8; 20] {
 ///
 /// [`crate::Refused`] where OpenSSL would not compute MD5 -- a library
 /// whose configuration forbids it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a digest OpenSSL computes by its name is one of atomos_cryptography's named digests, and only dpkg's MD5 and CHAP's have no other (CONTRIBUTING.md §13, decision 0159)"
+)]
 pub fn md5_listed(bytes: &[u8]) -> Result<[u8; 16], crate::Refused> {
     let digest = atomos_openssl::hash::hash(MessageDigest::md5(), bytes)?;
     let mut listed = [0; 16];
@@ -357,11 +580,19 @@ impl Checksum {
     ///
     /// [`crate::Refused`] where OpenSSL would not compute it -- MD5, under
     /// a library whose configuration forbids it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a protocol's checksum is computed by OpenSSL's name for it, compared with the peer's and never trusted (CONTRIBUTING.md §13, decision 0159)"
+    )]
     pub fn of(self, bytes: &[u8]) -> Result<Vec<u8>, crate::Refused> {
         Ok(atomos_openssl::hash::hash(self.message_digest(), bytes)?.to_vec())
     }
 
     /// OpenSSL's name for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a protocol's checksum is computed by OpenSSL's name for it, compared with the peer's and never trusted (CONTRIBUTING.md §13, decision 0159)"
+    )]
     fn message_digest(self) -> MessageDigest {
         match self {
             Self::Md5 => MessageDigest::md5(),
@@ -426,8 +657,8 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
     use super::{
-        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed,
-        sha1_fingerprint, sha256, sha512,
+        Checksum, Checksummer, Framed, Hashing, Revoking, Sha2, Shared, SignatureFormat, Standard,
+        content, framed, git_object_name, md5_listed, sha1_fingerprint, shared, standard,
     };
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
@@ -446,27 +677,66 @@ mod tests {
         ),
     ];
 
+    /// A class's constructor at once, and its digest to feed in pieces.
+    type Class = (fn(&[u8]) -> [u8; 32], fn() -> Hashing);
+
+    /// Every class a digest is made in, by its constructor at once and fed
+    /// in pieces.
+    fn classes() -> [Class; 3] {
+        [
+            (content, Hashing::content),
+            (
+                |bytes| standard(Standard::DmVerity, bytes),
+                || Hashing::standard(Standard::DmVerity),
+            ),
+            (
+                |bytes| shared(Shared::ManualDiagram, bytes),
+                || Hashing::shared(Shared::ManualDiagram),
+            ),
+        ]
+    }
+
+    /// Technique: known answer, each class; oracle: FIPS 180-2's SHA-256,
+    /// which every class computes, at once and piece by piece alike.
     #[test]
-    fn the_known_answers_come_out_at_once_and_piece_by_piece() {
-        for (input, expected) in KNOWN {
-            assert_eq!(hex::encode(sha256(input)), expected);
-            let mut fed = Sha256::new();
-            for piece in input.chunks(5) {
-                fed.update(piece);
+    fn each_class_gives_fips_180_2_s_known_answers_at_once_and_piece_by_piece() {
+        for (at_once, fed) in classes() {
+            for (input, expected) in KNOWN {
+                assert_eq!(hex::encode(at_once(input)), expected);
+                let mut digest = fed();
+                for piece in input.chunks(5) {
+                    digest.update(piece);
+                }
+                assert_eq!(hex::encode(digest.finish()), expected);
             }
-            assert_eq!(hex::encode(fed.finish()), expected);
         }
+    }
+
+    /// Technique: equivalence partitioning, one constructor of each class;
+    /// oracle: specification -- a digest says what it is of, and only that.
+    #[test]
+    fn a_digest_says_what_it_is_of_and_nothing_of_its_state() {
+        assert_eq!(format!("{:?}", Hashing::content()), "Hashing(Content)");
+        assert_eq!(
+            format!("{:?}", Hashing::standard(Standard::SpkiPin)),
+            "Hashing(Standard(SpkiPin))"
+        );
+        assert_eq!(
+            format!("{:?}", Hashing::shared(Shared::ManualDiagram)),
+            "Hashing(Shared(ManualDiagram))"
+        );
+        assert_eq!(format!("{:?}", Framed::new("atomos test")), "Framed");
     }
 
     #[test]
     fn a_digest_fed_from_a_reader_is_the_digest_of_what_it_held_and_a_copy_goes_on_alone() {
-        let mut fed = Sha256::new();
+        let mut fed = Hashing::content();
         assert_eq!(fed.update_from(&mut &b"ab"[..]).expect("read"), 2);
         let copy = fed.clone();
         assert_eq!(fed.update_from(&mut &b"c"[..]).expect("read"), 1);
         assert_eq!(hex::encode(fed.finish()), KNOWN[1].1);
-        assert_eq!(copy.finish(), sha256(b"ab"));
-        assert_eq!(format!("{:?}", Sha256::new()), "Sha256");
+        assert_eq!(copy.finish(), content(b"ab"));
+        assert_eq!(format!("{:?}", Hashing::content()), "Hashing(Content)");
     }
 
     /// A reader that gives at most `most` bytes a read, says it was
@@ -505,7 +775,7 @@ mod tests {
         let held: Vec<u8> = (0..super::PIECE * 5 / 2)
             .map(|at| u8::try_from(at % 251).expect("under 251"))
             .collect();
-        let mut fed = Sha256::new();
+        let mut fed = Hashing::content();
         let read = fed
             .update_from(&mut Halting {
                 held: &held,
@@ -515,8 +785,8 @@ mod tests {
             })
             .expect("read");
         assert_eq!(read, held.len() as u64);
-        assert_eq!(fed.finish(), sha256(&held));
-        let failed = Sha256::new()
+        assert_eq!(fed.finish(), content(&held));
+        let failed = Hashing::content()
             .update_from(&mut Halting {
                 held: b"abc",
                 most: 1,
@@ -599,7 +869,7 @@ mod tests {
     /// A gibibyte's SHA-256 read from a file in the page cache: through
     /// `std::io::copy`'s 8 KiB, as the engine's pool, the manifest's digest
     /// and the device writer read before measurement 0370, and in pieces
-    /// of 64 KiB to 4 MiB as [`Sha256::update_from`] reads -- the sizes
+    /// of 64 KiB to 4 MiB as [`Hashing::update_from`] reads -- the sizes
     /// taken in turn, the one first changing every round.
     #[test]
     #[ignore = "a measurement: run it with --ignored when measurement 0370 is taken again, alone, in a release build"]
@@ -607,7 +877,7 @@ mod tests {
         use std::io::{Seek as _, Write as _};
 
         /// The former way: `std::io::copy` into the digest as a writer.
-        struct Written(Sha256);
+        struct Written(Hashing);
         impl std::io::Write for Written {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
                 self.0.update(bytes);
@@ -637,11 +907,11 @@ mod tests {
                 file.rewind().expect("rewound");
                 let started = std::time::Instant::now();
                 let digest = if which == 0 {
-                    let mut written = Written(Sha256::new());
+                    let mut written = Written(Hashing::content());
                     std::io::copy(&mut file, &mut written).expect("copied");
                     written.0.finish()
                 } else {
-                    let mut fed = Sha256::new();
+                    let mut fed = Hashing::content();
                     let size = std::num::NonZeroUsize::new(SIZES[which]).expect("not nought");
                     super::in_pieces_of(&mut file, size, |piece| {
                         fed.update(piece);
@@ -670,7 +940,7 @@ mod tests {
         let mut floor = Vec::new();
         for _ in 0..ROUNDS {
             let started = std::time::Instant::now();
-            assert_eq!(Some(sha256(&held)), expected);
+            assert_eq!(Some(content(&held)), expected);
             floor.push(started.elapsed());
         }
         let (fastest, median) = summary(floor);
@@ -687,11 +957,13 @@ mod tests {
             written.extend_from_slice(&(field.len() as u64).to_le_bytes());
             written.extend_from_slice(field);
         }
-        assert_eq!(framed("atomos test", &[b"ab", b"", b"c"]), sha256(&written));
+        assert_eq!(
+            framed("atomos test", &[b"ab", b"", b"c"]),
+            content(&written)
+        );
         let mut fed = Framed::new("atomos test");
         fed.field(b"ab").field(b"").field(b"c");
-        assert_eq!(fed.clone().finish(), sha256(&written));
-        assert_eq!(format!("{fed:?}"), "Framed(Sha256)");
+        assert_eq!(fed.clone().finish(), content(&written));
         assert_eq!(
             hex::encode(framed("", &[])),
             "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
@@ -739,7 +1011,7 @@ mod tests {
             // Technique: property-based over the bytes, how many a read
             // gives and the piece read into; oracle: the digest of the same
             // bytes at once, and their count.
-            let mut fed = Sha256::new();
+            let mut fed = Hashing::content();
             let mut pieces = 0_usize;
             let read = super::in_pieces_of(
                 &mut Halting { held: &held, most, interrupted: false, failure: None },
@@ -754,38 +1026,59 @@ mod tests {
             .expect("read");
             prop_assert_eq!(read, held.len() as u64);
             prop_assert_eq!(pieces, held.len().div_ceil(size.min(most)));
-            prop_assert_eq!(fed.finish(), sha256(&held));
+            prop_assert_eq!(fed.finish(), content(&held));
+        }
+
+        #[test]
+        fn every_class_is_the_one_sha256_of_its_bytes(bytes in prop::collection::vec(any::<u8>(), 0..300)) {
+            // Technique: property-based, each class against content;
+            // oracle: the classes name why a SHA-256 is computed and
+            // compute the same function -- fed in any two pieces alike.
+            let whole = content(&bytes);
+            for (at_once, fed) in classes() {
+                prop_assert_eq!(at_once(&bytes), whole);
+                let (first, second) = bytes.split_at(bytes.len() / 3);
+                let mut digest = fed();
+                digest.update(first);
+                digest.update(second);
+                prop_assert_eq!(digest.finish(), whole);
+            }
         }
     }
 
     /// FIPS 180-2's "abc" under each other digest here, and RFC 1321's.
     #[test]
     fn every_other_digest_gives_its_known_answer_for_abc() {
-        for (digest, expected) in [
-            (Sha2::Sha256, KNOWN[1].1),
+        for (digest, expected, word) in [
+            (Sha2::Sha256, KNOWN[1].1, "SHA-256"),
             (
                 Sha2::Sha384,
                 "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed\
                  8086072ba1e7cc2358baeca134c825a7",
+                "SHA-384",
             ),
             (
                 Sha2::Sha512,
                 "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
                  2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+                "SHA-512",
             ),
         ] {
-            let computed = digest.of(b"abc");
+            let computed = digest.of(SignatureFormat::OpenPgp, b"abc");
             assert_eq!(hex::encode(&computed), expected, "{digest:?}");
             assert_eq!(computed.len(), digest.length(), "{digest:?}");
+            assert_eq!(
+                digest.of(SignatureFormat::SshSig, b"abc"),
+                computed,
+                "{digest:?}"
+            );
+            assert_eq!(digest.policy().word(), word, "{digest:?}");
+            assert_eq!(
+                digest.message_digest().size(),
+                digest.length(),
+                "{digest:?}"
+            );
         }
-        assert_eq!(
-            hex::encode(super::sha384(b"abc")),
-            hex::encode(Sha2::Sha384.of(b"abc"))
-        );
-        assert_eq!(
-            hex::encode(super::sha512(b"abc")),
-            hex::encode(Sha2::Sha512.of(b"abc"))
-        );
         let fingerprint = "a9993e364706816aba3e25717850c26c9cd0d89d";
         assert_eq!(hex::encode(sha1_fingerprint(b"abc")), fingerprint);
         assert_eq!(hex::encode(Revoking::Sha1.of(b"abc")), fingerprint);
@@ -928,8 +1221,8 @@ mod tests {
                 }
                 prop_assert_eq!(fed.finish().expect("finished"), checksum.of(&bytes).expect("at once"));
             }
-            prop_assert_eq!(Checksum::Sha256.of(&bytes).expect("SHA-256"), sha256(&bytes).to_vec());
-            prop_assert_eq!(Checksum::Sha512.of(&bytes).expect("SHA-512"), sha512(&bytes).to_vec());
+            prop_assert_eq!(Checksum::Sha256.of(&bytes).expect("SHA-256"), content(&bytes).to_vec());
+            prop_assert_eq!(Checksum::Sha512.of(&bytes).expect("SHA-512"), atomos_openssl::sha::sha512(&bytes).to_vec());
             prop_assert_eq!(
                 Checksum::Sha1.of(&bytes).expect("SHA-1"),
                 sha1_fingerprint(&bytes).to_vec()

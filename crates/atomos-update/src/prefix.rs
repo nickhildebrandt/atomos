@@ -28,7 +28,7 @@
 //! once the whole system beneath it is (decision 0067, step 3), and it is
 //! cleared as before.
 
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::Hashing;
 use atomos_init::esp::medium::Medium;
 
 use crate::machine::SlotName;
@@ -129,12 +129,23 @@ impl Prefix {
 
 /// What of a part is in place before the source is asked for the rest: how
 /// many of its bytes, and their SHA-256 so far, to be fed what follows.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Begun {
     /// How many bytes.
     pub bytes: u64,
     /// Their SHA-256, fed them.
-    pub hasher: Sha256,
+    pub hasher: Hashing,
+}
+
+impl Default for Begun {
+    /// Nothing in place yet: no bytes, and the digest of a part's content
+    /// fed none.
+    fn default() -> Self {
+        Self {
+            bytes: 0,
+            hasher: Hashing::content(),
+        }
+    }
 }
 
 /// The largest piece the writer reads or writes at once: a mebibyte.
@@ -151,8 +162,8 @@ pub const PIECE: usize = 1 << 20;
 pub fn hashed_from_the_disk(
     device: &dyn Medium,
     (from, to): (u64, u64),
-    mut hasher: Sha256,
-) -> Result<Sha256, std::io::Error> {
+    mut hasher: Hashing,
+) -> Result<Hashing, std::io::Error> {
     let mut buffer = vec![0u8; PIECE];
     let mut at = from;
     while at < to {
@@ -175,7 +186,7 @@ pub fn hashed_from_the_disk(
 ///
 /// What the device said.
 pub fn taken_up(device: &dyn Medium, prefix: &Prefix) -> Result<Option<Begun>, std::io::Error> {
-    let hasher = hashed_from_the_disk(device, (0, prefix.written.bytes), Sha256::new())?;
+    let hasher = hashed_from_the_disk(device, (0, prefix.written.bytes), Hashing::content())?;
     Ok(
         (hasher.clone().finish() == prefix.written.sha256).then_some(Begun {
             bytes: prefix.written.bytes,
@@ -186,7 +197,7 @@ pub fn taken_up(device: &dyn Medium, prefix: &Prefix) -> Result<Option<Begun>, s
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::digest::{Sha256, sha256};
+    use atomos_cryptography::digest::{Hashing, content};
     use atomos_init::esp::medium::Medium;
 
     use super::{Begun, Prefix, Unread, hashed_from_the_disk, taken_up};
@@ -322,7 +333,7 @@ mod tests {
         let prefix = Prefix {
             written: Held {
                 bytes: written,
-                sha256: sha256(&system[..cut]),
+                sha256: content(&system[..cut]),
             },
             ..noted()
         };
@@ -331,7 +342,7 @@ mod tests {
         // The hash goes on from the beginning: fed the rest, the whole's.
         let whole =
             hashed_from_the_disk(&device, (written, system.len() as u64), hasher).expect("read");
-        assert_eq!(whole.finish(), sha256(&system));
+        assert_eq!(whole.finish(), content(&system));
         // A disk that holds other bytes than were noted: nothing taken up.
         device.0.lock().expect("held")[5] ^= 1;
         assert!(taken_up(&device, &prefix).expect("read").is_none());
@@ -344,7 +355,7 @@ mod tests {
             ..prefix
         };
         assert!(taken_up(&device, &short).is_err());
-        assert!(hashed_from_the_disk(&device, (0, 0), Sha256::new()).is_ok());
+        assert!(hashed_from_the_disk(&device, (0, 0), Hashing::content()).is_ok());
     }
 
     /// Verifies: REQ-UPDATE-220. Technique: syntax. Oracle: specification.

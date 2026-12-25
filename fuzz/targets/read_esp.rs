@@ -49,7 +49,7 @@ fn sealed(label: &mut [u8], range: std::ops::Range<usize>, at: u64) {
         let from = end + 8 + index * 8;
         block[from..from + 8].copy_from_slice(&word.to_le_bytes());
     }
-    let digest = atomos_cryptography::digest::sha256(block);
+    let digest = atomos_cryptography::digest::content(block);
     for (index, word) in digest.as_chunks::<8>().0.iter().enumerate() {
         let from = end + 8 + index * 8;
         block[from..from + 8].copy_from_slice(&u64::from_be_bytes(*word).to_le_bytes());

@@ -226,7 +226,7 @@ fn the_code_does_what_its_profile_says() {
         );
     }
     // A digest is its length.
-    assert_eq!(digest::sha256(b"").len(), policy::Digest::Sha256.length());
+    assert_eq!(digest::content(b"").len(), policy::Digest::Sha256.length());
     for (digest, name, length) in [
         (policy::Digest::Sha256, "SHA-256", 32),
         (policy::Digest::Sha384, "SHA-384", 48),

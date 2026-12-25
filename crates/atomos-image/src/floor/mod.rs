@@ -46,8 +46,6 @@
 //!
 //! [decision 0078]: ../../../docs/decisions/0078-the-tpm-anchored-minimum-version.md
 
-use atomos_cryptography::digest::sha256;
-
 pub mod first;
 pub mod proven;
 
@@ -216,7 +214,10 @@ fn named_as(index: u32, attributes: u32, policy: &[u8], written: bool) -> [u8; 3
     public.extend_from_slice(&u16::try_from(SIZE).unwrap_or(u16::MAX).to_be_bytes());
     let mut out = [0u8; 34];
     out[..2].copy_from_slice(&SHA256.to_be_bytes());
-    out[2..].copy_from_slice(&sha256(&public));
+    out[2..].copy_from_slice(&atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TpmName,
+        &public,
+    ));
     out
 }
 
@@ -907,7 +908,10 @@ mod tests {
         public.extend_from_slice(&0x2204_0014u32.to_be_bytes());
         public.extend_from_slice(&[0, 0, 0, 8]);
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::sha256(&public)),
+            hex::encode(atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::TpmName,
+                &public
+            )),
             "f485b556b50018e4212c5af58d99f80643e7cd46ecb55cb138bd9ffbd53e9a88"
         );
         // And the counter's own: the same layout at its handle.
@@ -916,7 +920,13 @@ mod tests {
         let mut at_ours = Vec::new();
         at_ours.extend_from_slice(&INDEX.to_be_bytes());
         at_ours.extend_from_slice(&public[4..]);
-        assert_eq!(ours[2..], atomos_cryptography::digest::sha256(&at_ours));
+        assert_eq!(
+            ours[2..],
+            atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::TpmName,
+                &at_ours
+            )
+        );
     }
 
     #[test]

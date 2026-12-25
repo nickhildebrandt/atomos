@@ -122,7 +122,7 @@ impl Pin {
     /// what a person compares, and what the journal says.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let digest = crate::digest::sha256(&self.spki);
+        let digest = crate::digest::standard(crate::digest::Standard::SpkiPin, &self.spki);
         format!(
             "SHA256:{}",
             crate::base64::encode(&digest).trim_end_matches('=')

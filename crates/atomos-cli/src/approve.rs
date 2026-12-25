@@ -594,7 +594,7 @@ fn holding(
         for file in [PLANNED, MANIFEST] {
             let at = directory.join(file);
             if at.is_file()
-                && atomos_cryptography::digest::sha256(
+                && atomos_cryptography::digest::content(
                     &std::fs::read(&at).with_context(|| format!("reading {}", at.display()))?,
                 ) == digest
             {

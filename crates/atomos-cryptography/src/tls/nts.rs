@@ -515,7 +515,6 @@ mod tests {
     use atomos_openssl::asn1::Asn1Time;
     use atomos_openssl::bn::BigNum;
     use atomos_openssl::ec::{EcGroup, EcKey};
-    use atomos_openssl::hash::MessageDigest;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{PKey, Private};
     use atomos_openssl::ssl::{
@@ -572,7 +571,9 @@ mod tests {
                     .expect("a root"),
             )
             .expect("a root");
-        builder.sign(&key, MessageDigest::sha256()).expect("signed");
+        builder
+            .sign(&key, crate::policy::Digest::Sha256.message_digest())
+            .expect("signed");
         (builder.build(), key)
     }
 
@@ -619,7 +620,7 @@ mod tests {
                 .expect("an authority");
         }
         builder
-            .sign(authority.1, MessageDigest::sha256())
+            .sign(authority.1, crate::policy::Digest::Sha256.message_digest())
             .expect("signed");
         (builder.build(), key)
     }

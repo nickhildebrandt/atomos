@@ -417,7 +417,7 @@ fn braked_newer(
     trusting: Trusting<'_>,
 ) -> Result<Newest, Error> {
     let publish = Publish {
-        statement: atomos_cryptography::digest::sha256(handed),
+        statement: atomos_cryptography::digest::content(handed),
         signer: &signer,
         version: &manifest.version,
         declared: &manifest.declared,

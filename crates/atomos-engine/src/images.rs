@@ -277,7 +277,7 @@ mod tests {
         let cache = Cache::at(directory.path()).expect("a store");
         let wanted = Digest::read(&format!(
             "sha256:{}",
-            hex::encode(atomos_cryptography::digest::sha256(b"a layer"))
+            hex::encode(atomos_cryptography::digest::content(b"a layer"))
         ))
         .expect("a digest");
         let mut unkept = Vec::new();

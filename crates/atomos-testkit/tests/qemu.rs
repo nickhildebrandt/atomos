@@ -443,7 +443,7 @@ fn kept(
         .flat_map(|(kept, path)| [kept.as_str(), "\t", path, "\n"])
         .collect();
     // The digest's first eight bytes, as one number: sixteen digits.
-    let list = atomos_cryptography::digest::sha256(listed.as_bytes())[..8]
+    let list = atomos_cryptography::digest::content(listed.as_bytes())[..8]
         .iter()
         .fold(0u64, |number, byte| number << 8 | u64::from(*byte));
     let place = directory.join(format!("{package}-{list:016x}"));

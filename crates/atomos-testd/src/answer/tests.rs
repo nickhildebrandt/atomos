@@ -1677,7 +1677,7 @@ fn a_page_claim_s_request_content_is_asked_by_its_digest_alone_whatever_its_leng
         .map(str::to_owned)
         .to_vec()
     };
-    let digest = Said::content(base64.as_bytes(), atomos_cryptography::digest::sha256).written();
+    let digest = Said::content(base64.as_bytes(), atomos_cryptography::digest::content).written();
     let line = |kind: &str, fields: Vec<String>| {
         let claim = Claim {
             id: "web:login".to_owned(),

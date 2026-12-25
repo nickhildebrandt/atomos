@@ -943,7 +943,7 @@ mod tests {
         let disk = Guid::from_bytes([7; 16]);
         let mut bare = [0u8; 16];
         bare.copy_from_slice(
-            &atomos_cryptography::digest::sha256(&[&[7u8; 16][..], b"swap"].concat())[..16],
+            &atomos_cryptography::digest::content(&[&[7u8; 16][..], b"swap"].concat())[..16],
         );
         assert_ne!(derived(disk, "swap"), Guid::from_bytes(bare));
         assert_ne!(derived(disk, "swap"), derived(disk, "root"));

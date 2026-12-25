@@ -16,7 +16,7 @@
 //! (TUF's mix-and-match). Read strictly, in the one form
 //! [`Timestamp::text`] writes.
 
-use atomos_cryptography::digest::sha512;
+use atomos_cryptography::digest::Pinned;
 use atomos_ledger::decimal;
 
 use crate::{Word, digest};
@@ -44,8 +44,8 @@ pub struct Named {
     pub version: u64,
     /// Its note's size in bytes.
     pub size: u64,
-    /// Its note's SHA-512.
-    pub sha512: [u8; 64],
+    /// Its note's SHA-512, as the timestamp pins it.
+    pub sha512: Pinned,
 }
 
 impl Named {
@@ -55,15 +55,27 @@ impl Named {
         Self {
             version,
             size: note.len() as u64,
-            sha512: sha512(note.as_bytes()),
+            sha512: pin(note),
         }
     }
 
     /// Whether `note` is the note it names.
     #[must_use]
     pub fn names(&self, note: &str) -> bool {
-        note.len() as u64 == self.size && sha512(note.as_bytes()) == self.sha512
+        note.len() as u64 == self.size && pin(note) == self.sha512
     }
+}
+
+/// The SHA-512 a timestamp pins the index note `note` by, which a build
+/// pins an index by too ([`crate::verify::pinned`]): the one place a
+/// release index's pin is made.
+#[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a signed statement's pin is made where the statement names its value, the release timestamp alone (REQ-SIGN-95, decision 0159)"
+)]
+pub fn pin(note: &str) -> Pinned {
+    Pinned::of(note.as_bytes())
 }
 
 /// Why a text is not a timestamp.
@@ -87,7 +99,7 @@ impl Timestamp {
             self.expires,
             self.index.version,
             self.index.size,
-            hex::encode(self.index.sha512)
+            hex::encode(self.index.sha512.bytes())
         )
     }
 }
@@ -146,7 +158,7 @@ fn named(text: &str) -> Option<Named> {
     let mut fields = text.split(' ');
     let version = decimal::read(fields.next()?)?;
     let size = decimal::read(fields.next()?)?;
-    let sha512 = digest(fields.next()?)?;
+    let sha512 = Pinned::read(digest(fields.next()?)?);
     fields.next().is_none().then_some(Named {
         version,
         size,
@@ -156,7 +168,7 @@ fn named(text: &str) -> Option<Named> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Named, Timestamp, Unread, read};
+    use super::{Named, Timestamp, Unread, pin, read};
     use crate::Word;
 
     fn timestamp() -> Timestamp {
@@ -166,6 +178,17 @@ mod tests {
             expires: 1_800_000_000,
             index: Named::of(7, "an index's note\n"),
         }
+    }
+
+    /// Requirement: REQ-SIGN-95, a pin is the SHA-512 of the note's bytes.
+    /// Technique: known answer. Oracle: FIPS 180-4's example "abc".
+    #[test]
+    fn a_note_is_pinned_by_its_sha512() {
+        assert_eq!(
+            hex::encode(pin("abc").bytes()),
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
+             2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+        );
     }
 
     /// Requirement: a timestamp's text is one form, read back. Technique:

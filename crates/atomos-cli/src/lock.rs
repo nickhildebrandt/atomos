@@ -561,7 +561,7 @@ const PROJECT: &str = "project";
 fn images_of(root: &Path, project: &Path, places: &[Place]) -> Result<PathBuf, Error> {
     use std::os::unix::ffi::OsStrExt as _;
     let project = crate::reading::project_named(project);
-    let digest = atomos_cryptography::digest::sha256(project.as_os_str().as_bytes());
+    let digest = atomos_cryptography::digest::content(project.as_os_str().as_bytes());
     let directory = root.join(IMAGES).join(hex::encode(&digest[..16]));
     let machines: BTreeSet<&std::ffi::OsStr> = places
         .iter()

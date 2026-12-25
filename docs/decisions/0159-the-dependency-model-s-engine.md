@@ -67,6 +67,32 @@ order the Network Manager makes them in, a plan in that order a type of
 its own, `OrderedPlan`, the only one the manager takes), and the order a configuration's
 accounts are made in, one closure for `validate` and the build.
 
+**Amended 2026-12-25** (the coordinator's ruling on the review of block
+digestconstruction, roadmap M4.134; *Left*, "The digest guard"): the
+guard is construction, with one part that remains a rule over the source.
+Every SHA-256 is made by `atomos_cryptography::digest`'s constructor of
+what it is of -- `content`, `standard(Standard)`, `shared(Shared)` or the
+framing -- and a signature's SHA-2 by `Sha2::of(SignatureFormat, ..)`;
+Clippy and cargo-deny refuse every other way by rows of `ci/owners.tsv`;
+`ci/digests.tsv` and its rule are deleted. **The part that remains:** the
+`lint` stage's rule of §13 digests still finds a length fed to a digest by
+hand outside the framing, `.update(&(x.len() as u64).to_le_bytes())`. The
+reason: a content digest takes a value's bytes as they come -- a file read
+in pieces, a package as it arrives -- so no type can tell those bytes from a
+length written into them by hand, which is a second framing of a name
+(§5a); the finding names that one shape, lists no exception, and spares
+only the framing's own file.
+
+**Amended 2026-12-26** (the coordinator's ruling on folding block
+digestconstruction over the release index and S3, roadmap M4.134): a
+digest a signed statement pins is SHA-512 (REQ-SIGN-95) and of a type of
+its own, `digest::Pinned`, made by `Pinned::of` in the release timestamp
+alone, which `ci/owners.tsv` grants. S3's protocol checksums (`Checksum`,
+decision 0348) stay OpenSSL's digests by their names, compared with the
+peer's and never trusted. The other outside formats the workspace's
+digests follow are named as the rest: `Standard::AwsSignatureV4`,
+`SignatureFormat::Ecdsa` (a TPM key's curve) and `Shared::K3sJoinToken`.
+
 ## Context
 
 atomos reads many graphs, and each was a walk written for its place. On
@@ -263,3 +289,5 @@ Both are named by the coordinator (2026-12-22, 14:50).
   named standard, a name another program shares), clippy's
   `disallowed-types` and `disallowed-methods` refusing the raw hash
   outside it, and `ci/digests.tsv` and the legacy block deleted.
+  Built 2026-12-25 (block digestconstruction, roadmap M4.134), with one
+  part left a rule over the source: see the amendment of 2026-12-25 above.

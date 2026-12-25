@@ -10,7 +10,6 @@
 mod common;
 
 use atomos_config::schema::Config;
-use atomos_cryptography::digest::sha256;
 use atomos_engine::keys::Key;
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::build::Build;
@@ -299,8 +298,14 @@ fn a_file_a_step_reads_reaches_its_key() {
     let plan_with = |contents: &[u8]| {
         let mut aux = Auxiliary::new();
         assert!(aux.is_empty());
-        aux.insert(Need::file("./motd"), sha256(contents));
-        aux.insert(Need::file("./issue"), sha256(b"static"));
+        aux.insert(
+            Need::file("./motd"),
+            atomos_cryptography::digest::content(contents),
+        );
+        aux.insert(
+            Need::file("./issue"),
+            atomos_cryptography::digest::content(b"static"),
+        );
         assert_eq!((aux.len(), aux.is_empty()), (2, false));
 
         let registry = Registry::new(
@@ -329,8 +334,14 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
     // were named in.
     let plan_with = |order: [&'static str; 2]| {
         let mut aux = Auxiliary::new();
-        aux.insert(Need::file("./motd"), sha256(b"hello"));
-        aux.insert(Need::file("./issue"), sha256(b"static"));
+        aux.insert(
+            Need::file("./motd"),
+            atomos_cryptography::digest::content(b"hello"),
+        );
+        aux.insert(
+            Need::file("./issue"),
+            atomos_cryptography::digest::content(b"static"),
+        );
 
         let registry = Registry::new(
             vec![Box::new(Reads(order.into_iter().map(Need::file).collect()))],

@@ -19,7 +19,7 @@
 
 use std::time::SystemTime;
 
-use atomos_cryptography::digest::sha512;
+use atomos_cryptography::digest::Pinned;
 use atomos_cryptography::signature::Namespace;
 use atomos_ledger::key::{self, Distrusted, Verifier};
 use atomos_ledger::note;
@@ -208,8 +208,8 @@ pub fn newest(
 ///
 /// [`Unverified::Unpinned`] where its note is not the one pinned, and
 /// [`index()`]'s errors.
-pub fn pinned(index: &str, trusted: &[Verifier], sha512: &[u8; 64]) -> Result<Index, Unverified> {
-    if self::sha512(index.as_bytes()) != *sha512 {
+pub fn pinned(index: &str, trusted: &[Verifier], sha512: &Pinned) -> Result<Index, Unverified> {
+    if crate::timestamp::pin(index) != *sha512 {
         return Err(Unverified::Unpinned);
     }
     self::index(index, trusted)

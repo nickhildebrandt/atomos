@@ -312,7 +312,7 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
         // Made again, the same bytes (§13): a test image is kept in the cache
         // by the digest of the one it was made from.
         assert_eq!(
-            atomos_cryptography::digest::sha256(
+            atomos_cryptography::digest::content(
                 &deliver::tested(
                     &shipped,
                     &deliver::Daemon::alone(b"a daemon"),
@@ -320,7 +320,7 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
                 )
                 .expect("again")
             ),
-            atomos_cryptography::digest::sha256(&tested)
+            atomos_cryptography::digest::content(&tested)
         );
     }
     // What is no UKI is refused, not fitted.
@@ -2341,7 +2341,7 @@ impl SoftwareTpm {
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
-                hex::encode(atomos_cryptography::digest::sha256(event))
+                hex::encode(atomos_cryptography::digest::content(event))
             ))
             .output()
             .expect("tpm2_pcrextend runs");

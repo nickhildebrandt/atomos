@@ -232,7 +232,7 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     let pinned =
         atomos_engine::lock::read(&text).map_err(|error| Error::Lock(lock.to_owned(), error))?;
     let laid = into.join(hex::encode(
-        &atomos_cryptography::digest::sha256(text.as_bytes())[..8],
+        &atomos_cryptography::digest::content(text.as_bytes())[..8],
     ));
     if laid.is_dir() {
         return Ok(laid);
@@ -670,7 +670,7 @@ pub(crate) mod tests {
         assert_eq!(
             laid,
             into.path().join(hex::encode(
-                &atomos_cryptography::digest::sha256(&text)[..8]
+                &atomos_cryptography::digest::content(&text)[..8]
             ))
         );
         assert_eq!(

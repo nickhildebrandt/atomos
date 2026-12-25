@@ -108,7 +108,7 @@ impl Key {
         // by is SHA-256 of the same bytes, which no collision reaches (the
         // cryptography standard of 2026-12-13).
         let fingerprint = atomos_cryptography::digest::sha1_fingerprint(&framed);
-        let pin = atomos_cryptography::digest::sha256(&framed);
+        let pin = atomos_cryptography::digest::content(&framed);
         Ok(Self {
             created,
             public,

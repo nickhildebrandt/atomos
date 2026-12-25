@@ -606,7 +606,7 @@ impl Resource {
     /// digests.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        atomos_cryptography::digest::sha256(self.canonical().as_bytes())
+        atomos_cryptography::digest::content(self.canonical().as_bytes())
     }
 
     /// The resource a canonical text spells.
@@ -845,7 +845,7 @@ impl Catalogue {
     /// The SHA-256 of its text: one catalogue, one digest.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        atomos_cryptography::digest::sha256(self.canonical().as_bytes())
+        atomos_cryptography::digest::content(self.canonical().as_bytes())
     }
 
     /// The catalogue a text holds.

@@ -149,6 +149,10 @@ deny = [
     { crate = "mdbook-preprocessor", wrappers = ["atomos-manual-build", "mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-renderer", wrappers = ["mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
+    # §13: RustCrypto's SHA-2 would be a second SHA-256 beside
+    # atomos_cryptography::digest's; mdbook-html, of the manual's toolchain,
+    # names its assets by it.
+    { crate = "sha2", wrappers = ["mdbook-html"], reason = "a SHA-256 is atomos_cryptography::digest's (CONTRIBUTING.md §13, decision 0159); the manual's toolchain names its assets by its own, outside the product (decision 0070)" },
     # Three crates no crate may bring back (decision 0068, amended 2026-12-20):
     # gitoxide, which read the commit a build is made from until the tooling
     # stated it with Git itself, and the SHA-1 with collision detection

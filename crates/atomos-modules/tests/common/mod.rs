@@ -972,7 +972,7 @@ fn golden_entry(path: &str, entry: &Entry) -> String {
             out.push_str("\n(no newline at the end)\n");
         }
     } else {
-        let digest = hex::encode(atomos_cryptography::digest::sha256(bytes));
+        let digest = hex::encode(atomos_cryptography::digest::content(bytes));
         let _ = writeln!(out, "({} bytes, not text, SHA-256 {digest})", bytes.len());
     }
     out

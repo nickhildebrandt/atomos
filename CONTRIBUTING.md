@@ -9396,14 +9396,30 @@ that no two lists of fields feed one stream of bytes and no name of one kind
 is a name of another. A key hashed from a formatted string, or a
 length-prefixing written once more by hand, is a second way of saying the
 same thing (§5a). So is every other thing atomos names by its parts -- a
-disk's identifiers, a profile's UUID, a test's device key. The `lint`
-stage's rule of §13 digests (`atomos-conformance`) fails a length fed to a
-digest by hand outside the framing, and holds the rest the other way round,
-not by the shapes a hand framing takes: a source a build compiles that
-computes a SHA-256 itself is a row of `ci/digests.tsv`, which says why --
-the digest of one value's own bytes, bytes a named standard lays out, or a
-name a program outside the workspace computes alike -- and a source not
-there fails, as does a row whose source computes none.
+disk's identifiers, a profile's UUID, a test's device key. **Every other
+SHA-256 is made by the constructor of what it is of**, by construction
+([decision 0159](docs/decisions/0159-the-dependency-model-s-engine.md#left)):
+`atomos_cryptography::digest` exports no bare SHA-256, only `content` (one
+value's own bytes, read whole or in pieces), `standard(Standard)` (bytes a
+named standard lays out, one variant a standard), `shared(Shared)` (a name a
+program outside the workspace computes alike, one variant a program) and the
+framing, each at once or fed in pieces through a `Hashing` that has no
+other constructor; a signature takes its digest through `digest::Sha2`, the
+format's name for it, for a `SignatureFormat` alone, and OpenSSL's name for
+a signer through `policy::Digest`. A new standard or program is a new variant, its source in
+its doc. Clippy refuses OpenSSL's SHA-256 -- its type, its function, its name
+for a signer, its digest by name -- outside `digest.rs`, `policy.rs`, CHAP's
+`chap.rs` (MD5 by name) and `atomos-openssl`'s own tests, the kernel's
+(`AF_ALG`) outside the two programs that link the C library alone -- its
+address is made in `atomos-syscall` alone --, and
+cargo-deny RustCrypto's `sha2` outside the manual's toolchain: rows of
+`ci/owners.tsv` (§7a rule 17). The CI's driver, which links no crate of the
+product (R9-4), is outside the construction: it asks `openssl` and
+`sha256sum` for a release's sums as their readers compute them. The
+`lint` stage's rule of §13 digests (`atomos-conformance`) fails a length fed
+to a digest by hand outside the framing, which no type tells apart from a
+content digest's bytes: the one part of the guard left a rule over the
+source (decision 0159, amended 2026-12-25).
 
 There is **one store**, a file per key. A btrfs backend was foreseen when the
 tree being built lived on disk and a subvolume snapshot would have made "the

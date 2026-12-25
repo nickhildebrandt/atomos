@@ -1370,7 +1370,7 @@ pub(crate) mod tests {
         );
         let held = |bytes: &[u8]| atomos_update::manifest::Held {
             bytes: bytes.len() as u64,
-            sha256: atomos_cryptography::digest::sha256(bytes),
+            sha256: atomos_cryptography::digest::content(bytes),
         };
         let signed = atomos_update::proof::of_a_build(
             ("office", "laptop"),
@@ -1906,7 +1906,7 @@ pub(crate) mod tests {
         use atomos_syscall::fs::SeekFrom;
         let file = File::open(disk).expect("opened");
         let end = file.metadata().expect("its size").len();
-        let mut hash = atomos_cryptography::digest::Sha256::new();
+        let mut hash = atomos_cryptography::digest::Hashing::content();
         let mut at = 0;
         while let Ok(data) = atomos_syscall::fs::seek(&file, SeekFrom::Data(at)) {
             let hole = atomos_syscall::fs::seek(&file, SeekFrom::Hole(data)).expect("a hole after");

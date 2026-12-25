@@ -354,7 +354,7 @@ fn uuid_of(uuid: &str) -> Option<String> {
 /// The id of a device that names no UUID: its instance's whole name,
 /// hashed, so that any name makes an id of the alphabet ids take.
 fn named(name: &str) -> String {
-    let digest = atomos_cryptography::digest::sha256(name.as_bytes());
+    let digest = atomos_cryptography::digest::content(name.as_bytes());
     format!("name:{}", hex::encode(&digest[..16]))
 }
 

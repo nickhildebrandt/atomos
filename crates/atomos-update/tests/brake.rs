@@ -46,7 +46,7 @@ fn version(n: u32) -> String {
 /// the SHA-256 of its manifest as handed over -- what an approval names.
 fn handed_over(update: &Update, key: &PrivateKey) -> (BTreeMap<String, Vec<u8>>, [u8; 32]) {
     let files = update.served(key);
-    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
+    let statement = atomos_cryptography::digest::content(&files["manifest"]);
     (files, statement)
 }
 
@@ -532,7 +532,7 @@ fn only_an_actor_blocked_by_their_own_count_is_removed_as_a_response() {
         &update(&machine, &version(2), &running, |_| ()).manifest,
         "anna",
     );
-    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
+    let statement = atomos_cryptography::digest::content(&files["manifest"]);
     let mut files = files;
     let (name, bytes) = approval((statement, "anna", acts), &[&anna, &ben]);
     files.insert(name, bytes);

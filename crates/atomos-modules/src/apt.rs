@@ -746,7 +746,7 @@ pub fn install_local(build: &mut Build<'_>, local: &Local) -> Result<(), Error> 
         name: local.name.clone(),
         version: local.version.clone(),
         architecture: local.architecture.clone(),
-        sha256: hex::encode(atomos_cryptography::digest::sha256(&local.deb)),
+        sha256: hex::encode(atomos_cryptography::digest::content(&local.deb)),
         source: local.source.clone(),
     });
     Ok(())

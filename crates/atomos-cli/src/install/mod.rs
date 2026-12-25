@@ -1920,7 +1920,7 @@ mod tests {
         );
         let held = |bytes: &[u8]| atomos_update::manifest::Held {
             bytes: bytes.len() as u64,
-            sha256: atomos_cryptography::digest::sha256(bytes),
+            sha256: atomos_cryptography::digest::content(bytes),
         };
         let signed = atomos_update::proof::of_a_build(
             ("office", "gw"),

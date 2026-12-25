@@ -85,7 +85,7 @@ fn two_compiles_of_the_sources_give_the_same_bytes() {
 fn the_object_is_the_one_its_digest_pins() {
     let directory = tempfile::tempdir().expect("a directory");
     let object = compiled(directory.path(), "ingress.o");
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     hasher.update(&object);
     let digest = hex::encode(hasher.finish());
     assert_eq!(

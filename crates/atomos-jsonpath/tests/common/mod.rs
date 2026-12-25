@@ -14,7 +14,7 @@ pub(crate) const NONE: [&str; 0] = [];
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The hash a `SHA256SUMS` text pins `name` to.

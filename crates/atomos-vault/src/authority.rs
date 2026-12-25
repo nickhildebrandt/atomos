@@ -773,7 +773,13 @@ impl Cluster {
             .first()
             .map_or("", |(_, certificate)| certificate.as_str());
         if secure(token)
-            != Some(hex::encode(atomos_cryptography::digest::sha256(servers.as_bytes())).as_str())
+            != Some(
+                hex::encode(atomos_cryptography::digest::shared(
+                    atomos_cryptography::digest::Shared::K3sJoinToken,
+                    servers.as_bytes(),
+                ))
+                .as_str(),
+            )
         {
             return Err(unreadable(
                 "its token names the hash of another servers' authority".to_owned(),
@@ -870,7 +876,10 @@ pub const TOKEN_BYTES: usize = 32;
 /// A new token for the cluster whose servers' authority's certificate is
 /// `servers` ([`Cluster::token`]).
 fn token(servers: &str) -> Result<SecretString, Error> {
-    let digest = atomos_cryptography::digest::sha256(servers.as_bytes());
+    let digest = atomos_cryptography::digest::shared(
+        atomos_cryptography::digest::Shared::K3sJoinToken,
+        servers.as_bytes(),
+    );
     let mut secret = SecretBox::new(Box::new([0_u8; TOKEN_BYTES]));
     atomos_cryptography::random::private(secret.expose_secret_mut())
         .map_err(failed("drawing a cluster's token"))?;

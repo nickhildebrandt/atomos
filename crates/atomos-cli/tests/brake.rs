@@ -172,7 +172,7 @@ fn published_for(
     std::fs::create_dir_all(&directory).expect("made");
     let signed = manifest.signed(key).expect("signed");
     std::fs::write(directory.join(file), &signed).expect("written");
-    atomos_cryptography::digest::sha256(signed.as_bytes())
+    atomos_cryptography::digest::content(signed.as_bytes())
 }
 
 /// The approval written beside the manifest whose SHA-256 is `statement`
@@ -391,7 +391,7 @@ fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_comp
     assert!(says_whole(&said, "held back and now published"), "{said}");
     assert!(!directory.join("manifest.planned").exists());
     assert_eq!(
-        atomos_cryptography::digest::sha256(
+        atomos_cryptography::digest::content(
             &std::fs::read(directory.join("manifest")).expect("published")
         ),
         statement

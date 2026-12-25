@@ -60,7 +60,7 @@ impl Links {
         bytes: &[u8],
         signature: &Signature,
     ) -> Result<(), Error> {
-        let hash = hex::encode(digest::sha256(bytes));
+        let hash = hex::encode(digest::standard(digest::Standard::AwsSignatureV4, bytes));
         let made = self.signed(CHUNK, &format!("{NOTHING}\n{hash}"))?;
         if made != *signature {
             return Err(Error::ChunkSignature { chunk });
@@ -77,7 +77,10 @@ impl Links {
     /// [`Error::TrailerSignature`] where it is not, and [`Error::Signing`]
     /// where the key would not sign.
     pub(crate) fn trailer(&self, canonical: &[u8], signature: &Signature) -> Result<(), Error> {
-        let hash = hex::encode(digest::sha256(canonical));
+        let hash = hex::encode(digest::standard(
+            digest::Standard::AwsSignatureV4,
+            canonical,
+        ));
         if self.signed(TRAILER, &hash)? == *signature {
             Ok(())
         } else {

@@ -37,6 +37,10 @@ fn hasher(name: &str) -> Result<OwnedFd, io::Error> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the kernel's SHA-256 held to FIPS 180-2's answers where it is made (CONTRIBUTING.md §13)"
+)]
 mod tests {
     use atomos_syscall_process::Errno;
 

@@ -240,7 +240,7 @@ pub(crate) fn forecast(
     signer: &str,
     now: &Reading,
 ) -> Forecast {
-    let statement = atomos_cryptography::digest::sha256(bytes);
+    let statement = atomos_cryptography::digest::content(bytes);
     let acts = acts(before, manifest, (statement, signer));
     let limits = limits(before, manifest);
     let judgements = acts
@@ -462,7 +462,7 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
             (BEFORE, "published before"),
         ] {
             if let Ok(Some((bytes, read))) = manifest_in(&directory, file) {
-                let statement = atomos_cryptography::digest::sha256(&bytes);
+                let statement = atomos_cryptography::digest::content(&bytes);
                 let approval =
                     directory.join(atomos_update::source::Request::Approval { statement }.file());
                 held.push(format!(
@@ -661,7 +661,7 @@ pub(crate) mod tests {
         assert!(
             matches!(blocked.said.last(), Some(Said::Alert(alert)) if alert.starts_with(&format!(
                 "gw will block this publication, {}",
-                hex::encode(atomos_cryptography::digest::sha256(b"second"))
+                hex::encode(atomos_cryptography::digest::content(b"second"))
             ))),
             "{blocked:?}"
         );
@@ -767,7 +767,7 @@ pub(crate) mod tests {
             .signed(&key)
             .expect("signed");
         std::fs::write(gw.join(super::PLANNED), &signed).expect("written");
-        let statement = atomos_cryptography::digest::sha256(signed.as_bytes());
+        let statement = atomos_cryptography::digest::content(signed.as_bytes());
         std::fs::write(
             gw.join(atomos_update::source::Request::Approval { statement }.file()),
             "an approval",

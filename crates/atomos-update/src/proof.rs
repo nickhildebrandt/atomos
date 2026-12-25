@@ -406,7 +406,7 @@ pub fn proves(
     let (administrator, manifest) = signed_for(bytes, (version, path), verifier, whose)?;
     let held = (
         uki.1.len() as u64,
-        atomos_cryptography::digest::sha256(uki.1),
+        atomos_cryptography::digest::content(uki.1),
     );
     names_the_image(&manifest, version, (uki.0, held))?;
     names_the_system(&manifest, version, named_root_hash(uki.1))?;

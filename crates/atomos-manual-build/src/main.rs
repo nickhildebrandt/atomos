@@ -854,7 +854,7 @@ mod tests {
             std::fs::read_to_string(workspace.path().join("site/claims.lock")).expect("written");
         assert!(lock.ends_with(&format!(
             "\n0001-a {}\n",
-            hex::encode(atomos_cryptography::digest::sha256(b"a decision"))
+            hex::encode(atomos_cryptography::digest::content(b"a decision"))
         )));
     }
 

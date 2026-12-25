@@ -205,7 +205,7 @@ impl Tpm {
             .tr_get_name(key.into())
             .map_err(|why| refused("TPM2_LoadExternal", why))?;
         // aHash = SHA-256(approvedPolicy || policyRef), the reference empty.
-        let checked = Digest::try_from(crate::digest::sha256(&authorization.approved).to_vec())
+        let checked = Digest::try_from(a_hash(&authorization.approved))
             .map_err(|why| refused("TPM2_VerifySignature", why))?;
         let signature = PublicKeyRsa::try_from(authorization.signature.clone())
             .and_then(|bytes| RsaSignature::create(HashingAlgorithm::Sha256, bytes))
@@ -268,4 +268,10 @@ impl Tpm {
             }),
         }
     }
+}
+
+/// `TPM2_PolicyAuthorize`'s aHash of the `approved` policy: SHA-256 of it and
+/// its policy reference, which is empty (TPM 2.0 Part 3, 23.16).
+fn a_hash(approved: &[u8]) -> Vec<u8> {
+    crate::digest::standard(crate::digest::Standard::TpmPolicy, approved).to_vec()
 }

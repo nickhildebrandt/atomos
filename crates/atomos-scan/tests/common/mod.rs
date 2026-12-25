@@ -31,7 +31,7 @@ pub(crate) fn gzipped(bytes: &[u8]) -> Vec<u8> {
 
 /// The SHA-256 of `bytes`, in lowercase hexadecimal.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// A document of `body`, tagged `tag`.

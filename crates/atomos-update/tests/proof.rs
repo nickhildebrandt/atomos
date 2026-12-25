@@ -614,7 +614,7 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
     let mut rootless = running_manifest(&machine.key);
     rootless.uki = atomos_update::manifest::Held {
         bytes: 11,
-        sha256: atomos_cryptography::digest::sha256(b"MZ, no line"),
+        sha256: atomos_cryptography::digest::content(b"MZ, no line"),
     };
     let rootless = rootless.signed(&machine.key).expect("signed");
     assert!(matches!(

@@ -1408,7 +1408,10 @@ mod tests {
         block[end..end + 8].copy_from_slice(&ordered(0x0210_da7a_b10c_7a11));
         block[end + 8..end + 16].copy_from_slice(&ordered(at));
         block[end + 16..].fill(0);
-        let sum = atomos_cryptography::digest::sha256(block);
+        let sum = atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::ZfsLabelChecksum,
+            block,
+        );
         for (index, word) in sum.as_chunks::<8>().0.iter().enumerate() {
             let from = end + 8 + index * 8;
             block[from..from + 8].copy_from_slice(&ordered(u64::from_be_bytes(*word)));

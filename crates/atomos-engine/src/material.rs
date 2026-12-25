@@ -755,7 +755,7 @@ mod tests {
         );
         // Its secret is the framed digest of the network (§13), never a
         // digest of a sentence built around the name.
-        let mut sentence = atomos_cryptography::digest::sha256(b"atomos test device: vpn");
+        let mut sentence = atomos_cryptography::digest::content(b"atomos test device: vpn");
         clamped(&mut sentence);
         assert_ne!(
             vpn.private(),

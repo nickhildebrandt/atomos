@@ -262,11 +262,6 @@ const CONFORMANT: &[(&str, &str)] = &[
         "ci/owners.tsv",
         "# The one owner table.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
     ),
-    // The SHA-256s a build computes itself, none (\u{a7}13 digests).
-    (
-        "ci/digests.tsv",
-        "# The digests computed outside the framing.\n# kind: data\n# columns:\tpath\tof\twhy\n",
-    ),
     (
         "clippy.toml",
         concat!(

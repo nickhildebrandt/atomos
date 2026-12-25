@@ -21,7 +21,6 @@ use std::path::Path;
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::Published;
-use atomos_cryptography::digest::sha256;
 use atomos_engine::proof::{Built, Error, Prover};
 use atomos_update::manifest::Held;
 use atomos_vault::administrator::{Day, PrivateKey};
@@ -108,7 +107,7 @@ impl Prover for Proving {
     fn proof(&self, built: &Built<'_>) -> Result<String, Error> {
         let held = |bytes: &[u8]| Held {
             bytes: bytes.len() as u64,
-            sha256: sha256(bytes),
+            sha256: atomos_cryptography::digest::content(bytes),
         };
         let (project, machine) = (self.whose.0.as_str(), self.whose.1.as_str());
         let manifest = atomos_update::proof::of_a_build(
@@ -232,7 +231,7 @@ mod tests {
             (manifest.uki, built.uki),
         ] {
             assert_eq!(held.bytes, bytes.len() as u64);
-            assert_eq!(held.sha256, atomos_cryptography::digest::sha256(bytes));
+            assert_eq!(held.sha256, atomos_cryptography::digest::content(bytes));
         }
         let administrators = [nick];
         assert_eq!(

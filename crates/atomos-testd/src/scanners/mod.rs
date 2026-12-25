@@ -260,7 +260,7 @@ pub(crate) fn standing(
         "held": scanner.held,
         "page": {
             "bytes": page.len(),
-            "sha256": hex::encode(atomos_cryptography::digest::sha256(page)),
+            "sha256": hex::encode(atomos_cryptography::digest::content(page)),
         },
     })
 }

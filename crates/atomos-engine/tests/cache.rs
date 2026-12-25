@@ -13,7 +13,6 @@ use std::path::PathBuf;
 
 use atomos_cache::Store;
 use atomos_cryptography::digest::Framed;
-use atomos_cryptography::digest::sha256;
 use atomos_engine::keys::Key;
 use atomos_engine::layer;
 use atomos_engine::store::{Cache, Retention};
@@ -53,7 +52,7 @@ fn crate_key(seed: &[u8]) -> Key {
         .with("seed", String::from_utf8_lossy(seed)),
         &[atomos_engine::keys::AuxInput {
             name: "seed".to_owned(),
-            digest: sha256(seed),
+            digest: atomos_cryptography::digest::content(seed),
         }],
     )
 }
@@ -322,8 +321,11 @@ fn a_layer_read_back_is_the_change_that_was_written() {
 
 /// The digest of some bytes, as a registry writes it.
 fn digest_of(bytes: &[u8]) -> atomos_oci::digest::Digest {
-    atomos_oci::digest::Digest::read(&format!("sha256:{}", hex::encode(sha256(bytes))))
-        .expect("a digest")
+    atomos_oci::digest::Digest::read(&format!(
+        "sha256:{}",
+        hex::encode(atomos_cryptography::digest::content(bytes))
+    ))
+    .expect("a digest")
 }
 
 #[test]
@@ -904,7 +906,7 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
     let mut seal = Framed::new("atomos kept entry");
     seal.field(name.as_bytes())
         .field(&(foreign.len() as u64).to_le_bytes())
-        .field(&sha256(foreign));
+        .field(&atomos_cryptography::digest::content(foreign));
     let mut sealed = seal.finish().to_vec();
     sealed.extend_from_slice(foreign);
     let mut entry = b"atomos-cache\n".to_vec();

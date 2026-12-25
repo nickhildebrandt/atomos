@@ -98,7 +98,7 @@ fn shown_by(scanner: &Scanner, others: &Value) -> Value {
         .filter(|line| !line.starts_with("-----"))
         .collect();
     let der = atomos_cryptography::base64::decode(&body).expect("the certificate's DER");
-    let digits: Vec<String> = atomos_cryptography::digest::sha256(&der)
+    let digits: Vec<String> = atomos_cryptography::digest::content(&der)
         .iter()
         .map(|byte| hex::encode_upper([*byte]))
         .collect();
