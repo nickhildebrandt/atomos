@@ -2,12 +2,62 @@
 
 **Date:** 2026-12-20 · **Status:** accepted 2026-12-15 by the owner's voice
 (proposed about 22:20, refined about 22:25, approved about 22:28), recorded
-2026-12-20 by the reconciliation of that day (R-08); not built (roadmap
+2026-12-20 by the reconciliation of that day (R-08); built 2026-12-25, amended below (roadmap
 M4.82) · **Absorbs:** [decision 0075](0075-the-vulnerability-scan.md) (the
 scan becomes part of this step) · **Amends:** [decision
 0042](0042-the-warnings-catalogue.md) through Q-479's three levels ·
 **Q-row:** Q-567; [0075](0075-the-vulnerability-scan.md) · **Paragraphs:**
 §6a, §12c, §13
+
+**Amended 2026-12-25** (block advisorystep, roadmap M4.82; implementation
+details within this decision, Q-479, Q-338 and Q-567): **the step is
+built on the finished image, `atomos scan --machine <name>
+--bill-of-materials <image>.cdx.json`** -- its hook into every build stays roadmap M0.34's. Its levels
+are one function's (`atomos_scan::level`): malicious code an error;
+an urgent finding a warning on every machine; Debian's `unimportant` a
+hint; a released fix the image does not hold a warning; the rest a warning
+where the risk analysis weighs it high or critical on the machine, else a
+hint, said once an image. One finding for one root cause (Q-617; the
+coordinator's ruling on the review's finding 1, 2026-12-25): each urgent
+vulnerability is a finding of its own (`known-vulnerability`, "KEV-with-fix
+first"), and every other warning of a package at the version held is one
+finding of that package (`vulnerable-package`), its digest over the facts
+of every vulnerability it holds, the report listing each. A warning is acknowledged by the one
+`Acknowledgement` in the machine's file, of a new kind of knowledge, of
+the image (`Known::Image`), which changes no step of the build. GitHub's
+rating alone and Debian's urgency are weighed as every rating is (the
+point [decision 0287](0287-the-crates-of-crates-io-in-the-scan.md) left to
+this step), and the scan's own rule of what holds an image back is gone.
+The hand list "against atomos's principles" is versioned data with its
+reasons (`atomos_scan::principles`, decision 0300 point 12); "provided by
+atomos" is a typed slot for the conflict detection's derived list. Its
+finding, `software-against-principles`, is a warning held until
+acknowledged, as this decision makes the hand lists, and weighed by its
+entry's impact on the machine as every held finding is. **That conflicts
+with [decision 0300](0300-the-exit-from-debian.md) point 12**, "no
+compilers or languages are in an image", which admits no acknowledgement
+-- under Q-479 an error. It stays a warning until roadmap M24.19 has
+landed (the coordinator's ruling on the review's finding 6, 2026-12-25),
+for one image: atomos's own prober carries Python for ssh-audit, recorded
+as the makeshift `PYTHON` (`atomos_config::makeshift`, until 2027-01-15,
+its carrier M24.19). Until then the step runs after no build (M0.34), so
+nothing withholds the prober; where M0.34 runs it on the prober's image
+before M24.19, the prober's `python3` is answered by that makeshift
+record -- the one dated record of the exception -- never by an
+acknowledgement, which the prober has no machine's file for. **Once M24.19
+has landed, `software-against-principles` becomes an error**: no
+acknowledgement answers it, as point 12 says. Whether NVD and EPSS stay
+stays open, measured twice with live feeds on 2026-12-25 -- on the
+fixture's bill of old versions NVD's CVSS makes 514 of 520 urgent
+findings urgent and changes the level of 20 of 10,092 on a household's
+machine, none on a gateway's, and EPSS changes none; on the bill of a
+desktop image built that day (597 components, 419 source packages) NVD's
+records make all 33 urgent findings urgent -- 4 by NVD's own score, the
+rest by a numbering authority's score only NVD's records carry -- and
+change the level of 33 of 1,695 on a household's machine, none on a
+gateway's, EPSS (on 1,612) none, and one finding a root cause leaves 35
+held findings on a household's machine and 131 on a gateway's ([the
+step](../build/scan.md#the-software-advisory-step)).
 
 ## Context
 

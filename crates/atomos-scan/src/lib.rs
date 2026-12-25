@@ -18,12 +18,17 @@
 //! - [`scanning`] is a scan from the bills to the report, in the steps
 //!   `atomos scan` shows; [`verdict`] is what it holds of them, and what
 //!   it says beside.
+//! - The software-advisory step (decision 0162, roadmap M4.82), which
+//!   absorbs the scan: [`level`] says each finding's level -- Q-479's hint,
+//!   warning or error -- and its severity on the machine, by the risk
+//!   analysis; [`principles`] holds the hand lists versioned with atomos;
+//!   [`step`] raises what was found as entries of the one catalogue, which
+//!   the machine's file acknowledges.
 //!
 //! `atomos scan` runs it where images are built, never on a device. It is
 //! its own crate because what it holds is a responsibility of its own --
-//! the feeds and the matching, their formats being read by
-//! `atomos-security-documents` (decision 0281) -- that the scans of M4.4 to
-//! M4.7 extend.
+//! the feeds, the matching and the step's levels, their formats being read
+//! by `atomos-security-documents` (decision 0281).
 
 #![forbid(unsafe_code)]
 
@@ -31,10 +36,13 @@ pub mod cvss;
 pub mod feeds;
 pub mod fetch;
 pub mod finding;
+pub mod level;
 pub mod matching;
+pub mod principles;
 pub mod report;
 pub mod scanning;
 pub mod semver;
+pub mod step;
 pub mod upstream;
 pub mod verdict;
 
