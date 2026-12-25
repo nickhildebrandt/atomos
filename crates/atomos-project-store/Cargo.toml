@@ -1,0 +1,51 @@
+[package]
+name = "atomos-project-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The project store's objects (Q-491, decision 0375): blobs and trees named by the SHA-512 of their bytes under their kind's domain and kept once, a tree's one encoding and reader, the snapshot of exactly what the build reads, and checkout that overwrites nothing a person changed"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Where a link of the project leads, as the kernel follows it: the one rule
+# the check step holds a copied link to as well (decision 0375).
+atomos-config = { workspace = true }
+# The store of write-once keys the objects are kept in, written whole and
+# linked into place (decision 0307).
+atomos-ledger = { workspace = true }
+# The build's one reader of sources, by which a version is taken and a
+# working directory compared, and the mode a copied file has (§14b).
+atomos-modulekit = { workspace = true }
+# The name every body a statement points at has, a tree's among them
+# (decision 0349).
+atomos-statement = { workspace = true }
+# A file of a checkout written whole beside its place and put into it in
+# one rename, synced with its directory: the one way a file is replaced
+# (`replacement`).
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The framed SHA-512 an object's name is checked against (decision 0074).
+atomos-cryptography = { workspace = true }
+# What a test says of an error, whole (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside it (§5d rules 34 and 51).
+atomos-testkit = { workspace = true }
+# The snapshot's and the tree's laws over generated trees (§7); the afl
+# target is fuzz/targets/read_store_tree.rs.
+proptest = { workspace = true }
+# A directory of a test's own under the target's (§7).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
