@@ -16,6 +16,9 @@ domain = "foundation"
 # it was downloaded, in data/character-database/sources.tsv (§4: OpenSSL's,
 # the one cryptography library).
 atomos-cryptography = { workspace = true }
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
 # glibc's own width table, the WIDTH section of its UTF-8 character map,
 # read from the file Debian's `locales` package installs, which is gzip.
 flate2 = { workspace = true }

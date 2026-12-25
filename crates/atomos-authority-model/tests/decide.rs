@@ -1155,6 +1155,8 @@ fn classified_by_the_build(file: &str, rules: &str) -> Result<(Table, Vec<String
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Verifies: REQ-SEC-7. The build and the decision never drift apart:
     /// for any generated table -- actions with any implicit authorisations
     /// implying any others, package rules for an account, a group or the

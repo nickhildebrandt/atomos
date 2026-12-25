@@ -358,6 +358,8 @@ fn proven() -> impl Strategy<Value = Proven> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     #[test]
     fn what_a_profile_learnt_is_raised_and_never_lowered(
         steps in proptest::collection::vec(

@@ -1469,6 +1469,7 @@ name = "atomos-http"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
  "httparse",
  "proptest",
  "thiserror",
@@ -1823,6 +1824,7 @@ name = "atomos-metadata"
 version = "0.1.0"
 dependencies = [
  "atomos-png",
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -1833,6 +1835,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-namespace",
+ "atomos-testkit",
  "atomos-varlink",
  "proptest",
  "serde_json",
@@ -2576,6 +2579,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -3159,6 +3163,7 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-testkit",
  "flate2",
  "hex",
  "proptest",
