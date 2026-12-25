@@ -75,6 +75,7 @@ workspace	atomos-desktop-testkit 0.1.0	-
 workspace	atomos-device-signer 0.1.0	-
 workspace	atomos-device-simulator 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
+workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
@@ -130,6 +131,7 @@ workspace	atomos-migrate 0.1.0	-
 workspace	atomos-migrate-simulator 0.1.0	-
 workspace	atomos-modulekit 0.1.0	-
 workspace	atomos-modules 0.1.0	-
+workspace	atomos-monitor 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
@@ -627,6 +629,7 @@ workspace-tests	atomos-desktop-testkit 0.1.0	-
 workspace-tests	atomos-device-signer 0.1.0	-
 workspace-tests	atomos-device-simulator 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
+workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
@@ -682,6 +685,7 @@ workspace-tests	atomos-migrate 0.1.0	-
 workspace-tests	atomos-migrate-simulator 0.1.0	-
 workspace-tests	atomos-modulekit 0.1.0	-
 workspace-tests	atomos-modules 0.1.0	-
+workspace-tests	atomos-monitor 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
@@ -1136,6 +1140,7 @@ atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-desktop-entry 0.1.0	-
+atomos-cli	atomos-display-scale 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
 atomos-cli	atomos-epoch 0.1.0	-
@@ -1329,6 +1334,7 @@ atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-
+atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
 atomos-manual-build	atomos-epoch 0.1.0	-

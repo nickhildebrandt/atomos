@@ -1600,7 +1600,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.41** Monitor configurations keyed by connector, vendor, product
   and serial; hotplug coalesced within 200 ms, at most 5 modesets per
   connector per second; windows return to their preferred monitor; EDID
-  read by the fuzzed `read_edid` (ST-15 to ST-17, ST-20).
+  read by the fuzzed `read_edid` (ST-15 to ST-17, ST-20). *Amended
+  2026-12-24 by [decision 0341](../decisions/0341-every-set-of-monitors-remembered.md):*
+  a monitor is keyed by its vendor, product and serial, its connector
+  only between monitors of a set alike in those three or for one with no
+  EDID, since a dock numbers its connectors anew; hot plugs settle before
+  anything moves (REQ-DISPLAY-5), and windows return to their place in
+  each set (REQ-DISPLAY-6).
 - **R22.42** Never map an unsealed client pool (`pread` instead), never
   install a SIGBUS handler, never hold a Rust reference to memory another
   process can write, never `mmap` a client file descriptor outside

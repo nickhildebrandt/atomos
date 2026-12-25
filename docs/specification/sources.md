@@ -179,7 +179,7 @@ entered by the block that adds it.
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | amended 2026-12-24 | in force | owed: DESKTOP |
 | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70 |
 | [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | in force | owed: DESKTOP |
-| [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98; owed: DESKTOP |
+| [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98, REQ-DISPLAY-7; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-22 | in force | REQ-PERM-167; owed: DESKTOP |
@@ -232,6 +232,7 @@ entered by the block that adds it.
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
+| [0341](../decisions/0341-every-set-of-monitors-remembered.md) | - | in force | REQ-DISPLAY-1, REQ-DISPLAY-2, REQ-DISPLAY-3, REQ-DISPLAY-4, REQ-DISPLAY-5, REQ-DISPLAY-6, REQ-DISPLAY-7, REQ-DISPLAY-8, REQ-DISPLAY-9, REQ-DISPLAY-10, REQ-DISPLAY-11, REQ-DISPLAY-12; owed: DESKTOP |
 
 ## Settled questions
 
@@ -2135,7 +2136,7 @@ entered by the block that adds it.
 | M22.6 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.7 | amended 2026-12-21 | in force | owed: DESKTOP |
 | M22.8 | amended 2026-12-22 | in force | owed: DESKTOP |
-| M22.9 | - | in force | owed: DESKTOP |
+| M22.9 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | owed: DESKTOP |
 | M22.10 | amended 2026-12-22 | in force | REQ-PERM-98; owed: DESKTOP, BUS |
 | M22.11 | amended 2026-12-21 | in force | REQ-LOGIN-73, REQ-LOGIN-74, REQ-PERIPHERAL-17; owed: DESKTOP |
 | M22.12 | amended 2026-12-24 | in force | REQ-PERM-99; owed: DESKTOP |
@@ -2179,7 +2180,7 @@ entered by the block that adds it.
 | M22.126 | - | in force | REQ-PERM-152; owed: DESKTOP |
 | M22.127 | amended 2026-12-21 | in force | owed: DESKTOP |
 | M22.75 | amended 2026-12-21 | in force | owed: DESKTOP |
-| M22.76 | - | in force | owed: DESKTOP |
+| M22.76 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | owed: DESKTOP |
 | M22.77 | - | in force | owed: DESKTOP, NET |
 | M22.78 | amended 2026-12-21 | in force | owed: DESKTOP, IDENTITY |
 | M22.128 | amended 2026-12-21 | in force | owed: DESKTOP |
@@ -2239,7 +2240,7 @@ entered by the block that adds it.
 | M22.154 | - | in force | owed: DESKTOP |
 | M22.132 | - | in force | owed: DESKTOP |
 | M22.81 | - | in force | REQ-PERM-98; owed: DESKTOP |
-| M22.82 | - | in force | owed: DESKTOP |
+| M22.82 | amended by [0341](../decisions/0341-every-set-of-monitors-remembered.md) | in force | owed: DESKTOP |
 | M22.83 | - | in force | owed: DESKTOP |
 | M22.71 | - | in force | owed: DESKTOP |
 | M22.72 | - | in force | owed: DESKTOP, IMAGE |
