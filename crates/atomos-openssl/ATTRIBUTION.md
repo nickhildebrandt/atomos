@@ -184,7 +184,12 @@ Changed throughout:
   bytes. `X509StoreContext::{init, verify_cert}` are the owner's, not the
   borrowed form's a verification callback is handed, which could free the
   chain OpenSSL is walking. `SubjectAlternativeName::build` takes no
-  context it never read. `X509VerifyParamRef::set_auth_level` is added.
+  context it never read. `X509VerifyParamRef::set_auth_level` is added, and
+  `X509VerifyParamRef::set_purpose` over `X509_VERIFY_PARAM_set_purpose`,
+  its purposes an enum of the two TLS handshakes (`X509Purpose`), and the
+  host flag `X509CheckFlags::NEVER_CHECK_SUBJECT`; the extended key
+  usage's purposes of the two TLS handshakes, `Nid::{SERVER_AUTH,
+  CLIENT_AUTH}`.
 - **The error queue of a TLS call.** The thread's queue of OpenSSL's
   errors is emptied before every `SSL_connect`, `SSL_accept`,
   `SSL_read_ex`, `SSL_write_ex` and `SSL_shutdown`, as `SSL_get_error(3)`

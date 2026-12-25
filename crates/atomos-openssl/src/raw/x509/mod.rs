@@ -1635,6 +1635,21 @@ mod tests {
         assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "(a name of another form)");
     }
 
+    /// A root without the extension says none; a leaf of both handshakes
+    /// names both purposes, in the order it was built with.
+    #[test]
+    fn a_certificate_s_extended_key_usage_reads_back_as_built() {
+        let (root, _, leaf, _) = chain();
+        assert!(matches!(root.extended_key_usage(), Ok(None)));
+        let purposes = leaf
+            .extended_key_usage()
+            .expect("it decodes")
+            .expect("it has the extension");
+        let named: Vec<Nid> = purposes.iter().map(|purpose| purpose.nid()).collect();
+        assert_eq!(named, [Nid::SERVER_AUTH, Nid::CLIENT_AUTH]);
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
     /// An extension that does not decode is no alternative name, and leaves
     /// no error of OpenSSL's behind for the next call to take for its own.
     #[test]

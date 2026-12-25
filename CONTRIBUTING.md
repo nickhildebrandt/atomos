@@ -2204,6 +2204,7 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-pki` | The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one

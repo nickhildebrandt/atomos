@@ -177,12 +177,10 @@ impl PrivateKey {
         Ok(Self { key })
     }
 
-    /// Its 32-byte seed, in a box that wipes it: what a recovery key's
-    /// printed form writes, and what issues an admission certificate.
-    pub(super) fn seed(&self) -> Result<SecretBox<[u8; key::SEED]>, Error> {
-        self.key
-            .ed25519_seed()
-            .map_err(unusable("the key's seed could not be read"))
+    /// The cryptography's key: what issues an admission certificate, by
+    /// `atomos-pki`'s profile.
+    pub(super) fn signing(&self) -> &key::PrivateKey {
+        &self.key
     }
 
     /// The key in `written`, an encrypted PKCS#8 file, opened with
@@ -358,7 +356,6 @@ mod tests {
             hex::encode(key.public().expect("public").raw()),
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
         );
-        assert_eq!(key.seed().expect("its seed").expose_secret(), &seed);
     }
 
     #[test]

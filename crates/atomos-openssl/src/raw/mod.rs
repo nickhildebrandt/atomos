@@ -491,6 +491,11 @@ mod tests {
             "an X.509 extension",
         ),
         (
+            "NID_client_auth",
+            Offered::Standard,
+            "an extended key usage's purpose",
+        ),
+        (
             "NID_code_sign",
             Offered::Standard,
             "an extended key usage's purpose",
@@ -522,6 +527,11 @@ mod tests {
             "NID_secp521r1",
             Offered::Verified,
             "P-521, the curve of a key someone else signed with",
+        ),
+        (
+            "NID_server_auth",
+            Offered::Standard,
+            "an extended key usage's purpose",
         ),
         (
             "NID_sha1",

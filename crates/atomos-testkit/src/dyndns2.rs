@@ -24,11 +24,12 @@
 //! makes its client (`tls::trust`). The key stays in the test's memory.
 
 use std::fmt;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{
-    self, Issuer, Purpose, Request as Certifying, Role, Serial,
+    self, AlternativeName, ExtendedKeyUsage, Issuer, Request as Certifying, Role, Serial,
 };
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::{Error, Server};
@@ -73,30 +74,39 @@ impl Credentials {
             at(now.saturating_add(AFTER.as_secs())),
         );
         let authorising = Certifying {
-            subject: "atomos test dyndns2 provider authority",
+            subject: Some("atomos test dyndns2 provider authority"),
             serial: Serial::Random,
             from,
             until,
             role: Role::Authority { path_length: 0 },
-            purpose: None,
+            usage: None,
             names: &[],
             permitted: None,
         };
+        let named = [AlternativeName::Address(IpAddr::V4(Ipv4Addr::LOCALHOST))];
         let serving = Certifying {
-            subject: "atomos test dyndns2 provider",
+            subject: Some("atomos test dyndns2 provider"),
             serial: Serial::Random,
             from,
             until,
             role: Role::Leaf,
-            purpose: Some(Purpose::Server),
-            names: &[ADDRESS],
+            usage: Some(ExtendedKeyUsage::Server),
+            names: &named,
             permitted: None,
         };
         let signer = PrivateKey::generate(Kind::Ed25519)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test provider's authority, a test world's below the project's CA (decision 0346)"
+        )]
         let authority =
             certificate::issue(&authorising, &signer.public()?, Issuer::Itself(&signer))?;
         let key = PrivateKey::generate(Kind::Ed25519)?;
         let issuer = Issuer::Authority(&authority, &signer);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test provider's server, certified for its loopback address, a test world's below the project's CA (decision 0346)"
+        )]
         let certificate = certificate::issue(&serving, &key.public()?, issuer)?;
         Ok(Self {
             authority: authority.pem()?,

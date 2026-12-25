@@ -207,7 +207,11 @@ pub fn verify(
     let Some((leaf, above)) = served.split_first() else {
         return Err(Unverified::NoChain(Refused::policy("it holds none")));
     };
-    certificate::verify(leaf, above, std::slice::from_ref(&root.0), Some(at))
+    let moment = certificate::Verification {
+        at: Some(at),
+        ..certificate::Verification::default()
+    };
+    certificate::verify(leaf, above, std::slice::from_ref(&root.0), &moment)
         .map_err(Unverified::Untrusted)?;
     if leaf.x509.is_authority() {
         return Err(Unverified::Authority {
@@ -267,6 +271,10 @@ fn signs_code(certificate: &Certificate) -> Result<Option<bool>, ErrorStack> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "chains of a code signer, which no profile makes: the encoder's own crate's tests of a foreign signature's chain (decision 0346)"
+)]
 mod tests {
     use super::{LENGTH, Names, PREFIX, Root, Unverified, signs_code, verify};
     use crate::certificate::{
@@ -613,12 +621,12 @@ mod tests {
     /// [`FROM`] until [`UNTIL`].
     fn request(subject: &str, role: Role) -> Request<'_> {
         Request {
-            subject,
+            subject: Some(subject),
             serial: Serial::Random,
             from: FROM,
             until: UNTIL,
             role,
-            purpose: None,
+            usage: None,
             names: &[],
             permitted: None,
         }

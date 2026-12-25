@@ -35,12 +35,12 @@
 //!
 //! let key = PrivateKey::generate(Kind::EcdsaP384)?;
 //! let request = Request {
-//!     subject: "a signer",
+//!     subject: Some("a signer"),
 //!     serial: Serial::Fixed(1),
 //!     from: 0,
 //!     until: 86_400,
 //!     role: Role::Leaf,
-//!     purpose: None,
+//!     usage: None,
 //!     names: &[],
 //!     permitted: None,
 //! };
@@ -271,6 +271,10 @@ fn indirect_data(hash: &[u8; 32]) -> Vec<u8> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a CMS signer's certificate, which no profile makes: the encoder's own crate's tests of what signs (decision 0346)"
+)]
 mod tests {
     use super::{
         COMPOSITE, Content, ContentType, Identifier, Signer, digest_arcs, digest_of, indirect_data,
@@ -297,12 +301,12 @@ mod tests {
     pub(super) fn certified(kind: Kind, serial: u32) -> (PrivateKey, Certificate) {
         let key = PrivateKey::generate(kind).expect("a key");
         let request = Request {
-            subject: "a signer",
+            subject: Some("a signer"),
             serial: Serial::Fixed(serial),
             from: 0,
             until: 86_400,
             role: Role::Leaf,
-            purpose: None,
+            usage: None,
             names: &[],
             permitted: None,
         };

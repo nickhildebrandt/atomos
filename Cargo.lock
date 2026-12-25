@@ -685,6 +685,7 @@ dependencies = [
  "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-pki",
  "atomos-pools-model",
  "atomos-programs",
  "atomos-provider-simulator",
@@ -1596,6 +1597,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-pki",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -2882,6 +2884,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-pki",
  "atomos-pools-model",
  "atomos-power",
  "atomos-program-manifest",
@@ -3470,6 +3473,23 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pki"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-json",
+ "atomos-oci",
+ "atomos-testkit",
+ "hex",
+ "jiff",
  "proptest",
  "tempfile",
  "thiserror",
@@ -5167,6 +5187,7 @@ dependencies = [
  "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-pki",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -5240,6 +5261,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-namespace",
+ "atomos-pki",
  "atomos-recovery",
  "atomos-secret",
  "atomos-testkit",

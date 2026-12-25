@@ -114,6 +114,10 @@ impl Nid {
     pub const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
     /// The certificate extension extendedKeyUsage.
     pub const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
+    /// The extended key usage's purpose of a TLS server, `id-kp-serverAuth`.
+    pub const SERVER_AUTH: Nid = Nid(ffi::NID_server_auth);
+    /// The extended key usage's purpose of a TLS client, `id-kp-clientAuth`.
+    pub const CLIENT_AUTH: Nid = Nid(ffi::NID_client_auth);
     /// The extended key usage's purpose of code signing, `id-kp-codeSigning`.
     pub const CODE_SIGN: Nid = Nid(ffi::NID_code_sign);
     /// The cipher AES-128 in CCM mode.

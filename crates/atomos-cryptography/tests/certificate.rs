@@ -480,14 +480,18 @@ fn a_key_verified_alone_signs_nothing_and_issues_nothing() {
             "{}",
             atomos_error::said(&unsigned)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a breaker: a key of no kind the policy names, refused by the encoder itself (decision 0346)"
+        )]
         let unissued = certificate::issue(
             &Request {
-                subject: "verified alone",
+                subject: Some("verified alone"),
                 serial: Serial::Fixed(1),
                 from: 1_797_897_600,
                 until: 1_797_897_600 + 86_400,
                 role: Role::Authority { path_length: 0 },
-                purpose: None,
+                usage: None,
                 names: &[],
                 permitted: None,
             },

@@ -831,19 +831,28 @@ fn a_primary_cut_off_inside_the_handshake_is_out_of_reach_not_without_tls() {
 /// names -- an `iPAddress` (RFC 5280 section 4.2.1.6) -- signed by its own
 /// P-384 key, valid for a day: the certificate and its key, PEM.
 fn certified_for_address(address: &str) -> (String, String) {
-    use atomos_cryptography::certificate::{self, Issuer, Purpose, Request, Role, Serial};
+    use atomos_cryptography::certificate::{
+        self, AlternativeName, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+    };
     use atomos_cryptography::key::{Kind, PrivateKey};
     let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
     let now = i64::try_from(now()).expect("a time certificates write");
+    let named = [AlternativeName::Address(
+        address.parse().expect("an address"),
+    )];
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's primary certified for its address alone, as no profile of the project's CA certifies one (decision 0346)"
+    )]
     let certificate = certificate::issue(
         &Request {
-            subject: "primary",
+            subject: Some("primary"),
             serial: Serial::Random,
             from: now - 60,
             until: now + 86_400,
             role: Role::Leaf,
-            purpose: Some(Purpose::Server),
-            names: &[address],
+            usage: Some(ExtendedKeyUsage::Server),
+            names: &named,
             permitted: None,
         },
         &key.public().expect("its public half"),

@@ -159,16 +159,20 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
 fn certified(kind: Kind) -> (PrivateKey, Certificate) {
     let key = PrivateKey::generate(kind).expect("a key");
     let request = Request {
-        subject: "a signer",
+        subject: Some("a signer"),
         serial: Serial::Random,
         from: 0,
         until: 4_102_444_800,
         role: Role::Leaf,
-        purpose: None,
+        usage: None,
         names: &[],
         permitted: None,
     };
     let public = key.public().expect("its public half");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a CMS signer's certificate, which no profile makes (decision 0346)"
+    )]
     let certificate = certificate::issue(&request, &public, Issuer::Itself(&key)).expect("issued");
     (key, certificate)
 }
