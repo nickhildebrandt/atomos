@@ -824,6 +824,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-lease-names",
  "atomos-mdns",
  "atomos-namespace",
  "atomos-network-plan",
@@ -1943,6 +1944,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress",
+ "atomos-ingress-definition",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-unbound-control",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2191,6 +2212,7 @@ dependencies = [
  "atomos-connection-table",
  "atomos-cryptography",
  "atomos-debian",
+ "atomos-dns",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -2204,6 +2226,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
+ "atomos-lease-names",
  "atomos-mdns",
  "atomos-metrics",
  "atomos-modulekit",
@@ -3789,6 +3812,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-attestation",
  "atomos-bus",
+ "atomos-cargo",
  "atomos-config",
  "atomos-cryptography",
  "atomos-dbus",
