@@ -89,6 +89,19 @@ pub enum Caller {
 }
 
 impl Caller {
+    /// The caller's kind in a word, as the journal's `ATOMOS_CALLER` says
+    /// it: `greeter`, `session` for a session's lock screen, `root` for a
+    /// service of the machine's through PAM, `other`.
+    #[must_use]
+    pub const fn word(&self) -> &'static str {
+        match self {
+            Self::Greeter => "greeter",
+            Self::Session { .. } => "session",
+            Self::Root => "root",
+            Self::Other => "other",
+        }
+    }
+
     /// Who the caller is, for the journal.
     #[must_use]
     pub fn who(&self) -> &'static str {
@@ -165,6 +178,20 @@ mod tests {
             leader,
             foreground: true,
         }
+    }
+
+    #[test]
+    fn each_caller_has_a_word_of_its_own_for_the_journal() {
+        let words = [
+            Caller::Greeter,
+            Caller::Session {
+                account: "alice".to_owned(),
+            },
+            Caller::Root,
+            Caller::Other,
+        ]
+        .map(|caller| caller.word());
+        assert_eq!(words, ["greeter", "session", "root", "other"]);
     }
 
     #[test]

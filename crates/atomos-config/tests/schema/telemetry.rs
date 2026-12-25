@@ -467,3 +467,204 @@ fn a_root_trusted_for_a_clock_and_the_receiver_says_both() {
          every machine that ships its journal there"
     );
 }
+
+/// The project's lines naming the journal's receiver and a security
+/// receiver at `security` beside it, under the domain.
+fn secured_at(security: &str) -> String {
+    format!("{}  security:\n    to: {security}\n", received_at(RECEIVER))
+}
+
+/// The security receiver the project names, as the module's page writes
+/// it.
+const SIEM: &str = "https://siem.office.example.com:4318";
+
+#[test]
+fn a_security_receiver_is_taken_beside_the_journal_s_in_the_same_words() {
+    let config = on(&secured_at(SIEM), POOLED)
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+    let telemetry = &config.telemetry.as_ref().expect("copied").value;
+    let receivers: Vec<(&str, &str, u64)> = telemetry
+        .receivers()
+        .iter()
+        .map(|receiver| {
+            (
+                receiver.field,
+                receiver.to.value.as_str(),
+                receiver.to.defined.line(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        receivers,
+        [("telemetry", RECEIVER, 3), ("telemetry.security", SIEM, 5)]
+    );
+    assert!(config.ships_its_journal());
+    // Both under the domain: each taken by the project's root.
+    assert!(config.trust.is_some());
+    // None named: the journal's alone.
+    assert!(
+        shipping(POOLED)
+            .telemetry
+            .expect("named")
+            .value
+            .security()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_security_receiver_is_held_to_what_the_journal_s_is() {
+    // Named by an address; no https:// address; outside the domain with no
+    // authority; an authority beside one under the domain: refused at the
+    // security receiver's own line, by its own field.
+    for (security, field, line, problem) in [
+        (
+            "https://10.0.0.7:4318".to_owned(),
+            "telemetry.security.to",
+            5,
+            "a receiver named by an address".to_owned(),
+        ),
+        (
+            "http://siem.office.example.com".to_owned(),
+            "telemetry.security.to",
+            5,
+            "not the address of a receiver over HTTPS".to_owned(),
+        ),
+        (
+            "https://siem.example.net:6514".to_owned(),
+            "telemetry.security.to",
+            5,
+            "a receiver outside the project's domain office.example.com, with no authority named"
+                .to_owned(),
+        ),
+        (
+            format!(
+                "{SIEM}\n    authority: |\n      {}",
+                another_authority().trim_end().replace('\n', "\n      ")
+            ),
+            "telemetry.security.authority",
+            6,
+            "an authority for siem.office.example.com, which the project's CA certifies".to_owned(),
+        ),
+    ] {
+        let refused = expect_invalid_on(&secured_at(&security), POOLED);
+        assert_eq!(refused.field, field, "{security}");
+        assert_eq!(refused.location.line, line, "{security}");
+        assert_eq!(refused.problem, problem, "{security}");
+    }
+    // Outside the domain with its authority, taken, and the journal's
+    // receiver under the domain still trusts the project's root.
+    let config = on(
+        &format!(
+            "{}  security:\n    to: https://siem.example.net:6514\n    authority: |\n      {}\n",
+            received_at(RECEIVER),
+            another_authority().trim_end().replace('\n', "\n      ")
+        ),
+        POOLED,
+    )
+    .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+    assert!(config.trust.is_some());
+}
+
+#[test]
+fn the_journal_s_receiver_named_again_as_the_security_receiver_is_refused() {
+    // However it is written: its host in capitals, a closing `/`, or the
+    // port HTTPS takes where none is named.
+    let unported = "https://telemetry.office.example.com";
+    for project in [
+        secured_at(RECEIVER),
+        secured_at(&format!("{RECEIVER}/")),
+        secured_at("https://TELEMETRY.office.example.com:4318"),
+        format!(
+            "{}  security:\n    to: https://telemetry.office.example.com:443/\n",
+            received_at(unported)
+        ),
+    ] {
+        let refused = expect_invalid_on(&project, POOLED);
+        assert_eq!(refused.field, "telemetry.security.to", "{project}");
+        assert_eq!(refused.location.line, 5);
+        assert_eq!(
+            refused.problem,
+            "the journal's receiver named again as the security receiver"
+        );
+        assert!(
+            refused.remedy.starts_with("take the security block out"),
+            "{}",
+            refused.remedy
+        );
+    }
+    // The same host on another port, or under another path, is another
+    // receiver.
+    for other in [
+        "https://telemetry.office.example.com:6514",
+        "https://telemetry.office.example.com:4318/siem",
+    ] {
+        assert!(on(&secured_at(other), POOLED).is_ok(), "{other}");
+    }
+}
+
+#[test]
+fn a_security_receiver_is_refused_a_field_it_does_not_have() {
+    let error = on(&format!("{}    from: gw\n", secured_at(SIEM)), POOLED).expect_err("refused");
+    let said = atomos_error::said(&error);
+    assert!(
+        matches!(&error, Error::Parse { location: Some(at), .. } if at.line == 6),
+        "{said}"
+    );
+    assert!(said.contains("from"), "{said}");
+}
+
+#[test]
+fn a_security_receiver_is_held_until_acknowledged_naming_the_evidence_s_period() {
+    // Decision 0356, item 6, decision 0160: the security receiver keeps
+    // what it is sent by its own rules -- held, raised for the receiver and
+    // the period, at the receiver's line, acknowledged in the project's
+    // file, which names it.
+    let config = on(&secured_at(SIEM), POOLED)
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+    let raised: Vec<_> = atomos_config::caveats::derive(&config)
+        .into_iter()
+        .filter(|warning| warning.id() == "receiver-outside-retention")
+        .collect();
+    assert_eq!(raised.len(), 1, "{raised:?}");
+    let warning = &raised[0];
+    assert_eq!(
+        warning.facts.as_deref(),
+        Some(format!("telemetry.security.to: {SIEM}; retention.security_evidence: 90d").as_str())
+    );
+    assert_eq!(
+        warning.text,
+        format!(
+            "the security receiver {SIEM} (line 5) keeps the machine's security events -- \
+             security evidence, which the project keeps for 90 days \
+             (retention.security_evidence) -- by its own rules, which the project's retention \
+             does not reach: it may keep them longer"
+        )
+    );
+    let (field, at) = warning.at.as_ref().expect("at its line");
+    assert_eq!((field.as_str(), at.line), ("telemetry.security.to", 5));
+    assert!(atomos_config::warnings::of_the_project(&config, warning));
+    // Another period is other facts: an acknowledgement lapses.
+    let kept_longer = on(
+        &secured_at(SIEM).replace("domain:", "retention:\n  security_evidence: 180d\ndomain:"),
+        POOLED,
+    )
+    .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+    let other = atomos_config::caveats::derive(&kept_longer)
+        .into_iter()
+        .find(|warning| warning.id() == "receiver-outside-retention")
+        .expect("raised");
+    assert_ne!(other.digest(), warning.digest());
+    // Without a security receiver, or on a machine that ships nothing:
+    // nothing raised.
+    for quiet in [
+        shipping(POOLED),
+        on(&secured_at(SIEM), "").expect("assembles without a vault"),
+    ] {
+        assert!(
+            atomos_config::caveats::derive(&quiet)
+                .iter()
+                .all(|warning| warning.id() != "receiver-outside-retention")
+        );
+    }
+}

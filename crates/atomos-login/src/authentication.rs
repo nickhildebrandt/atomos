@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::time::Duration;
 
+use atomos_journal::message as catalogue;
 use atomos_secret::{Bytes, SecretString};
 use atomos_syscall::pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
 
@@ -332,6 +333,19 @@ fn same_account(held: Option<&str>, account: &str) -> Result<(), Status> {
     }
 }
 
+/// The catalogue's message an authentication's outcome is recorded as,
+/// and the PAM status it ended with where it failed (decision 0256): a
+/// security receiver takes it by its identity (`atomos_node::security`).
+#[must_use]
+pub fn recorded(outcome: Outcome) -> (&'static catalogue::Message, Option<Status>) {
+    match outcome {
+        Outcome::Authenticated => (&catalogue::AUTHENTICATION_SUCCEEDED, None),
+        Outcome::Guessed(status) | Outcome::Refused(status) | Outcome::Unavailable(status) => {
+            (&catalogue::AUTHENTICATION_FAILED, Some(status))
+        }
+    }
+}
+
 /// The status an authentication's outcome is said with in the journal.
 #[must_use]
 pub fn said(outcome: Outcome) -> String {
@@ -352,7 +366,9 @@ mod tests {
     use atomos_secret::SecretString;
     use atomos_syscall::pam::{Conversation as _, Message, Status, Style};
 
-    use super::{Authentication, Bridge, Event, Outcome, Silent, said, same_account};
+    use super::{
+        Authentication, Bridge, Event, Outcome, SERVICE, Silent, recorded, said, same_account,
+    };
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
     fn message(style: Style, text: &str) -> Message {
@@ -571,6 +587,39 @@ mod tests {
         assert_eq!(
             said(Outcome::Unavailable(Status::CONV_ERR)),
             "failed closed (PAM_CONV_ERR)"
+        );
+    }
+
+    #[test]
+    fn an_outcome_is_recorded_as_the_catalogue_s_message_with_the_status_it_failed_with() {
+        // Decision 0256: a reader -- the security receiver's selection --
+        // finds the outcome by its identity; only a failure has a status.
+        let (message, status) = recorded(Outcome::Authenticated);
+        assert_eq!(message.name, "authentication-succeeded");
+        assert_eq!(status, None);
+        for (outcome, failed_with) in [
+            (Outcome::Guessed(Status::AUTH_ERR), Status::AUTH_ERR),
+            (Outcome::Refused(Status::ACCT_EXPIRED), Status::ACCT_EXPIRED),
+            (Outcome::Unavailable(Status::SYSTEM_ERR), Status::SYSTEM_ERR),
+        ] {
+            let (message, status) = recorded(outcome);
+            assert_eq!(message.name, "authentication-failed", "{outcome:?}");
+            assert_eq!(status, Some(failed_with), "{outcome:?}");
+        }
+    }
+
+    #[test]
+    fn the_unit_a_siem_takes_its_outcomes_from_is_named_as_the_program() {
+        // Decision 0356: a security receiver takes the outcomes only where
+        // journald says this unit wrote them; the daemon's unit is named
+        // as its program, `atomos-login`, as its PAM service is.
+        assert_eq!(
+            atomos_journal::message::LOGIN_UNIT,
+            format!("{}.service", env!("CARGO_PKG_NAME"))
+        );
+        assert_eq!(
+            atomos_journal::message::LOGIN_UNIT,
+            format!("{SERVICE}.service")
         );
     }
 

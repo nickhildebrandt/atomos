@@ -129,6 +129,10 @@ pub enum Kind {
     /// The receiver the machine ships its journal to (roadmap M7.5): its
     /// address, as the project's `telemetry.to` names it.
     Telemetry,
+    /// The security receiver the machine sends its security events to
+    /// (roadmap M7.55): its address, as the project's `telemetry.security.to`
+    /// names it.
+    Siem,
     /// A file an operator's test places on the machine just before it is
     /// asked, and removes after it (roadmap M3.151, decision 0277 §4): the
     /// test's claim, the path it is placed at, its mode in octal or `-`
@@ -145,7 +149,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -164,6 +168,7 @@ impl Kind {
         Self::Feed,
         Self::Hub,
         Self::Telemetry,
+        Self::Siem,
         Self::Fixture,
         Self::Screen,
     ];
@@ -190,6 +195,7 @@ impl Kind {
             Self::Feed => "feed",
             Self::Hub => "hub",
             Self::Telemetry => "telemetry",
+            Self::Siem => "siem",
             Self::Fixture => "fixture",
             Self::Screen => "screen",
         }
@@ -199,7 +205,12 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Offset | Self::Vault | Self::Telemetry | Self::Screen => 1,
+            Self::Clock
+            | Self::Offset
+            | Self::Vault
+            | Self::Telemetry
+            | Self::Siem
+            | Self::Screen => 1,
             Self::Resolver
             | Self::Gateway
             | Self::Name
@@ -611,7 +622,7 @@ mod tests {
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
              `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
-             `telemetry`, `fixture` or `screen`"
+             `telemetry`, `siem`, `fixture` or `screen`"
         );
     }
 

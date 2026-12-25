@@ -37,6 +37,9 @@ atomos-engine = { workspace = true }
 atomos-error = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
+# The journal's priorities and the one pairing of each with OCSF's
+# severity, which a finding's rating is said in (decision 0356).
+atomos-journal = { workspace = true }
 # The one envelope of every `--json` answer, which the report is written
 # in and read back by (roadmap M3.19).
 atomos-output = { workspace = true }

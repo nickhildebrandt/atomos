@@ -1931,8 +1931,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256
   pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), on `atomos-archive`, whose ZIP
-  reader reads OSV's archive, and on `atomos-output`, whose one envelope of
-  every `--json` answer its report is written in; its build script on
+  reader reads OSV's archive, on `atomos-output`, whose one envelope of
+  every `--json` answer its report is written in, and on `atomos-journal`,
+  whose priorities and their one pairing with OCSF's severity a finding's
+  rating is said in, as a security event shipped to a SIEM is (decision
+  0356); its build script on
   `atomos-epoch`, which works out the epoch of the form it keeps NVD's
   assessments in (§13). It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target

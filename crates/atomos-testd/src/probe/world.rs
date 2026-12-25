@@ -160,6 +160,7 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 | Kind::Radio
                 | Kind::Feed
                 | Kind::Telemetry
+                | Kind::Siem
                 | Kind::Fixture
                 | Kind::Screen,
                 _,
@@ -1131,6 +1132,7 @@ mod tests {
                 Kind::Feed => &["urlhaus", "abuse-ch", "-"],
                 Kind::Hub => &["keeper", "gw"],
                 Kind::Telemetry => &["https://telemetry.example.com:4318"],
+                Kind::Siem => &["https://siem.example.com:4318"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
                 Kind::Screen => &["kiosk"],
             };

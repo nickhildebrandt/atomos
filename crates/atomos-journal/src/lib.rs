@@ -117,6 +117,25 @@ impl Priority {
             .find(|priority| priority.word() == word)
     }
 
+    /// OCSF's `severity_id` of the priority: the one pairing of the
+    /// journal's priorities with OCSF's severities, which a finding's
+    /// rating (`atomos_scan`'s `Rating::mapped`) and a security event
+    /// shipped to a SIEM (`atomos_node::security`) both read -- `emerg`, a
+    /// machine that cannot go on, fatal (6); `alert` and `crit` critical
+    /// (5); `err` high (4); `warning` medium (3); `notice` low (2); `info`
+    /// and `debug` informational (1).
+    #[must_use]
+    pub fn ocsf_severity(self) -> u8 {
+        match self {
+            Self::Emergency => 6,
+            Self::Alert | Self::Critical => 5,
+            Self::Error => 4,
+            Self::Warning => 3,
+            Self::Notice => 2,
+            Self::Info | Self::Debug => 1,
+        }
+    }
+
     /// The priority of that level, `0` to `7`, as the journal's `PRIORITY`
     /// field writes it, or none.
     #[must_use]
@@ -153,6 +172,18 @@ mod tests {
         .collect();
         assert_eq!(written, ["<1>", "<2>", "<3>", "<4>", "<5>", "<6>"]);
         assert_eq!(Priority::Warning.level(), 4);
+    }
+
+    /// Specification: OCSF 1.10's `severity_id` (0 Unknown to 6 Fatal), no
+    /// priority Unknown and the order kept: a more urgent priority is
+    /// never a lesser severity.
+    #[test]
+    fn every_priority_is_an_ocsf_severity_in_its_order() {
+        let paired: Vec<u8> = Priority::ALL
+            .iter()
+            .map(|priority| priority.ocsf_severity())
+            .collect();
+        assert_eq!(paired, [6, 5, 5, 4, 3, 2, 1, 1]);
     }
 
     /// Specification: syslog's levels (RFC 5424, section 6.2.1, table 2)

@@ -579,7 +579,8 @@ fn placed_by_tests(out: &mut String, config: &Config) {
 
 /// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
 /// line: where the machine ships it, which a vault opened at boot needs --
-/// nowhere else is the shipper built.
+/// nowhere else is the shipper built -- and a `siem` line, the security
+/// receiver, where the project names one (roadmap M7.55).
 fn shipped_to(out: &mut String, config: &Config) {
     if let Some(telemetry) = config
         .telemetry
@@ -587,6 +588,9 @@ fn shipped_to(out: &mut String, config: &Config) {
         .filter(|_| config.ships_its_journal())
     {
         world_line(out, Kind::Telemetry, &[&telemetry.value.to.value]);
+        if let Some(security) = telemetry.value.security() {
+            world_line(out, Kind::Siem, &[&security.to.value]);
+        }
     }
 }
 
@@ -1957,6 +1961,7 @@ mod tests {
                 }],
                 hub: None,
                 telemetry: None,
+                security: None,
                 fixtures: Vec::new(),
                 screens: Vec::new(),
             })
@@ -2134,6 +2139,33 @@ mod tests {
         assert_eq!(
             super::world_read(&shipped).map(|read| read.telemetry),
             Ok(Some("https://telemetry.office.example.com:4318".to_owned()))
+        );
+        // A security receiver beside it: a `siem` line after it (M7.55).
+        let secured = on(
+            "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
+             telemetry:\n  to: https://telemetry.office.example.com:4318\n  security:\n    to: \
+             https://siem.office.example.com:4318\n",
+            "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        let secured = super::world(&secured);
+        assert!(
+            secured.contains(
+                "telemetry\thttps://telemetry.office.example.com:4318\n\
+                 siem\thttps://siem.office.example.com:4318\n"
+            ),
+            "{secured}"
+        );
+        assert_eq!(
+            super::world_read(&secured).map(|read| (read.telemetry, read.security)),
+            Ok((
+                Some("https://telemetry.office.example.com:4318".to_owned()),
+                Some("https://siem.office.example.com:4318".to_owned())
+            ))
+        );
+        assert_eq!(
+            super::world_read(&shipped).map(|read| read.security),
+            Ok(None)
         );
         let unshipped = super::world(&shipping(""));
         assert!(!unshipped.contains("telemetry"), "{unshipped}");

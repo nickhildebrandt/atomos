@@ -325,6 +325,12 @@ entries! {
     /// the machine would take any of it.
     PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, Held(Medium), Configuration, None,
         "The project takes no microcode, non-free firmware or patent-pool codecs";
+    /// The project's security receiver (`telemetry.security`), which keeps
+    /// the security events it is sent by its own rules: the project's
+    /// `retention` does not reach it, and what it keeps may outlive the
+    /// period of their class (decisions 0160 and 0356).
+    RECEIVER_OUTSIDE_RETENTION = "receiver-outside-retention", Security, Held(Low), Configuration, None,
+        "The security receiver keeps what it is sent beyond the project's retention";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
     /// no pool, and lost at every start (decision 0094).

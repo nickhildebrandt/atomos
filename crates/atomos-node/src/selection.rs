@@ -31,6 +31,68 @@
 
 use crate::journal::file::Entry;
 
+/// What a shipper sends its receiver: each of the project's receivers is
+/// sent by a shipper of its own, its own unit with its own settings and
+/// cursor, so that one away holds back nothing the other takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selection {
+    /// The journal, as far as it leaves the machine ([`shipped`]):
+    /// `telemetry.to`'s.
+    Journal,
+    /// The security events alone ([`crate::security::selected`]):
+    /// `telemetry.security`'s (decision 0356).
+    Security,
+}
+
+impl Selection {
+    /// Whether `entry` is sent.
+    #[must_use]
+    pub fn admits(self, entry: &Entry) -> bool {
+        match self {
+            Self::Journal => shipped(entry),
+            Self::Security => crate::security::selected(entry),
+        }
+    }
+
+    /// The program's command that ships it: `atomos-node ship-journal`,
+    /// `atomos-node ship-security`.
+    #[must_use]
+    pub const fn command(self) -> &'static str {
+        match self {
+            Self::Journal => "ship-journal",
+            Self::Security => "ship-security",
+        }
+    }
+
+    /// Where its settings are: [`crate::settings::FILE`],
+    /// [`crate::settings::SECURITY_FILE`].
+    #[must_use]
+    pub const fn settings(self) -> &'static str {
+        match self {
+            Self::Journal => crate::settings::FILE,
+            Self::Security => crate::settings::SECURITY_FILE,
+        }
+    }
+
+    /// Its cursor's file in the shippers' one state directory: how far
+    /// each of journald's files was looked at for its receiver.
+    #[must_use]
+    pub const fn cursor(self) -> &'static str {
+        match self {
+            Self::Journal => "cursor",
+            Self::Security => "security-cursor",
+        }
+    }
+
+    /// The selection a command of the program ships, where it names one.
+    #[must_use]
+    pub fn commanded(command: &str) -> Option<Self> {
+        [Self::Journal, Self::Security]
+            .into_iter()
+            .find(|selection| selection.command() == command)
+    }
+}
+
 /// The first account of a person's, as systemd counts them.
 const PEOPLE_FROM: u32 = 1000;
 
@@ -83,7 +145,7 @@ pub fn priority(entry: &Entry) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{personal, priority, shipped};
+    use super::{Selection, personal, priority, shipped};
     use crate::journal::file::Entry;
 
     fn entry(fields: &[(&str, &str)]) -> Entry {
@@ -173,5 +235,39 @@ mod tests {
         }
         assert_eq!(priority(&entry(&[])), 6);
         assert!(!personal(&entry(&[("_UID", "a person")])));
+    }
+
+    #[test]
+    fn each_receiver_s_shipper_has_its_command_settings_and_cursor() {
+        let selections = [Selection::Journal, Selection::Security];
+        assert_eq!(
+            selections.map(Selection::command),
+            ["ship-journal", "ship-security"]
+        );
+        assert_eq!(
+            selections.map(Selection::settings),
+            ["/etc/atomos/telemetry", "/etc/atomos/telemetry-security"]
+        );
+        assert_eq!(
+            selections.map(Selection::cursor),
+            ["cursor", "security-cursor"]
+        );
+        for selection in selections {
+            assert_eq!(Selection::commanded(selection.command()), Some(selection));
+        }
+        assert_eq!(Selection::commanded("ship"), None);
+    }
+
+    #[test]
+    fn the_journal_s_shipper_sends_what_leaves_the_security_shipper_its_events_alone() {
+        let line = entry(&[("MESSAGE", "hello"), ("_UID", "0")]);
+        assert!(Selection::Journal.admits(&line));
+        assert!(!Selection::Security.admits(&line));
+        let logon = entry(&[
+            ("MESSAGE_ID", "8d45620c1a4348dbb17410da57c60c66"),
+            ("_SYSTEMD_UNIT", "systemd-logind.service"),
+        ]);
+        assert!(Selection::Journal.admits(&logon));
+        assert!(Selection::Security.admits(&logon));
     }
 }

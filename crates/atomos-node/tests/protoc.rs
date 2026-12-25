@@ -7,7 +7,8 @@
 //! bytes the shipper wrote, and reads the bytes without a schema to the
 //! same numbers -- over the requests of journald's own files and one made
 //! of every edge the writer has: no field, every severity, the largest
-//! times, text that is not ASCII and bytes that are not UTF-8.
+//! times, integers at an int64's edges, text that is not ASCII and bytes
+//! that are not UTF-8.
 //!
 //! The schema is `collector/logs/v1/logs_service.proto`,
 //! `logs/v1/logs.proto`, `common/v1/common.proto` and
@@ -18,6 +19,8 @@
 //! was taken; `SHA256SUMS` beside them holds them to that, before protoc
 //! reads them. The writer's field numbers are its own reading of those
 //! files; the oracle's are protoc's, so that the two share nothing.
+
+mod common;
 
 use std::io::Write as _;
 use std::process::Stdio;
@@ -39,11 +42,6 @@ const SERVICE: &str = "opentelemetry/proto/collector/logs/v1/logs_service.proto"
 /// The request's message, by its full name.
 const REQUEST: &str = "opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest";
 
-/// The SHA-256 of `bytes`, in hexadecimal.
-fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
-}
-
 /// The schema's files held to `SHA256SUMS`: every file it names is the one
 /// opentelemetry-proto published, and every `.proto` beside them is named.
 fn pinned() {
@@ -56,7 +54,7 @@ fn pinned() {
         let bytes = std::fs::read(format!("{SCHEMA}/{name}"))
             .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         assert_eq!(
-            sha256(&bytes),
+            common::sha256(&bytes),
             hash,
             "{name} is not the file opentelemetry-proto published"
         );
@@ -268,6 +266,8 @@ fn any(name: &str, value: &Value) -> (String, Item) {
         name,
         vec![match value {
             Value::String(text) => scalar("string_value", text),
+            // protoc's text format writes an int64 in decimal.
+            Value::Int(number) => scalar("int_value", number.to_string()),
             Value::Bytes(bytes) => scalar("bytes_value", bytes),
         }],
     )
@@ -423,6 +423,12 @@ fn requests() -> Vec<(&'static str, Request)> {
                 (
                     "raw\u{e9}".to_owned(),
                     Value::Bytes(vec![0xc3, 0x28, 0x5c, 0x30]),
+                ),
+                // An integer at each of an int64's edges, and a class's
+                // number as a security event carries it.
+                (
+                    "ocsf.class_uid".to_owned(),
+                    Value::Int([i64::MIN, -1, 0, 1, 3002, i64::MAX][at % 6]),
                 ),
             ],
         })

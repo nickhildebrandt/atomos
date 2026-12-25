@@ -16,6 +16,29 @@
 
 use std::fmt::Write as _;
 
+use crate::entry::FieldName;
+
+/// The account a message is about, by its name: `ATOMOS_ACCOUNT`, of
+/// [`AUTHENTICATION_SUCCEEDED`] and [`AUTHENTICATION_FAILED`].
+pub const ACCOUNT: FieldName = FieldName::new("ATOMOS_ACCOUNT");
+
+/// Who asked for what a message records, by a word of its sayer's:
+/// `ATOMOS_CALLER`, of [`AUTHENTICATION_SUCCEEDED`] and
+/// [`AUTHENTICATION_FAILED`].
+pub const CALLER: FieldName = FieldName::new("ATOMOS_CALLER");
+
+/// The status a message's act ended with, by its name in its library's
+/// headers -- PAM's `PAM_AUTH_ERR`: `ATOMOS_STATUS`, of
+/// [`AUTHENTICATION_FAILED`].
+pub const STATUS: FieldName = FieldName::new("ATOMOS_STATUS");
+
+/// The unit that says [`AUTHENTICATION_SUCCEEDED`] and
+/// [`AUTHENTICATION_FAILED`]: the login daemon's, named as its program
+/// (roadmap M22.16). A SIEM is sent those messages only where journald says
+/// this unit wrote them (decision 0356), so the daemon's carrier gives its
+/// unit this name, read from here.
+pub const LOGIN_UNIT: &str = "atomos-login.service";
+
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Message {
@@ -39,6 +62,50 @@ impl Message {
         format!("{:032x}", self.id)
     }
 }
+
+/// A person's authentication succeeded: the login daemon judged the
+/// password -- or whatever else PAM asked -- right for the account, for the
+/// greeter, a session's lock screen or a service of the machine's that asks
+/// a person's password through PAM.
+pub static AUTHENTICATION_SUCCEEDED: Message = Message {
+    id: 0x87be_9985_4094_46bd_a54a_d784_726c_6c44,
+    name: "authentication-succeeded",
+    subject: "A person authenticated",
+    explanation: "The login daemon ran PAM's authentication for an account and \
+                  it succeeded: the person proved they are who the account \
+                  is. ATOMOS_ACCOUNT names the account, ATOMOS_CALLER who \
+                  asked -- the greeter, a session's lock screen, or root for \
+                  a service of the machine's such as the text console's \
+                  login or polkit. Shipped to a security receiver as OCSF's \
+                  Authentication, a logon that succeeded.",
+    remedy: "Nothing, where the person was meant to log in. Where nobody \
+             should have, the account's password is known to someone else: \
+             change it, and read the entries of the same account before this \
+             one for the guesses that led to it.",
+};
+
+/// A person's authentication failed: the login daemon judged what was
+/// given wrong, the account may not log in now, or PAM could not judge and
+/// the daemon failed closed.
+pub static AUTHENTICATION_FAILED: Message = Message {
+    id: 0x92a8_b61d_9b0a_4ced_a9a5_47d2_fcf6_4ce6,
+    name: "authentication-failed",
+    subject: "A person's authentication failed",
+    explanation: "The login daemon ran PAM's authentication for an account and \
+                  it did not succeed. ATOMOS_ACCOUNT names the account, \
+                  ATOMOS_CALLER who asked, and ATOMOS_STATUS PAM's status, \
+                  which says why: a wrong password (PAM_AUTH_ERR), an \
+                  account that may not log in now (PAM_ACCT_EXPIRED, \
+                  PAM_NEW_AUTHTOK_REQD, PAM_PERM_DENIED), or a stack that \
+                  could not judge (PAM_SYSTEM_ERR, PAM_AUTHINFO_UNAVAIL), \
+                  where the daemon fails closed. Shipped to a security \
+                  receiver as OCSF's Authentication, a logon that failed.",
+    remedy: "One failure is a mistyped password. Many for one account in a \
+             short time are guesses, which the password policy's throttle \
+             slows down: find who asked, and whether the account's password \
+             must be changed. A stack that could not judge needs its PAM \
+             configuration and the entries around this one read.",
+};
 
 /// A program left out entries of one line of its source, for their number:
 /// [`crate::limit`].
@@ -80,7 +147,12 @@ pub static HARDWARE_CLAIM: Message = Message {
 };
 
 /// Every message of the catalogue, in the order of their names.
-pub static MESSAGES: &[&Message] = &[&ENTRIES_LEFT_OUT, &HARDWARE_CLAIM];
+pub static MESSAGES: &[&Message] = &[
+    &AUTHENTICATION_FAILED,
+    &AUTHENTICATION_SUCCEEDED,
+    &ENTRIES_LEFT_OUT,
+    &HARDWARE_CLAIM,
+];
 
 /// The catalogue as systemd's message catalogue writes it: for each
 /// message, `-- ` and its identifier, its headers, an empty line and its
