@@ -11,6 +11,13 @@
 //! - **Rust** recipes take the workspace's own release profile
 //!   (`Cargo.toml`'s `[profile.release]`), as atomos's programs do, set
 //!   through cargo's `CARGO_PROFILE_RELEASE_*` variables.
+//! - **Go** recipes take [`PROFILE`]'s `go build` flags: a position
+//!   independent program (`-buildmode=pie`, which Go's own default for
+//!   linux/amd64 is not); their debug information is separated as C's is.
+//!   Where a Go recipe builds with cgo, its C takes the C half, through
+//!   `CGO_CFLAGS`, `CGO_CXXFLAGS` and `CGO_LDFLAGS`, which reach the
+//!   program's external link. A Go recipe departs only in the flags of
+//!   [`GO_FLAGS`], each once: one in the profile's place removes it.
 //!
 //! A recipe changes its profile in exactly two ways, each a typed value:
 //!
@@ -56,6 +63,8 @@ pub struct BuildProfile {
     /// The settings of cargo's release profile, `key=value`, as
     /// `Cargo.toml` writes them.
     pub rust: &'static [&'static str],
+    /// The flags of `go build`, in the order they are passed.
+    pub go: &'static [&'static str],
 }
 
 /// The base line's one build profile.
@@ -86,6 +95,7 @@ pub const PROFILE: BuildProfile = BuildProfile {
         "strip=symbols",
         "overflow-checks=true",
     ],
+    go: &["-buildmode=pie"],
 };
 
 /// Which half of the profile a recipe takes: its build system's language.
@@ -95,6 +105,8 @@ pub enum Language {
     C,
     /// Rust through cargo: the release profile's settings.
     Rust,
+    /// Go: `go build`'s flags; its cgo's C takes the C half.
+    Go,
 }
 
 /// Where a setting of the profile goes.
@@ -106,6 +118,8 @@ pub enum Phase {
     Link,
     /// To cargo's release profile.
     Cargo,
+    /// To `go build`.
+    Go,
 }
 
 /// The settings a processor or its features are chosen by, which only the
@@ -139,6 +153,7 @@ impl Setting {
     pub fn phase(&self, language: Language) -> Phase {
         match language {
             Language::Rust => Phase::Cargo,
+            Language::Go => Phase::Go,
             Language::C if self.0.starts_with("-Wl,") || self.0 == "-pie" => Phase::Link,
             Language::C => Phase::Compile,
         }
@@ -146,11 +161,15 @@ impl Setting {
 
     /// Whether it is a setting a recipe of `language` can have: a flag
     /// (`-...`) for C, a `key=value` of a key the release profile sets for
-    /// Rust.
+    /// Rust, and for Go a flag of what `go build` makes of the code alone
+    /// ([`GO_FLAGS`]) -- never one of the flags the plan gives itself, nor
+    /// one of where modules come from (`-mod`, `-modfile`) or of what the
+    /// record keeps (`-trimpath`).
     #[must_use]
     pub fn fits(&self, language: Language) -> bool {
         match language {
             Language::C => self.0.starts_with('-'),
+            Language::Go => GO_FLAGS.iter().any(|flag| self.0.starts_with(flag)),
             Language::Rust => self.0.split_once('=').is_some_and(|(key, value)| {
                 !value.is_empty()
                     && PROFILE
@@ -161,6 +180,11 @@ impl Setting {
         }
     }
 }
+
+/// The `go build` flags a Go recipe can change, each with its value: the
+/// mode of the program it links, and the flags of its compiler and its
+/// assembler.
+pub const GO_FLAGS: [&str; 3] = ["-buildmode=", "-gcflags=", "-asmflags="];
 
 /// Why a change of the profile is not one, or does not fit.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -342,10 +366,11 @@ impl Changes {
             }
             removed.push(setting.as_str());
         }
-        // Cargo's profile sets each key once: a key the profile keeps, or one
-        // added already, is not added again under another value.
+        // Cargo's profile sets each key once, and `go build` takes the last
+        // of a flag given twice: a key the profile keeps, or one added
+        // already, is not added again under another value.
         let key = |setting: &str| match language {
-            Language::Rust => setting
+            Language::Rust | Language::Go => setting
                 .split_once('=')
                 .map_or(setting, |(key, _)| key)
                 .to_owned(),
@@ -378,6 +403,7 @@ impl BuildProfile {
         match language {
             Language::C => self.compile.iter().chain(self.link).copied().collect(),
             Language::Rust => self.rust.to_vec(),
+            Language::Go => self.go.to_vec(),
         }
     }
 
@@ -414,14 +440,15 @@ impl BuildProfile {
             .collect()
     }
 
-    /// The profile as one text, every setting of both halves in order: what
-    /// a recipe's key is made of.
+    /// The profile as one text, every setting of each language in order:
+    /// what a recipe's key is made of.
     #[must_use]
     pub fn canonical(&self) -> String {
         [
             self.compile.join(" "),
             self.link.join(" "),
             self.rust.join(" "),
+            self.go.join(" "),
         ]
         .join("\n")
     }
@@ -486,7 +513,10 @@ mod tests {
     }
 
     /// Requirement: a change removes only the profile's own settings, once,
-    /// and adds only what the recipe lacks, of its language. Technique:
+    /// and adds only what the recipe lacks, of its language -- for Go only
+    /// a flag of what `go build` makes of the code, never one of the plan's
+    /// own, of where modules come from or of what the record keeps.
+    /// Technique:
     /// decision table. Oracle: the profile's settings.
     #[test]
     fn a_change_fits_only_the_profile_it_changes() {
@@ -500,7 +530,26 @@ mod tests {
         );
         let swapped = "departures:\n  - remove: -O2\n    add: -O3\n    measurement: 1\n";
         assert_eq!(fit(swapped, Language::C), Ok(()));
+        let exe = "departures:\n  - remove: -buildmode=pie\n    add: -buildmode=exe\n    \
+                   measurement: 1\n  - add: -gcflags=-B\n    measurement: 1\n";
+        assert_eq!(fit(exe, Language::Go), Ok(()));
         for (text, language) in [
+            (
+                "departures:\n  - add: -overlay=o.json\n    measurement: 1\n",
+                Language::Go,
+            ),
+            (
+                "departures:\n  - add: -trimpath\n    measurement: 1\n",
+                Language::Go,
+            ),
+            (
+                "departures:\n  - add: -tags=a\n    measurement: 1\n",
+                Language::Go,
+            ),
+            (
+                "departures:\n  - add: -buildmode=exe\n    measurement: 1\n",
+                Language::Go,
+            ),
             (
                 "departures:\n  - remove: -O3\n    measurement: 1\n",
                 Language::C,
@@ -577,12 +626,14 @@ mod tests {
         assert_eq!(phase("-Wl,--as-needed", Language::C), Phase::Link);
         assert_eq!(phase("-fPIE", Language::C), Phase::Compile);
         assert_eq!(phase("lto=fat", Language::Rust), Phase::Cargo);
+        assert_eq!(phase("-buildmode=pie", Language::Go), Phase::Go);
         let profile = BuildProfile {
             compile: &["-O2"],
             link: &["-pie"],
             rust: &["lto=fat"],
+            go: &["-trimpath"],
         };
-        assert_eq!(profile.canonical(), "-O2\n-pie\nlto=fat");
+        assert_eq!(profile.canonical(), "-O2\n-pie\nlto=fat\n-trimpath");
     }
 
     /// Requirement: the Rust half is the workspace's own release profile

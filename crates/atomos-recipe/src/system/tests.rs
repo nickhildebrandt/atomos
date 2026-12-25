@@ -3,11 +3,35 @@
 //! The tests of the build systems' forms: each kind's spelling, its
 //! fields and what it refuses at its line.
 
-use super::{Build, Check, Toggle, Written};
+use super::{Build, Check, Switch, Toggle, Written};
 use crate::effective::Format;
 
 fn build(text: &str) -> Result<Build, atomos_yaml::Error> {
     atomos_yaml::read(text)
+}
+
+/// A Go build of one program, built without cgo.
+const GO: &str = "go:\n  programs:\n    - package: ./cmd/a\n      name: a\n      verified_in: \
+                  [Makefile:1]\n  switches:\n    - disable: cgo\n      verified_in: [Makefile:1]\n      \
+                  reason: {upstream: [Makefile:1]}\n";
+
+/// A Go build's one program, as a test of its parts writes it.
+const GO_PROGRAM: &str =
+    "  programs:\n    - package: ./cmd/a\n      name: a\n      verified_in: [Makefile:1]\n";
+
+/// A Go build's one C definition, as a test of its parts writes it.
+const GO_DEFINITIONS: &str =
+    "  definitions:\n    definitions: [-DA=1]\n    verified_in: [Makefile:3]\n";
+
+/// A Go build of `programs`, `more` and the switches `switches`.
+fn go_with(programs: &str, more: &str, switches: &[&str]) -> Result<Build, atomos_yaml::Error> {
+    let mut listed = String::new();
+    for toggle in switches {
+        listed.push_str("    - ");
+        listed.push_str(toggle);
+        listed.push_str("\n      verified_in: [Makefile:2]\n      reason: {row: M24.74}\n");
+    }
+    build(&format!("go:\n{programs}{more}  switches:\n{listed}"))
 }
 
 fn word(text: &str) -> super::Word {
@@ -52,6 +76,7 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
             ],
         ),
         ("cargo:\n  directory: x\n", ["a", "", "", "", "", ""]),
+        (GO, ["a", "", "", "", "-X a=v", ""]),
     ];
     let toggles = [
         Toggle::Enable(word("a"), None),
@@ -96,6 +121,23 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
     assert_eq!(
         cargo.spelled(&Toggle::Disable(word("default"))),
         Ok("--no-default-features".to_owned())
+    );
+    let go = build(GO).expect("go");
+    assert_eq!(
+        go.spelled(&Toggle::Enable(word("cgo"), None)),
+        Ok("CGO_ENABLED=1".to_owned())
+    );
+    assert_eq!(
+        go.spelled(&Toggle::Disable(word("cgo"))),
+        Ok("CGO_ENABLED=0".to_owned())
+    );
+    let refused = go
+        .spelled(&Toggle::Disable(word("netgo")))
+        .expect_err("a tag taken away");
+    assert!(
+        refused.to_string().contains("turns off only cgo"),
+        "{}",
+        atomos_error::said(&refused)
     );
     let make = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
                 verified_in: [a:1]\n  install:\n    targets: [install_sw]\n    \
@@ -597,6 +639,476 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
     }
 }
 
+/// Requirement: a Go build says once whether it builds with cgo -- Go's
+/// own default is whether the build host has a C compiler -- builds a
+/// program at least, gives each tag and each variable once, names each
+/// variable as `importpath.name`, and adds to its cgo's C compile only
+/// definitions, and only where it compiles C (the profile's flags are
+/// the plan's, docs/build/recipes.md, "The build profile"). Technique:
+/// equivalence partitioning of malformed builds, by the one
+/// constructor. Oracle: the `go/build` package's documentation
+/// ("Build Constraints": `cgo` is satisfied where `CGO_ENABLED=1`) and
+/// the module's rules.
+#[test]
+fn a_go_build_says_its_cgo_once_and_each_of_its_parts_once() {
+    for (programs, more, switches, says) in [
+        (
+            GO_PROGRAM,
+            "",
+            &["enable: netgo"][..],
+            "says once whether it builds with cgo",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["enable: cgo", "disable: cgo"][..],
+            "says once whether it builds with cgo",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["enable: cgo", "enable: a", "enable: a"][..],
+            "a: a go build gives",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &[
+                "disable: cgo",
+                "set: a.b\n      value: c",
+                "set: a.b\n      value: d",
+            ][..],
+            "a.b: a go build gives",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["set: cgo\n      value: \"1\""][..],
+            "says once whether it builds with cgo",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["disable: cgo", "set: a\n      value: c"][..],
+            "a: a string a go build's link sets",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["disable: cgo", "set: .b\n      value: c"][..],
+            ".b: a string",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["disable: cgo", "set: a=b.c\n      value: c"][..],
+            "a=b.c: a string",
+        ),
+        (
+            GO_PROGRAM,
+            "",
+            &["disable: cgo", "set: a.1b\n      value: c"][..],
+            "a.1b: a string",
+        ),
+        (
+            "  programs: []\n",
+            "",
+            &["enable: cgo"][..],
+            "builds one program at least",
+        ),
+        (
+            GO_PROGRAM,
+            GO_DEFINITIONS,
+            &["disable: cgo"][..],
+            "without cgo compiles no C",
+        ),
+        (
+            GO_PROGRAM,
+            "  definitions:\n    definitions: [-O3]\n    verified_in: [Makefile:3]\n",
+            &["enable: cgo"][..],
+            "-O3: what a go build adds",
+        ),
+        (
+            GO_PROGRAM,
+            "  definitions:\n    definitions: [-D1A]\n    verified_in: [Makefile:3]\n",
+            &["enable: cgo"][..],
+            "-D1A: what a go build adds",
+        ),
+        (
+            GO_PROGRAM,
+            "  definitions:\n    definitions: []\n    verified_in: [Makefile:3]\n",
+            &["enable: cgo"][..],
+            "what a go build adds",
+        ),
+    ] {
+        let refused = go_with(programs, more, switches).expect_err(says);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{says}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a Go build names each program once, as the file its
+/// build makes in `bin` -- no slash, not `.` or `..` -- since the plan
+/// builds, captures and installs each by that name (second
+/// self-review, finding 6). Technique: equivalence partitioning of
+/// names. Oracle: the plan's `bin/<name>` and `go-symbols-<name>`.
+#[test]
+fn a_go_build_names_each_program_once_as_a_file_of_bin() {
+    for (programs, says) in [
+        (
+            "  programs:\n    - package: ./a\n      name: bin/a\n      verified_in: [Makefile:1]\n",
+            "bin/a: a go build's program",
+        ),
+        (
+            "  programs:\n    - package: ./a\n      name: ..\n      verified_in: [Makefile:1]\n",
+            "..: a go build's program",
+        ),
+        (
+            "  programs:\n    - package: ./a\n      name: a\n      verified_in: [Makefile:1]\n    \
+             - package: ./b\n      name: a\n      verified_in: [Makefile:1]\n",
+            "a: a go build's program",
+        ),
+    ] {
+        let refused = go_with(programs, "", &["enable: cgo"]).expect_err(says);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{says}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: what a build is given as a path inside the release --
+/// a Go program's package, an embedded directory's `from` and `into`,
+/// a Go or cargo build's directory -- neither leaves the release nor is
+/// read as an option of the build: `go build` reads a package
+/// `-toolexec=/x` after `-o` as its flag, past the profile's `GO_FLAGS`,
+/// and `cp -R` writes an `into` of `../../destination` outside the module
+/// (k3srecipe review, finding 4). Technique: a breaker row for each
+/// field. Oracle: [`ReleasePath`]'s grammar.
+#[test]
+fn every_path_a_build_is_given_stays_inside_the_release() {
+    let program = |package: &str| {
+        format!(
+            "  programs:\n    - package: {package}\n      name: a\n      verified_in: [Makefile:1]\n"
+        )
+    };
+    let embedded = |from: &str, into: &str| {
+        format!(
+            "  embedded:\n    - from: {from}\n      into: {into}\n      verified_in: [Makefile:1]\n"
+        )
+    };
+    for (programs, more, says) in [
+        (
+            program("-toolexec=/x"),
+            String::new(),
+            "-toolexec=/x: a go build's program is a main package of its own",
+        ),
+        (
+            program("../a"),
+            String::new(),
+            "../a: a go build's program is a main package of its own",
+        ),
+        (
+            program("/a"),
+            String::new(),
+            "/a: a go build's program is a main package of its own",
+        ),
+        // A package of another module, or named as one, is no
+        // directory of the main module.
+        (
+            program("k8s.io/kubernetes/cmd/kubelet"),
+            String::new(),
+            "k8s.io/kubernetes/cmd/kubelet: a go build's program is a main package of its own",
+        ),
+        (
+            program("cmd/a"),
+            String::new(),
+            "cmd/a: a go build's program",
+        ),
+        // A pattern of packages is no one directory.
+        (
+            program("./cmd/..."),
+            String::new(),
+            "./cmd/...: a go build's program",
+        ),
+        (
+            program("./a"),
+            embedded("manifests", "../../destination"),
+            "../../destination: a build's directory or file is one within the release",
+        ),
+        (
+            program("./a"),
+            embedded("manifests", "-o"),
+            "-o: a build's directory or file is one within the release",
+        ),
+        (
+            program("./a"),
+            embedded("/etc", "pkg/embed"),
+            "/etc: a build's directory or file is one within the release",
+        ),
+        (
+            program("./a"),
+            "  directory: ../src\n".to_owned(),
+            "../src: a build's directory or file is one within the release",
+        ),
+    ] {
+        let refused = go_with(&programs, &more, &["enable: cgo"]).expect_err(says);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{says}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    let built = go_with(
+        &program("./a"),
+        &embedded("manifests", "pkg/embed"),
+        &["enable: cgo"],
+    )
+    .expect("a go build");
+    let Build::Go(go) = &built else {
+        panic!("a go build");
+    };
+    assert_eq!(
+        (
+            go.embedded()[0].from.as_str(),
+            go.embedded()[0].into.as_str()
+        ),
+        ("manifests", "pkg/embed")
+    );
+    let cargo = build("cargo:\n  directory: ../x\n").expect_err("a cargo directory outside");
+    assert!(
+        atomos_error::said(&cargo).contains("../x: a build's directory or file is one within"),
+        "{}",
+        atomos_error::said(&cargo)
+    );
+}
+
+/// Requirement: a `set` writes its value, or takes it from the release
+/// -- its tag, its commit or the first digits of it, its date -- one
+/// way, and a Go `set` that is a module's version or replacement says
+/// which, held to that module in Go's record of the build as well
+/// (k3srecipe review, finding 2). Technique: equivalence partitioning
+/// of the ways a value is given, with boundary values of `digits`.
+/// Oracle: the module's rules.
+#[test]
+fn a_set_writes_its_value_or_takes_it_from_the_release_one_way() {
+    for (switches, says) in [
+        (
+            &[
+                "disable: cgo",
+                "set: a.b\n      value: c\n      release: tag",
+            ][..],
+            "a.b: a set takes its value one way",
+        ),
+        (
+            &[
+                "disable: cgo",
+                "set: a.b\n      release: tag\n      digits: 8",
+            ][..],
+            "a.b: a set takes its value one way",
+        ),
+        (
+            &[
+                "disable: cgo",
+                "set: a.b\n      release: commit\n      digits: 0",
+            ][..],
+            "a.b: a set takes its value one way",
+        ),
+        (
+            &[
+                "disable: cgo",
+                "set: a.b\n      release: commit\n      digits: 41",
+            ][..],
+            "a.b: a set takes its value one way",
+        ),
+        (
+            &["disable: cgo", "set: a.b\n      value: c\n      digits: 8"][..],
+            "a.b: a set takes its value one way",
+        ),
+        (
+            &["disable: cgo", "enable: a\n      release: tag"][..],
+            "a: a set takes its value one way",
+        ),
+        (
+            &["disable: cgo", "set: a.b\n      release: version"][..],
+            "a.b: a set takes its value one way",
+        ),
+        (
+            &[
+                "disable: cgo",
+                "set: a.b\n      release: tag\n      module: {version: m}",
+            ][..],
+            "a.b: a module's version or replacement",
+        ),
+        (
+            &["disable: cgo", "enable: a\n      module: {version: m}"][..],
+            "a: a module's version or replacement",
+        ),
+    ] {
+        let refused = go_with(GO_PROGRAM, "", switches).expect_err(says);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{says}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a value taken from the release is the recipe's tag, or
+/// its source's commit -- whole, or its first digits -- or date, and a
+/// part the recipe does not say is refused; a Go string that is a
+/// module's version or replacement is held to that module as well
+/// (k3srecipe review, finding 2). Technique: example of each part,
+/// derived from a release given. Oracle: k3s's `scripts/build:23-35`
+/// (`${COMMIT:0:8}`) and the module's rules.
+#[test]
+fn a_value_from_the_release_is_its_tag_commit_or_date() {
+    // Only a Go build's record holds the modules it took.
+    let meson = build(
+        "meson:\n  switches:\n    - set: a\n      value: b\n      module: {version: m}\n      \
+         verified_in: [meson.build:1]\n      reason: {row: M24.74}\n",
+    )
+    .expect_err("a module of a meson build");
+    assert!(
+        atomos_error::said(&meson).contains("a: a module's version or replacement"),
+        "{}",
+        atomos_error::said(&meson)
+    );
+    let mut built = go_with(
+        GO_PROGRAM,
+        "",
+        &[
+            "disable: cgo",
+            "set: a.Version\n      release: tag",
+            "set: a.Commit\n      release: commit\n      digits: 8",
+            "set: a.Full\n      release: commit",
+            "set: a.Date\n      release: date",
+            "set: a.Module\n      value: v1.2.0-a1\n      module: {version: ex.com/m}",
+            "set: a.Package\n      value: ex.com/n\n      module: {replacement: ex.com/m}",
+        ],
+    )
+    .expect("a go build");
+    let derived: Vec<Option<String>> = built
+        .switches()
+        .iter()
+        .map(|switch| switch.derived().map(|derived| derived.to_string()))
+        .collect();
+    assert_eq!(
+        derived,
+        [
+            None,
+            Some("the release's tag".to_owned()),
+            Some("the first 8 digits of the release's commit".to_owned()),
+            Some("the release's commit".to_owned()),
+            Some("the release's date".to_owned()),
+            None,
+            None,
+        ]
+    );
+    let tag = word("v1.37.4+k3s1");
+    let commit =
+        crate::value::GitObject::try_from("7543011913203918f19d4049d8cc58ab42d67605".to_owned())
+            .expect("a commit");
+    let date = crate::value::Moment::try_from("2026-12-10T20:42:59Z".to_owned()).expect("a date");
+    // A part the recipe does not say is refused, naming it.
+    let mut without = built.clone();
+    let underived = without
+        .derive(&super::Release {
+            tag: &tag,
+            commit: None,
+            date: Some(&date),
+        })
+        .expect_err("no commit");
+    assert_eq!(
+        underived.to_string(),
+        "set: a.Commit takes the release's commit, which its recipe's source does not name"
+    );
+    built
+        .derive(&super::Release {
+            tag: &tag,
+            commit: Some(&commit),
+            date: Some(&date),
+        })
+        .expect("every part said");
+    let spelled: Vec<&str> = built.switches().iter().map(Switch::spelled).collect();
+    assert_eq!(
+        spelled,
+        [
+            "CGO_ENABLED=0",
+            "-X a.Version=v1.37.4+k3s1",
+            "-X a.Commit=75430119",
+            "-X a.Full=7543011913203918f19d4049d8cc58ab42d67605",
+            "-X a.Date=2026-12-10T20:42:59Z",
+            "-X a.Module=v1.2.0-a1",
+            "-X a.Package=ex.com/n",
+        ]
+    );
+    let modules: Vec<String> = built
+        .switches()
+        .iter()
+        .filter_map(|switch| switch.module().map(|requested| requested.said(Format::Go)))
+        .collect();
+    assert_eq!(
+        modules,
+        ["module ex.com/m v1.2.0-a1", "replacement ex.com/m ex.com/n"]
+    );
+}
+
+/// Requirement: a Go build said well holds its parts as said -- its
+/// directory, programs, definitions and whether it builds with cgo --
+/// and its switches are held by Go's record under the names Go writes
+/// there (brief k3srecipe, item 2). Technique: example, with cgo and
+/// without. Oracle: the go command's record (`go version -m`).
+#[test]
+fn a_go_build_said_well_holds_its_parts() {
+    let built = go_with(
+        GO_PROGRAM,
+        &format!("  directory: src\n{GO_DEFINITIONS}"),
+        &["enable: cgo", "enable: a", "set: a.b\n      value: c"],
+    )
+    .expect("a go build");
+    let super::Build::Go(go) = &built else {
+        panic!("a go build");
+    };
+    assert!(go.cgo());
+    assert_eq!(go.directory().map(super::ReleasePath::as_str), Some("src"));
+    assert_eq!(go.programs()[0].name.as_str(), "a");
+    assert_eq!(go.embedded(), []);
+    assert_eq!(
+        go.definitions()
+            .map(|definitions| definitions.definitions.len()),
+        Some(1)
+    );
+    assert_eq!(built.kind(), "go");
+    assert_eq!(built.language(), crate::profile::Language::Go);
+    let held: Vec<String> = built
+        .switches()
+        .iter()
+        .map(|switch| {
+            switch
+                .held()
+                .map(|requested| requested.said(Format::Go))
+                .expect("held")
+        })
+        .collect();
+    assert_eq!(held, ["CGO_ENABLED 1", "tag a enabled", "-X a.b c"]);
+    let without = build(GO).expect("a go build");
+    let super::Build::Go(go) = &without else {
+        panic!("a go build");
+    };
+    assert!(!go.cgo() && go.directory().is_none());
+    assert_eq!(
+        without.switches()[0]
+            .held()
+            .map(|requested| requested.said(Format::Go)),
+        Ok("CGO_ENABLED 0".to_owned())
+    );
+}
+
 /// Requirement: a recipe declares its check, or none with a reason;
 /// neither does not parse (debianexit's addendum, item 2). Technique:
 /// construction. Oracle: the addendum's rule.
@@ -620,6 +1132,105 @@ fn a_check_is_a_command_or_none_with_its_reason() {
         "command: []\n",
         "none: \" \"\n",
         "command: [make]\nnone: x\n",
+        "command: [make]\ngo: {packages: ./...}\n",
+        "go: {packages: ./...}\nnone: x\n",
+    ] {
+        assert!(check(refused).is_err(), "{refused}");
+    }
+}
+
+/// Requirement: a Go build's tests are of every package a pattern of
+/// its directory names but those excepted, each excepted once, by its
+/// import path, with its reason -- so that a package the release adds
+/// later is tested by itself (the coordinator's ruling on M24.74, item
+/// 5) -- and said so that each reason reads back whole, whatever it
+/// holds. Technique: equivalence partitioning of the pattern (its
+/// directory, below it, outside it, absolute, a pattern inside it) and of
+/// an exception (well-formed, relative, a pattern, twice, without a
+/// reason, of a pattern of one package). Oracle: `go help packages` -- a
+/// relative pattern begins with `.`, and `...` is its wildcard; `go test`
+/// given no package tests its directory's own -- and the ruling.
+#[test]
+fn go_s_tests_are_of_every_package_a_pattern_names_but_those_excepted() {
+    let check = |text: &str| atomos_yaml::read::<Check>(text);
+    for (text, said) in [
+        ("go: {packages: .}\n", "go test ."),
+        ("go: {packages: ./...}\n", "go test ./..."),
+        ("go: {packages: ./pkg}\n", "go test ./pkg"),
+        (
+            "go:\n  packages: ./pkg/...\n  except:\n    - {package: example.org/m/pkg/a, \
+             reason: \"needs a network; and b: root\"}\n    - {package: \
+             example.org/m/pkg/b, reason: \"needs \\\"root\\\"\"}\n",
+            "go test ./pkg/..., but example.org/m/pkg/a \"needs a network; and b: root\", \
+             example.org/m/pkg/b \"needs \\\"root\\\"\"",
+        ),
+    ] {
+        let read = check(text).expect(text);
+        assert_eq!(read.to_string(), said);
+    }
+    let Ok(Check::Go(tests)) = check(
+        "go:\n  packages: ./pkg/...\n  except:\n    - {package: example.org/m/pkg/a, \
+         reason: r}\n",
+    ) else {
+        panic!("go's tests");
+    };
+    assert_eq!(tests.packages.as_str(), "./pkg/...");
+    assert_eq!(tests.except[0].package.as_str(), "example.org/m/pkg/a");
+    assert_eq!(tests.except[0].reason, "r");
+    for (text, named) in [
+        ("go: {packages: pkg/...}\n", "pkg/..."),
+        ("go: {packages: ./pkg/.../a}\n", "./pkg/.../a"),
+        ("go: {packages: ...}\n", "..."),
+        ("go: {packages: ./...a}\n", "./...a"),
+    ] {
+        let refused = atomos_error::said(&check(text).expect_err(text));
+        assert!(
+            refused.contains(&format!("{named}: go's tests are of the packages")),
+            "{refused}"
+        );
+    }
+    for (except, named) in [
+        ("[{package: ./pkg/a, reason: r}]", "./pkg/a"),
+        (
+            "[{package: example.org/m/..., reason: r}]",
+            "example.org/m/...",
+        ),
+        (
+            "[{package: example.org/m/a, reason: \" \"}]",
+            "example.org/m/a",
+        ),
+        (
+            "[{package: example.org/m/a, reason: r}, {package: example.org/m/a, reason: s}]",
+            "example.org/m/a",
+        ),
+    ] {
+        let text = format!("go:\n  packages: ./...\n  except: {except}\n");
+        let refused = atomos_error::said(&check(&text).expect_err(&text));
+        assert!(
+            refused.contains(&format!("{named}: a package go's tests leave out")),
+            "{refused}"
+        );
+    }
+    // A pattern of one package has none to leave out: were it left
+    // out, go test would be given no package and test its directory's.
+    for packages in [".", "./pkg"] {
+        let text = format!(
+            "go:\n  packages: {packages}\n  except: [{{package: example.org/m/pkg, reason: r}}]\n"
+        );
+        let refused = atomos_error::said(&check(&text).expect_err(&text));
+        assert!(
+            refused.contains(
+                "example.org/m/pkg: a package go's tests leave out is one of \
+                              those a pattern with /... names"
+            ),
+            "{refused}"
+        );
+    }
+    for refused in [
+        "go: {packages: /pkg}\n",
+        "go: {packages: ../pkg}\n",
+        "go: {except: []}\n",
+        "go: {packages: ./..., except: [{package: a}]}\n",
     ] {
         assert!(check(refused).is_err(), "{refused}");
     }
@@ -1198,7 +1809,6 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("meson:\n", "enable: sub:opt", 3),
         ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
         (CARGO, "enable: a,b", 4),
-        ("kernel:\n", "enable: A/B", 3),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(
@@ -1233,6 +1843,18 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "kernel:\n",
             "enable: A-B",
             "a kernel switch's symbol is letters, digits and _",
+        ),
+        // A Go import path's slash, which every other kind refuses as
+        // its build is read.
+        (
+            "kernel:\n",
+            "enable: A/B",
+            "a kernel switch's symbol is letters, digits and _",
+        ),
+        (
+            CARGO,
+            "enable: a/b",
+            "a cargo switch's feature is a letter, digit or _",
         ),
     ] {
         let refused = switch(kind, written).expect_err(written);
