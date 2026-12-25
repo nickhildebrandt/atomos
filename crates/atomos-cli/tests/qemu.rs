@@ -209,6 +209,7 @@ use atomos_config::requirements::{
     Measured, NFTABLES, THE_REST, UPDATER,
 };
 use atomos_hardware::level::BASELINE;
+use atomos_journal::message::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
 use atomos_testkit::qemu::{
     self, Machine, booted_from, card, credential, described, enclosing, plain, user_network,
@@ -2278,6 +2279,22 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     ] {
         std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
     }
+    // The keyring's start says the periods it keeps (REQ-VAULT-147): asked
+    // of the router's journal, by the catalogue's identifier, at the
+    // priority said of the short periods alone, and by their words.
+    let file = project.join("atomos.project.yaml");
+    let written = std::fs::read_to_string(&file).expect("the project file");
+    let asked = edited(
+        &written,
+        "\ntests:\n",
+        &format!(
+            "\ntests:\n  - name: {KEEPS_SHORT_PERIODS}\n    on: router\n    journal: \
+             atomos-keyring.service\n    message_id: {}\n    severity: notice\n    contains: \
+             the long run's short periods\n",
+            KEYRING_PERIODS.id()
+        ),
+    );
+    std::fs::write(&file, asked).expect("the project file");
     let vault = project.as_os_str();
     admitted(vault);
     // Time alone: every other disturbance and the breaking run are the
@@ -2300,7 +2317,15 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         said.contains("some eight hours of its own passed"),
         "{said}"
     );
+    let claim = format!("tests:{KEEPS_SHORT_PERIODS}");
+    assert!(
+        said.contains(&format!("\u{2713} {claim} [")),
+        "{claim} did not hold:\n{said}"
+    );
 }
+
+/// The long run's test of the keyring's start entry (REQ-VAULT-147).
+const KEEPS_SHORT_PERIODS: &str = "the-keyring-keeps-the-long-run-s-periods";
 
 #[test]
 fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {

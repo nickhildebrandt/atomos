@@ -21,24 +21,23 @@ const COMMAND_LINE_SIZE: usize = 2048;
 fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_line() {
     // Exhaustive over what lengthens a line (technique: every combination
     // of a finite set of switches): a virtual machine's console, a test's
-    // breaking and its short periods, the profile of the UKI's -- the
-    // system's, and atomos Setup's, whose line is the system's and the
-    // target it starts into after it -- and, for a measured image, the
-    // parameter that starts its share's init first -- one word more than
-    // the line built here, which an instrumented init alone makes. The
-    // blocklist's word, some 580 bytes, is on every one.
+    // breaking, the profile of the UKI's -- the system's, and atomos
+    // Setup's, whose line is the system's and the target it starts into
+    // after it -- and, for a measured image, the parameter that starts its
+    // share's init first -- one word more than the line built here, which
+    // an instrumented init alone makes. The blocklist's word, some 580
+    // bytes, is on every one.
     let image = bootable(CAPABLE);
     let mut longest = String::new();
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"the root", virtual_machine).expect("an image");
         let mut lines = vec![shipped.clone()];
-        for (breaking, short) in [(false, false), (true, false), (false, true), (true, true)] {
+        for breaking in [false, true] {
             lines.push(
                 atomos_test_image::tested(
                     &shipped,
                     &TestFitting {
                         breaking,
-                        short_periods: short,
                         ..TestFitting::alone(b"a daemon")
                     },
                 )
