@@ -52,6 +52,7 @@ source that owes them named in the inventory.
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
 | NETLINK | Netlink: the kernel's netlink framed and read once, and the readers on it | `REQ-NETLINK-<n>` | [netlink.md](netlink.md) | `atomos-netlink` |
 | UNBOUND | Unbound's control: atomos's own client of its remote control, and the threat feeds' loader that tells Unbound through it | `REQ-UNBOUND-<n>` | [unbound.md](unbound.md) | `atomos-unbound-control`; `crates/atomos-feeds/src/reloading.rs` |
+| ERASURE | The erasure code of atomos's S3: the codec every blob is kept in across servers | `REQ-ERASURE-<n>` | [erasure.md](erasure.md) | `atomos-erasure` |
 | SERVICES | A service's protocols, what it says it speaks, and how the risk analysis judges the internet reaching it | `REQ-SERVICES-<n>` | [services.md](services.md) | `crates/atomos-config/src/protocols.rs`, `crates/atomos-config/src/schema/services.rs`, `crates/atomos-config/src/warnings.rs` |
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
@@ -709,6 +710,12 @@ at the rates that measurement assumes.
 | crates/atomos-console/ | major | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md); Q-576 | the Console's window, tabs and preferences; the shell is the host service's |
 | crates/atomos-crc/ | major | [0234](../decisions/0234-one-crc-32.md) | the one CRC-32 of atomos |
 | crates/atomos-crc/src/lib.rs | critical | [0234](../decisions/0234-one-crc-32.md) | the CRC a GPT, a ZIP and btrfs are written and checked with; a wrong value leaves a written disk unbootable or passes a corrupted entry |
+| crates/atomos-erasure/ | major | M23.9 | the code every blob of the S3 is kept in across servers; each of its modules is critical, named below |
+| crates/atomos-erasure/src/error.rs | critical | M23.9; REQ-ERASURE-17; REQ-ERASURE-19 | what the codec refuses, each refusal naming what it refused |
+| crates/atomos-erasure/src/field.rs | critical | M23.9; REQ-ERASURE-16 | the field's arithmetic and bit matrices: a wrong product codes every parity byte wrongly |
+| crates/atomos-erasure/src/lib.rs | critical | M23.9; REQ-ERASURE-14; REQ-ERASURE-19; REQ-ERASURE-20 | the codec's surface and its framing: a shard accepted out of frame or a decoder of the wrong rows makes data wrongly |
+| crates/atomos-erasure/src/matrix.rs | critical | M23.9; REQ-ERASURE-14; REQ-ERASURE-15; REQ-ERASURE-16 | the generator and the inverse a reconstruction solves with: a wrong one codes or makes again every byte wrongly |
+| crates/atomos-erasure/src/schedule.rs | critical | M23.9; REQ-ERASURE-14; REQ-ERASURE-16 | the exclusive ors that do the coding: a wrong one writes wrong parity or a wrong shard |
 | crates/atomos-cryptography/ | major | [0074](../decisions/0074-the-cryptography-crate.md) | the one place atomos's code chooses cryptography; its critical modules are named one by one |
 | crates/atomos-cryptography/src/age.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | a key wrapped to an SSH Ed25519 key; a fault discloses or loses the key |
 | crates/atomos-cryptography/src/base64.rs | major | [0074](../decisions/0074-the-cryptography-crate.md); Q-205 | Base64 by OpenSSL, an encoding; a fault fails a key's or certificate's reading, visibly |
