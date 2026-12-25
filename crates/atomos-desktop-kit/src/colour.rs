@@ -6,7 +6,7 @@
 //! setting offers, so that no app invents colours of its own (the
 //! desktop's rulebook, R23.16).
 //!
-//! The palette is the leaf crate `atomos-label-colour`'s [`Colour`], which
+//! The palette is the leaf crate `atomos-palette`'s [`Accent`], which
 //! an app's model keeps by its word and the shell's model reads from a
 //! provider's live item; each is libadwaita's accent colour of its word,
 //! its CSS variable `--accent-<word>`. An app marks the widget that shows
@@ -26,7 +26,7 @@
 //! A colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
 //! item keeps its name.
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use gtk::prelude::*;
 
 /// The prefix of a colour's style class.
@@ -40,9 +40,9 @@ pub const STYLESHEET: &str = include_str!("../data/colour.css");
 
 /// Marks `widget` with `colour`, or with none: it is left with the style
 /// class of that colour alone, and with none of another's.
-pub fn apply(widget: &impl IsA<gtk::Widget>, colour: Option<Colour>) {
+pub fn apply(widget: &impl IsA<gtk::Widget>, colour: Option<Accent>) {
     let widget = widget.as_ref();
-    for known in Colour::ALL {
+    for known in Accent::ALL {
         widget.remove_css_class(&class(known));
     }
     if let Some(colour) = colour {
@@ -52,20 +52,20 @@ pub fn apply(widget: &impl IsA<gtk::Widget>, colour: Option<Colour>) {
 
 /// The style class of `colour`, which [`apply`] marks a widget with.
 #[must_use]
-pub fn class(colour: Colour) -> String {
+pub fn class(colour: Accent) -> String {
     format!("{CLASS}{}", colour.word())
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_label_colour::Colour;
+    use atomos_palette::Accent;
 
     use super::class;
 
     #[test]
     fn every_colour_s_class_is_of_its_word() {
-        assert_eq!(class(Colour::Teal), "colour-teal");
-        for colour in Colour::ALL {
+        assert_eq!(class(Accent::Teal), "colour-teal");
+        for colour in Accent::ALL {
             assert_eq!(class(colour), format!("colour-{}", colour.word()));
         }
     }

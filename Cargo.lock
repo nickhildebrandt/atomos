@@ -652,7 +652,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-places",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -682,7 +682,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-programs",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -718,7 +718,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-places",
  "atomos-testkit",
  "jiff",
@@ -1055,8 +1055,8 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-label-colour",
  "atomos-motion",
+ "atomos-palette",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
@@ -1080,7 +1080,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
@@ -1959,15 +1959,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-label-colour"
-version = "0.1.0"
-dependencies = [
- "atomos-palette",
- "atomos-testkit",
- "proptest",
-]
-
-[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2540,6 +2531,10 @@ dependencies = [
 [[package]]
 name = "atomos-palette"
 version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+]
 
 [[package]]
 name = "atomos-pam"
@@ -3428,8 +3423,8 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-label-colour",
  "atomos-notifications",
+ "atomos-palette",
  "atomos-peer",
  "atomos-settingsd",
  "atomos-shell-interface",
@@ -3461,7 +3456,7 @@ dependencies = [
  "atomos-activation",
  "atomos-desktop-testkit",
  "atomos-error",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-shell-model",
  "atomos-testkit",
  "gio",
@@ -3478,7 +3473,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-search",
  "atomos-settingsd",
  "atomos-testkit",

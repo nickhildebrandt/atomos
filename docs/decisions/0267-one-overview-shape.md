@@ -122,6 +122,14 @@ crate `atomos-label-colour`, which the kit draws by libadwaita's
 the Clocks' model keeps and the shell's model reads; an alarm's, a
 timer's or a stopwatch's live item carries its colour to the shell's top
 bar, drawn there as the swatch (decision 0262, amended the same day).
+*(Amended 2026-12-25, block onepalette:)* the one type
+is `atomos-palette`'s `Accent`, beside the sRGB bytes of each accent that
+the compositor draws and the portal tells apps: the leaf crate
+`atomos-label-colour` held the same nine by their words, `atomos-palette`
+by their names and bytes, and a test held the two lists equal; now an
+accent's bytes are a function of it, and the leaf crate and its test are
+gone. The desktop test kit holds the bytes to libadwaita's own
+`adw_accent_color_to_rgba`.
 
 **Laps and the bell.** From three laps on, a stopwatch's page marks the
 fastest and the slowest lap under its number ("Fastest", "Slowest"; the
