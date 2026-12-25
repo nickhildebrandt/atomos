@@ -18,7 +18,9 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::language_dialog::LanguageDialog;
 use atomos_text_editor::language_dialog::row::Row as LanguageRow;
@@ -811,7 +813,8 @@ fn restored_saved() {
 
 /// A file its folder and its mode refuse to be written is tried again as
 /// the administrator, whose file system a test does not have; the failure
-/// is said in an alert, and the text stays modified.
+/// is said in an alert and in the journal as a warning, and the text stays
+/// modified.
 fn refused_save() {
     let scratch = scratch();
     let shut = scratch.path().join("shut");
@@ -830,6 +833,8 @@ fn refused_save() {
     let dialog = page_alert(&window);
     assert_eq!(dialog.heading().as_deref(), Some("Failed to save document"));
     assert!(!dialog.body().is_empty());
+    let failure = journal::awaited(Sought::Failure("saving a document"));
+    assert_eq!(failure.priority(), Priority::Warning);
     respond(&dialog, "_Close");
     assert!(window.visible_dialog().is_none());
     assert!(document.is_modified());

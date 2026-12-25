@@ -158,32 +158,48 @@ impl<'a> Entry<'a> {
         Self { fields, ..self }
     }
 
+    /// Every field the entry is said with, in the order it is said, each
+    /// name and its value as the journal holds them
+    /// (`systemd.journal-fields(7)`): `PRIORITY`, `MESSAGE_ID` where the
+    /// entry is an instance of the catalogue's message, `CODE_FILE`,
+    /// `CODE_LINE`, the entry's own fields, and `MESSAGE`, cut at
+    /// [`LONGEST_VALUE`]. Not `SYSLOG_IDENTIFIER`, which is the program's,
+    /// not the entry's: the one list [`Entry::native`] writes, and a test
+    /// that kept the entry reads.
+    #[must_use]
+    pub fn journal_fields(&self) -> Vec<(&str, Cow<'_, str>)> {
+        let mut fields = Vec::with_capacity(self.fields.len() + 5);
+        fields.push(("PRIORITY", Cow::Owned(self.priority.level().to_string())));
+        if let Some(message) = self.identity {
+            fields.push(("MESSAGE_ID", Cow::Owned(message.id())));
+        }
+        fields.push(("CODE_FILE", Cow::Borrowed(self.location.file())));
+        fields.push(("CODE_LINE", Cow::Owned(self.location.line().to_string())));
+        for (name, value) in self.fields {
+            fields.push((name.word(), Cow::Borrowed(*value)));
+        }
+        fields.push(("MESSAGE", cut(self.message)));
+        fields
+    }
+
     /// The entry as journald's native protocol takes it, one datagram:
     /// each field `NAME=value` and a newline, or, where the value holds a
     /// newline, `NAME`, a newline, its length as 64 bits little-endian, the
     /// value and a newline (`systemd-journald.service(8)`, "Native
     /// protocol"). `identifier` is `SYSLOG_IDENTIFIER`, the program's name,
-    /// left out where it is empty.
+    /// said first and left out where it is empty; the entry's own
+    /// [fields](Entry::journal_fields) follow it.
     #[must_use]
     pub fn native(&self, identifier: &str) -> Vec<u8> {
         let mut datagram = Vec::with_capacity(self.message.len() + 160);
-        let level = self.priority.level().to_string();
-        let line = self.location.line().to_string();
-        field(&mut datagram, "PRIORITY", &level);
         // A program started with no name has none to give; journald says its
         // command's name then (`_COMM`).
         if !identifier.is_empty() {
             field(&mut datagram, "SYSLOG_IDENTIFIER", identifier);
         }
-        if let Some(message) = self.identity {
-            field(&mut datagram, "MESSAGE_ID", &message.id());
+        for (name, value) in self.journal_fields() {
+            field(&mut datagram, name, &value);
         }
-        field(&mut datagram, "CODE_FILE", self.location.file());
-        field(&mut datagram, "CODE_LINE", &line);
-        for (name, value) in self.fields {
-            field(&mut datagram, name.word(), value);
-        }
-        field(&mut datagram, "MESSAGE", &cut(self.message));
         datagram
     }
 
@@ -318,6 +334,48 @@ mod tests {
         assert_eq!(value(&fields, "UNIT"), Some(&b"a.service"[..]));
         // A value with a newline is said by its length, as it is.
         assert_eq!(value(&fields, "MESSAGE"), Some(&b"two\nlines"[..]));
+    }
+
+    /// The fields a test keeps of an entry are the datagram's, name for name
+    /// and value for value, in its order (oracle: the datagram read back as
+    /// journald reads it): one with an identity and a field of its own, and
+    /// one with neither, the program's name in front of both.
+    #[test]
+    fn the_fields_of_an_entry_are_those_its_datagram_says_after_the_program_s_name() {
+        let own = [(UNIT, "a.service")];
+        let identified = Entry::new(Priority::Error, "two\nlines")
+            .of(&ENTRIES_LEFT_OUT)
+            .with(&own);
+        let plain = Entry::new(Priority::Info, "one line");
+        for entry in [identified, plain] {
+            let listed: Vec<(String, Vec<u8>)> = entry
+                .journal_fields()
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value.as_bytes().to_vec()))
+                .collect();
+            let said = fields(&entry.native("atomos-test"));
+            assert_eq!(
+                said[0],
+                ("SYSLOG_IDENTIFIER".to_owned(), b"atomos-test".to_vec())
+            );
+            assert_eq!(said[1..], listed[..]);
+        }
+        let names: Vec<&str> = identified
+            .journal_fields()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "PRIORITY",
+                "MESSAGE_ID",
+                "CODE_FILE",
+                "CODE_LINE",
+                "UNIT",
+                "MESSAGE"
+            ]
+        );
     }
 
     #[test]

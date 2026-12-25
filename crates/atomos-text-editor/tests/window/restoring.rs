@@ -23,8 +23,10 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::until_unsettled;
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -426,6 +428,21 @@ fn session_alert(window: &Window) -> (adw::AlertDialog, String, String) {
     let heading = dialog.heading().unwrap_or_default().to_string();
     let body = dialog.body().to_string();
     (dialog, heading, body)
+}
+
+/// Waits for the journal's entry of a quit's session write that failed:
+/// the quit says it as an error, and the session's writes while it runs as
+/// warnings, so that the next error said is the quit's, however many of
+/// those came before or after it.
+#[track_caller]
+fn unwritten_at_quit() {
+    let error = Priority::Error.level().to_string();
+    let unwritten = journal::awaited(Sought::Field("PRIORITY", &error));
+    assert!(
+        unwritten.message().starts_with("writing the session: "),
+        "{}",
+        unwritten.message()
+    );
 }
 
 /// Writes the files, the drafts and the session file [`restored`] reads:
@@ -1810,9 +1827,11 @@ fn opened_in_encoding() {
     session_ended(&windows);
 }
 
-/// A draft the session's full list cannot take keeps its page: quitting
-/// says so, translated, and the program stays. A session file refused beside more
-/// drafts than a list takes offers the most it takes, and deletes none.
+/// A draft the session's full list cannot take keeps its page: the journal
+/// says it as a warning once it is written, quitting says so, translated,
+/// and the program stays. A session file refused beside more drafts than a
+/// list takes offers the most it takes, deletes none, and the journal says
+/// the file refused and the one draft not listed, as warnings.
 fn full_draft_list() {
     quick_drafts();
     let scratch = scratch();
@@ -1842,6 +1861,8 @@ fn full_draft_list() {
     document.insert_at_cursor("unlisted");
     let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
     until("the draft written", || written.exists());
+    let unlisted = journal::awaited(Sought::Failure("listing a draft"));
+    assert_eq!(unlisted.priority(), Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
@@ -1867,6 +1888,12 @@ fn full_draft_list() {
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     assert_eq!(listed_recents(&windows).len(), model::MOST_DRAFTS);
+    let unread = journal::awaited(Sought::Failure("reading the session"));
+    assert_eq!(unread.priority(), Priority::Warning);
+    let unoffered = journal::awaited(Sought::Failure(
+        "offering the drafts of a refused session, 1 not listed",
+    ));
+    assert_eq!(unoffered.priority(), Priority::Warning);
     assert_eq!(
         std::fs::read_dir(&drafts)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -2604,10 +2631,12 @@ fn still_reading() {
 }
 
 /// A draft that cannot be written is said in a banner over its page until
-/// it is discarded. Quitting a session whose directory cannot be made, or
-/// whose file cannot be written, says so in an alert, translated, with
-/// why, after each draft that cannot be written either; the window stays,
-/// and its closing tries once more; without a window, nothing is shown.
+/// it is discarded, and in the journal. Quitting a session whose directory
+/// cannot be made, or whose file cannot be written, says so in an alert,
+/// translated, with why, after each draft that cannot be written either,
+/// and in the journal as an error; the window stays, and its closing tries
+/// once more; without a window, nothing is shown, and the journal alone
+/// says it.
 fn unsaved_at_quit() {
     quick_drafts();
     let scratch = scratch();
@@ -2629,9 +2658,12 @@ fn unsaved_at_quit() {
     until("the banner", || {
         banner().is_some_and(|banner| banner.is_revealed() && banner.title().starts_with(&unkept))
     });
+    let undrafted = journal::awaited(Sought::Failure("writing a draft"));
+    assert_eq!(undrafted.priority(), Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
+    unwritten_at_quit();
     let (drafted, directory) = body
         .split_once("\n\n")
         .unwrap_or_else(|| panic!("the draft and the session are not both said: {body}"));
@@ -2658,6 +2690,7 @@ fn unsaved_at_quit() {
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
+    unwritten_at_quit();
     // The system's own words for the replacement the session tried.
     let refusal = atomos_syscall_process::replacement::replace(
         &kept.join(model::FILE_NAME),
@@ -2680,6 +2713,7 @@ fn unsaved_at_quit() {
     // Without a window, a quit that cannot write says it to the journal
     // alone, and opens none.
     windows.quit();
+    unwritten_at_quit();
     waited(WRITE_PAUSE * 3 / 10);
     assert!(registered().windows().is_empty(), "a quit opened a window");
     assert!(kept.join(model::FILE_NAME).join("inside").exists());
