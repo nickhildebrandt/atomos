@@ -1344,11 +1344,12 @@ integrity off *by name*, which puts the trade-off in the file where a reader
 will see it:
 
 ```
-error[contradiction]: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
-  line 6: pools.disks: one disk: an error can be detected and not repaired
-  integrity enforcement is on by default, because detection without repair is not
-  integrity. Give the pool two disks, or set mirrored: false to say in the
-  file that errors will be found and not fixed
+error[contradiction]: pool "data" must repair checksum errors and has one disk to do it from
+ --> gw.yaml:6:14
+  |
+6 |       disks: [*****]
+  |              ^^^^^^^ pools.disks: one disk: an error can be detected and not repaired
+  = help: integrity enforcement is on by default, because detection without repair is not integrity. Give the pool two disks, or set mirrored: false to say in the file that errors will be found and not fixed
 ```
 
 Every pool is ZFS ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
@@ -1419,13 +1420,21 @@ errors that do not announce themselves, because both halves are individually
 valid:
 
 ```
-error[contradiction]: gw.yaml:4:14: "backups" is a service user and is granted SSH access
-  line 4: users.service: a service user has no shell and no keys
-  line 12: ssh.users.user: and this lets it in
-  grant the person who administers the service, not the account the service runs as
+error[contradiction]: "backups" is a service user and is granted SSH access
+  --> gw.yaml:4:14
+   |
+ 4 |     service: ****
+   |              ^^^^ users.service: a service user has no shell and no keys
+  ::: gw.yaml:12:13
+   |
+12 |     - user: *******
+   |             ------- ssh.users.user: and this lets it in
+   = help: grant the person who administers the service, not the account the service runs as
 ```
 
-It names every line it involves ([S-ERROR-1](rules.md#errors)): pointing
+Every value in a line shown is asterisks, one a character, the keys as
+written: a secret written where a `vault:` reference belongs is never
+printed (D-20261225-0413-6). It names every line it involves ([S-ERROR-1](rules.md#errors)): pointing
 at one of them and calling it the error sends the reader to a line that is
 very likely correct.
 

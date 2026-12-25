@@ -773,7 +773,7 @@ fn a_row_outside_the_glossary_s_closed_sets_is_refused_at_its_line() {
         assert!(
             matches!(
                 error.kind(),
-                atomos_yaml::Kind::UnknownVariant { expected } if expected.contains(&among)
+                atomos_yaml::Kind::UnknownVariant { expected, .. } if expected.contains(&among)
             ),
             "{}",
             atomos_error::said(&error)

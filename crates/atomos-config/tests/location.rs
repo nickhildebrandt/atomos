@@ -97,7 +97,7 @@ fn a_desktop_s_project_chooses_whom_it_asks_and_beacondb_is_recommended() {
         Error::Unwritten(unwritten.clone())
             .diagnostics()
             .iter()
-            .all(|(entry, _)| entry.id == CHOICE_NOT_WRITTEN.id),
+            .all(|said| said.entry.id == CHOICE_NOT_WRITTEN.id),
         "{unwritten}"
     );
     // The line proposed, written, is taken.

@@ -22,6 +22,12 @@
 //!   `docs/unassertable-schema-fields.md` with the reason it cannot be
 //!   asserted. A field in neither place is a silent gap.
 //!
+//! - **A secret's field shown as one.** Every field a secret is referred
+//!   to in -- read as a vault reference -- is one of
+//!   `atomos_config::diagnostic::SECRET_FIELDS`, whose values a refusal's
+//!   line masks so that not even their length is shown, and every one of
+//!   them is such a field (D-20261225-0413-6).
+//!
 //! And the walk itself, with the one reading of the source it needs:
 //! whether a field is required, and that every block serde fills in is
 //! reached from a file a person writes.
@@ -817,4 +823,21 @@ fn a_block_that_takes_any_key_is_found_as_one() {
     }
     let walk = schema::<Holds>();
     assert_eq!(walk.named, BTreeSet::from([vec!["open".to_owned()]]));
+}
+
+/// Oracle: the schema's own types, through the walk -- a field read as a
+/// vault reference says so to the reader. Both files' fields, by their
+/// dotted paths, against the list a refusal masks by.
+#[test]
+fn every_field_a_secret_is_referred_to_in_is_masked_as_a_secret_s_and_no_other() {
+    let walked: BTreeSet<String> = common::schema::Kind::BOTH
+        .into_iter()
+        .flat_map(|kind| common::schema::walked(kind).secrets)
+        .map(|path| common::schema::dotted(&path))
+        .collect();
+    let listed: BTreeSet<String> = atomos_config::diagnostic::SECRET_FIELDS
+        .iter()
+        .map(|field| (*field).to_owned())
+        .collect();
+    assert_eq!(walked, listed);
 }

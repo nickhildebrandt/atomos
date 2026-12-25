@@ -273,16 +273,39 @@ later, rather than at the line that caused it. So atomos guesses nothing:
 
 Every refusal names the file, the line and the column -- of the value
 itself, since every value is read with the place it was written -- counted
-from one, the column in characters as an editor counts them. It says what
-was expected there and what was found, and, where the mistake is a known
-one, what to write instead. What was
-found is said by its kind -- text, a number, a list -- and never quoted: a
-secret pasted where a reference belongs could be the text, and a refusal
-goes to terminals, logs and screenshots. Only a key, a field's name, or one
-of the short words other readers of YAML misread is named. A contradiction
-between two lines names both.
+from one, the column in characters as an editor counts them, and the
+field's path. It shows the line, as a compiler does, with what is refused
+marked beneath it, and says what was expected there and what was found,
+and, where the mistake is a known one, what to write instead: the key of
+the block nearest one nobody knows, the network the project has nearest a
+name it has not. In the line every value is asterisks -- one for each
+character, and for a field a secret is referred to in, or a key its block
+does not take, always the same number, so that not even a secret's length
+is shown -- and the keys, the indentation and the punctuation are as
+written. Where the reader refuses a value's shape, what was found is said
+by its kind -- text, a number, a list -- and a key, a field's name, or one
+of the short words other readers of YAML misread is named. Where a check
+refuses a value, the value is quoted only if its field holds no secret --
+a network's name, an address; a value under a field a secret is referred
+to in, and what follows `vault:` in a reference refused, are never
+repeated: a secret pasted where a reference belongs could be the text, and
+a refusal goes to terminals, logs and screenshots. A contradiction between two lines shows both. Every refusal of the
+files read is said at once, each once, and how many there were after the
+last.
 
-The reader's own words, after the file, the line and the column:
+```text
+error[value-refused]: networks.pppoe.password: a value where a vault reference belongs
+  --> ./gw01.atomos.yaml:55:17
+   |
+55 |       password: ********
+   |                 ^^^^^^^^
+   = expected: vault:<entry>, such as vault:wifi-passphrase
+   = found:    a value, not repeated here: written in this place, it is the secret itself
+   = help: secrets are never written in the configuration. Put it in the vault with `atomos vault set <configuration> <entry>`, name the entry here, and take it out of the file -- and out of its history, if the file is in version control
+error: refused: 1 refusal above
+```
+
+The reader's own words, after the field's path:
 
 ```text
 the key `keep` is written twice in one table, first on line 6

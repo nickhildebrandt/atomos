@@ -162,7 +162,7 @@ fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), Erro
                 ),
                 (location(end), field, format!("names {:?}", end.value)),
                 None,
-                &known_networks(config),
+                &super::declared_networks(config, &end.value),
             ));
         }
     }
@@ -398,22 +398,6 @@ fn a_machine_that_serves_nothing_routes_nothing(path: &str, config: &Config) -> 
     ))
 }
 
-/// The networks the configuration declares, as the sentence a refusal ends
-/// with: the one place a mistyped network name is told what it could have
-/// been, here and in `wireguard`'s refusals alike.
-pub(super) fn known_networks(config: &Config) -> String {
-    let known: Vec<&str> = config
-        .networks
-        .iter()
-        .map(|n| n.name.value.as_str())
-        .collect();
-    if known.is_empty() {
-        "no networks are declared at all; add them under `networks`".to_owned()
-    } else {
-        format!("the declared networks are: {}", known.join(", "))
-    }
-}
-
 fn pair(
     path: &str,
     problem: String,
@@ -425,12 +409,14 @@ fn pair(
         path: path.to_owned(),
         problem,
         primary: Anchor {
+            file: None,
             location: here.0,
             field: here.1.to_owned(),
             note: here.2,
         },
         related: there.map_or_default(|(location, field, note)| {
             vec![Anchor {
+                file: None,
                 location,
                 field: field.to_owned(),
                 note,

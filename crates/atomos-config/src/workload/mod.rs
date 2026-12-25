@@ -703,6 +703,7 @@ pub(crate) fn invalid(
 /// One line a contradiction involves.
 pub(crate) fn anchor(location: Location, field: &str, note: &str) -> Anchor {
     Anchor {
+        file: None,
         location,
         field: field.to_owned(),
         note: note.to_owned(),

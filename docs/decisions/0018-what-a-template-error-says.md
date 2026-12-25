@@ -5,6 +5,10 @@ supersedes the errors bullet of [0017](0017-the-whole-template-language.md)
 · **Supersedes in part:** [0017](0017-the-whole-template-language.md) (its
 bullet on errors)
 
+**Amended by:** D-20261225-0413-6 (the owner, 2026-12-25: a configuration's
+refusal shows its faulty line, every value masked -- see "Amendment
+(2026-12-25)" below).
+
 **Scope since 2026-12-23** (Q-270; [decision 0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
 section 4; roadmap M3.1): a configuration is no template any more, so what
 this decides holds for file templates alone. A configuration's refusal of a
@@ -50,3 +54,22 @@ the name, which is the one thing a misspelling needs.
 A misspelled variable is found from the message alone. What the engine marks
 is trusted only as far as it is inside the text — fuzzing found a mark that
 runs backwards — and such an error gives the line without a column.
+
+## Amendment (2026-12-25): a configuration's refusal shows its line
+
+The owner decided (D-20261225-0413-6, 04:13; his answer r61-3 (a)):
+"Configuration errors help as Rust's compiler does: the faulty line, the
+place, a suggestion for the mend; never a secret in the output" -- the line
+shown, every value replaced by asterisks, the keys, the indentation and the
+punctuation visible. So a refusal of a configuration's YAML no longer leaves
+its line to the person with the file open: the one renderer of refusals
+(`atomos_config::diagnostic`, roadmap M3.293) shows the line, masked by the
+grammar that reads it (`atomos_yaml::excerpt`), what is refused marked
+beneath it, and a suggestion for the mend (CONTRIBUTING §6, "The line,
+every value masked"). What this record kept out of an error stays out: no
+value of a field that may hold a secret, not even its length; no value in
+scope; and nothing after `vault:` of a refused reference. A file template is
+no configuration's YAML -- its text is any file's, and the grammar cannot
+tell its values from the rest -- so a template's error still quotes no line
+and no expression, as decided above.
+

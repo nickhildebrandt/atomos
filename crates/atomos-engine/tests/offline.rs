@@ -992,7 +992,7 @@ fn acknowledged_in_vain(work: &Path) {
     let ids: Vec<&str> = held
         .diagnostics()
         .iter()
-        .map(|(entry, _)| entry.id)
+        .map(|said| said.entry.id)
         .collect();
     assert_eq!(ids, ["acknowledged-but-not-raised"], "{said}");
     assert!(

@@ -659,7 +659,8 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     let (ok, said) = run(&at, &arguments("build"), &[PHRASE]);
     assert!(!ok, "{said}");
     assert!(
-        said.contains("./desk.atomos.yaml:2:14: the network lan is bound to no socket"),
+        said.contains("the network lan is bound to no socket")
+            && said.contains("--> ./desk.atomos.yaml:2:14"),
         "{said}"
     );
     assert!(!said.contains("Make ca_root"), "{said}");

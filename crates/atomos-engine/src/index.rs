@@ -445,7 +445,7 @@ impl Catalogue {
     /// The names an index does have that are nearest this one: what was
     /// probably meant.
     fn nearest(&self, name: &str) -> Vec<String> {
-        atomos_config::near::nearest(name, self.names.iter().map(String::as_str))
+        atomos_yaml::near::nearest(name, self.names.iter().map(String::as_str))
             .into_iter()
             .map(str::to_owned)
             .collect()
@@ -472,7 +472,7 @@ impl std::fmt::Display for Unknown {
             several => write!(
                 formatter,
                 " ({} are packages)",
-                atomos_config::near::listed(several)
+                atomos_yaml::near::listed(several)
             ),
         }
     }

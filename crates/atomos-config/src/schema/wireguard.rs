@@ -186,7 +186,11 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
             "neither a WireGuard public key nor `generate`",
             "the device's public key, 44 characters of base64 as `wg pubkey` prints it, or \
              `generate`",
-            format!("{:?}", peer.key.value),
+            // Never the value: what a person pastes here by mistake is the
+            // device's private key (D-20261225-0413-6).
+            "a value, not repeated here: a key written in this place may be the device's \
+             private one"
+                .to_owned(),
             "write the public half the device made — never its private key, which stays on \
              the device — or `generate` for a pair the build makes and hands over once",
         ));

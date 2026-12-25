@@ -86,6 +86,10 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
         );
         assert_eq!(refused.path, project::FILE, "{value}");
         assert!(refused.problem.contains(said), "{value}: {refused:?}");
+        // A key refused is never repeated: it may be the private one.
+        if field == "key" {
+            assert!(!refused.found.contains(value), "{value}: {refused:?}");
+        }
     }
     // And the two forms of a key it takes reach the rest of the checks: a
     // key the build makes gets as far as where the device's file says the

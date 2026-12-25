@@ -51,6 +51,7 @@ fn reached_from_a_declared_network(
 ) -> Result<(), Error> {
     let name = &service.name.value;
     let primary = Anchor {
+        file: None,
         location: location(wanted),
         field: "services.reachable_from".to_owned(),
         note: format!("makes {name} reachable from {:?}", wanted.value),
@@ -60,11 +61,6 @@ fn reached_from_a_declared_network(
         .iter()
         .any(|network| network.name.value == wanted.value)
     {
-        let known: Vec<&str> = config
-            .networks
-            .iter()
-            .map(|network| network.name.value.as_str())
-            .collect();
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
@@ -73,11 +69,7 @@ fn reached_from_a_declared_network(
             ),
             primary,
             related: Vec::new(),
-            remedy: if known.is_empty() {
-                "no networks are declared at all; add one under `networks`".to_owned()
-            } else {
-                format!("the declared networks are: {}", known.join(", "))
-            },
+            remedy: super::declared_networks(config, &wanted.value),
         }
         .at());
     }
@@ -106,6 +98,7 @@ fn its_countries_narrow_the_internet(
              one the internet reaches into: there is nothing a country could narrow"
         ),
         primary: Anchor {
+            file: None,
             location: location(first),
             field: "services.countries".to_owned(),
             note: format!("narrows {name} to {}", first.value),
@@ -114,6 +107,7 @@ fn its_countries_narrow_the_internet(
             .reachable_from
             .iter()
             .map(|network| Anchor {
+                file: None,
                 location: location(network),
                 field: "services.reachable_from".to_owned(),
                 note: format!("{} is no network the internet reaches into", network.value),
@@ -162,11 +156,13 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
             sender.because()
         ),
         primary: Anchor {
+            file: None,
             location: location(first),
             field: "services.countries".to_owned(),
             note: format!("narrows {name} to {}", first.value),
         },
         related: [Anchor {
+            file: None,
             location: location(written),
             field: "services.speaks".to_owned(),
             note: format!("{name} answers on {} in it", port.written()),
@@ -203,6 +199,7 @@ fn a_port_is_one_thing_s(
         (
             format!("the service {}", other.name.value),
             Some(Anchor {
+                file: None,
                 location: location(at),
                 field: "services.speaks".to_owned(),
                 note: format!("{} answers on {} in it", other.name.value, port.written()),
@@ -224,6 +221,7 @@ fn a_port_is_one_thing_s(
             port.written()
         ),
         primary: Anchor {
+            file: None,
             location: location(written),
             field: "services.speaks".to_owned(),
             note: format!("{name} answers on {} in it", port.written()),
@@ -249,6 +247,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
     match opening.of() {
         Of::Resolver | Of::ResolverOverTcp | Of::Dhcp | Of::Clock | Of::ClockKeys => {
             network().map(|network| Anchor {
+                file: None,
                 location: location(&network.role),
                 field: "networks.role".to_owned(),
                 note: format!(
@@ -263,6 +262,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 .iter()
                 .find(|wanted| wanted.value == opening.network())
                 .map(|wanted| Anchor {
+                    file: None,
                     location: location(wanted),
                     field: "ssh.reachable_from".to_owned(),
                     note: "ssh answers on 22".to_owned(),
@@ -281,6 +281,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 .iter()
                 .find(|wanted| wanted.value == opening.network())
                 .map(|wanted| Anchor {
+                    file: None,
                     location: location(wanted),
                     field: "updates.reachable_from".to_owned(),
                     note,
@@ -291,6 +292,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
             .iter()
             .find(|access| access.network.value == *network)
             .map(|access| Anchor {
+                file: None,
                 location: location(&access.network),
                 field: "wireguard.network".to_owned(),
                 note: format!("the WireGuard access into {network} answers on it"),
@@ -301,6 +303,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
             .as_ref()
             .and_then(|backup| backup.holding.as_ref())
             .map(|holding| Anchor {
+                file: None,
                 location: holding.at,
                 field: "pools.holds".to_owned(),
                 note: format!(
@@ -324,6 +327,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 })
             })
             .map(|route| Anchor {
+                file: None,
                 location: location(&route.from),
                 field: "firewall.routes.from".to_owned(),
                 note: format!(
@@ -364,11 +368,13 @@ fn its_package_is_said_once(path: &str, config: &Config, service: &Service) -> R
             package.value, service.name.value
         ),
         primary: Anchor {
+            file: None,
             location: location(package),
             field: "services.package".to_owned(),
             note: format!("brings the program {} runs", service.name.value),
         },
         related: vec![Anchor {
+            file: None,
             location: location(listed),
             field: "packages".to_owned(),
             note: "installs it again".to_owned(),
@@ -397,12 +403,14 @@ fn its_name_is_no_account_s(path: &str, config: &Config, service: &Service) -> R
              it as instead of a user of its own"
         ),
         primary: Anchor {
+            file: None,
             location: location(&service.name),
             field: "services.name".to_owned(),
             note: "the user systemd makes up for it, unless an account has the name".to_owned(),
         },
         related: declared
             .map(|user| Anchor {
+                file: None,
                 location: location(&user.name),
                 field: "users.name".to_owned(),
                 note: "an account of that name".to_owned(),

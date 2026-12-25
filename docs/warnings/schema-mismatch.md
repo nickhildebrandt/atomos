@@ -10,13 +10,31 @@ A machine's file or the project's file could not be read as the schema
 describes it: it is no YAML at all, a block holds a key that block does
 not take, or a value has another shape than its key takes -- a list where
 one value goes, a word where a number goes. Said as an error at the line
-and column the reader stopped at, where it could say one, naming what it
-found and, for a key it does not know, the keys the block takes, nearest
-first:
+and column the reader stopped at, where it could say one, with the line
+shown, every value masked, and what is refused marked beneath it, naming
+what it found and, for a key it does not know, the keys the block takes
+and the nearest as `help:` -- every such refusal of the files read at once
+(D-20261225-0413-6):
 
 ```text
-error[schema-mismatch]: gw.atomos.yaml:4:1: unknown field `hostnam`, expected one of hostname, domain, ...
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+ --> gw.atomos.yaml:3:1
+  |
+3 | keybord: ********
+  | ^^^^^^^
+  = help: did you mean `keyboard`?
+error[schema-mismatch]: users.service: expected true or false here, and found text
+  --> gw.atomos.yaml:36:14
+   |
+36 |     service: *****
+   |              ^^^^^
+   = help: write `true` or `false`, without quotes
+error: refused: 2 refusals above, each of them to mend
 ```
+
+A value under a key the block does not take is a fixed number of
+asterisks, whatever it is: it may be a secret written under a mistyped
+name.
 
 It is one of the kinds of refusal every configuration error is ([decision
 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md),

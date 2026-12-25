@@ -59,6 +59,10 @@ thread_local! {
     /// Whether the place is a variant that carries nothing: written as its
     /// name alone, a value.
     static BARE: Cell<bool> = const { Cell::new(false) };
+    /// Whether the place is a field a secret is referred to in: a reader
+    /// there asked for the vault reference's newtype
+    /// (`atomos_config::diagnostic::VAULT_REF`).
+    static SECRET: Cell<bool> = const { Cell::new(false) };
     /// Whether a reader refused what it was handed in words of its own,
     /// rather than as serde says a field, a variant or a type it does not
     /// read.
@@ -232,12 +236,17 @@ impl<'de> Deserializer<'de> for Walker<'_> {
         visitor.visit_some(self)
     }
 
-    /// Where a value was written -- `Spanned` -- wraps the same place.
+    /// Where a value was written -- `Spanned` -- wraps the same place; a
+    /// vault reference says, at the place itself, that a secret is referred
+    /// to there.
     fn deserialize_newtype_struct<V: de::Visitor<'de>>(
         self,
-        _: &'static str,
+        name: &'static str,
         visitor: V,
     ) -> Result<V::Value, Halt> {
+        if self.rest.is_empty() && name == atomos_config::diagnostic::VAULT_REF {
+            SECRET.set(true);
+        }
         visitor.visit_newtype_struct(self)
     }
 
@@ -467,6 +476,8 @@ struct Seen {
     found: Option<Found>,
     /// Whether a variant there carries nothing.
     bare: bool,
+    /// Whether a secret is referred to there.
+    secret: bool,
     /// Whether a reader refused in words of its own.
     worded: bool,
 }
@@ -475,6 +486,7 @@ struct Seen {
 fn seen<T: DeserializeOwned>(place: &[String], offer: Offer) -> Seen {
     FOUND.set(None);
     BARE.set(false);
+    SECRET.set(false);
     WORDED.set(false);
     BLOCK.set(None);
     let read = T::deserialize(Walker { rest: place, offer });
@@ -485,6 +497,7 @@ fn seen<T: DeserializeOwned>(place: &[String], offer: Offer) -> Seen {
     Seen {
         found: FOUND.take(),
         bare: BARE.take(),
+        secret: SECRET.take(),
         worded: WORDED.take(),
     }
 }
@@ -499,6 +512,9 @@ pub(crate) struct Walk {
     pub(crate) fields: BTreeMap<Vec<String>, Option<&'static str>>,
     /// The places of the maps whose keys the file names.
     pub(crate) named: BTreeSet<Vec<String>>,
+    /// The fields a secret is referred to in, by their paths as `fields`
+    /// has them.
+    pub(crate) secrets: BTreeSet<Vec<String>>,
 }
 
 impl Walk {
@@ -534,6 +550,9 @@ pub(crate) fn schema<T: DeserializeOwned>() -> Walk {
             if list.found.is_some() {
                 shown = list;
             }
+        }
+        if shown.secret {
+            walk.secrets.insert(written(&place));
         }
         // A variant is written as its name, and is a field where something
         // is written below it; one that carries nothing is a value.

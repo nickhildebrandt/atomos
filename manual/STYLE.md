@@ -143,7 +143,13 @@ $ atomos validate
 ? failed
 ...
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: ./first-image.atomos.yaml:16:8: expected one of allowed, never here, and found another word
+error[schema-mismatch]: sleep: expected one of allowed, never here, and found another word
+  --> ./first-image.atomos.yaml:12:8
+   |
+12 | sleep: ******
+   |        ^^^^^^
+   = help: did you mean `allowed`?
+error: refused: 1 refusal above
 ```
 ````
 

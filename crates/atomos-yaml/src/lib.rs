@@ -18,6 +18,10 @@
 //! - [`elsewhere`], what YAML 1.1 and 1.2 take a plain scalar for where
 //!   atomos reads text: where a value of any kind goes, such a word is
 //!   refused, to be written in quotes (Q-525).
+//! - [`near`], what a name that is none was probably meant to be: the
+//!   suggestion every refusal of atomos makes.
+//! - [`excerpt`], the line a refusal is about as a refusal shows it: every
+//!   value masked, the keys, the indentation and the punctuation as written.
 //!
 //! **The subset.** Block and flow collections, plain, single- and
 //! double-quoted scalars on one line, literal block scalars (`|`), and
@@ -43,7 +47,9 @@ pub mod document;
 mod elsewhere;
 mod error;
 pub mod events;
+pub mod excerpt;
 mod location;
+pub mod near;
 mod resolution;
 mod spanned;
 mod tree;
@@ -53,7 +59,7 @@ use serde::Deserialize;
 pub use crate::elsewhere::{Elsewhere, Other, Versions, elsewhere};
 pub use crate::error::{
     Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
-    MOST_DEPTH, MOST_VALUES, Shape, Trap,
+    MOST_DEPTH, MOST_VALUES, Refusals, Shape, Trap,
 };
 pub use crate::location::{Lines, Location, Span};
 pub use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};

@@ -1,0 +1,335 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A configuration's refusal as a person reads it, the way a compiler shows
+//! a diagnostic (D-20261225-0413-6; the rustc-dev-guide, "Errors and
+//! lints"): the faulty line, the place, a suggestion for the mend, and never
+//! a secret.
+//!
+//! ```text
+//! error[value-refused]: networks.pppoe.password: not a usable entry name
+//!   --> ./gw01.atomos.yaml:55:17
+//!    |
+//! 55 |       password: ********
+//!    |                 ^^^^^^^^
+//!    = expected: vault:<entry>, such as vault:wifi-passphrase
+//!    = found:    an entry name with a space in it
+//!    = help: an entry is named as everything is ...
+//! ```
+//!
+//! The header is the catalogue's label, the field's path and what is wrong;
+//! under it the file, the line and the column, the line itself with what is
+//! refused marked beneath it, and for a contradiction each other place with
+//! its own line; then what was expected, what was found and what to do. The
+//! line is the file's as written but for its values: each is masked
+//! ([`atomos_yaml::excerpt`]), one asterisk a character, and a value that
+//! may be a secret -- under a field a secret is referred to in, or under a
+//! key nobody knows -- a fixed number of them ([`shown`]). What `found:`
+//! says is the refusal's own words, which quote a value only where the
+//! schema knows its field holds no secret (CONTRIBUTING.md §6).
+//!
+//! This is the one rendering of a refusal for a person (D-20261223-0309):
+//! every command says a configuration's refusals through it, each refusal of
+//! a run once, and the count after them.
+
+use atomos_yaml::excerpt::{Excerpt, Mask, excerpt};
+
+use crate::error::Location;
+
+/// A refusal, as it is shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    /// Its entry of the catalogue: its label's identifier.
+    pub entry: &'static atomos_catalogue::Entry,
+    /// What is wrong: the field's path first, where it has one.
+    pub message: String,
+    /// The place it is about, where it has one.
+    pub primary: Option<Place>,
+    /// The other places a contradiction is between.
+    pub related: Vec<Place>,
+    /// What would have been taken.
+    pub expected: Option<String>,
+    /// What was there instead, as the refusal says it.
+    pub found: Option<String>,
+    /// What to write: the mend, or the name meant.
+    pub help: Option<String>,
+    /// A field whose value the line shows as a secret's, beside those a
+    /// secret is referred to in: a key nobody knows, which may be the name
+    /// of a secret's field mistyped.
+    pub withheld: Vec<String>,
+}
+
+/// A place a diagnostic points at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// The file, as the command names it.
+    pub path: String,
+    /// Where in it, where that is known.
+    pub location: Option<Location>,
+    /// What this place contributes, said beside its mark.
+    pub note: Option<String>,
+}
+
+/// A diagnostic as lines: its header, said after the label, and the lines
+/// below it, said as they are -- never wrapped, so that a mark stays under
+/// what it marks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rendered {
+    /// What follows the label on its line.
+    pub header: String,
+    /// The place, the lines and what was expected, found and to be done.
+    pub body: Vec<String>,
+}
+
+/// The fields a secret is referred to in (`vault:<entry>`): their values
+/// are shown as a secret's whatever is written there. `atomos-config`'s
+/// test `tests/schema_fields.rs` holds the list to the schema's walk: every field
+/// of the type [`crate::schema::VaultRef`], and no other.
+pub const SECRET_FIELDS: &[&str] = &[
+    "dyndns.key",
+    "dyndns.password",
+    "location.key",
+    "networks.pppoe.password",
+    "networks.wifi.passphrase",
+    "threats.key",
+];
+
+/// The name a vault reference asks its deserializer for, as a newtype:
+/// what the schema's walk knows a field a secret is referred to in by
+/// (`tests/schema_fields.rs`, which holds [`SECRET_FIELDS`] to it). A
+/// reader that knows no such name reads the text inside, as any newtype's.
+pub const VAULT_REF: &str = "VaultRef";
+
+/// How a value at `path` is shown in a refusal's line: one asterisk a
+/// character, or -- under a field a secret is referred to in, or under one
+/// of the fields `withheld` -- [`atomos_yaml::excerpt::WHOLE`] of them, so
+/// that not even its length is shown.
+#[must_use]
+pub fn shown(path: &str, withheld: &[String]) -> Mask {
+    let under = |field: &str| {
+        path == field
+            || path
+                .strip_prefix(field)
+                .is_some_and(|rest| rest.starts_with('.'))
+    };
+    if SECRET_FIELDS.iter().any(|field| under(field)) || withheld.iter().any(|field| under(field)) {
+        Mask::Whole
+    } else {
+        Mask::Each
+    }
+}
+
+impl Diagnostic {
+    /// A diagnostic of `entry` saying `message`, with nothing else yet.
+    #[must_use]
+    pub const fn new(entry: &'static atomos_catalogue::Entry, message: String) -> Self {
+        Self {
+            entry,
+            message,
+            primary: None,
+            related: Vec::new(),
+            expected: None,
+            found: None,
+            help: None,
+            withheld: Vec::new(),
+        }
+    }
+
+    /// The diagnostic as lines, each place's line read from the text
+    /// `source` gives for its file -- the text the command read, never the
+    /// file again -- and shown without it where it gives none.
+    #[must_use]
+    pub fn rendered(&self, source: &dyn Fn(&str) -> Option<String>) -> Rendered {
+        let places: Vec<(&Place, Option<Excerpt>)> = self
+            .primary
+            .iter()
+            .chain(&self.related)
+            .map(|place| (place, self.excerpt(place, source)))
+            .collect();
+        let gutter = places
+            .iter()
+            .filter_map(|(_, excerpt)| excerpt.as_ref())
+            .map(|excerpt| excerpt.line.to_string().len())
+            .max()
+            .unwrap_or(1);
+        let blank = " ".repeat(gutter);
+        let mut body = Vec::new();
+        for (index, (place, excerpt)) in places.iter().enumerate() {
+            let arrow = if index == 0 { "-->" } else { ":::" };
+            let at = place.location.map_or_else(String::new, |location| {
+                format!(":{}:{}", location.line, location.column)
+            });
+            body.push(format!("{blank}{arrow} {}{at}", place.path));
+            match excerpt {
+                Some(excerpt) => {
+                    let mark = if index == 0 { "^" } else { "-" };
+                    body.push(format!("{blank} |"));
+                    body.push(format!("{:>gutter$} | {}", excerpt.line, excerpt.text));
+                    let note = place
+                        .note
+                        .as_ref()
+                        .map_or_else(String::new, |note| format!(" {note}"));
+                    body.push(format!(
+                        "{blank} | {}{}{note}",
+                        " ".repeat(excerpt.marked.start),
+                        mark.repeat(excerpt.marked.len())
+                    ));
+                }
+                None => {
+                    if let Some(note) = &place.note {
+                        body.push(format!("{blank} = note: {note}"));
+                    }
+                }
+            }
+        }
+        let said = [
+            ("expected: ", &self.expected),
+            ("found:    ", &self.found),
+            ("help: ", &self.help),
+        ];
+        for (label, text) in said {
+            if let Some(text) = text {
+                body.push(format!("{blank} = {label}{text}"));
+            }
+        }
+        Rendered {
+            header: self.message.clone(),
+            body,
+        }
+    }
+
+    /// The line `place` is at, masked, where its file's text is given and
+    /// holds the line.
+    fn excerpt(&self, place: &Place, source: &dyn Fn(&str) -> Option<String>) -> Option<Excerpt> {
+        let location = place.location?;
+        let text = source(&place.path)?;
+        let withheld = &self.withheld;
+        excerpt(
+            &text,
+            (location.line, location.column),
+            &|path: &[&str]| shown(&path.join("."), withheld),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_yaml::excerpt::Mask;
+
+    use super::{Diagnostic, Place, Rendered, shown};
+    use crate::error::Location;
+
+    /// The predicate's table: every kind of place a value may stand at.
+    #[test]
+    fn a_value_is_masked_whole_under_a_secret_s_field_or_a_key_withheld() {
+        let table: &[(&str, Option<&str>, Mask)] = &[
+            ("networks.pppoe.password", None, Mask::Whole),
+            ("networks.wifi.passphrase", None, Mask::Whole),
+            ("threats.key", None, Mask::Whole),
+            // Below such a field -- a list or a table written where the
+            // reference belongs -- as well.
+            ("networks.pppoe.password.x", None, Mask::Whole),
+            // A field whose name begins as a secret's does is not one.
+            ("networks.pppoe.password_hint", None, Mask::Each),
+            ("networks.pppoe.user", None, Mask::Each),
+            ("hostname", None, Mask::Each),
+            // A key nobody knows, and what is under it.
+            ("dns.feeds_key", Some("dns.feeds_key"), Mask::Whole),
+            ("dns.feeds_key.a", Some("dns.feeds_key"), Mask::Whole),
+            ("dns.upstream", Some("dns.feeds_key"), Mask::Each),
+        ];
+        for (path, withheld, mask) in table {
+            let withheld: Vec<String> = withheld.iter().map(|field| (*field).to_owned()).collect();
+            assert_eq!(shown(path, &withheld), *mask, "{path} {withheld:?}");
+        }
+        // Every key not taken in the file at once: the line of another
+        // refusal hides what is under each.
+        let two = ["a.pasword".to_owned(), "dns.feeds_key".to_owned()];
+        assert_eq!(shown("a.pasword", &two), Mask::Whole);
+        assert_eq!(shown("dns.feeds_key", &two), Mask::Whole);
+        assert_eq!(shown("a.user", &two), Mask::Each);
+    }
+
+    fn source(text: &'static str) -> impl Fn(&str) -> Option<String> {
+        move |path: &str| (path == "gw.yaml").then(|| text.to_owned())
+    }
+
+    #[test]
+    fn a_refusal_shows_its_line_masked_and_marked_with_what_to_do() {
+        let mut said = Diagnostic::new(
+            &crate::warnings::VALUE_REFUSED,
+            "networks.pppoe.password: not a usable entry name".to_owned(),
+        );
+        said.primary = Some(Place {
+            path: "gw.yaml".to_owned(),
+            location: Some(Location {
+                line: 3,
+                column: 17,
+            }),
+            note: None,
+        });
+        said.expected = Some("vault:<entry>".to_owned());
+        said.found = Some("an entry name with a space in it".to_owned());
+        said.help = Some("name the entry".to_owned());
+        let text = "networks:\n  - pppoe:\n      password: vault:isp XYZZY\n";
+        let Rendered { header, body } = said.rendered(&source(text));
+        assert_eq!(header, "networks.pppoe.password: not a usable entry name");
+        assert_eq!(
+            body,
+            [
+                " --> gw.yaml:3:17",
+                "  |",
+                "3 |       password: ********",
+                "  |                 ^^^^^^^^",
+                "  = expected: vault:<entry>",
+                "  = found:    an entry name with a space in it",
+                "  = help: name the entry",
+            ]
+        );
+        assert!(!body.concat().contains("XYZZY"));
+    }
+
+    #[test]
+    fn a_contradiction_shows_each_of_its_places_and_a_file_not_given_by_its_place() {
+        let mut said = Diagnostic::new(&crate::warnings::CONTRADICTION, "two".to_owned());
+        said.primary = Some(Place {
+            path: "gw.yaml".to_owned(),
+            location: Some(Location { line: 1, column: 1 }),
+            note: Some("this".to_owned()),
+        });
+        said.related = vec![
+            Place {
+                path: "gw.yaml".to_owned(),
+                location: Some(Location {
+                    line: 12,
+                    column: 4,
+                }),
+                note: Some("and that".to_owned()),
+            },
+            Place {
+                path: "other.yaml".to_owned(),
+                location: Some(Location { line: 2, column: 1 }),
+                note: Some("and this too".to_owned()),
+            },
+        ];
+        let text = "a: 1\n\n\n\n\n\n\n\n\n\n\nb: [x]\n";
+        let Rendered { body, .. } = said.rendered(&source(text));
+        assert_eq!(
+            body,
+            [
+                "  --> gw.yaml:1:1",
+                "   |",
+                " 1 | a: *",
+                "   | ^ this",
+                "  ::: gw.yaml:12:4",
+                "   |",
+                "12 | b: [*]",
+                "   |    --- and that",
+                "  ::: other.yaml:2:1",
+                "   = note: and this too",
+            ]
+        );
+        // A refusal with no place says what it is alone.
+        let alone = Diagnostic::new(&crate::warnings::SCHEMA_MISMATCH, "not YAML".to_owned());
+        assert_eq!(alone.rendered(&source("")).body, Vec::<String>::new());
+    }
+}

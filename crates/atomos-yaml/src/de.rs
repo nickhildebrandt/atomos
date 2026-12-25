@@ -12,6 +12,8 @@
 //! choice -- a plain scalar is what [`crate::resolution`] makes of it.
 
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use serde::de::value::SeqDeserializer;
@@ -28,11 +30,35 @@ use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, res
 use crate::spanned;
 use crate::tree::{Node, Shape};
 
+/// One reading of a text's nodes as a type: the nodes it passes over, each
+/// a refused one's ([`crate::document::Document::read_every`]), and the
+/// table, if any, whose own refusal follows from one passed over.
+#[derive(Debug, Default)]
+pub(crate) struct Run {
+    /// The nodes passed over, by their address in the tree: a table's entry
+    /// by its key, a list's item by itself.
+    pub(crate) passed: BTreeSet<usize>,
+    /// The table whose own refusal -- a field it misses, its own check --
+    /// came where an entry of it was passed over: the same mistake again,
+    /// never said twice.
+    pub(crate) follows: Cell<Option<usize>>,
+    /// The table whose own refusal came where an entry of it was passed
+    /// over, and is a mistake of its own all the same: a field missing that
+    /// no key passed over is near.
+    pub(crate) own: Cell<Option<usize>>,
+}
+
+/// A node's address in the tree: what a [`Run`] knows it by.
+pub(crate) fn address(node: &Node<'_>) -> usize {
+    std::ptr::from_ref(node).addr()
+}
+
 /// A node, read as the type asks.
 #[derive(Clone, Copy)]
 pub(crate) struct Reader<'n, 'a> {
     pub(crate) node: &'n Node<'a>,
     pub(crate) lines: &'n Lines<'a>,
+    pub(crate) run: &'n Run,
 }
 
 impl<'n, 'a> Reader<'n, 'a> {
@@ -41,7 +67,13 @@ impl<'n, 'a> Reader<'n, 'a> {
         Self {
             node,
             lines: self.lines,
+            run: self.run,
         }
+    }
+
+    /// Whether this reading passes `node` over.
+    fn passes(&self, node: &Node<'_>) -> bool {
+        self.run.passed.contains(&address(node))
     }
 
     /// Where the node begins.
@@ -192,11 +224,39 @@ impl<'n, 'a> Reader<'n, 'a> {
             Shape::Scalar(..) if self.is_null() => &[],
             Shape::Scalar(..) | Shape::Sequence(_) => return Err(self.mismatch(Expected::Mapping)),
         };
-        self.placed(visitor.visit_map(Entries {
+        let read = visitor.visit_map(Entries {
             reader: self,
             left: entries.iter(),
             value: None,
-        }))
+        });
+        if let Err(refused) = &read
+            && !refused.location().is_known()
+        {
+            let said = if self.follows(entries, refused.kind()) {
+                &self.run.follows
+            } else {
+                &self.run.own
+            };
+            said.set(Some(address(self.node)));
+        }
+        self.placed(read)
+    }
+
+    /// Whether the table's own refusal `kind`, said of no place in it,
+    /// follows from an entry of `entries` passed over: a field missing whose
+    /// name a key passed over is near -- the key mistyped, or its value
+    /// refused -- or any other refusal of a table with an entry passed over.
+    /// A field missing that no key passed over is near is a mistake of its
+    /// own.
+    fn follows(&self, entries: &[(Node<'a>, Node<'a>)], kind: &Kind) -> bool {
+        let mut passed = entries
+            .iter()
+            .filter(|(key, _)| self.passes(key))
+            .filter_map(|(key, _)| key.scalar().map(|(text, _)| text.as_ref()));
+        match kind {
+            Kind::MissingField(field) => !crate::near::nearest(field, passed).is_empty(),
+            _ => passed.next().is_some(),
+        }
     }
 }
 
@@ -486,7 +546,7 @@ impl<'a> SeqAccess<'a> for Items<'_, 'a> {
         &mut self,
         seed: T,
     ) -> Result<Option<T::Value>, Error> {
-        let Some(item) = self.items.next() else {
+        let Some(item) = self.items.find(|item| !self.reader.passes(item)) else {
             return Ok(None);
         };
         let reader = self.reader.of(item);
@@ -498,7 +558,8 @@ impl<'a> SeqAccess<'a> for Items<'_, 'a> {
     }
 }
 
-/// A table's entries, handed to a visitor a key and then its value.
+/// A table's entries, handed to a visitor a key and then its value: those
+/// the reading passes over left out.
 struct Entries<'n, 'a> {
     reader: Reader<'n, 'a>,
     left: std::slice::Iter<'n, (Node<'a>, Node<'a>)>,
@@ -512,7 +573,8 @@ impl<'a> MapAccess<'a> for Entries<'_, 'a> {
         &mut self,
         seed: K,
     ) -> Result<Option<K::Value>, Error> {
-        let Some((key, value)) = self.left.next() else {
+        let reader = self.reader;
+        let Some((key, value)) = self.left.find(|(key, _)| !reader.passes(key)) else {
             return Ok(None);
         };
         self.value = Some(value);

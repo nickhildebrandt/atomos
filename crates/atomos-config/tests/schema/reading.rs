@@ -145,17 +145,29 @@ fn an_unknown_field_inside_a_block_is_rejected() {
           kep: 30d
     "};
     let error = alone(source).expect_err("a typo must not be ignored");
+    // The key nobody knows, and `users`, which no key written is near: two
+    // mistakes, each said, the key first.
+    let Error::Refusals(said) = &error else {
+        panic!("{}", atomos_error::said(&error));
+    };
     assert!(
-        matches!(error, Error::Parse { .. }),
-        "{}",
+        said.iter().all(|one| matches!(one, Error::Parse { .. })),
+        "{said:?}"
+    );
+    // The file, the line and the column; and none of the lines around it in
+    // its words, which a diagnostic shows masked.
+    let first = said[0].to_string();
+    assert!(first.starts_with("gw.atomos.yaml:3:3: "), "{first}");
+    assert!(first.contains("unknown field `kep`"), "{first}");
+    assert!(
+        said[1].to_string().contains("missing field `users`"),
+        "{said:?}"
+    );
+    assert!(
+        !error.to_string().contains(" | "),
+        "no quoted lines: {}",
         atomos_error::said(&error)
     );
-    // The file, the line and the column, once; and none of the lines around
-    // it, which is where a secret would be.
-    let said = error.to_string();
-    assert!(said.starts_with("gw.atomos.yaml:3:3: "), "{said}");
-    assert!(said.contains("unknown field `kep`"), "{said}");
-    assert!(!said.contains(" | "), "no quoted lines: {said}");
 }
 
 #[test]

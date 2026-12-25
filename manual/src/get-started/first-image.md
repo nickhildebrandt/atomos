@@ -182,11 +182,18 @@ $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: ./first-image.atomos.yaml:12:8: expected one of allowed, never here, and found another word
+error[schema-mismatch]: sleep: expected one of allowed, never here, and found another word
+  --> ./first-image.atomos.yaml:12:8
+   |
+12 | sleep: ******
+   |        ^^^^^^
+   = help: did you mean `allowed`?
+error: refused: 1 refusal above
 ```
 
-The error names the file, the line and the column of the mistake, and what
-atomos expected there. Correct the line to `sleep: allowed` before you go
+The error names the field, then the file, the line and the column of the
+mistake; it shows the line with the value masked and the mistake marked
+beneath it, and suggests the word you probably meant. Correct the line to `sleep: allowed` before you go
 on.
 
 ## 5. Build the image

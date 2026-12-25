@@ -83,10 +83,15 @@ fn a_route_from_a_network_the_internet_reaches_into_is_refused() {
         &fw("  routes:\n    - from: wan\n      to: private\n"),
     );
     assert_eq!(
-        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        (
+            c.primary.field.as_str(),
+            c.related[0].file.as_deref(),
+            c.related[0].field.as_str()
+        ),
         (
             "firewall.routes.from",
-            "atomos.project.yaml: networks.internet"
+            Some("atomos.project.yaml"),
+            "networks.internet"
         )
     );
     assert!(

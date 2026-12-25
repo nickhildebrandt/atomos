@@ -1,0 +1,12 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[value-refused]: networks.network: a network the project does not declare
+  --> ./gw01.atomos.yaml:49:14
+   |
+49 |   - network: ****
+   |              ^^^^
+   = expected: one of the project's networks: private, admin, external
+   = found:    "admn"
+   = help: did you mean `admin`? A network is declared once, in the project, and a machine says here that it is on it
+error: refused: 1 refusal above

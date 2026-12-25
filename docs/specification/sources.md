@@ -36,7 +36,7 @@ entered by the block that adds it.
 | [0015](../decisions/0015-coarse-driver-categories.md) | amended by [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | in force in part; superseded in part by Q-466 | owed: PERIPHERAL, IMAGE |
 | [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md) | owed: CONFIG |
 | [0017](../decisions/0017-the-whole-template-language.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | superseded by Q-270 | owed: CONFIG |
-| [0018](../decisions/0018-what-a-template-error-says.md) | - | in force | owed: CONFIG, CLI |
+| [0018](../decisions/0018-what-a-template-error-says.md) | amended 2026-12-25 | in force | REQ-CONFIG-708; owed: CONFIG, CLI |
 | [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0057](../decisions/0057-the-administrators-trust-model.md) | in force in part; superseded in part by [0057](../decisions/0057-the-administrators-trust-model.md) | REQ-VAULT-16, REQ-VAULT-30, REQ-VAULT-31, REQ-VAULT-32, REQ-VAULT-33, REQ-VAULT-34, REQ-VAULT-37, REQ-VAULT-173 |
 | [0020](../decisions/0020-jemalloc.md) | amended 2026-12-20 | in force | owed: BUILD, DEP |
 | [0021](../decisions/0021-a-value-is-one-value.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | owed: CONFIG |

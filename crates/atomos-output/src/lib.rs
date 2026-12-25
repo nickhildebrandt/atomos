@@ -274,6 +274,22 @@ impl Output {
         self.labelled(&label, text);
     }
 
+    /// A diagnostic as a compiler shows one: the entry's label and the
+    /// header on its line, the header's later lines under its first; then
+    /// `body`, each line as it is -- never wrapped, so that a mark stays
+    /// under what it marks.
+    pub fn diagnostic(
+        &self,
+        entry: &'static atomos_catalogue::Entry,
+        header: &str,
+        body: &[String],
+    ) {
+        self.finding(entry, header);
+        for line in body {
+            self.emit(line);
+        }
+    }
+
     /// A finding the configuration acknowledged, with the reason it gave:
     /// still said, so that what is deliberate stays visible, and grey, so
     /// that it does not stand where what is not stands (round 16).
@@ -1167,6 +1183,22 @@ mod tests {
             said(&kept),
             "warning[root-over-ssh] acknowledged: the console\n\
              \x20                                    is remote\n"
+        );
+    }
+
+    #[test]
+    fn a_diagnostic_s_body_is_said_line_by_line_as_it_is() {
+        // Requirement: a refusal's excerpt keeps its mark under what it
+        // marks (D-20261225-0413-6). Oracle: the lines handed in, whole.
+        let (output, kept) = Output::kept(false);
+        output.diagnostic(
+            &REFUSED,
+            "a: refused",
+            &[" --> f.yaml:1:4".to_owned(), "1 | a: *".to_owned()],
+        );
+        assert_eq!(
+            said(&kept),
+            "error[below-image-minimum]: a: refused\n --> f.yaml:1:4\n1 | a: *\n"
         );
     }
 

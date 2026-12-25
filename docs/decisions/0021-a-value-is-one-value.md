@@ -84,7 +84,9 @@ a hundred thousand minutes. Now thousands of them end at the bound within a
 second, refused with what to write instead — print the value only when it is
 not empty. A value that cannot be placed is found in the template by
 rendering once more and stopping at it, which the engine then places by line
-and column — the rendered text is never quoted (0018).
+and column — the rendered text is never quoted (0018: a template's text is
+no configuration's YAML, whose refusals show their line with every value
+masked since D-20261225-0413-6).
 
 A configuration that holds the marking characters itself is refused at the
 character; nothing that is not a value can become a mark.

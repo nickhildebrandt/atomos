@@ -517,6 +517,200 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
     assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
+/// One change to the office: the file, its line as it is and the line
+/// instead; a line of nothing removes the file.
+type Change = (&'static str, &'static str, &'static str);
+
+/// The office broken each way a person breaks a configuration (archreview
+/// r68, strand C1): `examples/office` copied, one or more of its lines
+/// changed, and `atomos validate .` run in the copy -- each case by its name
+/// and its changes.
+const BROKEN: &[(&str, &[Change])] = &[
+    (
+        "projectkey",
+        &[(
+            "atomos.project.yaml",
+            "domain: office.example.com\n",
+            "domian: office.example.com\n",
+        )],
+    ),
+    (
+        "kind",
+        &[(
+            "gw01.atomos.yaml",
+            "    service: false\n",
+            "    service: maybe\n",
+        )],
+    ),
+    (
+        "netname",
+        &[(
+            "gw01.atomos.yaml",
+            "  - network: admin\n",
+            "  - network: admn\n",
+        )],
+    ),
+    ("nofile", &[("files.atomos.yaml", "", "")]),
+    (
+        "removed",
+        &[(
+            "gw01.atomos.yaml",
+            "keyboard: de\n",
+            "keyboard: de\njournal:\n  keep: 30d\n",
+        )],
+    ),
+    (
+        "cross",
+        &[(
+            "files.atomos.yaml",
+            "    address: 192.168.10.5\n",
+            "    address: 192.168.10.1\n",
+        )],
+    ),
+    (
+        "two",
+        &[
+            (
+                "gw01.atomos.yaml",
+                "    service: false\n",
+                "    service: maybe\n",
+            ),
+            ("gw01.atomos.yaml", "keyboard: de\n", "keybord: de\n"),
+            (
+                "files.atomos.yaml",
+                "    address: 192.168.10.5\n",
+                "    adress: 192.168.10.5\n",
+            ),
+        ],
+    ),
+    (
+        "secret",
+        &[(
+            "gw01.atomos.yaml",
+            "      password: vault:pppoe-isp\n",
+            "      password: XYZZY-S3cret-Passw0rd\n",
+        )],
+    ),
+    (
+        "secretref",
+        &[(
+            "gw01.atomos.yaml",
+            "      password: vault:pppoe-isp\n",
+            "      password: vault:pppoe isp XYZZY\n",
+        )],
+    ),
+    (
+        "secretkey",
+        &[(
+            "gw01.atomos.yaml",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  feeds_key: XYZZY-abuse-ch-key\n",
+        )],
+    ),
+    (
+        "secretkind",
+        &[(
+            "gw01.atomos.yaml",
+            "      password: vault:pppoe-isp\n",
+            "      password: [XYZZY-in-a-list]\n",
+        )],
+    ),
+    // One mistake in each of two machines, each found only once its
+    // machine is assembled: both said, the count two.
+    (
+        "twomachines",
+        &[
+            (
+                "gw01.atomos.yaml",
+                "locale: de_DE.UTF-8\n",
+                "locale: de_DE\n",
+            ),
+            (
+                "files.atomos.yaml",
+                "locale: C.UTF-8  # messages and formats; a person's language where people use it\n",
+                "locale: C  # messages and formats; a person's language where people use it\n",
+            ),
+        ],
+    ),
+];
+
+/// Verifies: REQ-CONFIG-708. Technique: partition. Oracle: approved.
+///
+/// Each transcript read as the person reads it and approved
+/// (`tests/golden/refusals/`), and the secret's text -- `XYZZY` -- in none
+/// of them.
+///
+/// The partition is the refusal's kind: a key nobody knows in the project's
+/// file and in a machine's, a value of another kind, a reference to a name
+/// the project does not have, a file missing, a removed key, a
+/// contradiction between two files, three mistakes in two files, and a
+/// secret where a reference belongs -- written out, as a reference whose
+/// entry is no name, under a key nobody knows, and as a list. Every
+/// refusal shows its line with every value masked and what it is about
+/// marked; the three mistakes are three refusals, and the count after them.
+fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
+    let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/refusals");
+    for (case, changes) in BROKEN {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-validate-refusals-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        for file in std::fs::read_dir(&office).expect("the office") {
+            let file = file.expect("a file of the office").path();
+            let name = file.file_name().expect("a name");
+            std::fs::copy(&file, at.path().join(name)).expect("copied");
+        }
+        for (file, line, broken) in *changes {
+            let path = at.path().join(file);
+            if line.is_empty() {
+                std::fs::remove_file(&path).expect("removed");
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("the file");
+            assert_eq!(text.matches(line).count(), 1, "{case}: {line:?} in {file}");
+            std::fs::write(&path, text.replacen(line, broken, 1)).expect("broken");
+        }
+        let out = atomos()
+            .args(["validate", "."])
+            .current_dir(at.path())
+            .output()
+            .expect("it runs");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!out.status.success(), "{case}: {said}");
+        assert!(!said.contains("XYZZY"), "{case}: a secret said:\n{said}");
+        common::golden::held(
+            &golden.join(format!("{case}.txt")),
+            case,
+            &seconds_elided(&said),
+        );
+    }
+}
+
+/// `said` with each step's time, which differs from run to run, as `[..]`:
+/// a line that ends with a number of seconds ends with `[..] s` after one
+/// space.
+fn seconds_elided(said: &str) -> String {
+    said.lines()
+        .map(|line| {
+            let Some(before) = line.strip_suffix(" s") else {
+                return line.to_owned();
+            };
+            let (rest, last) = before.rsplit_once(' ').unwrap_or(("", before));
+            if last.parse::<f64>().is_ok() {
+                format!("{} [..] s", rest.trim_end())
+            } else {
+                line.to_owned()
+            }
+        })
+        .map(|line| line + "\n")
+        .collect()
+}
+
 fn a_missing_file_says_which_file() {
     let out = atomos()
         .args(["validate", "nowhere/absent.yaml"])
@@ -632,7 +826,17 @@ fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
     assert!(!out.status.success(), "{stderr}");
     assert!(stderr.contains("the source is not there"), "{stderr}");
     assert!(
-        stderr.contains(&format!("gw.atomos.yaml:{line}:{column}: files.from")),
+        stderr.contains("error[value-refused]: files.from: the source is not there"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("gw.atomos.yaml:{line}:{column}\n")),
+        "{stderr}"
+    );
+    // The place is marked from the `${` to the value's end: what was written
+    // there, never what was put in.
+    assert!(
+        stderr.contains(&format!("{}^^^^^^^\n", " ".repeat(column - 1))),
         "{stderr}"
     );
 }
@@ -1534,6 +1738,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "every_acceptance_fixture_validates_as_its_tests_build_it",
         body: every_acceptance_fixture_validates_as_its_tests_build_it,
+    },
+    Test {
+        name: "every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend",
+        body: every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend,
     },
     Test {
         name: "a_missing_file_says_which_file",

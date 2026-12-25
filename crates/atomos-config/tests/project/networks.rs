@@ -48,7 +48,7 @@ fn two_networks_whose_ranges_overlap_are_refused_across_the_project() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("networks.range", 10)
@@ -94,7 +94,7 @@ fn one_subdomain_on_two_networks_is_refused_across_the_project() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("networks.subdomain", 12)
@@ -132,7 +132,7 @@ fn a_network_that_hands_addresses_out_answers_under_its_name_across_the_project(
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("networks.name", 14)
@@ -182,7 +182,7 @@ fn two_machines_at_one_fixed_address_are_refused_naming_both_files() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("files.atomos.yaml: networks.address", 4)
@@ -223,7 +223,7 @@ fn a_machine_at_its_provider_s_address_is_refused_naming_both() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("atomos.project.yaml: networks.range", 10)
@@ -245,7 +245,7 @@ fn a_machine_at_its_provider_s_address_is_refused_naming_both() {
     let refused = contradicted(files_at(&written, "192.168.10.254"));
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("gw.atomos.yaml: networks.address", 4)
@@ -289,7 +289,7 @@ fn a_fixed_address_in_the_run_its_provider_hands_out_is_refused() {
         );
         assert_eq!(
             (
-                refused.related[0].field.as_str(),
+                refused.related[0].qualified_field().as_str(),
                 refused.related[0].location.line
             ),
             ("atomos.project.yaml: networks.dhcp", 13)
@@ -336,7 +336,7 @@ fn a_machine_at_a_tunnel_s_peer_s_address_is_refused_naming_both() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("atomos.project.yaml: networks.wireguard.peers.address", 15)
@@ -421,7 +421,7 @@ fn a_vlan_id_is_one_network_s_among_a_site_s_and_two_sites_may_share_one() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("networks.vlan", 17)
@@ -550,7 +550,7 @@ fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
         (
             (both.primary.field.as_str(), both.primary.location.line),
             (
-                both.related[0].field.as_str(),
+                both.related[0].qualified_field().as_str(),
                 both.related[0].location.line
             )
         ),
@@ -581,7 +581,7 @@ fn a_subdomain_that_is_a_machine_s_name_is_refused_across_the_project() {
     );
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("machines.name", 17)
@@ -628,7 +628,8 @@ fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
     assert_eq!(refused.path, "atomos.project.yaml");
     assert_eq!(refused.primary.field, "networks.subdomain");
     assert_eq!(
-        refused.related[0].field, "files.atomos.yaml: tests.tls",
+        refused.related[0].qualified_field(),
+        "files.atomos.yaml: tests.tls",
         "{refused}"
     );
     // The router's own check says it of the project's subdomain line and
@@ -650,7 +651,7 @@ fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
             routed.path.as_str(),
             routed.primary.field.as_str(),
             routed.primary.location.line,
-            routed.related[0].field.as_str()
+            routed.related[0].qualified_field().as_str()
         ),
         (
             "atomos.project.yaml",
@@ -685,7 +686,7 @@ fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
     ));
     assert_eq!(
         (
-            asked.related[0].field.as_str(),
+            asked.related[0].qualified_field().as_str(),
             asked.related[0].location.line
         ),
         ("tests.resolves", 25)

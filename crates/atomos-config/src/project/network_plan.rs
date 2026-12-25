@@ -68,11 +68,13 @@ pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), Error> {
                 other.name.value, network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: at(range),
                 field: "networks.range".to_owned(),
                 note: format!("{:?} is {}", network.name.value, range.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: at(theirs),
                 field: "networks.range".to_owned(),
                 note: format!("and {:?} is {}", other.name.value, theirs.value),
@@ -115,11 +117,13 @@ pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Erro
                 subdomain.value, other.name.value, network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: at(subdomain),
                 field: network.own_subdomain_field().to_owned(),
                 note: format!("on {:?}", network.name.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: at(theirs),
                 field: other.own_subdomain_field().to_owned(),
                 note: format!("and on {:?}", other.name.value),
@@ -203,7 +207,7 @@ pub(super) fn subdomains_hide_no_name(
                 subdomain,
                 &zone,
                 hidden,
-                hidden.field.to_owned(),
+                (None, hidden.field.to_owned()),
             ));
         }
         for (_, path, config) in machines {
@@ -240,7 +244,7 @@ pub(super) fn subdomains_hide_no_name(
                 subdomain,
                 &zone,
                 &hidden,
-                of_its_file(file, project_path, &field),
+                (of_its_file(file, project_path), field),
             ));
         }
     }
@@ -280,11 +284,13 @@ pub(super) fn tunnels_ended(
                  provides it"
             ),
             primary: Anchor {
+                file: None,
                 location: at(tunnelled),
                 field: "networks.wireguard".to_owned(),
                 note: format!("its peers join {name:?} through it, at the network's provider"),
             },
             related: vec![Anchor {
+                file: None,
                 location: at(&network.name),
                 field: "networks.name".to_owned(),
                 note: "which no machine's file says `role: provider` on".to_owned(),
@@ -681,21 +687,18 @@ impl Held<'_> {
             ),
         };
         Anchor {
+            file: of_its_file(self.file, primary),
             location: self.at,
-            field: of_its_file(self.file, primary, field),
+            field: field.to_owned(),
             note,
         }
     }
 }
 
-/// A field as it is said beside a line of `primary`: prefixed by its own
-/// file where that is another, as a refusal of an assembled machine says it.
-fn of_its_file(file: &str, primary: &str, field: &str) -> String {
-    if file == primary {
-        field.to_owned()
-    } else {
-        format!("{file}: {field}")
-    }
+/// The file a place is in, as a contradiction of `primary` names it: none
+/// where it is `primary` itself.
+fn of_its_file(file: &str, primary: &str) -> Option<String> {
+    (file != primary).then(|| file.to_owned())
 }
 
 /// Every fixed address on the project's networks: each `WireGuard` peer's,
@@ -805,8 +808,9 @@ pub(super) fn addresses_held_once(
                 ),
                 primary: here.anchor(here.file),
                 related: vec![Anchor {
+                    file: of_its_file(project_path, here.file),
                     location: at(run),
-                    field: of_its_file(project_path, here.file, "networks.dhcp"),
+                    field: "networks.dhcp".to_owned(),
                     note: format!("hands out {}", run.value),
                 }],
                 remedy: format!(
@@ -904,11 +908,13 @@ pub(super) fn vlans_apart_on_each_site(
                     vlan.value
                 ),
                 primary: Anchor {
+                    file: None,
                     location: at(vlan),
                     field: "networks.vlan".to_owned(),
                     note: format!("on {name:?}, which {machine} is on"),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: there,
                     field: "networks.vlan".to_owned(),
                     note: format!("and on {other:?}, which {theirs} is on"),
