@@ -147,6 +147,12 @@ pub(crate) fn workspace(root: &Path) {
             "crates/atomos-xtask/Cargo.toml",
             &member("atomos-xtask", "tools", "The tasks.", ""),
         ),
+        // The table of programs the release set takes the Desktop's from:
+        // none, for the fixture builds no image.
+        (
+            "crates/atomos-programs/programs.tsv",
+            "# The fixture's programs: none an image carries.\n",
+        ),
         (
             "fuzz/Cargo.toml",
             "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
