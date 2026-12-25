@@ -125,6 +125,17 @@ pub fn prlimit(pid: Option<Pid>, resource: Resource, limit: Rlimit) -> Result<Rl
     raw::process::prlimit(pid, resource.raw(), Some(&limit.raw())).map(Rlimit::of)
 }
 
+/// `prlimit(2)` asked to set nothing: the process `pid`'s limit of
+/// `resource`, as it is.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for a process that is gone,
+/// [`Errno::PERM`] for another user's without `CAP_SYS_RESOURCE`.
+pub fn limit_of(pid: Pid, resource: Resource) -> Result<Rlimit, Errno> {
+    raw::process::prlimit(pid.as_raw_nonzero().get(), resource.raw(), None).map(Rlimit::of)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Resource, Rlimit};
