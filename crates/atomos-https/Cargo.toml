@@ -26,8 +26,12 @@ atomos-http = { workspace = true }
 # printed (decision 0156).
 atomos-secret = { workspace = true }
 # The socket options that watch a device's connection for its network gone
-# (`SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_USER_TIMEOUT`).
+# (`SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_USER_TIMEOUT`), and
+# Happy Eyeballs (RFC 8305): connections begun without waiting, raced by
+# poll(2) and judged by SO_ERROR (decision 0125: the system's calls are
+# atomos-syscall's), and the errors it answers.
 atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The calendar an HTTP date is counted in: atomos's one time home
 # (decision 0107, amended 2026-12-25).
 jiff = { workspace = true }
