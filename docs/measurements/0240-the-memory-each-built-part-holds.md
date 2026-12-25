@@ -1,6 +1,7 @@
 # 0240 -- The memory each built part of a machine holds
 
-**Date:** 2026-12-24
+**Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
+memory, below)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -158,7 +159,7 @@ to spare, in whole mebibytes.
 
 | Part | Units | Held, in bytes | Share, in MiB | Counted | Machine |
 | --- | --- | --- | --- | --- | --- |
-| the rest of the machine | every unit no part names, and the kernel | 650,407,576 | 776 | on every machine | gateway |
+| the rest of the machine | every unit no part names, and the kernel: its fixed part, the 650,407,576 bytes the gateway held on 2 GiB less a 39th of those 2 GiB (amended 2026-12-25, below) | 595,343,892 | 710, and a 39th of the memory, and 142 MiB from 2 GiB on, where a firmware may put memory above 4 GiB (not from QEMU's 2.75 GiB) | on every machine | gateway |
 | Unbound | `unbound.service` | 22,360,064 | 27 | where the machine forwards or serves names | gateway |
 | Kea | `system-atomos\x2dkea.slice` | 17,543,168 | 11 for each | for each of 2 networks it hands addresses out on | gateway |
 | the leases' names | `atomos-lease-names.service` | 5,779,456 | 7 | where it hands addresses out | gateway |
@@ -272,3 +273,123 @@ more than its share, or a part its machine runs showed no unit. The one
 wait left in the requirements is a part not built yet, on an open row of
 the roadmap a test holds open. The raw readouts of every pass are kept
 with the block's report (`requirementshares-captures`).
+
+## Amended 2026-12-25: the rest of a machine by its memory
+
+The vaulted machine, held to the Management Plane's floor of 16 GiB
+(Q-513, Q-622) by its acceptance test, held 1,139,643,464 bytes of rest,
+more than the 813,694,976 counted: the rest measured on 2 GiB stood for
+every smaller machine (above), not for a larger one. The coordinator
+ruled on 2026-12-25 that the rest is counted by the machine's memory: a
+fixed part and a part for each gibibyte, the second reasoned from what
+the kernel keeps, and measured on 2, 4 and 16 GiB, three runs each.
+
+**Machines.** The vaulted machine of
+`vault_opened::a_virtual_machine_opens_its_vault_from_its_hypervisor`,
+its memory set to 2, 4 and 16 GiB, under QEMU's `q35` with KVM, one
+processor, on atomos-build10, each run reading its rest as above and the
+kernel's own account (`/proc/meminfo`, `/proc/zoneinfo`,
+`/proc/vmallocinfo`, `/proc/slabinfo`, its boot log) over SSH.
+
+| Machine | Run | Given | `MemTotal` | Available | The parts while it runs | The test's own | The rest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| vaulted, 2 GiB | 1 | 2,147,483,648 | 2,027,958,272 | 1,507,373,056 | 23,986,320 | 10,242,496 | 605,881,776 |
+| vaulted, 2 GiB | 2 | 2,147,483,648 | 2,027,958,272 | 1,508,020,224 | 23,935,936 | 10,229,296 | 605,298,192 |
+| vaulted, 2 GiB | 3 | 2,147,483,648 | 2,027,958,272 | 1,506,480,128 | 23,979,168 | 10,226,080 | 606,798,272 |
+| vaulted, 4 GiB | 1 | 4,294,967,296 | 4,070,850,560 | 3,454,115,840 | 24,083,984 | 10,238,160 | 806,529,312 |
+| vaulted, 4 GiB | 2 | 4,294,967,296 | 4,070,850,560 | 3,454,275,584 | 23,957,328 | 10,222,616 | 806,511,768 |
+| vaulted, 4 GiB | 3 | 4,294,967,296 | 4,070,838,272 | 3,447,611,392 | 23,963,696 | 10,222,088 | 813,170,120 |
+| vaulted, 16 GiB | 1 | 17,179,869,184 | 16,735,543,296 | 16,011,350,016 | 23,985,088 | 10,222,016 | 1,134,312,064 |
+| vaulted, 16 GiB | 2 | 17,179,869,184 | 16,735,543,296 | 16,010,313,728 | 24,107,520 | 10,240,208 | 1,135,207,728 |
+| vaulted, 16 GiB | 3 | 17,179,869,184 | 16,735,531,008 | 16,006,713,344 | 23,964,608 | 10,224,152 | 1,138,967,080 |
+
+**What it is made of.** The kernel's formula for `MemAvailable`
+(`si_mem_available`), applied to each run's `/proc/meminfo` and
+`/proc/zoneinfo`, gives the number the kernel said within 0.2 MiB, so
+the rest divides without a remainder into what never reaches `MemTotal`
+and what `MemAvailable` leaves out of it:
+
+- *Before `MemTotal`*: 114.0, 213.7 and 423.7 MiB on 2, 4 and 16 GiB. Of
+  each gibibyte the page structures (`struct page`, 64 bytes a 4 KiB
+  page: 16 MiB) and the dentries' and inodes' hash tables (1 and 0.5
+  MiB, as the boot log sizes them); between 4 and 16 GiB that is 210 of
+  the 210 MiB it grows by. From 2 to 4 GiB the kernel's bounce buffers
+  for devices that reach the lower 4 GiB alone (`swiotlb`, 64 MiB) come
+  besides: the memory above 2 GiB lies above 4 GiB.
+- *The reserves `MemAvailable` leaves out*: the zones' high marks and the
+  reserve each lower zone keeps against those above it
+  (`lowmem_reserve_ratio`, a 256th of the memory above: 4 MiB a
+  gibibyte), 73.0, 113.6 and 160.7 MiB, and the low marks, 55.1, 82.6
+  and 82.6 MiB. The marks are no property of the size: under transparent
+  huge pages `min_free_kbytes` is a page block of 2 MiB for each of 11
+  kinds of each zone, and the memory above 4 GiB makes a third zone, 22
+  MiB more, kept to its high mark (1.5 times: 33 MiB) and left out to its
+  low mark (1.25 times: 27.5 MiB).
+- *What the kernel holds of `MemTotal`*: the slab it will not give back
+  stays (207.2, 203.4 and 204.1 MiB, no property of the size), as do the
+  anonymous memory (56.4 MiB) and the page tables. `vmalloc` grows: zram's
+  table of a swap half the memory (24 bytes a 4 KiB page: 3 MiB a
+  gibibyte; 5.7, 11.4 and 46.9 MiB) and the connection tracker's hash
+  table (1.2 MiB a gibibyte from 4 GiB). Pages no counter names (each
+  processor's lists of free pages of each zone) are 16.0, 31.1 and 35.1
+  MiB: 15 MiB with the third zone, 0.3 MiB a gibibyte.
+
+Nothing of it is a cache of a part's, more processors or a leak: one
+processor in every run, the same units, the same parts within 0.2 MiB.
+
+**The formula.** Of each gibibyte the rest holds 16 + 1.5 + 4 + 3 + 1.2
+= 25.7 MiB, by the kernel's own sizes; the requirements count the next
+whole part, a 39th of the memory (26.3 MiB a gibibyte,
+`THE_REST_GROWS`), kept as a share of the whole as the ARC's floor is.
+Fitted on 2 and 16 GiB beside the 26.0 MiB a gibibyte the runs grew by
+from 4 to 16 GiB, the memory above 4 GiB holds 141.6 MiB more, 139.5 of
+it named above (64 + 33 + 27.5 + 15); the requirements count 142 MiB
+(`ABOVE_FOUR_GIB`) wherever a machine has more than 2 GiB
+(`BELOW_FOUR_GIB`), from which on a firmware may put memory above 4 GiB
+(QEMU's `q35` from 2.75 GiB). The fixed part is the gateway's rest on 2
+GiB less a 39th of 2 GiB: 595,343,892 bytes, with the quarter to spare
+above (`THE_REST`); the growth and the 142 MiB follow from the kernel's
+sizes and are counted as they are, without one. Checked on 4 GiB, which
+the fit did not read: the vaulted machine's fixed part (its mean on 2
+GiB, 605,992,747, less a 39th of 2 GiB) and the two give 809,954,222
+bytes, its runs held 808,737,067 on average, 813,170,120 at the most,
+within 0.4 %; on 16 GiB 1,140,336,322 against 1,136,162,291 on average.
+
+**The requirement holds itself.** More memory needs more rest: the
+whole a machine needs is the least that leaves every part once every
+share of it is kept, the rest's growth among the shares, and where that
+whole has more than 2 GiB the same with 142 MiB more
+(`requirements::held_whole`); a property test holds that the whole holds
+what it keeps at every size to 64 GiB.
+
+**What changes.** A machine's rest is counted 66 MiB lower for its fixed
+part (710 MiB with the quarter in place of 776 MiB) and a 39th of its
+memory higher: about the same on 2 GiB (762 MiB against 776), 957 MiB
+on 4 GiB and 1,272 MiB on 16 GiB, which the acceptance runs hold it to.
+Every minimum a build derives moves by what that does to its quarters of
+a gibibyte; the changed figures are said in the block's report.
+
+
+## Amended 2026-12-26: a template's instances counted by themselves
+
+Every unit a program's manifest makes runs in its layer's slice (the
+base's `base-network.slice`, `base-agent.slice`, ...; decision 0152), a
+template's instances among them: systemd no longer keeps them in a slice
+of the template's own, `system-atomos\x2dkea.slice` and the others the
+table above names. The numbers stand, measured as they were; the parts
+whose units the table names by such a slice -- Kea, the ingress program's
+attachments, a push and a slot written -- are read by the template's
+instances since (`atomos-kea@`, `atomos-ingress@`,
+`atomos-update-receive@`, `atomos-update-reboot.service`,
+`atomos-update-report@`, `atomos-update-push-a@` and `-b@`), summed as the
+slice summed them, or the largest where they run in turn.
+
+An instance that ended was unloaded with its peak, which its slice kept
+before. Where systemd says the peak on the console as the unit stops,
+that stands for it, as for every unit (`consumed`); systemd 257 says it
+of few: of every unit that stopped on the vaulted machine in the run of
+2026-12-26, the updater's raise alone, on the console and in the journal
+alike. The vaulted machine's receiver, started by a probe of its port
+and ended at once, says none, and the vaulted machine and the gateway,
+which nobody pushes a version, no longer count a push among their parts:
+a push is judged where one is made, on the pushed machine.
