@@ -173,6 +173,9 @@ msgstr "_Kopiera"
 msgid "_Paste"
 msgstr "Klistra _in"
 
+msgid "Approximately"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "Equation"
 msgstr "Ekvation"
@@ -2470,6 +2473,19 @@ msgstr "Föregående ekvation"
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
 msgstr "Nästa ekvation"
+
+msgctxt "shortcuts dialog"
+msgid "Show Result as Fraction or Decimal"
+msgstr ""
+
+msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Fraction"
+msgstr ""
+
+msgid "Show as Mixed Number"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"
