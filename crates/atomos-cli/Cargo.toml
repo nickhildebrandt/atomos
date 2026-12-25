@@ -267,6 +267,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
 atomos-cyclonedx = { workspace = true }
+# How each example that builds only with an administrator is founded before
+# its first build: the one data the bench operates it by (roadmap M15.116).
+atomos-example-operation = { workspace = true }
 # The order statistics a measurement of the desktop is said in, the
 # nearest rank's with their distribution-free intervals: its time from the
 # kernel's start to the compositor serving (measurement 0208).

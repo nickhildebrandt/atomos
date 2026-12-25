@@ -381,6 +381,46 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
     crate::program::beside(configuration, "vault")
 }
 
+/// The step that makes the vault of what `place` reads, said as the next
+/// step of whoever lacks it: [`made_for`] its project, and `atomos vault
+/// init` for a file of its own.
+///
+/// # Errors
+///
+/// As [`made_for`].
+pub(crate) fn made_by(place: &crate::reading::Place) -> Result<String, Error> {
+    match place {
+        crate::reading::Place::File(file) => Ok(initialised(file)),
+        crate::reading::Place::Machine { project, .. } => made_for(project),
+    }
+}
+
+/// The step that makes the vault of the project whose file is `project`:
+/// `atomos vault init`, where it has an owner to encrypt the vault to; and
+/// where it lists none yet -- a project checked out as its files alone, an
+/// example among them -- `atomos admin init`, which admits the first and
+/// makes the vault, since `atomos vault init` refuses such a project.
+///
+/// # Errors
+///
+/// Where the project's administrators cannot be read.
+pub(crate) fn made_for(project: &Path) -> Result<String, Error> {
+    if crate::admin::owners(project)?.is_empty() {
+        Ok(format!(
+            "{0} lists no administrator yet: `atomos admin init {0} <your name> --mail \
+             <address>` admits you as its first and makes the vault",
+            project.display()
+        ))
+    } else {
+        Ok(initialised(project))
+    }
+}
+
+/// `atomos vault init` of `config`, said as what makes its vault.
+fn initialised(config: &Path) -> String {
+    format!("`atomos vault init {}` makes one", config.display())
+}
+
 /// The vault an image carries, read from beside its configuration: for one
 /// whose vault opens at boot by `way` (Q-115).
 ///
@@ -1333,10 +1373,9 @@ fn existing(config: &Path) -> Result<PathBuf, Error> {
     let path = beside(config);
     if !path.exists() {
         anyhow::bail!(
-            "there is no vault at {}; `atomos vault init {}` makes one, encrypted to the \
-             project's administrators",
+            "there is no vault at {}; {}, encrypted to the project's administrators",
             path.display(),
-            config.display()
+            made_for(config)?
         );
     }
     Ok(path)
@@ -1414,9 +1453,9 @@ mod tests {
     use atomos_vault::{Runtime, Vault, project};
 
     use super::{
-        Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
-        of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong, write,
-        write_project,
+        Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, made_by,
+        made_for, names, of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong,
+        write, write_project,
     };
 
     /// What `strong` says of `passphrase`: `None` where it is taken.
@@ -2029,5 +2068,37 @@ mod tests {
             "{}",
             atomos_error::said(refused.as_ref())
         );
+    }
+
+    #[test]
+    fn the_step_that_makes_a_vault_is_named_by_whom_the_project_admits() {
+        // Technique: partition -- a file of its own, a machine of a project
+        // that lists no administrator, and a project that cannot be read.
+        // Oracle: CONTRIBUTING §6, an error names the next step exactly:
+        // `atomos vault init` refuses a project without an owner, whose
+        // first `atomos admin init` admits and makes the vault; a file of
+        // its own has no administrators to admit.
+        let at = tempfile::tempdir().expect("a directory");
+        let file = at.path().join("gw.atomos.yaml");
+        assert_eq!(
+            made_by(&crate::reading::Place::File(file.clone())).expect("said"),
+            format!("`atomos vault init {}` makes one", file.display())
+        );
+        let project = at.path().join("atomos.project.yaml");
+        a_project_s_file(&project);
+        let machine = crate::reading::Place::Machine {
+            project: project.clone(),
+            name: "gw".to_owned(),
+            file,
+        };
+        assert_eq!(
+            made_by(&machine).expect("said"),
+            format!(
+                "{0} lists no administrator yet: `atomos admin init {0} <your name> --mail \
+                 <address>` admits you as its first and makes the vault",
+                project.display()
+            )
+        );
+        assert!(made_for(&at.path().join("nowhere.yaml")).is_err());
     }
 }

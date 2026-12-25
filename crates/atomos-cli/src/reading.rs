@@ -69,8 +69,13 @@ pub(crate) enum Secrets {
     /// It names some, and every one is in the vault beside it -- but those
     /// the project derives and the vault lacks yet, which the build makes.
     Held { names: usize, unmade: Vec<String> },
-    /// It names some, and there is no vault beside it to check them against.
-    NoVault { names: usize, vault: PathBuf },
+    /// It names some, and there is no vault beside it to check them against:
+    /// the step that makes one ([`crate::vault::made_by`]).
+    NoVault {
+        names: usize,
+        vault: PathBuf,
+        made_by: String,
+    },
 }
 
 /// What a command reads: one machine of a project (round 15) -- assembled
@@ -852,7 +857,7 @@ pub(crate) fn checked(
         inputs::check(&config, path, place.project())
     })?;
     let (secrets, unused) = route.run(reading.secrets, || {
-        let secrets = secrets(&display, &config, place.home())?;
+        let secrets = secrets(&display, &config, place)?;
         let unused = match &referred {
             Some(referred) => unused(&crate::vault::beside(place.home()), referred)?,
             None => Vec::new(),
@@ -903,8 +908,9 @@ fn sound(
 fn secrets(
     display: &str,
     config: &atomos_config::schema::Config,
-    path: &Path,
+    place: &Place,
 ) -> Result<Secrets, Error> {
+    let path = place.home();
     let references = config.references();
     if references.is_empty() {
         return Ok(Secrets::None);
@@ -919,7 +925,11 @@ fn secrets(
 
     let vault = crate::vault::beside(path);
     if !vault.exists() {
-        return Ok(Secrets::NoVault { names, vault });
+        return Ok(Secrets::NoVault {
+            names,
+            vault,
+            made_by: crate::vault::made_by(place)?,
+        });
     }
 
     let held = crate::vault::names(&vault)?;
@@ -995,7 +1005,7 @@ impl Read {
                     ),
                 ]);
             }
-            Secrets::NoVault { names, vault } => {
+            Secrets::NoVault { names, vault, .. } => {
                 summary.row([
                     "Secrets",
                     &format!("{names} named; no vault at {}", vault.display()),
@@ -1054,14 +1064,13 @@ impl Read {
     /// What a person should know about the configuration that is neither its
     /// summary nor wrong: said after the summary, as information of the
     /// catalogue.
-    pub(crate) fn noted(&self, path: &Path, output: &Output) {
-        if let Secrets::NoVault { .. } = &self.secrets {
+    pub(crate) fn noted(&self, output: &Output) {
+        if let Secrets::NoVault { made_by, .. } = &self.secrets {
             output.finding(
                 &atomos_config::warnings::NO_VAULT_TO_CHECK_AGAINST,
                 &format!(
                     "the secrets' names would be checked against a vault without a passphrase; \
-                     `atomos vault init {}` makes one",
-                    path.display()
+                     {made_by}"
                 ),
             );
         }

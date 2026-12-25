@@ -10,7 +10,9 @@
 //! bench's own (`atomos admin init`), and then `atomos validate` asked
 //! again and again, each refusal it says answered by the write or the vault
 //! entry it asks for -- and by nothing else. What the bench may write is
-//! data ([`Operation`]), each write keyed by what its refusal says: a
+//! data ([`Operation`], `atomos-example-operation`, which the effect
+//! stage's test of each example founds it by too), each write keyed by what
+//! its refusal says: a
 //! refusal no write answers stops the bench, and so does a write of the
 //! data that the candidate's `atomos` never asks for, so that the data
 //! cannot outlive what it answers. The version before is operated as far
@@ -21,14 +23,11 @@
 //! key made by `atomos admin init` in the run's own directory, removed when
 //! the run is done, under a passphrase drawn for the run, which every
 //! `atomos` of the project is given on its standard input.
-//!
-//! This is the bench's stand-in for what the assistant's commands will do
-//! (roadmap M3.61): `--set` for a choice, `--acknowledge` for a finding and
-//! `--secret <entry>=-` for a vault entry, each validated whole before it is
-//! written. Once they land, the writes below become those commands.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use atomos_example_operation::{Change, Operation, Probe, Write};
 
 use crate::process::{self, Program};
 
@@ -44,58 +43,6 @@ const NO_ARCHIVE: &str = "http://127.0.0.1:1";
 /// The mail the bench's administrator is made with: a domain reserved for
 /// examples (RFC 2606), no person's.
 const MAIL: &str = "bench@example.org";
-
-/// What a project's operator may write, and the vault entries it may
-/// generate.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Operation {
-    /// What `atomos validate` is asked about: a machine's file, or the
-    /// project where none.
-    pub validated: Option<&'static str>,
-    /// The writes, each keyed by its refusal.
-    pub writes: &'static [Write],
-    /// The vault entries, each generated where `atomos validate` says the
-    /// vault holds no entry of its name.
-    pub entries: &'static [&'static str],
-}
-
-/// One write the operator may make.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Write {
-    /// What a refusal says, every one of these, for this write to answer
-    /// it.
-    pub asked: &'static [&'static str],
-    /// Which `atomos` says the refusal.
-    pub probe: Probe,
-    /// The project's file written, by its name.
-    pub file: &'static str,
-    /// What is written.
-    pub change: Change,
-}
-
-/// Which `atomos` says a refusal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Probe {
-    /// `atomos validate`.
-    Validated,
-    /// A build of the machine's file named, which refuses before it reads
-    /// or fetches anything, and which `atomos validate` does not refuse.
-    Built(&'static str),
-}
-
-/// What a write writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Change {
-    /// This text, after the file's last line.
-    Appended(&'static str),
-    /// The one place the file says `from`, said as `to`.
-    Replaced {
-        /// What the file says, once.
-        from: &'static str,
-        /// What it says instead.
-        to: &'static str,
-    },
-}
 
 /// Why a project could not be operated.
 #[derive(Debug, thiserror::Error)]
@@ -148,12 +95,12 @@ pub enum Unoperated {
         what: String,
     },
     /// The file a write replaces in does not say what it replaces, once.
-    #[error("{} does not say, once, what the bench's operator replaces: {from:?}", path.display())]
+    #[error("{} does not say, once, what the bench's operator replaces: {change:?}", path.display())]
     Moved {
         /// The file.
         path: PathBuf,
-        /// What it was to say.
-        from: &'static str,
+        /// The change, whose `from` the file was to say.
+        change: Change,
     },
 }
 
@@ -247,12 +194,11 @@ impl Operator<'_> {
     fn written(&self, write: &Write) -> Result<(), Unoperated> {
         let path = self.project.join(write.file);
         let text = std::fs::read_to_string(&path).map_err(file(&path, "read"))?;
-        let text = match write.change {
-            Change::Appended(appended) => text + appended,
-            Change::Replaced { from, to } if text.matches(from).count() == 1 => {
-                text.replacen(from, to, 1)
-            }
-            Change::Replaced { from, .. } => return Err(Unoperated::Moved { path, from }),
+        let Some(text) = write.change.applied(&text) else {
+            return Err(Unoperated::Moved {
+                path,
+                change: write.change,
+            });
         };
         std::fs::write(&path, text).map_err(file(&path, "written"))
     }
@@ -396,13 +342,6 @@ impl Operator<'_> {
     }
 }
 
-impl Write {
-    /// Whether it answers `refusal`: the refusal says all it is asked by.
-    fn answers(&self, refusal: &str) -> bool {
-        self.asked.iter().all(|asked| refusal.contains(asked))
-    }
-}
-
 /// What of an operation's data has been answered.
 #[derive(Debug, Clone)]
 struct Answered {
@@ -419,7 +358,9 @@ mod tests {
 
     use std::path::{Path, PathBuf};
 
-    use super::{Change, Operation, Operator, Probe, Unoperated, Write, entry_asked, refusals};
+    use atomos_example_operation::{Change, Operation, Probe, Write};
+
+    use super::{Operator, Unoperated, entry_asked, refusals};
 
     /// A planted `atomos`: `admin` and `vault` keep what they are told,
     /// `validate` says the refusals of the round's file, `refused.<n>`, and

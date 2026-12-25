@@ -4,7 +4,7 @@
 //! names, the SBOM, what the build said it built, and the rescue shell.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::building::output;
 use crate::common::summary::report_line;
@@ -14,25 +14,66 @@ use crate::common::summary::report_line;
 /// verity partition (decision 0061), and the boot loader.
 pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, said: &str) {
     let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
-    let outputs = manifest["outputs"].as_array().expect("a list of files");
-    assert!(!outputs.is_empty(), "a build writes something");
-    for written in outputs {
-        let format = written["format"].as_str().expect("a format");
-        let (ending, label) = named_for(format);
-        let file = output(at, ending);
-        let digest = sha256_of(&file);
-        assert_eq!(
-            written["sha256"], digest,
-            "{format}: the file is the one recorded"
-        );
-        let bytes = std::fs::metadata(&file).expect("there").len();
-        assert_eq!(written["bytes"], bytes, "{format}");
-        let row = report_line(said, label);
+    for (format, file, bytes) in
+        each_file_is_the_one_recorded(&manifest, |ending| output(at, ending))
+    {
+        let row = report_line(said, named_for(&format).1);
         assert!(
             row.contains(&format!("({bytes} bytes)")) && row.ends_with(&file.display().to_string()),
             "{format}: the report names the file and its size: {row}"
         );
     }
+}
+
+/// The build of the machine `machine` whose files are named after the stem
+/// `stem` -- `<stem>.efi` and the rest, its record `<stem>.manifest.json`
+/// -- wrote what its record says: the record is the machine's, and every
+/// file it names is beside it, the one it names by size and by hash.
+pub(crate) fn every_file_beside_the_record_is_the_one_it_names(stem: &Path, machine: &str) {
+    let beside = |ending: &str| {
+        let mut name = stem.as_os_str().to_owned();
+        name.push(".");
+        name.push(ending);
+        PathBuf::from(name)
+    };
+    let at = beside("manifest.json");
+    let record = std::fs::read_to_string(&at)
+        .unwrap_or_else(|error| panic!("{}: {}", at.display(), atomos_error::said(&error)));
+    let manifest: serde_json::Value = serde_json::from_str(&record).expect("the record is JSON");
+    assert_eq!(
+        manifest["configuration"],
+        machine,
+        "{} is the record of {machine}",
+        at.display()
+    );
+    each_file_is_the_one_recorded(&manifest, beside);
+}
+
+/// That every file the record `manifest` names, where `file` says each
+/// format's file is by its ending, is the one it names, by size and by
+/// hash: answers each by its format, its file and its size.
+fn each_file_is_the_one_recorded(
+    manifest: &serde_json::Value,
+    file: impl Fn(&str) -> PathBuf,
+) -> Vec<(String, PathBuf, u64)> {
+    let outputs = manifest["outputs"].as_array().expect("a list of files");
+    assert!(!outputs.is_empty(), "a build writes something");
+    outputs
+        .iter()
+        .map(|written| {
+            let format = written["format"].as_str().expect("a format");
+            let (ending, _) = named_for(format);
+            let file = file(ending);
+            let digest = sha256_of(&file);
+            assert_eq!(
+                written["sha256"], digest,
+                "{format}: the file is the one recorded"
+            );
+            let bytes = std::fs::metadata(&file).expect("there").len();
+            assert_eq!(written["bytes"], bytes, "{format}");
+            (format.to_owned(), file, bytes)
+        })
+        .collect()
 }
 
 /// The ending of the file the record's entry of `format` is about, and the

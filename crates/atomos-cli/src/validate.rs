@@ -298,7 +298,7 @@ pub(crate) fn validate(
     }
     output.summary(&summary);
 
-    read.noted(place.home(), output);
+    read.noted(output);
     let warnings = read.warnings();
     let answered = atomos_config::warnings::answered_by_the_project(
         config,
