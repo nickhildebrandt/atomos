@@ -437,9 +437,9 @@ fn steerer(places: &Context) -> Service {
         restart: Restart::OnceABoot,
         listening: Some(Listening {
             path: places.socket.display().to_string(),
+            framing: Framing::Records,
             mode: 0o600,
             owner: Some(ACCOUNT.to_owned()),
-            framing: Framing::Records,
         }),
         readable: vec![places.configuration.display().to_string()],
         private_devices: true,
