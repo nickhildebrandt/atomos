@@ -170,6 +170,7 @@ Choosing a result opens Weather on that place.
 | F1 | Opens this page |
 | F10 | Opens the main menu |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | F5, Ctrl+R | Asks for the forecast again |
 | Ctrl+F | Opens the places and their search |
 | Ctrl+W | Closes the window |

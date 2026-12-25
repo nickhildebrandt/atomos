@@ -297,6 +297,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Enregistrar lo son amb un microfòn e lo restituir"
 

@@ -322,6 +322,9 @@ msgstr "Išči"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Upravljalnik arhivov"
 

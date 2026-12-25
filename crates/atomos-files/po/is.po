@@ -245,6 +245,12 @@ msgstr "Leita"
 msgid "View Options"
 msgstr "Valkostir skoðunar"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Engar niðurstöður fundust"
+
 msgid "Access and organize files"
 msgstr "Aðgangur og skipulag skráa"
 
@@ -304,9 +310,6 @@ msgstr "Endu_rnefna"
 
 msgid "Folder is Empty"
 msgstr "Mappan er tóm"
-
-msgid "No Results Found"
-msgstr "Engar niðurstöður fundust"
 
 msgid "Trash is Empty"
 msgstr "Ruslið er tómt"

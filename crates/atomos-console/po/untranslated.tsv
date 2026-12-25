@@ -31,6 +31,8 @@
 	Search	new in the atomos Desktop's kit: the path bar's search toggle and entry (the rulebook, R23.4)
 	Location	new in the atomos Desktop's kit: the path bar's location and its entry (the rulebook, R23.4)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Search Commands	new in the atomos Desktop's kit: the command search's row in the key table, its entry's placeholder and its name (the rulebook, R7.5)
+	No Results Found	new in the atomos Desktop's kit: what the command search says where nothing typed finds a command (the rulebook, R7.5); GNOME's words for an empty search, which this app's upstream template does not have
 	%s%%	the zoom's level in the primary menu, new as a message: upstream formatted "%i%%" untranslated, which leaves a language no place for its sign
 	Print version information and exit	upstream's --version option, which upstream did not mark for translation
 	Open a tab in the window last used	upstream's --tab option, which upstream did not mark for translation

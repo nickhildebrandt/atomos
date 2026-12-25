@@ -472,6 +472,12 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Show weather conditions and forecast"
 msgstr "天気の概況と予報を表示します"
 

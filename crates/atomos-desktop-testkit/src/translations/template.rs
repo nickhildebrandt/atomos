@@ -32,6 +32,11 @@ pub struct Template {
     domain: String,
     /// Each message once, at its first occurrence.
     entries: Vec<Entry>,
+    /// Whether the kit's messages are among them: an app's on the kit.
+    kits: bool,
+    /// The program's own messages added, each with its source: none of
+    /// them is one of the kit's, in an app on the kit.
+    programs: Vec<(String, Message)>,
 }
 
 impl Template {
@@ -41,6 +46,8 @@ impl Template {
         Self {
             domain: domain.to_owned(),
             entries: Vec::new(),
+            kits: false,
+            programs: Vec::new(),
         }
     }
 
@@ -73,14 +80,49 @@ impl Template {
         Catalogue { entries }
     }
 
-    /// Adds `messages`, each with the note `note` gives it, a line of the
-    /// template's for each line of the note; `origin` names them where one
-    /// is refused.
+    /// Adds `messages`, a program's own, each with the note `note` gives
+    /// it, a line of the template's for each line of the note; `origin`
+    /// names them where one is refused.
     ///
     /// # Errors
     ///
-    /// When a message is empty, or said with another plural before.
+    /// When a message is empty, said with another plural before, or, in a
+    /// template with the kit's messages, one of them written again.
     pub fn messages(
+        &mut self,
+        origin: &str,
+        messages: impl IntoIterator<Item = Message>,
+        note: impl Fn(Message) -> Option<&'static str>,
+    ) -> Result<&mut Self, Error> {
+        let messages: Vec<Message> = messages.into_iter().collect();
+        self.programs
+            .extend(messages.iter().map(|message| (origin.to_owned(), *message)));
+        self.kits_once()?;
+        self.listed(origin, messages, note)
+    }
+
+    /// Refuses a program's message that is one of the kit's, where the
+    /// template has the kit's: the kit's is the one written definition
+    /// (CONTRIBUTING's Q-339), so that every app says it alike.
+    fn kits_once(&self) -> Result<(), Error> {
+        let again = self.programs.iter().find(|(_, message)| {
+            self.kits
+                && atomos_desktop_kit::translation::MESSAGES.iter().any(|kit| {
+                    kit.context == message.context && kit.identifier == message.identifier
+                })
+        });
+        match again {
+            Some((origin, message)) => Err(Error::Kits {
+                origin: origin.clone(),
+                message: named(message.context, message.identifier),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// Adds `messages`, each with the note `note` gives it; `origin` names
+    /// them where one is refused.
+    fn listed(
         &mut self,
         origin: &str,
         messages: impl IntoIterator<Item = Message>,
@@ -105,7 +147,9 @@ impl Template {
     ///
     /// As [`Template::messages`].
     pub fn kit_messages(&mut self) -> Result<&mut Self, Error> {
-        self.messages(
+        self.kits = true;
+        self.kits_once()?;
+        self.listed(
             "the kit's messages",
             atomos_desktop_kit::translation::MESSAGES,
             |message| atomos_desktop_kit::translation::note(&message),
@@ -454,6 +498,40 @@ mod tests {
             twice.to_string(),
             "the sources: \"%d file\" is said with two plurals"
         );
+    }
+
+    #[test]
+    fn a_program_s_message_that_is_the_kit_s_is_refused_beside_the_kit_s() {
+        let written = [
+            Message::new("Save"),
+            atomos_desktop_kit::translation::NO_RESULTS,
+        ];
+        let said = "the program's messages: \"No Results Found\" is the kit's message, written again: use atomos_desktop_kit::translation's";
+        // The kit's first, then the program's.
+        let mut template = Template::new("atomos-example");
+        let kits = template.kit_messages().map(|_| ());
+        assert!(kits.is_ok(), "{kits:?}");
+        let again = failed(
+            template
+                .messages("the program's messages", written, |_| None)
+                .map(|_| ()),
+        );
+        assert_eq!(again.to_string(), said);
+        // The program's first, then the kit's.
+        let mut template = Template::new("atomos-example");
+        let program = template
+            .messages("the program's messages", written, |_| None)
+            .map(|_| ());
+        assert!(program.is_ok(), "{program:?}");
+        let again = failed(template.kit_messages().map(|_| ()));
+        assert_eq!(again.to_string(), said);
+        // Without the kit's -- a program not on the kit -- the message is
+        // the program's own.
+        let mut template = Template::new("atomos-example");
+        let alone = template
+            .messages("the program's messages", written, |_| None)
+            .map(|_| ());
+        assert!(alone.is_ok(), "{alone:?}");
     }
 
     #[test]

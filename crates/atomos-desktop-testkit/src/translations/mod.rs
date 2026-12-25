@@ -135,6 +135,18 @@ pub enum Error {
         /// The message, as a person finds it.
         message: String,
     },
+    /// A program writes again a message the kit writes: the kit's is the
+    /// one written definition (CONTRIBUTING's Q-339), which every app says
+    /// alike.
+    #[error(
+        "{origin}: {message} is the kit's message, written again: use atomos_desktop_kit::translation's"
+    )]
+    Kits {
+        /// The source.
+        origin: String,
+        /// The message, as a person finds it.
+        message: String,
+    },
     /// A row of the list of untranslated messages has not three columns.
     #[error("{path} line {line}: a row has three columns, context, identifier and why")]
     Columns {

@@ -833,6 +833,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-label-colour",
+ "atomos-matching",
  "atomos-motion",
  "atomos-testkit",
  "atomos-textdomain",

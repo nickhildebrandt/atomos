@@ -495,6 +495,12 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "वर्तमान प्रक्रिया दिखाता है और सिस्टम अवस्था मॉनीटर करता है"
 

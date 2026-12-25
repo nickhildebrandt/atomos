@@ -244,6 +244,12 @@ msgstr "Cîr"
 msgid "View Options"
 msgstr "Opzions viodude"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nissun risultât cjatât"
+
 msgid "Access and organize files"
 msgstr "Dopre e organize i files"
 
@@ -303,9 +309,6 @@ msgstr "_Cambie non"
 
 msgid "Folder is Empty"
 msgstr "La cartele e je vueide"
-
-msgid "No Results Found"
-msgstr "Nissun risultât cjatât"
 
 msgid "Trash is Empty"
 msgstr "La scovacere e je vueide"

@@ -287,6 +287,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "마이크로 소리를 녹음하고 재생합니다"
 

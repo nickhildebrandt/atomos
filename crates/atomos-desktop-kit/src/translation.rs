@@ -129,7 +129,9 @@ pub const CANCEL_OPERATIONS: Message = Message::counted("_Cancel Operation", "_C
 /// The question's answer that leaves the window open.
 pub const BACK: Message = Message::new("_Back");
 
-/// The path bar's search: its toggle and its entry (R23.4).
+/// A search's name: the path bar's toggle and entry (R23.4), the Text
+/// Editor's search bar's entry -- one message, so that every app names it
+/// alike.
 pub const SEARCH: Message = Message::new("Search");
 
 /// The path bar's location, and its entry where a location is typed.
@@ -138,13 +140,22 @@ pub const LOCATION: Message = Message::new("Location");
 /// The view options' button (R23.4).
 pub const VIEW_OPTIONS: Message = Message::new("View Options");
 
+/// The command search (R7.5): its row in every app's key table, its
+/// entry's placeholder and its accessible name.
+pub const COMMANDS: Message = Message::new("Search Commands");
+
+/// What a search says where nothing typed finds anything: the command
+/// search's, Files', the Text Editor's open popover's -- one message, so
+/// that every app says it alike.
+pub const NO_RESULTS: Message = Message::new("No Results Found");
+
 /// Every message the kit shows, each looked up in the app's own domain: an
 /// app's template lists them beside its own, so that every catalogue
 /// translates them (the desktop's rulebook, R9.4). A message added here is
 /// new in every app at once: each app whose catalogues do not already
 /// translate it lists it in its `po/untranslated.tsv`, or blessing takes
 /// every language out of that app's `po/LINGUAS` (R9.5).
-pub const MESSAGES: [Message; 32] = [
+pub const MESSAGES: [Message; 34] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),
     MENU_PREFERENCES,
@@ -177,6 +188,8 @@ pub const MESSAGES: [Message; 32] = [
     SEARCH,
     LOCATION,
     VIEW_OPTIONS,
+    COMMANDS,
+    NO_RESULTS,
 ];
 
 /// What the kit tells a translator of `message`, where its placeholders

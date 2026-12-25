@@ -433,12 +433,14 @@ Model-View-ViewModel.)*
 - **R7.1** `atomos_desktop_kit::program::application` makes an app's
   `adw::Application` -- the kit's own subclass of it, `AtomosKitApplication`,
   which carries the `Program` and the app's operations (R23.5) -- with
-  `app.quit`, `app.about`, `app.shortcuts` and
+  `app.quit`, `app.about`, `app.shortcuts`, `app.commands` (R7.5) and
   `app.help`, `app.preferences` where the app has preferences (§23), and
-  the keys the GNOME HIG gives them -- `Ctrl+Q`, `Ctrl+?`, `F1`, `Ctrl+,`,
-  and `Ctrl+W` for the program's close action -- which
-  `Program::common_keys` lists. The kit sets them after the app's own
-  table, so that no table takes one away. A terminal's keys are written
+  their keys, which `Program::common_keys` lists: those the GNOME HIG
+  gives them -- `Ctrl+Q`, `Ctrl+?`, `F1`, `Ctrl+,`, and `Ctrl+W` for the
+  program's close action -- and `Shift+Ctrl+P` for the command search,
+  which the HIG's list gives to Print Preview, pending the owner's word
+  (R7.5). The kit sets them after the app's own table, so that no table
+  takes one away. A terminal's keys are written
   otherwise (`Keyboard::Terminal`; the coordinator's decision of
   2026-12-21 on the Console's review, told to the owner in the morning
   list): every key a program in the terminal reads is the program's --
@@ -487,6 +489,47 @@ Model-View-ViewModel.)*
   the dialog shows the keys the application has at the time, not a copy.
   It has `AdwShortcutsDialog`'s shape, so the move to libadwaita 1.8 swaps
   one for the other.
+- **R7.5 The command search** (the owner, 2026-12-24 14:34,
+  D-20261224-1434-8: every function of an app is found by search; KDE's
+  `KCommandBar`, the search of a Mac's Help menu). `Shift+Ctrl+P` in every
+  app, of either keyboard -- the command palette's key of Visual Studio
+  Code, Sublime Text and Windows Terminal, and with `Shift` no key a
+  program in a terminal reads -- runs the kit's `app.commands`
+  (`atomos_desktop_kit::commands`), which every app has and whose row its
+  table lists (R7.3). The HIG's list gives the key to Print Preview, which
+  no app of atomos offers as a command (the Text Editor's preview is its
+  print dialog's); whether the key stands against R7.3's "a standard key
+  keeps its standard meaning" is pending the owner's word (question
+  cs-1). It is written once, `commands::KEY`, which the common keys and
+  every app's table name, so that another answer is one line.
+  - A window's commands are read from what it already offers, never from
+    a list of the app's own: every item of the menus of its header bars
+    (the primary menu with its standard group and the actions on the file
+    shown, R23.2; a view's options, R23.4), by the menu's words without
+    the access key, at the menu's name -- its button's tooltip -- or its
+    submenu's, and none the menu hides while its action is disabled
+    (`hidden-when="action-disabled"`) while it is; then every row of the
+    key table that names an action, by its title, under its section; then
+    every button of its header bars that runs an action, by the words it
+    shows or else its tooltip (R11.1). Each action and target once, by the
+    first words found: a button's tooltip may say why it cannot run. A row's own menu
+    is no command of the window, nor a key without an action (R7.3): what
+    it does depends on the focus.
+  - It is a popover on the widget that had the focus, hanging from the
+    middle of the window at the bottom of its header bar: an entry and the
+    list. Each row names its command's action, so GTK finds it from there
+    as it finds the key's -- a document's own group as well as the
+    window's and the application's -- and draws the row insensitive where
+    the action is disabled or not found, live while the search is open.
+  - Typing matches every word fuzzily in the titles (`atomos_matching`,
+    decision 0205), the best first, the matched parts in bold; nothing
+    typed lists every command in the window's order. The focus stays in
+    the entry: Up and Down choose among the commands that can run, Enter
+    runs the one chosen, a click the one clicked, Escape or `Shift+Ctrl+P`
+    again closes; where nothing is found the search says "No Results
+    Found". The command chosen, and nothing found, is announced (R11.3).
+  - A command runs after the popover has closed and the focus is back where
+    it was, activated from there as its key would be.
 
 ## 8. Settings
 
@@ -2068,7 +2111,7 @@ own test.
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
 | R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check |
-| R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
+| R7.1-R7.5 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog; the kit's command search, every command a window offers found by its name |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |
 | R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |

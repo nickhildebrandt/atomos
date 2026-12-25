@@ -310,6 +310,9 @@ msgstr "搜尋"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "封存檔管理員"
 

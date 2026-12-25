@@ -1729,25 +1729,31 @@ const FOR_THE_PICTURES: [(&str, Setting); 3] = [
 pub(crate) fn her_settings_for_the_pictures(machine: &Machine, port: u16, key: &Path) {
     until_logged_in(machine, port, key);
     for (setting, value) in FOR_THE_PICTURES {
-        let change = changeset(setting, value);
-        let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
-        let tag = as_ada(
-            port,
-            key,
-            &format!(
-                "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
-                 ca.desrt.dconf.Writer Change ay {} {}",
-                change.len(),
-                bytes.join(" ")
-            ),
-            &format!("ada's {setting} could not be set"),
-        );
-        // The writer answers the change's tag, a string, once it is written.
-        assert!(
-            tag.starts_with("s \""),
-            "dconf's writer answered {setting}'s change other than with its tag: {tag}"
-        );
+        set_hers(port, key, setting, value);
     }
+}
+
+/// Sets `ada`'s `setting`, a key by its dconf path, to `value`, as a
+/// settings app writes it: through dconf's service on her bus.
+fn set_hers(port: u16, key: &Path, setting: &str, value: Setting) {
+    let change = changeset(setting, value);
+    let bytes: Vec<String> = change.iter().map(u8::to_string).collect();
+    let tag = as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user call ca.desrt.dconf /ca/desrt/dconf/Writer/user \
+             ca.desrt.dconf.Writer Change ay {} {}",
+            change.len(),
+            bytes.join(" ")
+        ),
+        &format!("ada's {setting} could not be set"),
+    );
+    // The writer answers the change's tag, a string, once it is written.
+    assert!(
+        tag.starts_with("s \""),
+        "dconf's writer answered {setting}'s change other than with its tag: {tag}"
+    );
 }
 
 /// A change of one key, as dconf's writer takes it
@@ -2317,6 +2323,72 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
              systemctl --user stop {console} {files}"
         ),
         "the apps could not be stopped",
+    );
+    let _ = settled(machine, "the apps gone");
+}
+
+/// The command search (the desktop's rulebook, R7.5) as a person uses it,
+/// on the compositor itself, where its popover takes the keyboard's grab
+/// that the window tests' headless display never grants: with Files alone
+/// open on a folder, `Shift+Ctrl+P` opens the search over its window,
+/// "hidden" typed finds the View Options' "Show Hidden Files", and `Return`
+/// runs it. Files writes the setting the command changes into `ada`'s
+/// dconf database as it changes (R8.3), and nothing before this step
+/// changes it: the database names no `show-hidden` before, and names it
+/// after. The setting is set back through dconf's writer for the steps
+/// after.
+pub(crate) fn a_command_is_found_by_its_name_and_run(machine: &Machine, port: u16, key: &Path) {
+    const FILES: &str = "de.ts13.atomos.Files";
+    let written = "grep -c show-hidden ~/.config/dconf/user 2>/dev/null || true";
+    let files = format!("app-{FILES}.service");
+    every_app_stopped(machine, port, key);
+    let before = as_ada(port, key, written, "the settings could not be read");
+    assert!(
+        matches!(before.trim(), "" | "0"),
+        "Show Hidden Files was changed before the command search ran it: {before}"
+    );
+    as_ada(
+        port,
+        key,
+        &format!(
+            "mkdir -p ~/Commanded && \
+             busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
+             'asa{{sv}}' 1 file:///home/ada/Commanded 0",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(FILES)
+        ),
+        "Files was not asked to show the folder",
+    );
+    let _ = settled(machine, "Files shown");
+    machine
+        .press_together(&["shift", "ctrl", "p"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the command search shown");
+    machine
+        .press(&["h", "i", "d", "d", "e", "n"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "Show Hidden Files found");
+    machine
+        .press(&["ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    as_ada_until(
+        port,
+        key,
+        written,
+        "the command search ran no Show Hidden Files",
+        |said| !matches!(said.trim(), "" | "0"),
+    );
+    set_hers(
+        port,
+        key,
+        "/de/ts13/atomos/Files/show-hidden",
+        Setting::Boolean(false),
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {files}"),
+        "Files could not be stopped",
     );
     let _ = settled(machine, "the apps gone");
 }

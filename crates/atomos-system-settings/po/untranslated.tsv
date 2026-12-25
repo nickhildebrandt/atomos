@@ -43,6 +43,8 @@ Bluetooth device	Not Set Up	new in the port (decision 0226): a Bluetooth device 
 	_Cancel Operation	new in the atomos Desktop's kit: the question's answer that cancels the work (the rulebook, R23.5)
 	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Search Commands	new in the atomos Desktop's kit: the command search's row in the key table, its entry's placeholder and its name (the rulebook, R7.5)
+	No Results Found	new in the atomos Desktop's kit: what the command search says where nothing typed finds a command (the rulebook, R7.5); GNOME's words for an empty search, which this app's upstream template does not have
 	Configure your system	the program's summary and the desktop entry's comment: upstream's "Utility to configure the GNOME desktop" names a desktop this is not
 	There is no panel named “%s”.	new in the port: an unknown panel on the command line refused with its reason, where upstream only logged a warning
 	The setting could not be changed	new in the port: a change the owning service refused, said in a toast

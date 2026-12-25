@@ -244,6 +244,12 @@ msgstr "ค้นหา"
 msgid "View Options"
 msgstr "ตัวเลือกมุมมอง"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "ไม่พบผลลัพธ์"
+
 msgid "Access and organize files"
 msgstr "เข้าถึงและจัดระเบียบไฟล์"
 
@@ -303,9 +309,6 @@ msgstr "เ_ปลี่ยนชื่อ"
 
 msgid "Folder is Empty"
 msgstr "โฟลเดอร์ว่างเปล่า"
-
-msgid "No Results Found"
-msgstr "ไม่พบผลลัพธ์"
 
 msgid "Trash is Empty"
 msgstr "ถังขยะว่างเปล่า"

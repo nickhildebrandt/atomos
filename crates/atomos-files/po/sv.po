@@ -252,6 +252,12 @@ msgstr "Sök"
 msgid "View Options"
 msgstr "Visningsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Inga resultat hittades"
+
 msgid "Access and organize files"
 msgstr "Kom åt och organisera filer"
 
@@ -311,9 +317,6 @@ msgstr "_Byt namn"
 
 msgid "Folder is Empty"
 msgstr "Mappen är tom"
-
-msgid "No Results Found"
-msgstr "Inga resultat hittades"
 
 msgid "Trash is Empty"
 msgstr "Papperskorgen är tom"
