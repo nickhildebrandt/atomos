@@ -1,6 +1,7 @@
 # 0216 — A peer's identity by its pidfd, one crate
 
-**Date:** 2026-12-21 · **Status:** proposed (the coordinator, 2026-12-21:
+**Date:** 2026-12-21 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the coordinator, 2026-12-21:
 "create `atomos-peer` now as M22.2's first slice, by `git mv` from
 atomos-wake") · **Paragraphs:** §3, §5 · rulebook R22.35 · roadmap M22.2,
 M12.35, M12.63 · decisions [0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md),
