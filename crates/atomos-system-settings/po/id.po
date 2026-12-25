@@ -288,6 +288,9 @@ msgstr "Tersinkronkan"
 msgid "Not synchronised"
 msgstr "Tidak tersinkronkan"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Unknown"
 
