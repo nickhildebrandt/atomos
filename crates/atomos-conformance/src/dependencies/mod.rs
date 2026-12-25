@@ -56,7 +56,7 @@ pub type Licences = BTreeMap<(String, String), String>;
 const DECISIONS: &str = "docs/decisions/";
 
 /// The roadmap, whose rows carry an update or a replacement.
-const ROADMAP: &str = "docs/planning/roadmap.md";
+const ROADMAP: &str = crate::roadmap::PATH;
 
 /// The places the rule reads.
 const PLACES: &[&str] = &[
@@ -346,7 +346,7 @@ fn judged(
     judgement: &Judgement,
     resolved: Option<&Resolved>,
     records: Option<&Records>,
-    rows: &BTreeMap<String, String>,
+    rows: &BTreeMap<String, Option<String>>,
 ) -> Vec<Finding> {
     let mut found = Vec::new();
     let at = |message: String| finding(LIST, judgement.line, message);
@@ -376,7 +376,10 @@ fn judged(
         }
         Ok(recommendation) => {
             if let Some(row) = recommendation.row() {
-                match rows.get(row).map(|done| done.parse::<u32>()) {
+                match rows
+                    .get(row)
+                    .map(|done| done.as_deref().unwrap_or_default().parse::<u32>())
+                {
                     None => found.push(at(format!(
                         "{name}'s recommendation names {row}, which the roadmap does not hold: \
                          name the row that carries the work"
@@ -469,7 +472,7 @@ fn rowed(tree: &Tree, read: &Read, list: &str) -> Vec<Finding> {
     };
     let rows = tree
         .file(ROADMAP)
-        .map_or_default(|bytes| crate::lists::records::roadmap(&String::from_utf8_lossy(bytes)));
+        .map_or_default(|bytes| crate::roadmap::done(&String::from_utf8_lossy(bytes)));
     let direct: BTreeMap<&str, &Direct> = read
         .direct
         .iter()

@@ -12,7 +12,8 @@
 //! (`atomos_ci::bench::accepted`), and the rule holds the list to it over
 //! the tree a commit holds: every line as the form says, its scenario one
 //! of the bench's -- a `name` of `crates/atomos-ci/src/bench/scenario.rs`,
-//! read as the compiler reads it -- and its row one of the roadmap's.
+//! read as the compiler reads it -- and its row one of the roadmap's
+//! milestones', as `crate::roadmap` reads them.
 //!
 //! What it cannot see, said: whether a line's base is still `main`. That
 //! needs the repository's history, not the tree; the bench knows `main`, and
@@ -22,7 +23,7 @@ use std::collections::BTreeSet;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, syntax};
+use crate::{Case, Class, Finding, Rule, Set, Tree, roadmap, syntax};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BENCH-1";
@@ -34,7 +35,7 @@ pub const LIST: &str = "ci/bench-accepted.tsv";
 const SCENARIOS: &str = "crates/atomos-ci/src/bench/scenario.rs";
 
 /// The roadmap, whose rows the lines name.
-const ROADMAP: &str = "docs/planning/roadmap.md";
+const ROADMAP: &str = roadmap::PATH;
 
 /// What the rule reads.
 const PLACES: &[&str] = &[LIST, SCENARIOS, ROADMAP];
@@ -101,7 +102,7 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
             if reason.trim().is_empty() {
                 return Err(wrong("it says not why".to_owned()));
             }
-            if !is_row(row) {
+            if !roadmap::is_id(row) {
                 return Err(wrong(format!("{row} is no roadmap row, as M15.49")));
             }
             if !named.insert(scenario) {
@@ -119,24 +120,13 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
         .collect()
 }
 
-/// Whether `row` names a roadmap row: `M`, a number, a dot and a number.
-fn is_row(row: &str) -> bool {
-    row.strip_prefix('M')
-        .and_then(|rest| rest.split_once('.'))
-        .is_some_and(|(major, minor)| {
-            [major, minor]
-                .iter()
-                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-        })
-}
-
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§10",
     holds: "every slowdown the bench accepts is a line of ci/bench-accepted.tsv as its head \
             says: a scenario of the bench's, a factor above 1, the commit of main in full, why, \
-            and a row of the roadmap",
+            and a row of the roadmap's milestones",
     // A table matched to the tree: each line's scenario and row are the
     // tree's own.
     class: Class::Positive,
@@ -187,14 +177,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
     if let Err(unread) = scenarios {
         return vec![unread];
     }
-    let rows = file(ROADMAP).map_or_else(BTreeSet::new, |(_, roadmap)| rows(roadmap));
+    let page = file(ROADMAP).map(|(_, bytes)| String::from_utf8_lossy(bytes));
+    let rows = page.as_deref().map_or_else(BTreeSet::new, milestones);
     read.into_iter()
         .filter_map(|line| match line {
             Ok(line) if rows.contains(line.row) => None,
             Ok(line) => Some(found(
                 LIST,
                 line.number,
-                format!("{} is no row of {ROADMAP}", line.row),
+                format!("{} is no row of the milestones of {ROADMAP}", line.row),
             )),
             Err(wrong) => Some(found(LIST, wrong.number, wrong.why)),
         })
@@ -223,15 +214,14 @@ fn named(source: &syn::File) -> BTreeSet<String> {
     names.0
 }
 
-/// The rows of the roadmap: the first cell of each line of its tables that
-/// names one, as `| M15.49 | ...`.
-fn rows(roadmap: &[u8]) -> BTreeSet<&str> {
-    roadmap
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| std::str::from_utf8(line).ok())
-        .filter_map(|line| line.strip_prefix("| ")?.split_once(" |"))
-        .map(|(row, _)| row)
-        .filter(|row| is_row(row))
+/// The ids of the rows of the roadmap `text`'s milestones: what a
+/// slowdown can be made by (the table of what was dropped or changed names
+/// a row again, and is not it).
+fn milestones(text: &str) -> BTreeSet<&str> {
+    roadmap::rows(text)
+        .into_iter()
+        .filter(|row| row.part == roadmap::Part::Milestones)
+        .map(|row| row.id)
         .collect()
 }
 
@@ -241,10 +231,12 @@ const BENCH: (&str, &str) = (
     "const SCENARIOS: &[Scenario] = &[\n    Scenario { name: \"office-cold\", rounds: 6 },\n    \
      Scenario { name: \"lobby-warm\", rounds: 12 },\n];\n",
 );
-/// A roadmap of one row.
+/// A roadmap of one row, and of one that its table of what was dropped or
+/// changed alone names.
 const ROADMAP_OF_ONE: (&str, &str) = (
     ROADMAP,
-    "| Row | What |\n|---|---|\n| M15.49 | the bench |\n",
+    "| Row | What |\n|---|---|\n| M15.49 | the bench |\n\
+     ## Dropped or changed\n| Was | Now | Why |\n|---|---|---|\n| M15.50 | dropped | why |\n",
 );
 
 /// The breakers.
@@ -269,6 +261,18 @@ const BREAKERS: &[Case] = &[
             (
                 LIST,
                 "office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM99.1\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a row the table of what was dropped or changed alone names",
+        files: &[
+            BENCH,
+            ROADMAP_OF_ONE,
+            (
+                LIST,
+                "office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.50\n",
             ),
         ],
         links: &[],

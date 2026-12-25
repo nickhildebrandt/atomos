@@ -41,13 +41,13 @@
 
 mod cases;
 mod declaration;
-pub(crate) mod records;
+pub(crate) mod questions;
 mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use self::records::{Question, is_question, is_row, questions, roadmap};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, quarantine};
+use self::questions::{Question, is_question, questions};
+use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, quarantine, roadmap};
 
 pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
 pub(crate) use self::row::{Row, rows};
@@ -59,7 +59,7 @@ const ROWS_ID: &str = "C-LISTS-1";
 const BASE_ID: &str = "C-LISTS-2";
 
 /// The roadmap, whose rows end debts.
-const ROADMAP: &str = "docs/planning/roadmap.md";
+const ROADMAP: &str = roadmap::PATH;
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
@@ -337,7 +337,7 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
             .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
     };
     let records = Records {
-        roadmap: text(ROADMAP).map(|text| roadmap(&text)),
+        roadmap: text(ROADMAP).map(|text| roadmap::done(&text)),
         questions: text(QUESTIONS).map(|text| questions(&text)),
         today,
     };
@@ -395,8 +395,9 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
 
 /// What a row's debt and grant are read against.
 struct Records {
-    /// The roadmap's rows, where the tree has the roadmap.
-    roadmap: Option<BTreeMap<String, String>>,
+    /// The Done of each of the roadmap's rows, where the tree has the
+    /// roadmap: [`roadmap::done`].
+    roadmap: Option<BTreeMap<String, Option<String>>>,
     /// The owner's questions, where the tree has them.
     questions: Option<BTreeMap<String, Question>>,
     /// The day of the run.
@@ -460,7 +461,7 @@ impl Records {
 
     /// What is wrong with the row `ended_by` that ends `subject`.
     fn row_wrong(&self, subject: &str, ended_by: &str) -> Option<String> {
-        if !is_row(ended_by) {
+        if !roadmap::is_id(ended_by) {
             return Some(format!(
                 "row: {ended_by} is no roadmap row, written M<milestone>.<item>"
             ));
@@ -470,12 +471,16 @@ impl Records {
                 "{ROADMAP} is not there: the row {ended_by} that ends {subject} cannot be read"
             ));
         };
-        match roadmap.get(ended_by).map(String::as_str) {
+        match roadmap.get(ended_by).map(Option::as_deref) {
             None => Some(format!(
-                "{subject} is ended by {ended_by}, which the roadmap does not hold: name the row \
-                 whose work ends it"
+                "{subject} is ended by {ended_by}, which no milestone of the roadmap holds: name \
+                 the row whose work ends it"
             )),
-            Some(done) => match done.parse::<u32>() {
+            Some(None) => Some(format!(
+                "the roadmap's row {ended_by}, which ends {subject}, has no Done column: give the \
+                 row its Days, Done and Source columns"
+            )),
+            Some(Some(done)) => match done.parse::<u32>() {
                 Err(_) => Some(format!(
                     "the roadmap's row {ended_by}, which ends {subject}, says no share done: \
                      {done}: give the row its Done column, a whole number of per cent"

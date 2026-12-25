@@ -7,103 +7,91 @@
 //! measurement's number in its index -- each the first cell of its table
 //! row. Two rows with one id are two things under one name, and one of
 //! them goes missing wherever the id is followed; a fold that keeps both
-//! sides' rows makes them. The roadmap's table of what was dropped or
-//! changed names an id again on purpose, so its milestones are read up to
-//! that table's heading. An index that is not there, or is no UTF-8, is a
-//! finding of its own, as every document of the records' rule is, never
-//! "no id twice".
+//! sides' rows makes them. The roadmap's rows are read as every rule reads
+//! them ([`crate::roadmap`]), and its milestones' alone are counted: its
+//! table of what was dropped or changed names an id again on purpose. An
+//! index that is not there, or is no UTF-8, is a finding of its own, as
+//! every document of the records' rule is, never "no id twice".
 
 use std::collections::BTreeMap;
 
 use super::{ID, document};
-use crate::{Finding, Tree};
+use crate::{Finding, Tree, roadmap};
 
-/// An index: its path, the heading its ids are read up to, and what an id
-/// of it looks like.
+/// An index: its path, and how its rows' ids are read.
 struct Index {
+    /// Its path in the repository.
     path: &'static str,
-    until: Option<&'static str>,
-    id: fn(&str) -> bool,
+    /// The id of each of its rows in `text`, with the row's line from one.
+    ids: fn(&str) -> Vec<(&str, usize)>,
 }
 
 /// The indices, by their paths.
 const INDICES: [Index; 4] = [
     Index {
         path: "docs/QUESTIONS.md",
-        until: None,
-        id: is_question,
+        ids: questions,
     },
     Index {
         path: "docs/decisions/README.md",
-        until: None,
-        id: is_numbered,
+        ids: record_numbers,
     },
     Index {
         path: "docs/measurements/README.md",
-        until: None,
-        id: is_numbered,
+        ids: record_numbers,
     },
-    ROADMAP_INDEX,
+    Index {
+        path: roadmap::PATH,
+        ids: milestones,
+    },
 ];
 
-/// The roadmap's index: its milestones' rows, up to the table of what was
-/// dropped or changed, which names ids again.
-const ROADMAP_INDEX: Index = Index {
-    path: ROADMAP,
-    until: Some("## Dropped or changed"),
-    id: is_roadmap_row,
-};
-
-/// `Q-<n>`.
-fn is_question(cell: &str) -> bool {
-    cell.strip_prefix("Q-").is_some_and(digits)
+/// The questions' ids in `text`, each with its line.
+fn questions(text: &str) -> Vec<(&str, usize)> {
+    first_cells(text, question)
 }
 
-/// `[<nnnn>](...)`, a link to a numbered record.
-fn is_numbered(cell: &str) -> bool {
-    cell.strip_prefix('[')
-        .and_then(|rest| rest.split_once("]("))
-        .is_some_and(|(number, _)| number.len() == 4 && digits(number))
+/// The numbered records' ids in `text` -- each a decision's or a
+/// measurement's number -- each with its line.
+fn record_numbers(text: &str) -> Vec<(&str, usize)> {
+    first_cells(text, record)
 }
 
-/// `M<n>.<m>`.
-fn is_roadmap_row(cell: &str) -> bool {
-    cell.strip_prefix('M')
-        .and_then(|rest| rest.split_once('.'))
-        .is_some_and(|(milestone, row)| digits(milestone) && digits(row))
+/// The ids of the roadmap's milestones' rows in `text`, each with its line.
+fn milestones(text: &str) -> Vec<(&str, usize)> {
+    roadmap::rows(text)
+        .into_iter()
+        .filter(|row| row.part == roadmap::Part::Milestones)
+        .map(|row| (row.id, row.line))
+        .collect()
+}
+
+/// The id each line of `text` that is a table's row begins with, as `id`
+/// reads it from the row's first cell, with the line from one.
+fn first_cells<'t>(text: &'t str, id: fn(&'t str) -> Option<&'t str>) -> Vec<(&'t str, usize)> {
+    text.lines()
+        .enumerate()
+        .filter_map(|(index, line)| {
+            let cell = line.strip_prefix('|')?.split('|').next()?.trim();
+            id(cell).map(|id| (id, index + 1))
+        })
+        .collect()
+}
+
+/// The question's id `cell` is, `Q-<n>`.
+fn question(cell: &str) -> Option<&str> {
+    cell.strip_prefix("Q-").is_some_and(digits).then_some(cell)
+}
+
+/// The number of the record `cell` links to, `[<nnnn>](...)`.
+fn record(cell: &str) -> Option<&str> {
+    let (number, _) = cell.strip_prefix('[')?.split_once("](")?;
+    (number.len() == 4 && digits(number)).then_some(number)
 }
 
 /// Whether `text` is one or more ASCII digits.
 fn digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
-}
-
-/// The id a row of `index` begins with, where the line is such a row: the
-/// first cell, a numbered record's by its number.
-fn id_of(index: &Index, line: &str) -> Option<String> {
-    let cell = line.strip_prefix('|')?.split('|').next()?.trim();
-    if !(index.id)(cell) {
-        return None;
-    }
-    Some(
-        cell.strip_prefix('[')
-            .and_then(|rest| rest.split_once(']'))
-            .map_or(cell, |(number, _)| number)
-            .to_owned(),
-    )
-}
-
-/// The roadmap's path.
-pub(crate) const ROADMAP: &str = "docs/planning/roadmap.md";
-
-/// The ids of the roadmap's rows in `text`, its milestones' alone: read up
-/// to the table of what was dropped or changed, which names ids again.
-pub(crate) fn roadmap_rows(text: &str) -> std::collections::BTreeSet<String> {
-    let index = &ROADMAP_INDEX;
-    text.lines()
-        .take_while(|line| !index.until.is_some_and(|until| line.starts_with(until)))
-        .filter_map(|line| id_of(index, line))
-        .collect()
 }
 
 /// Every row of an index whose id an earlier row has, and every index
@@ -119,14 +107,9 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let mut seen: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (number, line) in text.lines().enumerate() {
-            if index.until.is_some_and(|until| line.starts_with(until)) {
-                break;
-            }
-            if let Some(id) = id_of(index, line) {
-                seen.entry(id).or_default().push(number + 1);
-            }
+        let mut seen: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (id, line) in (index.ids)(text) {
+            seen.entry(id).or_default().push(line);
         }
         for (id, lines) in seen {
             let said: Vec<String> = lines.iter().map(ToString::to_string).collect();
@@ -151,7 +134,7 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::{INDICES, check, id_of, is_numbered, is_question, is_roadmap_row};
+    use super::{INDICES, check, question, record};
     use crate::Tree;
 
     /// The four indices, each with ids once.
@@ -256,19 +239,31 @@ mod tests {
         );
     }
 
+    /// Verifies: C-RECORDS-1. Technique: partition. Oracle: specification.
+    ///
+    /// A first cell by index -- an id of the index's form, a cell of
+    /// another form, prose, a table's head, and the roadmap's two parts --
+    /// against §8: an index's id is the first cell of its row, the
+    /// roadmap's milestones' alone.
     #[test]
     fn an_id_is_read_from_the_first_cell_of_its_row() {
-        assert!(is_question("Q-12") && !is_question("Q-") && !is_question("Q-1a"));
-        assert!(
-            is_numbered("[0001](0001-a.md)") && !is_numbered("[01](x)") && !is_numbered("0001")
-        );
-        assert!(is_roadmap_row("M0.117") && !is_roadmap_row("M0") && !is_roadmap_row("M.1"));
+        assert_eq!(question("Q-12"), Some("Q-12"));
+        assert_eq!((question("Q-"), question("Q-1a")), (None, None));
+        assert_eq!(record("[0001](0001-a.md)"), Some("0001"));
+        assert_eq!((record("[01](x)"), record("0001")), (None, None));
         assert_eq!(
-            id_of(&INDICES[1], "| [0042](0042-x.md) | y |"),
-            Some("0042".to_owned())
+            (INDICES[0].ids)("| Q-3 | y |\nQ-4 in prose\n| Q-5 |\n"),
+            [("Q-3", 1), ("Q-5", 3)]
         );
-        assert_eq!(id_of(&INDICES[0], "| Q-3 | y |"), Some("Q-3".to_owned()));
-        assert_eq!(id_of(&INDICES[0], "Q-3 in prose"), None);
-        assert_eq!(id_of(&INDICES[3], "| Row | What |"), None);
+        assert_eq!(
+            (INDICES[1].ids)("| Document | Decision |\n| [0042](0042-x.md) | y |\n"),
+            [("0042", 2)]
+        );
+        assert_eq!(
+            (INDICES[3].ids)(
+                "| Row | What |\n| M0.117 | a |\n## Dropped or changed\n| M0.117 | dropped |\n"
+            ),
+            [("M0.117", 2)]
+        );
     }
 }

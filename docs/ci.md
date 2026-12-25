@@ -775,7 +775,8 @@ noise it measured.
 **A slowdown on purpose** -- an example grown, a feature that costs time --
 is accepted by a line of `ci/bench-accepted.tsv`: the scenario, the factor of
 processor time accepted, the commit of `main` the line is written against,
-why, and the roadmap row that makes it slower. Where the interval does not
+why, and the roadmap row that makes it slower -- a row of its milestones,
+not one only the table of what was dropped or changed names. Where the interval does not
 lie wholly above that factor beyond the least change, the scenario is
 accepted and said, and fails nothing. A line holds for its release before
 alone: once `main` moves, the bench refuses to run until it is taken out --

@@ -24,7 +24,7 @@ pub(crate) mod sources;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Finding, Tree};
+use crate::{Finding, Tree, roadmap};
 
 /// The book's directory.
 pub(crate) const DIRECTORY: &str = "docs/specification/";
@@ -51,7 +51,7 @@ pub(crate) const PLACES: &[&str] = &[
     "docs/escapes.md",
     "docs/measurements/",
     "docs/planning/decided.md",
-    "docs/planning/roadmap.md",
+    roadmap::PATH,
     "docs/specification/",
     "fuzz/Cargo.lock",
     "fuzz/Cargo.toml",
@@ -371,13 +371,6 @@ pub(crate) fn is_requirement(word: &str) -> bool {
         })
 }
 
-/// Whether `word` is a roadmap row's id: `M<n>.<m>`.
-fn is_row(word: &str) -> bool {
-    word.strip_prefix('M')
-        .and_then(|rest| rest.split_once('.'))
-        .is_some_and(|(milestone, row)| numbered(milestone, "") && numbered(row, ""))
-}
-
 /// Every reference `cell` makes, in order: its links first, then the ids
 /// and paths in the rest of its text. A link to the web is no reference:
 /// the book's sources are the repository's.
@@ -426,7 +419,7 @@ pub(crate) fn references(cell: &str) -> Vec<Reference> {
             found.push(Reference::Requirement((*word).to_owned()));
         } else if numbered(word, "Q-") {
             found.push(Reference::Question((*word).to_owned()));
-        } else if is_row(word) {
+        } else if roadmap::is_id(word) {
             found.push(Reference::Row((*word).to_owned()));
         } else if numbered(word, "ESC-") {
             found.push(Reference::Escape((*word).to_owned()));
@@ -529,7 +522,13 @@ impl<'t> Index<'t> {
             tree,
             questions: first_cells(tree, "docs/QUESTIONS.md"),
             decided: headings("docs/planning/decided.md", "## "),
-            rows: first_cells(tree, "docs/planning/roadmap.md"),
+            rows: text(tree, roadmap::PATH).map_or_else(BTreeSet::new, |text| {
+                roadmap::rows(&text)
+                    .into_iter()
+                    .filter(|row| row.part == roadmap::Part::Milestones)
+                    .map(|row| row.id.to_owned())
+                    .collect()
+            }),
             sections: heading_words(CONTRIBUTING, "## "),
             subsections: headings(CONTRIBUTING, "### "),
             escapes: first_cells(tree, "docs/escapes.md"),
