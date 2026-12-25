@@ -15,6 +15,13 @@ use std::time::Duration;
 /// the run without the summary a harness waits for.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
+/// How long `atomos test` waits for the answer to one of the operator's
+/// tests asked by its id -- the prober's, or a test's step of the image's
+/// daemon: the longest a test may take, ten minutes (Q-186), and a minute
+/// to ask it in. The daemon's answer to a step, every read it makes
+/// included, stays within it, so that a failure comes with what it says.
+pub const A_TEST: Duration = Duration::from_mins(11);
+
 /// How long `argv` is given: [`PATIENCE`] -- or, where it runs what it runs
 /// under a `timeout` of its own, as an operator's test does for as long as
 /// the test says (Q-186, up to ten minutes), that and ten seconds more, for

@@ -32,16 +32,18 @@
 //!   most, and saying what it read where it never did.
 //! - `read-journal ARGUMENTS`: what `journalctl ARGUMENTS` prints, read
 //!   whole -- or nothing, and a failure, where every read left a file out.
-//! - `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`:
-//!   an operator's test that says `journal:` beside its `command` ([`after`]):
-//!   the cursor taken before the command, the unit's lines after it read
-//!   until one holds `TEXT`.
 //!
 //! And an operator's test of a unit's journal (`journal`, roadmap M3.150) is
 //! a claim of its own kind, answered here ([`about`]): the unit's lines since
 //! the machine started, read whole as `journalctl --unit` reads them, as
 //! JSON so that a line's severity and identifier are its fields, never its
-//! text.
+//! text. A step's `journal` among a test's steps (decision 0277 §3) asked
+//! after an act reads the unit's lines since the journal's end was marked
+//! just before the act ([`cursor`], [`about_by`]): what the unit logged
+//! after the act, as a command's test of its line asked it before steps --
+//! and, where those hold none, a line of no unit since the mark that would
+//! be it, named in the failure as the way out (decision 0256 §1), all of it
+//! within what `atomos test` waits for a step's answer.
 
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -64,7 +66,7 @@ pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 const AGAIN: Duration = PAUSE;
 
 /// The program read.
-const JOURNALCTL: &str = "journalctl";
+pub(crate) const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl --show-cursor` prints before the cursor.
 const CURSOR: &str = "-- cursor: ";
@@ -228,78 +230,6 @@ pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, Str
         })
 }
 
-/// What an operator's test that reads `unit`'s journal after `command`
-/// asks (Q-186): the cursor taken before the command, the command ended
-/// with 0, and a line of the unit's after the cursor holding `contains` --
-/// read again until one does, for what is left of `limit`. The command runs
-/// under a `timeout` of the test's own, and is given what the daemon gives
-/// such a command ([`crate::answer::patience_of`]): that and ten seconds
-/// more, for `timeout` to end what it runs and say so, rather than the
-/// daemon ending `timeout` alone and leaving the program running.
-pub(crate) fn after(
-    asking: Asking<'_>,
-    command: &[&str],
-    (unit, contains): (&str, &str),
-    limit: Duration,
-) -> Result<(), String> {
-    let journalctl = asking.journalctl;
-    let started = Instant::now();
-    let cursor = cursor(journalctl, crate::answer::PATIENCE)?;
-    let ran = crate::answer::output_within(command, crate::answer::patience_of(command))?;
-    if !ran.worked {
-        return Err(format!(
-            "{} exited with {}: {}",
-            command.join(" "),
-            ran.status(),
-            crate::answer::shorten(ran.said.trim())
-        ));
-    }
-    let unit_name = unit;
-    let unit = format!("--unit={unit}");
-    let after = format!("--after-cursor={cursor}");
-    let line = Line::Holding(vec![contains.to_owned()]);
-    let why = match says(
-        journalctl,
-        &["--quiet", "--output=cat", &unit, &after],
-        &line,
-        limit.saturating_sub(started.elapsed()),
-        crate::answer::PATIENCE,
-    ) {
-        Ok(()) => return Ok(()),
-        Err(why) => why,
-    };
-    // The line may have come and lost its unit: said so, as the way out --
-    // within [`EXPLAINING`], as the wait has used the test's time.
-    let deadline = Instant::now() + EXPLAINING;
-    let unattributed = (|| {
-        synced(journalctl, left(deadline)?)?;
-        let entries = json_entries(&whose_read(journalctl, &unit), left(deadline)?)?;
-        let user = users_number(asking, unit_name, left(deadline)?)?;
-        let whose = Whose::of(unit_name, &entries, user);
-        let narrowing = Narrowing {
-            whose: Some(&whose),
-            severity: None,
-            message_id: None,
-            text: Some(contains),
-        };
-        unattributed(
-            journalctl,
-            (Some(&cursor), narrowing),
-            |entry| {
-                entry
-                    .get("MESSAGE")
-                    .is_some_and(|said| line.is(&message(said)))
-            },
-            left(deadline)?,
-        )
-    })()
-    .map_err(|unread| format!("{why}; {}", unread_lines(&unread)))?;
-    Err(match unattributed.first() {
-        Some(first) => format!("{why}; {}", first.said(unattributed.len())),
-        None => why,
-    })
-}
-
 /// What `unit` said after `cursor`, the cursor taken before it was
 /// started (`hardware-seen`): journald's queue written first, the unit's
 /// own lines after the cursor, whatever their count, then the lines of no
@@ -356,25 +286,6 @@ pub(crate) fn said_since(
         }))
         .collect::<Vec<_>>()
         .join("\n"))
-}
-
-/// How long `journal-after` may take, past the wait for the line, to say
-/// what came without a unit: within the ten seconds the daemon gives a
-/// command past its `timeout` ([`crate::answer::patience_of`]), with room
-/// for a read that left a file out to be asked again.
-const EXPLAINING: Duration = Duration::from_secs(6);
-
-/// What a read of the journal is given, each of its [`READS`] at most, of
-/// what is left until `deadline` -- or that nothing is left.
-fn left(deadline: Instant) -> Result<Duration, String> {
-    let left = deadline.saturating_duration_since(Instant::now());
-    if left.is_zero() {
-        return Err(format!(
-            "the {} s the test gives them, past its wait, had passed",
-            EXPLAINING.as_secs()
-        ));
-    }
-    Ok(left / u32::try_from(READS).unwrap_or(u32::MAX))
 }
 
 /// The read of `unit` (`--unit=` and its name) by `journalctl` that
@@ -529,72 +440,6 @@ pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
     }
 }
 
-/// `atomos-testd journal-after --unit UNIT --contains TEXT --within
-/// SECONDS -- COMMAND`: whether [`after`] holds, saying why where not.
-pub(crate) fn after_verb(rest: &[String]) -> ExitCode {
-    let asked = match after_asked(rest) {
-        Ok(asked) => asked,
-        Err(why) => return refused("journal-after", &why),
-    };
-    let command: Vec<&str> = asked.command.iter().map(String::as_str).collect();
-    match after(
-        Asking::machine(),
-        &command,
-        (&asked.unit, &asked.contains),
-        asked.within,
-    ) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => refused("journal-after", &why),
-    }
-}
-
-/// What `journal-after` is asked.
-#[derive(Debug, PartialEq, Eq)]
-struct AfterAsked {
-    /// The unit whose line is waited for.
-    unit: String,
-    /// What the line holds.
-    contains: String,
-    /// How long it all may take.
-    within: Duration,
-    /// The command run first.
-    command: Vec<String>,
-}
-
-/// `journal-after`'s arguments read: each option once, all three, and a
-/// command after `--`.
-fn after_asked(rest: &[String]) -> Result<AfterAsked, String> {
-    const USAGE: &str = "journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND";
-    let (options, command) = optioned(rest, USAGE)?;
-    let command = command
-        .filter(|command| !command.is_empty())
-        .ok_or_else(|| format!("no command after --: {USAGE}"))?;
-    let (mut unit, mut contains, mut within) = (None, None, None);
-    for (option, value) in options {
-        let slot = match option {
-            "--unit" => &mut unit,
-            "--contains" => &mut contains,
-            "--within" => &mut within,
-            _ => return Err(format!("{option:?} is not an option of {USAGE}")),
-        };
-        if slot.replace(value.clone()).is_some() {
-            return Err(format!("{option} twice: {USAGE}"));
-        }
-    }
-    let (Some(unit), Some(contains), Some(within)) = (unit, contains, within) else {
-        return Err(format!(
-            "--unit, --contains and --within, each once: {USAGE}"
-        ));
-    };
-    let within = within_of(&within)?;
-    Ok(AfterAsked {
-        unit,
-        contains,
-        within,
-        command: command.to_vec(),
-    })
-}
-
 /// A verb's options, each an option's name and the word after it, and what
 /// follows `--` -- none where no `--` ends them.
 type Optioned<'a> = (Vec<(&'a str, &'a String)>, Option<&'a [String]>);
@@ -732,29 +577,74 @@ fn message(value: &serde_json::Value) -> String {
     }
 }
 
-/// The answer to a claim of a unit's journal, `journal` or `journal-not`
-/// ([`Logged`]), or none for a claim of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    about_by(Asking::machine(), kind, fields)
+/// Since when a claim of a unit's journal reads its lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Since<'a> {
+    /// Since the machine started: this boot's lines.
+    Boot,
+    /// Since the journal's end was marked, just before a test's act: the
+    /// lines after that cursor ([`cursor`]).
+    Marked(&'a str),
 }
 
-/// [`about`], the journal read by the `journalctl` at `journalctl`.
-fn about_by(asking: Asking<'_>, kind: &str, fields: &[&str]) -> Option<Answer> {
+impl<'a> Since<'a> {
+    /// `journalctl`'s option for it.
+    fn option(self) -> String {
+        match self {
+            Self::Boot => "--boot".to_owned(),
+            Self::Marked(cursor) => format!("--after-cursor={cursor}"),
+        }
+    }
+
+    /// How a failure says it: `since the machine started`.
+    fn said(self) -> &'static str {
+        match self {
+            Self::Boot => "since the machine started",
+            Self::Marked(_) => "since the act before it",
+        }
+    }
+
+    /// The cursor the lines of no unit are read after, where a mark is.
+    fn cursor(self) -> Option<&'a str> {
+        match self {
+            Self::Boot => None,
+            Self::Marked(cursor) => Some(cursor),
+        }
+    }
+}
+
+/// The answer to a claim of a unit's journal, `journal` or `journal-not`
+/// ([`Logged`]), of its lines since the machine started, or none for a
+/// claim of another kind; a step's after an act reads since its mark
+/// ([`about_by`] with [`Since::Marked`]).
+pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
+    about_by(Asking::machine(), kind, fields, Since::Boot)
+}
+
+/// [`about`], the journal read as `asking` says, its lines since `since`.
+pub(crate) fn about_by(
+    asking: Asking<'_>,
+    kind: &str,
+    fields: &[&str],
+    since: Since<'_>,
+) -> Option<Answer> {
     let logged = match kind {
         "journal" => true,
         "journal-not" => false,
         _ => return None,
     };
     Some(match Logged::of(fields) {
-        Ok(asked) => answered(asking, &asked, logged),
+        Ok(asked) => answered(asking, &asked, (logged, since)),
         Err(why) => Answer::Failed(why),
     })
 }
 
-/// Whether the unit logged such a line since the machine started -- or,
-/// not `logged`, none: read whole, as JSON, by `journalctl` at `journalctl`,
-/// once it has said that journald wrote every line sent before it
-/// ([`synced`]). A read that left a file out, or failed, answers neither:
+/// Whether the unit logged such a line since `since` -- or, not `logged`,
+/// none: read whole, as JSON, by `journalctl` at `journalctl`, once it has
+/// said that journald wrote every line sent before it ([`synced`]) -- so
+/// that a step's `journal`, asked once after the act, reads the line a unit
+/// wrote in the act even where journald had not yet read it from the
+/// unit's stream. A read that left a file out, or failed, answers neither:
 /// what it did not print says nothing.
 ///
 /// Where the unit's lines hold none, the lines journald could give no unit
@@ -767,15 +657,16 @@ fn about_by(asking: Asking<'_>, kind: &str, fields: &[&str]) -> Option<Answer> {
 /// never hold over the line --; otherwise those that may be the unit's
 /// ([`Whose`]), as a claim of the unit's severity alone would fail on any
 /// program's.
-fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
+fn answered(asking: Asking<'_>, asked: &Logged, (logged, since): (bool, Since<'_>)) -> Answer {
     let journalctl = asking.journalctl;
     if let Err(why) = synced(journalctl, crate::answer::PATIENCE) {
         return Answer::Failed(why);
     }
     let unit = format!("--unit={}", asked.unit);
+    let after = since.option();
     let argv = [
         journalctl,
-        "--boot",
+        after.as_str(),
         "--quiet",
         "--all",
         "--output=json",
@@ -803,9 +694,9 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
     }
     let unread = |why: String| {
         Answer::Failed(format!(
-            "{} logged no line {what} under its unit since the machine started, of {} line(s); \
-             {}",
+            "{} logged no line {what} under its unit {}, of {} line(s); {}",
             asked.unit,
+            since.said(),
             entries.len(),
             unread_lines(&why)
         ))
@@ -827,7 +718,7 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
     };
     let unattributed = match unattributed(
         journalctl,
-        (None, narrowing),
+        (since.cursor(), narrowing),
         |entry| asked.is(entry),
         crate::answer::PATIENCE,
     ) {
@@ -841,14 +732,15 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
             crate::answer::counted(entries.len(), "line", "lines")
         ))),
         (true, None) => Answer::Failed(format!(
-            "{} logged no line {what} since the machine started, of {} line(s)",
+            "{} logged no line {what} {}, of {} line(s)",
             asked.unit,
+            since.said(),
             entries.len()
         )),
         (_, Some(first)) => Answer::Failed(format!(
-            "{} logged no line {what} under its unit since the machine started, of {} \
-             line(s); {}",
+            "{} logged no line {what} under its unit {}, of {} line(s); {}",
             asked.unit,
+            since.said(),
             entries.len(),
             first.said(unattributed.len())
         )),
@@ -1414,166 +1306,6 @@ pub(crate) mod tests {
         );
     }
 
-    #[test]
-    fn a_test_after_its_command_reads_the_unit_s_lines_after_the_cursor_taken_before_it() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let done = directory.path().join("done");
-        // The journal: its cursor, and -- once the command has run, and only
-        // after that cursor, of that unit -- the line.
-        let (_journal, journalctl) = counting(
-            "journalctl",
-            &format!(
-                "case \"$*\" in *--show-cursor*) echo '-- cursor: before'; exit 0;; esac; \
-                 case \"$*\" in *'--unit=unbound.service --after-cursor=before'*) ;; *) exit 0;; \
-                 esac; [ -e {done} ] && echo 'rpz: applied [feodo] 192.0.2.7/32 rpz-nxdomain'; true",
-                done = done.display()
-            ),
-        );
-        let touch = format!("touch {}", done.display());
-        let command = ["/bin/sh", "-c", touch.as_str()];
-        let limit = atomos_testkit::timeout::Timeout::Answer.duration();
-        let line = ("unbound.service", "rpz: applied [feodo] 192.0.2.7/32");
-        super::after(asking(&journalctl), &command, line, limit).expect("said after the command");
-
-        let failed = ["/bin/sh", "-c", "echo 'not refused' >&2; exit 3"];
-        let why =
-            super::after(asking(&journalctl), &failed, line, limit).expect_err("a failed command");
-        assert!(
-            why.contains("exited with exit status: 3: not refused"),
-            "{why}"
-        );
-
-        let elsewhere = ("named.service", line.1);
-        let why = super::after(asking(&journalctl), &command, elsewhere, Duration::ZERO)
-            .expect_err("another unit's journal");
-        assert!(
-            why.contains("--unit=named.service --after-cursor=before printed no line"),
-            "{why}"
-        );
-    }
-
-    /// `journal-after`'s words, as a claim writes them.
-    fn after_asked(words: &[&str]) -> Result<super::AfterAsked, String> {
-        super::after_asked(
-            &words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>(),
-        )
-    }
-
-    #[test]
-    fn journal_after_reads_its_unit_its_line_its_time_and_the_command() {
-        assert_eq!(
-            after_asked(&[
-                "--unit",
-                "unbound.service",
-                "--contains",
-                "rpz: applied",
-                "--within",
-                "120",
-                "--",
-                "timeout",
-                "120",
-                "/usr/bin/dig",
-                "listed.example",
-            ])
-            .map(|asked| (
-                asked.unit,
-                asked.contains,
-                asked.within.as_secs(),
-                asked.command
-            )),
-            Ok((
-                "unbound.service".to_owned(),
-                "rpz: applied".to_owned(),
-                120,
-                ["timeout", "120", "/usr/bin/dig", "listed.example"]
-                    .map(str::to_owned)
-                    .to_vec(),
-            ))
-        );
-        // A line that holds `--` is a value, not the end of the options.
-        assert_eq!(
-            after_asked(&[
-                "--unit",
-                "u.service",
-                "--contains",
-                "--",
-                "--within",
-                "1",
-                "--",
-                "true"
-            ])
-            .map(|asked| asked.contains),
-            Ok("--".to_owned())
-        );
-    }
-
-    #[test]
-    fn journal_after_refuses_words_that_ask_no_one_line_of_one_unit_within_a_day() {
-        for (words, refusal) in [
-            (
-                &["--unit", "u.service", "--contains", "x", "--within", "1"][..],
-                "no command after --",
-            ),
-            (
-                &[
-                    "--unit",
-                    "u.service",
-                    "--contains",
-                    "x",
-                    "--within",
-                    "1",
-                    "--",
-                ],
-                "no command after --",
-            ),
-            (
-                &["--unit", "u.service", "--within", "1", "--", "true"],
-                "each once",
-            ),
-            (
-                &["--unit", "a", "--unit", "b", "--", "true"],
-                "--unit twice",
-            ),
-            (
-                &["--unit", "--", "--contains"],
-                "--contains with nothing after it",
-            ),
-            (&["--grep", "x", "--", "true"], "is not an option"),
-            (
-                &[
-                    "--unit",
-                    "u.service",
-                    "--contains",
-                    "x",
-                    "--within",
-                    "soon",
-                    "--",
-                    "true",
-                ],
-                "not a number of seconds",
-            ),
-            (
-                &[
-                    "--unit",
-                    "u.service",
-                    "--contains",
-                    "x",
-                    "--within",
-                    "18446744073709551615",
-                    "--",
-                    "true",
-                ],
-                "not a number of seconds up to 86400",
-            ),
-        ] {
-            let why = after_asked(words).expect_err("refused");
-            assert!(why.contains(refusal), "{words:?}: {why}");
-        }
-    }
-
     /// `journal-says`'s words, as a script writes them.
     fn asked(words: &[&str]) -> Result<super::SaysAsked, String> {
         super::says_asked(
@@ -1697,7 +1429,7 @@ pub(crate) mod tests {
         answered(
             asking(&journalctl),
             &Logged::of(fields).expect("a claim's fields"),
-            logged,
+            (logged, super::Since::Boot),
         )
     }
 
@@ -1795,7 +1527,7 @@ pub(crate) mod tests {
                 let answer = answered(
                     asking(&journalctl),
                     &Logged::of(&["u.service", "err", "-"]).expect("fields"),
-                    logged,
+                    (logged, super::Since::Boot),
                 );
                 assert!(
                     matches!(&answer, Answer::Failed(why) if why.contains(said)),
@@ -1830,7 +1562,7 @@ pub(crate) mod tests {
         let asked = Logged::of(&["readings.service", "-", "-", "sensor is gone"]).expect("fields");
         for logged in [false, true] {
             assert_eq!(
-                answered(asking(&journalctl), &asked, logged),
+                answered(asking(&journalctl), &asked, (logged, super::Since::Boot)),
                 Answer::Failed(format!(
                     "readings.service logged no line holding \"sensor is gone\" under its unit \
                      since the machine started, of 3 line(s); {LOST}"
@@ -1863,7 +1595,7 @@ pub(crate) mod tests {
         // `other.service`'s line at crit is its unit's: none of no unit is.
         let crit = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
         assert_eq!(
-            answered(asking(&journalctl), &crit, false),
+            answered(asking(&journalctl), &crit, (false, super::Since::Boot)),
             Answer::Ok(crate::answer::value(
                 "no line at crit or more severe of 3 lines"
             ))
@@ -1871,7 +1603,7 @@ pub(crate) mod tests {
         // A line of the unit's own is the answer, whatever else came.
         let gone = Logged::of(&["readings.service", "err", "-"]).expect("fields");
         assert_eq!(
-            answered(asking(&journalctl), &gone, true),
+            answered(asking(&journalctl), &gone, (true, super::Since::Boot)),
             Answer::Ok(crate::answer::content("readings: \u{fffd} failed"))
         );
     }
@@ -1911,7 +1643,7 @@ pub(crate) mod tests {
             answered(
                 asking(&journalctl),
                 &Logged::of(&[unit, "err", "-", text]).expect("fields"),
-                logged,
+                (logged, super::Since::Boot),
             )
         };
         let lost = |answer: Answer| matches!(answer, Answer::Failed(why) if why.contains("1 such line(s) came with no unit"));
@@ -1992,7 +1724,7 @@ pub(crate) mod tests {
                     passwd,
                 },
                 &severe,
-                false,
+                (false, super::Since::Boot),
             );
             let asked = std::fs::read_to_string(stand_in.path().join("asked")).expect("asked");
             (answer, asked)
@@ -2025,7 +1757,7 @@ pub(crate) mod tests {
                 passwd: "/nonexistent-atomos/passwd",
             },
             &severe,
-            false,
+            (false, super::Since::Boot),
         );
         assert!(
             matches!(&answer, Answer::Failed(why) if why.contains(
@@ -2043,7 +1775,7 @@ pub(crate) mod tests {
                 passwd,
             },
             &severe,
-            false,
+            (false, super::Since::Boot),
         );
         assert!(
             matches!(&answer, Answer::Failed(why) if why.contains(
@@ -2069,24 +1801,6 @@ pub(crate) mod tests {
         let (_directory, failing) =
             counting("journalctl", "echo 'Failed to compile pattern' >&2; exit 1");
         assert!(super::json_entries(&[&failing, "--grep=\\Qx\\E"], patience()).is_err());
-    }
-
-    /// Review 2's second finding: what `journal-after` says past its wait
-    /// is bounded -- each read is given its share of what is left of
-    /// [`super::EXPLAINING`], and none once it has passed, said.
-    /// Boundaries: the whole left, and nothing.
-    #[test]
-    fn what_is_said_past_the_wait_is_given_its_few_seconds_and_no_more() {
-        let start = std::time::Instant::now();
-        let share = super::left(start + super::EXPLAINING).expect("time left");
-        assert!(
-            share <= super::EXPLAINING / 3 && share > Duration::ZERO,
-            "{share:?}"
-        );
-        assert_eq!(
-            super::left(start),
-            Err("the 6 s the test gives them, past its wait, had passed".to_owned())
-        );
     }
 
     /// The narrowing's words, the oracle journalctl(1)'s matches: fields of
@@ -2164,7 +1878,7 @@ pub(crate) mod tests {
         let asked = Logged::of(&["readings.service", "crit", "-"]).expect("fields");
         for logged in [false, true] {
             assert_eq!(
-                answered(asking(&journalctl), &asked, logged),
+                answered(asking(&journalctl), &asked, (logged, super::Since::Boot)),
                 Answer::Failed(format!(
                     "{journalctl} --sync exited with exit status: 1, so a line journald has not \
                      written yet would not be read: Failed to connect"
@@ -2173,68 +1887,13 @@ pub(crate) mod tests {
         }
         let (_directory, journalctl) = journal_of(ENTRIES, "not json\n", "true");
         assert!(matches!(
-            answered(asking(&journalctl), &asked, false),
+            answered(asking(&journalctl), &asked, (false, super::Since::Boot)),
             Answer::Failed(why) if why.starts_with(
                 "readings.service logged no line at crit or more severe under its unit since \
                  the machine started, of 3 line(s); the lines journald gave no unit, which may \
                  hold it, could not be read: "
             ) && why.contains("_PID=12 wrote a line that is no JSON")
         ));
-    }
-
-    /// Decision 0256 §1's lost unit for `journal-after`: where the unit's
-    /// lines after the cursor never hold the text, a line of no unit after
-    /// it that does is said beside the failure, as the way out; and one
-    /// before the cursor is never asked for.
-    #[test]
-    fn a_test_after_its_command_says_a_line_that_came_without_its_unit() {
-        let (directory, journalctl) = counting(
-            "journalctl",
-            "echo \"$*\" >> \"$(dirname \"$0\")/calls\"; \
-             case \"$*\" in *--show-cursor*) echo '-- cursor: before';; \
-             *_TRANSPORT=*) echo '{\"MESSAGE\":\"rpz: applied [feodo] 192.0.2.7/32\",\
-             \"SYSLOG_IDENTIFIER\":\"unbound\",\"_PID\":\"9\"}';; esac",
-        );
-        let line = ("unbound.service", "rpz: applied [feodo] 192.0.2.7/32");
-        let why = super::after(asking(&journalctl), &["true"], line, Duration::ZERO)
-            .expect_err("no line of the unit's");
-        assert!(
-            why.contains("--unit=unbound.service --after-cursor=before printed no line"),
-            "{why}"
-        );
-        assert!(
-            why.ends_with(
-                "; 1 such line(s) came with no unit, from a process that ended before journald \
-                 read the line (journald reads a line's unit from its sender's /proc, decision \
-                 0256 \u{a7}1), so the journal cannot say whether the unit said it: \"rpz: \
-                 applied [feodo] 192.0.2.7/32\" said as unbound by process 9 of user -, its unit \
-                 not known. A program that ends says its lines on its standard output or error, \
-                 whose unit journald knows as the stream opens"
-            ),
-            "{why}"
-        );
-        assert!(
-            calls(&directory)
-                .last()
-                .is_some_and(|words| words.starts_with("--boot --after-cursor=before --quiet")),
-            "{:?}",
-            calls(&directory)
-        );
-        // The lines of no unit unread: the failure says both.
-        let (_directory, journalctl) = counting(
-            "journalctl",
-            "case \"$*\" in *--show-cursor*) echo '-- cursor: before';; \
-             *_TRANSPORT=*) echo 'not json';; esac",
-        );
-        let why = super::after(asking(&journalctl), &["true"], line, Duration::ZERO)
-            .expect_err("no line of the unit's");
-        assert!(
-            why.contains("--after-cursor=before printed no line")
-                && why.contains(
-                    "; the lines journald gave no unit, which may hold it, could not be read: "
-                ),
-            "{why}"
-        );
     }
 
     /// Equivalence partition of a claim's fields, the oracle the line
@@ -2268,28 +1927,203 @@ pub(crate) mod tests {
         let (_directory, journalctl) = journal_of(ENTRIES, "", "true");
         let fields = ["readings.service", "err", "-"];
         assert_eq!(
-            super::about_by(asking(&journalctl), "journal", &fields),
+            super::about_by(asking(&journalctl), "journal", &fields, super::Since::Boot),
             Some(Answer::Ok(crate::answer::content(
                 "readings: \u{fffd} failed"
             )))
         );
         assert!(matches!(
-            super::about_by(asking(&journalctl), "journal-not", &fields),
+            super::about_by(asking(&journalctl), "journal-not", &fields, super::Since::Boot),
             Some(Answer::Failed(why)) if why.starts_with("readings.service logged a line at err")
         ));
-        assert_eq!(super::about_by(asking(&journalctl), "http", &fields), None);
+        assert_eq!(
+            super::about_by(asking(&journalctl), "http", &fields, super::Since::Boot),
+            None
+        );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let missing = directory.path().join("journalctl");
         let missing = missing.to_str().expect("a path in UTF-8");
         for kind in ["journal", "journal-not"] {
             assert!(
                 matches!(
-                    super::about_by(asking(missing), kind, &fields),
+                    super::about_by(asking(missing), kind, &fields, super::Since::Boot),
                     Some(Answer::Failed(_))
                 ),
                 "{kind}"
             );
         }
+    }
+
+    /// Requirement decision 0277 §3 (a step's `journal` after an act reads
+    /// what the unit logged since the act): equivalence partition of the
+    /// two readings, the oracle journalctl(1)'s `--after-cursor=` and
+    /// `--boot`. A stand-in journalctl prints one line after the mark and
+    /// another for the boot alone: marked, the first holds and the second is
+    /// no line of it, said as since the act. The line after the mark is
+    /// stored only once journald was asked to sync (journalctl(1),
+    /// `--sync`): a marked read that did not sync first would not find it.
+    #[test]
+    fn a_step_s_journal_after_an_act_reads_the_unit_s_lines_since_the_mark_alone() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let stored = directory.path().join("stored");
+        let (_directory, journalctl) = counting(
+            "journalctl",
+            &format!(
+                "case \"$*\" in \
+                 --sync) touch {stored};; \
+                 *_TRANSPORT=*) ;; \
+                 *--after-cursor=s=7*--unit=readings.service*) [ -e {stored} ] && \
+                   echo '{{\"PRIORITY\":\"6\",\"MESSAGE\":\"readings: calibrated\"}}';; \
+                 *--boot*--unit=readings.service*) \
+                   echo '{{\"PRIORITY\":\"6\",\"MESSAGE\":\"readings: started\"}}';; \
+                 *) exit 3;; esac",
+                stored = stored.display()
+            ),
+        );
+        let marked = super::Since::Marked("s=7");
+        let asked = |text: &str, since| {
+            super::about_by(
+                asking(&journalctl),
+                "journal",
+                &["readings.service", "-", "-", text],
+                since,
+            )
+        };
+        assert_eq!(
+            asked("calibrated", marked),
+            Some(Answer::Ok(crate::answer::content("readings: calibrated")))
+        );
+        assert!(matches!(
+            asked("started", marked),
+            Some(Answer::Failed(why))
+                if why == "readings.service logged no line holding \"started\" since the act \
+                           before it, of 1 line(s)"
+        ));
+        assert_eq!(
+            asked("started", super::Since::Boot),
+            Some(Answer::Ok(crate::answer::content("readings: started")))
+        );
+    }
+
+    /// Requirement decision 0277 §3: error guessing, the oracle journalctl(1).
+    /// A journald that would not sync is no evidence: a marked read whose
+    /// sync failed fails, saying the sync, and reads nothing.
+    #[test]
+    fn a_step_s_journal_whose_sync_fails_fails_saying_it() {
+        let (directory, journalctl) = counting(
+            "journalctl",
+            "case \"$*\" in --sync) echo 'no journald' >&2; exit 1;; *) exit 3;; esac",
+        );
+        assert!(matches!(
+            super::about_by(
+                asking(&journalctl),
+                "journal",
+                &["readings.service", "-", "-", "calibrated"],
+                super::Since::Marked("s=7"),
+            ),
+            Some(Answer::Failed(why))
+                if why.ends_with(
+                    "--sync exited with exit status: 1, so a line journald has not written yet \
+                     would not be read: no journald"
+                )
+        ));
+        assert_eq!(runs(&directory), "1");
+    }
+
+    /// Decision 0256 §1's lost unit for a step's `journal` after an act,
+    /// as it held for `journal-after`, which the steps replaced (decision
+    /// 0277 §3): equivalence partition of where the line is. Where the
+    /// unit's lines since the act's mark never hold the text, a line of no
+    /// unit since the mark that does is said in the failure, as the way
+    /// out -- its words, its writer's name and process, and that its unit
+    /// is not known; the lines of no unit are read after the mark, never
+    /// since the boot, so that one before the act is never asked for; and
+    /// where they cannot be read, the failure says both. The oracle:
+    /// journalctl(1)'s `--after-cursor=` and the transports a process's
+    /// line comes by.
+    #[test]
+    fn a_step_s_journal_after_an_act_says_a_line_that_came_without_its_unit() {
+        let rpz = "rpz: applied [feodo] 192.0.2.7/32";
+        let fields = ["unbound.service", "-", "-", rpz];
+        let asked = |journalctl: &str| {
+            super::about_by(
+                asking(journalctl),
+                "journal",
+                &fields,
+                super::Since::Marked("s=7"),
+            )
+        };
+        let (directory, journalctl) = journal_of(
+            "",
+            &format!(
+                "{{\"MESSAGE\":\"{rpz}\",\"SYSLOG_IDENTIFIER\":\"unbound\",\"_PID\":\"9\"}}\n"
+            ),
+            "true",
+        );
+        assert_eq!(
+            asked(&journalctl),
+            Some(Answer::Failed(format!(
+                "unbound.service logged no line holding \"{rpz}\" under its unit since the act \
+                 before it, of 0 line(s); 1 such line(s) came with no unit, from a process that \
+                 ended before journald read the line (journald reads a line's unit from its \
+                 sender's /proc, decision 0256 \u{a7}1), so the journal cannot say whether the \
+                 unit said it: \"{rpz}\" said as unbound by process 9 of user -, its unit not \
+                 known. A program that ends says its lines on its standard output or error, \
+                 whose unit journald knows as the stream opens"
+            )))
+        );
+        let calls = calls(&directory);
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert!(
+            calls[1].starts_with("--after-cursor=s=7 --quiet"),
+            "the unit's lines since the mark: {calls:?}"
+        );
+        assert!(
+            calls[2].starts_with("--boot --after-cursor=s=7 --quiet")
+                && calls[2].ends_with("_TRANSPORT=stdout SYSLOG_IDENTIFIER=unbound"),
+            "the lines of no unit since the mark, of the unit's name: {calls:?}"
+        );
+        // The lines of no unit unread: the failure says both.
+        let (_directory, journalctl) = journal_of("", "not json\n", "true");
+        assert!(
+            matches!(
+                asked(&journalctl),
+                Some(Answer::Failed(why))
+                    if why.starts_with(&format!(
+                        "unbound.service logged no line holding \"{rpz}\" under its unit since \
+                         the act before it, of 0 line(s); the lines journald gave no unit, which \
+                         may hold it, could not be read: "
+                    )) && why.ends_with("wrote a line that is no JSON: not json")
+            ),
+            "{:?}",
+            asked(&journalctl)
+        );
+    }
+
+    /// The bound `journal-after` kept on what it said past its wait (its
+    /// review's second finding), as it holds for a step's `journal`, which
+    /// waits for nothing: it is asked once, after the act's settling.
+    /// Boundary: the most every read of it may take -- journald's queue
+    /// written, the unit's lines since the mark and the lines of no unit
+    /// since it, each read whole in [`READS`] reads [`super::PAUSE`] apart, and the
+    /// unit's user asked of systemd -- each given the daemon's patience,
+    /// stays within what `atomos test` waits for a step's answer
+    /// ([`atomos_test_world::patience::A_TEST`]), so that the failure comes
+    /// with the line of no unit it names, or with why those were unread --
+    /// never cut off before it is said. The oracle: the reads
+    /// [`super::answered`] makes, one of each, in its order.
+    #[test]
+    fn what_a_step_s_journal_says_of_lines_of_no_unit_comes_within_the_step_s_wait() {
+        use atomos_test_world::patience::{A_TEST, PATIENCE};
+
+        let reads = u32::try_from(READS).expect("a few reads");
+        let whole = PATIENCE * reads + super::PAUSE * (reads - 1);
+        let synced = PATIENCE;
+        let users = PATIENCE;
+        let longest = synced + whole + users + whole;
+        assert!(longest < A_TEST, "{longest:?} of {A_TEST:?}");
+        // The daemon's own patience is the one every read is given.
+        assert_eq!(crate::answer::PATIENCE, PATIENCE);
     }
 
     /// Equivalence partition of a message's forms in journalctl's JSON
@@ -2381,7 +2215,8 @@ pub(crate) mod tests {
             // A claim that held is said as held: what it keeps as its
             // evidence (the line's digest, what was read) is no question
             // here.
-            let answer = match super::about_by(asking(journalctl), kind, &words) {
+            let answer = match super::about_by(asking(journalctl), kind, &words, super::Since::Boot)
+            {
                 Some(Answer::Ok(_)) => "Some(Ok)".to_owned(),
                 other => format!("{other:?}"),
             };

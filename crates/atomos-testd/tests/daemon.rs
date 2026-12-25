@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The daemon's own run, off a machine: a claims file it cannot read is
-//! said and fails, and one with no claims is answered by a summary of
-//! nothing -- with no prober's world handed to it, no breaking run asked
-//! for and no line to whoever runs the machine, it ends there.
+//! said and fails, as one with a line that is no claim does, and one with
+//! no claims is answered by a summary of nothing -- with no prober's world
+//! handed to it, no breaking run asked for and no line to whoever runs the
+//! machine, it ends there.
 
 use atomos_testkit::run::Run;
 
@@ -28,6 +29,34 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
             format!("TESTD nothing {path} could not be read\n")
         );
     }
+}
+
+#[test]
+fn a_line_of_the_claims_that_is_none_is_said_failed_and_the_run_fails() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-testd-daemon-")
+        .tempdir()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let claims = temporary.path().join("expectations");
+    std::fs::write(&claims, "broken\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-testd"))
+        .args([&claims])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.lines()
+            .any(|line| line.starts_with("TESTD failed <line 1>\t")),
+        "{said}"
+    );
+    assert!(
+        said.lines()
+            .any(|line| line
+                == "TESTD summary 0 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged"),
+        "{said}"
+    );
 }
 
 #[test]

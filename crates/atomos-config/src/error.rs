@@ -106,6 +106,21 @@ impl Error {
         }
     }
 
+    /// It, a declaration refused on its own terms said at the field
+    /// `refield` makes of the one it names -- a check refused as a check, said
+    /// of the place it is written in, among a test's steps or a site's --
+    /// and any other error as it is.
+    #[must_use]
+    pub(crate) fn refielded(self, refield: impl FnOnce(&str) -> String) -> Self {
+        match self {
+            Self::Invalid(mut invalid) => {
+                invalid.field = refield(&invalid.field);
+                Self::Invalid(invalid)
+            }
+            other => other,
+        }
+    }
+
     /// The field the configuration is refused at: the one the error names
     /// first, `syntax` where the parser refused it -- what a page that shows
     /// a refused configuration names in its fence (`yaml refused syntax`).
@@ -238,6 +253,30 @@ mod tests {
     use std::fmt::{self, Write as _};
 
     use super::{Anchor, Contradiction, Error, Invalid, Location};
+
+    /// Partition of the errors a field is made anew of: a declaration
+    /// refused, said at the new field; any other error as it is. Oracle:
+    /// the error's own field (`Error::field`).
+    #[test]
+    fn a_refusal_is_said_at_the_field_made_of_its_own_and_another_error_as_it_is() {
+        let invalid = Error::from(Box::new(Invalid {
+            path: "gw.yaml".to_owned(),
+            location: Location { line: 3, column: 5 },
+            field: "tests.unit".to_owned(),
+            problem: "no unit".to_owned(),
+            expected: "a unit".to_owned(),
+            found: "x".to_owned(),
+            remedy: "name one".to_owned(),
+        }));
+        let steps = |field: &str| field.replacen("tests.", "tests.steps.", 1);
+        assert_eq!(invalid.refielded(steps).field(), "tests.steps.unit");
+        let parse = Error::Parse {
+            path: "gw.yaml".to_owned(),
+            location: None,
+            message: "not YAML".to_owned(),
+        };
+        assert_eq!(parse.refielded(steps).field(), "syntax");
+    }
 
     #[test]
     fn a_parse_error_the_parser_could_not_place_is_said_without_a_place() {
