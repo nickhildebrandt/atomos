@@ -178,3 +178,8 @@ crates/atomos-cbor/src/map.rs	A map (RFC 8949 section 3.1): pairs of a key and a
 crates/atomos-cbor/src/read.rs	The reader: one data item of definite length (RFC 8949 section 3), held to what its caller admits -- read from outside (M0.17)
 crates/atomos-cbor/src/value.rs	A CBOR data item as a value (RFC 8949 section 2) -- read from outside (M0.17)
 crates/atomos-cbor/src/write.rs	The writer: a value in a form -- the preferred serialisation, definite lengths, a map's keys in the form's order -- read from outside (M0.17)
+
+# The judge of a rollout's simulation (roadmap M16.12): the checker that
+# holds every trace to the invariants, a miss of which lets a faulty
+# planner or executor through unseen.
+crates/atomos-migrate-simulator/src/invariants.rs	the invariants a rollout is judged by, replayed over its trace -- judged by the simulation (M16.12)

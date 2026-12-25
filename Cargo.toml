@@ -118,6 +118,8 @@ members = [
     "crates/atomos-wake",
     "crates/atomos-hotplug",
     "crates/atomos-graph",
+    "crates/atomos-migrate",
+    "crates/atomos-migrate-simulator",
     "crates/atomos-composition",
     "crates/atomos-kernel-modules",
     "crates/atomos-programs",
@@ -473,6 +475,7 @@ atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
+atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }

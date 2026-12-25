@@ -124,6 +124,9 @@ atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # (`analyse_graph`, decision 0159), and a graph's canonical form read
 # (`read_graph`, roadmap M3.108).
 atomos-graph = { path = "../crates/atomos-graph" }
+# The deterministic simulation of migrations, its reference reconciler held
+# to every invariant under any schedule (`drive_migrations`, roadmap M16.12).
+atomos-migrate-simulator = { path = "../crates/atomos-migrate-simulator" }
 # A composition record read, every node's and reason's text in it
 # (`read_composition`, decision 0264); a catalogue of declared resources
 # and an effect outside the build read (`read_catalogue`, `read_effect`,
@@ -2040,3 +2043,7 @@ path = "targets/read_composite_key.rs"
 [[bin]]
 name = "read_composite_signature"
 path = "targets/read_composite_signature.rs"
+
+[[bin]]
+name = "drive_migrations"
+path = "targets/drive_migrations.rs"
