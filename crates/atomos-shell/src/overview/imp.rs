@@ -46,9 +46,9 @@ pub struct Overview {
     /// The last launch that failed, and why; hidden until one fails.
     #[template_child]
     pub(super) launch_failure: gtk::TemplateChild<gtk::Label>,
-    /// The captions' layer.
-    #[template_child]
-    pub(super) captions: gtk::TemplateChild<gtk::Fixed>,
+    /// What each window's caption handed to the compositor was drawn of,
+    /// by the window's number.
+    pub(super) handed: RefCell<std::collections::BTreeMap<u32, super::Drawn>>,
     /// The input region last set.
     pub(super) region: RefCell<Vec<Area>>,
     /// The areas last told the compositor.

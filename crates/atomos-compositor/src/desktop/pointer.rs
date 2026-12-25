@@ -1026,53 +1026,73 @@ impl Desktop {
 
     /// The topmost surface shown whose input region holds `x`, `y`, and
     /// where on it the point is; a popup takes it only inside the geometry
-    /// it was configured with.
+    /// it was configured with. None where the overview's highlighted title
+    /// holds it above every surface there: the title is its window's, and
+    /// a banner, the switcher or a popup above it takes the point first.
     pub(super) fn pick(&self, x: f64, y: f64) -> Option<(WlSurface, f64, f64)> {
+        let title = self.overview_title_under(x, y);
         self.placed()
             .into_iter()
             .rev()
-            .filter_map(|placed| match placed {
+            .find_map(|placed| match placed {
+                Placed::Surface {
+                    root,
+                    into: Some(_),
+                    ..
+                } if title.as_ref() == Some(&root) => Some(None),
                 Placed::Surface {
                     root,
                     at,
                     clip,
                     into: None,
                     ..
-                } => Some((root, at, clip)),
+                } => self.pick_in(&root, at, clip, x, y).map(Some),
                 Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
             })
-            .find_map(|(root, at, clip)| {
-                let held = clip.is_none_or(|clip| {
-                    (f64::from(clip.location.x)
-                        ..f64::from(clip.location.x.saturating_add(clip.size.width)))
-                        .contains(&x)
-                        && (f64::from(clip.location.y)
-                            ..f64::from(clip.location.y.saturating_add(clip.size.height)))
-                            .contains(&y)
-                });
-                if !held {
-                    return None;
-                }
-                let origin = self.surface_origin(&root, at);
-                surface_tree(&root)
-                    .into_iter()
-                    .rev()
-                    .find_map(|(surface, offset)| {
-                        let (_, size) = self.drawn(&surface)?;
-                        let local_x = x - f64::from(origin.x.saturating_add(offset.x));
-                        let local_y = y - f64::from(origin.y.saturating_add(offset.y));
-                        let inside = (0.0..f64::from(size.width)).contains(&local_x)
-                            && (0.0..f64::from(size.height)).contains(&local_y);
-                        let point = Point::new(whole(local_x), whole(local_y));
-                        let takes = with_state(&surface, |state| {
-                            state
-                                .input_region
-                                .as_ref()
-                                .is_none_or(|region| region.contains(point))
-                        })
-                        .unwrap_or(false);
-                        (inside && takes).then_some((surface, local_x, local_y))
-                    })
+            .flatten()
+    }
+
+    /// The surface of the tree of `root`, placed with its window geometry's
+    /// corner at `at` and taking input only within `clip` where it has
+    /// one, whose input region holds `x`, `y`, topmost first, and where on
+    /// it the point is.
+    fn pick_in(
+        &self,
+        root: &WlSurface,
+        at: Point<Logical>,
+        clip: Option<Rectangle<Logical>>,
+        x: f64,
+        y: f64,
+    ) -> Option<(WlSurface, f64, f64)> {
+        let held = clip.is_none_or(|clip| {
+            (f64::from(clip.location.x)..f64::from(clip.location.x.saturating_add(clip.size.width)))
+                .contains(&x)
+                && (f64::from(clip.location.y)
+                    ..f64::from(clip.location.y.saturating_add(clip.size.height)))
+                    .contains(&y)
+        });
+        if !held {
+            return None;
+        }
+        let origin = self.surface_origin(root, at);
+        surface_tree(root)
+            .into_iter()
+            .rev()
+            .find_map(|(surface, offset)| {
+                let (_, size) = self.drawn(&surface)?;
+                let local_x = x - f64::from(origin.x.saturating_add(offset.x));
+                let local_y = y - f64::from(origin.y.saturating_add(offset.y));
+                let inside = (0.0..f64::from(size.width)).contains(&local_x)
+                    && (0.0..f64::from(size.height)).contains(&local_y);
+                let point = Point::new(whole(local_x), whole(local_y));
+                let takes = with_state(&surface, |state| {
+                    state
+                        .input_region
+                        .as_ref()
+                        .is_none_or(|region| region.contains(point))
+                })
+                .unwrap_or(false);
+                (inside && takes).then_some((surface, local_x, local_y))
             })
     }
 

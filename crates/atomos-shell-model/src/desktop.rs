@@ -16,7 +16,8 @@
 //! Everything a peer sends is bounded here again, whatever the compositor
 //! promised: the windows told ([`WINDOWS`]), the bytes of an identifier and
 //! of a title ([`APP_ID_BYTES`], [`TITLE_BYTES`]), the events of one group
-//! ([`PENDING`]) and the switcher's entries ([`WINDOWS`]). A group that
+//! ([`PENDING`]), the switcher's entries ([`WINDOWS`]) and the captions
+//! wanted ([`WINDOWS`]). A group that
 //! breaks a bound or the protocol's form is an [`Error`], and the
 //! connection is ended by the program.
 
@@ -35,10 +36,10 @@ pub const APP_ID_BYTES: usize = 255;
 /// character's boundary.
 pub const TITLE_BYTES: usize = 1024;
 
-/// The most events one group holds before its `done`: the whole state told
-/// to a component bound late -- a window and a slot for each of
-/// [`WINDOWS`], and one each of the five other kinds -- and no more.
-pub const PENDING: usize = 2 * WINDOWS + 5;
+/// The most events one group holds before its `done`: each window told
+/// once, of as many as the closes of [`WINDOWS`] told and as many shown
+/// after them, and one each of the six other kinds -- and no more.
+pub const PENDING: usize = 2 * WINDOWS + 6;
 
 /// What ended a group.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -55,6 +56,18 @@ pub enum Error {
     /// The switcher named more entries than [`WINDOWS`].
     #[error("the switcher named {count} entries, more than {WINDOWS}")]
     TooManyEntries {
+        /// How many it named.
+        count: usize,
+    },
+    /// The captions' array was not whole pairs of 32-bit numbers.
+    #[error("the captions wanted are {bytes} bytes, not whole pairs of 32-bit numbers")]
+    Captions {
+        /// How many bytes it was.
+        bytes: usize,
+    },
+    /// The captions named more windows than [`WINDOWS`].
+    #[error("the captions named {count} windows, more than {WINDOWS}")]
+    TooManyCaptions {
         /// How many it named.
         count: usize,
     },
@@ -124,13 +137,6 @@ pub enum Event {
         /// The active one's index.
         active: u32,
     },
-    /// Where the overview draws a window; an area of no size is none.
-    Slot {
-        /// The window's number.
-        window: u32,
-        /// Its area.
-        area: Area,
-    },
     /// The switcher's entries, 32-bit numbers in the host's byte order, and
     /// the chosen one's index; no entries: the switcher is not shown.
     Switcher {
@@ -143,6 +149,13 @@ pub enum Event {
     CloseDialog {
         /// Its number, or 0.
         window: u32,
+    },
+    /// The windows whose captions the overview shows, each a pair of
+    /// 32-bit numbers in the host's byte order -- its number and its
+    /// slot's width in logical pixels --; none: the overview is closed.
+    Captions {
+        /// The pairs' bytes.
+        windows: Vec<u8>,
     },
 }
 
@@ -167,8 +180,6 @@ pub struct Window {
 pub struct Changes {
     /// A window was added, changed or closed.
     pub windows: bool,
-    /// A window's slot moved, came or went.
-    pub slots: bool,
     /// The workspaces' count or the active one changed.
     pub workspaces: bool,
     /// The focus moved.
@@ -179,6 +190,8 @@ pub struct Changes {
     pub switcher: bool,
     /// The window the close dialog is shown over changed.
     pub close_dialog: bool,
+    /// The captions wanted, or a slot's width, changed.
+    pub captions: bool,
 }
 
 impl Changes {
@@ -186,12 +199,12 @@ impl Changes {
     #[must_use]
     pub const fn any(&self) -> bool {
         self.windows
-            || self.slots
             || self.workspaces
             || self.focus
             || self.overview
             || self.switcher
             || self.close_dialog
+            || self.captions
     }
 }
 
@@ -199,13 +212,13 @@ impl Changes {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Desktop {
     windows: BTreeMap<u32, Window>,
-    slots: BTreeMap<u32, Area>,
     workspaces: (u32, u32),
     focus: u32,
     overview: bool,
     switcher: Vec<u32>,
     chosen: u32,
     close_dialog: u32,
+    captions: Vec<(u32, u32)>,
 }
 
 impl Default for Desktop {
@@ -214,13 +227,13 @@ impl Default for Desktop {
     fn default() -> Self {
         Self {
             windows: BTreeMap::new(),
-            slots: BTreeMap::new(),
             workspaces: (1, 0),
             focus: 0,
             overview: false,
             switcher: Vec::new(),
             chosen: 0,
             close_dialog: 0,
+            captions: Vec::new(),
         }
     }
 }
@@ -242,12 +255,6 @@ impl Desktop {
     #[must_use]
     pub const fn windows(&self) -> &BTreeMap<u32, Window> {
         &self.windows
-    }
-
-    /// Where the overview draws each window that has a slot.
-    #[must_use]
-    pub const fn slots(&self) -> &BTreeMap<u32, Area> {
-        &self.slots
     }
 
     /// How many workspaces there are.
@@ -330,6 +337,14 @@ impl Desktop {
             .collect()
     }
 
+    /// The windows whose captions the overview shows, in its order, each
+    /// with its slot's full width in logical pixels: none while it is
+    /// closed.
+    #[must_use]
+    pub fn captions(&self) -> &[(u32, u32)] {
+        &self.captions
+    }
+
     /// The index of the chosen entry, where the switcher is shown and the
     /// index names one of its entries.
     #[must_use]
@@ -370,18 +385,10 @@ impl Desktop {
             }
             Event::WindowClosed { window } => {
                 self.windows.remove(&window);
-                self.slots.remove(&window);
             }
             Event::Focus { window } => self.focus = window,
             Event::Overview { shown } => self.overview = shown == 1,
             Event::Workspaces { count, active } => self.workspaces = (count, active),
-            Event::Slot { window, area } => {
-                if !area.is_some() {
-                    self.slots.remove(&window);
-                } else if self.windows.contains_key(&window) {
-                    self.slots.insert(window, area);
-                }
-            }
             Event::Switcher { windows, chosen } => {
                 self.switcher = windows
                     .as_chunks::<4>()
@@ -392,6 +399,19 @@ impl Desktop {
                 self.chosen = chosen;
             }
             Event::CloseDialog { window } => self.close_dialog = window,
+            Event::Captions { windows } => {
+                self.captions = windows
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|pair| {
+                        (
+                            u32::from_ne_bytes([pair[0], pair[1], pair[2], pair[3]]),
+                            u32::from_ne_bytes([pair[4], pair[5], pair[6], pair[7]]),
+                        )
+                    })
+                    .collect();
+            }
         }
     }
 
@@ -399,12 +419,12 @@ impl Desktop {
     fn changes_since(&self, before: &Self) -> Changes {
         Changes {
             windows: self.windows != before.windows,
-            slots: self.slots != before.slots,
             workspaces: self.workspaces != before.workspaces,
             focus: self.focus != before.focus,
             overview: self.overview != before.overview,
             switcher: self.switcher != before.switcher || self.chosen != before.chosen,
             close_dialog: self.close_dialog != before.close_dialog,
+            captions: self.captions != before.captions,
         }
     }
 }
@@ -442,7 +462,9 @@ impl Client {
     ///
     /// [`Error::Flooded`] past [`PENDING`] events in one group,
     /// [`Error::Entries`] and [`Error::TooManyEntries`] for a switcher's
-    /// array that is no list of numbers within [`WINDOWS`], and
+    /// array that is no list of numbers within [`WINDOWS`],
+    /// [`Error::Captions`] and [`Error::TooManyCaptions`] for a captions'
+    /// array that is no list of pairs within [`WINDOWS`], and
     /// [`Error::Overview`] for an overview neither shown nor left. The
     /// group is dropped whole: nothing of it is applied.
     pub fn receive(&mut self, event: Event) -> Result<(), Error> {
@@ -454,6 +476,14 @@ impl Client {
             Event::Switcher { windows, .. } if windows.len() / 4 > WINDOWS => {
                 Err(Error::TooManyEntries {
                     count: windows.len() / 4,
+                })
+            }
+            Event::Captions { windows } if windows.len() % 8 != 0 => Err(Error::Captions {
+                bytes: windows.len(),
+            }),
+            Event::Captions { windows } if windows.len() / 8 > WINDOWS => {
+                Err(Error::TooManyCaptions {
+                    count: windows.len() / 8,
                 })
             }
             Event::Overview { shown } if *shown > 1 => Err(Error::Overview { shown: *shown }),
@@ -557,10 +587,6 @@ mod tests {
         let (client, changes) = heard(vec![
             window(7, "de.ts13.atomos.Clocks", "Clocks", 0),
             window(9, "", "", 1),
-            Event::Slot {
-                window: 7,
-                area: area(10, 20, 300, 200),
-            },
             Event::Workspaces {
                 count: 3,
                 active: 1,
@@ -577,19 +603,18 @@ mod tests {
             changes,
             Changes {
                 windows: true,
-                slots: true,
                 workspaces: true,
                 focus: true,
                 overview: true,
                 switcher: true,
                 close_dialog: true,
+                captions: false,
             }
         );
         let desktop = client.desktop();
         assert_eq!(desktop.workspace_count(), 3);
         assert_eq!(desktop.active_workspace(), 1);
         assert!(desktop.overview());
-        assert_eq!(desktop.slots().get(&7), Some(&area(10, 20, 300, 200)));
         assert_eq!(desktop.windows_on(1), vec![9]);
         assert_eq!(desktop.windows_on(2), Vec::<u32>::new());
         assert_eq!(desktop.applications(), vec!["de.ts13.atomos.Clocks"]);
@@ -679,20 +704,13 @@ mod tests {
     }
 
     #[test]
-    fn a_window_closed_takes_its_slot_and_an_unknown_one_changes_nothing() {
-        let (mut client, _) = heard(vec![
-            window(1, "a", "", 0),
-            Event::Slot {
-                window: 1,
-                area: area(0, 0, 5, 5),
-            },
-        ]);
+    fn a_window_closed_goes_and_an_unknown_one_changes_nothing() {
+        let (mut client, _) = heard(vec![window(1, "a", "", 0)]);
         client
             .receive(Event::WindowClosed { window: 1 })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let changes = client.done();
-        assert!(changes.windows && changes.slots);
-        assert!(client.desktop().slots().is_empty());
+        assert!(client.done().windows);
+        assert!(client.desktop().windows().is_empty());
         client
             .receive(Event::WindowClosed { window: 42 })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -700,34 +718,10 @@ mod tests {
     }
 
     #[test]
-    fn slots_of_unknown_windows_and_of_no_size_are_none() {
-        let (mut client, changes) = heard(vec![
-            Event::Slot {
-                window: 5,
-                area: area(0, 0, 5, 5),
-            },
-            window(1, "a", "", 0),
-            Event::Slot {
-                window: 1,
-                area: area(0, 0, 0, 5),
-            },
-        ]);
-        assert!(!changes.slots);
-        assert!(client.desktop().slots().is_empty());
-        for (event, moved) in [
-            (area(1, 2, 3, 4), true),
-            (area(1, 2, 3, 4), false),
-            (area(1, 2, 3, 0), true),
-            (area(1, 2, 3, 0), false),
-        ] {
-            client
-                .receive(Event::Slot {
-                    window: 1,
-                    area: event,
-                })
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert_eq!(client.done().slots, moved, "{event:?}");
-        }
+    fn an_area_of_no_size_or_a_negative_one_is_none() {
+        assert!(area(1, 2, 3, 4).is_some());
+        assert!(!area(1, 2, 3, 0).is_some());
+        assert!(!area(1, 2, 0, 4).is_some());
         assert!(!area(0, 0, -1, 4).is_some());
     }
 
@@ -783,6 +777,18 @@ mod tests {
             Err(Error::TooManyEntries { count: WINDOWS + 1 })
         );
         assert_eq!(
+            client.receive(Event::Captions {
+                windows: vec![0; 12],
+            }),
+            Err(Error::Captions { bytes: 12 })
+        );
+        assert_eq!(
+            client.receive(Event::Captions {
+                windows: vec![0; 8 * (WINDOWS + 1)],
+            }),
+            Err(Error::TooManyCaptions { count: WINDOWS + 1 })
+        );
+        assert_eq!(
             client.receive(Event::Overview { shown: 2 }),
             Err(Error::Overview { shown: 2 })
         );
@@ -817,6 +823,25 @@ mod tests {
         assert!(client.done().switcher);
         assert_eq!(client.desktop().switcher(), Vec::<Entry>::new());
         assert_eq!(client.desktop().chosen(), None);
+    }
+
+    #[test]
+    fn the_captions_wanted_are_each_window_s_number_and_slot_width_in_order() {
+        let pairs: Vec<u8> = [(9_u32, 120_u32), (4, 80)]
+            .iter()
+            .flat_map(|(window, width)| [window.to_ne_bytes(), width.to_ne_bytes()].concat())
+            .collect();
+        let (mut client, changes) = heard(vec![Event::Captions { windows: pairs }]);
+        assert!(changes.captions && changes.any());
+        assert_eq!(client.desktop().captions(), [(9, 120), (4, 80)]);
+        client
+            .receive(Event::Captions {
+                windows: Vec::new(),
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let changes = client.done();
+        assert!(changes.captions && !changes.switcher);
+        assert_eq!(client.desktop().captions(), []);
     }
 
     #[test]

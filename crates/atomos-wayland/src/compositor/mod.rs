@@ -105,6 +105,10 @@ pub enum Role {
     /// The image a drag shows under the pointer, a surface of the client
     /// that started it (`wl_data_device.start_drag`).
     DragIcon,
+    /// What the overview shows with a window -- its application's icon or
+    /// its title --, which the shell's overview draws and the compositor
+    /// places with the window (`atomos_shell_v1.set_caption`).
+    Caption,
 }
 
 /// A surface already had another role than the one it was given.
