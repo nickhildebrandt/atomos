@@ -1,0 +1,3 @@
+@include common-auth
+-@INCLUDE /etc/pam.d/other
+auth required pam_unix.so
