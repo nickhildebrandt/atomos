@@ -321,7 +321,6 @@ const UNBOUND: &[(&str, &str)] = &[
     ("networks:up/private", NO_DEVICE),
     ("networks:up/admin", NO_DEVICE),
     ("networks:pppoe_session/external", NO_DEVICE),
-    ("networks:serves_nothing/external", NO_DEVICE),
     ("networks:way_out/external", NO_DEVICE),
     ("ingress:attached/private", NO_DEVICE),
     ("ingress:attached/admin", NO_DEVICE),

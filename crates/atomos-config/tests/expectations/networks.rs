@@ -107,6 +107,47 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
 }
 
 #[test]
+fn a_network_joined_over_pppoe_is_claimed_to_serve_nothing_by_nobody() {
+    // Its link is a point-to-point one, the far end the provider's: Kea
+    // finds no address of its own to serve from there, so no breaker makes
+    // it serve, and the claim held while broken (the flagship's effect run
+    // of 2026-12-25). A network joined over Ethernet beside it still is.
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 20
+                range: 192.168.10.0/24
+                dhcp: 192.168.10.100-192.168.10.200
+              - name: wan
+                internet: exposed
+              - name: external
+                internet: none
+        "},
+        indoc! {"
+            networks:
+              - network: private
+                role: provider
+              - network: wan
+              - network: external
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
+    let serving: Vec<&str> = expectations
+        .iter()
+        .filter_map(|expectation| expectation.id.strip_prefix("networks:serves_nothing/"))
+        .collect();
+    assert_eq!(serving, ["wan"]);
+}
+
+#[test]
 fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addresses_out() {
     // No pool, no DHCP server, and nothing to claim of one.
     assert!(
@@ -118,7 +159,14 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         "    range: 192.168.10.0/24\n",
         "    range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
     );
-    let expectations = claims_on(&pooled, COHERENT);
+    // Joined over Ethernet: one over PPPoE is claimed nothing of a server
+    // ([`a_network_joined_over_pppoe_is_claimed_to_serve_nothing_by_nobody`]).
+    let joined = COHERENT.replace(
+        "    pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n",
+        "",
+    );
+    assert_ne!(joined, COHERENT, "joined over Ethernet");
+    let expectations = claims_on(&pooled, &joined);
     let Check::CommandSucceeds { argv } =
         check_of(&expectations, "networks:serves_nothing/external")
     else {
