@@ -16,11 +16,15 @@
 //!   request that wants none, nothing;
 //! - an odd one: the rest as a D-Bus message, through `request::read`: every
 //!   message read is a request or a refusal by one of the four errors'
-//!   names, and a method's request is the member the message names.
+//!   names, a method's request is the member the message names, and a
+//!   request that makes documents names each descriptor the message
+//!   carries at most once.
 //!
 //! The FUSE request is the kernel's, written as any process of the
 //! person's that reaches a view asks; the call any client's on the
 //! person's bus.
+//!
+//! Checksums: none.
 
 use atomos_dbus::message::Message;
 use atomos_document_store::documents::Documents;
@@ -126,12 +130,28 @@ fn call(rest: &[u8]) {
         Request::GetAll { .. } => vec!["GetAll"],
         Request::Set => vec!["Set"],
         Request::MountPoint => vec!["GetMountPoint"],
-        Request::Add { name, full, .. } => vec![match (name.is_some(), full) {
-            (false, false) => "Add",
-            (true, false) => "AddNamed",
-            (false, true) => "AddFull",
-            (true, true) => "AddNamedFull",
-        }],
+        Request::Add {
+            name,
+            full,
+            descriptors,
+            ..
+        } => {
+            let mut named = descriptors.clone();
+            named.sort_unstable();
+            named.dedup();
+            assert_eq!(named.len(), descriptors.len(), "an index named twice");
+            assert!(
+                named.iter().all(|index| *index < message.unix_fds()),
+                "an index past the {} descriptors carried",
+                message.unix_fds()
+            );
+            vec![match (name.is_some(), full) {
+                (false, false) => "Add",
+                (true, false) => "AddNamed",
+                (false, true) => "AddFull",
+                (true, true) => "AddNamedFull",
+            }]
+        }
         Request::Permissions { revoke, .. } => vec![if revoke {
             "RevokePermissions"
         } else {
@@ -164,22 +184,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_document_store_input: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }
