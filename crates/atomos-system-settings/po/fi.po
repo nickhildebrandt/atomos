@@ -211,6 +211,9 @@ msgstr "Yhdistetään"
 msgid "Disabled"
 msgstr "Ei käytössä"
 
+msgid "Cable unplugged"
+msgstr "Johto on irti"
+
 msgid "Status unknown"
 msgstr "Tuntematon tila"
 

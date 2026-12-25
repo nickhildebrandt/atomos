@@ -209,6 +209,9 @@ msgstr "Menyambung"
 msgid "Disabled"
 msgstr "Dimatikan"
 
+msgid "Cable unplugged"
+msgstr "Kabel tercabut"
+
 msgid "Status unknown"
 msgstr "Status tak diketahui"
 

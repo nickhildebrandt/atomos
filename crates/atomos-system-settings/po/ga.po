@@ -209,6 +209,9 @@ msgstr "Ag ceangal"
 msgid "Disabled"
 msgstr "Díchumasaithe"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr "Stádas anaithnid"
 

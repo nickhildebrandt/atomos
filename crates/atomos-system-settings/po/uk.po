@@ -210,6 +210,9 @@ msgstr "З'єднання"
 msgid "Disabled"
 msgstr "Вимкнено"
 
+msgid "Cable unplugged"
+msgstr "Кабель від'єднано"
+
 msgid "Status unknown"
 msgstr "Стан невідомий"
 
