@@ -474,6 +474,24 @@ pub const INIT: Program = Program {
     profile: "release",
 };
 
+/// `atomos-instance-listener`, built by `crates/atomos-instance-listener`.
+pub const INSTANCE_LISTENER: Program = Program {
+    name: "atomos-instance-listener",
+    package: "atomos-instance-listener",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-instance-listener",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-keyring`, built by `crates/atomos-keyring`.
 pub const KEYRING: Program = Program {
     name: "atomos-keyring",
@@ -1096,6 +1114,7 @@ pub const PROGRAMS: &[Program] = &[
     HOTPLUG,
     INGRESS,
     INIT,
+    INSTANCE_LISTENER,
     KEYRING,
     LOCATION,
     LOGIN,
