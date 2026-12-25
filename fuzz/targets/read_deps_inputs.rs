@@ -83,9 +83,16 @@ fn exercise(data: &[u8]) {
         }
         _ => {
             if let Ok(rows) = set::released(&text) {
-                for (program, package, kind) in &rows {
+                for set::Listed {
+                    program,
+                    package,
+                    profile,
+                    kind,
+                    ..
+                } in &rows
+                {
                     assert!(!kind.word().is_empty(), "{kind:?} is said");
-                    for word in [program, package] {
+                    for word in [program, package, profile] {
                         assert!(
                             !word.is_empty() && !word.contains(char::is_whitespace),
                             "{word:?} is a word of the table"

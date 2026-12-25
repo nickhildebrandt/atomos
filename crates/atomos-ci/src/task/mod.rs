@@ -66,6 +66,10 @@
 //!   itself, its bill of materials and guide, written beside its package,
 //!   and a published release checked against its key and its package: handed to
 //!   `atomos-manual-build`, as they link the product ([`HANDED_RELEASE`]);
+//! - `cargo xtask release programs [--measured] [--unchanged] [--tested]
+//!   [--target-dir <directory>] [--messages <file>]` -- every program a
+//!   release carries, built the one way a release builds them, from the
+//!   release set ([`crate::release::programs`], decision 0318);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
@@ -281,6 +285,10 @@ const TASKS: &str = "\
          \x20                    a release's bill of materials and guide written beside its package,\n\
          \x20                    and a published release checked against its key and its package\n\
          \x20                    (atomos-manual-build)\n\
+         \x20 release programs [--measured] [--unchanged] [--tested] [--target-dir <directory>]\n\
+         \x20                  [--messages <file>]\n\
+         \x20                    every program a release carries, built the one way a release\n\
+         \x20                    builds them, from the release set (decision 0318)\n\
          \x20 schedule [list | run <job> | check <job> | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
@@ -1143,7 +1151,7 @@ fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes
 /// it with Git itself, and every cargo the run starts compiles it in.
-fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
+pub(crate) fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let said = Program::new("python3")
         .with_the_caller_s_variables()
         .arg("-I")
