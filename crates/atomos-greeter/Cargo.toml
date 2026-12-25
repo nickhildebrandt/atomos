@@ -75,6 +75,8 @@ atomos-compositor = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the window tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The scale of that session's screen, one.
+atomos-display-scale = { workspace = true }
 # The loop that session turns on, the test's word reaching it by its
 # channel.
 atomos-event-loop = { workspace = true }
@@ -97,8 +99,6 @@ atomos-testkit = { workspace = true }
 # The scripted daemon's side of the connection: Varlink's messages read
 # and written as the daemon reads and writes them.
 atomos-varlink = { workspace = true }
-# The scale of that session's screen, one.
-atomos-wayland = { workspace = true }
 serde_json = { workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }

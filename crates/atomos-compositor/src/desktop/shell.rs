@@ -715,7 +715,7 @@ mod tests {
                     refresh: 60_000,
                 },
                 transform: Transform::Normal,
-                scale: atomos_wayland::output::Scale::ONE,
+                scale: atomos_display_scale::Scale::ONE,
                 location: Point::default(),
             },
         );

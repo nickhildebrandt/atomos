@@ -3,7 +3,9 @@
 //! An X cursor file as the compositor reads the theme's pointer images,
 //! through `atomos_compositor::cursor::read` (CONTRIBUTING.md 7: every
 //! parser boundary). The first two bytes name an output's scale in 120ths,
-//! the rest is the file. What is checked: it reads or refuses, never
+//! taken onto the scales there are, 1 to 4, each nearly as often (120 + their
+//! distance from 120, modulo 361: a seed's 120, 150 or 240 as it is); the
+//! rest is the file. What is checked: it reads or refuses, never
 //! panics; a theme that reads holds at least one image, one of each nominal
 //! size, the smallest first, each exactly its width times its height of
 //! four-byte pixels, as the renderer uploads them, with its hotspot within
@@ -12,7 +14,7 @@
 //! Checksums: none.
 
 use atomos_compositor::cursor;
-use atomos_wayland::output::Scale;
+use atomos_display_scale::Scale;
 
 /// One run.
 fn exercise(data: &[u8]) {
@@ -48,12 +50,14 @@ fn exercise(data: &[u8]) {
             image.height
         );
     }
-    if let Some(scale) = Scale::from_120ths(u32::from(u16::from_le_bytes(*size))) {
-        assert!(
-            theme.nearest(scale) < images.len(),
-            "a size it does not hold"
-        );
-    }
+    let steps = Scale::LARGEST.in_120ths() - Scale::ONE.in_120ths() + 1;
+    let taken =
+        Scale::ONE.in_120ths() + u32::from(u16::from_le_bytes(*size).wrapping_sub(120)) % steps;
+    let scale = Scale::from_120ths(taken).expect("a scale from 1 to 4");
+    assert!(
+        theme.nearest(scale) < images.len(),
+        "a size it does not hold"
+    );
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

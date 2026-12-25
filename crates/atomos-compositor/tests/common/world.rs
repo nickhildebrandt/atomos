@@ -26,11 +26,11 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::lock_record::Record;
 use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Screen, Seat, Session};
+use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::output::Scale;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,

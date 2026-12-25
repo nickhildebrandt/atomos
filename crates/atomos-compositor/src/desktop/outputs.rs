@@ -39,10 +39,11 @@
 //! ST-15), and every window laid out -- maximised, tiled, full screen --
 //! is laid out again on its output as it is now.
 
+use atomos_display_scale::Scale;
 use atomos_wayland::compositor::surface_tree;
 use atomos_wayland::fractional_scale;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::output::{Identity, Output, Scale};
+use atomos_wayland::output::{Identity, Output};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::DisplayHandle;
 use wayland_server::backend::GlobalId;
