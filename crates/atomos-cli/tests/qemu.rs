@@ -122,8 +122,9 @@ mod clocked;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
-// Every example built again from its cache, where it was built and from a
-// fresh checkout: no step runs (M15.90).
+// Every example built once from a checkout, a test each (M15.116); and built
+// again from its cache, where it was built and from a fresh checkout: no step
+// runs (M15.90).
 #[path = "qemu/warmed.rs"]
 mod warmed;
 // A machine something shows on the screen of, tested with a screen (M0.190).
