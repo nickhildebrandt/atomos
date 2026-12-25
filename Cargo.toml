@@ -278,6 +278,7 @@ members = [
     "crates/atomos-json",
     "crates/atomos-text-location",
     "crates/atomos-identity",
+    "crates/atomos-node-health",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay

@@ -685,6 +685,24 @@ impl Machine {
         )
     }
 
+    /// What `unit`'s processes were woken for over `span` of the machine's
+    /// own time, by its daemon (docs/boot/testd.md, "Asked on its line"):
+    /// its line, `TESTD woken <unit> <span> <voluntary> <involuntary>
+    /// <processor> <processes>`, or `TESTD woken failed` and why after a
+    /// tab.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or the
+    /// daemon did not answer within `span` and `patience` after it.
+    pub fn woken(&mut self, unit: &str, span: Duration, patience: Duration) -> String {
+        self.told(
+            &format!("woken {unit} {}", span.as_secs()),
+            |said| woken_in(said).map(str::to_owned),
+            span + patience,
+        )
+    }
+
     /// `line` told the daemon on its line (docs/boot/testd.md, "Asked on its
     /// line"), and what the machine said from then that `answered` finds the
     /// whole answer in -- once it does, within `patience`: what each part of
@@ -1624,6 +1642,13 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
             };
             of_it.then_some(spoken)
         })
+}
+
+/// The daemon's answer to `woken` in `said`, its line whole.
+fn woken_in(said: &str) -> Option<&str> {
+    let from = said.find("TESTD woken ")?;
+    let to = from + said[from..].find('\n')? + 1;
+    Some(&said[from..to])
 }
 
 /// The first round of answers in `said` that has ended: from the line that
