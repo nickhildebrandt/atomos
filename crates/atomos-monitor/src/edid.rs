@@ -235,6 +235,7 @@ mod tests {
         block
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_panel_s_maker_product_name_size_and_native_timing_are_read() {
         let edid = read(&panel(b"LAPTOP PANEL\n")).expect("an EDID");
@@ -259,6 +260,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn the_block_s_centimetres_stand_where_no_timing_gives_the_size() {
         let mut block = panel(b"X");
@@ -280,6 +282,7 @@ mod tests {
         assert_eq!((edid.size_millimetres, edid.preferred), (None, None));
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn an_interlaced_timing_says_so_and_a_second_timing_is_not_the_preferred_one() {
         let mut block = panel(b"X");
@@ -295,6 +298,7 @@ mod tests {
         assert_eq!(edid.name, None);
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_maker_s_letters_out_of_the_alphabet_are_question_marks() {
         let mut block = panel(b"X");
@@ -305,6 +309,7 @@ mod tests {
         assert_eq!(edid.manufacturer, "??A");
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_is_kept_to_printable_ascii_and_an_empty_one_is_none() {
         assert_eq!(
@@ -318,6 +323,7 @@ mod tests {
         assert_eq!(edid.name, None);
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn what_is_no_edid_is_refused_whole() {
         assert_eq!(read(&[0; 127]), Err(Error::Short(127)));
@@ -352,6 +358,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: R22.41. Technique: property. Oracle: invariant.
         #[test]
         fn bytes_are_an_edid_or_refused_and_its_texts_printable(
             bytes in prop::collection::vec(any::<u8>(), 0..300)
@@ -361,6 +368,7 @@ mod tests {
             }
         }
 
+        /// Verifies: R22.41. Technique: property. Oracle: invariant.
         #[test]
         fn any_name_and_serial_a_descriptor_holds_are_read_printable(
             name in prop::collection::vec(any::<u8>(), 13),
@@ -379,6 +387,7 @@ mod tests {
             assert_eq!(edid.serial_text.is_some(), kept(&serial));
         }
 
+        /// Verifies: R22.41. Technique: property. Oracle: invariant.
         #[test]
         fn any_base_block_with_its_header_and_checksum_is_read(
             body in prop::collection::vec(any::<u8>(), 120)
