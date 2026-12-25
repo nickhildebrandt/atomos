@@ -38,7 +38,3 @@ pub mod held;
 pub mod limits;
 pub mod rate;
 pub mod service;
-
-/// The shared objects the program is linked against, beside the loader:
-/// Debian's, by the names decision 0039 gives them.
-pub const LINKED: [&str; 2] = ["libc.so.6", "libgcc_s.so.1"];

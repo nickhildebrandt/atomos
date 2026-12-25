@@ -1812,7 +1812,6 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
- "atomos-image",
  "atomos-journal",
  "atomos-netlink",
  "atomos-qemu",

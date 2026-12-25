@@ -224,7 +224,7 @@ project's certificate, with another project's or with a server's is refused.
 | The unit runs the program, reads the journal's directory, keeps its cursor beside it, is given the credential, is watched, and is held to its memory | What it needs, and only where it needs it |
 | The cursor is kept on the pool where the journal is, and in memory where it is | The cursor shares the journal's fate |
 | The keyring's table gives the unit the machine's own entry and nothing else, root's alone | The one secret, to the one unit |
-| The libraries the program links are installed | What `linked.rs` reads from its ELF |
+| The libraries the program links are installed | What its crate's `libraries` declares, and the effect stage reads from its ELF |
 | A machine that ships nothing has none of it; a step without what it names is refused | Nothing without the block |
 
 **Derived claims**, asked on the running machine:

@@ -1678,7 +1678,6 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-kernel-modules",
- "atomos-keyring",
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",

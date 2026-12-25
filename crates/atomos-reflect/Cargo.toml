@@ -12,6 +12,7 @@ description = "mDNS and SSDP reflected one way along the firewall's allowances (
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [dependencies]
@@ -43,8 +44,7 @@ thiserror = { workspace = true }
 # A datagram waited for within a bound, a signal never ending the wait
 # (§5d rule 38).
 atomos-cryptography = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# how long a test waits (§5d rule 35).
+# How long a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The datagrams the isolation oracle (tests/within.rs) hands its fixture and
 # reads back, as hexadecimal text.

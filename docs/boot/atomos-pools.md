@@ -168,8 +168,8 @@ the `vm` target and `atomos test` write read back as this reads it, in
 `crates/atomos-image/tests/disk.rs` and `atomos test`'s stand-ins. The readers of a
 table's entries, a member's name, the labels, their configuration, the
 signatures, the arguments and the record are fuzzed
-(`fuzz/targets/read_esp.rs`). What it is linked against is held by
-`tests/linked.rs`.
+(`fuzz/targets/read_esp.rs`). What it is linked against is its crate's
+`libraries`, held on the release's bytes by the effect stage.
 
 ## Related
 

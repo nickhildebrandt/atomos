@@ -12,6 +12,7 @@ description = "The helper that makes Files's thumbnails: an image it must not tr
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "helper"
 
 # The trace, the breakers and their controls, on the test binary as the

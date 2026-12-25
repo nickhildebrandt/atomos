@@ -14,6 +14,19 @@ description = "The Console of the atomos Desktop: GNOME Console ported to Rust o
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Console"
+libraries = [
+    "libadwaita-1.so.0",
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgraphene-1.0.so.0",
+    "libgtk-4.so.1",
+    "libm.so.6",
+    "libpango-1.0.so.0",
+    "libvte-2.91-gtk4.so.0",
+]
 # Its host, atomos-console-host, is no need an image meets yet: it is not
 # carried until roadmap M22.24 lays it with its unit, which declares the
 # need with it.

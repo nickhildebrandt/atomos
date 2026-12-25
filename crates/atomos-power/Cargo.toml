@@ -48,8 +48,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits for the service (§5d rule 35), and what the
-# program is linked against (tests/linked.rs, decision 0039).
+# How long a test waits for the service (§5d rule 35).
 atomos-testkit = { workspace = true }
 # Property tests over supplies, machines and the policy's sequences (§7).
 proptest = { workspace = true }

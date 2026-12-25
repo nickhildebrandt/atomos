@@ -12,6 +12,7 @@ description = "Determines the public address and keeps the record current"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 role = "service"
 
 [dependencies]
@@ -45,7 +46,8 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run, how long a test waits (§5d rule 35), and the servers it
+# asks played by the test.
 atomos-testkit = { workspace = true }
 # Property tests over what a server answers (§7: every parser boundary); the
 # afl target is fuzz/targets/read_dns_answer.rs.
