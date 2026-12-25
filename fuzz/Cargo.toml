@@ -56,6 +56,10 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # timelines (`read_bench_timeline`), and a test job's log read for its
 # tests (`read_ci_test_log`, decision 0259 §9).
 atomos-ci = { path = "../crates/atomos-ci" }
+# A person's software's coverage, LCOV's tracefile and V8's JSON, as the
+# coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
+# roadmap M3.155).
+atomos-code-coverage = { path = "../crates/atomos-code-coverage" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
@@ -2020,3 +2024,11 @@ path = "targets/read_kernel_uevent.rs"
 [[bin]]
 name = "read_unit_presets"
 path = "targets/read_unit_presets.rs"
+
+[[bin]]
+name = "read_lcov"
+path = "targets/read_lcov.rs"
+
+[[bin]]
+name = "read_v8_coverage"
+path = "targets/read_v8_coverage.rs"

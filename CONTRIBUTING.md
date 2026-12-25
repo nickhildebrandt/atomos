@@ -1153,7 +1153,13 @@ and [decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
 which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
 canonical form -- one leaf, `atomos-cbor`, before the attestation, ACME,
-WebAuthn and the passkey store each wrote a reader of their own.
+WebAuthn and the passkey store each wrote a reader of their own;
+and decision 0277 §9 (roadmap M3.155), which made the code coverage of the
+software a project brings one model with the readers and writers of its
+formats, `atomos-code-coverage`: LCOV's tracefile read and written, V8's
+coverage read and laid over its source, Cobertura's XML written, and the
+join of two coverages -- one kind of data, read by one crate wherever the
+coverage run reads it.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1227,6 +1233,7 @@ can test.
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration and settings file is written in, read by one grammar into events with their places for the editor and the substitution of variables, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
+| `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
@@ -1920,6 +1927,12 @@ inherited from the workspace, each by the crate it is:
   counted over. It is a language as YAML is, read by `atomos-escl`,
   `atomos-openraster` and `atomos-wayland-scanner`, so it carries no
   process, file or socket either (decision 0248).
+- `atomos-code-coverage` depends of this project on `atomos-xml`, whose
+  escaping Cobertura's XML is written with, and `atomos-error`, by which a
+  refusal of V8's JSON is said whole, and of the libraries on
+  `serde` and `serde_json`, V8's coverage being JSON, and `thiserror`. It
+  holds no process, file or clock: a format and its model, read wherever a
+  person's coverage is read (decision 0277 §9).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
   base64 a proxy's credentials are sent in, on `ureq`, on `ureq-proto`,
