@@ -27,6 +27,7 @@ use atomos_journal::Priority;
 pub mod authentication;
 pub mod caller;
 pub mod people;
+pub mod places;
 pub mod protocol;
 pub mod server;
 pub mod session;

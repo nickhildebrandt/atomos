@@ -6,11 +6,13 @@
 //! the model's own check is passed, the kernel refuses another user's
 //! process all the same.
 
+use std::os::fd::AsFd as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
 use std::process::Child;
-use std::time::{Duration, Instant};
 
+use atomos_syscall::process::{PidfdFlags, pidfd_open};
+use atomos_syscall_process::process::{Pid, WaitId, WaitIdOptions, waitid};
 use atomos_system_monitor_model::proc::stat::{self, State};
 use atomos_system_monitor_model::proc::status;
 use atomos_system_monitor_model::reader::Reader;
@@ -42,20 +44,23 @@ fn read_stat(pid: u32) -> stat::Stat {
     stat::read(&written).expect("a stat line")
 }
 
-/// Waits until `pid` is in `state`.
-fn reaches(pid: u32, state: State) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while read_stat(pid).state != state {
-        assert!(Instant::now() < deadline, "{pid} never reached {state:?}");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the child stopped or running again, its stat read \
-                      every 5 ms; the event it should wait on instead: waitid's report of the stop \
-                      and the continue (WSTOPPED, WCONTINUED), which atomos-syscall-process does \
-                      not yet name"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
-    }
+/// The state `child` is in, as its `stat` says, once the kernel told this
+/// process's wait that it is in the state `options` asks for -- stopped,
+/// or continued -- or that it ended; the report is left for the next wait
+/// (`WNOWAIT`). The wait is bounded by [`Timeout::Answer`]: past it the
+/// child is killed, which ends the wait, and its state is a zombie's then.
+fn reaches(child: &Child, options: WaitIdOptions) -> State {
+    let pid = Pid::from_child(child.id()).expect("a child's ID");
+    let named = pidfd_open(pid, PidfdFlags::empty()).expect("its pidfd");
+    let told = atomos_testkit::run::watched(named.as_fd(), Timeout::Answer, || {
+        waitid(
+            WaitId::Pid(pid),
+            options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        )
+    })
+    .expect("watched");
+    assert_eq!(told, Ok(Some(pid)), "the kernel's report");
+    read_stat(child.id()).state
 }
 
 #[test]
@@ -64,9 +69,18 @@ fn end_pause_and_resume_reach_the_person_s_own_process() {
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     reader.send(&target, Action::Pause).expect("paused");
-    reaches(child.id(), State::Stopped);
+    assert_eq!(
+        reaches(&child, WaitIdOptions::STOPPED),
+        State::Stopped,
+        "paused, as waitid's WSTOPPED said; a zombie: no stop said within the bound"
+    );
+    // Continued: running again, or already back asleep.
     reader.send(&target, Action::Resume).expect("resumed");
-    reaches(child.id(), State::Sleeping);
+    let resumed = reaches(&child, WaitIdOptions::CONTINUED);
+    assert!(
+        matches!(resumed, State::Running | State::Sleeping),
+        "{resumed:?}: resumed, as waitid's WCONTINUED said; a zombie: none said within the bound"
+    );
     reader.send(&target, Action::End).expect("ended");
     let status = child.wait().expect("its end");
     // `SIGTERM`, 15 on Linux.

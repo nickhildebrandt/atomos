@@ -537,10 +537,11 @@ pub fn timerfd_settime(
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::{AsFd as _, OwnedFd};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::Pid;
+    use atomos_syscall_process::process::{Pid, Signal};
 
     use super::{
         ClockId, ClockState, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
@@ -954,31 +955,34 @@ mod tests {
         time.tv_sec * 1_000_000_000 + time.tv_nsec
     }
 
-    /// Whether the process `pid` has come to sleep in `clock_nanosleep(2)`,
-    /// once it has or a minute is gone: the kernel names the call a task
-    /// is blocked in (`/proc/<pid>/syscall`), and it counts the task's
-    /// processor time as it takes it off its processor. Not its wait
-    /// channel, which any wait sets -- a page fault of its loader's among
-    /// them, while it still has work to do. A minute in looks of ten
-    /// milliseconds: this crate cannot reach atomos-testkit's categories,
-    /// which depend on it (§5d rule 35).
-    fn off_its_processor(pid: Pid) -> bool {
-        let asleep = libc::SYS_clock_nanosleep.to_string();
-        (0..6000).any(|_| {
-            let call = std::fs::read_to_string(format!("/proc/{}/syscall", pid.as_raw_nonzero()))
-                .expect("the call it is in");
-            let sleeping = call.split_whitespace().next() == Some(asleep.as_str());
-            if !sleeping {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the sleeper's entry into clock_nanosleep(2) is \
-                              looked for every 10 ms; the event it should wait on instead: its entry into \
-                              the call, which a ptrace(2) PTRACE_SYSCALL stop says"
-                )]
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            sleeping
-        })
+    /// The child `process` names, its ID `pid`, stopped and off its
+    /// processor once this returns. The kernel tells the stop to the
+    /// parent's wait (`waitid(2)`'s `WSTOPPED`), bounded by the test kit's
+    /// [`Timeout::Start`](atomos_testkit::timeout::Timeout::Start); and it
+    /// names the call a task is in (`/proc/<pid>/syscall`) only once the
+    /// task is off its processor: a task that runs reads `running`
+    /// (proc(5)), and of a stopped one the kernel waits until it has been
+    /// switched out before it reads its registers (`task_current_syscall`,
+    /// lib/syscall.c). The kernel counts a task's processor time as it
+    /// takes it off its processor, and a stopped task runs no more until
+    /// it is continued: its clock stands still from then.
+    fn stopped_off_its_processor(process: &OwnedFd, pid: Pid) {
+        crate::process::pidfd_send_signal(process, Signal::STOP).expect("stopped");
+        let stop = atomos_testkit::run::watched(
+            process.as_fd(),
+            atomos_testkit::timeout::Timeout::Start,
+            || crate::process::waitid_pidfd_stopped(process),
+        )
+        .expect("watched");
+        assert_eq!(stop, Ok(Some(Signal::STOP)), "the stop is said");
+        let call = std::fs::read_to_string(format!("/proc/{}/syscall", pid.as_raw_nonzero()))
+            .expect("the call it is in");
+        assert!(
+            call.split_whitespace()
+                .next()
+                .is_some_and(|number| number.parse::<i64>().is_ok()),
+            "a call's number, read off its processor: {call}"
+        );
     }
 
     #[test]
@@ -994,19 +998,22 @@ mod tests {
         let before = exact();
         let encoded = super::clock_gettime(ClockId::ProcessCpuTime(own)).expect("read");
         assert!(before <= encoded && encoded <= exact(), "{encoded:?}");
-        // Another process's: a child that waits on a timer, its clock still
-        // across a wait of this thread's once it has left its processor.
+        // Another process's: a child stopped, its clock still across a wait
+        // of this thread's once it has left its processor.
         let mut waiting = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
         let waiting_pid = Pid::from_child(waiting.id()).expect("its ID");
-        assert!(off_its_processor(waiting_pid), "the sleeper never slept");
+        let named = crate::process::pidfd_open(waiting_pid, crate::process::PidfdFlags::empty())
+            .expect("its pidfd");
+        stopped_off_its_processor(&named, waiting_pid);
         let slept = processor_time(waiting_pid);
-        // A pause that is the subject: time the sleeper does not run in.
+        // A pause that is the subject: time the stopped child does not run
+        // in.
         #[expect(
             clippy::disallowed_methods,
-            reason = "the case's subject: a window of 50 ms the sleeper does not run in, its processor clock not to move within it"
+            reason = "the case's subject: a window of 50 ms the stopped child does not run in, its processor clock not to move within it"
         )]
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(processor_time(waiting_pid), slept);

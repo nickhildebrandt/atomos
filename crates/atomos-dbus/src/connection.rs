@@ -56,7 +56,7 @@ use atomos_syscall_process::Errno;
 use crate::address::{self, Place};
 use crate::authentication::{self, Client, GREETING};
 use crate::matching::{self, MatchRule};
-use crate::message::{self, Kind, Message};
+use crate::message::{self, Argument, Kind, Message};
 use crate::names::BusName;
 use crate::value::Value;
 
@@ -391,6 +391,58 @@ impl Connection {
         credentials_of(&mut answer)
     }
 
+    /// Waits until `name` is held by `owner` -- a unique name -- or by
+    /// nobody, for `None`: whether it came to be within `within` of the
+    /// bus's answer of who holds it. The bus says each change of a name's
+    /// owner by its `NameOwnerChanged`, and sends what it says in the order
+    /// it says it: so the connection asks for that signal of `name` first,
+    /// then who holds the name now -- no change after that answer goes
+    /// unsaid -- and, where it is not held so already, waits for a signal
+    /// that comes after the answer and hands the name to `owner`. A signal
+    /// that came before the answer says no more than the answer does, and
+    /// is kept for [`Connection::receive`] as everything else that comes
+    /// meanwhile is, as while a call waits. Its calls -- the rule asked
+    /// for, who holds the name, the rule taken back before it returns --
+    /// are no part of the window: each waits for its answer as a caller
+    /// that names no wait of its own does, [`REPLY_TIMEOUT`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`]; [`Error::Rule`] for a name a match rule
+    /// cannot hold.
+    pub fn until_name_owner(
+        &mut self,
+        name: &str,
+        owner: Option<&str>,
+        within: Duration,
+    ) -> Result<bool, Error> {
+        let rule = MatchRule::new()
+            .kind(Kind::Signal)
+            .sender(BUS)
+            .and_then(|rule| rule.interface(BUS))
+            .and_then(|rule| rule.member("NameOwnerChanged"))
+            .and_then(|rule| rule.path(BUS_PATH))
+            .and_then(|rule| rule.argument(0, name))?;
+        let wanted = owner.unwrap_or_default();
+        self.add_match(&rule, REPLY_TIMEOUT)?;
+        let reached = self.name_owner(name, REPLY_TIMEOUT).and_then(|held| {
+            if held.as_deref().unwrap_or_default() == wanted {
+                return Ok(true);
+            }
+            let handed = |message: &Message| {
+                rule.matches(message) && message.argument(2) == Some(Argument::Text(wanted))
+            };
+            Ok(self
+                .wire
+                .arriving(handed, Deadline::after(within))?
+                .is_some())
+        });
+        let taken_back = self.remove_match(&rule, REPLY_TIMEOUT);
+        let reached = reached?;
+        taken_back?;
+        Ok(reached)
+    }
+
     /// Asks the bus for `name`, with the flags of `RequestName`: what it
     /// answered (1 the primary owner, 2 queued, 3 exists, 4 already the
     /// owner). The name is atomos's own, built from its namespace, or one a
@@ -613,6 +665,28 @@ impl Wire {
             }
             return Ok(message);
         }
+    }
+
+    /// The first message `wanted` takes of those that come from now on,
+    /// before `deadline`: `None` where none came in time, though others
+    /// keep coming. What was kept before is left as it is, and every other
+    /// message that comes meanwhile is kept for [`Connection::receive`], as
+    /// while a call waits.
+    pub(crate) fn arriving(
+        &mut self,
+        wanted: impl Fn(&Message) -> bool,
+        deadline: Deadline,
+    ) -> Result<Option<Message>, Error> {
+        while !deadline.left().is_zero() {
+            let Some((length, message)) = self.next(deadline)? else {
+                break;
+            };
+            if wanted(&message) {
+                return Ok(Some(message));
+            }
+            self.queue(length, message);
+        }
+        Ok(None)
     }
 
     /// `message`, of `length` bytes, kept for [`Connection::receive`]: where
@@ -920,10 +994,11 @@ fn credentials_of(answer: &mut Message) -> Result<Credentials, Error> {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use atomos_syscall::fs::OFlags;
     use atomos_syscall::net::sockopt::{Timeout, socket_timeout};
@@ -1157,5 +1232,50 @@ mod tests {
                 })
             ),);
         }
+    }
+
+    /// The signal `member`, as the peer writes it.
+    fn signal(member: &str) -> Vec<u8> {
+        Message::signal("/org/atomos/Test", "org.atomos.Test", member)
+            .and_then(|signal| signal.encode(NonZeroU32::MIN))
+            .expect("a signal")
+    }
+
+    /// Whether `message` is the signal `wanted`.
+    fn is(wanted: &'static str) -> impl Fn(&Message) -> bool {
+        move |message| message.member().is_some_and(|member| &**member == wanted)
+    }
+
+    /// The member of what was awaited.
+    fn member_of(awaited: Option<Message>) -> Option<String> {
+        awaited.and_then(|message| message.member().map(ToString::to_string))
+    }
+
+    /// State transition of the kept messages, oracle the module's promise
+    /// that nothing that arrives is lost unsaid: a message waited for is
+    /// taken as it comes, and what came before it kept; one kept before is
+    /// no arrival -- the wait for it ends with its window, and it is still
+    /// there to receive; and past its deadline a wait reads nothing more,
+    /// though a message came.
+    #[test]
+    fn a_message_arriving_is_taken_as_it_comes_and_what_came_before_kept() {
+        let (mut wire, mut peer) = wire_and_peer();
+        peer.write_all(&[signal("First"), signal("Second")].concat())
+            .expect("written");
+        let second = wire.arriving(is("Second"), soon()).expect("read");
+        assert_eq!(member_of(second).as_deref(), Some("Second"));
+        assert_eq!(wire.queued.len(), 1);
+        let bound = Duration::from_millis(20);
+        let asked = Instant::now();
+        let first = wire.arriving(is("First"), Deadline::after(bound));
+        assert!(matches!(first, Ok(None)), "{first:?}");
+        assert!(asked.elapsed() >= bound, "{:?}", asked.elapsed());
+        let kept = wire.receive(Duration::ZERO).expect("received");
+        assert_eq!(member_of(kept).as_deref(), Some("First"));
+        peer.write_all(&signal("Third")).expect("written");
+        let late = wire.arriving(is("Third"), Deadline::after(Duration::ZERO));
+        assert!(matches!(late, Ok(None)), "{late:?}");
+        let third = wire.arriving(is("Third"), soon()).expect("read");
+        assert_eq!(member_of(third).as_deref(), Some("Third"));
     }
 }

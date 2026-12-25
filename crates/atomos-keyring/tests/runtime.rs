@@ -26,7 +26,6 @@ use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_keyring::serving::Serving;
 use atomos_secret::SecretBox;
-use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{EarlyKey, Runtime, Vault};
 
@@ -539,34 +538,35 @@ fn held_at_the_group(processes: &Path) -> PathBuf {
 /// [`Timeout::Answer`], or the test fails, never waits on --, and the pipe
 /// a file again.
 fn released(pipe: &Path, group: &str) {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    // Opened for writing without waiting: refused (`ENXIO`) until the
-    // keyring opens it for reading.
-    let mut writer = loop {
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(
-                i32::try_from(atomos_syscall::fs::OFlags::NONBLOCK.bits()).expect("a flag"),
-            )
-            .open(pipe)
-        {
-            Ok(writer) => break writer,
-            // `ENXIO` (fifo(7)): nobody has it open for reading yet.
-            Err(error) if Errno::from_io_error(&error) == Some(Errno::NXIO) => {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the keyring never read who asks"
-                );
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the keyring's open of the fifo for reading, the open for writing retried every 2 ms on ENXIO; the event it should wait on instead: a blocking open for writing, which returns as the reader opens, on a thread joined within the bound"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            Err(error) => panic!("{}", atomos_error::said(&error)),
+    // An open for writing that waits returns as the keyring opens the pipe
+    // for reading (fifo(7)): made on a thread of its own, whose word is
+    // waited for within the bound, and the thread joined once it came.
+    // Where the keyring never opens the pipe, the test opens it for
+    // reading itself, an open that never waits (O_NONBLOCK, fifo(7)) and
+    // lets the waiting one return, so that the thread is joined before the
+    // test fails.
+    let (sent, opened) = std::sync::mpsc::channel();
+    let opening = std::thread::spawn({
+        let pipe = pipe.to_path_buf();
+        move || {
+            let _ = sent.send(std::fs::OpenOptions::new().write(true).open(pipe));
         }
+    });
+    let Ok(writer) = opened.recv_timeout(Timeout::Answer.duration()) else {
+        let freed = atomos_syscall::fs::open(
+            pipe,
+            atomos_syscall::fs::OFlags::RDONLY
+                | atomos_syscall::fs::OFlags::NONBLOCK
+                | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        opening.join().expect("the opening thread");
+        drop(freed);
+        panic!("the keyring never opened the pipe to read who asks, within the bound");
     };
+    opening.join().expect("the opening thread");
+    let mut writer = writer.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::io::Write::write_all(&mut writer, format!("0::{group}\n").as_bytes())
         .expect("written to the keyring");
     drop(writer);

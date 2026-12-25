@@ -18,7 +18,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_syscall_process::Errno;
 
 /// Whether `holds` holds within `within`: looked at once, and again each
@@ -141,16 +141,34 @@ impl Openings {
     fn read(&mut self) {
         let mut buffer = [0_u8; 4096];
         loop {
-            let events = match inotify::read(&self.watch, &mut buffer) {
+            let events = match inotify::read_events(&self.watch, &mut buffer) {
                 Err(Errno::AGAIN) => return,
                 read => read.expect("the file's openings read"),
             };
             self.told += events
                 .iter()
-                .filter(|event| event.mask.contains(WatchFlags::OPEN))
+                .filter(|event| event.mask.contains(EventFlags::OPEN))
                 .count();
         }
     }
+}
+
+/// Whether a file is at `path` within `within`, its directories made first
+/// where they are not there yet: each name missing on the way, from the
+/// one nearest the root, waited for as [`made`] waits -- a directory not
+/// made yet can be watched for nothing.
+///
+/// # Panics
+///
+/// As [`made`].
+#[must_use]
+pub fn made_with_parents(path: &Path, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    let missing: Vec<&Path> = path.ancestors().take_while(|at| !at.exists()).collect();
+    missing
+        .into_iter()
+        .rev()
+        .all(|at| made(at, deadline.saturating_duration_since(Instant::now())))
 }
 
 #[cfg(test)]
@@ -160,7 +178,7 @@ mod tests {
     use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Openings, made, until};
+    use super::{Openings, made, made_with_parents, until};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -286,5 +304,33 @@ mod tests {
             .expect("opened by another thread");
         drop(std::fs::File::open(&file).expect("opened again"));
         assert!(openings.reached(2, Timeout::Answer.duration()));
+    }
+
+    /// State transitions, oracle `inotify(7)`: a file whose directories
+    /// another thread makes one after another is found made -- which of
+    /// the maker's steps come before the wait's first look and which while
+    /// it waits is the scheduler's, and either way the answer is the same;
+    /// one already there is found at once; one beneath a directory nothing
+    /// makes is not, at its bound.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_file_is_found_made_with_the_directories_made_on_its_way() {
+        let directory =
+            crate::shallow::directory("parents").expect("a directory of the test's own");
+        let at = directory.path().to_owned();
+        let file = at.join("one").join("two").join("written");
+        let target = file.clone();
+        let maker = std::thread::spawn(move || {
+            let parent = target.parent().expect("a parent");
+            std::fs::create_dir_all(parent)?;
+            std::fs::write(&target, "x")
+        });
+        assert!(made_with_parents(&file, Timeout::Answer.duration()));
+        maker.join().expect("ended").expect("made");
+        assert!(made_with_parents(&file, Duration::ZERO), "there: at once");
+        assert!(!made_with_parents(
+            &at.join("never").join("written"),
+            Duration::ZERO
+        ));
     }
 }
