@@ -178,7 +178,7 @@ entered by the block that adds it.
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | - | in force | owed: DESKTOP |
 | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70, REQ-OPS-13, REQ-DOC-2 |
-| [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | in force | owed: DESKTOP |
+| [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended 2026-12-25 | in force | owed: DESKTOP |
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
@@ -197,7 +197,7 @@ entered by the block that adds it.
 | [0237](../decisions/0237-the-website-precompressed-with-brotli.md) | - | in force | owed: DOCS |
 | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93; owed: DESKTOP |
 | [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
-| [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-22 | in force | owed: DESKTOP, FORMAT |
+| [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-25 | in force | owed: DESKTOP, FORMAT |
 | [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1; owed: SECRETS |
 | [0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md) | amended 2026-12-22 | in force | REQ-PERM-65; owed: NET |
 | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) | amended 2026-12-22 | in force | REQ-LOGIN-51, REQ-LOGIN-75, REQ-LOGIN-76, REQ-LOGIN-77, REQ-LOGIN-78, REQ-LOGIN-79, REQ-LOGIN-80, REQ-LOGIN-81, REQ-LOGIN-82, REQ-LOGIN-83, REQ-LOGIN-84, REQ-LOGIN-85, REQ-LOGIN-86, REQ-PERM-47, REQ-PERM-117, REQ-PERM-118, REQ-PERM-119 |

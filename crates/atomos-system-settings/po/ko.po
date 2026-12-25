@@ -286,6 +286,9 @@ msgstr ""
 msgid "Not synchronised"
 msgstr ""
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "알 수 없음"
 

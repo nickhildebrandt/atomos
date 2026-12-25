@@ -3109,6 +3109,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-settings-model",
  "atomos-testkit",
+ "atomos-time-interface",
  "atomos-varlink",
  "atomos-version",
  "gio",

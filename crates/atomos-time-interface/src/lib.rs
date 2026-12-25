@@ -18,7 +18,11 @@
 //! - [`client`]: the one client, every caller's -- `atomos-time wait`,
 //!   `atomos-time status`, `atomos-time serve` and whatever else waits for
 //!   the clock: a status asked, a synchronisation followed, and the wait
-//!   for a synchronised clock ([`client::wait`]).
+//!   for a synchronised clock ([`client::wait`]). A program on GLib's
+//!   main loop, which may not wait on its main thread, asks through its
+//!   loop's own Varlink follower and reads each answer with [`wire`], as
+//!   the Settings' Date & Time page does (decision 0207, amended
+//!   2026-12-25).
 //! - [`server`]: the one server, which the synchronising process serves
 //!   the interface by, and atomos-testd its world's clock to the world's
 //!   time servers (decision 0132); [`serving`], that server on a thread of

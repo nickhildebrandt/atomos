@@ -1805,11 +1805,12 @@ inherited from the workspace, each by the crate it is:
   definition -- its types, their wire form and printed form, its one
   client and its one server -- which the synchronising process serves,
   `atomos-time wait`, `status` and `serve` ask, `atomos-update` asks
-  whether the clock is set that it judges by (D-20261224-1329-4), and
-  `atomos-testd` serves for the world's time servers (decision 0132) and
-  asks for a claim of a source's part in the clock: two programs serve it
-  and more ask it, so it is a crate of its own, and whoever serves or asks
-  the interface inherits nothing of the time service through it.
+  whether the clock is set that it judges by (D-20261224-1329-4), the
+  Settings' Date & Time page follows, and `atomos-testd` serves for the
+  world's time servers (decision 0132) and asks for a claim of a source's
+  part in the clock: two programs serve it and more ask it, so it is a
+  crate of its own, and whoever serves or asks the interface inherits
+  nothing of the time service through it.
 - `atomos-release-index` depends on nothing of this project but
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
@@ -5436,10 +5437,9 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   The headless display (`atomos-desktop-testkit`) has such a bus as its
   session bus, and a window target whose app is a system service's client
   asks its harness for a system one as well (`Harness::system_bus`: the
-  polkit agent's polkitd, the Settings' localed, timedated and
-  accountsservice): each stand-in on the bus the machine has its service
-  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests
-  alone.
+  polkit agent's polkitd, the Settings' localed and accountsservice):
+  each stand-in on the bus the machine has its service on. `dbus-daemon`
+  is the oracle of `atomos-bus`'s differential tests alone.
 - **What stands on that bus is the testkit's**: a service the test
   stands in for is one `atomos_testkit::bus::Service` -- a connection that
   owns the service's names, waiting its turn in the bus's queue where the

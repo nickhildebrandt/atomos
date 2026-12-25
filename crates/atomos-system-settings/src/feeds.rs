@@ -9,7 +9,7 @@
 //! | Network | the atomos Network Manager | `de.ts13.atomos.NetworkManager.Subscribe` of networks and links (Varlink) |
 //! | Bluetooth | the settings daemon | `de.ts13.atomos.Bluetooth.Watch`, a search (`Discover`) while the page is open, `SetPowered`, `Pair`, `Connect`, `Disconnect` (Varlink, decision 0226) |
 //! | Sound | PipeWire's `PulseAudio` server | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory (decision 0241) |
-//! | Date & Time | the time service, as timedated reports the kernel's word; the machine's time zone; the desktop's settings | `org.freedesktop.timedate1`'s `NTPSynchronized` (D-Bus), asked each minute; the C library's and GLib's local zone, `/etc/localtime` (Q-043); `org.gnome.desktop.interface`'s `clock-format` |
+//! | Date & Time | the time service; the machine's time zone; the desktop's settings | `de.ts13.atomos.Time.Watch` (Varlink, decision 0207), heard as it changes; the C library's and GLib's local zone, `/etc/localtime` (Q-043); `org.gnome.desktop.interface`'s `clock-format` |
 //! | Users | accountsservice | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` (D-Bus) |
 //! | Keyboard | systemd-localed; XKB's list | `org.freedesktop.locale1`'s `X11Layout`, `X11Variant` (D-Bus); `evdev.lst`, its names in xkeyboard-config's catalogue |
 //! | System, About | none: the program's own version | -- |
@@ -17,9 +17,11 @@
 //! No page writes a file; a change goes to the service, and the page shows
 //! what the service then says. A Varlink service or the sound server that
 //! does not answer, or refuses this account, is said on the page
-//! ([`waiting::unreachable`], [`waiting::denied`]) and once in the
-//! journal, and followed again as it comes back ([`varlink::follow`], and
-//! the same waits for the sound server); localed and accountsservice,
+//! ([`waiting::unreachable`], [`waiting::denied`]) -- the time service's
+//! on the Date & Time page's row alone, where the zone and the format stand
+//! without it -- and once in the journal, and followed again as it comes
+//! back ([`varlink::follow`], and the same waits for the sound server); no
+//! page asks a service on a timer of its own. localed and accountsservice,
 //! which the bus starts as they are asked, are said so where the bus
 //! cannot reach them.
 //!
@@ -48,6 +50,7 @@ use atomos_system_settings_model::sound::{self, Devices};
 use atomos_system_settings_model::users::{self, Person};
 use atomos_system_settings_model::view::View;
 use atomos_system_settings_model::{power, system, waiting};
+use atomos_time_interface::Standing;
 use atomos_varlink::message::{Call, Reply};
 use gtk::prelude::*;
 
@@ -64,12 +67,6 @@ pub const LOCALE: &str = "org.freedesktop.locale1";
 
 /// localed's object.
 pub const LOCALE_PATH: &str = "/org/freedesktop/locale1";
-
-/// timedated's name and interface.
-pub const TIMEDATE: &str = "org.freedesktop.timedate1";
-
-/// timedated's object.
-pub const TIMEDATE_PATH: &str = "/org/freedesktop/timedate1";
 
 /// accountsservice's name and interface.
 pub const ACCOUNTS: &str = "org.freedesktop.Accounts";
@@ -106,6 +103,9 @@ pub enum Error {
     /// The Bluetooth service's answer could not be read.
     #[error("the Bluetooth service's answer could not be read")]
     Bluetooth(#[from] bluetooth::Error),
+    /// The time service's answer could not be read.
+    #[error("the time service's answer could not be read")]
+    Time(#[from] atomos_time_interface::wire::Malformed),
     /// A file could not be opened, or asked what it is.
     #[error("the file could not be opened")]
     Opened(#[source] Errno),
@@ -142,6 +142,7 @@ impl Error {
             Self::Power(_)
             | Self::Network(_)
             | Self::Bluetooth(_)
+            | Self::Time(_)
             | Self::Opened(_)
             | Self::File(_)
             | Self::TooLong(_)
@@ -449,10 +450,11 @@ fn bluetooth_actions(
     group
 }
 
-/// The Date & Time page fed by the clock's synchronisation as timedated
-/// reports it, the machine's time zone, the desktop's clock format and the
-/// clock of `sources`: shown again where the format changes, and at every
-/// minute's start, timedated asked again then.
+/// The Date & Time page fed by the clock's synchronisation as the time
+/// service says it ([`time_fed`]), the machine's time zone, the desktop's
+/// clock format and the clock of `sources`: shown again where the
+/// synchronisation or the format changes, and at every minute's start
+/// ([`minutely`]).
 fn datetime_fed(page: &Page, interface: &gio::Settings, sources: &Sources) {
     let clock = sources.clock;
     let zone = sources.zone;
@@ -485,63 +487,150 @@ fn datetime_fed(page: &Page, interface: &gio::Settings, sources: &Sources) {
     let changed = shown.clone();
     let handler = interface.connect_changed(Some(keys::CLOCK_FORMAT), move |_, _| changed());
     page.watch(interface, handler);
-    page.feed(minutely(sources.clone(), synchronisation, shown));
+    page.feed(time_fed(sources, synchronisation, shown.clone()));
+    page.feed(minutely(clock, shown));
 }
 
-/// timedated asked whether the clock is synchronised, and `shown` called,
-/// at once and again at the start of each minute by the clock of
-/// `sources`, until the task ends with its page: timedated says no change
-/// of the kernel's word, which it reads as it is asked. The new minute is
-/// shown before timedated is asked, so that a slow answer does not hold
-/// the clock; a failure to ask is said in the journal once, as the page
-/// comes to say "Unknown", not each minute after.
-async fn minutely(
-    sources: Sources,
+/// The clock's synchronisation followed on the time service's interface
+/// (decision 0207): `Watch`, which answers at once and again at each
+/// change, so that nothing is asked on a timer (D-20261224-1329-4), on the
+/// Settings' one Varlink follower ([`varlink::follow`], decision 0217:
+/// the interface's own client waits, which the main thread may not), each
+/// answer read by the interface's one reader. What comes is judged by
+/// [`TimeWatch::heard`]: a change is put in `synchronisation` and `shown`,
+/// and a failure that changes what the page says is said in the journal
+/// once; a watch watched again at once is said in the journal as it is.
+fn time_fed(
+    sources: &Sources,
     synchronisation: Rc<Cell<Synchronisation>>,
     shown: Rc<dyn Fn()>,
-) {
-    loop {
-        let asked = synchronised(&sources).await;
-        let now = match &asked {
-            Ok(answer) => Synchronisation::from(*answer),
-            Err(error) if refused(error) => Synchronisation::Denied,
-            Err(_) => Synchronisation::Unreachable,
-        };
-        let was = synchronisation.replace(now);
-        if let Err(error) = &asked
-            && was != now
-        {
-            journal::failed(Priority::Notice, "timedated could not be asked", error);
+) -> impl Future<Output = ()> + use<> {
+    let call = Call {
+        method: String::from(atomos_time_interface::WATCH),
+        more: true,
+        ..Call::default()
+    };
+    let mut watch = TimeWatch::default();
+    varlink::follow(
+        sources.time.clone(),
+        call,
+        sources.answer,
+        move |reply| match watch.heard(reply) {
+            Heard::Again(error) => {
+                journal::failed(
+                    Priority::Info,
+                    "the time service ended its watch, which is watched again",
+                    &error,
+                );
+                Flow::Again
+            }
+            Heard::Said(now, why) => {
+                if synchronisation.replace(now) != now {
+                    if let Some(error) = &why {
+                        journal::failed(
+                            Priority::Notice,
+                            "the time service could not be followed",
+                            error,
+                        );
+                    }
+                    shown();
+                }
+                Flow::Continue
+            }
+        },
+    )
+}
+
+/// How the page's watch of the time service stands: how many answers the
+/// watch on its connection has given, and whether it was watched again at
+/// once and has brought no change since.
+#[derive(Debug, Default)]
+struct TimeWatch {
+    /// The answers of the watch on the connection, while it goes on.
+    answers: usize,
+    /// Whether the watch was watched again at once, and its new
+    /// connection has said nothing but its first answer since.
+    again: bool,
+}
+
+/// What a reply of the watch, or its failure, comes to.
+#[derive(Debug)]
+enum Heard {
+    /// What the row says now, and why, where the service could not be
+    /// followed.
+    Said(Synchronisation, Option<Error>),
+    /// The watch watched again at once, the page saying nothing
+    /// meanwhile; why it ended.
+    Again(Error),
+}
+
+impl TimeWatch {
+    /// What `reply` comes to. A watch that answered, and then ends -- a
+    /// watcher fallen behind, which the service cuts off and which watches
+    /// again (the interface's description), or a service that restarted
+    /// -- is watched again at once, as the interface's one client watches
+    /// again ([`atomos_time_interface::client::wait`], which does so each
+    /// time until its deadline; one rule that both drive is roadmap
+    /// M5.232, decision 0207 as amended 2026-12-25); once in a row, until a
+    /// change comes on the new watch, so that a service that answers and
+    /// ends each watch is followed with [`varlink::follow`]'s first wait,
+    /// said: no page calls such a service again at once, and its row says
+    /// in turn the answer and that it does not answer.
+    /// A watch that ended with its final reply, refused, or said what
+    /// cannot be read is said, as is a service that does not answer.
+    fn heard(&mut self, reply: Result<Reply, varlink::Error>) -> Heard {
+        match reply {
+            Ok(reply) => match atomos_time_interface::Synchronisation::replied(&reply.parameters) {
+                Ok(said) => {
+                    self.answers = if reply.continues { self.answers + 1 } else { 0 };
+                    if self.answers > 1 {
+                        self.again = false;
+                    }
+                    Heard::Said(standing(&said.standing), None)
+                }
+                Err(malformed) => Heard::Said(Synchronisation::Unreachable, Some(malformed.into())),
+            },
+            Err(error) => {
+                let answered = std::mem::take(&mut self.answers) > 0;
+                let ended = matches!(error, varlink::Error::Ended | varlink::Error::Socket(_));
+                if answered && ended && !std::mem::replace(&mut self.again, true) {
+                    return Heard::Again(error.into());
+                }
+                let error = Error::from(error);
+                let now = if error.denied() {
+                    Synchronisation::Denied
+                } else {
+                    Synchronisation::Unreachable
+                };
+                Heard::Said(now, Some(error))
+            }
         }
-        shown();
-        let second = (sources.clock)().map_or(0, |now| now.second());
+    }
+}
+
+/// What the page says of the clock that `standing` says, as the time
+/// service says it: synchronised; not, where it was never set since the
+/// machine started or runs on since its sources stopped agreeing (a
+/// holdover); or not, as nothing can set it.
+const fn standing(standing: &Standing) -> Synchronisation {
+    match standing {
+        Standing::Synchronised => Synchronisation::Synchronised,
+        Standing::Unset | Standing::Holdover => Synchronisation::Unsynchronised,
+        Standing::Unsettable { .. } => Synchronisation::Unsettable,
+    }
+}
+
+/// `shown` called at the start of each minute by `clock`, until the task
+/// ends with its page: the date and time the page shows drawn again as the
+/// minute changes, as GNOME's wall clock does. It is the page's one timer,
+/// and asks no service anything.
+async fn minutely(clock: fn() -> Result<glib::DateTime, glib::BoolError>, shown: Rc<dyn Fn()>) {
+    loop {
+        let second = clock().map_or(0, |now| now.second());
         let wait = u64::try_from(60 - second.clamp(0, 59)).unwrap_or(60);
         glib::timeout_future(std::time::Duration::from_secs(wait)).await;
         shown();
     }
-}
-
-/// Whether the clock is synchronised, as timedated on the bus of
-/// `sources` says within their deadline: its `NTPSynchronized`, none
-/// where that is not a truth.
-async fn synchronised(sources: &Sources) -> Result<Option<bool>, glib::Error> {
-    let connection = gio::bus_get_future(sources.bus).await?;
-    let reply = connection
-        .call_future(
-            Some(TIMEDATE),
-            TIMEDATE_PATH,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            Some(&(TIMEDATE, "NTPSynchronized").to_variant()),
-            Some(glib::VariantTy::new("(v)").unwrap_or(glib::VariantTy::VARIANT)),
-            gio::DBusCallFlags::NONE,
-            milliseconds(sources.answer),
-        )
-        .await?;
-    Ok(reply
-        .child_value(0)
-        .as_variant()
-        .and_then(|value| value.get::<bool>()))
 }
 
 /// Whether a service on the bus answered `error` as a refusal of this
@@ -1049,10 +1138,14 @@ mod tests {
     use std::collections::BTreeSet;
     use std::rc::Rc;
 
+    use atomos_system_settings_model::datetime::Synchronisation;
+    use atomos_time_interface::Standing;
+    use atomos_varlink::message::Reply;
     use gio::prelude::*;
 
-    use super::{Error, sound_actions};
+    use super::{Error, Heard, TimeWatch, sound_actions, standing};
     use crate::pulse::Writer;
+    use crate::varlink::{self, PERMISSION_DENIED};
 
     #[test]
     fn a_sound_action_without_its_parameter_asks_the_server_nothing() {
@@ -1092,9 +1185,130 @@ mod tests {
             Error::Picture(failed()),
             Error::Unknown,
             Error::Bus(failed()),
+            Error::Time(atomos_time_interface::wire::Malformed::Missing(
+                "synchronisation",
+            )),
         ] {
             assert!(!error.denied(), "{}", atomos_error::said(&error));
         }
         assert!(Error::Sound(crate::pulse::Error::Failed(1)).denied());
+    }
+
+    /// Verifies: R22.4. Technique: partition. Oracle: specification.
+    #[test]
+    fn each_standing_of_the_clock_is_said_as_the_row_says_it() {
+        assert_eq!(
+            standing(&Standing::Synchronised),
+            Synchronisation::Synchronised
+        );
+        assert_eq!(standing(&Standing::Unset), Synchronisation::Unsynchronised);
+        assert_eq!(
+            standing(&Standing::Holdover),
+            Synchronisation::Unsynchronised
+        );
+        assert_eq!(
+            standing(&Standing::Unsettable {
+                reason: String::from("no server to ask"),
+            }),
+            Synchronisation::Unsettable
+        );
+    }
+
+    /// The time service's answer of a clock that stands as `standing`, the
+    /// last of its watch where `continues` is false.
+    fn answer(standing: Standing, continues: bool) -> Reply {
+        atomos_time_interface::Synchronisation {
+            standing,
+            ..atomos_time_interface::Synchronisation::default()
+        }
+        .reply(continues)
+    }
+
+    /// What `heard` says on the row: its synchronisation, and whether it
+    /// gives why the service could not be followed; or that the watch is
+    /// watched again at once.
+    fn said(heard: &Heard) -> Option<(Synchronisation, bool)> {
+        match heard {
+            Heard::Said(now, why) => Some((*now, why.is_some())),
+            Heard::Again(_) => None,
+        }
+    }
+
+    /// Verifies: R22.4. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_watch_that_ends_after_it_answered_is_watched_again_once_until_a_change_comes() {
+        let mut watch = TimeWatch::default();
+        // Before any answer, a watch that ends is a service not there.
+        assert_eq!(
+            said(&watch.heard(Err(varlink::Error::Ended))),
+            Some((Synchronisation::Unreachable, true))
+        );
+        assert_eq!(
+            said(&watch.heard(Ok(answer(Standing::Unset, true)))),
+            Some((Synchronisation::Unsynchronised, false))
+        );
+        // Answered, then cut off: watched again at once, nothing said.
+        assert_eq!(said(&watch.heard(Err(varlink::Error::Ended))), None);
+        // The new watch answers once and is cut off again before any
+        // change: followed with the follower's waits, said.
+        assert_eq!(
+            said(&watch.heard(Ok(answer(Standing::Unset, true)))),
+            Some((Synchronisation::Unsynchronised, false))
+        );
+        assert_eq!(
+            said(&watch.heard(Err(varlink::Error::Ended))),
+            Some((Synchronisation::Unreachable, true))
+        );
+        // A watch that brings a change is a watch again: the next end of
+        // it, a socket that failed, is watched again at once.
+        for standing in [Standing::Unset, Standing::Synchronised] {
+            assert!(said(&watch.heard(Ok(answer(standing, true)))).is_some());
+        }
+        let failed = varlink::Error::Socket(glib::Error::new(
+            gio::IOErrorEnum::BrokenPipe,
+            "the time service closed the connection",
+        ));
+        assert_eq!(said(&watch.heard(Err(failed))), None);
+    }
+
+    /// Verifies: R22.4. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_final_answer_a_refusal_and_what_cannot_be_read_are_said() {
+        let mut watch = TimeWatch::default();
+        // The watch's final answer ends it: the next failure is said, not
+        // hidden behind a watch watched again.
+        assert_eq!(
+            said(&watch.heard(Ok(answer(Standing::Synchronised, false)))),
+            Some((Synchronisation::Synchronised, false))
+        );
+        assert_eq!(
+            said(&watch.heard(Err(varlink::Error::Ended))),
+            Some((Synchronisation::Unreachable, true))
+        );
+        // A refusal after an answer is said as one, never watched again.
+        assert!(said(&watch.heard(Ok(answer(Standing::Holdover, true)))).is_some());
+        assert_eq!(
+            said(&watch.heard(Err(varlink::Error::Failed(String::from(PERMISSION_DENIED))))),
+            Some((Synchronisation::Denied, true))
+        );
+        // A reply that carries no synchronisation is said as no answer.
+        let unreadable = Reply {
+            parameters: serde_json::Map::new(),
+            continues: true,
+            error: None,
+        };
+        assert_eq!(
+            said(&watch.heard(Ok(unreadable))),
+            Some((Synchronisation::Unreachable, true))
+        );
+        assert_eq!(
+            said(&watch.heard(Ok(answer(
+                Standing::Unsettable {
+                    reason: String::from("no server to ask"),
+                },
+                true
+            )))),
+            Some((Synchronisation::Unsettable, false))
+        );
     }
 }

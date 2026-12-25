@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where each page's owning service is reached (decision 0217): the power
-//! service's and the Network Manager's Varlink sockets, PipeWire's
-//! `PulseAudio` server's socket in the person's runtime directory (decision
-//! 0241), and the bus systemd's localed and timedated and accountsservice
-//! are on; how long a service is given to
-//! answer; the clock and the time zone the Date & Time page shows, and
-//! what About shows of the machine. The program reaches the machine's; a
-//! test hands its own -- sockets in its directory, objects on its private
-//! bus, a fixed clock, a zone and a release of its own, so that its
-//! pictures stay those of every machine and every commit.
+//! service's, the Network Manager's and the time service's Varlink sockets,
+//! PipeWire's `PulseAudio` server's socket in the person's runtime directory
+//! (decision 0241), and the bus systemd's localed and accountsservice are
+//! on; how long a service is given to answer; the clock and the time zone
+//! the Date & Time page shows, and what About shows of the machine. The
+//! program reaches the machine's; a test hands its own -- sockets in its
+//! directory, objects on its private bus, a fixed clock, a zone and a
+//! release of its own, so that its pictures stay those of every machine
+//! and every commit.
 
 use std::path::PathBuf;
 
@@ -43,9 +43,11 @@ pub struct Sources {
     pub network: PathBuf,
     /// The settings daemon's Bluetooth socket.
     pub bluetooth: PathBuf,
+    /// The time service's socket (`de.ts13.atomos.Time`, decision 0207).
+    pub time: PathBuf,
     /// PipeWire's `PulseAudio` server's socket.
     pub sound: PathBuf,
-    /// The bus localed, timedated and accountsservice are on.
+    /// The bus localed and accountsservice are on.
     pub bus: gio::BusType,
     /// XKB's list of layouts and variants.
     pub layouts: PathBuf,
@@ -67,6 +69,7 @@ impl Sources {
             power: PathBuf::from(POWER),
             network: PathBuf::from(NETWORK),
             bluetooth: glib::user_runtime_dir().join(BLUETOOTH),
+            time: PathBuf::from(atomos_time_interface::SOCKET),
             sound: glib::user_runtime_dir().join(crate::pulse::SOCKET),
             bus: gio::BusType::System,
             layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
@@ -118,6 +121,10 @@ mod tests {
         assert_eq!((machine.zone)(), local_zone());
         assert_eq!(machine.answer, ANSWER);
         assert_eq!(machine.bus, gio::BusType::System);
+        assert_eq!(
+            machine.time,
+            std::path::Path::new("/run/atomos-time/de.ts13.atomos.Time")
+        );
         assert!(machine.sound.ends_with("pulse/native"));
         assert!(
             machine

@@ -4,11 +4,12 @@
 //! interaction patterns (§23), every page as a person and a screen reader
 //! meet it, each fed by its service played in the tests' process -- the
 //! power service, the Network Manager and the settings daemon's Bluetooth
-//! on Varlink sockets of the test's own, PipeWire's `PulseAudio` server as
-//! a daemon of the test's own, localed, timedated and accountsservice on
-//! the run's own system bus, where their names and no others may be owned,
-//! as on a machine -- the changes a person makes asked of those services, the search, the keys, the
-//! dialogs, the styles, the translations and the command line.
+//! on Varlink sockets of the test's own, the time service by its
+//! interface's own server, PipeWire's `PulseAudio` server as a daemon of the
+//! test's own, localed and accountsservice on the run's own system bus,
+//! where their names and no others may be owned, as on a machine -- the
+//! changes a person makes asked of those services, the search, the keys,
+//! the dialogs, the styles, the translations and the command line.
 //!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
@@ -28,8 +29,8 @@ use atomos_system_settings_model::system::Release;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
-pub(crate) use services::{Buses, Place, Service};
+pub(crate) use atomos_desktop_testkit::main_loop::{settled, until, until_telling};
+pub(crate) use services::{Buses, Place, Service, TimeService, standing};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -45,6 +46,8 @@ mod search;
 mod services;
 #[path = "window/sound.rs"]
 mod sound;
+#[path = "window/time.rs"]
+mod time;
 #[path = "window/users.rs"]
 mod users;
 
@@ -53,6 +56,7 @@ fn main() -> ExitCode {
     tests.extend(pages::pages_tests());
     tests.extend(bluetooth::bluetooth_tests());
     tests.extend(sound::sound_tests());
+    tests.extend(time::time_tests());
     tests.extend(users::users_tests());
     tests.extend(search::search_tests());
     tests.extend(application_run::application_tests());
@@ -64,7 +68,6 @@ fn main() -> ExitCode {
         .system_bus(
             Configuration::system()
                 .owning(services::LOCALE)
-                .owning(services::TIMEDATE)
                 .owning(services::ACCOUNTS),
         )
         .run()
@@ -145,12 +148,14 @@ pub(crate) fn window_on(sources: Sources) -> Window {
 }
 
 /// Sources no service answers on: sockets in `directory` nobody listens
-/// on, the run's system bus, and the fixture's list of layouts.
+/// on -- the time service's among them --, the run's system bus, and the
+/// fixture's list of layouts.
 pub(crate) fn nowhere(directory: &Path) -> Sources {
     Sources {
         power: directory.join("power"),
         network: directory.join("network"),
         bluetooth: directory.join("bluetooth"),
+        time: directory.join("time"),
         sound: directory.join("sound"),
         bus: gio::BusType::System,
         layouts: fixture("xkb").join("evdev.lst"),
