@@ -210,6 +210,9 @@ msgstr "يتّصل"
 msgid "Disabled"
 msgstr "معطّل"
 
+msgid "Cable unplugged"
+msgstr "الكبل مفصول"
+
 msgid "Status unknown"
 msgstr "الحالة غير معروفة"
 

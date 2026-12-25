@@ -221,6 +221,9 @@ msgstr "ସଂଯୋଗ କରୁଅଛି"
 msgid "Disabled"
 msgstr "ନିଷ୍କ୍ରିୟ ହୋଇଗଲା"
 
+msgid "Cable unplugged"
+msgstr "କେବଲ ଲାଗିନାହିଁ"
+
 msgid "Status unknown"
 msgstr "ସ୍ଥିତି ଅଜଣା"
 

@@ -22,13 +22,19 @@ type Network (
 
 # A link the kernel has or the plan declares: managed where the plan
 # declares it, foreign where not; its state, as the reconciler compares it.
+# up is the administrative state (IFF_UP); carrier whether the kernel says
+# it has a carrier (IFF_LOWER_UP, never on a link that is down), on where a
+# driver tracks none, null where the kernel does not have the link; parent
+# the link a VLAN device or a macvlan link is on.
 type Link (
   name: string,
   index: ?int,
   kind: string,
   managed: bool,
   up: bool,
+  carrier: ?bool,
   master: ?string,
+  parent: ?string,
   state: (held, settling, absent, missing, conflict, foreign),
   addresses: []string
 )

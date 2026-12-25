@@ -209,6 +209,9 @@ msgstr "Złučennie"
 msgid "Disabled"
 msgstr "Adklučana"
 
+msgid "Cable unplugged"
+msgstr "Kabiel adklučany"
+
 msgid "Status unknown"
 msgstr "Nieviadomy stan"
 

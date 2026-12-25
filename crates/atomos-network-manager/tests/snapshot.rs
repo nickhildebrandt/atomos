@@ -22,8 +22,8 @@ use atomos_journal::notify::inherited;
 use atomos_network_manager::intended::{Facts, Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{
     Cause, CauseKind, Enforced, Enforcement, EnforcementObject, Entry, Kind, LearntRouteObject,
-    LeaseObject, LeaseRouteObject, Model, Object, ServedLeaseObject, is_lineage, lineage_after,
-    lineage_of,
+    LeaseObject, LeaseRouteObject, LinkObject, LinkState, Model, Object, ServedLeaseObject,
+    is_lineage, lineage_after, lineage_of,
 };
 use atomos_network_manager::snapshot::{
     Error, Kept, LONGEST, NAMES, Store, layers, read, sealed, taken_up,
@@ -108,7 +108,24 @@ fn model(generation: u64, objects: Vec<(Kind, &str, Object)>) -> Model {
     }
 }
 
-/// A model of every layer's objects, and a network's.
+/// The uplink's link object, held, with `carrier`.
+fn link_object(carrier: Option<bool>) -> Object {
+    Object::Link(LinkObject {
+        name: "uplink".to_owned(),
+        index: Some(4),
+        kind: "ethernet".to_owned(),
+        managed: true,
+        up: true,
+        carrier,
+        master: None,
+        parent: None,
+        state: LinkState::Held,
+        addresses: vec!["203.0.113.10/24".to_owned()],
+    })
+}
+
+/// A model of every layer's objects, and a network's, a link's and a
+/// learnt route's.
 fn whole(generation: u64) -> Model {
     model(
         generation,
@@ -130,6 +147,8 @@ fn whole(generation: u64) -> Model {
                 "uplink",
                 routed_object("10.5.0.0/16", "203.0.113.2"),
             ),
+            // The uplink, its cable out, which the kernel says again.
+            (Kind::Link, "uplink", link_object(Some(false))),
             // A route of the uplink's table, which the kernel says again.
             (
                 Kind::LearntRoute,
@@ -408,9 +427,64 @@ fn a_lease_s_route_or_a_learnt_route_that_does_not_hold_together_is_named() {
 fn the_networks_links_and_learnt_routes_are_no_layer_a_restart_takes_up() {
     let mut kept = whole(1);
     kept.entries
-        .retain(|(kind, _), _| matches!(kind, Kind::Network | Kind::LearntRoute));
-    assert_eq!(kept.entries.len(), 2);
+        .retain(|(kind, _), _| matches!(kind, Kind::Network | Kind::Link | Kind::LearntRoute));
+    assert_eq!(kept.entries.len(), 3);
     assert_eq!(layers(&kept).expect("layers"), Layers::default());
+}
+
+/// Verifies: M21.35. Technique: partition. Oracle: relation.
+#[test]
+fn a_kept_link_s_carrier_is_read_back_as_it_was_written() {
+    // The interface's `carrier: ?bool`: a carrier, none, and none said, each
+    // read back as itself.
+    for carrier in [Some(true), Some(false), None] {
+        let kept = Kept::of(&model(
+            1,
+            vec![(Kind::Link, "uplink", link_object(carrier))],
+        ));
+        assert_eq!(read(&kept.json()).expect("a kept model"), kept);
+    }
+}
+
+/// The JSON of a kept model of the uplink with a carrier, its carrier's
+/// member replaced by `member`.
+fn with_carrier_member(member: &str) -> String {
+    let written = String::from_utf8(
+        Kept::of(&model(
+            1,
+            vec![(Kind::Link, "uplink", link_object(Some(true)))],
+        ))
+        .json(),
+    )
+    .expect("JSON");
+    assert!(written.contains(r#""carrier":true,"#), "{written}");
+    written.replace(r#""carrier":true,"#, member)
+}
+
+/// Verifies: M21.35. Technique: partition. Oracle: specification.
+#[test]
+fn a_kept_link_without_its_carrier_has_none_and_one_of_another_type_is_refused() {
+    // `?bool` may be left out, as Varlink lets a null field be: none said.
+    let unsaid = with_carrier_member("");
+    let Some(Object::Link(read_back)) = read(unsaid.as_bytes())
+        .expect("a kept model")
+        .model
+        .entries
+        .into_values()
+        .next()
+        .map(|entry| entry.object)
+    else {
+        panic!("no link in {unsaid}");
+    };
+    assert_eq!(read_back.carrier, None);
+    // A string or a number is no boolean: no kept model's form.
+    for wrong in [r#""carrier":"yes","#, r#""carrier":1,"#] {
+        let input = with_carrier_member(wrong);
+        assert!(
+            matches!(read(input.as_bytes()), Err(Error::Malformed { .. })),
+            "{input}"
+        );
+    }
 }
 
 /// What `descriptor` holds, read from its start.

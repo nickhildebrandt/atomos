@@ -209,6 +209,9 @@ msgstr "ಸಂಪರ್ಕ ಕಲ್ಪಿಸಲಾಗುತ್ತಿದೆ"
 msgid "Disabled"
 msgstr "ಅಶಕ್ತಗೊಂಡ"
 
+msgid "Cable unplugged"
+msgstr "ಕೇಬಲ್‌ ಅನ್ನು ತೆಗೆಯಲಾಗಿದೆ"
+
 msgid "Status unknown"
 msgstr "ಗೊತ್ತಿರದ ಸ್ಥಿತಿ"
 

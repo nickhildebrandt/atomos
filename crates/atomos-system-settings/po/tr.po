@@ -209,6 +209,9 @@ msgstr "Bağlanıyor"
 msgid "Disabled"
 msgstr "Devre dışı"
 
+msgid "Cable unplugged"
+msgstr "Kablo takılı değil"
+
 msgid "Status unknown"
 msgstr "Durum bilinmiyor"
 

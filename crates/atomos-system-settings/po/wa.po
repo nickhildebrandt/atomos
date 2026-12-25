@@ -207,6 +207,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "Dismetou"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

@@ -210,6 +210,9 @@ msgstr "Připojuje se"
 msgid "Disabled"
 msgstr "Vypnuto"
 
+msgid "Cable unplugged"
+msgstr "Odpojen kabel"
+
 msgid "Status unknown"
 msgstr "Neznámý stav"
 

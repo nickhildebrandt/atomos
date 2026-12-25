@@ -208,6 +208,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "Ապաակտիվացված է"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

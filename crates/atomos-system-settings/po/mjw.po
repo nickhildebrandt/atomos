@@ -216,6 +216,9 @@ msgstr "Chepho bomlo"
 msgid "Disabled"
 msgstr "Disabled"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr "Status chinine"
 
