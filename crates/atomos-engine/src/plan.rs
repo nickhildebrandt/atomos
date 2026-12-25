@@ -49,6 +49,11 @@ pub struct Planned {
     pub module: ModuleId,
     /// Where its result is stored.
     pub key: Key,
+    /// The key of the step alone, as if it were the first: its module's
+    /// epoch, the step and what it reads, without the steps it is built on.
+    /// Where two plans' keys of one step differ, this says whether the step
+    /// itself changed or only what it is built on (`atomos diff`).
+    pub own: Key,
     /// Whether the module can install packages, which decides whether this
     /// step's result depends on the state of the archive as well (Q-079).
     pub installs: bool,
@@ -498,12 +503,14 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             });
         }
         key = crate::keys::derive(key, derived.epoch, step, &inputs);
+        let own = crate::keys::derive(Key::root(), derived.epoch, step, &inputs);
         let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
         tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
         steps.push(Planned {
             module: module.id(),
             step: step.clone(),
             key,
+            own,
             installs: derived.installs,
         });
     }

@@ -82,6 +82,9 @@ const RECORDED: &str = "it needs the coverage record a run of `atomos test` wrot
 /// Why an example that restores a machine's pools is not run.
 const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
 
+/// Why an example that compares the project with another is not run.
+const BASELINE: &str = "it needs a second project to compare with, a checkout of an earlier state";
+
 /// Why an example that reads a machine's settings file is not run.
 const SETTINGS: &str = "it reads a machine's settings file, which a person writes for its wiring";
 
@@ -285,6 +288,15 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                 runs: Runs::Elsewhere(RECORDED),
             },
         ],
+    ),
+    (
+        "atomos diff",
+        &[Example {
+            does: "Show what the project changes in each image against the checkout of \
+                   its last release in ../released.",
+            line: "atomos diff --baseline ../released",
+            runs: Runs::Elsewhere(BASELINE),
+        }],
     ),
     (
         "atomos dns",

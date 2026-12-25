@@ -1798,6 +1798,38 @@ pub struct FromTheProject {
     pub written: &'static str,
 }
 
+/// The field a value of the assembled machine `config`, at `field` and
+/// written at `line` (and `column`, where it is known), is written as in
+/// the project file, where it is a value the machine takes from the
+/// project ([`FromTheProject`]); none where it is the machine's own. A
+/// machine of a project is assembled from two files, and a line number is
+/// a line of one of them.
+#[must_use]
+pub fn written_in_the_project(
+    config: &Config,
+    field: &str,
+    line: u64,
+    column: Option<u64>,
+) -> Option<String> {
+    // `networks.dhcp` and `networks.dhcp.range` are one value: either path
+    // within the other, a dot apart.
+    let within = |longer: &str, shorter: &str| {
+        longer
+            .strip_prefix(shorter)
+            .filter(|rest| rest.is_empty() || rest.starts_with('.'))
+            .map(str::len)
+    };
+    config.from_the_project.iter().find_map(|owned| {
+        if owned.at.line != line || column.is_some_and(|c| c != owned.at.column) {
+            return None;
+        }
+        match within(field, owned.field) {
+            Some(rest) => Some(format!("{}{}", owned.written, &field[field.len() - rest..])),
+            None => within(owned.field, field).map(|_| owned.written.to_owned()),
+        }
+    })
+}
+
 /// What only a single machine may say, refused in a class's file (round 15,
 /// a single machine or a class, rules 1 and 4): every device of a class is
 /// the same image, so what it holds, every device holds.

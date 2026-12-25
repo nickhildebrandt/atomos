@@ -159,6 +159,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Lock { what } => return lock::command(what, yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Doctor(arguments) => return doctor::command(arguments, output),
+        Command::Diff(arguments) => crate::diff::command(arguments, output),
         Command::Publish(arguments) => publish::command(arguments, yes, output),
         Command::Approve(arguments) => approve::command(arguments, yes, output),
         Command::Brake { what } => brake::command(what),

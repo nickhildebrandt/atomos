@@ -365,6 +365,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/coverage.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | what of a project's declared surface its tests reach; a fault is a wrong report, read by a person |
 | crates/atomos-cli/src/derived.rs | critical | Q-158; [0013](../decisions/0013-generated-key-material.md); REQ-VAULT-244; REQ-VAULT-245 | derives the internal CA's root and the WireGuard keys a project needs; a wrong or leaked key breaches every link and certificate |
 | crates/atomos-cli/src/device.rs | critical | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | writes a disk image onto a device; a wrong device or a torn write loses a disk's data or leaves a machine unbootable |
+| crates/atomos-cli/src/diff/ | major | REQ-BUILD-16 | what a change of the project changes in each image, before the build; read only, a fault is a wrong or a missing line of the comparison, never a change to a machine |
 | crates/atomos-cli/src/dns.rs | major | [0089](../decisions/0089-dns-threat-feeds.md) | atomos dns why, a diagnosis of the resolver's refusals; read only |
 | crates/atomos-cli/src/doctor.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-BOOT-137 | the machine's hardware held to an image's needs; a wrong verdict is said |
 | crates/atomos-cli/src/examples.rs | minor | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the examples of every command, declared once |

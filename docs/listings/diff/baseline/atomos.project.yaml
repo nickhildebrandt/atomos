@@ -1,0 +1,17 @@
+# diff -- the baseline of docs/cli.md's `atomos diff`: one gateway, as the
+# commit before the change has it.
+
+name: diff
+
+sites:
+  - name: office
+    timezone: UTC
+    people: 10
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: gw
+    instances: one

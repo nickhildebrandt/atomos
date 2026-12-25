@@ -712,6 +712,7 @@ mod tests {
                 step: Planned::new(module, "Install packages: vim", Limit::minutes(1)),
                 module,
                 key,
+                own: key,
                 installs: true,
             }],
         }

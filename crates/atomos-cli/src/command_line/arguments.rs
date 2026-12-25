@@ -440,6 +440,26 @@ pub enum Command {
     /// configuration acknowledges it.
     Doctor(DoctorArguments),
 
+    /// Show what a change of the project changes in each image
+    ///
+    /// Before anything is built: each machine of the project and of its
+    /// baseline is read and planned as `atomos validate` reads and plans
+    /// it, by its name in both, and the two are compared, machine by
+    /// machine -- the steps a build takes anew, and why each, its first
+    /// change named by every step built on it; the packages its steps
+    /// install, added or gone; every decision that is
+    /// another, from what to what; what the firewall opens, on which
+    /// network; every claim the image makes added, gone or asking
+    /// otherwise, with the line it comes from; every finding added or gone;
+    /// and the risk where it is another. A line that moved and says the
+    /// same is no change. Reads both and the files they name, runs the
+    /// commands their variables name as `atomos validate` runs them, asks
+    /// nothing of the network itself, and writes nothing.
+    ///
+    /// Exits with 0 whether or not anything changed: the summary, or the
+    /// answer `--json` gives, says what.
+    Diff(DiffArguments),
+
     /// A machine's journal, off the machine (roadmap M4.123).
     Journal {
         /// What to do.
@@ -583,18 +603,47 @@ pub enum Coverages {
     Show(CoverageShowArguments),
 }
 
-/// What `atomos coverage show` is told.
+/// The project a command is about, and which of its machines: scope, the
+/// one definition of `-p/--project` and `-m/--machine` (CLI-022, CLI-023,
+/// CLI-035).
 #[derive(Debug, clap::Args)]
-pub struct CoverageShowArguments {
+pub struct Scope {
     /// The project: its file, or its directory. Defaults to the project in
     /// the working directory.
     #[arg(short, long, value_name = "PATH")]
     pub project: Option<PathBuf>,
 
-    /// A machine of the project, by its name: the coverage of it alone.
-    /// Given again for each; every machine of the project where none is.
+    /// A machine, by its name: the command is about it alone. Given again
+    /// for each; every machine the command is about where none is.
     #[arg(short, long = "machine", value_name = "NAME")]
     pub machines: Vec<String>,
+}
+
+/// What `atomos diff` is told.
+#[derive(Debug, clap::Args)]
+pub struct DiffArguments {
+    /// The project, and which of its machines.
+    #[command(flatten)]
+    pub scope: Scope,
+
+    /// The project's baseline, which it is compared with: its directory or
+    /// its atomos.project.yaml -- an earlier commit's checkout, which `git
+    /// worktree add <PATH> <COMMIT>` makes.
+    #[arg(long, value_name = "PATH")]
+    pub baseline: PathBuf,
+
+    /// Answer with every change as JSON on standard output, in place of
+    /// the summaries.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// What `atomos coverage show` is told.
+#[derive(Debug, clap::Args)]
+pub struct CoverageShowArguments {
+    /// The project, and which of its machines.
+    #[command(flatten)]
+    pub scope: Scope,
 
     /// What a run of `atomos test` saw, as its `--report coverage=<file>`
     /// wrote it: the tests in whose time each port took a connection.

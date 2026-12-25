@@ -1106,6 +1106,7 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
         ),
         module: atomos_modulekit::module::ModuleId::new("writes"),
         key: crate_key(seed),
+        own: crate_key(seed),
         installs: false,
     };
     let mut plan = plan::Plan {

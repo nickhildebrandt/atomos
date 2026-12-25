@@ -11,8 +11,8 @@
 //! - **What is run:** a transcript whose every command reads and writes
 //!   nothing but files the repository holds or a page shows --
 //!   `atomos validate`, `atomos settings check`, `atomos coverage show`,
-//!   `atomos module`, `atomos --version`. Each is run as a reader runs it,
-//!   from the repository's root.
+//!   `atomos module`, `atomos diff`, `atomos --version`. Each is run as a
+//!   reader runs it, from the repository's root.
 //! - **The files it reads:** an argument with a `/` in it is a path from the
 //!   repository's root, beneath `docs/` or `examples/`, and is there. A
 //!   file's name alone is the file a page shows under that name -- the one
@@ -177,7 +177,9 @@ fn runnable(command: &[String]) -> bool {
             let words = rest.iter().map(String::as_str).collect::<Vec<_>>();
             matches!(
                 words.as_slice(),
-                ["validate" | "module", ..] | ["settings", "check", ..] | ["coverage", "show", ..]
+                ["validate" | "module" | "diff", ..]
+                    | ["settings", "check", ..]
+                    | ["coverage", "show", ..]
             ) || (matches!(words.as_slice(), ["--version" | "-V"])
                 && atomos_version::COMMIT.is_some())
         }

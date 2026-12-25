@@ -1,0 +1,17 @@
+# diff -- the project of docs/cli.md's `atomos diff`: the gateway of its
+# baseline, changed, and the evidence kept for a month.
+
+name: diff
+
+sites:
+  - name: office
+    timezone: UTC
+    people: 10
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 30d  # a month: what the office's rules keep a record for
+
+machines:
+  - name: gw
+    instances: one

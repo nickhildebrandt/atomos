@@ -11,6 +11,7 @@
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
+use crate::expectations::Origin;
 use crate::schema::Config;
 use crate::schema::firewall::{Protocol, Route, parse_port};
 use crate::schema::networks::{Internet, Network, Role};
@@ -93,6 +94,10 @@ pub struct Opening {
     /// opening exists without one (§12, Q-036; STD-SEC-53) -- decided by
     /// what it is for ([`Limit::of`]), never by a field.
     limit: Limit,
+    /// Where the configuration asks for it: what `atomos diff` says it is
+    /// opened or closed by. Last, and no part of what the opening is
+    /// ([`Opening::opens_as`]): two lines asking for one port open it once.
+    origin: Origin,
 }
 
 impl Opening {
@@ -132,6 +137,34 @@ impl Opening {
         &self.limit
     }
 
+    /// Where the configuration asks for it, said by the file and field it
+    /// is written in ([`Origin::attribute`]).
+    #[must_use]
+    pub const fn origin(&self) -> &Origin {
+        &self.origin
+    }
+
+    /// Whether it opens what `other` opens: the same port, from the same
+    /// network, for the same reason, with the same limit -- wherever each
+    /// is asked for.
+    fn opens_as(&self, other: &Self) -> bool {
+        (
+            &self.from,
+            self.protocol,
+            self.port,
+            &self.because,
+            &self.of,
+            &self.limit,
+        ) == (
+            &other.from,
+            other.protocol,
+            other.port,
+            &other.because,
+            &other.of,
+            &other.limit,
+        )
+    }
+
     /// Whether a scanner on the opening's network sees it answer, which the
     /// scan of every network (`firewall:answers/<network>`) holds it to: every
     /// opening but
@@ -166,9 +199,14 @@ impl Opening {
     }
 
     /// `of`, on `protocol`/`port`, reached from `from` because of
-    /// `because`, with the limit what it is for has ([`Limit::of`]): the one
-    /// way an opening is made.
-    fn new(from: String, protocol: Protocol, port: u16, because: String, of: Of) -> Self {
+    /// `because`, with the limit what it is for has ([`Limit::of`]), asked
+    /// for at `origin`: the one way an opening is made.
+    fn new(
+        (from, protocol, port): (String, Protocol, u16),
+        because: String,
+        of: Of,
+        origin: Origin,
+    ) -> Self {
         let limit = Limit::of(&of, protocol);
         Self {
             from,
@@ -177,6 +215,7 @@ impl Opening {
             because,
             of,
             limit,
+            origin,
         }
     }
 }
@@ -802,11 +841,10 @@ fn served(config: &Config) -> Vec<Opening> {
                 continue;
             }
             out.push(Opening::new(
-                network.name.value.clone(),
-                protocol,
-                port,
+                (network.name.value.clone(), protocol, port),
                 because.to_owned(),
                 of,
+                Origin::placed("networks.role", &network.role),
             ));
         }
     }
@@ -828,15 +866,16 @@ pub fn echoed(config: &Config) -> Vec<&str> {
 }
 
 /// The networks an administrator's `atomos publish` reaches this machine's
-/// receiver from (decision 0098), on [`RECEIVE_PORT`], where the receiver
-/// runs, and none otherwise: [`Config::pushed_from`]. One list for the
-/// openings and the claims.
-#[must_use]
-pub fn pushed_from(config: &Config) -> Vec<&str> {
+/// receiver from (decision 0098), on [`RECEIVE_PORT`], each where
+/// `updates.reachable_from` names it, where the receiver runs, and none
+/// otherwise: [`Config::pushed_from`]'s, which the claims read.
+fn pushed_from(config: &Config) -> Vec<&atomos_yaml::Spanned<String>> {
     if !config.receives_pushes() {
         return Vec::new();
     }
-    config.pushed_from()
+    config
+        .reachable_from()
+        .map_or_else(Vec::new, |written| written.value.iter().collect())
 }
 
 /// Why a service's opening is there: the service, the protocol it speaks
@@ -858,11 +897,10 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     if let Some(ssh) = &config.ssh {
         for network in &ssh.reachable_from.value {
             out.push(Opening::new(
-                network.value.clone(),
-                Protocol::Tcp,
-                SSH_PORT,
+                (network.value.clone(), Protocol::Tcp, SSH_PORT),
                 "ssh, which this file asked for".to_owned(),
                 Of::Ssh,
+                Origin::placed("ssh.reachable_from", network),
             ));
         }
     }
@@ -870,11 +908,10 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     // The receiver of pushed versions, on each network that reaches it.
     for network in pushed_from(config) {
         out.push(Opening::new(
-            network.to_owned(),
-            Protocol::Tcp,
-            RECEIVE_PORT,
+            (network.value.clone(), Protocol::Tcp, RECEIVE_PORT),
             "the versions an administrator pushes, over mutual TLS".to_owned(),
             Of::Receiver,
+            Origin::placed("updates.reachable_from", network),
         ));
     }
 
@@ -885,41 +922,16 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         for (port, spoken) in service.ports() {
             for network in &service.reachable_from {
                 out.push(Opening::new(
-                    network.value.clone(),
-                    port.protocol,
-                    port.number,
+                    (network.value.clone(), port.protocol, port.number),
                     asked_for(&service.name.value, &spoken.value),
                     Of::Service(service.name.value.clone()),
+                    Origin::placed("services.reachable_from", network),
                 ));
             }
         }
     }
 
-    // The backup's endpoint, on each network its hub or a machine it pulls
-    // reaches it from, and from that one address alone (Q-454): the key
-    // that may log in there says the same, and the endpoint is reached by
-    // nobody else.
-    if let Some(backup) = &config.backup {
-        let reached = backup
-            .to
-            .iter()
-            .map(|hub| (hub.network.clone(), hub.address.clone()))
-            .chain(backup.holding.iter().flat_map(|holding| {
-                holding
-                    .sources
-                    .iter()
-                    .map(|source| (source.network.clone(), source.address.clone()))
-            }));
-        for (network, address) in reached {
-            out.push(Opening::new(
-                network,
-                Protocol::Tcp,
-                crate::schema::backup::PORT,
-                format!("the backup's endpoint, for {address} alone"),
-                Of::Backup(address),
-            ));
-        }
-    }
+    out.extend(backed_up(config));
 
     // A pair's DHCP failover, on each network it hands addresses out on,
     // from the partner's own address there alone (decision 0128): its
@@ -928,14 +940,17 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     if let Some(pair) = &config.pair {
         for shared in config.failovers() {
             out.push(Opening::new(
-                shared.network.clone(),
-                Protocol::Tcp,
-                crate::project::FAILOVER_PORT,
+                (
+                    shared.network.clone(),
+                    Protocol::Tcp,
+                    crate::project::FAILOVER_PORT,
+                ),
                 format!(
                     "DHCP failover, for {} at {} alone",
                     pair.partner, shared.partner
                 ),
                 Of::Failover(shared.partner.clone()),
+                Origin::in_the_project("machines.instances", Some(pair.entered.line)),
             ));
         }
     }
@@ -953,22 +968,24 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     {
         for access in &config.wireguard {
             out.push(Opening::new(
-                public.name.value.clone(),
-                Protocol::Udp,
-                access.port_or_default(),
+                (
+                    public.name.value.clone(),
+                    Protocol::Udp,
+                    access.port_or_default(),
+                ),
                 format!("WireGuard into {}", access.network.value),
                 Of::WireGuard(access.network.value.clone()),
+                Origin::placed("wireguard.network", &access.network),
             ));
         }
         // And each link's, which its other end reaches it on -- or answers
         // on, where this end is the one that dials (Q-274).
         for link in &config.links {
             out.push(Opening::new(
-                public.name.value.clone(),
-                Protocol::Udp,
-                link.port,
+                (public.name.value.clone(), Protocol::Udp, link.port),
                 format!("WireGuard link {} to {}", link.name, link.peer.name),
                 Of::Link(link.name.clone()),
+                Origin::in_the_project("links.name", Some(link.entered.line)),
             ));
         }
     }
@@ -976,8 +993,44 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     out.extend(reflected(config));
 
     out.sort();
-    out.dedup();
+    out.dedup_by(|later, earlier| later.opens_as(earlier));
+    for opening in &mut out {
+        opening.origin.attribute(config);
+    }
     out
+}
+
+/// The backup's endpoint, on each network its hub or a machine it pulls
+/// reaches it from, and from that one address alone (Q-454): the key that
+/// may log in there says the same, and the endpoint is reached by nobody
+/// else. The hub is the machine's site's, where the project enters the
+/// machine; what a hub pulls is where its own file says it holds.
+fn backed_up(config: &Config) -> Vec<Opening> {
+    let Some(backup) = &config.backup else {
+        return Vec::new();
+    };
+    backup
+        .to
+        .iter()
+        .map(|hub| {
+            let site = Origin::in_the_project("machines.site", Some(backup.entered.line));
+            (hub.network.clone(), hub.address.clone(), site)
+        })
+        .chain(backup.holding.iter().flat_map(|holding| {
+            holding.sources.iter().map(|source| {
+                let holds = Origin::declared("pools.holds", holding.at.line);
+                (source.network.clone(), source.address.clone(), holds)
+            })
+        }))
+        .map(|(network, address, origin)| {
+            Opening::new(
+                (network, Protocol::Tcp, crate::schema::backup::PORT),
+                format!("the backup's endpoint, for {address} alone"),
+                Of::Backup(address),
+                origin,
+            )
+        })
+        .collect()
 }
 
 /// What the reflector hears (roadmap M5.68): multicast DNS and SSDP on each
@@ -993,20 +1046,18 @@ fn reflected(config: &Config) -> Vec<Opening> {
             (SSDP_PORT, "the reflector's SSDP"),
         ] {
             out.push(Opening::new(
-                network.name.clone(),
-                Protocol::Udp,
-                port,
+                (network.name.clone(), Protocol::Udp, port),
                 because.to_owned(),
                 Of::Reflector,
+                Origin::located("networks.name", network.entered),
             ));
         }
         if pairs.iter().any(|pair| pair.announcer == network.name) {
             out.push(Opening::new(
-                network.name,
-                Protocol::Udp,
-                REFLECTOR_SEARCH_PORT,
+                (network.name, Protocol::Udp, REFLECTOR_SEARCH_PORT),
                 "the answers to the SSDP searches the reflector sends".to_owned(),
                 Of::Reflector,
+                Origin::located("networks.name", network.entered),
             ));
         }
     }
@@ -1172,14 +1223,13 @@ fn cluster(config: &Config, out: &mut Vec<Opening>) {
                 ),
             ] {
                 out.push(Opening::new(
-                    cluster.network.clone(),
-                    protocol,
-                    port,
+                    (cluster.network.clone(), protocol, port),
                     format!(
                         "{what} of the cluster {}, for {} at {} alone",
                         cluster.name, member.name, member.address
                     ),
                     Of::Cluster(member.address.clone()),
+                    Origin::in_the_project("sites.cluster", Some(cluster.entered.line)),
                 ));
             }
         }

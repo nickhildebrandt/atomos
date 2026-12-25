@@ -1156,6 +1156,9 @@ pub fn watched(
             step,
             module,
             key,
+            // The chained key is what the cache keeps the result under; the
+            // step's own is for comparing two plans.
+            own: _,
             installs,
         } = planned;
         let module = *module;

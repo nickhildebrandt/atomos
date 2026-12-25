@@ -47,6 +47,7 @@ pub(crate) fn every(
         reminders,
         acknowledged,
         project,
+        ..
     } = crate::reading::located(config)?;
     // What the project's machines need of each other, whichever of them
     // are validated (Q-464): a need no machine meets refused before any is
@@ -177,34 +178,41 @@ fn said(held: &[anyhow::Error], output: &Output) {
     }
 }
 
-/// What [`validate`] found of one machine that is said of the project.
-pub(crate) struct Validated {
-    /// The machine's name and what the internet reaches of it (Q-336), for
-    /// the project's list: its `exposure` decision, where it has an internet.
-    pub(crate) exposure: Option<(String, String)>,
-    /// The project's acknowledgements a finding of the machine answered.
-    pub(crate) answered: std::collections::BTreeSet<atomos_config::warnings::Answered>,
+/// A machine's configuration read as a build reads it, and the plan a build
+/// of it would take: what `validate` says, and what `diff` compares.
+pub(crate) struct ReadAndPlanned {
+    /// The configuration's file, as the command names it.
+    pub(crate) display: String,
+    /// The configuration, bound as the build binds it.
+    pub(crate) read: reading::Read,
+    /// The steps a build would take.
+    pub(crate) plan: atomos_engine::plan::Plan,
+    /// The modules the plan's steps are of, each with why it is there.
+    pub(crate) modules: atomos_modulekit::instances::Instances,
 }
 
-/// Check a configuration, and say what it is and what a build of it would do.
+/// The machine at `place` read, bound by what `keys` hold and planned on
+/// `route` -- six steps, put on the route before the first runs -- as a
+/// build reads, binds and plans it, and nothing built: its own keys, for
+/// `validate`; the project's, for both sides of `atomos diff`, whose
+/// baseline is a checkout, which has none.
 ///
-/// Answers what of it is said of the project ([`Validated`]).
-pub(crate) fn validate(
+/// # Errors
+///
+/// What reading, binding, gathering or planning it refuses.
+pub(crate) fn read_and_planned(
     place: &Place,
-    (show_expectations, show_plan): (bool, bool),
-    output: &Output,
-    once: &mut Once,
-) -> Result<Validated, Error> {
-    let route = output.route(format!("Validate {}", place.file().display()));
-    let reading = Reading::on(&route);
+    keys: &reading::Keys,
+    route: &atomos_output::Route,
+) -> Result<ReadAndPlanned, Error> {
+    let reading = Reading::on(route);
     let gathering = route.add("Gather the files and values the build reads");
     let deriving = route.add("Derive build plan");
     route.plan();
 
-    let (display, mut read) = reading::checked(place, &route, &reading)?;
-    reading::trusting(&mut read.config, &[&place.shared_keys()])?;
-    read.lagging =
-        crate::ssh_hosts::bound(&mut read.config, &[&place.shared_keys()], &place.keys())?;
+    let (display, mut read) = reading::checked(place, route, &reading)?;
+    reading::trusting(&mut read.config, &[&keys.shared])?;
+    read.lagging = crate::ssh_hosts::bound(&mut read.config, &[&keys.shared], &keys.machine)?;
     // What the configuration binds itself is bound here as the build binds it,
     // so that its claims and its plan are the build's; what it leaves is the
     // installer's or a settings file's, which validating has neither of.
@@ -233,10 +241,43 @@ pub(crate) fn validate(
         atomos_engine::plan::derive(config, &registry, &aux)
             .with_context(|| format!("{display}: working out what a build would do"))
     })?;
-
     // The steps `derive` planned just now, asked again: a module that
     // refuses the configuration was said there, with the file's line.
     let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
+    Ok(ReadAndPlanned {
+        display,
+        read,
+        plan,
+        modules,
+    })
+}
+
+/// What [`validate`] found of one machine that is said of the project.
+pub(crate) struct Validated {
+    /// The machine's name and what the internet reaches of it (Q-336), for
+    /// the project's list: its `exposure` decision, where it has an internet.
+    pub(crate) exposure: Option<(String, String)>,
+    /// The project's acknowledgements a finding of the machine answered.
+    pub(crate) answered: std::collections::BTreeSet<atomos_config::warnings::Answered>,
+}
+
+/// Check a configuration, and say what it is and what a build of it would do.
+///
+/// Answers what of it is said of the project ([`Validated`]).
+pub(crate) fn validate(
+    place: &Place,
+    (show_expectations, show_plan): (bool, bool),
+    output: &Output,
+    once: &mut Once,
+) -> Result<Validated, Error> {
+    let route = output.route(format!("Validate {}", place.file().display()));
+    let ReadAndPlanned {
+        display,
+        read,
+        plan,
+        modules,
+    } = read_and_planned(place, &place.bound_by(), &route)?;
+    let config = &read.config;
 
     let claims = expectations::derive(config);
     let mut summary = Summary::new("Configuration valid");

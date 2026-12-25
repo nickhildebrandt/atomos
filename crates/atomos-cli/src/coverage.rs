@@ -26,7 +26,7 @@ use atomos_config::coverage::record::{self, Record};
 use atomos_config::coverage::{Coverage, Covered, covered};
 use atomos_output::{Output, Summary};
 
-use crate::command_line::arguments::{CoverageShowArguments, Coverages};
+use crate::command_line::arguments::{CoverageShowArguments, Coverages, Scope};
 use crate::reading::{self, Reading};
 
 /// `atomos coverage <verb>`.
@@ -40,8 +40,7 @@ pub(crate) fn command(what: &Coverages, output: &Output) -> Result<(), Error> {
 /// surface and what asks it, said; the proposals of all of them answered.
 fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error> {
     let CoverageShowArguments {
-        project,
-        machines,
+        scope: Scope { project, machines },
         record,
     } = arguments;
     let record = match record {

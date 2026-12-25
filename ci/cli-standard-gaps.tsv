@@ -84,7 +84,7 @@ cli-gap-072	CLI-035 --cache-size	Q-501	until: 2027-01-31	row: M3.41	one long nam
 cli-gap-074	CLI-035 --external	Q-501	until: 2027-01-31	row: M3.44	a switch on `admin add`, half of a pair with `--staff` on `admin rights`: one flag taking `true` or `false`
 cli-gap-075	CLI-035 --fingerprint	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-076	CLI-035 --image	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
-cli-gap-078	CLI-035 --json	Q-501	until: 2027-01-31	row: M3.19	a flag of `scan` and of `doctor` alone, with two helps: one global flag
+cli-gap-078	CLI-035 --json	Q-501	until: 2027-01-31	row: M3.19	a flag of `scan`, of `doctor` and of `diff` alone, with three helps: one global flag
 cli-gap-079	CLI-035 --key	decision 0268; Q-501	until: 2027-01-31	row: M3.41	a public key of an administrator on `admin add` and a machine's host key on `ssh admit`, with two helps: one definition, or two names
 cli-gap-081	CLI-035 --keys	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-082	CLI-035 --leave-out	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)

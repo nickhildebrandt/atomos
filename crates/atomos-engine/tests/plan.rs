@@ -238,6 +238,45 @@ fn a_key_depends_on_everything_before_it() {
     );
 }
 
+/// Verifies: REQ-BUILD-16. Technique: one change at the first step, the
+/// second left as it was. Oracle: the own key is the key the step would
+/// have as the first of a plan, which a plan of that step alone shows.
+///
+/// Two plans of one step tell whether the step itself changed or only a
+/// step before it (`atomos diff`).
+#[test]
+fn a_step_s_own_key_changes_with_the_step_and_not_with_what_it_is_built_on() {
+    let one = plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let other = plan::derive(
+        &common::config("users:\n  - name: nick\n    service: false\n    shell: /bin/sh\n  - name: ada\n    service: false\n"),
+        &with_users(1),
+        &nothing(),
+    )
+    .expect("a plan");
+    assert_ne!(one.steps[0].own, other.steps[0].own, "the changed step");
+    assert_eq!(
+        one.steps[1].own, other.steps[1].own,
+        "the step after it, built on another, is the same step"
+    );
+    let alone = plan::derive(
+        &common::config("users:\n  - name: ada\n    service: false\n"),
+        &with_users(1),
+        &nothing(),
+    )
+    .expect("a plan");
+    assert_eq!(one.steps[1].own, alone.steps[0].key);
+    assert_eq!(
+        alone.steps[0].own, alone.steps[0].key,
+        "the first step's own key is its key"
+    );
+    let raised =
+        plan::derive(&common::config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
+    assert_ne!(
+        one.steps[1].own, raised.steps[1].own,
+        "its module's epoch is the step's own"
+    );
+}
+
 #[test]
 fn raising_a_modules_epoch_changes_its_keys_and_nothing_else_does() {
     let before =

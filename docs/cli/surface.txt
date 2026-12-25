@@ -116,6 +116,12 @@ atomos coverage show
     -m, --machine <NAME>...
     --record <FILE>
 
+atomos diff
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+    --baseline <PATH>  required
+    --json
+
 atomos dns
 
 atomos dns why

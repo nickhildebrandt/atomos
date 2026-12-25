@@ -89,6 +89,10 @@ pub const TOP_LEVEL: &[Verb] = &[
         changes: false,
     },
     Verb {
+        word: "diff",
+        changes: false,
+    },
+    Verb {
         word: "completion",
         changes: false,
     },
@@ -231,6 +235,7 @@ pub const WORDS: &[&str] = &[
     "approve",
     "at",
     "backup",
+    "baseline",
     "because",
     "beside",
     "bill",
@@ -248,6 +253,7 @@ pub const WORDS: &[&str] = &[
     "create",
     "delete",
     "desktop",
+    "diff",
     "directory",
     "disk",
     "doctor",

@@ -114,7 +114,7 @@ pub enum Level {
 
 /// Where an expectation came from, so a failure can name the declaration
 /// rather than only the symptom (§6).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Origin {
     /// The field path as the user wrote it, e.g. `hostname`.
     pub field: String,
@@ -197,6 +197,27 @@ impl Origin {
             line: Some(location.line()),
             column: Some(location.column()),
             in_project: false,
+        }
+    }
+
+    /// Said as the field it is written as in the file its line is in: a
+    /// machine of a project is assembled from two files, and a line number
+    /// is a line of one of them -- by the field the project file writes,
+    /// where it is the project's ([`crate::project::written_in_the_project`]);
+    /// and a network's line in a machine of a project's own file by the
+    /// field that file writes there, `network`, the project's network it is
+    /// on (round 15), where a configuration of a single file writes the
+    /// `name` of a network of its own. One way for a claim and an opening.
+    pub fn attribute(&mut self, config: &Config) {
+        if let Some(line) = self.line
+            && let Some(written) =
+                crate::project::written_in_the_project(config, &self.field, line, self.column)
+        {
+            self.field = written;
+            self.in_project = true;
+        }
+        if of_a_project(config) && !self.in_project && self.field == "networks.name" {
+            "networks.network".clone_into(&mut self.field);
         }
     }
 
@@ -1808,7 +1829,10 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     // Last: each sets upon the machine, and leaves it as it found it.
     out.extend(layers::derive());
     out.extend(exhaustion::derive(config));
-    on_the_project_s_networks(config, in_the_project(config, out))
+    for claim in &mut out {
+        claim.origin.attribute(config);
+    }
+    out
 }
 
 /// Whether `config` is a machine of a project, assembled from its own file
@@ -1833,56 +1857,6 @@ fn system_or_site<T>(
     } else {
         Origin::declared(own, line)
     }
-}
-
-/// Every claim said of a network's line in a machine of a project's own
-/// file, said of the field that file writes there: `network`, the project's
-/// network it is on (round 15), where a configuration of a single file
-/// writes the `name` of a network of its own.
-fn on_the_project_s_networks(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectation> {
-    if !of_a_project(config) {
-        return claims;
-    }
-    for claim in &mut claims {
-        if !claim.origin.in_project && claim.origin.field == "networks.name" {
-            "networks.network".clone_into(&mut claim.origin.field);
-        }
-    }
-    claims
-}
-
-/// Every claim whose line is the project file's said to be, by the field it
-/// is written as there: a machine of a project is assembled from two files,
-/// and a line number is a line of one of them.
-fn in_the_project(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectation> {
-    // `networks.dhcp` and `networks.dhcp.range` are one value: either path
-    // within the other, a dot apart.
-    let within = |longer: &str, shorter: &str| {
-        longer
-            .strip_prefix(shorter)
-            .filter(|rest| rest.is_empty() || rest.starts_with('.'))
-            .map(str::len)
-    };
-    for claim in &mut claims {
-        let Some(line) = claim.origin.line else {
-            continue;
-        };
-        let field = claim.origin.field.as_str();
-        let written = config.from_the_project.iter().find_map(|owned| {
-            if owned.at.line != line || claim.origin.column.is_some_and(|c| c != owned.at.column) {
-                return None;
-            }
-            match within(field, owned.field) {
-                Some(rest) => Some(format!("{}{}", owned.written, &field[field.len() - rest..])),
-                None => within(owned.field, field).map(|_| owned.written.to_owned()),
-            }
-        });
-        if let Some(written) = written {
-            claim.origin.field = written;
-            claim.origin.in_project = true;
-        }
-    }
-    claims
 }
 
 /// That the machine runs with the ID `atomos-init` kept on the ESP it booted
