@@ -66,7 +66,6 @@ atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # Journal files journald wrote, the tests' timeouts, and a receiver of

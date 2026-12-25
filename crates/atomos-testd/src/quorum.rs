@@ -81,15 +81,11 @@ pub(crate) const KEPT_WITHIN: Duration = crate::attacks::BACK_WITHIN;
 /// asked of it.
 const LOOKED_AGAIN: Duration = Duration::from_secs(2);
 
-/// How long a member is given to take a connection: three seconds, as
-/// `atomos-node` gives a member's API server it asks whether to join
-/// (decision 0148); a member stopped where it is answers nothing.
-const CONNECTED_WITHIN: Duration = Duration::from_secs(3);
-
-/// How long one question is given whole: etcd answers its members and its
+/// How long one question is given whole, its policy's
+/// ([`atomos_https::policy::QUORUM`]): etcd answers its members and its
 /// metrics from what it holds -- one that answers neither in this long is
 /// asked again at the next look.
-const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
+const ANSWERED_WITHIN: Duration = atomos_https::policy::QUORUM.deadline();
 
 /// When the last wait on this machine ended short, where none found the
 /// quorum kept since.
@@ -356,7 +352,7 @@ fn remembered(
 /// This server's etcd, reached at its client address over TLS, taken by
 /// the cluster's own authority and showing the client's certificate.
 pub(crate) struct Reached {
-    agent: ureq::Agent,
+    https: atomos_https::Client,
     client: String,
     port: String,
 }
@@ -380,20 +376,17 @@ impl Reached {
             .map_err(|error| format!("{} could not be read: {}", files.key, said(&error)))?;
         let certified = tls::Certified::read(&certificate, &key)
             .map_err(|error| format!("etcd's client certificate: {}", said(&error)))?;
-        let agent = atomos_https::agent_trusting_only_presenting(
-            ureq::Agent::config_builder()
-                .https_only(true)
-                .max_redirects(0)
-                .http_status_as_error(false)
-                .timeout_connect(Some(CONNECTED_WITHIN))
-                .timeout_global(Some(ANSWERED_WITHIN)),
+        let https = atomos_https::Client::trusting_only_presenting(
+            atomos_https::policy::QUORUM,
             std::str::from_utf8(&authority)
                 .map_err(|_| format!("{} is no PEM text", files.authority))?,
             &certified,
         )
-        .map_err(|error| format!("{}: {}", files.authority, said(&error)))?;
+        .map_err(|error| format!("{}: {}", files.authority, said(&error)))?
+        .reaching(client)
+        .reaching(port);
         Ok(Self {
-            agent,
+            https,
             client: client.to_owned(),
             port: port.to_owned(),
         })
@@ -401,8 +394,12 @@ impl Reached {
 }
 
 /// Whether `answer` is a connection refused: nothing listens there.
-fn refused<T>(answer: &Result<T, ureq::Error>) -> bool {
-    matches!(answer, Err(ureq::Error::Io(error)) if error.kind() == std::io::ErrorKind::ConnectionRefused)
+fn refused<T>(answer: &Result<T, atomos_https::Failure>) -> bool {
+    matches!(
+        answer,
+        Err(atomos_https::Failure::Connection(error))
+            if error.kind() == std::io::ErrorKind::ConnectionRefused
+    )
 }
 
 /// The bound of an answer's body of at most `longest` bytes: arrived
@@ -413,7 +410,7 @@ const fn within(longest: u64) -> atomos_https::Bound {
 
 /// What `answer` holds, where it is etcd's `200`: its body, read within the
 /// bound it was asked with, as text.
-fn body(answer: Result<atomos_https::Answer, ureq::Error>) -> Result<String, String> {
+fn body(answer: Result<atomos_https::Answer, atomos_https::Failure>) -> Result<String, String> {
     let answer = answer.map_err(|error| said(&error))?;
     let status = answer.status();
     let body = answer.read().map_err(|unread| said(&unread))?;
@@ -429,16 +426,14 @@ impl Etcd for Reached {
     /// Its member list, by etcd's JSON gateway (`etcdctl member list`'s
     /// question): `POST /v3/cluster/member/list`.
     fn members(&self) -> Result<Option<Members>, String> {
-        let answer = atomos_https::send(
-            self.agent
-                .post(format!("{}/v3/cluster/member/list", self.client))
-                .header("Content-Type", "application/json"),
-            "{}",
-            within(etcd::LONGEST),
-        );
+        let answer = self
+            .https
+            .post(&format!("{}/v3/cluster/member/list", self.client))
+            .header("Content-Type", "application/json")
+            .send(b"{}", within(etcd::LONGEST));
         if refused(&answer) {
             // Down only where its client port refuses too.
-            return if refused(&self.agent.get(&self.port).call()) {
+            return if refused(&self.https.get(&self.port).call(within(0))) {
                 Ok(None)
             } else {
                 Err(format!(
@@ -453,10 +448,11 @@ impl Etcd for Reached {
     /// The other members its raft streams reach, from its metrics:
     /// `GET /metrics`, `etcd_network_active_peers`.
     fn reached(&self) -> Result<BTreeSet<u64>, String> {
-        body(atomos_https::call(
-            self.agent.get(format!("{}/metrics", self.client)),
-            within(etcd::LONGEST_METRICS),
-        ))
+        body(
+            self.https
+                .get(&format!("{}/metrics", self.client))
+                .call(within(etcd::LONGEST_METRICS)),
+        )
         .map(|metrics| etcd::active(&metrics))
     }
 }

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
-use atomos_forecasts::fetch::{Fetcher, configuration};
+use atomos_forecasts::fetch::Fetcher;
 use atomos_forecasts::journal::Journal;
 use atomos_forecasts::service::{Clock, Service};
 use atomos_testkit::published::{Document, Published};
@@ -140,11 +140,15 @@ pub(crate) fn status(status: u16) -> Document {
     }
 }
 
-/// A fetcher that asks `published`, trusting it alone.
+/// A fetcher that asks `published`, trusting it alone, under the
+/// forecasts' policy, its host handed in.
 pub(crate) fn fetcher(published: &Published) -> Fetcher {
+    let url = published.url(PATH);
     Fetcher::new(
-        atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent"),
-        &published.url(PATH),
+        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, published.pem())
+            .expect("a client")
+            .reaching(&url),
+        &url,
     )
 }
 

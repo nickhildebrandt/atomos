@@ -73,7 +73,7 @@
 //!   attempts may take ([`Error::Held`]).
 //!
 //! Synchronous, with threads (§14): a worker thread per connection, each a
-//! blocking `ureq` request over the one HTTPS client.
+//! blocking request of the one HTTPS client.
 
 pub mod controller;
 mod files;
@@ -87,7 +87,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::client::{ANSWER, CONNECT, RESOLVE, body_budget_at};
+use crate::client::body_budget_at;
 use controller::{Controller, Ending};
 use files::{Hashed, Identity, Lock};
 use range::Span;
@@ -271,16 +271,20 @@ pub struct Settings {
 }
 
 /// How long a host may send nothing before a transfer is given up as
-/// standing still: as long as a host is given to begin its answer
-/// (`client::ANSWER`), one figure for one silence. Measured on a
-/// build machine, idle and beside twice its cores in load (2026-12-26, 60
-/// bodies of db-ip, GitHub and deb.debian.org): the longest gap between
-/// two reads was 60.7 ms, none reached 100 ms; thirty seconds outlast seven
-/// losses of one segment in a row at TCP's least retransmission timeout.
+/// standing still: as long as a host is given to begin its answer by the
+/// archive's policy ([`atomos_https::policy::ARCHIVE`]), one figure for one
+/// silence. Measured on a build machine, idle and beside twice its cores in
+/// load (2026-12-26, 60 bodies of db-ip, GitHub and deb.debian.org): the
+/// longest gap between two reads was 60.7 ms, none reached 100 ms; thirty
+/// seconds outlast seven losses of one segment in a row at TCP's least
+/// retransmission timeout.
 /// A body that comes steadily, however slowly, never stands still this
 /// long: at `client::SLOWEST` a TLS record of 16 KiB arrives every
 /// eighth of a second.
-pub const STILL: Duration = crate::client::ANSWER;
+pub const STILL: Duration = atomos_https::policy::ARCHIVE
+    .step_times()
+    .answer
+    .expect("the archive's policy gives an answer a time of its own");
 
 impl Default for Settings {
     fn default() -> Self {
@@ -336,9 +340,17 @@ impl Settings {
 
 /// The longest one hop of a request waits for an answer to begin: its
 /// name looked up, a connection made and the request sent, the answer
-/// begun.
+/// begun -- the archive's policy's steps together.
 fn one_hop() -> Duration {
-    RESOLVE + CONNECT * 2 + ANSWER
+    atomos_https::policy::ARCHIVE.step_times().total()
+}
+
+/// The longest one attempt whose body is given `body` may take: each hop
+/// of its redirects ([`one_hop`]), and its body. The whole each request is
+/// given ([`atomos_https::Request::within`]), so that a request ends by
+/// the time the scheduler waits it out for.
+fn attempt(body: Duration) -> Duration {
+    one_hop() * (1 + REDIRECTS) + body
 }
 
 /// What a scheduler did, for a build's summary.
@@ -375,8 +387,9 @@ impl Totals {
     }
 }
 
-/// How many redirects a request follows, at most.
-pub const REDIRECTS: u32 = 5;
+/// How many redirects a request follows, at most: the archive's policy's
+/// number.
+pub const REDIRECTS: u32 = atomos_https::policy::ARCHIVE.redirects();
 
 /// The longest pause a `Retry-After` is followed for: a host that asks for
 /// more is asked again after this, as a failed attempt is.
@@ -594,7 +607,7 @@ impl Fetcher {
         let mut attempt = 0;
         loop {
             attempt += 1;
-            let agent = self.inner.slot(self.asker, &host, url, limit)?;
+            let client = self.inner.slot(self.asker, &host, url, limit)?;
             // Dated once it has its slot: asked at the number then.
             let started = Instant::now();
             let left = ends.saturating_duration_since(started);
@@ -607,7 +620,7 @@ impl Fetcher {
                     ),
                 });
             }
-            let answer = self.inner.answer(&agent, &host, url, (limit, left));
+            let answer = self.inner.answer(&client, &host, url, (limit, left));
             let ending = answer
                 .as_ref()
                 .map_or_else(transfer::Again::ending, |_| Some(Ending::Answered));
@@ -670,7 +683,7 @@ struct State {
 /// One host's queue, its connections and the search for their number.
 #[derive(Debug)]
 struct Lane {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     queue: Vec<Job>,
     workers: usize,
     active: usize,
@@ -878,7 +891,7 @@ impl Inner {
                 https: settings.https_proxy.clone(),
             };
             Lane {
-                agent: transfer::agent(
+                client: transfer::client(
                     controller::MOST.max(settings.most),
                     proxies,
                     (https, settings.still),
@@ -1032,7 +1045,7 @@ impl Inner {
             };
             let job = lane.queue.swap_remove(index);
             lane.active += 1;
-            let agent = lane.agent.clone();
+            let client = lane.client.clone();
             state.in_flight += 1;
             state.totals.peak = state.totals.peak.max(state.in_flight);
             state.busy_since.get_or_insert(now);
@@ -1042,7 +1055,7 @@ impl Inner {
             };
             working.flying = Some(task.path.clone());
             drop(state);
-            let (outcome, lock) = self.transfer(&agent, host, &task);
+            let (outcome, lock) = self.transfer(&client, host, &task);
             state = self.lock();
             self.done_in_flight(&mut state, host);
             state.writing.remove(&task.path);
@@ -1526,10 +1539,13 @@ impl Inner {
     }
 
     /// The longest one attempt of a transfer of `size` bytes may take: each
-    /// hop of its redirects ([`one_hop`]), and its body.
+    /// hop of its redirects ([`one_hop`]), and its body ([`attempt`]).
     fn attempt_budget(&self, size: u64) -> Duration {
-        one_hop() * (1 + REDIRECTS)
-            + body_budget_at(size, self.settings.slowest, self.settings.body_at_least)
+        attempt(body_budget_at(
+            size,
+            self.settings.slowest,
+            self.settings.body_at_least,
+        ))
     }
 
     /// The longest a range waits before it is asked again.
@@ -1562,7 +1578,13 @@ impl Inner {
     /// A connection of `host`'s for fetcher `asker` to ask `url` over, one
     /// of the number the host is given, counted in flight until
     /// [`Inner::unslot`]: waited for while the host's queue moves.
-    fn slot(&self, asker: u64, host: &str, url: &str, limit: u64) -> Result<ureq::Agent, Error> {
+    fn slot(
+        &self,
+        asker: u64,
+        host: &str,
+        url: &str,
+        limit: u64,
+    ) -> Result<atomos_https::Client, Error> {
         let budget = self.attempt_budget(limit);
         let mut state = self.lock();
         loop {
@@ -1573,11 +1595,11 @@ impl Inner {
             if lane.active < lane.controller.bound() {
                 lane.active += 1;
                 lane.longest = lane.longest.max(budget);
-                let agent = lane.agent.clone();
+                let client = lane.client.clone();
                 state.in_flight += 1;
                 state.totals.peak = state.totals.peak.max(state.in_flight);
                 state.busy_since.get_or_insert_with(Instant::now);
-                return Ok(agent);
+                return Ok(client);
             }
             let bound = lane.longest.max(budget) + self.longest_pause();
             let quiet = lane.moved.elapsed();
@@ -2555,26 +2577,23 @@ mod tests {
 
     #[test]
     fn a_request_nobody_answers_is_given_up_after_one_hop_and_asked_again_after_the_pause() {
-        use crate::client::{ANSWER, CONNECT, RESOLVE};
-
         // Each wait a lost request runs into before it is asked again: the
-        // name not looked up, no connection, the request not taken, no
-        // answer begun -- then the pause before the second attempt.
+        // name not looked up (20 s), no connection (10), the request not
+        // taken (10), no answer begun (30) -- then the pause before the
+        // second attempt.
+        let hop = 20 + 10 + 10 + 30;
         let settings = Settings {
             pause: Duration::from_secs(3),
             ..Settings::default()
         };
-        assert_eq!(
-            settings.unanswered(),
-            RESOLVE + CONNECT + CONNECT + ANSWER + Duration::from_secs(3)
-        );
+        assert_eq!(settings.unanswered().as_secs(), hop + 3);
         assert_eq!(Settings::default().unanswered(), Duration::from_secs(71));
-        // One attempt's budget is that hop at each redirect, and its body.
+        // One attempt's budget is that hop at the first request and at each
+        // of five redirects, and its body.
         let inner = scheduler(Settings::default());
         assert_eq!(
-            inner.attempt_budget(64),
-            (RESOLVE + CONNECT + CONNECT + ANSWER) * (1 + super::REDIRECTS)
-                + crate::client::BODY_AT_LEAST
+            inner.attempt_budget(64).as_secs(),
+            hop * 6 + crate::client::BODY_AT_LEAST.as_secs()
         );
     }
 

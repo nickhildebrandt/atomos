@@ -170,7 +170,7 @@ the journal is the buffer.**
    would otherwise be shown all of it. The shipper's settings name the
    file the `trust` module puts the root in, and its client trusts the
    certificates of that file and nothing else
-   (`atomos_https::agent_trusting_only_presenting`); a receiver another
+   (`atomos_https::Client::trusting_only_presenting`); a receiver another
    authority certified is refused in the handshake. Debian's
    `ca-certificates` is no longer installed for the shipper. Ruled by the
    coordinator the same day, on the review's two questions: **no

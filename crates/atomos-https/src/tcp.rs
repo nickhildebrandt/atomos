@@ -27,7 +27,7 @@
 //! said.
 //!
 //! A proxy is taken only where the agent was handed one
-//! ([`crate::agent_through`]) for the scheme of the address asked for, and
+//! ([`crate::Client::through`]) for the scheme of the address asked for, and
 //! it takes the host on the port asked for -- decided for each connection,
 //! a redirect's included ([`crate::Proxies::taking`]): the connection is
 //! made to it, its own address asked of the resolver the agent was given.
@@ -39,7 +39,7 @@
 //! is rewritten for it as it is sent: its line in absolute form, the
 //! proxy's credentials after it ([`Forwarding`]); a `407` it answers is its
 //! own, and ends the request. One `ureq` was told of -- one a request set,
-//! since [`crate::agent`] gives every agent none, the environment's
+//! since every agent atomos-https makes is given none, the environment's
 //! `HTTPS_PROXY` among them -- is refused, never connected to in the
 //! target's place.
 //!
@@ -70,13 +70,13 @@ pub(crate) struct TcpConnector {
     pub(crate) through: Option<Through>,
     pub(crate) liveness: Option<Liveness>,
     /// How long a wait for input may pass with nothing arriving, where an
-    /// agent bounds it ([`crate::agent_standing_still`]): a peer alive but
+    /// agent bounds it ([`crate::Client::through`]): a peer alive but
     /// silent, which no probe of the kernel's notices.
     pub(crate) still: Option<Duration>,
 }
 
 /// A wait for input that passed with nothing arriving for as long as the
-/// agent allows a peer to stand still ([`crate::agent_standing_still`]):
+/// agent allows a peer to stand still ([`crate::Client::through`]):
 /// said apart from `ureq`'s own timeouts, which bound a part of the
 /// conversation as a whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

@@ -64,8 +64,8 @@ atomos-http = { workspace = true }
 # The one HTTPS client (Q-237), presenting etcd's client certificate and
 # taking its members by the cluster's own authority alone: whether a
 # claim or a breaker may take this server's voter is asked of etcd
-# (`quorum`, decision 0148 amended 2026-12-26). Its tests (the provider's
-# among them) ask with it too.
+# (`quorum`, decision 0148 amended 2026-12-26), under its policy. Its
+# tests ask with it too: the provider's, of atomos-dyndns' policy.
 atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
@@ -162,11 +162,6 @@ serde_json = { workspace = true }
 # The daemon's refusals -- of an HTTP head, a segment, a key file, a page
 # of the manual, a confinement -- each a type of its own (§5d).
 thiserror = { workspace = true }
-# The agent atomos-https makes is ureq's, configured -- the time the member
-# of etcd on the server is given -- and asked through it: its member list
-# and its metrics (`quorum`). The provider's tests ask atomos-dyndns's
-# client with it too.
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What a kept domain is, as the configuration says it: the provider's tests

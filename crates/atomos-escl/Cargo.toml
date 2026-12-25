@@ -15,17 +15,15 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-# The one HTTPS client (Q-237), whose agents the client is handed: every
-# agent is its (§5d rule 38), the tests' as the scan service's; and its
-# word on a page cut short, over TLS too (decision 0261, amended
-# 2026-12-23).
+# The one HTTPS client (Q-237), which the client is handed: the tests' as
+# the scan service's (§5d rule 38); its policy, its bounded read and its
+# failures; and its word on a page cut short, over TLS too (decision 0261,
+# amended 2026-12-23).
 atomos-https = { workspace = true }
 # A scanner's documents, read by atomos's one XML reader: namespaces
 # resolved by their URI, no DTD, no entity of its own.
 atomos-xml = { workspace = true }
 thiserror = { workspace = true }
-# The agent's requests, as atomos-https makes the agent.
-ureq = { workspace = true }
 
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).

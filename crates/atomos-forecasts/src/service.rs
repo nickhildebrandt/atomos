@@ -777,7 +777,7 @@ mod tests {
     use crate::accounts::Accounts;
     use crate::cache::Cache;
     use crate::cell::Cell;
-    use crate::fetch::{Fetch, Fetched, Fetcher, configuration};
+    use crate::fetch::{Fetch, Fetched, Fetcher};
     use crate::forecast::Forecast;
     use crate::interface::{Cause, Request};
     use crate::journal::Journal;
@@ -825,9 +825,13 @@ mod tests {
         )
     }
 
-    /// A fetcher that reaches nothing.
+    /// A fetcher that reaches nothing: its address's host is none the
+    /// forecasts' policy reaches.
     fn nowhere() -> Fetcher {
-        Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1")
+        Fetcher::new(
+            atomos_https::Client::new(atomos_https::policy::FORECASTS),
+            "https://localhost:1",
+        )
     }
 
     fn oslo() -> Cell {
@@ -1100,9 +1104,12 @@ mod tests {
         );
         let directory = tempfile::tempdir().expect("a directory");
         let said = Said::default();
+        let url = published.url(path);
         let fetcher = Fetcher::new(
-            atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent"),
-            &published.url(path),
+            atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, published.pem())
+                .expect("a client")
+                .reaching(&url),
+            &url,
         );
         let service = Arc::new(service(directory.path(), fetcher, &said));
         // The publisher answers its connections one at a time: one that

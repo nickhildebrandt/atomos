@@ -102,13 +102,12 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
     assert!(asked(&published).iter().all(|path| coarse(path)));
     assert!(!said.lines().contains("59.913"), "{}", said.lines());
     // The control: a request that carries a precise position is seen.
+    let url = published.url(&format!("{PATH}?lat=59.913868&lon=10.752245&at"));
     let precise = atomos_forecasts::fetch::Fetcher::new(
-        atomos_https::agent_trusting_only(
-            atomos_forecasts::fetch::configuration(),
-            published.pem(),
-        )
-        .expect("an agent"),
-        &published.url(&format!("{PATH}?lat=59.913868&lon=10.752245&at")),
+        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, published.pem())
+            .expect("a client")
+            .reaching(&url),
+        &url,
     );
     let _ = precise.fetch(&oslo(), None, NOW);
     let heard = asked(&published);
@@ -509,8 +508,10 @@ fn a_person_s_fetch_after_another_s_is_a_miss_and_nothing_of_the_other_s_crosses
     // same files touched in the same order, the same requests to MET, the
     // same lines said -- so that neither an answer nor the work behind it
     // says that USER asked. (The time the work takes is the work's, on a
-    // connection of its own -- `fetch`'s no_connection_is_kept_for_another_fetch
-    // -- whose key is agreed anew: no session of USER's is resumed.)
+    // connection of its own -- its policy keeps none, which atomos-https's
+    // every_policy_s_statements_are_its_agent_s_configuration holds its
+    // agent to -- whose key is agreed anew: no session of USER's is
+    // resumed.)
     let (after, directory) = seen_by_the_other(|service| {
         assert!(matches!(
             service.answer(Request::Forecast(oslo()), USER),

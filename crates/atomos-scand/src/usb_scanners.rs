@@ -221,7 +221,10 @@ impl UsbScanners {
                         atomos_error::said(&error)
                     ),
                 );
-                if matches!(error, client::Error::Unreachable(ureq::Error::Timeout(_))) {
+                if matches!(
+                    error,
+                    client::Error::Unreachable(atomos_https::Failure::Late(_))
+                ) {
                     Asked::Kept(None)
                 } else {
                     Asked::Again
@@ -293,8 +296,8 @@ impl UsbScanners {
             );
             Refusal::Unreachable(attached.id.clone())
         })?;
-        let agent = atomos_https::agent_over(ureq::Agent::config_builder(), links);
-        let device = client::Scanner::new(agent, USB_BASE);
+        let client = atomos_https::Client::over(atomos_https::policy::LINKED_SCANNER, links);
+        let device = client::Scanner::new(client, USB_BASE);
         Ok(match model {
             Some(model) => device.with_quirks(atomos_escl::quirks::of(model)),
             None => device,

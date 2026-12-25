@@ -60,7 +60,6 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # A request's head read by the one reader of HTTP/1.1's heads (decision

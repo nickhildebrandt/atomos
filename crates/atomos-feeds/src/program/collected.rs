@@ -46,7 +46,7 @@ pub(super) fn collected(
             .filter(|left| !left.is_zero())
             .ok_or(Failure::Slow)?;
         let (text, added_last) = match fetch::page(
-            &context.agent,
+            &context.client,
             (located, authorization.expose_secret()),
             continued.as_ref(),
             context.now,

@@ -500,7 +500,7 @@ mod tests {
     use super::{CONNECTIONS, CONNECTIONS_A_USER, Opened, Over, admit, answered, sent};
     use crate::accounts::Accounts;
     use crate::cache::Cache;
-    use crate::fetch::{Fetcher, configuration};
+    use crate::fetch::Fetcher;
     use crate::journal::Journal;
     use crate::service::Service;
 
@@ -542,7 +542,10 @@ mod tests {
                 directory.to_owned(),
                 Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
             ),
-            Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1"),
+            Fetcher::new(
+                atomos_https::Client::new(atomos_https::policy::FORECASTS),
+                "https://localhost:1",
+            ),
             Arc::new(move || {
                 counting.fetch_add(1, Ordering::SeqCst);
                 1_000

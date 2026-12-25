@@ -27,7 +27,7 @@
 //! - **A device gone is gone.** A link that says its device went
 //!   ([`std::io::ErrorKind::NotConnected`]) is never given back; once none
 //!   is left, a request fails at once rather than waiting, and the error
-//!   says it ([`device_gone`]) -- never as a time run out (SC-7).
+//!   says it ([`crate::Failure::device_gone`]) -- never as a time run out (SC-7).
 //! - **No more asked than is certain to come.** usbfs throws away what a
 //!   transfer from the device received where its time runs out, and a
 //!   transfer ends only when full or at a short packet: one that asked past
@@ -52,6 +52,7 @@ use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport,
 };
 
+use crate::client::{Confined, Reached};
 use crate::framing::{Framing, MOST_HEAD};
 use crate::tcp::deadline;
 use crate::{Configuration, finished};
@@ -312,27 +313,27 @@ fn wanted(framing: &Framing) -> usize {
         .clamp(1, RECEIVED)
 }
 
-/// Whether `error` says the device the request went to is no longer
-/// attached: a link's [`ErrorKind::NotConnected`], never a time run out.
-#[must_use]
-pub fn device_gone(error: &ureq::Error) -> bool {
-    matches!(error, ureq::Error::Io(error) if error.kind() == ErrorKind::NotConnected)
-}
-
 /// An agent with `config` whose requests go over `links`, one exchange a
-/// link: `http://localhost` its one address.
-#[must_use]
+/// link: `http://localhost` its one address, every hop of a request held
+/// to `reached` ([`Confined`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
 )]
-pub fn agent_over(config: Configuration, links: Arc<Links>) -> ureq::Agent {
+pub(crate) fn agent_over(
+    config: Configuration,
+    links: Arc<Links>,
+    reached: Reached,
+) -> ureq::Agent {
     // A link is given back after each exchange, never kept idle by
     // `ureq`: another request may need it.
     ureq::Agent::with_parts(
         finished(config.max_idle_connections(0)),
         LinkConnector { links },
-        Local,
+        Confined {
+            reached,
+            asked: Local,
+        },
     )
 }
 

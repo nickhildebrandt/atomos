@@ -3,7 +3,10 @@
 //! A lookup asked of the project's service over HTTPS, the one way out of
 //! the service: a request [`crate::lookup::request`] made, posted to the
 //! service's `geolocate` address with the program's name as its
-//! User-Agent, and the answer read by [`crate::lookup::read`], at most
+//! User-Agent, under the location's policy
+//! ([`atomos_https::policy::LOCATION`]) -- HTTPS alone, so that the key is
+//! never sent in the clear, a redirect to a plain address included -- and
+//! the answer of a `2xx` read by [`crate::lookup::read`], at most
 //! [`crate::lookup::LARGEST_ANSWER`] bytes of it.
 //!
 //! The key a service takes rides in the address's query, as Google's
@@ -64,7 +67,7 @@ pub enum Error {
 
 /// The service a lookup is asked of.
 pub struct Asker {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     /// The address asked, a secret where it carries the key.
     url: SecretString,
     host: String,
@@ -82,9 +85,10 @@ impl fmt::Debug for Asker {
 
 impl Asker {
     /// A service at `url`, asked with `key` where it takes one, over
-    /// `agent`.
+    /// `client`, which reaches `url`'s host
+    /// ([`atomos_https::Client::reaching`]).
     #[must_use]
-    pub fn new(agent: ureq::Agent, url: &str, key: Option<&str>) -> Self {
+    pub fn new(client: atomos_https::Client, url: &str, key: Option<&str>) -> Self {
         let host = url
             .split_once("://")
             .map_or(url, |(_, rest)| rest)
@@ -98,7 +102,7 @@ impl Asker {
             Some(key) => SecretString::from([url, "?key=", key].concat()),
             None => SecretString::from(url),
         };
-        Self { agent, url, host }
+        Self { client, url, host }
     }
 
     /// The answer to the request `body`.
@@ -109,32 +113,25 @@ impl Asker {
     /// another status than its answer's, or answered what is none.
     pub fn ask(&self, body: &[u8]) -> Result<Answer, Error> {
         let host = || self.host.clone();
-        let answered = atomos_https::send(
-            self.agent
-                .post(self.url.expose_secret())
-                .header("User-Agent", crate::USER_AGENT)
-                .content_type("application/json"),
-            body,
-            ANSWER,
-        );
-        let answer = match answered {
-            Ok(answer) => answer,
+        let answer = self
+            .client
+            .post(self.url.expose_secret())
+            .header("User-Agent", crate::USER_AGENT)
+            .header("Content-Type", "application/json")
+            .send(body, ANSWER)
+            .map_err(|why| Error::Unasked { host: host(), why })?;
+        match answer.status() {
+            200..=299 => {}
             // The Geolocation API answers "not found" with 404, and that is
             // an answer.
-            Err(ureq::Error::StatusCode(404)) => return Ok(Answer::NotFound),
-            Err(ureq::Error::StatusCode(status)) => {
+            404 => return Ok(Answer::NotFound),
+            status => {
                 return Err(Error::Status {
                     host: host(),
                     status,
                 });
             }
-            Err(why) => {
-                return Err(Error::Unasked {
-                    host: host(),
-                    why: why.into(),
-                });
-            }
-        };
+        }
         let body = answer
             .read()
             .map_err(|why| Error::Unread { host: host(), why })?;
@@ -146,14 +143,15 @@ impl Asker {
 mod tests {
     use super::Asker;
 
-    fn agent() -> ureq::Agent {
-        atomos_https::agent(ureq::Agent::config_builder())
+    /// The program's client, under the location's policy.
+    fn client() -> atomos_https::Client {
+        atomos_https::Client::new(atomos_https::policy::LOCATION)
     }
 
     #[test]
     fn the_host_is_said_and_the_key_never() {
         let asker = Asker::new(
-            agent(),
+            client(),
             "https://www.googleapis.com/geolocation/v1/geolocate",
             Some("secret-key"),
         );
@@ -163,29 +161,31 @@ mod tests {
         assert_eq!(
             format!(
                 "{:?}",
-                Asker::new(agent(), "http://127.0.0.1:8080/v1/geolocate", None)
+                Asker::new(client(), "http://127.0.0.1:8080/v1/geolocate", None)
             ),
             r#"Asker { host: "127.0.0.1", .. }"#
         );
         assert_eq!(
-            format!("{:?}", Asker::new(agent(), "nowhere", None)),
+            format!("{:?}", Asker::new(client(), "nowhere", None)),
             r#"Asker { host: "nowhere", .. }"#
         );
     }
 
     /// §6: a service whose address is none a request is made to is said by
-    /// its host, never with the key the address carries -- `ureq`'s own
-    /// error would say the address whole (the oracle is the key).
+    /// its host, never with the key the address carries -- the HTTP
+    /// library's own error would say the address whole (the oracle is the
+    /// key); the client refuses it before the library reads it, as a host
+    /// its policy does not reach.
     #[test]
     fn a_service_that_cannot_be_asked_is_said_without_the_key() {
-        let asker = Asker::new(agent(), "nowhere", Some("secret-key"));
+        let asker = Asker::new(client(), "nowhere", Some("secret-key"));
         let Err(refused) = asker.ask(b"{}") else {
             panic!("an address that is none was asked");
         };
         let said = atomos_error::said(&refused);
         assert_eq!(
             said,
-            "nowhere could not be asked: the address is none a request is made to"
+            "nowhere could not be asked: the address names a host its program does not reach"
         );
         assert!(!said.contains("secret-key"), "{said}");
     }

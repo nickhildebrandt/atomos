@@ -17,7 +17,7 @@ use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
 use atomos_testkit::published::{Document, Heard, Published, YEARS};
 
 use common::{
-    addresses, crates, fixture, gzipped, keeper, packages, published, sha256, tagged, usage,
+    addresses, client, crates, fixture, gzipped, keeper, packages, published, sha256, tagged, usage,
 };
 
 /// What was heard of `path`.
@@ -321,12 +321,10 @@ fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_ta
             ..Document::default()
         },
     );
-    let agent =
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
     let moved = Keeper::open(
         directory.path(),
         &usage(),
-        agent,
+        client(&published),
         Addresses {
             kev: published.url("/moved.json"),
             ..addresses(&published)
@@ -754,26 +752,37 @@ fn an_nvd_meta_that_does_not_read_is_a_failed_fetch() {
         matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
         "{refused:?}"
     );
-    // A .meta is a few lines: one a byte past its 64 KiB is refused by the
-    // one bounded read, unread past the bound.
-    published.publish(
-        "/nvd/nvdcve-2.0-2026.meta",
-        Document {
-            body: vec![b'\n'; (1 << 16) + 1],
-            ..Document::default()
+}
+
+/// Boundary of the bound a `.meta` is read within, 64 KiB: a year's
+/// `.meta` padded with empty lines to the bound is read, and its year
+/// taken; one a byte longer is refused by the one bounded read, said with
+/// the bound and under the `.meta`'s address. Each length asked by a keeper
+/// of its own, so that nothing kept answers for the year. The oracle is the
+/// bound (`atomos_testkit::bound::holds`).
+#[test]
+fn an_nvd_meta_as_long_as_its_bound_is_read_and_a_byte_more_refused() {
+    let published = published();
+    let year = BTreeSet::from([2026]);
+    atomos_testkit::bound::holds(
+        1 << 16,
+        |length| {
+            let mut body = fixture("nvdcve-2.0-2026.meta");
+            body.resize(usize::try_from(length).expect("a small length"), b'\n');
+            published.publish(
+                "/nvd/nvdcve-2.0-2026.meta",
+                Document {
+                    body,
+                    ..Document::default()
+                },
+            );
+            let directory = tempfile::tempdir().expect("a directory");
+            keeper(directory.path(), &published).assessments(&wanted(), &year, &Taking::Live)
         },
-    );
-    let refused = keeper
-        .assessments(&wanted(), &year, &Taking::Live)
-        .expect_err("too heavy");
-    assert!(
-        matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
-        "{refused:?}"
-    );
-    assert!(
-        atomos_error::said(&refused).contains("longer than the 65536 bytes"),
-        "{}",
-        atomos_error::said(&refused)
+        |refused| {
+            matches!(refused, Error::Fetch { url, .. } if url.ends_with("nvdcve-2.0-2026.meta"))
+                && atomos_error::said(refused).contains("longer than the 65536 bytes")
+        },
     );
 }
 
@@ -1004,8 +1013,9 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
     let gone = common::addresses(&published);
+    let trusting = client(&published);
     drop(published);
-    let unreachable = Keeper::open(directory.path(), &usage(), Keeper::agent(), gone)
+    let unreachable = Keeper::open(directory.path(), &usage(), trusting, gone)
         .expect("a keeper")
         .take(&Feed::Kev, &Taking::Live)
         .expect_err("nobody there");
@@ -1018,12 +1028,14 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
             .to_string()
             .starts_with("cisa-kev could not be fetched from https://localhost:")
     );
+    // A plain address, its host handed in: refused before anything is sent.
+    let plain = "http://localhost:1/kev.json";
     let plain = Keeper::open(
         directory.path(),
         &usage(),
-        Keeper::agent(),
+        atomos_https::Client::new(atomos_https::policy::SCAN).reaching(plain),
         Addresses {
-            kev: "http://localhost:1/kev.json".to_owned(),
+            kev: plain.to_owned(),
             ..Addresses::default()
         },
     )
@@ -1031,6 +1043,31 @@ fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
     .take(&Feed::Kev, &Taking::Live)
     .expect_err("HTTPS alone");
     assert!(matches!(plain, Error::Fetch { .. }), "{plain:?}");
+    assert!(
+        atomos_error::said(&plain).contains("over HTTPS alone"),
+        "{}",
+        atomos_error::said(&plain)
+    );
+    // A host the scan's policy does not name, and nobody handed its
+    // client: refused before anything is sent.
+    let unnamed = Keeper::open(
+        directory.path(),
+        &usage(),
+        atomos_https::Client::new(atomos_https::policy::SCAN),
+        Addresses {
+            kev: "https://localhost:1/kev.json".to_owned(),
+            ..Addresses::default()
+        },
+    )
+    .expect("a keeper")
+    .take(&Feed::Kev, &Taking::Live)
+    .expect_err("not reached");
+    assert!(matches!(unnamed, Error::Fetch { .. }), "{unnamed:?}");
+    assert!(
+        atomos_error::said(&unnamed).contains("does not reach"),
+        "{}",
+        atomos_error::said(&unnamed)
+    );
 }
 
 #[test]
@@ -1038,8 +1075,13 @@ fn a_directory_that_cannot_be_a_store_is_said_to() {
     let directory = tempfile::tempdir().expect("a directory");
     let file = directory.path().join("a-file");
     std::fs::write(&file, b"").expect("written");
-    let refused =
-        Keeper::open(&file, &usage(), Keeper::agent(), Addresses::default()).expect_err("no store");
+    let refused = Keeper::open(
+        &file,
+        &usage(),
+        atomos_https::Client::new(atomos_https::policy::SCAN),
+        Addresses::default(),
+    )
+    .expect_err("no store");
     assert!(matches!(refused, Error::Store(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the store of the feeds");
 }

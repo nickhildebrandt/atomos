@@ -24,9 +24,10 @@ CacheDirectoryMode=0700
 # sixteen, packed both ways, under this line.
 MemoryMax=96M
 # A thread for each of its 16 connections and the one that accepts them,
-# a thread for each of their lookups of MET's name (ureq resolves on a
-# thread of its own to hold its deadline), and as many again for lookups
-# a deadline gave up on, which run on until the resolver answers.
+# a thread for each of their lookups of MET's name (atomos-https's client
+# resolves on a thread of its own to hold its deadline), and as many again
+# for lookups a deadline gave up on, which run on until the resolver
+# answers.
 TasksMax=64
 
 # Decided by atomos, not by the service (§12): the baseline every atomos

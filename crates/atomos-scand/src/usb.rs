@@ -3,7 +3,7 @@
 //! The scanners on the machine's USB (decision 0305, roadmap M22.95):
 //! devices that carry IPP over USB, each spoken to in eSCL over its
 //! interfaces -- one HTTP exchange an interface, as one more connector of
-//! the one client ([`atomos_https::agent_over`]).
+//! the one client ([`atomos_https::Client::over`]).
 //!
 //! - **Found as sysfs lists them** ([`Machine`]): every device attached
 //!   now whose active configuration has an interface of IPP over USB, and

@@ -29,18 +29,23 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds")
 }
 
+/// The scan's client, trusting `published` alone and reaching its host.
+fn client(published: &Published) -> atomos_https::Client {
+    atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
+        .expect("a client")
+        .reaching(&published.url("/"))
+}
+
 /// A cache at `at` holding every feed of the fixtures, as a scan with the
 /// network leaves it -- where `atomos scan --cache <at>` keeps them -- or,
 /// not `with_nvd`, all but NVD's; and a report at `report`, naming those
 /// feeds, that `--feeds` takes them by.
 fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
     let published = Published::feeds(&fixtures());
-    let agent =
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
     let keeper = Keeper::open(
         &at.join("scan"),
         &atomos_cache::usage::Usage::new(),
-        agent,
+        client(&published),
         Addresses {
             tracker: published.url("/tracker/data/json"),
             osv: published.url("/osv"),
@@ -478,7 +483,7 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     let elsewhere = Keeper::open(
         &at.join("elsewhere/scan"),
         &atomos_cache::usage::Usage::new(),
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent"),
+        client(&published),
         Addresses {
             kev: published.url("/kev.json"),
             ..Addresses::default()

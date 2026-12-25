@@ -158,15 +158,15 @@ pub fn draw() -> f64 {
     })
 }
 
-/// `body`, a request of OpenTelemetry's logs, sent to `url` by `agent`:
-/// what came of it.
+/// `body`, a request of OpenTelemetry's logs, sent to `url` by `client`
+/// -- one of the shipper's policy ([`atomos_https::policy::NODE`]), which
+/// reaches `url`'s host: what came of it.
 #[must_use]
-pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
-    let answered = atomos_https::send(
-        agent.post(url).header("Content-Type", otlp::CONTENT_TYPE),
-        body,
-        ANSWER,
-    );
+pub fn sent(client: &atomos_https::Client, url: &str, body: &[u8], now: u64) -> Outcome {
+    let answered = client
+        .post(url)
+        .header("Content-Type", otlp::CONTENT_TYPE)
+        .send(body, ANSWER);
     let answer = match answered {
         Ok(answer) => answer,
         Err(error) => {
@@ -190,21 +190,11 @@ pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
     )
 }
 
-/// The most of a receiver's answer read, in the minute a batch is given
-/// ([`configuration`]).
-const ANSWER: atomos_https::Bound = atomos_https::Bound::new(64 << 10, Duration::from_secs(60));
-
-/// What every agent the shipper sends with is configured with: HTTPS
-/// alone, a status an answer read here, and each batch given a minute.
-#[must_use]
-pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .https_only(true)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(60)))
-}
+/// The most of a receiver's answer read, in the time a batch is given: the
+/// shipper's policy's deadline -- HTTPS alone, no redirect followed, a
+/// connection made in ten seconds and the whole of a batch in a minute.
+const ANSWER: atomos_https::Bound =
+    atomos_https::Bound::new(64 << 10, atomos_https::policy::NODE.deadline());
 
 #[cfg(test)]
 mod tests {

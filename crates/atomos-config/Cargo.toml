@@ -66,6 +66,11 @@ atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
+# The register of what atomos's own code asks over HTTPS -- each program's
+# policy and the hosts it names -- which the threat protection never refuses
+# (roadmap M5.53): data of the one client, which the feeds' fetcher links
+# already.
+atomos-https = { workspace = true }
 # The floor's directory, whose mark the brake's provider reads its clock
 # by (decision 0324); and the layout of a boot disk the installer writes --
 # its partitions' names and sizes (decisions 0061, 0067) -- that a claim
@@ -105,7 +110,8 @@ atomos-namespace = { workspace = true }
 atomos-network-plan = { workspace = true }
 # An image's reference read by its one reader, which a workload's `image` is
 # held to (roadmap M5.87): pinned by its digest, for every workload whoever
-# declares it.
+# declares it. And the bases the build's own code fetches below, which the
+# threat protection never refuses (roadmap M5.53).
 atomos-oci = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.

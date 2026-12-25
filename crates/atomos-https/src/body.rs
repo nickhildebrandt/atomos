@@ -27,8 +27,6 @@ use std::fmt;
 use std::io::{self, Read};
 use std::time::Duration;
 
-use ureq::typestate::{WithBody, WithoutBody};
-
 /// How much of an answer's body its caller takes, and how long the body is
 /// given to arrive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +102,7 @@ impl From<Unread> for crate::Failure {
     fn from(unread: Unread) -> Self {
         match unread {
             Unread::Oversized { .. } => Self::Other("the answer is longer than it may be"),
-            Unread::Late { .. } => Self::Late(ureq::Timeout::RecvBody),
+            Unread::Late { .. } => Self::Late(crate::Step::Body),
             Unread::CutShort => Self::Other("the answer was cut short"),
             Unread::Broken(failure) => failure,
         }
@@ -129,16 +127,15 @@ impl fmt::Debug for Answer {
 }
 
 impl Answer {
+    /// The answer `response` is, its body to be read within `bound`.
+    pub(crate) const fn new(response: ureq::http::Response<ureq::Body>, bound: Bound) -> Self {
+        Self { response, bound }
+    }
+
     /// Its status code.
     #[must_use]
     pub fn status(&self) -> u16 {
         self.response.status().as_u16()
-    }
-
-    /// Its headers.
-    #[must_use]
-    pub fn headers(&self) -> &ureq::http::HeaderMap {
-        self.response.headers()
     }
 
     /// The value of its header `name`, where it has one and it is visible
@@ -151,11 +148,15 @@ impl Answer {
             .and_then(|value| value.to_str().ok())
     }
 
-    /// The addresses asked on the way to it, the first and its own among
-    /// them, where its agent records them.
+    /// The addresses asked on the way to it, in order, the first and its
+    /// own among them: more than one where it was redirected.
     #[must_use]
-    pub fn redirects(&self) -> Option<&[ureq::http::Uri]> {
+    pub fn redirects(&self) -> Vec<String> {
         ureq::ResponseExt::get_redirect_history(&self.response)
+            .unwrap_or_default()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
     }
 
     /// Its bound lowered to `most` bytes, where that is less: for a caller
@@ -184,8 +185,27 @@ impl Answer {
         reason = "the one bounded read: ureq's reader of the body, held to the bound by Reading (CONTRIBUTING.md §5d rule 38)"
     )]
     #[must_use]
-    pub fn reader(self) -> Reading<ureq::BodyReader<'static>> {
-        Reading::new(self.response.into_body().into_reader(), self.bound)
+    pub fn reader(self) -> Reading<Incoming> {
+        Reading::new(
+            Incoming(self.response.into_body().into_reader()),
+            self.bound,
+        )
+    }
+}
+
+/// An answer's body as the connection hands it on, beneath the
+/// [`Reading`] that bounds it ([`Answer::reader`]).
+pub struct Incoming(ureq::BodyReader<'static>);
+
+impl fmt::Debug for Incoming {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Incoming").finish_non_exhaustive()
+    }
+}
+
+impl Read for Incoming {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 
@@ -255,46 +275,6 @@ impl<R: Read> Read for Reading<R> {
     }
 }
 
-/// `request` sent, with `bound` the time its answer's body is given.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "configures one request of an agent atomos-https made: the time its body is given (CONTRIBUTING.md §5d rule 38)"
-)]
-fn bounded<B>(request: ureq::RequestBuilder<B>, bound: Bound) -> ureq::RequestBuilder<B> {
-    request
-        .config()
-        .timeout_recv_body(Some(bound.within))
-        .build()
-}
-
-/// `request` made, its answer's body to be read within `bound`.
-///
-/// # Errors
-///
-/// `ureq`'s error, where no answer came, or where the agent takes a status
-/// for an error and the answer's is one.
-pub fn call(
-    request: ureq::RequestBuilder<WithoutBody>,
-    bound: Bound,
-) -> Result<Answer, ureq::Error> {
-    let response = bounded(request, bound).call()?;
-    Ok(Answer { response, bound })
-}
-
-/// `request` made with `body`, its answer's body to be read within `bound`.
-///
-/// # Errors
-///
-/// As [`call`].
-pub fn send(
-    request: ureq::RequestBuilder<WithBody>,
-    body: impl ureq::AsSendBody,
-    bound: Bound,
-) -> Result<Answer, ureq::Error> {
-    let response = bounded(request, bound).send(body)?;
-    Ok(Answer { response, bound })
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
@@ -349,20 +329,26 @@ mod tests {
         (format!("http://127.0.0.1:{port}/"), server)
     }
 
-    /// The agent the table asks with: plain HTTP, a status an answer.
-    fn agent() -> ureq::Agent {
-        crate::agent(
-            ureq::Agent::config_builder()
-                .http_status_as_error(false)
-                .timeout_global(Some(Timeout::Answer.duration())),
+    /// The client the table asks `url` with: a program's policy over plain
+    /// HTTP, within the harness's bound, reaching the server.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's server on the loopback, asked over plain HTTP within the harness's bound (CONTRIBUTING.md §5d rule 38)"
+    )]
+    fn client(url: &str) -> crate::Client {
+        crate::Client::new(
+            crate::policy::LOCATION
+                .plain("a test's server on the loopback")
+                .within(Timeout::Answer.duration()),
         )
+        .reaching(url)
     }
 
     /// What the body of an answer with `head` and `body`, sent in pieces of
     /// `piece` bytes, is read to within `bound`.
     fn read(head: String, body: Vec<u8>, piece: usize, bound: Bound) -> Result<Vec<u8>, Unread> {
         let (url, server) = serving(head, body, piece, false);
-        let answer = super::call(agent().get(&url), bound).expect("an answer");
+        let answer = client(&url).get(&url).call(bound).expect("an answer");
         assert_eq!(answer.status(), 200);
         let read = answer.read();
         server.join().expect("the server");
@@ -433,7 +419,10 @@ mod tests {
         let within = Duration::from_millis(300);
         let (url, server) = serving(head("length", 10), b"0".to_vec(), 1, true);
         let started = std::time::Instant::now();
-        let answer = super::call(agent().get(&url), Bound::new(10, within)).expect("an answer");
+        let answer = client(&url)
+            .get(&url)
+            .call(Bound::new(10, within))
+            .expect("an answer");
         let read = answer.read();
         let took = started.elapsed();
         server.join().expect("the server");
@@ -463,7 +452,7 @@ mod tests {
 
     /// The answer's head is its own: the status, a header by its name --
     /// one that is no text none -- and the addresses asked on the way,
-    /// which an agent that records none does not say; the bound lowered by
+    /// its own alone where it was not redirected; the bound lowered by
     /// what the head says, never raised.
     #[test]
     fn an_answer_says_its_head_and_its_bound_is_lowered_alone() {
@@ -474,14 +463,15 @@ mod tests {
             4,
             false,
         );
-        let mut answer = super::call(agent().get(&url), Bound::new(8, Timeout::Answer.duration()))
+        let mut answer = client(&url)
+            .get(&url)
+            .call(Bound::new(8, Timeout::Answer.duration()))
             .expect("an answer");
         assert_eq!(answer.status(), 203);
         assert_eq!(answer.header("x-text"), Some("yes"));
         assert_eq!(answer.header("x-bytes"), None);
         assert_eq!(answer.header("x-none"), None);
-        assert_eq!(answer.headers().len(), 3);
-        assert_eq!(answer.redirects(), None);
+        assert_eq!(answer.redirects(), [url]);
         assert!(format!("{answer:?}").starts_with("Answer { status: 203, bound: Bound { most: 8"));
         answer.at_most(16);
         answer.at_most(3);
@@ -493,17 +483,40 @@ mod tests {
         );
     }
 
+    /// The reader of an answer's body says nothing of what it reads (§6).
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the reader the one bounded read reads through, made as it makes it (CONTRIBUTING.md §5d rule 38)"
+    )]
+    fn an_answer_s_reader_says_nothing_of_its_body() {
+        let (url, server) = serving(
+            "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n".to_owned(),
+            b"s3cr3t".to_vec(),
+            6,
+            false,
+        );
+        let answer = client(&url)
+            .get(&url)
+            .call(Bound::new(8, Timeout::Answer.duration()))
+            .expect("an answer");
+        let mut incoming = super::Incoming(answer.response.into_body().into_reader());
+        assert_eq!(format!("{incoming:?}"), "Incoming { .. }");
+        let mut body = Vec::new();
+        incoming.read_to_end(&mut body).expect("its body");
+        assert_eq!(body, b"s3cr3t");
+        server.join().expect("the server");
+    }
+
     /// A request with a body is sent and its answer read within the bound,
     /// as one without is.
     #[test]
     fn a_request_sent_with_a_body_is_answered_within_its_bound() {
         let (url, server) = serving(head("length", 2), b"ok".to_vec(), 2, false);
-        let answer = super::send(
-            agent().post(&url),
-            &b"asked"[..],
-            Bound::new(2, Timeout::Answer.duration()),
-        )
-        .expect("an answer");
+        let answer = client(&url)
+            .post(&url)
+            .send(b"asked", Bound::new(2, Timeout::Answer.duration()))
+            .expect("an answer");
         assert_eq!(answer.read().expect("its body"), b"ok");
         server.join().expect("the server");
     }
@@ -560,8 +573,8 @@ mod tests {
             ),
             (Unread::CutShort, "the answer was cut short"),
             (
-                Unread::Broken(Failure::Status(500)),
-                "the server answered HTTP 500",
+                Unread::Broken(Failure::Unconnected),
+                "no connection could be made",
             ),
         ] {
             assert_eq!(Failure::from(unread).to_string(), said);
