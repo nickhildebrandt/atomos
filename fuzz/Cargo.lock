@@ -1497,9 +1497,7 @@ dependencies = [
  "atomos-https",
  "atomos-init",
  "atomos-journal",
- "atomos-metrics",
- "atomos-namespace",
- "atomos-power",
+ "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1507,6 +1505,9 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
+ "liblzma",
+ "netlink-packet-core",
+ "netlink-packet-route",
  "thiserror",
 ]
 

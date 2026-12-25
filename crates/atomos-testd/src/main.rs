@@ -66,6 +66,7 @@ mod full;
 mod hardware;
 mod horizon;
 mod ingress;
+mod isolation;
 mod journal;
 mod memory;
 mod nts;

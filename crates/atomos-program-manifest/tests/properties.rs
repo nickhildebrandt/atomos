@@ -42,6 +42,7 @@ fn any_reach() -> impl Strategy<
             Network::Internet,
             Network::Interfaces,
             Network::Kernel,
+            Network::KernelAndUnix,
             Network::Link,
             Network::Ipv4,
             Network::Local {

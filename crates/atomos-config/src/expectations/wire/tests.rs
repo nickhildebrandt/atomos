@@ -1237,6 +1237,17 @@ fn the_hardware_seen_is_its_reader_s_unit_and_record() {
 }
 
 #[test]
+fn an_isolation_leak_said_is_its_network_and_then_its_provider_s_address() {
+    assert!(
+        write(&[claim(Check::IsolationLeakSaid {
+            network: "lan".to_owned(),
+            provider: "192.168.10.1".to_owned(),
+        })])
+        .ends_with("\tisolation-leak-said\tlan\t192.168.10.1\n")
+    );
+}
+
+#[test]
 fn a_client_kept_apart_reaching_the_machine_is_its_network_and_then_the_port() {
     assert!(
         write(&[claim(Check::ReachedApart {
@@ -1832,6 +1843,10 @@ fn around_it() -> Vec<Check> {
         Check::ReachedApart {
             network: String::new(),
             port: crate::schema::firewall::Port::tcp(0),
+        },
+        Check::IsolationLeakSaid {
+            network: String::new(),
+            provider: String::new(),
         },
         Check::FileMatchesSource {
             path: String::new(),

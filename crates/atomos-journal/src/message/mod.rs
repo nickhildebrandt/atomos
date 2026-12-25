@@ -40,6 +40,7 @@ pub mod hotplug;
 pub mod ingress;
 pub mod journal;
 pub mod keyring;
+pub mod node;
 pub mod notifications;
 pub mod pools;
 pub mod printd;
@@ -125,6 +126,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-keyring",
         messages: keyring::MESSAGES,
+    },
+    Program {
+        name: "atomos-node",
+        messages: node::MESSAGES,
     },
     Program {
         name: "atomos-notifications",
