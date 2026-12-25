@@ -310,7 +310,7 @@ pub(crate) fn next(
         PollFd::new(woken, PollFlags::IN),
     ];
     retry_on_intr(|| event::poll(&mut waited, None))
-        .map_err(super::failed("the wait for a query"))?;
+        .map_err(crate::behind::failed("the wait for a query"))?;
     // Told to end wins over a query heard at the same moment.
     if waited[1]
         .revents()
@@ -320,7 +320,7 @@ pub(crate) fn next(
     }
     socket
         .recv_from(datagram)
-        .map_err(super::failed("the queries' socket"))
+        .map_err(crate::behind::failed("the queries' socket"))
 }
 
 /// Tells the responder waiting beside the pipe's reading end to end, by a

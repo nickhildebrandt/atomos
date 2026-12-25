@@ -13,7 +13,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
+    self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories, Entered,
     GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service, Shown,
     Starts, Stopped, SystemCalls, User,
 };
@@ -759,6 +759,42 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     for group_access in [GroupAccess::Read, GroupAccess::RuntimeRequests] {
         let said = refused(&private(group_access));
         assert!(said.contains("its own alone, and its group's"), "{said}");
+    }
+}
+
+/// Requirement: a state directory of a service's own alone is said as
+/// such, `StateDirectoryMode=0700`, once; and one that is its group's to
+/// reach as well is refused rather than written with two modes, of which
+/// systemd would take the later. Technique: equivalence classes of the
+/// group's access, none against each other. Oracle: the unit's text.
+#[test]
+fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
+    let private = |group_access: GroupAccess| Service {
+        user: User::Fixed("thing".to_owned()),
+        directories: Directories {
+            state: vec!["thing".to_owned()],
+            state_entered: Entered::OwnAlone,
+            group_access,
+            ..Directories::default()
+        },
+        ..plain()
+    };
+    let unit = unit_of(&private(GroupAccess::None));
+    assert!(
+        unit.contains("StateDirectory=thing\n") && unit.contains("StateDirectoryMode=0700\n"),
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "StateDirectoryMode"), ["0700"], "{unit}");
+    for group_access in [
+        GroupAccess::Read,
+        GroupAccess::RuntimeRequests,
+        GroupAccess::Connect,
+    ] {
+        let said = refused(&private(group_access));
+        assert!(
+            said.contains("its state directory is its own alone"),
+            "{said}"
+        );
     }
 }
 

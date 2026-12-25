@@ -25,10 +25,10 @@
 //! timeout of its own time that ends its whole process group.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
-//! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
-//! to fail as real printers fail, over HTTP and over TLS: [`ipp`] -- served
-//! by the one server of a simulated device, `atomos-device-simulator`,
-//! which the eSCL scanner (`atomos-escl-simulator`) is served by too.
+//! [`systemd`]. The simulated devices of the local network a test stands
+//! up are crates of their own, which the test daemon serves too: the eSCL
+//! scanner (`atomos-escl-simulator`) and the IPP Everywhere printer
+//! (`atomos-ipp-simulator`), on one server (`atomos-device-simulator`).
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and
@@ -97,7 +97,6 @@ pub mod floats;
 pub mod golden;
 pub mod heard;
 pub mod hosted;
-pub mod ipp;
 pub mod journal_files;
 pub mod kernel_module;
 pub mod listening;

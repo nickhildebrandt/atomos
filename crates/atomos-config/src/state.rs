@@ -542,7 +542,7 @@ pub struct Unkept {
 
 /// Every state directory kept nowhere, made again by its service at every
 /// start or run by no image, with why.
-pub const REBUILT: [Unkept; 11] = [
+pub const REBUILT: [Unkept; 12] = [
     Unkept {
         directory: crate::expectations::NAMING,
         because: "what it told the resolver, which the resolver forgets at its own every start \
@@ -591,6 +591,13 @@ pub const REBUILT: [Unkept; 11] = [
                   from a clean profile, so that nothing a passer-by left in it -- a session, a \
                   cookie, what a form remembered -- outlives the start, and what the page needs \
                   it fetches from its origin again",
+    },
+    Unkept {
+        directory: crate::printing::PRINTD_ACCOUNT,
+        because: "the print service's queue alone -- each job's document until the job is \
+                  over -- which the service empties as it starts: a job a start ended is lost, \
+                  and its person prints it again; the printers and the print rights lie in root's \
+                  directory under /etc, not here (decision 0249)",
     },
     Unkept {
         directory: "systemd/pstore",
@@ -1058,7 +1065,10 @@ mod tests {
             Some(Class::OwnDataset(&OWN_DATASETS[0]))
         );
         // A crash's record goes into the journal, and nothing here.
-        assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[10])));
+        assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[11])));
+        // The print service's queue, which a person prints again after a
+        // start, and the printers handed to it again (decision 0249).
+        assert_eq!(class("atomos-printd"), Some(Class::Rebuilt(&REBUILT[10])));
         assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
         // The scanners' keys, kept as the feeds' zones are.
         assert_eq!(class("atomos-scand"), Some(Class::Kept(&SCANNER_KEYS)));

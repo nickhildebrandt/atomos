@@ -59,6 +59,15 @@ atomos-ingress = { workspace = true }
 # The USB bus the admission service's domain is laid over, read by its one
 # reader (decision 0310).
 atomos-init = { workspace = true }
+# IPP's messages, written and read by the one codec the print service and
+# its client speak (decision 0249): the app's Print-Job and
+# Get-Job-Attributes, and the service's answers (`print`).
+atomos-ipp = { workspace = true }
+# The printers of a person's network a test stands behind the machine
+# (`serve-printers`, decision 0249): the IPP Everywhere printer the print
+# service's own tests are held to, at an address of its own -- test code,
+# never shipped, as this program is.
+atomos-ipp-simulator = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs. And a journal line's severity,
@@ -139,8 +148,9 @@ netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 # A page's answer read as JSON for a test's query, and the journal's
 # entries as `journalctl --output=json` writes them, a line each; and the
-# lines `serve-scanners` and `ask-scanner` say, and a call's parameters and
-# replies, which atomos-varlink holds as JSON's values.
+# lines `serve-scanners`, `ask-scanner`, `serve-printers` and `print` say,
+# and a call's parameters and replies, which atomos-varlink holds as JSON's
+# values.
 serde_json = { workspace = true }
 # The daemon's refusals -- of an HTTP head, a segment, a key file, a page
 # of the manual, a confinement -- each a type of its own (§5d).

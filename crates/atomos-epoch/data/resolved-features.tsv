@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	3f33c2c5605d0786
+inputs	e99b451eb9bbb04f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -96,6 +96,7 @@ workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
+workspace	atomos-ipp-simulator 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
@@ -596,6 +597,7 @@ workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
+workspace-tests	atomos-ipp-simulator 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
@@ -1042,6 +1044,7 @@ atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-ingress 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
+atomos-cli	atomos-ipp 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
@@ -1066,6 +1069,7 @@ atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
+atomos-cli	atomos-printd 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
@@ -1211,6 +1215,7 @@ atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-ingress 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
+atomos-manual-build	atomos-ipp 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
@@ -1237,6 +1242,7 @@ atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
+atomos-manual-build	atomos-printd 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-

@@ -166,7 +166,7 @@ cargo build --locked --release \
     -p atomos-cli -p atomos-init -p atomos-testd \
     -p atomos-keyring -p atomos-dyndns -p atomos-pools \
     -p atomos-update -p atomos-feeds -p atomos-ingress \
-    -p atomos-node -p atomos-reflect -p atomos-time -p atomos-trial-generator -p atomos-connection-table \
+    -p atomos-node -p atomos-reflect -p atomos-printd -p atomos-time -p atomos-trial-generator -p atomos-connection-table \
     -p atomos-hotplug
 target/release/atomos --version
 ```

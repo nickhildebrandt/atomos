@@ -745,3 +745,43 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
         );
     }
 }
+
+#[test]
+fn a_desktop_s_person_prints_to_the_printer_the_directory_names_and_not_to_an_impostor() {
+    // Decision 0249, roadmap M12.72. Technique: scenario with fault
+    // injection, on a network of the test's own behind the machine -- two
+    // IPP Everywhere printers over TLS, stood up by atomos-testd in a
+    // namespace at the far end of a virtual wire -- the print service told
+    // them by the directory root hands it, and `ada` printing through it as
+    // an app does. Oracles: systemd's word that the service waits on its
+    // socket and does not run before the first print; the printers' own
+    // word -- office took exactly one job, its document byte for byte the
+    // PDF ada printed (its SHA-256), and the impostor, which shows another
+    // key than the one confirmed for it, heard no request at all; the
+    // outcome ada is told -- completed for office, and for the impostor
+    // its name and that its key is not the one confirmed; the service's
+    // journal, which records her job's outcome with her account, the
+    // printer, the format and the state, and says the impostor's key; root,
+    // whom the rights do not name, refused office (client-error-forbidden);
+    // and the service and its socket, which never failed. (This machine has
+    // no screen: its compositor's unit fails as it finds no card, which is
+    // why the claim is the service's and not the machine's.)
+    use acceptance::alarms::a_desktop_to_log_in_to;
+    use acceptance::printing::{
+        ada_prints_to_the_office, ada_s_print_to_the_impostor_is_refused,
+        root_has_no_right_to_the_office, the_directory_names_them,
+        the_service_and_its_socket_never_failed, the_service_waits_on_its_socket,
+        two_printers_behind,
+    };
+
+    let at = workspace();
+    let desktop = a_desktop_to_log_in_to(&at);
+    the_service_waits_on_its_socket(&desktop);
+    let printers = two_printers_behind(&desktop);
+    the_directory_names_them(&desktop, &printers);
+    ada_prints_to_the_office(&desktop, &printers);
+    ada_s_print_to_the_impostor_is_refused(&desktop);
+    root_has_no_right_to_the_office(&desktop);
+    printers.ended();
+    the_service_and_its_socket_never_failed(&desktop);
+}

@@ -698,12 +698,11 @@ crates/atomos-cli/tests/acceptance/desktop_overview.rs	Duration::from_secs(5)	th
 crates/atomos-ipp/tests/client.rs	Duration::from_millis(200)	the bound a silent printer is held to, the test's subject
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(20)	the service's first pause and its wait to ask after a job made short, so that a job's states pass within the test
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(80)	the service's longest pause made short, so that a waiting job is retried within the test
-crates/atomos-printd/tests/common/mod.rs	Duration::from_secs(20)	the service's patience with a busy printer and with a job it follows, and how long it takes what a browse found as still so, made long against the test, which ends the job before any passes
+crates/atomos-printd/tests/common/mod.rs	Duration::from_secs(20)	the service's patience with a busy printer and with a job it follows, and how long it takes how a printer stood as still so, made long against the test, which ends the job before any passes
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(300)	the service's patience with a stopped printer made short, the abort the test proves
 crates/atomos-printd/tests/service.rs	Duration::from_millis(300)	the service's patience with a printer that does not answer made short, the abort the test proves
 crates/atomos-printd/tests/service.rs	Duration::from_hours(1)	the service's wait to ask after a job its printer took made long, so that the job stays printing until the test cancels it
 crates/atomos-printd/tests/serving.rs	Duration::from_millis(300)	the service's idle time made short, the end the test proves
-crates/atomos-printd/tests/requests.rs	Duration::from_millis(100)	a browse's window made short, at a responder that never answers or a destination no browse may send to
 crates/atomos-printd/tests/sending.rs	Duration::from_millis(300)	the service's patience with a printer that does not answer, and how long it follows a job, made short: the ends the tests prove
 crates/atomos-printd/tests/sending.rs	Duration::from_hours(1)	the service's wait to ask after a job its printer took made long, so that the job stays printing until the test cancels it
 crates/atomos-camera/tests/window/capture.rs	Duration::from_millis(2_500)	how long a held recording runs before its counter is read, the subject: past one of the window's ticks a second apart, the counter stands at nought while no frame came
