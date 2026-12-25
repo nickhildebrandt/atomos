@@ -1667,6 +1667,33 @@ fn a_claim_on_what_the_start_wrote_is_each_path_declared() {
     assert!(written.ends_with("\twrites-declared\n"), "{written}");
 }
 
+// Requirement: the claims of the machine's sockets are written as the
+// daemon reads them -- each tunnel and its port, each served network
+// and its TCP ports apart by commas, `-` for none (docs/boot/testd.md,
+// `sockets-attributed`, `listeners-declared`). Technique: partition (a
+// network with ports, one with none). Oracle: the specification's
+// field layout.
+#[test]
+fn the_sockets_claims_are_their_tunnels_and_networks_with_their_ports() {
+    let written = write(&[claim(Check::SocketsAttributed {
+        tunnels: vec![("wireguard/vpn".to_owned(), 51820)],
+    })]);
+    assert!(
+        written.ends_with("\tsockets-attributed\twireguard/vpn\t51820\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::ListenersDeclared {
+        networks: vec![
+            ("lan".to_owned(), vec![22, 53]),
+            ("guests".to_owned(), Vec::new()),
+        ],
+    })]);
+    assert!(
+        written.ends_with("\tlisteners-declared\tlan\t22,53\tguests\t-\n"),
+        "{written}"
+    );
+}
+
 #[test]
 fn the_three_characters_that_would_break_a_line_are_escaped() {
     let written = write(&[claim(Check::FileEquals {
@@ -1754,6 +1781,12 @@ fn of_the_machine() -> Vec<Check> {
         },
         Check::WritesDeclared {
             declared: Vec::new(),
+        },
+        Check::SocketsAttributed {
+            tunnels: Vec::new(),
+        },
+        Check::ListenersDeclared {
+            networks: Vec::new(),
         },
         Check::MachineIdKept,
         Check::UdfMountedReadOnly {

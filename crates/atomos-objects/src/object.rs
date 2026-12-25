@@ -224,6 +224,33 @@ impl Aggregate {
             },
         })
     }
+
+    /// Whether a contribution to the aggregate can be at `object`: the
+    /// accounts' at an account, a group, a membership or an identifier,
+    /// the credentials' at a credential, the firewall's at a socket, a
+    /// target's drop-ins at its directives, the boot assessment's at a
+    /// unit and the command line's at a parameter. The PAM stacks,
+    /// nsswitch and Unbound's fragments take contributions of kinds their
+    /// rows add.
+    #[must_use]
+    pub fn holds(&self, object: &Object) -> bool {
+        match (self, object) {
+            (
+                Self::Accounts,
+                Object::Account(_)
+                | Object::Group(_)
+                | Object::Member { .. }
+                | Object::Uid(_)
+                | Object::Gid(_),
+            )
+            | (Self::Credentials, Object::Credential { .. })
+            | (Self::Firewall, Object::Listen(_))
+            | (Self::BootAssessment, Object::Unit(_))
+            | (Self::Cmdline, Object::Cmdline(_)) => true,
+            (Self::DropIns(target), Object::Directive { target: of, .. }) => target == of,
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for Aggregate {

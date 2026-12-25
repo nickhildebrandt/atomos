@@ -5,9 +5,10 @@
 //! kernel says to it -- a dump of its links, a refusal with its errno and,
 //! where the socket asked, its words and the attribute it refused; the
 //! generic controller's families, ethtool's answers about the loopback and
-//! its refusals, and `nf_tables`' refusal of a process without privilege.
-//! The test's process has no capability: every request here is one any
-//! process may make.
+//! its refusals, and `nf_tables`' refusal of a process without privilege;
+//! and the sockets' diagnostics of the namespace, this process's own
+//! sockets among them. The test's process has no capability: every
+//! request here is one any process may make.
 //!
 //! Nothing is waited for: the kernel queues the first part of an answer
 //! within the `sendto` that asks for it (`netlink_unicast` runs the
@@ -16,8 +17,13 @@
 //! socket never blocks, and an answer the reader never ends fails at once
 //! as nothing come -- no timeout to set (CONTRIBUTING §5d rules 35, 38).
 
-use std::os::fd::OwnedFd;
+use std::net::{TcpListener, UdpSocket};
+use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::linux::net::SocketAddrExt as _;
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::net::UnixListener;
 
+use atomos_netlink::diagnostics::{self, Asked, Diagnostics, KernelSocket, Transport, UnixName};
 use atomos_netlink::ethtool::{self, Device, Ethtool};
 use atomos_netlink::generic::controller::{self, Controller, Families};
 use atomos_netlink::generic::{Command, Family, Generic};
@@ -319,4 +325,102 @@ fn nf_tables_refuses_its_tables_to_a_process_without_privilege() {
     )
     .expect_err("no privilege");
     assert_eq!(refused.errno(), Some(Errno::PERM.raw_os_error()));
+}
+
+/// The sockets one dump of the sockets' diagnostics lists, asked on a
+/// socket of that family and read to the dump's end.
+fn diagnosed(asked: atomos_netlink::diagnostics::Asked) -> Vec<KernelSocket> {
+    let socket = atomos_syscall::net::netlink::socket(
+        atomos_syscall::net::netlink::SOCK_DIAG,
+        Waiting::Returns,
+    )
+    .expect("a socket of the sockets' diagnostics");
+    atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
+    let request = Requests::default().framed(asked.request(), NLM_F_DUMP);
+    atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
+        .expect("sent");
+    let mut answer = request.answer();
+    let mut buffer = vec![0; 64 * 1024];
+    let mut found = Vec::new();
+    loop {
+        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("the kernel's answer, queued before this receive");
+        let heard = answer
+            .read(&buffer[..size], |message: Diagnostics| {
+                found.extend(asked.socket(&message));
+            })
+            .unwrap_or_else(|refused| panic!("{asked:?}: {}", atomos_error::said(&refused)));
+        if heard == Heard::Dumped {
+            return found;
+        }
+    }
+}
+
+/// The inode of the socket `descriptor` holds, as its link in
+/// `/proc/self/fd` names it: `socket:[<inode>]`.
+fn inode_of(descriptor: &impl AsRawFd) -> u32 {
+    let link = std::fs::read_link(format!("/proc/self/fd/{}", descriptor.as_raw_fd()))
+        .expect("the descriptor's link");
+    link.to_str()
+        .and_then(|link| link.strip_prefix("socket:["))
+        .and_then(|link| link.strip_suffix(']'))
+        .and_then(|inode| inode.parse().ok())
+        .unwrap_or_else(|| panic!("no socket's link: {}", link.display()))
+}
+
+/// Verifies: REQ-NETLINK-10. Technique: scenario. Oracle: observation.
+/// Every dump of the namespace is answered to its end, and among what the
+/// kernel lists are this process's own: a TCP listener in `LISTEN`, a
+/// UDP socket bound and not connected (`TCP_CLOSE`), each by its inode
+/// and made in one control group, and a Unix listener at an abstract name,
+/// of this process's user.
+#[test]
+fn the_kernel_lists_this_process_s_listener_datagram_socket_and_unix_name() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a listener");
+    let datagram = UdpSocket::bind("127.0.0.1:0").expect("a datagram socket");
+    let name = format!("atomos-netlink-{}", std::process::id());
+    let unix = UnixListener::bind_addr(
+        &std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).expect("a name"),
+    )
+    .expect("a Unix listener");
+    let uid = std::fs::metadata("/proc/self").expect("this process").uid();
+
+    let mut every = Vec::new();
+    for asked in Asked::EVERY {
+        every.extend(diagnosed(asked));
+    }
+    let inet = |inode: u32| {
+        every.iter().find_map(|socket| match socket {
+            KernelSocket::Inet(transport, socket) if socket.inode == inode => {
+                Some((*transport, socket.clone()))
+            }
+            _ => None,
+        })
+    };
+    let (transport, tcp) = inet(inode_of(&listener)).expect("the listener listed");
+    assert_eq!(transport, Transport::Tcp);
+    assert_eq!(tcp.local, listener.local_addr().expect("bound"));
+    assert_eq!(
+        (tcp.state, tcp.device, tcp.uid),
+        (diagnostics::LISTEN, 0, uid)
+    );
+    let (transport, udp) = inet(inode_of(&datagram)).expect("the datagram socket listed");
+    assert_eq!(transport, Transport::Udp);
+    assert_eq!(udp.local, datagram.local_addr().expect("bound"));
+    assert_eq!(udp.state, diagnostics::CLOSE);
+    assert!(tcp.cgroup.is_some(), "the control group said: {tcp:?}");
+    assert_eq!(tcp.cgroup, udp.cgroup, "one process's sockets, one group");
+
+    let unix = every
+        .iter()
+        .find_map(|socket| match socket {
+            KernelSocket::Unix(socket) if socket.inode == inode_of(&unix) => Some(socket.clone()),
+            _ => None,
+        })
+        .expect("the Unix listener listed");
+    assert_eq!(unix.name, Some(UnixName::Abstract(name.into_bytes())));
+    assert_eq!(
+        (unix.kind, unix.state, unix.uid),
+        (1, diagnostics::LISTEN, Some(uid))
+    );
 }
