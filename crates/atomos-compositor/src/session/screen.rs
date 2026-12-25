@@ -6,12 +6,12 @@
 
 use std::fmt::Debug;
 
+use atomos_display_scale::Scale;
 use atomos_event_loop::LoopHandle;
 use atomos_graphics::Renderer;
 use atomos_journal::Priority;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
-use atomos_wayland::output::Scale;
 
 use super::{Error, Session};
 use crate::compose::Check;
@@ -106,7 +106,7 @@ pub struct Head {
     /// How long its vertical blank lasts, in microseconds: the frame
     /// clock's deadlines end where it begins. 0 where there is none.
     pub vblank_duration_us: i64,
-    /// The scale it shows the logical space at (`crate::monitor`): its
+    /// The scale it shows the logical space at (`atomos_monitor`): its
     /// area of the space is its mode at this scale, and every client on it
     /// is told it.
     pub scale: Scale,

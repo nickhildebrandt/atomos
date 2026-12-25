@@ -8,7 +8,7 @@
 //! ([`udev`]) -- the part of Mutter's `MetaKms` and `MetaMonitorManager`
 //! that talks to the device.
 //!
-//! The decisions are [`plan`]'s and [`crate::monitor`]'s, pure and tested
+//! The decisions are [`plan`]'s and [`atomos_monitor`]'s, pure and tested
 //! there; this module reads the device into an [`plan::Inventory`] and turns
 //! the plan's assignments into atomic commits. A configuration is first
 //! tested (`TEST_ONLY`), then set in one blocking commit, each new head
@@ -86,7 +86,7 @@
 //! roadmap M0.101), and it holds the device's requests alone -- every
 //! decision it acts on, which head is kept, which given up, which flip is
 //! whose, what a value of a commit is, what a head is called, is
-//! [`plan`]'s, [`udev`]'s and [`crate::monitor`]'s, tested there. The
+//! [`plan`]'s, [`udev`]'s and [`atomos_monitor`]'s, tested there. The
 //! card's requests once it is read go through one trait, [`Card`] -- the
 //! card's own open on a machine --, and a head's surface is renewed
 //! through another, [`Surface`] -- a GBM surface on a machine. On a card
@@ -113,6 +113,7 @@ use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
 use atomos_journal::Priority;
+use atomos_monitor::{Candidate, edid};
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
     CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
@@ -124,8 +125,6 @@ use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::drawing::Drawing;
 use crate::logind::DeviceNumber;
-use crate::monitor::Candidate;
-use crate::monitor::edid;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
@@ -2062,17 +2061,19 @@ mod tests {
         use std::os::fd::OwnedFd;
         use std::rc::Rc;
 
+        use atomos_display_scale::Scale;
         use atomos_graphics::{
             CursorBuffer, CursorDevice, Display, Error, Frame, Granted, Offscreen, Rect, Renderer,
             Size,
         };
+        use atomos_monitor::Identity;
         use atomos_syscall::drm::{
             AtomicRequest, Blank, BlobId, Buffer, Capability, Commit, CrtcId, Flip, FramebufferId,
             Mode, PlaneId, PropertyId,
         };
         use atomos_syscall_process::Errno;
         use atomos_wayland::geometry::{Physical, Point, Size as Extent, Transform};
-        use atomos_wayland::output::{self, Output, Scale};
+        use atomos_wayland::output::{self, Output};
         use atomos_wayland::seat::KeymapFile;
         use atomos_wayland_protocols::WireString;
         use wayland_server::Display as Wayland;
@@ -2082,7 +2083,6 @@ mod tests {
         use crate::kms::plan::{self, Inventory, Object};
         use crate::kms::{Card, Kms, Objects, Running, Standing, cursor};
         use crate::logind::DeviceNumber;
-        use crate::monitor::Identity;
         use crate::paint::View;
         use crate::session::Head;
 
@@ -2347,7 +2347,7 @@ mod tests {
         /// The views of the two heads, side by side, each at `scale`: the
         /// second's corner where the first's logical width ends.
         pub(crate) fn views_at(scale: Scale) -> [View; 2] {
-            let width = scale.logical_size(Extent::<Physical>::new(64, 48)).width;
+            let width = Extent::<Physical>::new(64, 48).to_logical(scale).width;
             [0, width].map(|x| View {
                 origin: Point::new(x, 0),
                 scale,

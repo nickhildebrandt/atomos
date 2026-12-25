@@ -28,6 +28,7 @@ use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
 use atomos_compositor::time::{Clock, now_us};
+use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
@@ -35,7 +36,6 @@ use atomos_graphics::{
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
-use atomos_wayland::output::Scale;
 use atomos_wayland::quota;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::role::ShellRole;

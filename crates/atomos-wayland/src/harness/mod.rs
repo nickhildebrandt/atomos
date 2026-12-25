@@ -26,6 +26,7 @@ pub mod wire;
 
 use std::sync::Arc;
 
+use atomos_display_scale::Scale;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
@@ -36,7 +37,7 @@ use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
 use crate::descriptors::{DescriptorHandler, Descriptors};
 use crate::geometry::{Point, Size, Transform};
-use crate::output::{Identity, Mode, Output, Scale, State};
+use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
 use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
 use crate::security_context::{SecurityContext, SecurityContextState};
