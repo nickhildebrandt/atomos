@@ -39,6 +39,9 @@ atomos-secret = { workspace = true }
 # answers.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A proxy's credentials percent-decoded straight into their box, by the
+# one decoder (decision 0366).
+atomos-uri = { workspace = true }
 # A proxy's address that does not read, said as every library's error is
 # (§5d rule 22).
 thiserror = { workspace = true }

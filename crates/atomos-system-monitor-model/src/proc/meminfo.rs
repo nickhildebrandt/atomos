@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! `/proc/meminfo` (`proc_meminfo(5)`): the machine's memory and swap.
+//! `/proc/meminfo` (`proc_meminfo(5)`): the machine's memory and swap, the
+//! lines this needs taken from the one parser of the file
+//! (`atomos_syscall_process::meminfo`).
 
-use super::{Error, kilobytes, lines};
+use super::Error;
 
 /// What the file says of memory and swap, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -25,33 +27,30 @@ pub struct Memory {
     pub swap_free: u64,
 }
 
-/// Reads the file's lines this needs; the others are passed over.
+/// Reads the file's sizes this needs; the other lines are read and passed
+/// over.
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] where one of them is missing or not a size, among
-/// them `MemAvailable`, which every kernel since 3.14 writes.
+/// [`Error::Meminfo`] where the file is not as the kernel writes it, and
+/// [`Error::Malformed`] where one of the sizes is missing, among them
+/// `MemAvailable`, which every kernel since 3.14 writes.
 pub fn read(written: &[u8]) -> Result<Memory, Error> {
-    let size = |key: &[u8], why| {
-        lines(written)
-            .find_map(|line| {
-                let (name, rest) = line.split_at(line.iter().position(|byte| *byte == b':')?);
-                (name == key).then(|| kilobytes(&rest[1..]))
-            })
-            .flatten()
-            .ok_or(Error::Malformed {
-                file: "/proc/meminfo",
-                why,
-            })
+    let meminfo = atomos_syscall_process::meminfo::read(written)?;
+    let size = |name: &str, why| {
+        meminfo.bytes(name).ok_or(Error::Malformed {
+            file: "/proc/meminfo",
+            why,
+        })
     };
     Ok(Memory {
-        total: size(b"MemTotal", "it has no MemTotal")?,
-        available: size(b"MemAvailable", "it has no MemAvailable")?,
-        buffers: size(b"Buffers", "it has no Buffers")?,
-        cached: size(b"Cached", "it has no Cached")?,
-        reclaimable: size(b"SReclaimable", "it has no SReclaimable")?,
-        swap_total: size(b"SwapTotal", "it has no SwapTotal")?,
-        swap_free: size(b"SwapFree", "it has no SwapFree")?,
+        total: size("MemTotal", "it has no MemTotal")?,
+        available: size("MemAvailable", "it has no MemAvailable")?,
+        buffers: size("Buffers", "it has no Buffers")?,
+        cached: size("Cached", "it has no Cached")?,
+        reclaimable: size("SReclaimable", "it has no SReclaimable")?,
+        swap_total: size("SwapTotal", "it has no SwapTotal")?,
+        swap_free: size("SwapFree", "it has no SwapFree")?,
     })
 }
 
@@ -88,6 +87,22 @@ HugePages_Total:       0\n";
     }
 
     #[test]
+    fn a_file_its_one_parser_refuses_is_refused_with_its_reason() {
+        let text = String::from_utf8_lossy(WRITTEN).replace("Buffers", "Buf fers");
+        assert_eq!(
+            read(text.as_bytes()),
+            Err(Error::Meminfo(
+                atomos_syscall_process::meminfo::Error::Malformed { line: 4 }
+            ))
+        );
+        assert_eq!(
+            Error::Meminfo(atomos_syscall_process::meminfo::Error::Malformed { line: 4 })
+                .to_string(),
+            "/proc/meminfo is not as the kernel writes it"
+        );
+    }
+
+    #[test]
     fn a_missing_or_wrong_line_is_refused_with_which() {
         let text = String::from_utf8_lossy(WRITTEN);
         for (written, why) in [
@@ -98,7 +113,7 @@ HugePages_Total:       0\n";
             ),
             (text.replace("Buffers", "Buffer"), "it has no Buffers"),
             (
-                text.replace("Cached:          4567890 kB", "Cached: 1 MB"),
+                text.replace("Cached:          4567890 kB", "Cached:          4"),
                 "it has no Cached",
             ),
             (
@@ -107,7 +122,7 @@ HugePages_Total:       0\n";
             ),
             (text.replace("SwapTotal", "Swap"), "it has no SwapTotal"),
             (
-                text.replace("SwapFree:        8000000", "SwapFree: 18446744073709551615"),
+                text.replace("SwapFree:        8000000 kB\n", ""),
                 "it has no SwapFree",
             ),
         ] {
