@@ -12,6 +12,9 @@ description = "USB as the scan service reaches it (roadmap M22.95): the devices 
 # The scan service and the test kit's devices both reach it.
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # usbfs's calls: a device's node opened, an interface claimed and set,
 # bulk and control transfers, the device reset (decision 0125).

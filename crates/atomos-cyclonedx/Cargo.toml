@@ -13,6 +13,9 @@ description = "A bill of materials held to CycloneDX's own JSON Schema: the sche
 # (§5d rule 3, Q-597).
 domain = "test"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The documents a schema and a bill are, as atomos-engine writes them.
 serde_json = { workspace = true }

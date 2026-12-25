@@ -32,10 +32,11 @@ const PASSING: &str =
     "#!/bin/bash\ncase \"$1\" in metadata|tree) exec @CARGO@ \"$@\" ;; esac\necho \"$1: ok\"\n";
 
 /// A member's manifest: `name`, at `place` of the domain table (§5d rule
-/// 2), described by `sentence`, with `more` after its declaration.
+/// 2), described by `sentence`, atomos's own
+/// code (C-ORIGIN-1), with `more` after its declaration.
 fn member(name: &str, place: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n{more}"
+        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n\n[package.metadata.atomos.origin]\nkind = \"own\"\n{more}"
     )
 }
 

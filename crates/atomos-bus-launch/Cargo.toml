@@ -18,6 +18,9 @@ domain = "machine"
 needs = ["atomos-bus"]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The launcher's work, beside the broker it starts (decision 0228).
 atomos-bus = { workspace = true }

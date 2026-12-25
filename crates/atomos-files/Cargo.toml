@@ -18,6 +18,16 @@ identifier = "de.ts13.atomos.Files"
 needs = ["atomos-files-thumbnailer"]
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
+licence = "GPL-3.0-or-later"
+name = "nautilus"
+source = "git+https://gitlab.gnome.org/GNOME/nautilus"
+version = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
+
 [[test]]
 harness = false
 name = "window"

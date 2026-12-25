@@ -11,6 +11,9 @@ description = "The one engine for every recovery code of atomos: its kinds as ty
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The derivation of a code's keys (HKDF) and the randomness a code and a
 # proposal are drawn from: the one place atomos chooses cryptography

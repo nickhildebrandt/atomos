@@ -11,6 +11,9 @@ description = "Debian's own formats, read once (decision 0273): a control file's
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

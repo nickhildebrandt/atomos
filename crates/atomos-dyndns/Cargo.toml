@@ -15,6 +15,9 @@ domain = "network"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # HMAC-SHA256 for TSIG, the randomness of a message's id, base64, and the
 # TLS client RFC 2136's DNS over TLS is spoken with: the policy's (decision

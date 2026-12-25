@@ -11,6 +11,9 @@ description = "The shape of the catalogue of findings and the one severity (§6a
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).

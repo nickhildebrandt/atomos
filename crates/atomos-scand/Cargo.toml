@@ -28,6 +28,9 @@ domain = "desktop/session/scan-service"
 renamed = "atomos-scan-service"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A scanner's key, judged by its fingerprint; and the hash an id is made of
 # where a device names no UUID.

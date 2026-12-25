@@ -11,6 +11,9 @@ description = "The intake rule of the one upstream watch (roadmap M24.9): an ups
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The day a release came out and the day it is due, as civil dates: the
 # workspace's one library of time (decision 0200, Q3).

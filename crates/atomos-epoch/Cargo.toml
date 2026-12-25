@@ -11,6 +11,9 @@ description = "What the build scripts share to work out a cache epoch from sourc
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The workspace's manifests and lock, the features cargo resolves, and
 # FNV-1a: the readings an epoch stands on, in their leaf (R9-4).

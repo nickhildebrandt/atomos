@@ -17,6 +17,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The system bus: the name taken, the calls answered, and the caller named
 # by the bus's pidfd of it (decision 0150).

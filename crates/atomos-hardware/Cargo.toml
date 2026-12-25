@@ -11,6 +11,9 @@ description = "What an image needs of a machine's hardware, at a minimum and a r
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).

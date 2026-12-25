@@ -16,6 +16,9 @@ carried = false
 domain = "desktop/session/forecasts"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # MET's answer accepted packed with gzip, unpacked by the one bounded
 # decoder (roadmap M4.80), Debian's zlib (decision 0039), as atomos-feeds

@@ -11,6 +11,9 @@ description = "Unbound's remote control spoken over its local socket by atomos's
 [package.metadata.atomos]
 domain = "network"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The names a command carries, held to RFC 1035's bounds by the one name
 # type (decision 0271).

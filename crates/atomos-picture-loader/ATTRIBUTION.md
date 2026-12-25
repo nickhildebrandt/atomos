@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| glycin | git+https://gitlab.gnome.org/GNOME/glycin | 2.2.6 | - | MPL-2.0 OR LGPL-2.1-or-later |
+
 This crate, the decode helper of the atomos Desktop (decision 0247), takes
 the place of the loaders of **glycin** (repository
 <https://gitlab.gnome.org/GNOME/glycin>), the sandboxed image loading GNOME

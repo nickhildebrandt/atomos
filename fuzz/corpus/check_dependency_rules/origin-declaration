@@ -1,0 +1,13 @@
+[package]
+name = "atomos-a"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+follows = "1.0.1"
+licence = "MIT"
+name = "up"
+source = "git+https://example.org/up"
+version = "1.0.0"

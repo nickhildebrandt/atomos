@@ -11,6 +11,9 @@ description = "The hypervisor a machine under test runs on: QEMU, its firmware a
 [package.metadata.atomos]
 domain = "test"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).

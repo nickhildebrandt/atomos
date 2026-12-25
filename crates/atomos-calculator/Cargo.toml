@@ -17,6 +17,16 @@ domain = "desktop/apps/calculator"
 identifier = "de.ts13.atomos.Calculator"
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.1"
+licence = "GPL-3.0-or-later"
+name = "gnome-calculator"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-calculator"
+version = "51.1"
+
 # The window, its panels and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).
 [[test]]

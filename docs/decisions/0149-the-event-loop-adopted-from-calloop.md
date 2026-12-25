@@ -7,7 +7,8 @@ repositories in, change them heavily and remove a lot"; Q-596) ·
 0112](0112-atomos-s-own-smithay-fork.md) (its point 5 ends) and [decision
 0125](0125-atomos-syscall.md) (two files more followed) · [measurement
 0137](../measurements/0137-the-adopted-event-loop.md) · **Amended by:** Q-346
-(Kanidm not adopted, Identity written new)
+(Kanidm not adopted, Identity written new); block originmanifest,
+2026-12-24 (what adopted means, and the origin a crate declares)
 
 ## Context
 
@@ -195,3 +196,19 @@ Identity is Apache-2.0 and written new: Kanidm's and webauthn-rs's MPL-2.0
 files stay MPL however much they change, so nothing of them is taken in, and
 Kanidm is studied, never copied ([Q-346](../QUESTIONS.md#settled) and
 [Q-596](../QUESTIONS.md#settled) as changed). It is struck from that list.
+
+## Amendment of 2026-12-24 (block originmanifest; roadmap M0.377): what adopted means
+
+"Adopted" was defined by its mechanism -- a crate "whose files follow
+another's crate's" -- so that code taken from a Git repository (Smithay's
+protocol frontend) or translated from another language fell outside its
+wording. It is defined by what was done: another's source files taken in
+and followed file by file, whatever their language or where they are
+published, are adopted; another's program re-implemented and followed as a
+whole, release by release (rulebook R19), is ported; another's work read
+with no line translated is studied; code generated from another's data
+is generated; everything else is atomos's own. Each crate says which in its
+manifest's `[package.metadata.atomos.origin]` (CONTRIBUTING §5d rule 47,
+C-ORIGIN-1), decided by the brief that creates or changes it. "No forks"
+stands as decided: the kinds name what a crate is, never a third way to
+take another's code.

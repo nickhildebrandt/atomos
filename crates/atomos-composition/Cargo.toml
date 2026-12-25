@@ -11,6 +11,9 @@ description = "The composition model's vocabulary and record (decisions 0264 and
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-cryptography = { workspace = true }
 atomos-graph = { workspace = true }

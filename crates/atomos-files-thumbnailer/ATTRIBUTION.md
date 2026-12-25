@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| nautilus | git+https://gitlab.gnome.org/GNOME/nautilus | a471b1be560d7c21fe981bc70e6ad9202ca073f0 | a471b1be560d7c21fe981bc70e6ad9202ca073f0 | GPL-3.0-or-later |
+
 This crate, the thumbnailer of Files of the atomos Desktop, takes the place
 of the thumbnailing of **GNOME Files 52.alpha** (Nautilus, repository
 <https://gitlab.gnome.org/GNOME/nautilus>, main at commit `a471b1be`).

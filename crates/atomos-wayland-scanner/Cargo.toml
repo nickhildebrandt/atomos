@@ -13,6 +13,27 @@ description = "Rust code generated from the XML of Wayland protocols, read stric
 # and never shipped.
 domain = "tools"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
+follows = "0.31.11"
+licence = "MIT"
+name = "wayland-scanner"
+source = "crates.io"
+version = "0.31.11"
+
+# libwayland's own scanner and the protocols' grammar, at the release the
+# protocols are pinned to (atomos-wayland-protocols' pins.yaml): the rules
+# a protocol is held to, which wayland-scanner leaves out.
+[[package.metadata.atomos.origin.upstream]]
+follows = "1.26.0"
+licence = "MIT"
+name = "wayland"
+source = "git+https://gitlab.freedesktop.org/wayland/wayland"
+version = "1.26.0"
+
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }

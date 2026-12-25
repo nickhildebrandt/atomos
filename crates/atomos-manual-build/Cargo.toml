@@ -18,6 +18,9 @@ host = "tool"
 # the decode helper's PNG decoder. The tool, not the manual it builds.
 licence = "GPL-3.0-or-later"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[bin]]
 name = "atomos-manual-build"
 path = "src/main.rs"

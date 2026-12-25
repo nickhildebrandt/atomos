@@ -11,6 +11,16 @@ description = "The System Monitor's model, without a screen: GNOME System Monito
 [package.metadata.atomos]
 domain = "desktop/apps/system-monitor"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "d464bed88296cf219564e28a1232d151f801ab50"
+licence = "GPL-2.0-or-later"
+name = "gnome-system-monitor"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-system-monitor"
+version = "d464bed88296cf219564e28a1232d151f801ab50"
+
 [dependencies]
 # The accounts' lines of passwd(5), read by the one reader of them
 # (decision 0290): a process's user named.

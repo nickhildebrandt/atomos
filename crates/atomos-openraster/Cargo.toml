@@ -11,6 +11,9 @@ description = "OpenRaster, the image editor's project file: the layer stack, the
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The ZIP container, written by atomos's one ZIP writer (decision 0135).
 atomos-archive = { workspace = true }

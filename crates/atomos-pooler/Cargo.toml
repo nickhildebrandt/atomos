@@ -11,6 +11,9 @@ description = "The atomos pooler for PostgreSQL (decision 0158): sessions lent a
 [package.metadata.atomos]
 domain = "machine"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Its error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

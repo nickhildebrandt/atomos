@@ -14,6 +14,25 @@ description = "GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact i
 domain = "desktop/apps/calculator"
 renamed = "atomos-calculator-multiprecision"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "7db155b537cb791b133341f99f68371d86ee7fa4c79aacfbc376d72d23c70531"
+follows = "1.7.1"
+licence = "LGPL-3.0+"
+name = "gmp-mpfr-sys"
+source = "crates.io"
+version = "1.6.8"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "07a8857882aec59d27254b02481c709327c13de6fad1da60bfc4f9783eaaa61e"
+follows = "1.30.0"
+licence = "LGPL-3.0+"
+name = "rug"
+source = "crates.io"
+version = "1.28.1"
+
 [dependencies]
 thiserror = { workspace = true }
 

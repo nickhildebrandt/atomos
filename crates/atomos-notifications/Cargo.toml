@@ -16,6 +16,16 @@ carried = false
 domain = "desktop/session/notifications"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
+
 [dependencies]
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).

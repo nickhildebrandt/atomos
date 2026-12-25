@@ -22,6 +22,16 @@ domain = "desktop/apps/console"
 identifier = "de.ts13.atomos.ConsoleHost"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.0"
+licence = "GPL-3.0-or-later"
+name = "console"
+source = "git+https://gitlab.gnome.org/GNOME/console"
+version = "51.0"
+
 [dependencies]
 # What the processes of a shell's unit give its terminal: rights, another
 # machine, a container -- the rules the Console's model ports.

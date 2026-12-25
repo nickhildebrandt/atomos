@@ -11,6 +11,9 @@ description = "The decisions of atomos's own replication of the volumes that do 
 [package.metadata.atomos]
 domain = "machine"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

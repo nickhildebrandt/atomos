@@ -11,6 +11,9 @@ description = "DNS's wire format, read and written once (decision 0271): names w
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

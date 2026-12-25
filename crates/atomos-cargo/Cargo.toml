@@ -12,6 +12,9 @@ description = "Cargo's files as the workspace reads them -- a manifest and the l
 # Read by the build's cache epochs and by the CI's driver alike.
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

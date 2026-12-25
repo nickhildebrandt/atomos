@@ -11,6 +11,9 @@ description = "The microphones of the apps that record sound, the Sound Recorder
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The journal a provider that cannot start is said in, as every app of the
 # desktop says its failures.

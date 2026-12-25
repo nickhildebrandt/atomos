@@ -17,6 +17,16 @@ domain = "desktop/apps/system-monitor"
 identifier = "de.ts13.atomos.SystemMonitor"
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "d464bed88296cf219564e28a1232d151f801ab50"
+licence = "GPL-2.0-or-later"
+name = "gnome-system-monitor"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-system-monitor"
+version = "d464bed88296cf219564e28a1232d151f801ab50"
+
 # The window, its pages and dialogs on a headless display, fed by a source
 # of the tests' own: GTK on one thread, the harness's (decision 0104).
 [[test]]

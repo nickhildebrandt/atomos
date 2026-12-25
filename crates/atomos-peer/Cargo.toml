@@ -11,6 +11,9 @@ description = "A caller named and judged by its pidfd (decision 0216): the proce
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The lines of /etc/passwd, read by the one reader of the account
 # databases (decision 0290).

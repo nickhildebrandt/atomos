@@ -18,6 +18,16 @@ domain = "desktop/apps/weather"
 identifier = "de.ts13.atomos.Weather"
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "3562504700f35a5b6ca69c66061736c47eebe885"
+licence = "GPL-2.0-or-later"
+name = "gnome-weather"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-weather"
+version = "3562504700f35a5b6ca69c66061736c47eebe885"
+
 # The window, its pages, popovers and the search provider on a headless
 # display and a private bus: GTK on one thread, the harness's (decision
 # 0104).

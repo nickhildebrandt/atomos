@@ -16,6 +16,9 @@ desktop = true
 domain = "desktop/session/session-manager"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # D-Bus without GLib: the person's session bus it serves on, logind on the
 # system bus (decision 0150).

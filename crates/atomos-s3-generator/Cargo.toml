@@ -11,6 +11,20 @@ description = "Rust code generated from AWS's Smithy model of S3, the model held
 [package.metadata.atomos]
 domain = "tools"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+# s3s's generator, `codegen/` beside s3s's crate in its repository, is no
+# published crate: it is declared as the release of s3s whose commit it is
+# read at (decision 0348).
+[[package.metadata.atomos.origin.upstream]]
+checksum = "030a43692a1fd97bbd2c594eeaad8f5c1e452a9d29ad6a3eebce1650937c4a77"
+follows = "0.17.0"
+licence = "Apache-2.0"
+name = "s3s"
+source = "crates.io"
+version = "0.17.0"
+
 [dependencies]
 # The model held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }

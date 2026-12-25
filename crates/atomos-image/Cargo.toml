@@ -11,6 +11,9 @@ description = "squashfs, initramfs and UKI encoders"
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A squashfs block read back, Zstandard decoded by the one bounded decoder
 # (roadmap M4.80), refused past what a block may be.

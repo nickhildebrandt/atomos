@@ -11,6 +11,9 @@ description = "The one reader of the account databases' lines: an entry of passw
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

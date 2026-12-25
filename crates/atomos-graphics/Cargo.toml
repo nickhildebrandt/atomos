@@ -11,6 +11,9 @@ description = "The one place atomos talks to Mesa: EGL displays and contexts, GL
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A client's DMA-BUF asked what it is, and how long, before it is imported
 # (atomos_syscall::dmabuf::length).

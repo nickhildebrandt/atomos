@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 9f080c5995282071e9c42c5e1e44ff40330c0cde | - | GPL-2.0-or-later |
+
 This crate, what the shell of the atomos Desktop and its providers share
 (decision 0262), ports nothing of GNOME's: the interfaces
 `de.ts13.atomos.Shell.LiveItems1` and `de.ts13.atomos.Shell.DateMenu1` are

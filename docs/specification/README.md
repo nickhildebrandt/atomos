@@ -123,7 +123,6 @@ at the rates that measurement assumes.
 | --- | --- | --- | --- |
 | ci/ | critical | CONTRIBUTING §10; CONTRIBUTING §7a | a check of the CI that fails open hides others' defects; one still in shell or Python has its breakers as its depth until it is ported (§7a rule 10) |
 | ci/adopted.py | major | REQ-CI-542 | an upstream fix to adopted code missed shows when the watch fails |
-| ci/adopted.tsv | major | REQ-CI-542 | the versions adopted code follows |
 | ci/affected.py | critical | REQ-CI-484; REQ-CI-485; REQ-CI-486; REQ-CI-487 | how much a block is tested |
 | ci/bounded-programs.py | major | REQ-CI-548 | the reading of programs a test runs without a bound |
 | ci/bounded-programs.tsv | major | REQ-CI-548 | the programs a test drives while they run |
@@ -741,6 +740,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/motion.rs | critical | [0257](../decisions/0257-the-desktop-s-one-motion.md); CONTRIBUTING §5d | the rule of the desktop's one motion; a false pass lets the gate pass a departure |
 | crates/atomos-conformance/src/names/ | critical | CONTRIBUTING §5d; REQ-CI-40; REQ-CI-43; REQ-CI-45; REQ-CI-47 | the rules of names; a false pass lets the gate pass a name the rules refuse |
 | crates/atomos-conformance/src/order/ | minor | REQ-CI-544; REQ-CI-545 | derive and import order |
+| crates/atomos-conformance/src/origin/ | critical | CONTRIBUTING §5d; REQ-CI-635 | rule C-ORIGIN-1, every crate's origin held to its attribution and to the hashes kept of its upstreams; a false pass lets a crate say another origin than it has |
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
 | crates/atomos-conformance/src/pages.rs | critical | CONTRIBUTING §8 | the rule that every page is reached by links; a false pass lets a page fall out of the brain |
 | crates/atomos-conformance/src/panics.rs | critical | CONTRIBUTING §6; REQ-CI-42 | the rule of no unwrap and no expect outside the tests; a false pass lets a panic into the product |

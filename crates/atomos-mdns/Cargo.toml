@@ -11,6 +11,9 @@ description = "DNS-SD over multicast DNS, asked once (decision 0224): a question
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The admission's word on the machine's own addresses, run in a network of
 # its own whose addresses the test names: its `main` enters the network
 # before any thread is made (atomos_testkit::network_namespace).

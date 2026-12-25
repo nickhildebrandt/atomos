@@ -14,6 +14,9 @@ description = "The module standard library"
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
 # which the usual test harness has no way to express.

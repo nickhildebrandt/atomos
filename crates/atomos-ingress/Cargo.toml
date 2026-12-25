@@ -15,6 +15,9 @@ domain = "network"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }

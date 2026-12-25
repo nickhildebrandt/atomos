@@ -16,6 +16,9 @@ carried = false
 domain = "desktop/session/location"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The machine's private randomness, which the offset is drawn from
 # (decision 0074).

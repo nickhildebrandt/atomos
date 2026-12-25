@@ -29,7 +29,12 @@ fixtures, and is the reference, not a candidate: C, and a program called.
 1. **QR codes are written by `atomos-qr`'s module `encode`, adopted from
    qrcodegen 1.8.0**: `ci/adopted.tsv` names it and its `.crate`'s
    checksum, `ci/adopted/qrcodegen.sha256` its one file, `src/lib.rs`, and
-   `ATTRIBUTION.md` its MIT notice.
+   `ATTRIBUTION.md` its MIT notice. *Amended 2026-12-24* (block
+   originmanifest, roadmap M0.377; [decision 0125](0125-atomos-syscall.md)'s
+   amendment of that day): `ci/adopted.tsv` is deleted; atomos-qr's
+   manifest declares qrcodegen 1.8.0 with its checksum beside rqrr and
+   quirc, and `ci/adopted/qrcodegen.units` records the one unit of its
+   `src/`, which the writer follows.
 2. **One table for each fact.** The writer uses the reader's versions and
    blocks, its format and version codewords and their places
    (`format::format_places`, `format::version_places`, shared by both),

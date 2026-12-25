@@ -11,6 +11,9 @@ description = "The Public Suffix List as Debian's `publicsuffix` installs it: it
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

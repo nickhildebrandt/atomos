@@ -11,6 +11,9 @@ description = "What every app of the atomos Desktop is built on: the application
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The kit on a headless display: GTK on one thread, the harness's.
 [[test]]
 harness = false

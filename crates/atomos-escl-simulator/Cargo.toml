@@ -11,6 +11,9 @@ description = "An eSCL scanner simulated, as real devices answer and fail, on th
 [package.metadata.atomos]
 domain = "test"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The fingerprint of the key a scanner presents, as a person confirms it
 # (decision 0224).

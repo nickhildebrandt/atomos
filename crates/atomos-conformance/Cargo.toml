@@ -11,6 +11,9 @@ description = "The repository's rules as pure functions over the tree a commit h
 [package.metadata.atomos]
 domain = "tools"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Cargo's configuration read by its one reader, held to the processor
 # atomos's baseline names (§5, decision 0301), and `Cargo.lock` by the

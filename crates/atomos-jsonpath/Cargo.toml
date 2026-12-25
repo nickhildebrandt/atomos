@@ -11,6 +11,9 @@ description = "RFC 9535 JSONPath over a JSON value: a query read and held to its
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # atomos's one Unicode version, which the General Category table is
 # generated for and held to as it is built.

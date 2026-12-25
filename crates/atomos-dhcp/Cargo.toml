@@ -11,6 +11,9 @@ description = "DHCPv4 and the IPv4 address a link learns (decision 0137): one co
 [package.metadata.atomos]
 domain = "network"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The workspace's one seeded stream, which link-local's candidates and a
 # foreign network's order of options are drawn from (CONTRIBUTING.md §5d

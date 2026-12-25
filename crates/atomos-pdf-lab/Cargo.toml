@@ -11,6 +11,9 @@ description = "The PDF engine's reference lab (decision 0254 section 8): the cor
 [package.metadata.atomos]
 domain = "tools"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A tar member's kind and a ZIP entry's, as both sides of the formats
 # name them (decision 0135).

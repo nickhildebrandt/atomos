@@ -11,6 +11,9 @@ description = "The one XML reader of atomos: a document from anyone read into a 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The place of what is refused and of each element, as a line and a column:
 # atomos-yaml's Location and Lines, the one place type of every text format

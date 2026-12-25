@@ -11,6 +11,9 @@ description = "What a machine's TPM attests, worked out without a TPM: the firmw
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # SHA-256, the digest of the bank replayed and of an event's data (decision
 # 0074).

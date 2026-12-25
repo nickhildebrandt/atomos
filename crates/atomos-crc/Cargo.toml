@@ -11,6 +11,9 @@ description = "The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).

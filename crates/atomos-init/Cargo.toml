@@ -15,6 +15,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-error = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's

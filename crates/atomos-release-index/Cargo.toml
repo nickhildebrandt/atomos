@@ -11,6 +11,9 @@ description = "The release index and its timestamp (decision 0300, roadmap M24.7
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The composite signature's namespaces, one for each of the two notes
 # (decision 0074, RFC 10073 section 3.2), and SHA-512, which names an index

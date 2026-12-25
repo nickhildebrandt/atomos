@@ -11,6 +11,9 @@ description = "CBOR (RFC 8949), read and written once (decision 0322): definite-
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

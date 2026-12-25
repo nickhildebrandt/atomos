@@ -11,6 +11,9 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

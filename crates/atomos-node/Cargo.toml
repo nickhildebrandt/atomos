@@ -15,6 +15,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A field journald compressed -- with Zstandard, its default, or with XZ --
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd

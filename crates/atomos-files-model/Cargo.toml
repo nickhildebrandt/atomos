@@ -11,6 +11,23 @@ description = "Files's model, without a screen: folders listed and sorted, locat
 [package.metadata.atomos]
 domain = "desktop/apps/files"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
+licence = "GPL-3.0-or-later"
+name = "nautilus"
+source = "git+https://gitlab.gnome.org/GNOME/nautilus"
+version = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "2.84.4"
+licence = "LGPL-2.1-or-later"
+name = "glib"
+source = "git+https://gitlab.gnome.org/GNOME/glib"
+version = "2.84.4"
+
 [dependencies]
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).

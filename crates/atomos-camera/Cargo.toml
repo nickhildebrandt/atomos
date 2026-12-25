@@ -17,6 +17,16 @@ domain = "desktop/apps/camera"
 identifier = "de.ts13.atomos.Camera"
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
+licence = "GPL-3.0-or-later"
+name = "snapshot"
+source = "git+https://gitlab.gnome.org/GNOME/snapshot"
+version = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
+
 # The window, the portal's answers, the cameras plugged in and out, the
 # pictures and videos taken from a test source, on a headless display: GTK
 # on one thread, the harness's (decision 0104).

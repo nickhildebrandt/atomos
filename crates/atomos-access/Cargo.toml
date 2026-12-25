@@ -11,6 +11,9 @@ description = "What every asker of atomos shares (decision 0297): whether the pe
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An error made a verdict's reason, said with every cause under it (§5d
 # rule 39).

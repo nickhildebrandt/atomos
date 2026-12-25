@@ -83,6 +83,7 @@ mod module_contract;
 mod motion;
 mod names;
 pub mod order;
+pub mod origin;
 pub mod owners;
 mod pages;
 mod panics;
@@ -103,7 +104,7 @@ mod secrets;
 mod settings;
 pub mod specification;
 mod starters;
-mod surfaces;
+pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
 mod temporary_code;
@@ -567,6 +568,7 @@ pub const RULES: &[Rule] = &[
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     domains::DECLARED,
+    origin::RULE,
     form::MANIFESTS,
     form::ROOTS,
     errors::RESULTS,
@@ -946,6 +948,7 @@ mod tests {
                 "C-DEPS-2",
                 "C-MANIFEST-1",
                 "C-CRATES-3",
+                "C-ORIGIN-1",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
             ]

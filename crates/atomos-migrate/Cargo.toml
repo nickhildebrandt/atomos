@@ -11,6 +11,9 @@ description = "The executor of migrations (roadmap M16.7) and its contract with 
 [package.metadata.atomos]
 domain = "plane/control"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A plan's steps are the module kit's declared migrations, its generations
 # and its limits those of decision 0051 (roadmap M16.1).

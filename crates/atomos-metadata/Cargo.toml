@@ -11,6 +11,9 @@ description = "A picture's metadata, the one reader and writer of it: the EXIF o
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A PNG's chunks, walked by the one reader of its framing (decision 0251).
 atomos-png = { workspace = true }

@@ -18,8 +18,10 @@ socket's filter and its sender's credentials;
 [0139](0139-the-desktop-s-helpers-confine-themselves.md);
 [0149](0149-the-event-loop-adopted-from-calloop.md);
 [0205](0205-the-central-search-s-names-index.md); §6 changed 2026-12-22
-by the coordinator (roadmap M0.123), the watch made a work item; and by
-roadmap M21.7 (2026-12-23), the Network Manager's calls · **Supersedes:**
+by the coordinator (roadmap M0.123), the watch made a work item; by
+roadmap M21.7 (2026-12-23), the Network Manager's calls; and §6 amended
+2026-12-24 (block originmanifest, roadmap M0.377): the record declared in
+the manifest · **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -348,3 +350,49 @@ that makes a system call depends on it, PID 1 among them.
   amendment brought, leave, and the compositor's udev socket is given its
   filter through `net::filter`, locked; the raw call of `SO_ATTACH_FILTER`
   stays the one it had (the standing review, R33-20).
+
+## Amendment of 2026-12-24 (block originmanifest; roadmap M0.377, M3.88; archreview-r20 R20-1)
+
+§6's record is no list kept beside the crates any more. Two adopted crates
+(atomos-jinja and atomos-wayland) were on no row of `ci/adopted.tsv`, and
+every check read from the list's rows to the crates, never from the crates
+to the list, so an adopted crate not on it passed every gate. The root
+cause was that nothing declared what a crate is. So:
+
+- **Every crate declares its origin in its manifest**,
+  `[package.metadata.atomos.origin]`: `own`, `adopted`, `ported`,
+  `studied` or `generated` (CONTRIBUTING §5d rule 47 defines each), and for
+  every kind but `own` each upstream -- its name, source, the version taken,
+  the version followed, its licence and, for an adopted crates.io release,
+  its `.crate`'s SHA-256, which `ci/adopted.tsv` held. One typed reader in
+  `atomos-conformance` reads it.
+- **`ci/adopted.tsv` is deleted**: the register is derived from the
+  manifests (`cargo xtask adopted register`), and the advisories' lock with
+  it. `ci/adopted/<upstream>.sha256` stays: a set an upstream, over every
+  crate that adopts it (atomos-syscall and atomos-syscall-process share
+  rustix's: each crate lists its own files, the lists disjoint, their union
+  the set).
+- **`cargo xtask adopted check` is replaced** by stage 1's conformance rule
+  C-ORIGIN-1, which holds the manifest, the `ATTRIBUTION.md` head of the one
+  template and an adopted crate's file list -- total over its `src/` --
+  equal both ways. A Git upstream (Smithay, at commit c1328901) is declared
+  in the same form as a crates.io one.
+- `ci/adopted.py`'s `record` is deleted (decision 0200); its `watch` reads
+  the derived register until 01-onewatch moves it into the CI's driver,
+  each crates.io release followed on one line however many crates follow
+  it.
+- **An upstream followed at a Git commit is judged by its release.** No
+  advisory database names a commit, so an adopted Git upstream that
+  publishes its crate on crates.io too names the release `published`
+  nearest below the commit followed, with that release's `.crate` SHA-256:
+  the lock carries it, an advisory against it fails as against any release
+  followed, and a fix the commit already has is cleared by a row of
+  `ci/adopted-advisories.tsv` (Smithay: 0.7.0 below c1328901). Whether that
+  release is yanked is not asked, nor a yank failed: it withdraws the
+  release, not the commit. The stage's note on Git upstreams stays.
+- **A kept file is any path from the upstream's root**, none outside it, so
+  that an origin that is no crate is expressed in the same form: quirc's
+  `lib/` files as atomos-qr's second upstream, libwayland's `src/scanner.c`
+  and `protocol/wayland.dtd` as atomos-wayland-scanner's, each by its
+  SHA-256; `cargo xtask adopted compare` holds the kept files to a
+  release's and fails each one changed or gone.

@@ -11,6 +11,9 @@ description = "Each compression a stream is read in, decoded by Debian's librari
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The compressions decoded, Debian's libraries each (decision 0039):
 # deflate's three framings by zlib, xz and lzma by liblzma, Zstandard by

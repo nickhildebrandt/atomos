@@ -16,6 +16,9 @@ domain = "test"
 # image carries (decision 0263).
 host = "tool"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[bin]]
 name = "atomos-hardware-harness"
 path = "src/main.rs"

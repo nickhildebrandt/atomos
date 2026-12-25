@@ -11,6 +11,33 @@ description = "The S3 protocol as atomos serves it, adopted from s3s (decision 0
 [package.metadata.atomos]
 domain = "network"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "030a43692a1fd97bbd2c594eeaad8f5c1e452a9d29ad6a3eebce1650937c4a77"
+follows = "0.17.0"
+licence = "Apache-2.0"
+name = "s3s"
+source = "crates.io"
+version = "0.17.0"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "330996b9a24804b3df4ad37e62e7817968857d99cf6029c21512b6b64b97f645"
+follows = "0.17.0"
+licence = "Apache-2.0"
+name = "s3s-sigv4"
+source = "crates.io"
+version = "0.17.0"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "918b207c39474baef4774355100e712dfea46020e3289ddd5b4bc6e21927b826"
+follows = "0.17.0"
+licence = "Apache-2.0"
+name = "s3s-rfc2047"
+source = "crates.io"
+version = "0.17.0"
+
 [dependencies]
 # SigV4's HMAC-SHA-256 and SHA-256, a signature compared in constant time,
 # and the protocol's checksums: the one cryptography crate (decision 0074).

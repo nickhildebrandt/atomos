@@ -11,6 +11,9 @@ description = "The kernel's mount table, `/proc/self/mountinfo`, read by one pur
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

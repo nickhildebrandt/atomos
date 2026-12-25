@@ -17,6 +17,21 @@ carried = false
 domain = "machine"
 role = "helper"
 
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "Apache-2.0"
+name = "dbus-broker"
+source = "git+https://github.com/bus1/dbus-broker"
+version = "v37"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "AFL-2.1 OR GPL-2.0-or-later"
+name = "dbus"
+source = "git+https://gitlab.freedesktop.org/dbus/dbus"
+version = "dbus-1.16.6"
+
 # The bus's two programs together, this test's binary playing the launcher
 # and the broker traced: its `main` plays its part before anything else,
 # which a libtest harness, starting its threads first, could not.

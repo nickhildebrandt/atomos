@@ -11,6 +11,9 @@ description = "The recipes of the base line: how atomos builds one upstream rele
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # What `cargo tree` prints of a cargo build, read by its one reader: the
 # effective features of a cargo recipe (brief recipeeffective, item 2).

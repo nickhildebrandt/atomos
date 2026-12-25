@@ -14,6 +14,9 @@ description = "Planner, cache keys, execution, build sandbox and delivery, and w
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[test]]
 # Both halves in one binary, as the sandbox's own tests are: a whole build
 # runs its package step in the build sandbox, whose inside this binary is.

@@ -11,6 +11,9 @@ description = "The D-Bus protocol as atomos speaks it: types and signatures, mar
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A name a program asks the bus for is atomos's own, built from its
 # namespace, or a standard's, by construction (decision 0319).

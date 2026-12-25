@@ -18,6 +18,16 @@ identifier = "de.ts13.atomos.SystemSettings"
 needs = ["atomos-picture-loader"]
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "636312669359ad271317248032734f688c822da2"
+licence = "GPL-2.0-or-later"
+name = "gnome-control-center"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-control-center"
+version = "636312669359ad271317248032734f688c822da2"
+
 # The window, its sidebar, search and pages on a headless display, each
 # page's service played in the tests' process: GTK on one thread, the
 # harness's (decision 0104).

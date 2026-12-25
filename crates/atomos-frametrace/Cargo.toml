@@ -11,6 +11,9 @@ description = "The fluidity harness of the atomos Desktop: the kernel's frame tr
 [package.metadata.atomos]
 domain = "test"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # How the harness shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }

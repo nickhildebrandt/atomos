@@ -11,6 +11,9 @@ description = "Linux-PAM's binding, the login daemon's alone: a transaction star
 [package.metadata.atomos]
 domain = "desktop/session/login"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A conversation's answers -- a password among them -- wiped when they go,
 # on this side of the library as on PAM's (DQ-12), and never printed

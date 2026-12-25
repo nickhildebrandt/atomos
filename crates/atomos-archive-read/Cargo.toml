@@ -11,6 +11,9 @@ description = "The archive formats atomos reads itself: tar -- ustar, pax and GN
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A member's kind, an entry's method, encryption, system and time, the
 # record an entry is copied by and the formats' layouts: what a reader and

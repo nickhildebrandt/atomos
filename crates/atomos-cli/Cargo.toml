@@ -15,6 +15,9 @@ domain = "cli"
 # (crates/atomos-programs): a program of the build host, in no image.
 host = "command-line"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The Debian package a release is (decision 0069), made by cargo-deb through
 # ci/release-package.sh, which writes what is generated -- the copyright file
 # from the lock, the changelog, the manual pages and the completion scripts --

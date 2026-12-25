@@ -11,6 +11,9 @@ description = "Netlink, framed and read once (decision 0312): a request with its
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The prefixes and families the route family's objects are said in: the
 # network plan's, so that what the kernel has and what the plan wants are

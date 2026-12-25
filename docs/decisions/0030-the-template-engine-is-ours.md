@@ -240,6 +240,12 @@ answers, not robustness: a MiniJinja fix for a panic or an unbounded loop in
 code the engine still shares would pass it unseen. The row of
 `ci/adopted.tsv` and `ci/adopted/minijinja.sha256` are roadmap M3.88's;
 `crates/atomos-jinja/ATTRIBUTION.md` names the files they will keep.
+*Amended 2026-12-24* (block originmanifest, roadmap M0.377; [decision
+0125](0125-atomos-syscall.md)'s amendment of that day): `ci/adopted.tsv` is
+deleted and no row of M3.88's comes; the crate's manifest declares
+MiniJinja in `[package.metadata.atomos.origin]`, `ci/adopted/minijinja.sha256`
+keeps the files followed, stage 1's rule C-ORIGIN-1 holds the two to
+`ATTRIBUTION.md`, and the register is derived from the manifests.
 
 The copy and its patch are gone, and with them the rule for carrying a
 dependency's fix and the directory it lived in (the owner, 2026-10-16). The

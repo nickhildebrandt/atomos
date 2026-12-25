@@ -11,6 +11,9 @@ description = "GNU gettext's message catalogues: a PO file read and held complet
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

@@ -11,6 +11,9 @@ description = "atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decis
 [package.metadata.atomos]
 domain = "machine"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The TPM, through its module `tpm`, the one place atomos's code talks to
 # one (decision 0074); a key's public half and its signature in DER, and

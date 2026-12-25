@@ -11,6 +11,9 @@ description = "The one append-only log engine (decision 0307): entries and their
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The tree's SHA-256, a checkpoint's base64 and the composite signature
 # every checkpoint is signed with: the policy's (§4, decision 0074).

@@ -11,6 +11,9 @@ description = "The PulseAudio native protocol, without a socket: a client's pack
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

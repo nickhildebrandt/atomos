@@ -14,6 +14,9 @@ description = "The vulnerability scan (round 16): the feeds it reads -- Debian's
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: unpacked by the one bounded decoder (roadmap M4.80),

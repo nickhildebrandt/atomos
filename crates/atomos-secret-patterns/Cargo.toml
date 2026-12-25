@@ -11,6 +11,9 @@ description = "The secrets scan of one file (decision 0059): what reads as a key
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The scan's expressions, each written as Python's `re` matched it, the
 # look-arounds the crate lacks as tests of the character beside a match.

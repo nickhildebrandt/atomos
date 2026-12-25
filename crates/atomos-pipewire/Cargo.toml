@@ -11,6 +11,9 @@ description = "PipeWire's native protocol as atomos speaks it: SPA's POD read an
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The connection's socket, the descriptors that come beside its bytes
 # (SCM_RIGHTS), the waits on it and the runtime directory it is reached

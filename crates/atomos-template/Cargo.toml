@@ -11,6 +11,9 @@ description = "Rendering a file template with a set of values: the pure half, wi
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-jinja = { workspace = true }
 thiserror = { workspace = true }

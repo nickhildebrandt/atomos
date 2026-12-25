@@ -11,6 +11,9 @@ description = "eSCL, the scan protocol of AirScan and Mopria, as a client speaks
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The one HTTPS client (Q-237), whose agents the client is handed: every
 # agent is its (§5d rule 38), the tests' as the scan service's; and its

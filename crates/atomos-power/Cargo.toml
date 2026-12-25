@@ -16,6 +16,9 @@ carried = false
 domain = "machine"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # systemd's manager asked to power the machine off at an empty battery,
 # on its private socket (roadmap M22.73): D-Bus as atomos speaks it

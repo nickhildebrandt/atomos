@@ -17,6 +17,16 @@ domain = "desktop/apps/sound-recorder"
 identifier = "de.ts13.atomos.SoundRecorder"
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "902c7ee099f63c91d5c8b901987825b869c0fffa"
+licence = "GPL-2.0-or-later"
+name = "vocalis"
+source = "git+https://gitlab.gnome.org/World/vocalis"
+version = "902c7ee099f63c91d5c8b901987825b869c0fffa"
+
 # The window, its pages, rows and dialogs on a headless display, recording
 # from a test source: GTK on one thread, the harness's (decision 0104).
 [[test]]

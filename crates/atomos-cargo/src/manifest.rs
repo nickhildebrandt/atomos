@@ -7,7 +7,11 @@
 //! builds: its package's name, its `[[bin]]` targets, the workspace's
 //! members, and the facts `[package.metadata.atomos]` declares of the
 //! program, which the one table of atomos's programs is derived from
-//! (`atomos-programs`).
+//! (`atomos-programs`). The crate's origin, declared beside them in
+//! `[package.metadata.atomos.origin]` and its
+//! `[[package.metadata.atomos.origin.upstream]]` (decision 0149), is no
+//! fact of the program: it is read past here, and by the repository's rule
+//! of origins alone (`atomos-conformance`, C-ORIGIN-1).
 //!
 //! Nothing is decided by a crate's name. A crate is the workspace's when the
 //! workspace's manifest gives it a `path` in `[workspace.dependencies]`; any
@@ -107,6 +111,10 @@ enum Table {
     Binary,
     /// `[package.metadata.atomos]`.
     Program,
+    /// `[package.metadata.atomos.origin]` and its
+    /// `[[package.metadata.atomos.origin.upstream]]`: the crate's origin,
+    /// no fact of its program.
+    Origin,
     Other,
 }
 
@@ -122,7 +130,10 @@ enum Table {
 /// for a `path` or `package` that is no string, for a package's or a
 /// `[[bin]]`'s name that is no string, for `members` or `exclude` that are
 /// no list of strings, and for a program's fact outside
-/// `[package.metadata.atomos]`, under a dotted key, of another form than a
+/// `[package.metadata.atomos]` -- in another table under it than the
+/// crate's origin, `[package.metadata.atomos.origin]` and its
+/// `[[package.metadata.atomos.origin.upstream]]`, which are read past --
+/// under a dotted key, of another form than a
 /// string, `true`, `false` or an array of strings, or declared twice.
 pub fn read(text: &str) -> Result<Manifest, Error> {
     let mut manifest = Manifest::default();
@@ -133,35 +144,12 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
         match statement {
             Statement::Header { names, array, line } => {
                 at.clone_from(&names);
-                let names: Vec<&str> = names.iter().map(String::as_str).collect();
-                table = match (array, names.as_slice()) {
-                    (false, ["dependencies"]) => Table::Linked,
-                    (false, ["workspace"]) => Table::Members,
-                    (false, ["workspace", "dependencies"]) => Table::Workspace,
-                    (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
-                    (false, ["package"]) => Table::Package,
-                    (true, ["bin"]) => Table::Binary,
-                    (false, ["package", "metadata", "atomos"]) => Table::Program,
-                    (_, ["package", "metadata", "atomos", ..]) => {
-                        return Err(refused(
-                            line,
-                            "a program's facts in another table than [package.metadata.atomos]",
-                        ));
-                    }
-                    (_, ["patch" | "replace", ..]) => {
-                        return Err(refused(
-                            line,
-                            "a crate put in place of a registry's, which no rule allows",
-                        ));
-                    }
-                    (_, names) if names.iter().any(|name| name.ends_with("dependencies")) => {
-                        return Err(refused(line, "a table of dependencies of another form"));
-                    }
-                    _ => Table::Other,
-                };
+                table = table_of(&names, array, (text, line))?;
             }
             Statement::Pair { key, value, line } => {
-                if table != Table::Program && reaches_the_facts(&at, &key, &value) {
+                if !matches!(table, Table::Program | Table::Origin)
+                    && reaches_the_facts(&at, &key, &value)
+                {
                     return Err(refused(
                         line,
                         "a program's facts in another table than [package.metadata.atomos]",
@@ -214,12 +202,40 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
                     Table::Package | Table::Binary | Table::Members | Table::Program => {
                         described(&mut manifest, table, (&key, &value), (text, line))?;
                     }
-                    Table::Root | Table::Other => {}
+                    Table::Root | Table::Origin | Table::Other => {}
                 }
             }
         }
     }
     Ok(manifest)
+}
+
+/// The table a header opens -- `[names]`, or `[[names]]` where `array` --
+/// or its line `line` of `text` refused for its form.
+fn table_of(names: &[String], array: bool, (text, line): (&str, usize)) -> Result<Table, Error> {
+    let refused = |form| Err(refusal(text, line, form));
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    Ok(match (array, names.as_slice()) {
+        (false, ["dependencies"]) => Table::Linked,
+        (false, ["workspace"]) => Table::Members,
+        (false, ["workspace", "dependencies"]) => Table::Workspace,
+        (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
+        (false, ["package"]) => Table::Package,
+        (true, ["bin"]) => Table::Binary,
+        (false, ["package", "metadata", "atomos"]) => Table::Program,
+        (false, ["package", "metadata", "atomos", "origin"])
+        | (true, ["package", "metadata", "atomos", "origin", "upstream"]) => Table::Origin,
+        (_, ["package", "metadata", "atomos", ..]) => {
+            return refused("a program's facts in another table than [package.metadata.atomos]");
+        }
+        (_, ["patch" | "replace", ..]) => {
+            return refused("a crate put in place of a registry's, which no rule allows");
+        }
+        (_, names) if names.iter().any(|name| name.ends_with("dependencies")) => {
+            return refused("a table of dependencies of another form");
+        }
+        _ => Table::Other,
+    })
 }
 
 /// The refusal of line `line` of `text` for the form `form`.
@@ -515,6 +531,51 @@ mod tests {
                     line,
                     text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
                     form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// Requirement: the crate's origin, declared under
+    /// `[package.metadata.atomos]` in its own two tables, is read past and
+    /// changes no fact of the program; any other table under it is still
+    /// refused. Technique: partition -- the facts with and without the
+    /// origin's tables, and the tables beside them the origin's are not.
+    /// Oracle: the facts as written, and the reader's own refusals.
+    #[test]
+    fn the_crate_s_origin_is_read_past_and_no_fact_of_its_program() {
+        let facts = "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\nrole = \"app\"\n";
+        let origin = "\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n\
+                      [[package.metadata.atomos.origin.upstream]]\nname = \"a\"\n\
+                      source = \"crates.io\"\nversion = \"1.0.0\"\n\n\
+                      [[package.metadata.atomos.origin.upstream]]\nname = \"b\"\n\
+                      version = \"2.0.0\"\n\n[dependencies]\nlinked = { workspace = true }\n";
+        let alone = read_whole(&format!(
+            "{facts}\n[dependencies]\nlinked = {{ workspace = true }}\n"
+        ));
+        let declared = read_whole(&format!("{facts}{origin}"));
+        assert_eq!(declared, alone);
+        assert_eq!(
+            declared.program,
+            BTreeMap::from([("role".to_owned(), Fact::Text("app".to_owned()))])
+        );
+        assert_eq!(declared.linked, ["linked"]);
+        for (text, line) in [
+            ("[[package.metadata.atomos.origin]]\n", 1),
+            ("[package.metadata.atomos.origin.upstream]\n", 1),
+            ("[package.metadata.atomos.origin.other]\n", 1),
+            (
+                "[package.metadata.atomos.origin]\nkind = \"own\"\n[package.metadata.atomos.data]\n",
+                3,
+            ),
+        ] {
+            assert_eq!(
+                read(text),
+                Err(Error {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form: "a program's facts in another table than [package.metadata.atomos]",
                 }),
                 "{text:?}"
             );

@@ -11,6 +11,9 @@ description = "The one reader of a PNG's framing: its signature and its chunks, 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
 atomos-crc = { workspace = true }

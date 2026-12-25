@@ -15,6 +15,9 @@ domain = "desktop/session/search"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A refusal and a failure said whole, each cause under it once (§5d rule
 # 39).

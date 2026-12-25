@@ -11,6 +11,9 @@ description = "PostgreSQL's frontend and backend protocol as the atomos pooler s
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

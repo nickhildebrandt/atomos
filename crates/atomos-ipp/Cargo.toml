@@ -11,6 +11,9 @@ description = "IPP as atomos speaks it (decision 0249): one encoding of its mess
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The names of the services browsed for, as DNS's one codec holds them
 # (decision 0271).

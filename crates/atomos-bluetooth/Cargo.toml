@@ -11,6 +11,9 @@ description = "Bluetooth as the atomos Desktop asks BlueZ for it: adapters and d
 [package.metadata.atomos]
 domain = "desktop/session/settings-daemon"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # BlueZ's objects asked and followed, and the pairing agent answered, over
 # atomos's own synchronous client (decision 0150).

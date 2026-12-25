@@ -15,6 +15,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A label's checksum is a SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }

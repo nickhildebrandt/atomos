@@ -15,6 +15,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.

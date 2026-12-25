@@ -11,6 +11,9 @@ description = "The desktop's label colours (decision 0267, R23.16): libadwaita's
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The accents the compositor and the portal draw by, which the label
 # colours are by word and order: held to one another, so that the two

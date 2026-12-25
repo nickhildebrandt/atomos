@@ -12,6 +12,9 @@ description = "The workspace's one reader of rustup's toolchain file, `rust-tool
 # Read by the build's engine and by the CI's driver alike.
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # TOML's basic string and an array of them, as the line readers of the
 # workspace's files read them: `atomos-cargo`'s `configuration`, until

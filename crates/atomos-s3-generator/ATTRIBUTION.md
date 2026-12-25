@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| s3s | crates.io | 0.17.0 | 0.17.0 | Apache-2.0 |
+
 This crate, the generator of the S3 operations' Rust code that `atomos-s3`
 checks in, is adopted from **s3s's generator**, `codegen/` of the s3s
 repository (<https://github.com/s3s-project/s3s>) at commit
@@ -11,15 +15,17 @@ files it was taken from are named below at that commit, and the code is
 atomos's own, held to every rule of atomos's and compatible with nothing
 upstream.
 
-It is watched all the same, through s3s's row of `ci/adopted.tsv`
-(decision 0348): `ci/adopted/s3s.sha256` holds the files of `codegen/src/`
-named below as release 0.17.0's tag has them (commit `b21ba20`, the one
-s3s's `.crate` was packaged from; `v2/smithy.rs` came after it, on `main`,
-and is no file of that release), by their paths from s3s's crate in its
-repository, `../../codegen/src/...`; `ci/adopted.py watch` reads them at
-each later release's commit, so that a release that changes them is a
-dated work item. `atomos-s3`'s `ATTRIBUTION.md`, the crate that row is
-of, names them.
+It is watched all the same, as the release of s3s whose commit it is read
+at (decision 0348): the crate's manifest declares s3s 0.17.0 in its
+`[package.metadata.atomos.origin]`, as `atomos-s3`'s does, and
+`ci/adopted/s3s.sha256` holds the files of `codegen/src/` named below as
+release 0.17.0's tag has them (commit `b21ba20`, the one s3s's `.crate`
+was packaged from; `v2/smithy.rs` came after it, on `main`, and is no file
+of that release), by their paths from s3s's crate in its repository,
+`../../codegen/src/...`, beside the files of s3s's crate `atomos-s3`
+follows; stage 1's conformance rule C-ORIGIN-1 holds them equal, and
+`ci/adopted.py watch` reads them at each later release's commit, so that
+a release that changes them is a dated work item.
 
 ## Licence
 
@@ -68,25 +74,26 @@ pinned by its SHA-256 in `model/pins.yaml`:
   the codes S3 answers without documenting them, from s3s's `data/` at the
   commit above.
 
-## The files followed
+## Files
 
-Each upstream file of `codegen/src/`, and the atomos module that follows it:
+Each file of the crate, and the upstream file of `codegen/src/` it follows
+-- by its path from s3s's crate, `../../codegen/src/...` -- or that it is
+atomos's own.
 
-- `v1/smithy.rs` and `v2/smithy.rs` -> `model`: the model read, its
-  members in the document's order without `serde_json`'s
-  `preserve_order`.
-- `v1/ops.rs` (`collect_operations`, `PathPattern`, `collect_routes`,
-  `required_headers`, `required_query_strings`) and `v1/fvr.rs` ->
-  `catalogue`: each operation's rule as data, interpreted by `atomos-s3`'s
-  `operation` module, where s3s generates a bit-parallel dispatch over the
-  same conditions.
-- `v1/error.rs` -> `codes`: the error codes from AWS's documented table
-  alone, where s3s also reads the model's prose.
-- `v1/dto.rs` (its enumerations) -> `enumerations`: a word the model does
-  not name refused, where s3s keeps it as a value of its own.
-- `v1/rust.rs` and `v1/utils.rs` -> `naming`; the writing and formatting of
-  `v1/mod.rs` and `v1/postprocess.rs` -> `file` and `documentation`:
-  tokens formatted by prettyplease, where s3s writes text and runs rustfmt.
+- `s3s:../../codegen/src/v1/dto.rs` -> `src/bindings.rs` -- each served operation's members as a request carries them, read or refused
+- `s3s:../../codegen/src/v1/ops.rs` -> `src/bindings.rs` -- `required_headers`, `required_query_strings`
+- `s3s:../../codegen/src/v1/fvr.rs` -> `src/catalogue.rs` -- the conditions of s3s's bit-parallel dispatch, here each operation's rule as data, interpreted by `atomos-s3`'s `operation` module
+- `s3s:../../codegen/src/v1/ops.rs` -> `src/catalogue.rs` -- `collect_operations`, `PathPattern`, `collect_routes`
+- `s3s:../../codegen/src/v1/error.rs` -> `src/codes.rs` -- the error codes from AWS's documented table alone, where s3s also reads the model's prose
+- `s3s:../../codegen/src/v1/dto.rs` -> `src/documentation.rs` -- the model's prose written as documentation, here as plain text
+- `s3s:../../codegen/src/v1/postprocess.rs` -> `src/documentation.rs` -- the documentation's clean-up after writing
+- `s3s:../../codegen/src/v1/dto.rs` -> `src/enumerations.rs` -- `collect_rust_types` and its `StringEnum`s; a word the model does not name refused, where s3s keeps it as a value of its own
+- `s3s:../../codegen/src/v1/mod.rs` -> `src/file.rs` -- the writing of a generated file, tokens formatted by prettyplease where s3s writes text and runs rustfmt
+- own -> `src/lib.rs` -- the crate's root and the generation's steps
+- `s3s:../../codegen/src/v1/smithy.rs` -> `src/model.rs` -- the model read, its members in the document's order without `serde_json`'s `preserve_order`; `v2/smithy.rs`, after the release, was read too
+- `s3s:../../codegen/src/v1/rust.rs` -> `src/naming.rs` -- the Rust names of the model's shapes and members
+- `s3s:../../codegen/src/v1/utils.rs` -> `src/naming.rs` -- the one conversion of `heck`'s the generator needs
+- own -> `src/pins.rs` -- the pins of the model's files and the operations served
 
 Not taken: the generation of the operations' structures and their XML,
 the operation trait, the access checks, the conversions to AWS's SDK, the

@@ -13,6 +13,9 @@ description = "What a kiosk's configuration hands its compositor, in the one for
 # nothing of the desktop.
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

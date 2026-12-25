@@ -11,6 +11,9 @@ description = "One manifest per program (decision 0323): identity -- one of atom
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The one table of atomos's own programs: a manifest names one of them by
 # its entry, which alone says where it lies -- a leaf, which links nothing.

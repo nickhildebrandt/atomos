@@ -11,6 +11,9 @@ description = "The network plan (decision 0121): one definition of a machine's n
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # How the links stand on each other: their cycles and the order they are
 # made in, on the one dependency model's engine (decision 0159).

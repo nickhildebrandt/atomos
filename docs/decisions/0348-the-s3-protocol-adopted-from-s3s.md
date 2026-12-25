@@ -39,7 +39,12 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
    `ci/adopted/<crate>.sha256` and the crate's `ATTRIBUTION.md`), with the
    fixes of `main` at `81dccd0` that touch what it keeps read and taken in
    as atomos's own code. No release carries them; the record names the
-   release the code follows.
+   release the code follows. *Amended 2026-12-24* (block originmanifest,
+   roadmap M0.377; [decision 0125](0125-atomos-syscall.md)'s amendment of
+   that day): `ci/adopted.tsv` is deleted; the crate's manifest declares
+   the three releases with their checksums, and `ci/adopted/<crate>.units`
+   the units of each `src/` that the crate's `## Not taken` says why it
+   left.
 2. **It does no input or output.** Every part is a function of bytes or
    of a request's head -- `http`'s `Parts` -- and nothing is asynchronous:
    the service layer that reads a connection is roadmap M23.1's second
@@ -124,7 +129,13 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
    is. Its own cases hold it: a change planted in such a file alone is an
    item that names it. `atomos-s3`'s `ATTRIBUTION.md` names those files,
    as the record holds it to; the generator's own names the later commit
-   it was read at, `main` `81dccd0`.
+   it was read at, `main` `81dccd0`. *Amended 2026-12-24* (block
+   originmanifest): with `ci/adopted.tsv` gone, `atomos-s3-generator`'s
+   manifest declares s3s 0.17.0 as `atomos-s3`'s does, so that the
+   register derived from the manifests watches the generator's files as
+   the row did, and its `ATTRIBUTION.md` lists them, each file listed by
+   one crate; `ci/adopted/s3s.units` holds `../../codegen/src/v1/` as one
+   unit of s3s beside its crate's.
 8. **`http` is a direct dependency**: the `http` crate's `Request`
    `Parts`, `HeaderMap`, `Method` and `Uri` are the types a request's head
    is read as -- case-insensitive names, a header given more than once

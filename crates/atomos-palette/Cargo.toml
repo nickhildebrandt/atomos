@@ -11,5 +11,8 @@ description = "The atomos Desktop's colours drawn without a stylesheet: libadwai
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [lints]
 workspace = true

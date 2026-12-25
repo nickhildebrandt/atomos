@@ -11,6 +11,9 @@ description = "A secret in memory, the one way (decisions 0156 and 0074): the bo
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A credential that cannot be read, said as every crate of atomos says its
 # errors (§5d rule 22).

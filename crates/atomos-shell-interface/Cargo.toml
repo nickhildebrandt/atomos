@@ -13,6 +13,15 @@ description = "What the atomos Desktop's shell, its providers and the apps that 
 # stays with the shell (decision 0103), and they reach it there.
 domain = "desktop/session/shell"
 
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
+
 # A list served and asked over the harness's private bus, on the main
 # context's one thread (decision 0104).
 [[test]]

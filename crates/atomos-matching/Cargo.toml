@@ -13,6 +13,9 @@ description = "How every list, filter and search of the atomos Desktop matches w
 # stands on nothing of the desktop.
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Unicode's canonical and compatibility decompositions and its marks, which
 # the one folding is made of (decision 0205).

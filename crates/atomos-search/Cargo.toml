@@ -14,6 +14,9 @@ domain = "desktop/session/search"
 needs = ["atomos-search-feed"]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # A user and mount namespace of the test's own, where it mounts a home and
 # a dataset beneath it and is served the feed as the service serves it:
 # it unshares before any thread is made, so it runs as its own `main`.

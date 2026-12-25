@@ -11,6 +11,9 @@ description = "A program's metrics as `io.systemd.Metrics` carries them (decisio
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An interface of atomos's own a family is named under, built from the one
 # namespace (decision 0319) by `metric_name!`, and systemd's own,

@@ -11,6 +11,9 @@ description = "The atomos Network Manager's PPPoE client (M21.9, decision 0145):
 [package.metadata.atomos]
 domain = "network"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The box a password is wiped in, and CHAP's MD5 (RFC 1994), which the
 # provider dictates (A-7, EX-5): the policy's (decision 0074).

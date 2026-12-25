@@ -11,6 +11,9 @@ description = "The one budget of a document's work (decision 0254): bytes and wo
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

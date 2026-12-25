@@ -15,6 +15,18 @@ description = "The Wayland protocol as the atomos compositor serves it: Smithay'
 domain = "desktop/session/compositor"
 renamed = "atomos-compositor-wayland"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "740cea6927892bc182d5bf70c8f79806c8bc9f68f2fb96e55a30be171b63af98"
+follows = "c132890145517efe8a114767357afa392b7862dc"
+licence = "MIT"
+name = "smithay"
+published = "0.7.0"
+source = "git+https://github.com/Smithay/smithay"
+version = "c132890145517efe8a114767357afa392b7862dc"
+
 [dependencies]
 # An activation token's 128 bits, from the one place atomos draws
 # randomness (Q-204, decision 0040): a token is a bearer's right to be

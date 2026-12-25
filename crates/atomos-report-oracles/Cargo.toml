@@ -11,6 +11,9 @@ description = "The reports of atomos test held to their formats' own specificati
 [package.metadata.atomos]
 domain = "test"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # What a reader could not read, said with every cause under it (§5d rule
 # 39).

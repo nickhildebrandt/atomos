@@ -11,6 +11,16 @@ description = "The Settings' model, without a screen: GNOME Settings' panels, th
 [package.metadata.atomos]
 domain = "desktop/apps/system-settings"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "636312669359ad271317248032734f688c822da2"
+licence = "GPL-2.0-or-later"
+name = "gnome-control-center"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-control-center"
+version = "636312669359ad271317248032734f688c822da2"
+
 [dependencies]
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations

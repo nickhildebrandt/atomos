@@ -11,6 +11,9 @@ description = "The CI's driver, run as `cargo xtask ci`: the stages planned as j
 [package.metadata.atomos]
 domain = "tools"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Cargo's files and the hash read with them, a leaf (R9-4): the workspace's
 # one reader of a Cargo lock, each side of a lock a fold merges read with

@@ -11,6 +11,9 @@ description = "The device signer's protocol, pure and linking no TPM (roadmap M4
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The socket a caller reads its answer through, each read bounded and no
 # signal ending it (§5d rule 38).

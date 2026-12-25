@@ -11,6 +11,16 @@ description = "The Calculator's engine, without a screen: GNOME Calculator's lan
 [package.metadata.atomos]
 domain = "desktop/apps/calculator"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.1"
+licence = "GPL-3.0-or-later"
+name = "gnome-calculator"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-calculator"
+version = "51.1"
+
 [dependencies]
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so

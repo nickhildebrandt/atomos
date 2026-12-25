@@ -1,0 +1,6 @@
+lib/decode.c
+lib/identify.c
+lib/quirc.c
+lib/quirc.h
+lib/quirc_internal.h
+lib/version_db.c

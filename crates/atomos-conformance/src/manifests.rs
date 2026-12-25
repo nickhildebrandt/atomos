@@ -35,10 +35,13 @@ pub(crate) const DEPENDENCY_TABLES: [&str; 3] =
     ["dependencies", "dev-dependencies", "build-dependencies"];
 
 /// The sections a member manifest may have, in the order it has them
-/// (§5d rule 2): `[[bin]]` and `[[test]]` as their headers are read.
-const SECTIONS: [&str; 10] = [
+/// (§5d rule 2): `[[bin]]`, `[[test]]` and the origin's
+/// `[[package.metadata.atomos.origin.upstream]]` as their headers are read.
+const SECTIONS: [&str; 12] = [
     "package",
     "package.metadata.atomos",
+    "package.metadata.atomos.origin",
+    "[package.metadata.atomos.origin.upstream]",
     "package.metadata.deb",
     "[bin]",
     "[test]",
@@ -2152,6 +2155,166 @@ mod tests {
             "C-CRYPTO-2",
             "a Rust file no lexer reads",
             "is no Rust the rule can read",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a crate that declares a kind of no name the declaration has",
+            "kind \"forked\" is none of own, adopted, ported, studied and generated",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an ATTRIBUTION.md without a table",
+            "has no table, not the head of the template",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a head that lacks an upstream of the manifest",
+            "the head lacks the manifest's upstream | mutter |",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a crate that declares no origin",
+            "declares no [package.metadata.atomos.origin]",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a ported crate without its ATTRIBUTION.md",
+            "crates/atomos-port/ATTRIBUTION.md is missing",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a head that says another version than the manifest",
+            "| 48.6 | 48.7 | GPL-2.0-or-later |, the manifest's upstream 1",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an ATTRIBUTION.md whose first table is not the head",
+            "has the columns Project | Licence, not the head of the template",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a head with an upstream more than the manifest",
+            "which the manifest declares no upstream of",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an adopted crate's file of src/ in no line of its list",
+            "lists no line of crates/atomos-a/src/new.rs",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an adopted crate without a file list",
+            "has no `## Files`",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a file named both atomos's own and following an upstream file",
+            "names src/lib.rs as own and as following an upstream file",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a line of the file list out of its form",
+            "is no line of the file list",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a line naming a file the crate does not have, of an upstream it does not declare",
+            "names src/gone.rs, which is no file of crates/atomos-a's src/",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an upstream file kept and listed by no adopting crate",
+            "keeps up's src/b.rs, which no adopting crate's ATTRIBUTION.md lists",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an upstream file listed and not kept",
+            "lists up:src/a.rs, which ci/adopted/up.sha256 does not keep",
+        ),
+        (
+            "C-ORIGIN-1",
+            "one upstream file listed by two crates",
+            "lists up:src/a.rs, which crates/atomos-a/ATTRIBUTION.md lists too",
+        ),
+        (
+            "C-ORIGIN-1",
+            "one upstream declared two ways by the crates that adopt it",
+            "one upstream, one declaration",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an adopted upstream without its kept files",
+            "ci/adopted/up.sha256 is missing",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a kept file out of its form",
+            "line 2 is no SHA-256, two spaces and a path",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a kept file outside the upstream's root",
+            "line 2 keeps ../b.rs, which is no file beneath the upstream's root",
+        ),
+        (
+            "C-ORIGIN-1",
+            "the kept files of an upstream no crate adopts",
+            "is no upstream's record",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an adopted crate without its ATTRIBUTION.md",
+            "crates/atomos-a/ATTRIBUTION.md is missing: adopted code says where it comes from",
+        ),
+        (
+            "C-ORIGIN-1",
+            "an adopted upstream without its units",
+            "ci/adopted/up.units is missing: every unit of up at the version followed",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit neither followed nor said not taken",
+            "up's src/d.rs is neither followed nor listed as not taken",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit said not taken that holds a followed file",
+            "lists up:src/a.rs as not taken, which holds a file ci/adopted/up.sha256 keeps",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit said not taken that the upstream does not have",
+            "lists up:src/gone/ as not taken, which is no unit of ci/adopted/up.units",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit said not taken by two crates",
+            "lists up:src/c/ as not taken, which crates/atomos-a/ATTRIBUTION.md lists too",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit said not taken without a reason, of an upstream not declared",
+            "is no line of what was not taken: `<upstream>:<unit>` -- why it was not taken",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a kept file in no unit",
+            "keeps up's src/b.rs, which no line of ci/adopted/up.units holds",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit inside another",
+            "line 4: src/c/d.rs lies in src/c/, and no unit lies in another",
+        ),
+        (
+            "C-ORIGIN-1",
+            "a unit outside the upstream's root beside kept files out of their form",
+            "line 2 names ../b.rs, which is no unit beneath the upstream's root",
+        ),
+        (
+            "C-ORIGIN-1",
+            "the units of an upstream no crate adopts",
+            "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
         ),
     ];
 

@@ -1,0 +1,9 @@
+src/amz_content_sha256.rs
+src/amz_date.rs
+src/authorization.rs
+src/crypto.rs
+src/lib.rs
+src/methods.rs
+src/parser.rs
+src/post_signature.rs
+src/presigned_url.rs

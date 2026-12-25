@@ -11,6 +11,9 @@ description = "The world file `atomos test` hands the prober, the escaped, tab-s
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

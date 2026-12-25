@@ -16,6 +16,9 @@ carried = false
 domain = "desktop/session/login"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The persons' lines of passwd(5), read by the one reader of them
 # (decision 0290).

@@ -15,6 +15,9 @@ domain = "network"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # DNS's wire format, read and written once (decision 0271): the messages
 # multicast DNS carries, which the reflector filters record by record.

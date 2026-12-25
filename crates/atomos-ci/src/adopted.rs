@@ -1,43 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Adopted code's record, judged as the tree holds it and offline: a job of
-//! the driver's own that the legacy `deps` stage starts (decision 0125 §6,
-//! changed 2026-12-22; decision 0200, "new checks are written only in Rust").
+//! Adopted code's advisories, judged as the tree holds them and offline: a
+//! job of the driver's own that the legacy `deps` stage starts (decision
+//! 0125 §6, changed 2026-12-22 and 2026-12-24; decision 0200, "new checks
+//! are written only in Rust").
 //!
 //! Adopted code is another project's code taken into a crate of atomos's own
-//! and held to the whole standard there (decisions 0125 and 0149). What is
-//! kept of its source is a record: `ci/adopted.tsv` names each adopting
-//! crate, the upstream crate, the version it was taken from and the version
-//! its code follows now, with that `.crate` file's SHA-256;
-//! `ci/adopted/<upstream>.sha256` holds the SHA-256 of every upstream file
-//! the crate follows, at that version -- a file of the `.crate` by its path
-//! in it, `src/...rs`, or one of the repository beside the crate by its
-//! path from the crate's own directory, `../` first (s3s's generator,
-//! `../../codegen/src/...rs`, decision 0348), which the watch reads at the
-//! commit the release was packaged from; the crate's `ATTRIBUTION.md` names
-//! the same files. The stage asks three questions, each answered a line `FAIL` or
-//! `NOTE`, a tab, what was found:
+//! and held to the whole standard there (decisions 0125 and 0149). What it
+//! follows is a fact of its manifest alone: `[package.metadata.atomos.origin]`
+//! declares the crate `adopted` and names each upstream, the version taken
+//! and the version followed and, for a crates.io release, that `.crate`'s
+//! SHA-256. The register here is derived from the manifests by the one
+//! reader of the declaration ([`atomos_conformance::origin::adoptions`]);
+//! whether the declaration, the crate's `ATTRIBUTION.md` and the upstream
+//! files `ci/adopted/` keeps agree is stage 1's conformance rule C-ORIGIN-1.
+//! The stage asks four questions; the last two are answered a line `FAIL`,
+//! `NOTE` or `SKIP` each, a tab, what was found:
 //!
-//! - `cargo xtask adopted check <root>`: the record is whole and agrees with
-//!   itself;
-//! - `cargo xtask adopted lock <root>`: a `Cargo.lock` of the versions
-//!   followed, for cargo audit to read against the run's advisory snapshot;
+//! - `cargo xtask adopted register <root>`: the crates.io releases adopted
+//!   code follows, a line each release -- the directories of the crates
+//!   that follow it joined by ` and `, the upstream, the version taken, the
+//!   version followed and its `.crate`'s SHA-256, tab-separated -- what the
+//!   watch reads, each release once;
+//! - `cargo xtask adopted lock <root>`: a `Cargo.lock` of the releases the
+//!   code is judged by -- each crates.io release followed, and for an
+//!   upstream followed at a Git commit the crates.io release it names as
+//!   published nearest below it -- for cargo audit to read against the
+//!   run's advisory snapshot, and for a gate host's snapshot to keep the
+//!   index entries of;
 //! - `cargo xtask adopted unjudged <root> [<index>]`: what the run's
 //!   advisory snapshot cannot judge, a line `SKIP` naming the crates --
-//!   every crate followed where no snapshot is current (no `<index>`), and
-//!   where one is, each crate whose crates.io index entry `<index>`, the
-//!   snapshot's registry, does not keep: whether upstream yanked the version
-//!   followed is not known there. Unjudged is never a pass: the stage's skip,
-//!   which a strict run refuses and `ci/skips-allowed.tsv` judges;
+//!   every crate of the lock where no snapshot is current (no `<index>`),
+//!   and where one is, each crate followed at a release whose crates.io
+//!   index entry `<index>`, the snapshot's registry, does not keep: whether
+//!   upstream yanked the version followed is not known there. Unjudged is
+//!   never a pass: the stage's skip, which a strict run refuses and
+//!   `ci/skips-allowed.tsv` judges. Each upstream followed at a Git commit
+//!   is a line `NOTE`: no advisory database names a commit, so it is judged
+//!   by the release it names as published nearest below the commit, or not
+//!   at all where it names none, and the watch reads crates.io alone;
 //! - `cargo xtask adopted advisories <root> <report.json>`: cargo audit's
 //!   report on that lock. A vulnerability or an unsound advisory against a
-//!   version followed fails, unless a row of `ci/adopted-advisories.tsv`
-//!   clears it and holds -- its fix taken over in a commit of the history up
-//!   to HEAD that changes the adopting crate, or its file one the crate does
-//!   not follow. An unmaintained advisory or a notice is a note: adopted
-//!   code is atomos's own and maintained here. A version followed that
-//!   upstream yanked -- read from crates.io's index entries the snapshot
-//!   keeps -- fails, and no row clears it.
+//!   release the code is judged by fails, unless a row of
+//!   `ci/adopted-advisories.tsv` clears it and holds -- its fix taken over
+//!   in a commit of the history up to HEAD that changes the adopting crate,
+//!   or its file one the crate does not follow. An unmaintained advisory or
+//!   a notice is a note: adopted code is atomos's own and maintained here.
+//!   A version followed that upstream yanked -- read from crates.io's index
+//!   entries the snapshot keeps -- fails, and no row clears it; a release
+//!   only nearest below a commit followed is a note where yanked, since the
+//!   commit is not withdrawn with it.
+//!
+//! One question more is asked of an upstream release by whoever reads one,
+//! the watch or a person, and by no stage:
+//!
+//! - `cargo xtask adopted compare <root> <upstream> <release.sha256>`: the
+//!   files `ci/adopted/<upstream>.sha256` keeps, held to `<release.sha256>`
+//!   -- the upstream's files at a release or commit, as `sha256sum` writes
+//!   them over its tree, read by the same reader -- a line `FAIL` each kept
+//!   file the release changed or lacks, and a line `NOTE` saying how many
+//!   are as kept. A path outside the upstream's root, in either record, is
+//!   refused before anything is compared.
 //!
 //! Nothing here asks the network: the same tree, read against the same
 //! snapshot, has the same verdict on any day. A newer upstream release is a
@@ -50,6 +73,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_conformance::origin::Adoption;
+use atomos_conformance::origin::declaration::Source;
+use atomos_conformance::origin::sums::Unlike;
 use atomos_output::Output;
 use serde::Deserialize;
 
@@ -70,8 +96,8 @@ const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 /// The table of how advisories against adopted code were read.
 const EXEMPTIONS: &str = "ci/adopted-advisories.tsv";
 
-/// The table of adopted code.
-const REGISTRY: &str = "ci/adopted.tsv";
+/// Where the members are, a directory each.
+const MEMBERS: &str = "crates";
 
 /// Why what is judged could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -114,6 +140,21 @@ pub enum Error {
     /// Git could not say whether a row's commit holds.
     #[error("Git could not be asked of a row's commit")]
     Git(#[from] crate::repository::Error),
+    /// A member's manifest declares no origin that can be read.
+    #[error("the register of adopted code could not be derived")]
+    Undeclared(#[from] atomos_conformance::origin::Error),
+    /// What names an upstream is no upstream's name.
+    #[error("{0:?} is no upstream's name: lower-case letters, digits, - and _")]
+    Unnamed(String),
+    /// A file of upstream files kept is out of its form.
+    #[error("{file} is out of its form")]
+    Unkept {
+        /// The file.
+        file: String,
+        /// Its first line out of its form.
+        #[source]
+        error: atomos_conformance::origin::sums::Error,
+    },
 }
 
 /// A line of what was found.
@@ -137,7 +178,10 @@ impl fmt::Display for Finding {
     }
 }
 
-/// A row of `ci/adopted.tsv`.
+/// A row of the register: a crates.io release adopted code is judged by, as
+/// the adopting crate's manifest declares it -- the release it follows, or,
+/// for code that follows a Git commit, the release its upstream published
+/// nearest below that commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     /// The adopting crate's directory.
@@ -145,11 +189,29 @@ pub struct Row {
     /// The upstream crate.
     pub upstream: String,
     /// The version its code was taken from.
-    pub base: String,
-    /// The version its code follows now.
+    pub version: String,
+    /// The release its code is judged by: the one it follows now, or the
+    /// one nearest below the commit it follows.
     pub follows: String,
-    /// The SHA-256 of that version's `.crate` file.
+    /// The SHA-256 of that release's `.crate` file.
     pub checksum: String,
+    /// The Git commit its code follows, where the release is only the one
+    /// nearest below it; `None` where the code follows the release itself.
+    pub commit: Option<String>,
+}
+
+impl Row {
+    /// What the row's crate follows, as a finding says it: `rustix 1.1.7`,
+    /// or `smithay at c1328901, its release 0.7.0 the nearest below`.
+    fn followed(&self) -> String {
+        match &self.commit {
+            None => format!("{} {}", self.upstream, self.follows),
+            Some(commit) => format!(
+                "{} at {commit}, its release {} the nearest below",
+                self.upstream, self.follows
+            ),
+        }
+    }
 }
 
 /// How a row of `ci/adopted-advisories.tsv` says an advisory was read.
@@ -275,24 +337,30 @@ struct Versions {
 pub fn main(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
     let judged = match arguments {
-        [mode, root] if mode == "check" => check(Path::new(root)),
+        [mode, root] if mode == "register" => register(Path::new(root)).map(|rows| {
+            atomos_output::answer(&registered(&rows));
+            Vec::new()
+        }),
         [mode, root] if mode == "lock" => locked(Path::new(root)).map(|text| {
             atomos_output::answer(&text);
             Vec::new()
         }),
-        [mode, root] if mode == "unjudged" => read(Path::new(root), REGISTRY)
-            .and_then(|text| registry(&text))
-            .map(|rows| unjudged(&rows, None)),
-        [mode, root, index] if mode == "unjudged" => read(Path::new(root), REGISTRY)
-            .and_then(|text| registry(&text))
-            .map(|rows| unjudged(&rows, Some(Path::new(index)))),
+        [mode, root] if mode == "unjudged" => {
+            adopted(Path::new(root)).map(|adoptions| unjudged(&adoptions, None))
+        }
+        [mode, root, index] if mode == "unjudged" => {
+            adopted(Path::new(root)).map(|adoptions| unjudged(&adoptions, Some(Path::new(index))))
+        }
         [mode, root, report] if mode == "advisories" => {
             judged_advisories(Path::new(root), Path::new(report))
         }
+        [mode, root, upstream, release] if mode == "compare" => {
+            compared(Path::new(root), upstream, Path::new(release))
+        }
         _ => {
             output.error(
-                "adopted takes check <root>, lock <root>, unjudged <root> [<index>] or advisories \
-                 <root> <report.json>",
+                "adopted takes register <root>, lock <root>, unjudged <root> [<index>], \
+                 advisories <root> <report.json> or compare <root> <upstream> <release.sha256>",
             );
             return ExitCode::from(crate::task::USAGE);
         }
@@ -318,199 +386,137 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The rows of `ci/adopted.tsv`, read from `text`: five fields and the
-/// row's why, as the list declares its columns; a debt's and a grant's
-/// cells, which C-LISTS-1 holds (CONTRIBUTING §10), passed over.
+/// The register of the tree at `root`: every crates.io release an adopted
+/// crate's manifest declares it follows ([`rows`] of [`adopted`]).
 ///
 /// # Errors
 ///
-/// A row of other than five fields and a why that says something.
-pub fn registry(text: &str) -> Result<Vec<Row>, Error> {
-    records(text)
-        .map(|line| {
-            let fields: Vec<&str> = line
-                .split('\t')
-                .filter(|field| {
-                    !["until: ", "row: ", "granted: "]
-                        .iter()
-                        .any(|cell| field.starts_with(cell))
-                })
-                .collect();
-            match fields[..] {
-                [directory, upstream, base, follows, checksum, why] if !why.trim().is_empty() => {
-                    Ok(Row {
-                        directory: directory.to_owned(),
-                        upstream: upstream.to_owned(),
-                        base: base.to_owned(),
-                        follows: follows.to_owned(),
-                        checksum: checksum.to_owned(),
-                    })
-                }
-                _ => Err(malformed(
-                    REGISTRY,
-                    line,
-                    format!("has {} fields, not 5 and why", fields.len()),
-                )),
-            }
+/// The members could not be listed, or a manifest could not be read or
+/// declares no origin that can be read.
+pub fn register(root: &Path) -> Result<Vec<Row>, Error> {
+    adopted(root).map(|adoptions| rows(&adoptions))
+}
+
+/// The register's rows of `adoptions`, in their order: each crates.io
+/// release followed, and each crates.io release a Git upstream followed at
+/// a commit names as published nearest below it.
+#[must_use]
+pub fn rows(adoptions: &[Adoption]) -> Vec<Row> {
+    adoptions
+        .iter()
+        .filter_map(|adoption| {
+            let upstream = &adoption.upstream;
+            let checksum = upstream.checksum()?.to_owned();
+            let follows = upstream.follows()?.to_owned();
+            let (follows, commit) = match upstream.published() {
+                Some(published) => (published.to_owned(), Some(follows)),
+                None => (follows, None),
+            };
+            Some(Row {
+                directory: adoption.directory.clone(),
+                upstream: upstream.name().to_owned(),
+                version: upstream.version().to_owned(),
+                follows,
+                checksum,
+                commit,
+            })
+        })
+        .collect()
+}
+
+/// Every upstream every adopted crate of the tree at `root` declares,
+/// derived from the members' manifests by the one reader of the declaration,
+/// in the order of the crates' directories.
+///
+/// # Errors
+///
+/// The members could not be listed, or a manifest could not be read or
+/// declares no origin that can be read.
+pub fn adopted(root: &Path) -> Result<Vec<Adoption>, Error> {
+    let members = root.join(MEMBERS);
+    let unread = |source| Error::Read {
+        path: members.clone(),
+        source,
+    };
+    let mut manifests = Vec::new();
+    for entry in std::fs::read_dir(&members).map_err(unread)? {
+        let entry = entry.map_err(unread)?;
+        let manifest = entry.path().join("Cargo.toml");
+        if manifest.is_file() {
+            let name = format!(
+                "{MEMBERS}/{}/Cargo.toml",
+                entry.file_name().to_string_lossy()
+            );
+            manifests.push((name, read_file(&manifest)?));
+        }
+    }
+    Ok(atomos_conformance::origin::adoptions(
+        manifests
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_str())),
+    )?)
+}
+
+/// `rows` as `cargo xtask adopted register` says them for the watch: a line
+/// each crates.io release followed -- the directories of the crates that
+/// follow it, joined by ` and `, the upstream, the version taken, the
+/// version followed and the `.crate`'s SHA-256, tab-separated -- so that a
+/// release is read once, however many crates follow it. A release only
+/// nearest below a commit followed is no line: its upstream's newer
+/// releases are not what the code follows.
+#[must_use]
+pub fn registered(rows: &[Row]) -> String {
+    let mut followed: BTreeMap<(&str, &str), (&Row, Vec<&str>)> = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.commit.is_none()) {
+        followed
+            .entry((&row.upstream, &row.follows))
+            .or_insert_with(|| (row, Vec::new()))
+            .1
+            .push(&row.directory);
+    }
+    followed
+        .into_values()
+        .map(|(row, directories)| {
+            let mut line = [
+                directories.join(" and ").as_str(),
+                &row.upstream,
+                &row.version,
+                &row.follows,
+                &row.checksum,
+            ]
+            .join("\t");
+            line.push('\n');
+            line
         })
         .collect()
 }
 
 /// The upstream files a `.sha256` file keeps, read from `text`, the file
-/// `file`: each path, and its SHA-256, as `sha256sum` writes them.
+/// `file`, by the one reader of the format
+/// ([`atomos_conformance::origin::sums::read`]).
 ///
 /// # Errors
 ///
-/// A line that is no SHA-256, two spaces and a path.
+/// A line that is no SHA-256, two spaces and a path, or that names a path
+/// twice.
 pub fn kept(text: &str, file: &str) -> Result<BTreeMap<String, String>, Error> {
-    text.lines()
-        .map(|line| match line.split_once("  ") {
-            Some((digest, path)) if is_sha256(digest) => Ok((path.to_owned(), digest.to_owned())),
-            _ => Err(malformed(
-                file,
-                line,
-                "is no SHA-256, two spaces and a path".to_owned(),
-            )),
+    atomos_conformance::origin::sums::read(text)
+        .map(|kept| {
+            kept.into_iter()
+                .map(|(path, kept_file)| (path, kept_file.digest))
+                .collect()
         })
-        .collect()
+        .map_err(|error| Error::Unkept {
+            file: file.to_owned(),
+            error,
+        })
 }
 
-/// A release's version as its three numbers, or `None` for a pre-release or
-/// for what is no version at all: a pre-release is no release to follow.
-#[must_use]
-pub fn version(text: &str) -> Option<(u64, u64, u64)> {
-    let core = match text.split_once('+') {
-        Some((core, build)) if !build.is_empty() && build.bytes().all(identifier_byte) => core,
-        Some(_) => return None,
-        None => text,
-    };
-    let number = |part: &str| {
-        part.bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| part.parse::<u64>().ok())
-            .flatten()
-    };
-    match core.split('.').map(number).collect::<Vec<_>>()[..] {
-        [Some(major), Some(minor), Some(patch)] => Some((major, minor, patch)),
-        _ => None,
-    }
-}
-
-/// The upstream files an `ATTRIBUTION.md`, `text`, names: each upstream
-/// file in backticks, `src/...rs` or `../.../src/...rs`.
-#[must_use]
-pub fn attributed(text: &str) -> BTreeSet<String> {
-    let mut named = BTreeSet::new();
-    let mut rest = text;
-    while let Some(start) = ["`src/", "`../"]
-        .iter()
-        .filter_map(|opening| rest.find(opening))
-        .min()
-    {
-        let after = &rest[start + 1..];
-        let end = after
-            .bytes()
-            .position(|byte| !path_byte(byte))
-            .unwrap_or(after.len());
-        let (path, beyond) = after.split_at(end);
-        if beyond.starts_with('`') && is_upstream_file(path) {
-            named.insert(path.to_owned());
-            rest = &beyond[1..];
-        } else {
-            rest = after;
-        }
-    }
-    named
-}
-
-/// What the record of the tree at `root` says of itself: a `FAIL` for each
-/// way it disagrees with itself, a `NOTE` for each adopting crate whole.
-///
-/// # Errors
-///
-/// A table or file of the record that could not be read, or a line of one
-/// out of its form.
-pub fn check(root: &Path) -> Result<Vec<Finding>, Error> {
-    let rows = registry(&read(root, REGISTRY)?)?;
-    let mut found = Vec::new();
-    let mut kept_by_directory: BTreeMap<&str, Kept> = BTreeMap::new();
-    for Row {
-        directory,
-        upstream,
-        base,
-        follows,
-        checksum,
-    } in &rows
-    {
-        if !root.join(directory).is_dir() {
-            found.push(Finding::Fail(format!(
-                "{directory} is in {REGISTRY} and not in the tree"
-            )));
-            continue;
-        }
-        let (Some(taken), Some(now)) = (version(base), version(follows)) else {
-            found.push(Finding::Fail(format!(
-                "{directory}: {base} or {follows} is no release of {upstream}'s"
-            )));
-            continue;
-        };
-        if now < taken {
-            found.push(Finding::Fail(format!(
-                "{directory} follows {upstream} {follows}, before the {base} it was taken from"
-            )));
-        }
-        if !is_sha256(checksum) {
-            found.push(Finding::Fail(format!(
-                "{directory}: {checksum:?} is no SHA-256 of {upstream} {follows}'s .crate"
-            )));
-        }
-        let sums = format!("ci/adopted/{upstream}.sha256");
-        let Some(text) = read_if_there(root, &sums)? else {
-            found.push(Finding::Fail(format!(
-                "{sums} is missing: the files {directory} keeps of {upstream}"
-            )));
-            continue;
-        };
-        let files = kept(&text, &sums)?;
-        found.push(Finding::Note(format!(
-            "{directory}: {} file(s) of {upstream} {follows} kept, taken from {base}",
-            files.len()
-        )));
-        kept_by_directory
-            .entry(directory)
-            .or_default()
-            .insert(upstream.clone(), files);
-    }
-    for (directory, kept_files) in &kept_by_directory {
-        let attribution = format!("{directory}/ATTRIBUTION.md");
-        let Some(text) = read_if_there(root, &attribution)? else {
-            found.push(Finding::Fail(format!(
-                "{attribution} is missing: where its code comes from"
-            )));
-            continue;
-        };
-        let named = attributed(&text);
-        for (upstream, files) in kept_files {
-            for path in files.keys().filter(|path| !named.contains(*path)) {
-                found.push(Finding::Fail(format!(
-                    "{upstream}'s {path} is kept and {attribution} does not name it"
-                )));
-            }
-        }
-        let every: BTreeSet<&String> = kept_files.values().flat_map(BTreeMap::keys).collect();
-        for path in named.iter().filter(|path| !every.contains(path)) {
-            found.push(Finding::Fail(format!(
-                "{attribution} names {path}, which no file of ci/adopted/ for {directory} keeps"
-            )));
-        }
-    }
-    Ok(found)
-}
-
-/// A `Cargo.lock` of the versions `rows` follow, for cargo audit to judge.
+/// A `Cargo.lock` of the versions `rows` follow, for cargo audit to judge:
+/// each release once, however many crates follow it.
 #[must_use]
 pub fn lock(rows: &[Row]) -> String {
-    let packages: Vec<String> = rows
+    let packages: BTreeSet<String> = rows
         .iter()
         .map(|row| {
             format!(
@@ -519,20 +525,21 @@ pub fn lock(rows: &[Row]) -> String {
             )
         })
         .collect();
-    format!("version = 4\n{}", packages.concat())
+    format!(
+        "version = 4\n{}",
+        packages.into_iter().collect::<Vec<_>>().concat()
+    )
 }
 
 /// The `Cargo.lock` of the versions the adopted code of the checkout at
-/// `root` follows ([`lock`] of its `ci/adopted.tsv`): what cargo audit
-/// judges, and the crates whose index entries the advisory snapshot keeps.
+/// `root` follows ([`lock`] of its [`register`]): what cargo audit judges,
+/// and the crates whose index entries the advisory snapshot keeps.
 ///
 /// # Errors
 ///
-/// `ci/adopted.tsv` could not be read, or a row is not in its form.
+/// The register could not be derived.
 pub fn locked(root: &Path) -> Result<String, Error> {
-    read(root, REGISTRY)
-        .and_then(|text| registry(&text))
-        .map(|rows| lock(&rows))
+    register(root).map(|rows| lock(&rows))
 }
 
 /// The rows of `ci/adopted-advisories.tsv`, read from `text`.
@@ -633,6 +640,49 @@ pub fn report(text: &str, path: &Path) -> Result<Report, Error> {
     })
 }
 
+/// Each crate of `followers` that follows the release `name` `version` an
+/// advisory names: its directory, what it follows, and whether that is a
+/// commit the release is only nearest below; one of no crate where the
+/// register names none.
+fn named_by(
+    followers: &BTreeMap<(&str, &str), Vec<&Row>>,
+    name: &str,
+    version: &str,
+) -> Vec<(String, String, bool)> {
+    followers.get(&(name, version)).map_or_else(
+        || {
+            vec![(
+                "no crate the register names".to_owned(),
+                format!("{name} {version}"),
+                false,
+            )]
+        },
+        |crates| {
+            crates
+                .iter()
+                .map(|row| (row.directory.clone(), row.followed(), row.commit.is_some()))
+                .collect()
+        },
+    )
+}
+
+/// What a yank of the release the crate at `directory` is judged by means:
+/// a failure no advisory and no row can clear, the release withdrawn
+/// whatever was read of it -- or, where the crate follows a commit the
+/// release is only nearest below (`at_commit`), a note, since the commit is
+/// not withdrawn with it.
+fn yanked(directory: &str, followed: &str, at_commit: bool) -> Finding {
+    if at_commit {
+        Finding::Note(format!(
+            "{directory} follows {followed}, which upstream yanked: the commit followed is not withdrawn with it; read why"
+        ))
+    } else {
+        Finding::Fail(format!(
+            "{directory} follows {followed}, which upstream yanked: read why, take over what matters, and follow a release that is not yanked"
+        ))
+    }
+}
+
 /// What cargo audit's `report` on the versions `rows` follow means for
 /// adopted code: a vulnerability or an unsound advisory fails, unless a row
 /// of `exemptions` clears it and holds -- `kept` each upstream's followed
@@ -649,12 +699,12 @@ pub fn advisories(
     kept: &Kept,
     landed: &mut Landed<'_>,
 ) -> Result<Vec<Finding>, Error> {
-    let mut followers: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    let mut followers: BTreeMap<(&str, &str), Vec<&Row>> = BTreeMap::new();
     for row in rows {
         followers
             .entry((&row.upstream, &row.follows))
             .or_default()
-            .push(&row.directory);
+            .push(row);
     }
     let named: Vec<(&str, &Audited)> =
         report
@@ -666,7 +716,6 @@ pub fn advisories(
                 found.iter().map(move |audited| (kind.as_str(), audited))
             }))
             .collect();
-    let nobody = [format!("no crate {REGISTRY} names")];
     let none = BTreeMap::new();
     let mut found = Vec::new();
     let mut used = BTreeSet::new();
@@ -674,28 +723,13 @@ pub fn advisories(
         let Package { name, version } = &audited.package;
         let (identifier, title, patched) =
             (audited.identifier(), audited.title(), audited.patched());
-        let directories: Vec<String> = followers
-            .get(&(name.as_str(), version.as_str()))
-            .map_or_else(
-                || nobody.to_vec(),
-                |crates| {
-                    crates
-                        .iter()
-                        .map(|directory| (*directory).to_owned())
-                        .collect()
-                },
-            );
-        for directory in directories {
+        for (directory, followed, at_commit) in named_by(&followers, name, version) {
             if *kind == YANKED {
-                // No advisory and no row can clear it: the release is
-                // withdrawn, whatever was read of it.
-                found.push(Finding::Fail(format!(
-                    "{directory} follows {name} {version}, which upstream yanked: read why, take over what matters, and follow a release that is not yanked"
-                )));
+                found.push(yanked(&directory, &followed, at_commit));
                 continue;
             }
             let said = format!(
-                "{directory} follows {name} {version}, which {identifier} names ({kind}: {title}; patched: {patched})"
+                "{directory} follows {followed}, which {identifier} names ({kind}: {title}; patched: {patched})"
             );
             if MAINTAINED_HERE.contains(kind) {
                 found.push(Finding::Note(format!(
@@ -755,14 +789,51 @@ pub fn advisories(
     Ok(found)
 }
 
-/// What the run's advisory snapshot cannot judge of the versions `rows`
-/// follow, said as the stage's skip naming the crates: all of them where no
+/// What the run's advisory snapshot cannot judge of the versions
+/// `adoptions` follow: each upstream followed at a Git commit, a note, since
+/// no advisory database names a commit -- judged by the crates.io release
+/// it names as published nearest below the commit where it names one, and
+/// not judged where it names none; and of the crates.io releases followed,
+/// said as the stage's skip naming the crates, all of them where no
 /// snapshot is current (`index` none), and where one is, each crate whose
 /// crates.io index entry `index` -- the snapshot's registry, as cargo keeps
 /// one -- does not hold, so that whether upstream yanked the version
 /// followed is not known. Nothing where everything can be judged.
 #[must_use]
-pub fn unjudged(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
+pub fn unjudged(adoptions: &[Adoption], index: Option<&Path>) -> Vec<Finding> {
+    let mut found: Vec<Finding> = adoptions
+        .iter()
+        .filter_map(|Adoption { directory, upstream }| {
+            let Source::Git(url) = upstream.source() else {
+                return None;
+            };
+            let at = format!(
+                "the advisories against {}, which {directory} follows at {} of {url}",
+                upstream.name(),
+                upstream.follows().unwrap_or_else(|| upstream.version())
+            );
+            Some(Finding::Note(match upstream.published() {
+                Some(published) => format!(
+                    "{at}: judged by its release nearest below that commit, {published}, since no \
+                     advisory database names a commit -- a fix the commit has is cleared by a row \
+                     of {EXEMPTIONS}, and no watch reads its repository yet for what came after"
+                ),
+                None => format!(
+                    "{at}: not judged, no advisory database names a commit and it names no \
+                     crates.io release, and no watch reads its repository yet"
+                ),
+            }))
+        })
+        .collect();
+    found.extend(skipped(&rows(adoptions), index));
+    found
+}
+
+/// The stage's skip of what the run's advisory snapshot cannot judge of the
+/// crates.io releases `rows` judge the code by ([`unjudged`]): with no
+/// snapshot, every one; with one, whether upstream yanked a release the code
+/// follows, where the snapshot keeps no index entry of its crate.
+fn skipped(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
     let crates: BTreeSet<&str> = rows.iter().map(|row| row.upstream.as_str()).collect();
     let Some(index) = index else {
         return if crates.is_empty() {
@@ -775,6 +846,13 @@ pub fn unjudged(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
             ))]
         };
     };
+    // Whether a release is yanked is asked only of one the code follows: a
+    // yank does not withdraw the commit a release is nearest below.
+    let crates: BTreeSet<&str> = rows
+        .iter()
+        .filter(|row| row.commit.is_none())
+        .map(|row| row.upstream.as_str())
+        .collect();
     // A registry that cannot be listed keeps no entry: each crate unjudged.
     let registries: Vec<PathBuf> = std::fs::read_dir(index.join("index")).map_or_else(
         |_| Vec::new(),
@@ -825,7 +903,7 @@ fn cached(name: &str) -> PathBuf {
 /// `advisories` over the tree at `root` and the report at `report_path`.
 fn judged_advisories(root: &Path, report_path: &Path) -> Result<Vec<Finding>, Error> {
     let report = report(&read_file(report_path)?, report_path)?;
-    let rows = registry(&read(root, REGISTRY)?)?;
+    let rows = register(root)?;
     let exemptions = exemptions(&read(root, EXEMPTIONS)?)?;
     let mut kept_files = Kept::new();
     for row in &rows {
@@ -838,6 +916,71 @@ fn judged_advisories(root: &Path, report_path: &Path) -> Result<Vec<Finding>, Er
         &exemptions,
         &kept_files,
         &mut |commit, directory| Ok(crate::repository::landed(root, commit, directory)?),
+    )
+}
+
+/// The files of `upstream` a release changed or lacks: `kept`, the text of
+/// `ci/adopted/<upstream>.sha256`, held to `release`, the release's files
+/// as `sha256sum` writes them, the file `release_file` -- a line `FAIL`
+/// each, and a `NOTE` of how many are as kept.
+///
+/// # Errors
+///
+/// Either record out of its form, a path outside the upstream's root
+/// among them.
+pub fn compare(
+    upstream: &str,
+    kept: &str,
+    release: &str,
+    release_file: &str,
+) -> Result<Vec<Finding>, Error> {
+    let record = format!("ci/adopted/{upstream}.sha256");
+    let read = |text: &str, file: &str| {
+        atomos_conformance::origin::sums::read(text).map_err(|error| Error::Unkept {
+            file: file.to_owned(),
+            error,
+        })
+    };
+    let kept = read(kept, &record)?;
+    let release = read(release, release_file)?;
+    let unlike = atomos_conformance::origin::sums::unlike(&kept, &release);
+    let mut found: Vec<Finding> = unlike
+        .iter()
+        .map(|(file, kept_file, how)| {
+            let what = match how {
+                Unlike::Changed => "changes",
+                Unlike::Gone => "has no",
+            };
+            Finding::Fail(format!(
+                "{release_file} {what} {upstream}'s {file}, which {record} keeps on line {}: read \
+                 what changed and take over what matters before the release is followed",
+                kept_file.line
+            ))
+        })
+        .collect();
+    found.push(Finding::Note(format!(
+        "{} of the {} files of {upstream} {record} keeps are as {release_file} has them",
+        kept.len() - unlike.len(),
+        kept.len()
+    )));
+    Ok(found)
+}
+
+/// [`compare`] of the checkout at `root` and the release record at
+/// `release`.
+fn compared(root: &Path, upstream: &str, release: &Path) -> Result<Vec<Finding>, Error> {
+    if upstream.is_empty()
+        || !upstream
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
+    {
+        return Err(Error::Unnamed(upstream.to_owned()));
+    }
+    compare(
+        upstream,
+        &read(root, &format!("ci/adopted/{upstream}.sha256"))?,
+        &read_file(release)?,
+        &release.display().to_string(),
     )
 }
 
@@ -869,16 +1012,6 @@ fn read_file(path: &Path) -> Result<String, Error> {
     })
 }
 
-/// The file `file` of the tree at `root`, or `None` where there is none.
-fn read_if_there(root: &Path, file: &str) -> Result<Option<String>, Error> {
-    let path = root.join(file);
-    if path.is_file() {
-        read_file(&path).map(Some)
-    } else {
-        Ok(None)
-    }
-}
-
 /// Whether `text` is `count` lowercase hexadecimal digits, `count` in
 /// `lengths`.
 fn is_hex(text: &str, lengths: std::ops::RangeInclusive<usize>) -> bool {
@@ -886,11 +1019,6 @@ fn is_hex(text: &str, lengths: std::ops::RangeInclusive<usize>) -> bool {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
-/// Whether `text` is a SHA-256 as `sha256sum` writes one.
-fn is_sha256(text: &str) -> bool {
-    is_hex(text, 64..=64)
 }
 
 /// Whether `text` names a commit, as Git abbreviates one or not.
@@ -925,11 +1053,6 @@ fn is_advisory(text: &str) -> bool {
         }),
         _ => false,
     }
-}
-
-/// Whether `byte` may be in a version's build metadata.
-fn identifier_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-')
 }
 
 /// Whether `byte` may be in an upstream file's path as a record names it.
@@ -983,8 +1106,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Error, Exemption, Finding, Kept, Row, Way, advisories, attributed, check, exemptions, kept,
-        lock, main, registry, report, unjudged, version,
+        Error, Exemption, Finding, Kept, Row, Way, advisories, compare, exemptions, kept, lock,
+        main, register, registered, report, skipped, unjudged,
     };
 
     /// A SHA-256 of `digit` repeated, as the tables write one.
@@ -1001,26 +1124,35 @@ mod tests {
         }
     }
 
+    /// The manifest of crates/atomos-a, adopted from `upstream` at
+    /// `version`, following `follows`, the `.crate` of SHA-256
+    /// `checksum`.
+    fn adopted(upstream: &str, version: &str, follows: &str, checksum: &str) -> String {
+        format!(
+            "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n\
+             [[package.metadata.atomos.origin.upstream]]\nchecksum = \"{checksum}\"\nfollows = \"{follows}\"\n\
+             licence = \"MIT\"\nname = \"{upstream}\"\nsource = \"crates.io\"\nversion = \"{version}\"\n"
+        )
+    }
+
     /// A tree whose record is whole: crates/atomos-a adopts src/a.rs of
-    /// `upstream` 1.0.0, taken from 1.0.0.
+    /// `upstream` 1.0.0, taken from 1.0.0; crates/atomos-own is atomos's
+    /// own.
     fn whole(root: &Path) {
         written(
             root,
             &[
                 (
-                    "ci/adopted.tsv",
-                    &format!(
-                        "# directory, upstream, base, follows, checksum, why\n\ncrates/atomos-a\tupstream\t1.0.0\t1.0.0\t{}\ta\n",
-                        digest('0')
-                    ),
+                    "crates/atomos-a/Cargo.toml",
+                    &adopted("upstream", "1.0.0", "1.0.0", &digest('0')),
+                ),
+                (
+                    "crates/atomos-own/Cargo.toml",
+                    "[package]\nname = \"atomos-own\"\n\n[package.metadata.atomos.origin]\nkind = \"own\"\n",
                 ),
                 (
                     "ci/adopted/upstream.sha256",
                     &format!("{}  src/a.rs\n", digest('1')),
-                ),
-                (
-                    "crates/atomos-a/ATTRIBUTION.md",
-                    "From upstream 1.0.0: `src/a.rs`.\n",
                 ),
                 ("ci/adopted-advisories.tsv", "# advisory, directory, ...\n"),
             ],
@@ -1031,9 +1163,10 @@ mod tests {
         Row {
             directory: directory.to_owned(),
             upstream: upstream.to_owned(),
-            base: "1.0.0".to_owned(),
+            version: "1.0.0".to_owned(),
             follows: follows.to_owned(),
             checksum: digest('0'),
+            commit: None,
         }
     }
 
@@ -1049,29 +1182,20 @@ mod tests {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
-    mod the_record {
-        use super::{
-            Error, Finding, Row, check, digest, fail, kept, note, registry, whole, written,
-        };
+    mod the_register {
+        use super::{Error, Row, adopted, digest, kept, register, registered, whole, written};
 
-        /// Equivalence class "whole": every row's crate there, its versions
-        /// releases in order, its files kept and attributed.
+        /// Verifies: REQ-CI-636. Technique: partition, a workspace of
+        /// adopted crates of crates.io, two of one release, one of two Git
+        /// upstreams -- one naming its release nearest below the commit
+        /// followed, one naming none -- a ported and an own one. Oracle:
+        /// specification (the register is the crates.io releases the
+        /// adopted crates are judged by, as their manifests declare them; a
+        /// Git upstream that names no release has no `.crate` for cargo
+        /// audit, and other kinds follow nothing adopted; the watch reads
+        /// each release followed once).
         #[test]
-        fn a_record_whole_and_agreeing_with_itself_passes_with_a_note_per_crate() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
-            whole(directory.path());
-            assert_eq!(
-                check(directory.path()).expect("read"),
-                [note(
-                    "crates/atomos-a: 1 file(s) of upstream 1.0.0 kept, taken from 1.0.0"
-                )]
-            );
-        }
-
-        /// A crate may adopt from more than one upstream: its
-        /// ATTRIBUTION.md names the files of them all.
-        #[test]
-        fn a_crate_adopting_from_two_upstreams_is_attributed_for_both() {
+        fn the_register_is_derived_from_the_adopted_crates_manifests() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
             whole(root);
@@ -1079,172 +1203,106 @@ mod tests {
                 root,
                 &[
                     (
-                        "ci/adopted.tsv",
+                        "crates/atomos-b/Cargo.toml",
+                        &adopted("rustix", "1.1.6", "1.1.7", &digest('2')),
+                    ),
+                    (
+                        "crates/atomos-c/Cargo.toml",
+                        &adopted("rustix", "1.1.6", "1.1.7", &digest('2')),
+                    ),
+                    (
+                        "crates/atomos-w/Cargo.toml",
                         &format!(
-                            "crates/atomos-a\tupstream\t1.0.0\t1.0.0\t{0}\ta\ncrates/atomos-a\tother\t2.0.0\t2.1.0\t{0}\tb\n",
-                            digest('0')
+                            "[package]\nname = \"atomos-w\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"{}\"\nfollows = \"c1328901\"\nlicence = \"MIT\"\nname = \"smithay\"\npublished = \"0.7.0\"\nsource = \"git+https://github.com/Smithay/smithay\"\nversion = \"c1328901\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"v1.0\"\nlicence = \"ISC\"\nname = \"quirc\"\nsource = \"git+https://github.com/dlbeer/quirc\"\nversion = \"v1.0\"\n",
+                            digest('3')
                         ),
                     ),
                     (
-                        "ci/adopted/other.sha256",
-                        &format!("{}  src/b.rs\n", digest('2')),
+                        "crates/atomos-p/Cargo.toml",
+                        "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n",
                     ),
-                    (
-                        "crates/atomos-a/ATTRIBUTION.md",
-                        "`src/a.rs` of upstream, `src/b.rs` of other\n",
-                    ),
+                    ("crates/README.md", "not a crate\n"),
                 ],
             );
+            let rows = register(root).expect("derived");
+            let rustix = |directory: &str| Row {
+                directory: directory.to_owned(),
+                upstream: "rustix".to_owned(),
+                version: "1.1.6".to_owned(),
+                follows: "1.1.7".to_owned(),
+                checksum: digest('2'),
+                commit: None,
+            };
             assert_eq!(
-                check(root).expect("read"),
+                rows,
                 [
-                    note("crates/atomos-a: 1 file(s) of upstream 1.0.0 kept, taken from 1.0.0"),
-                    note("crates/atomos-a: 1 file(s) of other 2.1.0 kept, taken from 2.0.0"),
+                    Row {
+                        directory: "crates/atomos-a".to_owned(),
+                        upstream: "upstream".to_owned(),
+                        version: "1.0.0".to_owned(),
+                        follows: "1.0.0".to_owned(),
+                        checksum: digest('0'),
+                        commit: None,
+                    },
+                    rustix("crates/atomos-b"),
+                    rustix("crates/atomos-c"),
+                    Row {
+                        directory: "crates/atomos-w".to_owned(),
+                        upstream: "smithay".to_owned(),
+                        version: "c1328901".to_owned(),
+                        follows: "0.7.0".to_owned(),
+                        checksum: digest('3'),
+                        commit: Some("c1328901".to_owned()),
+                    },
                 ]
             );
-        }
-
-        /// A file of the repository beside the crate is kept and attributed
-        /// as one of the `.crate` is (decision 0348: s3s's generator,
-        /// watched through s3s's row): named, the record is whole; not
-        /// named, a failure that names it.
-        #[test]
-        fn a_file_of_the_repository_beside_the_crate_is_attributed_or_named_missing() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
-            let root = directory.path();
-            whole(root);
-            written(
-                root,
-                &[(
-                    "ci/adopted/upstream.sha256",
-                    &format!(
-                        "{}  ../../codegen/src/ops.rs\n{}  src/a.rs\n",
-                        digest('2'),
-                        digest('1')
-                    ),
-                )],
-            );
+            // The watch's lines: each release followed once, its crates
+            // named together; no line of a release only nearest below a
+            // commit.
             assert_eq!(
-                check(root).expect("read"),
-                [
-                    note("crates/atomos-a: 2 file(s) of upstream 1.0.0 kept, taken from 1.0.0"),
-                    fail(
-                        "upstream's ../../codegen/src/ops.rs is kept and crates/atomos-a/ATTRIBUTION.md does not name it"
-                    ),
-                ]
-            );
-            written(
-                root,
-                &[(
-                    "crates/atomos-a/ATTRIBUTION.md",
-                    "From upstream 1.0.0: `src/a.rs`, and of its repository `../../codegen/src/ops.rs`.\n",
-                )],
-            );
-            assert_eq!(
-                check(root).expect("read"),
-                [note(
-                    "crates/atomos-a: 2 file(s) of upstream 1.0.0 kept, taken from 1.0.0"
-                )]
-            );
-        }
-
-        /// Decision table: each way the record can disagree with itself, a
-        /// row of its own, each a failure that names it.
-        #[test]
-        fn each_way_a_record_disagrees_with_itself_is_a_failure_that_names_it() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
-            let root = directory.path();
-            whole(root);
-            let rows = [
+                registered(&rows),
                 format!(
-                    "crates/atomos-gone\tupstream\t1.0.0\t1.0.0\t{}\twhy",
+                    "crates/atomos-b and crates/atomos-c\trustix\t1.1.6\t1.1.7\t{}\ncrates/atomos-a\tupstream\t1.0.0\t1.0.0\t{}\n",
+                    digest('2'),
                     digest('0')
-                ),
-                format!("crates/atomos-b\tb\t1.0\t1.0.0\t{}\twhy", digest('0')),
-                format!("crates/atomos-c\tc\t1.2.0\t1.1.0\t{}\twhy", digest('0')),
-                "crates/atomos-d\td\t1.0.0\t1.0.0\tABC\twhy".to_owned(),
-                format!("crates/atomos-e\te\t1.0.0\t1.0.0\t{}\twhy", digest('0')),
-                format!("crates/atomos-f\tf\t1.0.0\t1.0.0\t{}\twhy", digest('0')),
-                format!("crates/atomos-g\tg\t1.0.0\t1.0.0\t{}\twhy", digest('0')),
-            ];
-            written(
-                root,
-                &[
-                    ("ci/adopted.tsv", &format!("{}\n", rows.join("\n"))),
-                    ("crates/atomos-b/lib.rs", ""),
-                    ("crates/atomos-c/ATTRIBUTION.md", "`src/c.rs`"),
-                    (
-                        "ci/adopted/c.sha256",
-                        &format!("{}  src/c.rs\n", digest('3')),
-                    ),
-                    ("crates/atomos-d/ATTRIBUTION.md", "`src/d.rs`"),
-                    (
-                        "ci/adopted/d.sha256",
-                        &format!("{}  src/d.rs\n", digest('4')),
-                    ),
-                    ("crates/atomos-e/lib.rs", ""),
-                    ("crates/atomos-f/lib.rs", ""),
-                    (
-                        "ci/adopted/f.sha256",
-                        &format!("{}  src/f.rs\n", digest('5')),
-                    ),
-                    (
-                        "crates/atomos-g/ATTRIBUTION.md",
-                        "`src/g.rs` and `src/h.rs`, not `src/i.txt`",
-                    ),
-                    (
-                        "ci/adopted/g.sha256",
-                        &format!("{}  src/g.rs\n{}  src/j.rs\n", digest('6'), digest('7')),
-                    ),
-                ],
-            );
-            let found = check(root).expect("read");
-            let failures: Vec<&Finding> = found
-                .iter()
-                .filter(|line| matches!(line, Finding::Fail(_)))
-                .collect();
-            assert_eq!(
-                failures,
-                [
-                    &fail("crates/atomos-gone is in ci/adopted.tsv and not in the tree"),
-                    &fail("crates/atomos-b: 1.0 or 1.0.0 is no release of b's"),
-                    &fail("crates/atomos-c follows c 1.1.0, before the 1.2.0 it was taken from"),
-                    &fail("crates/atomos-d: \"ABC\" is no SHA-256 of d 1.0.0's .crate"),
-                    &fail("ci/adopted/e.sha256 is missing: the files crates/atomos-e keeps of e"),
-                    &fail("crates/atomos-f/ATTRIBUTION.md is missing: where its code comes from"),
-                    &fail(
-                        "g's src/j.rs is kept and crates/atomos-g/ATTRIBUTION.md does not name it"
-                    ),
-                    &fail(
-                        "crates/atomos-g/ATTRIBUTION.md names src/h.rs, which no file of ci/adopted/ for crates/atomos-g keeps"
-                    ),
-                ]
+                )
             );
         }
 
-        /// A table that cannot be read, or a line out of its form, is no
-        /// pass and no finding: the question is unanswered.
+        /// Verifies: REQ-CI-636. Technique: partition, each way the record
+        /// cannot be read. Oracle: specification (what cannot be read is no
+        /// pass and no finding: the question is unanswered).
         #[test]
         fn a_record_that_cannot_be_read_is_an_error_not_a_verdict() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
-            let unread = check(root).expect_err("no table");
+            let unread = register(root).expect_err("no members");
             assert!(
-                matches!(unread, Error::Read { ref path, .. } if path.ends_with("ci/adopted.tsv")),
+                matches!(unread, Error::Read { ref path, .. } if path.ends_with("crates")),
                 "{unread:?}"
             );
-            assert_eq!(
-                unread.to_string(),
-                format!(
-                    "{} could not be read",
-                    root.join("ci/adopted.tsv").display()
-                )
+            written(
+                root,
+                &[(
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n",
+                )],
             );
-            whole(root);
-            written(root, &[("ci/adopted/upstream.sha256", "not a sum\n")]);
+            let said = atomos_error::said(&register(root).expect_err("no declaration"));
+            assert!(
+                said.starts_with("the register of adopted code could not be derived")
+                    && said.contains(
+                        "the origin crates/atomos-a/Cargo.toml declares could not be read: declares no \
+                 [package.metadata.atomos.origin]"
+                    ),
+                "{said}"
+            );
             assert_eq!(
-                check(root).expect_err("a sum out of its form").to_string(),
-                "ci/adopted/upstream.sha256: \"not a sum\" is no SHA-256, two spaces and a path"
+                atomos_error::said(
+                    &kept("not a sum\n", "ci/adopted/upstream.sha256")
+                        .expect_err("a sum out of its form")
+                ),
+                "ci/adopted/upstream.sha256 is out of its form: line 1 is no SHA-256, two spaces and a path"
             );
             let history = Error::from(crate::repository::Error::Refused {
                 asked: "git rev-parse".to_owned(),
@@ -1258,43 +1316,10 @@ mod tests {
             );
         }
 
-        /// Boundary values of a row's shape: five fields and a why, no more
-        /// or fewer, the why saying something; a debt's cells passed over;
-        /// a comment and an empty line say nothing.
+        /// Verifies: REQ-CI-636. Technique: boundary values of a kept
+        /// file's line. Oracle: specification (`sha256sum`'s form).
         #[test]
-        fn a_row_of_other_than_five_fields_and_a_why_is_refused() {
-            assert_eq!(registry("# a comment\n\n").expect("read"), []);
-            let row = Row {
-                directory: "a".to_owned(),
-                upstream: "b".to_owned(),
-                base: "c".to_owned(),
-                follows: "d".to_owned(),
-                checksum: "e".to_owned(),
-            };
-            assert_eq!(
-                registry("a\tb\tc\td\te\tf\n").expect("six"),
-                std::slice::from_ref(&row)
-            );
-            assert_eq!(
-                registry("a\tb\tc\td\te\tuntil: 2027-01-15\tf\trow: M0.1\n").expect("a debt's"),
-                [row]
-            );
-            assert_eq!(
-                registry("a\tb\tc\td\te\n").expect_err("five").to_string(),
-                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\" has 5 fields, not 5 and why"
-            );
-            assert_eq!(
-                registry("a\tb\tc\td\te\t \n")
-                    .expect_err("no why")
-                    .to_string(),
-                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\\t \" has 6 fields, not 5 and why"
-            );
-            assert_eq!(
-                registry("a\tb\tc\td\te\tf\tg\n")
-                    .expect_err("seven")
-                    .to_string(),
-                "ci/adopted.tsv: \"a\\tb\\tc\\td\\te\\tf\\tg\" has 7 fields, not 5 and why"
-            );
+        fn a_kept_file_is_read_as_sha256sum_writes_it() {
             assert_eq!(
                 kept(&format!("{}  src/a.rs\n", digest('a')), "x.sha256").expect("read")["src/a.rs"],
                 digest('a')
@@ -1307,92 +1332,67 @@ mod tests {
                 kept(&format!("{}  src/a.rs\n", digest('A')), "x.sha256").is_err(),
                 "upper case"
             );
-        }
-    }
-
-    mod the_parsers {
-        use super::{attributed, version};
-
-        /// Equivalence classes and boundaries of a version: a release with
-        /// or without build metadata is one; a pre-release, a version of
-        /// other than three numbers, and a number beyond 64 bits are not.
-        #[test]
-        fn a_release_is_three_numbers_and_a_pre_release_none() {
-            assert_eq!(version("1.27.0"), Some((1, 27, 0)));
-            assert_eq!(version("0.0.0+build.7-a"), Some((0, 0, 0)));
-            for not in [
-                "",
-                "1",
-                "1.2",
-                "1.2.3.4",
-                "1..3",
-                "a.b.c",
-                "1.2.3-rc.1",
-                "1.2.3+",
-                "1.2.3+a+b",
-                "1.2.3+a_b",
-                "18446744073709551616.0.0",
-            ] {
-                assert_eq!(version(not), None, "{not:?}");
-            }
-            assert_eq!(version("18446744073709551615.0.0"), Some((u64::MAX, 0, 0)));
-        }
-
-        /// What an ATTRIBUTION.md names: each `src/...rs` in backticks, the
-        /// way decision 0125 writes them, and nothing else.
-        #[test]
-        fn an_attribution_names_each_upstream_file_in_backticks() {
-            let named = attributed(
-                "`src/a.rs`, `src/b/c-d_e.rs`; `src/no.txt`, `src/.rs`, `src/open.rs, `src/a+b.rs` `src/x.rs``src/y.rs`",
+            assert!(
+                kept(
+                    &format!("{0}  src/a.rs\n{0}  src/a.rs\n", digest('a')),
+                    "x.sha256"
+                )
+                .is_err(),
+                "a path twice"
             );
-            assert_eq!(
-                named.into_iter().collect::<Vec<_>>(),
-                ["src/a.rs", "src/b/c-d_e.rs", "src/x.rs", "src/y.rs"],
-                "two names back to back are each in backticks"
-            );
-            assert!(attributed("no backticks: src/a.rs").is_empty());
         }
 
-        /// Partition of a file of the repository beside the crate (s3s's
-        /// generator, decision 0348): `../` once or more, a directory, its
-        /// `src/...rs` -- named; no directory, an empty, `.` or `..`
+        /// Partition of an upstream file as a record names one, a file of
+        /// the repository beside the crate among them (s3s's generator,
+        /// decision 0348): `src/...rs`, or `../` once or more, a directory,
+        /// its `src/...rs` -- named; no directory, an empty, `.` or `..`
         /// segment, no `src/`, no `.rs`, an empty name -- not.
         #[test]
-        fn an_attribution_names_a_file_of_the_repository_beside_the_crate() {
-            let named = attributed(
-                "`../../codegen/src/v1/ops.rs`, `../tool/src/a.rs` and `src/b.rs`; not \
-                 `../src/a.rs`, `../..//src/a.rs`, `../../a/./src/b.rs`, `../../a/../src/b.rs`, \
-                 `../../codegen/v1/ops.rs`, `../../codegen/src/ops.txt`, `../../codegen/src/.rs`, \
-                 `../../codegen/src//a.rs`, `../../codegen/src/../a.rs`",
-            );
-            assert_eq!(
-                named.into_iter().collect::<Vec<_>>(),
-                [
-                    "../../codegen/src/v1/ops.rs",
-                    "../tool/src/a.rs",
-                    "src/b.rs"
-                ]
-            );
+        fn an_upstream_file_may_be_one_of_the_repository_beside_the_crate() {
+            for named in [
+                "../../codegen/src/v1/ops.rs",
+                "../tool/src/a.rs",
+                "src/b.rs",
+            ] {
+                assert!(super::super::is_upstream_file(named), "{named}");
+            }
+            for not in [
+                "../src/a.rs",
+                "../..//src/a.rs",
+                "../../a/./src/b.rs",
+                "../../a/../src/b.rs",
+                "../../codegen/v1/ops.rs",
+                "../../codegen/src/ops.txt",
+                "../../codegen/src/.rs",
+                "../../codegen/src//a.rs",
+                "../../codegen/src/../a.rs",
+            ] {
+                assert!(!super::super::is_upstream_file(not), "{not}");
+            }
         }
     }
 
     mod the_lock {
         use super::{digest, lock, row};
 
-        /// The versions followed, as a Cargo.lock of version 4 that cargo
-        /// audit reads: one package each, from crates.io, with its checksum.
+        /// Verifies: REQ-CI-636. Technique: partition, no release, two and
+        /// one followed by two crates. Oracle: specification (a Cargo.lock
+        /// of version 4 that cargo audit reads: one package each, from
+        /// crates.io, with its checksum; cargo refuses a lock that names a
+        /// package twice).
         #[test]
-        fn the_lock_names_each_version_followed_with_its_checksum() {
+        fn the_lock_names_each_version_followed_once_with_its_checksum() {
             assert_eq!(lock(&[]), "version = 4\n");
             assert_eq!(
                 lock(&[
                     row("crates/a", "rustix", "1.1.7"),
-                    row("crates/b", "rug", "1.27.0")
+                    row("crates/b", "rug", "1.27.0"),
+                    row("crates/c", "rustix", "1.1.7"),
                 ]),
                 format!(
-                    "version = 4\n\n[[package]]\nname = \"rustix\"\nversion = \"1.1.7\"\n\
+                    "version = 4\n\n[[package]]\nname = \"rug\"\nversion = \"1.27.0\"\n\
                      source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{0}\"\n\
-                     \n[[package]]\nname = \"rug\"\nversion = \"1.27.0\"\n\
+                     \n[[package]]\nname = \"rustix\"\nversion = \"1.1.7\"\n\
                      source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{0}\"\n",
                     digest('0')
                 )
@@ -1733,6 +1733,52 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-CI-636 (an upstream followed at a Git commit judged
+        /// by its release nearest below). Technique: partition, a
+        /// vulnerability and a yank against that release. Oracle:
+        /// specification (the vulnerability fails as against any release
+        /// judged; a yank withdraws the release, not the commit followed,
+        /// and is said).
+        #[test]
+        fn a_release_nearest_below_a_commit_fails_on_an_advisory_and_notes_a_yank() {
+            let at_commit = [Row {
+                commit: Some("c1328901".to_owned()),
+                ..row("crates/atomos-w", "smithay", "0.7.0")
+            }];
+            let report = audited(
+                2,
+                &finding(
+                    &advisory("RUSTSEC-2099-0007", "a socket overrun"),
+                    "smithay",
+                    "0.7.0",
+                    "[\">= 0.7.1\"]",
+                ),
+                &format!(
+                    "\"yanked\":[{}]",
+                    finding("null", "smithay", "0.7.0", "null")
+                ),
+            );
+            assert_eq!(
+                advisories(
+                    &at_commit,
+                    &report,
+                    &BTreeMap::new(),
+                    &Kept::new(),
+                    &mut landed()
+                )
+                .expect("judged"),
+                [
+                    fail(
+                        "crates/atomos-w follows smithay at c1328901, its release 0.7.0 the nearest below, which RUSTSEC-2099-0007 names (vulnerability: a socket overrun; patched: >= 0.7.1): take over its fix and follow a patched release, or record how it was read in ci/adopted-advisories.tsv"
+                    ),
+                    note(
+                        "crates/atomos-w follows smithay at c1328901, its release 0.7.0 the nearest below, which upstream yanked: the commit followed is not withdrawn with it; read why"
+                    ),
+                    note("2 advisories read, 2 against the versions adopted code follows"),
+                ]
+            );
+        }
+
         /// A row whose commit did not land in this history clears nothing:
         /// what the history says of it is the failure.
         #[test]
@@ -1837,7 +1883,7 @@ mod tests {
                         "crates/atomos-a follows upstream 1.0.0, which an advisory without an identifier names (vulnerability: no title; patched: none): take over its fix and follow a patched release, or record how it was read in ci/adopted-advisories.tsv"
                     ),
                     fail(
-                        "no crate ci/adopted.tsv names follows other 2.0.0, which RUSTSEC-2099-0002 names (vulnerability: t; patched: none): take over its fix and follow a patched release, or record how it was read in ci/adopted-advisories.tsv"
+                        "no crate the register names follows other 2.0.0, which RUSTSEC-2099-0002 names (vulnerability: t; patched: none): take over its fix and follow a patched release, or record how it was read in ci/adopted-advisories.tsv"
                     ),
                     fail("the advisory database holds no advisory: no version followed was judged"),
                     note("0 advisories read, 2 against the versions adopted code follows"),
@@ -1905,7 +1951,7 @@ mod tests {
     mod what_is_not_judged {
         use std::path::Path;
 
-        use super::{Finding, row, unjudged, written};
+        use super::{Finding, row, skipped, unjudged, written};
 
         /// Decision 0125 §6, as the coordinator ruled on 2026-12-23: with
         /// no current advisory snapshot nothing is judged, and the stage
@@ -1918,14 +1964,14 @@ mod tests {
                 row("crates/atomos-c", "upstream", "1.0.0"),
             ];
             assert_eq!(
-                unjudged(&rows, None),
+                skipped(&rows, None),
                 [Finding::Skip(
                     "the advisories against adopted code: not judged, the advisory snapshot is \
                      not current, for other, upstream"
                         .to_owned()
                 )]
             );
-            assert_eq!(unjudged(&[], None), []);
+            assert_eq!(skipped(&[], None), []);
             // Said as a line of its own kind: a skip, never a pass.
             assert_eq!(
                 Finding::Skip("a reason".to_owned()).to_string(),
@@ -1959,7 +2005,7 @@ mod tests {
                 row("crates/atomos-e", "calloop", "1.0.0"),
             ];
             assert_eq!(
-                unjudged(&rows, Some(index)),
+                skipped(&rows, Some(index)),
                 [Finding::Skip(
                     "the yanked versions adopted code follows: not judged, the advisory snapshot \
                      keeps no index entry of calloop, rustix; the refresh of the snapshot's \
@@ -1968,15 +2014,74 @@ mod tests {
                         .to_owned()
                 )]
             );
-            assert_eq!(unjudged(&rows[..3], Some(index)), []);
+            assert_eq!(skipped(&rows[..3], Some(index)), []);
             // A name of one letter, kept in lower case beneath `1`.
             assert_eq!(
-                unjudged(&[row("crates/atomos-f", "A", "1.0.0")], Some(index)),
+                skipped(&[row("crates/atomos-f", "A", "1.0.0")], Some(index)),
                 []
             );
             // A snapshot with no registry at all keeps none of them.
-            let none = unjudged(&rows[..1], Some(&Path::new(index).join("absent")));
+            let none = skipped(&rows[..1], Some(&Path::new(index).join("absent")));
             assert_eq!(none.len(), 1, "{none:?}");
+        }
+
+        /// Verifies: REQ-CI-636. Technique: partition, a Git upstream that
+        /// names its release nearest below the commit followed and one that
+        /// names none, beside a crates.io one, with no snapshot and with
+        /// one. Oracle: specification (decision 0125 §6 as amended on
+        /// 2026-12-24: no advisory database names a commit, so the first is
+        /// judged by its release, the second by nothing, each said in a
+        /// note; whether a release only nearest below a commit is yanked is
+        /// not asked, so its missing index entry is no skip).
+        #[test]
+        fn an_upstream_followed_at_a_commit_is_judged_by_its_published_release_or_said_not_judged()
+        {
+            let commit = "c132890145517efe8a114767357afa392b7862dc";
+            let adoptions = atomos_conformance::origin::adoptions([
+                (
+                    "crates/atomos-w/Cargo.toml",
+                    format!("[package]\nname = \"atomos-w\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"{}\"\nfollows = \"{commit}\"\nlicence = \"MIT\"\nname = \"smithay\"\npublished = \"0.7.0\"\nsource = \"git+https://github.com/Smithay/smithay\"\nversion = \"{commit}\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"1.26.0\"\nlicence = \"MIT\"\nname = \"wayland\"\nsource = \"git+https://git.example/wayland/wayland\"\nversion = \"1.26.0\"\n", "1".repeat(64)).as_str(),
+                ),
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    format!("[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"{}\"\nfollows = \"1.0.0\"\nlicence = \"MIT\"\nname = \"upstream\"\nsource = \"crates.io\"\nversion = \"1.0.0\"\n", "0".repeat(64)).as_str(),
+                ),
+            ])
+            .expect("declared");
+            let notes = [
+                Finding::Note(format!(
+                    "the advisories against smithay, which crates/atomos-w follows at {commit} of \
+                     https://github.com/Smithay/smithay: judged by its release nearest below that \
+                     commit, 0.7.0, since no advisory database names a commit -- a fix the commit \
+                     has is cleared by a row of ci/adopted-advisories.tsv, and no watch reads its \
+                     repository yet for what came after"
+                )),
+                Finding::Note(
+                    "the advisories against wayland, which crates/atomos-w follows at 1.26.0 of \
+                     https://git.example/wayland/wayland: not judged, no advisory database names \
+                     a commit and it names no crates.io release, and no watch reads its \
+                     repository yet"
+                        .to_owned(),
+                ),
+            ];
+            let mut no_snapshot = notes.to_vec();
+            no_snapshot.push(Finding::Skip(
+                "the advisories against adopted code: not judged, the advisory snapshot is not \
+                 current, for smithay, upstream"
+                    .to_owned(),
+            ));
+            assert_eq!(unjudged(&adoptions, None), no_snapshot);
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            written(
+                directory.path(),
+                &[(
+                    "index/index.crates.io-1949cf8c6b5b557f/.cache/up/st/upstream",
+                    "entry",
+                )],
+            );
+            assert_eq!(unjudged(&adoptions, Some(directory.path())), notes);
+            // Said as a line of its own kind: a note, which fails nothing.
+            assert_eq!(Finding::Note("a".to_owned()).to_string(), "NOTE\ta");
         }
     }
 
@@ -2060,6 +2165,97 @@ mod tests {
         }
     }
 
+    mod the_comparison {
+        use super::{Error, Finding, compare, digest, fail};
+
+        /// Verifies: REQ-CI-635 (a release that changes a file the code
+        /// follows is read before it is followed). Technique: partition, a
+        /// studied file as kept, changed and gone in a release beside a
+        /// file kept by none. Oracle: specification (each kept file held to
+        /// the release by its SHA-256; a change or a loss fails, naming the
+        /// file and its record's line).
+        #[test]
+        fn a_changed_studied_file_fails_and_one_as_kept_passes() {
+            let kept = format!(
+                "{}  protocol/wayland.dtd\n{}  src/scanner.c\n{}  src/gone.c\n",
+                digest('1'),
+                digest('2'),
+                digest('3')
+            );
+            let release = format!(
+                "{}  protocol/wayland.dtd\n{}  src/scanner.c\n{}  src/new.c\n",
+                digest('1'),
+                digest('4'),
+                digest('5')
+            );
+            assert_eq!(
+                compare("wayland", &kept, &release, "wayland-1.27.0.sha256").expect("compared"),
+                [
+                    fail(
+                        "wayland-1.27.0.sha256 has no wayland's src/gone.c, which ci/adopted/wayland.sha256 keeps on line 3: read what changed and take over what matters before the release is followed"
+                    ),
+                    fail(
+                        "wayland-1.27.0.sha256 changes wayland's src/scanner.c, which ci/adopted/wayland.sha256 keeps on line 2: read what changed and take over what matters before the release is followed"
+                    ),
+                    Finding::Note(
+                        "1 of the 3 files of wayland ci/adopted/wayland.sha256 keeps are as wayland-1.27.0.sha256 has them"
+                            .to_owned()
+                    ),
+                ]
+            );
+            assert_eq!(
+                compare("wayland", &kept, &kept, "same.sha256").expect("compared"),
+                [Finding::Note(
+                    "3 of the 3 files of wayland ci/adopted/wayland.sha256 keeps are as same.sha256 has them"
+                        .to_owned()
+                )]
+            );
+        }
+
+        /// Verifies: REQ-CI-635 (a kept file is a path beneath the
+        /// upstream's root). Technique: partition, a path outside the root
+        /// in the record and in the release, and an upstream of no name.
+        /// Oracle: specification (refused before anything is compared, an
+        /// error naming the record and its line).
+        #[test]
+        fn a_file_outside_the_root_is_refused_before_anything_is_compared() {
+            let inside = format!("{}  src/scanner.c\n", digest('1'));
+            let outside = format!("{}  ../../etc/passwd\n", digest('1'));
+            for (kept, release, record) in [
+                (&outside, &inside, "ci/adopted/wayland.sha256"),
+                (&inside, &outside, "release.sha256"),
+            ] {
+                let refused =
+                    compare("wayland", kept, release, "release.sha256").expect_err("outside");
+                assert_eq!(
+                    atomos_error::said(&refused),
+                    format!(
+                        "{record} is out of its form: line 1 keeps ../../etc/passwd, which is no \
+                         file beneath the upstream's root: no / before it, no segment .., . or \
+                         empty, and ../ only before a directory's src/...rs"
+                    )
+                );
+            }
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            for name in ["", "../x", "Wayland"] {
+                let refused = super::super::compared(
+                    directory.path(),
+                    name,
+                    &directory.path().join("release.sha256"),
+                )
+                .expect_err("no name");
+                assert!(
+                    matches!(&refused, Error::Unnamed(said) if said == name),
+                    "{refused:?}"
+                );
+            }
+            assert_eq!(
+                Error::Unnamed("../x".to_owned()).to_string(),
+                "\"../x\" is no upstream's name: lower-case letters, digits, - and _"
+            );
+        }
+    }
+
     mod the_command {
         use std::process::ExitCode;
 
@@ -2075,7 +2271,7 @@ mod tests {
             let at = root.display().to_string();
             let at = at.as_str();
             assert_eq!(
-                main(&arguments(&["check"])),
+                main(&arguments(&["register"])),
                 ExitCode::from(crate::task::USAGE)
             );
             assert_eq!(
@@ -2084,6 +2280,10 @@ mod tests {
             );
             assert_eq!(
                 main(&arguments(&["check", at])),
+                ExitCode::from(crate::task::USAGE)
+            );
+            assert_eq!(
+                main(&arguments(&["register", at])),
                 ExitCode::from(super::super::UNREADABLE)
             );
             assert_eq!(
@@ -2092,7 +2292,11 @@ mod tests {
             );
             whole(root);
             assert_eq!(
-                crate::task::main(["xtask", "adopted", "check", at].map(Into::into).to_vec()),
+                crate::task::main(
+                    ["xtask", "adopted", "register", at]
+                        .map(Into::into)
+                        .to_vec()
+                ),
                 ExitCode::SUCCESS
             );
             assert_eq!(main(&arguments(&["lock", at])), ExitCode::SUCCESS);
@@ -2111,13 +2315,51 @@ mod tests {
                 main(&arguments(&["advisories", at, &report])),
                 ExitCode::SUCCESS
             );
-            written(root, &[("crates/atomos-a/ATTRIBUTION.md", "nothing named")]);
-            assert_eq!(main(&arguments(&["check", at])), ExitCode::FAILURE);
+            // A snapshot that holds no advisory judges nothing: a failure.
+            let empty = root.join("empty.json");
+            std::fs::write(
+                &empty,
+                "{\"database\":{\"advisory-count\":0},\"vulnerabilities\":{\"list\":[]},\"warnings\":{}}",
+            )
+            .expect("written");
+            assert_eq!(
+                main(&arguments(&[
+                    "advisories",
+                    at,
+                    &empty.display().to_string()
+                ])),
+                ExitCode::FAILURE
+            );
             assert_eq!(
                 main(&arguments(&[
                     "advisories",
                     at,
                     &root.join("none.json").display().to_string()
+                ])),
+                ExitCode::from(super::super::UNREADABLE)
+            );
+            // A release held to the kept files: as kept, changed, and an
+            // upstream of no name.
+            let release = root.join("release.sha256");
+            let release_at = release.display().to_string();
+            std::fs::write(&release, format!("{}  src/a.rs\n", super::digest('1')))
+                .expect("written");
+            assert_eq!(
+                main(&arguments(&["compare", at, "upstream", &release_at])),
+                ExitCode::SUCCESS
+            );
+            std::fs::write(&release, format!("{}  src/a.rs\n", super::digest('2')))
+                .expect("written");
+            assert_eq!(
+                main(&arguments(&["compare", at, "upstream", &release_at])),
+                ExitCode::FAILURE
+            );
+            assert_eq!(
+                main(&arguments(&[
+                    "compare",
+                    at,
+                    "../ci/adopted/upstream",
+                    &release_at
                 ])),
                 ExitCode::from(super::super::UNREADABLE)
             );
@@ -2160,20 +2402,11 @@ mod tests {
         #[test]
         fn any_text_is_read_or_refused_never_panicking(text in "\\PC{0,200}", tabs in proptest::collection::vec("[a-z0-9./`-]{0,12}", 0..9)) {
             let line = tabs.join("\t");
-            let _ = registry(&text);
-            let _ = registry(&line);
             let _ = kept(&text, "x.sha256");
             let _ = exemptions(&text);
             let _ = exemptions(&line);
-            let _ = attributed(&text);
-            let _ = version(&text);
             let _ = report(&text, Path::new("r.json"));
         }
 
-        /// A release's version read back is the numbers it was written from.
-        #[test]
-        fn a_version_written_reads_back_as_its_numbers(major: u64, minor: u64, patch: u64) {
-            prop_assert_eq!(version(&format!("{major}.{minor}.{patch}")), Some((major, minor, patch)));
-        }
     }
 }

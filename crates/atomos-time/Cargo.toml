@@ -17,6 +17,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The word to stop, SIGTERM, sent to the process while `synchronise` waits:
 # its `main` blocks the signal before anything else, as the program does,
 # which a libtest harness, starting its threads first, could not.

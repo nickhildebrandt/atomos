@@ -11,6 +11,9 @@ description = "The firewall's ruleset as atomos writes it in nftables' language 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

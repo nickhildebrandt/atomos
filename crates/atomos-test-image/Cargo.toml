@@ -11,6 +11,9 @@ description = "The image a machine under test boots, made from the image that sh
 [package.metadata.atomos]
 domain = "test"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The decisions' names the layer is written with: the testd path, the
 # vault's places, the updater's writers and the world as the claims read it.

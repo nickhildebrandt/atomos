@@ -11,6 +11,9 @@ description = "The one password policy (decision 0270): NIST SP 800-63B-4's rule
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The fingerprint a password is looked up by in the list of compromised
 # passwords: SHA-256, the one place atomos chooses cryptography (decision

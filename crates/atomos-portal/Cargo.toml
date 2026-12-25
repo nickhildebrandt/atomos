@@ -16,6 +16,9 @@ carried = false
 domain = "desktop/session/portal"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).

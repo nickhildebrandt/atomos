@@ -14,6 +14,9 @@ description = "The exact atomos a program is: the workspace's version and the co
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [build-dependencies]
 # A failure the build script stops on, said with every cause under it
 # (§5d rule 39).

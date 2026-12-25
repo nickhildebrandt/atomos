@@ -18,6 +18,16 @@ identifier = "de.ts13.atomos.Clocks"
 needs = ["atomos-clocks-alarms", "atomos-wake"]
 role = "app"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.0"
+licence = "GPL-2.0-or-later"
+name = "gnome-clocks"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+version = "51.0"
+
 # The window, its faces, pages and dialogs on a headless display: GTK on
 # one thread, the harness's (decision 0104).
 [[test]]

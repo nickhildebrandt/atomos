@@ -14,6 +14,9 @@ domain = "tools"
 # (crates/atomos-programs): a program of the build host, in no image.
 host = "tool"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[bin]]
 name = "atomos-xtask"
 path = "src/main.rs"

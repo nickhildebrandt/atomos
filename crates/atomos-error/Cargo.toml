@@ -11,6 +11,9 @@ description = "An error said whole, as one line, each cause under it once (§5d 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # Errors of the tests' own, written as every crate of atomos writes its
 # errors (§5d rule 22).

@@ -11,6 +11,9 @@ description = "Everything an atomos tool asks a person: a secret, a confirmation
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A secret typed at the terminal is held in the one box: wiped when it goes
 # and never printed (decision 0156).

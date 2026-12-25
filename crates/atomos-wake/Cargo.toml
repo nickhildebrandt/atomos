@@ -15,6 +15,9 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-error = { workspace = true }
 # Its journal lines' priorities, and an error said whole (§5d rules 27, 39).

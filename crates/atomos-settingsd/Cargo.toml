@@ -19,6 +19,30 @@ domain = "desktop/session/settings-daemon"
 renamed = "atomos-settings-daemon"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "8b867c53ec10c7a4765013b581fb3eaa70d21dc6"
+licence = "GPL-2.0-or-later"
+name = "gnome-settings-daemon"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-settings-daemon"
+version = "8b867c53ec10c7a4765013b581fb3eaa70d21dc6"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "d90c6c67131da2da8c1871f9767b5f757b353ef3"
+licence = "GPL-2.0-or-later"
+name = "mutter"
+source = "git+https://gitlab.gnome.org/GNOME/mutter"
+version = "d90c6c67131da2da8c1871f9767b5f757b353ef3"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+
 [dependencies]
 # Bluetooth for Settings and the shell: BlueZ's one client and pairing
 # agent of the session, and the Varlink service they are asked through

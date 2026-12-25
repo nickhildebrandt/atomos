@@ -1,5 +1,11 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| wayland | git+https://gitlab.freedesktop.org/wayland/wayland | 1.26.0 | - | MIT |
+| wayland-protocols | git+https://gitlab.freedesktop.org/wayland/wayland-protocols | 1.50 | - | MIT |
+| wlroots | git+https://gitlab.freedesktop.org/wlroots/wlroots | 0.20.3 | - | MIT |
+
 This crate's code under `src/generated/` is generated from the XML in
 `protocols/` by `atomos-wayland-scanner`, which is adopted from
 wayland-scanner 0.31.11 (see that crate's ATTRIBUTION.md); each generated

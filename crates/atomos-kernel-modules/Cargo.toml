@@ -11,6 +11,9 @@ description = "The kernel's modules as depmod and the modules themselves describ
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

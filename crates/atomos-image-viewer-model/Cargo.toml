@@ -11,6 +11,9 @@ description = "The Image Viewer's model, without a screen: a photo's edit as par
 [package.metadata.atomos]
 domain = "desktop/apps/image-viewer"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A photo's metadata and its orientation, read and written by the one
 # reader of a picture's metadata (decision 0233).

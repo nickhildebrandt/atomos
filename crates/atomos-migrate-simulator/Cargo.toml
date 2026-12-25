@@ -11,6 +11,9 @@ description = "The deterministic simulation of the planner and the executor (roa
 [package.metadata.atomos]
 domain = "plane/control"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Each group's budget derived by the one structure function (decision 0159,
 # dependency-model §3.2), never a copy of "may these go down together".

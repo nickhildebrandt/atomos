@@ -11,6 +11,9 @@ description = "The atomos Desktop's test harness: a headless display a GTK test 
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The harness on its own display: GTK on one thread, the harness's.
 [[test]]
 harness = false

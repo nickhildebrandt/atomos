@@ -16,6 +16,9 @@ carried = false
 domain = "network"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The measurement that a link's engine can send by no other card: each
 # attempt a process of its own, ended by its filter or not, in a network
 # namespace of the test's own, which a libtest harness, starting its threads

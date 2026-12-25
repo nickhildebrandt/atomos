@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-weather | git+https://gitlab.gnome.org/GNOME/gnome-weather | 3562504700f35a5b6ca69c66061736c47eebe885 | 3562504700f35a5b6ca69c66061736c47eebe885 | GPL-2.0-or-later |
+
 This crate, the Weather of the atomos Desktop, is a port of **GNOME Weather
 50.0** (<https://apps.gnome.org/Weather/>, repository
 <https://gitlab.gnome.org/GNOME/gnome-weather>, `main` at

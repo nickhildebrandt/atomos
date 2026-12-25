@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-clocks | git+https://gitlab.gnome.org/GNOME/gnome-clocks | 51.0 | 51.0 | GPL-2.0-or-later |
+
 This crate, the alarm service of the Clocks of the atomos Desktop, takes
 the ringing of **GNOME Clocks 51.0** (repository
 <https://gitlab.gnome.org/GNOME/gnome-clocks>, tag `51.0`) out of the app,

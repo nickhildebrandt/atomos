@@ -11,6 +11,9 @@ description = "The one permission model of atomos (decision 0274): which app, se
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The one reader of an app's and a terminal's unit (decision 0227): a unit
 # of the person's own is never one it reads as theirs.

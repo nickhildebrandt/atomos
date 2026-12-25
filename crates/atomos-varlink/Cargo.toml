@@ -11,6 +11,9 @@ description = "Varlink (decision 0136): its messages read and written, a stream 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An interface a service serves is named within atomos's namespace or by a
 # standard's, by construction (decision 0319).

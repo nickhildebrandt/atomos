@@ -11,6 +11,9 @@ description = "HTTP/1.1's message heads (RFC 9112) read and written without any 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

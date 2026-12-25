@@ -11,6 +11,9 @@ description = "The C library's message domains: a domain bound to the directory 
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

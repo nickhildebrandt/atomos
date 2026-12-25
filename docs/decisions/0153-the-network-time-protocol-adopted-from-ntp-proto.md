@@ -39,7 +39,12 @@ under decision 0125's rules**: held to every rule of the project, not
 offered back, not kept compatible; its upstream watched through
 `ci/adopted.tsv` and `ci/adopted/ntp-proto.sha256`, the 21 files it
 follows named in its `ATTRIBUTION.md`. It is Apache-2.0, as ntp-proto
-allows. It depends on `atomos-cryptography` and `thiserror` alone.
+allows. It depends on `atomos-cryptography` and `thiserror` alone. *Amended 2026-12-24* (block originmanifest, roadmap M0.377;
+[decision 0125](0125-atomos-syscall.md)'s amendment of that day):
+`ci/adopted.tsv` is deleted; the crate's manifest declares ntp-proto 1.9.0
+with its checksum, its `ATTRIBUTION.md` lists every file of its `src/`
+against the file it follows and names the units of ntp-proto it did not
+take, and `ci/adopted/ntp-proto.units` records those units.
 
 1. **Pure: no process, no socket, no clock, no thread.** The crate takes
    bytes and moments and gives bytes and actions. The time service reads

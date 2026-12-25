@@ -11,6 +11,9 @@ description = "Text as a terminal shows it: what others wrote, as its bytes, cla
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The character database's files held to the SHA-256 recorded for each when
 # it was downloaded, in data/character-database/sources.tsv (§4: OpenSSL's,

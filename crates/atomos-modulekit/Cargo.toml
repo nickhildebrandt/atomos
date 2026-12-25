@@ -11,6 +11,9 @@ description = "Traits and helpers that modules are written against"
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A line of an image's /etc/passwd or /etc/group that is no entry, which a
 # module's error names (decision 0290).

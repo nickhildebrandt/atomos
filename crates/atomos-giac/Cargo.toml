@@ -15,6 +15,9 @@ description = "Giac, Debian's computer algebra, behind a safe interface: one ses
 domain = "desktop/apps/calculator"
 renamed = "atomos-calculator-giac"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

@@ -12,6 +12,9 @@ description = "Each compression a stream is written in, encoded by Debian's libr
 # The Archive Manager's encoders, its model's alone.
 domain = "desktop/apps/archive-manager"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The compressions encoded, Debian's libraries each (decision 0039):
 # bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard by

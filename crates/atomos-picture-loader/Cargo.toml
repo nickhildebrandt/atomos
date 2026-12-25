@@ -17,6 +17,15 @@ domain = "desktop/apps/image-viewer"
 # what it needs, whether an image carries it yet.
 role = "helper"
 
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MPL-2.0 OR LGPL-2.1-or-later"
+name = "glycin"
+source = "git+https://gitlab.gnome.org/GNOME/glycin"
+version = "2.2.6"
+
 # The trace, the breakers and their controls, the picture opened under the
 # helper's own confinement and the first frame's processor time, on the
 # test binary as the probe it starts: its `main` lays the helper's layers

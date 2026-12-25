@@ -12,6 +12,9 @@ description = "The time service's status record (decision 0207), its one definit
 # Written by the time service (machine) and by the prober (test).
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The record replaced whole, the one way (atomos_syscall_process::replacement,
 # CONTRIBUTING.md §5d rule 52).

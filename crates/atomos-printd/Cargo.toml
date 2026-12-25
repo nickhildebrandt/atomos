@@ -13,6 +13,9 @@ carried = false
 domain = "machine"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A printer's key, as the device directory confirms it.
 atomos-cryptography = { workspace = true }

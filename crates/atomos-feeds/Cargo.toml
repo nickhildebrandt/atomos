@@ -15,6 +15,9 @@ domain = "network"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked
 # by the one bounded decoder (roadmap M4.80), Debian's zlib (decision 0039).

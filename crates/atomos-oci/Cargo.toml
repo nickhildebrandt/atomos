@@ -11,6 +11,9 @@ description = "Fetching container images by digest from their registries (Q-377)
 [package.metadata.atomos]
 domain = "build"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A member's kind, as atomos's own tar names it, and the tar writer the
 # tests make layers with (decision 0135).

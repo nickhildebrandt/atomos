@@ -11,6 +11,17 @@ description = "The atomos compositor's event loop: descriptors, timers, signals 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e"
+follows = "0.14.5"
+licence = "MIT"
+name = "calloop"
+source = "crates.io"
+version = "0.14.5"
+
 # A signal sent to the process reaches a thread that does not block it, and
 # libtest runs every test on a thread of its own: these run on the one
 # thread of their own program.

@@ -11,5 +11,8 @@ description = "The test-image paths and names one side writes into an image and 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [lints]
 workspace = true

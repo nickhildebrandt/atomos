@@ -11,6 +11,9 @@ description = "An entry for the journal: its priority, its catalogue's message, 
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An error said whole (§5d rule 39), in a leaf of its own since decision
 # 0200 and re-exported here, where every program finds it.

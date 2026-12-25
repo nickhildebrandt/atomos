@@ -11,6 +11,9 @@ description = "systemd's service manager as atomos asks it over D-Bus: each meth
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The messages, their values and match rules, and the two synchronous
 # transports a call is made over: the bus and the manager's private

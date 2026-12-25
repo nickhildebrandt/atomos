@@ -11,6 +11,16 @@ description = "The Document Scanner's model, without a screen: GNOME Document Sc
 [package.metadata.atomos]
 domain = "desktop/apps/document-scanner"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
+licence = "GPL-3.0-or-later"
+name = "simple-scan"
+source = "git+https://gitlab.gnome.org/GNOME/simple-scan"
+version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
+
 [dependencies]
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations

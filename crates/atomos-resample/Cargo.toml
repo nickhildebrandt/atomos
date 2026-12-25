@@ -11,6 +11,9 @@ description = "The one resampler (decisions 0247 and 0254): a raster resized by 
 [package.metadata.atomos]
 domain = "desktop/libraries"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

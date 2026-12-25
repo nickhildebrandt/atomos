@@ -14,6 +14,23 @@ description = "The places of the atomos Desktop: libgweather's cities and named 
 # 0108).
 domain = "desktop/apps/clocks"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.4.4"
+licence = "GPL-2.0-or-later"
+name = "libgweather"
+source = "git+https://gitlab.gnome.org/GNOME/libgweather"
+version = "4.4.4"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "51.0"
+licence = "GPL-2.0-or-later"
+name = "gnome-clocks"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+version = "51.0"
+
 [dependencies]
 # The desktop's one matching: a place's names and the text searched for
 # are folded alike -- case, accents and compatibility forms aside -- and

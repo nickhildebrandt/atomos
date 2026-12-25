@@ -11,6 +11,9 @@ description = "The one dependency model's engine (decision 0159): nodes of the c
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

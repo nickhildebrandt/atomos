@@ -15,6 +15,9 @@ description = "The connection table of a machine that carries other machines' co
 domain = "network"
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-error = { workspace = true }
 # A share of the machine's memory, read from the image's file and worked

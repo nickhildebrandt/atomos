@@ -11,6 +11,9 @@ description = "Code coverage of the software a project brings: line, function, b
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A refusal of serde_json said whole, every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

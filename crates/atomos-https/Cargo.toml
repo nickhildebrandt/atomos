@@ -11,6 +11,9 @@ description = "One HTTPS client over atomos-cryptography's TLS, with the machine
 [package.metadata.atomos]
 domain = "foundation"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # TLS as atomos's clients speak it, with the machine's own trust store -- no
 # list of roots compiled in (Q-237): the one TLS client atomos has
