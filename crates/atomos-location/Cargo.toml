@@ -51,7 +51,6 @@ hex = { workspace = true }
 # JSON.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, and how long a test waits.

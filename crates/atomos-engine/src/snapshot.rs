@@ -135,11 +135,14 @@ fn said(refused: &[Unfetched]) -> String {
 }
 
 /// Where snapshot.debian.org is.
-pub const SNAPSHOT: &str = "https://snapshot.debian.org";
+pub const SNAPSHOT: &str = atomos_oci::bases::DEBIAN_SNAPSHOT;
 
 /// Where Debian's archives are, whose history snapshot.debian.org keeps: an
 /// archive is the one path segment after it, `debian` or `debian-security`.
-const DEBIAN: &[&str] = &["http://deb.debian.org/", "https://deb.debian.org/"];
+const DEBIAN: &[&str] = &[
+    atomos_oci::bases::DEBIAN_ARCHIVE_PLAIN,
+    atomos_oci::bases::DEBIAN_ARCHIVE,
+];
 
 /// The most the list of an archive's imports may be: a year of
 /// debian-security's, a few thousand names, is well under a megabyte.

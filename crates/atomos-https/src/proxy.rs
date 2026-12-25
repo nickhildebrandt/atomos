@@ -3,7 +3,7 @@
 //! A proxy the machine's operator gives, as the address it is at and the
 //! hosts it is not asked for (the owner's decision: atomos uses a proxy it
 //! is given and hosts none). Never one an agent finds for itself: an agent
-//! is handed its proxies ([`crate::agent_through`], [`Proxies`]) by whoever
+//! is handed its proxies ([`crate::Client::through`], [`Proxies`]) by whoever
 //! read them from where the operator says them -- `atomos` on the build
 //! machine, from the environment's `http_proxy`, `https_proxy` and
 //! `no_proxy`, as apt, curl and cargo take them. `ALL_PROXY` is not read:
@@ -90,7 +90,7 @@ impl PartialEq for Proxy {
 
 impl Eq for Proxy {}
 
-/// The proxies an agent is handed ([`crate::agent_through`]): one for
+/// The proxies a client is handed ([`crate::Client::through`]): one for
 /// plain-HTTP addresses and one for `https` ones, each taken for a request
 /// by the scheme of the address it is made to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

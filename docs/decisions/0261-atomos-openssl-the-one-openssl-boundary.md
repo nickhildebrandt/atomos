@@ -432,14 +432,14 @@ it (the eSCL client's page cut off, over TLS as over HTTP; amended
 2026-12-25, roadmap M3.239: every body is read by
 `atomos_https::Answer`, CONTRIBUTING.md §5d rule 38). This holds for the HTTPS requests to the world's servers
 (registries, feeds, forecasts, a dynamic-DNS provider) and to devices (a
-scanner): the agents of the machine's store (`agent`, `agent_through`) and
-`agent_for_device`. An HTTP message whose framing says where it ends is
+scanner): the clients of the machine's store (`Client::new`,
+`Client::through`) and `Client::for_device`. An HTTP message whose framing says where it ends is
 never read past that end.
 
 **Strict where atomos speaks to its own endpoints** (the coordinator's
 ruling of 2026-12-23 22:42, answering the question this amendment first
-left open): an agent trusting only a pinned certificate or the internal
-authority (`agent_trusting_only`, `agent_trusting_only_presenting` -- the
+left open): a client trusting only a pinned certificate or the internal
+authority (`Client::trusting_only`, `Client::trusting_only_presenting` -- the
 node's shipper, the feeds' and forecasts' worlds, the published names'
 resolution) takes no end without `close_notify`, whole by its framing or
 not, without the leniency of RFC 9112 section 9.8. The constructor decides

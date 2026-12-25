@@ -101,8 +101,8 @@ confirmed is said in the journal. A device that shows another key is
 refused (`KeyChanged`). Trust on first use without a person would take whoever
 answers first; pinning without the device directory (Q-487) is what a
 desktop has today, and the directory's pins become one more source when
-M18.14 lands. `atomos-https` gains the agent for one device
-(`agent_for_device`), so that no second HTTPS client exists.
+M18.14 lands. `atomos-https` gains the client for one device
+(`Client::for_device`), so that no second HTTPS client exists.
 
 **TLS 1.3 alone, plain eSCL refused**, until the configuration can name
 the exception DQ-14 asks for: `tls::Device` offers TLS 1.3 only, and a
@@ -218,7 +218,7 @@ against it, and 64 of 205 network devices sane-airscan's users report
   may send nothing for longer than 10 s and is no lost scanner, and while
   the page's head is awaited -- the longest silence of all -- an idle
   bound between body bytes waits the page's ten minutes still. So every
-  connection `agent_for_device` makes is watched (`SO_KEEPALIVE`, probed
+  connection `Client::for_device` makes is watched (`SO_KEEPALIVE`, probed
   after 2 s quiet and every second after, `TCP_USER_TIMEOUT` 8 s; tcp(7),
   RFC 5482): it is ended within 10 s of the scanner's last word wherever
   the request is, its head and its body alike. The read fails with

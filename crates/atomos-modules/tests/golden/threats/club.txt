@@ -346,12 +346,12 @@ $ORIGIN passthru.atomos.ts13.de.
 $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
 ; The names never refused, which the build derives (decision 0089):
-; api.met.no: MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)
+; api.met.no: MET Norway's forecasts, which atomos-forecasts asks for
 ; club.example.org: the instance's domain
 ; deb.debian.org: Debian's archive, which atomos builds from
 ; digicert.com: DigiCert's revocation lists and OCSP
 ; dns.quad9.net: the name the resolvers prove over TLS
-; epss.empiricalsecurity.com: FIRST's exploit prediction scores, which atomos scan reads
+; epss.empiricalsecurity.com: the vulnerability feeds, which atomos scan asks for
 ; feodotracker.abuse.ch: where abuse.ch Feodo Tracker is fetched from
 ; github.com: where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs
 ; globalsign.com: GlobalSign's revocation lists and OCSP
@@ -359,15 +359,15 @@ $TTL 300
 ; letsencrypt.org: Let's Encrypt, the ACME certificate authority, its issuance
 ; ntppool3.time.nl: a server the clock is kept from
 ; ntppool4.time.nl: a server the clock is kept from
-; nvd.nist.gov: NIST's vulnerability database, which atomos scan reads
+; nvd.nist.gov: the vulnerability feeds, which atomos scan asks for
 ; objects.githubusercontent.com: where GitHub serves a release's files
-; osv-vulnerabilities.storage.googleapis.com: OSV's vulnerability database, which atomos scan reads
+; osv-vulnerabilities.storage.googleapis.com: the vulnerability feeds, which atomos scan asks for
 ; pki.goog: Google Trust Services' revocation lists and OCSP
 ; ptbtime1.ptb.de: a server the clock is kept from
 ; ptbtime4.ptb.de: a server the clock is kept from
 ; release-assets.githubusercontent.com: where GitHub serves a release's files
 ; sectigo.com: Sectigo's revocation lists and OCSP
-; security-tracker.debian.org: Debian's security tracker, which atomos scan reads
+; security-tracker.debian.org: the vulnerability feeds, which atomos scan asks for
 ; snapshot.debian.org: Debian's archive as it was, which a lock list pins
 ; static.crates.io: crates.io's crates, which the image programs are compiled from
 ; static.rust-lang.org: the Rust project's releases, which the image programs are compiled with
@@ -376,8 +376,8 @@ $TTL 300
 ; threatfox-api.abuse.ch: where abuse.ch ThreatFox is fetched from
 ; urlhaus-api.abuse.ch: where abuse.ch URLhaus is fetched from
 ; usertrust.com: Sectigo's revocation lists and OCSP
-; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-; www.ecb.europa.eu: the European Central Bank's reference rates, which a desktop's exchange rates service fetches (decision 0369)
+; www.cisa.gov: the vulnerability feeds, which atomos scan asks for
+; www.ecb.europa.eu: the European Central Bank's reference rates, which atomos-exchange-rates asks for
 @ SOA localhost. nobody.invalid. 2348269127 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.

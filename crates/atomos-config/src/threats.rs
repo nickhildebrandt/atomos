@@ -21,10 +21,16 @@
 //!   (its tests' sites, its clock's servers, its backup target, the server
 //!   that keeps its domain), the name its resolvers prove over TLS, each
 //!   feed's own host, the service the project's desktops look their
-//!   position up with, and every host atomos's own tools reach from a
-//!   network the machine serves ([`REACHED`]): Debian's archive, the
-//!   scanner's sources, the certificate authorities' issuance and
-//!   revocation. The resolver asks them first, and
+//!   position up with, every host a program of atomos's own code asks over
+//!   HTTPS -- the register of its policies, `atomos_https::policy::ALL`:
+//!   the scanner's sources, MET's forecasts, the central bank's rates;
+//!   every base the build's own code fetches below,
+//!   `atomos_oci::bases::ALL`: Debian's archive and its history, the Rust
+//!   project's releases, crates.io's crates -- and the hosts the build and
+//!   the certificate checks reach by what their data names alone
+//!   ([`REACHED`]): the downloads a recipe pins, the certificate
+//!   authorities' issuance and revocation.
+//!   The resolver asks them first, and
 //!   a pass there ends the search: a feed that lists one, poisoned or by
 //!   mistake, cannot cut the machine off from its own next version.
 //! - **The names let through** are the project's `allowances`, each for
@@ -95,40 +101,14 @@ pub struct Fetched {
     pub collection: Option<atomos_feeds::collection::Collection>,
 }
 
-/// The hosts atomos's own tools reach from a network a machine serves --
-/// the builder, `atomos scan`, a client's certificate checks -- each with
-/// what it is: never refused, whatever a feed lists. A host a tool of
-/// atomos's reaches is added here, which a guard test holds every address
-/// in the code base to.
+/// The hosts atomos's tools reach from a network a machine serves by what
+/// their data names alone, which no code of atomos's names -- the
+/// downloads a recipe pins, a client's certificate checks -- each with
+/// what it is: never refused, whatever a feed lists. A host a program's
+/// own code asks is its policy's, in the register
+/// `atomos_https::policy::ALL`, and a base the build's own code fetches
+/// below is `atomos_oci::bases::ALL`'s: both are never refused by that.
 pub const REACHED: &[(&str, &str)] = &[
-    (
-        "deb.debian.org",
-        "Debian's archive, which atomos builds from",
-    ),
-    (
-        "snapshot.debian.org",
-        "Debian's archive as it was, which a lock list pins",
-    ),
-    (
-        "security-tracker.debian.org",
-        "Debian's security tracker, which atomos scan reads",
-    ),
-    (
-        "nvd.nist.gov",
-        "NIST's vulnerability database, which atomos scan reads",
-    ),
-    (
-        "osv-vulnerabilities.storage.googleapis.com",
-        "OSV's vulnerability database, which atomos scan reads",
-    ),
-    (
-        "epss.empiricalsecurity.com",
-        "FIRST's exploit prediction scores, which atomos scan reads",
-    ),
-    (
-        "www.cisa.gov",
-        "CISA's catalogue of exploited vulnerabilities, which atomos scan reads",
-    ),
     (
         "github.com",
         "where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs",
@@ -153,23 +133,6 @@ pub const REACHED: &[(&str, &str)] = &[
     (
         "pki.goog",
         "Google Trust Services' revocation lists and OCSP",
-    ),
-    (
-        "static.rust-lang.org",
-        "the Rust project's releases, which the image programs are compiled with",
-    ),
-    (
-        "static.crates.io",
-        "crates.io's crates, which the image programs are compiled from",
-    ),
-    (
-        "api.met.no",
-        "MET Norway's forecasts, which a desktop's forecast service asks (decision 0206)",
-    ),
-    (
-        "www.ecb.europa.eu",
-        "the European Central Bank's reference rates, which a desktop's exchange rates service \
-         fetches (decision 0369)",
     ),
 ];
 
@@ -592,6 +555,23 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
     }
     for (host, what) in REACHED {
         wanted.push(((*host).to_owned(), (*what).to_owned()));
+    }
+    // Every base the build's own code fetches below.
+    wanted.extend(atomos_oci::bases::ALL.iter().filter_map(|(base, what)| {
+        atomos_https::Address::read(base)
+            .map(|address| (address.host().to_owned(), (*what).to_owned()))
+    }));
+    // Every host a program's own code asks over HTTPS, as the register of
+    // its policies names it.
+    for policy in atomos_https::policy::ALL {
+        if let atomos_https::policy::Reach::Named(hosts) = policy.reach() {
+            wanted.extend(hosts.iter().map(|host| {
+                (
+                    (*host).to_owned(),
+                    format!("{}, which {} asks for", policy.asks(), policy.program()),
+                )
+            }));
+        }
     }
     let mut names: Vec<(atomos_feeds::name::Name, String)> = Vec::new();
     for (name, why) in wanted {

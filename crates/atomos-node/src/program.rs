@@ -157,7 +157,7 @@ pub enum Error {
     Unnamed(#[source] atomos_syscall_process::Errno),
     /// No client could be made to show the certificate with.
     #[error("no client to ship with")]
-    Unagented(#[source] tls::Error),
+    Clientless(#[source] tls::Error),
 }
 
 /// Where the program finds what its unit gives it.
@@ -198,15 +198,16 @@ pub trait Receiver {
 /// The project's receiver, over HTTPS with the machine's certificate shown.
 #[derive(Debug)]
 pub struct Https {
-    /// What sends.
-    pub agent: ureq::Agent,
+    /// What sends: a client of the shipper's policy
+    /// ([`atomos_https::policy::NODE`]) that reaches `url`'s host.
+    pub client: atomos_https::Client,
     /// Where the logs go.
     pub url: String,
 }
 
 impl Receiver for Https {
     fn sent(&mut self, body: &[u8], now: u64) -> Outcome {
-        shipping::sent(&self.agent, &self.url, body, now)
+        shipping::sent(&self.client, &self.url, body, now)
     }
 }
 
@@ -828,7 +829,7 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
         .ok()
 }
 
-/// The shipper `context` names, sending with an agent that shows the
+/// The shipper `context` names, sending with a client that shows the
 /// receiver the machine's certificate and takes the receiver by the one
 /// authority its settings name alone -- the project's root, where the
 /// receiver is the project's own service, certified by its CA (§12f); the
@@ -839,8 +840,8 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
 ///
 /// # Errors
 ///
-/// Where it could not start: [`Error`] -- [`Error::Unagented`] where no
-/// agent could be made of the root and the certificate -- said to `out` as
+/// Where it could not start: [`Error`] -- [`Error::Clientless`] where no
+/// client could be made of the root and the certificate -- said to `out` as
 /// well.
 pub fn shipper(
     context: &Context,
@@ -857,12 +858,14 @@ pub fn shipper(
         machine,
         kept,
     } = started(context).map_err(|error| refused(out, error))?;
-    let agent = atomos_https::agent_trusting_only_presenting(
-        shipping::configuration(),
+    let url = settings.logs();
+    let client = atomos_https::Client::trusting_only_presenting(
+        atomos_https::policy::NODE,
         &String::from_utf8_lossy(&root),
         &certified,
     )
-    .map_err(|error| refused(out, Error::Unagented(error)))?;
+    .map_err(|error| refused(out, Error::Clientless(error)))?
+    .reaching(&url);
     let directory = Path::new(&settings.journal).join(&machine.id);
     say(
         out,
@@ -883,16 +886,7 @@ pub fn shipper(
             ends.saturating_sub(i64::try_from(now()).unwrap_or(i64::MAX)) / DAY
         ),
     );
-    let mut shipper = Shipper::new(
-        Https {
-            agent,
-            url: settings.logs(),
-        },
-        machine,
-        &directory,
-        kept,
-        out,
-    );
+    let mut shipper = Shipper::new(Https { client, url }, machine, &directory, kept, out);
     shipper.ends = Some(ends);
     Ok((shipper, directory))
 }
@@ -2059,9 +2053,10 @@ mod tests {
 
     #[test]
     fn the_https_receiver_sends_where_it_is_told() {
+        let url = "https://127.0.0.1:1/v1/logs";
         let https = Https {
-            agent: atomos_https::agent(crate::shipping::configuration()),
-            url: "https://127.0.0.1:1/v1/logs".to_owned(),
+            client: atomos_https::Client::new(atomos_https::policy::NODE).reaching(url),
+            url: url.to_owned(),
         };
         let mut https = https;
         assert!(matches!(

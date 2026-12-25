@@ -144,10 +144,12 @@ atomos-feeds = { workspace = true }
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
 atomos-hardware = { workspace = true }
-# The proxy the build machine's environment names, read as the agents the
+# The proxy the build machine's environment names, read as the clients the
 # fetch scheduler makes take it (the owner's decision: atomos uses a proxy
-# it is given and hosts none); and the agent `atomos scan`'s tests fetch the
-# feeds with from the publisher they stand up, trusting that publisher alone.
+# it is given and hosts none); the client `atomos dns why` fetches Feodo
+# Tracker with, of atomos-feeds' policy; and the client `atomos scan`'s
+# tests fetch the feeds with from the publisher they stand up, trusting that
+# publisher alone.
 atomos-https = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a
 # machine's hypervisor to disturb it (Q-187): its cables, its reset button
@@ -240,9 +242,6 @@ roff = { workspace = true }
 # what atomos-hardware says of the machine (decision 0099).
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
-# The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
-# it and names it in what it takes: kept, not made, here.
-ureq = { workspace = true }
 
 [dev-dependencies]
 # The object path an app's name makes, which the QEMU desktop test asks

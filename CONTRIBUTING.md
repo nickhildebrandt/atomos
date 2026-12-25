@@ -1248,7 +1248,7 @@ can test.
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
-| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan`, `atomos-forecasts` and `atomos-exchange-rates` ask over |
+| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what every program of atomos asks over, each by its policy in the register of them all |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -3639,30 +3639,40 @@ again to write it (`atomos_syscall_process::file::openat2`,
     is; a kernel's `ETIMEDOUT`, a dead connection, is handed on. A
     datagram socket's receive goes through `Uninterrupted::received`.
     The one HTTPS client connects over a TCP step of its own
-    (`atomos-https`'s `TcpConnector`), never `ureq`'s, and every `ureq`
-    agent is made by `atomos-https` (`agent`, `agent_resolving`,
-    `agent_through`, `agent_trusting_only`, and `agent_over` over a
-    device's links, decision 0305), which finds no proxy for
+    (`atomos-https`'s `TcpConnector`), never `ureq`'s. `ureq` is
+    atomos-https's alone (the owners table's `crate` row: no other crate
+    depends on it), and every caller asks through atomos-https's own
+    types: an `atomos_https::Client` made for its program's `Policy` --
+    one constant a program in `atomos_https::policy`, every one in
+    `policy::ALL`, made nowhere else (a policy derived by `plain` or
+    `within` is the register's own or a test's harness, the owners table
+    refusing both elsewhere): the deadline of the whole of a request, its
+    steps' times, HTTPS unless a reason for plain HTTP is stated, the
+    redirects it follows, the hosts it reaches (every hop of a request, a
+    redirect's included, is held to them before its host is looked up,
+    and a hop to any other is refused, naming both hosts), its addresses
+    and whether a connection is kept -- its `Request`s, each answered as an `Answer`
+    whatever its status or failed as an `atomos_https::Failure`, which
+    says nothing the request carried (§6). The client finds no proxy for
     itself -- the environment's least of all; a proxy is handed in, as
     `atomos build` reads it from its environment, and asked on that TCP
     step: an HTTPS address through a `CONNECT` tunnel, TLS to the origin
     inside it, a plain-HTTP address in absolute form (RFC 9112 section
     3.2.2), as apt and curl ask a proxy -- and holds each of `ureq`'s
     timeouts to the end of what it bounds, a TLS handshake or read whose
-    bytes trickle in included; no other crate makes one, and no crate
-    names a connector of `ureq`'s own. One socket is read, and one written, by one user at
+    bytes trickle in included. One socket is read, and one written, by one user at
     a time: its timeout is the socket's, and each read or write puts back
     its bound when it is done. The compiler holds it (decision 0259 §14):
     `clippy.toml`'s `disallowed-methods` refuse every setter of a socket's
     timeout -- the standard library's four sockets', socket2's,
     atomos-syscall's `set_socket_timeout` and `Uninterrupted`'s own
-    `Socket` trait's -- and every way of `ureq`'s to make an agent: its free
-    functions, its constructors, `Config::new_agent`, `with_default_agent`,
-    a configuration built (`ConfigBuilder::build`) or read back from an
+    `Socket` trait's -- and, inside atomos-https, every way of `ureq`'s to
+    make an agent but the crate's own: its free functions, its
+    constructors, `Config::new_agent`, `with_default_agent`, a
+    configuration built (`ConfigBuilder::build`) or read back from an
     agent (`Agent::config`); its `disallowed-types` refuse `ureq`'s
-    `Config` by name and each of its connectors. A configuration is begun
-    with `ureq::Agent::config_builder()` and finished by atomos-https, so
-    that no other crate holds one to turn into an agent. A socket that
+    `Config` by name and each of its connectors; and cargo-deny's `[bans]`
+    refuse `ureq` and `ureq-proto` to every other crate. A socket that
     cannot go through it -- of a crate that may not depend on
     atomos-cryptography, one the standard library has no type for, a
     breaker that shows the flaw -- carries an `expect` on its item saying
@@ -3670,16 +3680,18 @@ again to write it (`atomos_syscall_process::file::openat2`,
     do. The breaker is atomos-https's `tests/interrupted.rs`, a
     binary of its own, which stops its process while a thread of it waits
     to read: a server's and a client's side. An answer's body is read by
-    atomos-https's one bounded read alone: a request is made by
-    `atomos_https::call` or `send` with the `Bound` its caller states --
-    the most bytes it takes, a body that long read whole and one byte more
-    refused, and the time the whole body is given -- and its body read
-    from the `Answer` within it, whole or as it arrives, a failure said as
-    an `Unread` that names which bound it passed. `clippy.toml` refuses
-    `ureq`'s own reads of a body (`Body::read_to_vec`, `read_to_string`,
-    `as_reader`, `into_reader`, `with_config`, `into_with_config`)
-    everywhere but there -- its reader, under the bound -- and
-    atomos-https's own tests of its transport.
+    atomos-https's one bounded read alone: a request is made
+    (`Request::call`, `send`, `send_from`) with the `Bound` its caller
+    states -- the most bytes it takes, a body that long read whole and one
+    byte more refused, and the time the whole body is given -- and its body
+    read from the `Answer` within it, whole or as it arrives, a failure
+    said as an `Unread` that names which bound it passed; a fetcher's test
+    of its bound has one shape, `atomos_testkit::bound::holds`. Inside
+    atomos-https, `clippy.toml` refuses `ureq`'s own reads of a body
+    (`Body::read_to_vec`, `read_to_string`, `as_reader`, `into_reader`,
+    `with_config`, `into_with_config`) everywhere but the bounded read --
+    its reader, under the bound -- and the crate's own tests of its
+    transport.
 39. **An error reported to a person or a test, or made text, is said
     whole** (C-ERROR-7), by `atomos_error::said` -- `said(error.as_ref())` for
     anyhow's: its message, then each cause under it, each once. An error

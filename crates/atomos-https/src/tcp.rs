@@ -27,7 +27,7 @@
 //! said.
 //!
 //! A proxy is taken only where the agent was handed one
-//! ([`crate::agent_through`]) for the scheme of the address asked for, and
+//! ([`crate::Client::through`]) for the scheme of the address asked for, and
 //! it takes the host on the port asked for -- decided for each connection,
 //! a redirect's included ([`crate::Proxies::taking`]): the connection is
 //! made to it, its own address asked of the resolver the agent was given.
@@ -39,7 +39,7 @@
 //! is rewritten for it as it is sent: its line in absolute form, the
 //! proxy's credentials after it ([`Forwarding`]); a `407` it answers is its
 //! own, and ends the request. One `ureq` was told of -- one a request set,
-//! since [`crate::agent`] gives every agent none, the environment's
+//! since every agent atomos-https makes is given none, the environment's
 //! `HTTPS_PROXY` among them -- is refused, never connected to in the
 //! target's place.
 //!

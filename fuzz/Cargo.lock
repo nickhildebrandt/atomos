@@ -351,6 +351,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-grafana",
  "atomos-hardware",
+ "atomos-https",
  "atomos-ingress-definition",
  "atomos-journal",
  "atomos-jsonpath",
@@ -541,7 +542,6 @@ dependencies = [
  "netlink-packet-core",
  "netlink-packet-route",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -620,7 +620,6 @@ dependencies = [
  "atomos-https",
  "atomos-xml",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -657,7 +656,6 @@ dependencies = [
  "jiff",
  "serde_json",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -680,7 +678,6 @@ dependencies = [
  "netlink-packet-core",
  "serde_json",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -727,7 +724,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1070,7 +1066,6 @@ dependencies = [
  "atomos-https",
  "atomos-mdns",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1159,7 +1154,6 @@ dependencies = [
  "hex",
  "serde_json",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1309,7 +1303,6 @@ dependencies = [
  "hex",
  "liblzma",
  "thiserror",
- "ureq",
  "zstd",
 ]
 
@@ -1357,7 +1350,6 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tracing",
- "ureq",
 ]
 
 [[package]]
@@ -1585,7 +1577,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1735,7 +1726,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "ureq",
 ]
 
 [[package]]
@@ -1760,7 +1750,6 @@ dependencies = [
  "hex",
  "serde_json",
  "thiserror",
- "ureq",
 ]
 
 [[package]]

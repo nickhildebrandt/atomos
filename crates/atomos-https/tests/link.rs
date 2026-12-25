@@ -14,7 +14,11 @@ use std::time::{Duration, Instant};
 
 use atomos_device_simulator::usb::{Bus, Interface, PACKET, UsbFaults};
 use atomos_escl_simulator::{Device, Faults, Scanner};
-use atomos_https::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
+use atomos_https::policy::{self, Steps};
+use atomos_https::{
+    Bound, Client, DRAINED_WITHIN, Failure, Incoming, Link, Links, MADE_READY_WITHIN, Reading,
+    Step, Unread,
+};
 use atomos_testkit::timeout::Timeout;
 use atomos_usb::ippusb::channel::Channel;
 
@@ -36,14 +40,14 @@ impl Link for Simulated {
     }
 }
 
-/// `device` on two interfaces with `faults` and `usb`, and an agent over
+/// `device` on two interfaces with `faults` and `usb`, and a client over
 /// them carrying `connection`.
 fn standing(
     device: Device,
     faults: Faults,
     usb: UsbFaults,
     connection: Option<&'static str>,
-) -> (Scanner, Arc<Bus>, ureq::Agent) {
+) -> (Scanner, Arc<Bus>, Client) {
     standing_on(2, device, faults, usb, connection)
 }
 
@@ -54,7 +58,7 @@ fn standing_on(
     faults: Faults,
     usb: UsbFaults,
     connection: Option<&'static str>,
-) -> (Scanner, Arc<Bus>, ureq::Agent) {
+) -> (Scanner, Arc<Bus>, Client) {
     let (bus, interfaces) = Bus::attached(count, usb);
     let scanner = Scanner::over_usb(device, faults, &bus);
     let links: Vec<Box<dyn Link>> = interfaces
@@ -66,44 +70,59 @@ fn standing_on(
             ))) as Box<dyn Link>
         })
         .collect();
-    let agent = agent_over(
-        ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Timeout::Answer.duration())),
-        Links::new(links, connection),
-    );
-    (scanner, bus, agent)
+    let client = over(Links::new(links, connection));
+    (scanner, bus, client)
+}
+
+/// The scan service's client over `links`, each request within the
+/// harness's bound.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a request over a simulated device's links within the harness's bound (CONTRIBUTING.md §5d rule 38)"
+)]
+fn over(links: Arc<Links>) -> Client {
+    Client::over(
+        policy::LINKED_SCANNER.within(Timeout::Answer.duration()),
+        links,
+    )
 }
 
 const CAPABILITIES: &str = "http://localhost/eSCL/ScannerCapabilities";
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
-fn capabilities(agent: &ureq::Agent) -> Vec<u8> {
-    let mut response = agent.get(CAPABILITIES).call().expect("answered");
-    assert_eq!(response.status().as_u16(), 200);
-    response.body_mut().read_to_vec().expect("read")
+/// What an answer's body is read within: a page whole, in the harness's
+/// bound.
+fn bound() -> Bound {
+    Bound::new(1 << 20, Timeout::Answer.duration())
+}
+
+/// The device's capabilities, read whole.
+fn capabilities(client: &Client) -> Vec<u8> {
+    let answer = client.get(CAPABILITIES).call(bound()).expect("answered");
+    assert_eq!(answer.status(), 200);
+    answer.read().expect("read")
 }
 
 /// A job posted, its location's path.
-fn job(agent: &ureq::Agent) -> String {
-    let response = agent
+fn job(client: &Client) -> String {
+    let answer = client
         .post("http://localhost/eSCL/ScanJobs")
-        .send("<scan:ScanSettings/>")
+        .send(b"<scan:ScanSettings/>", bound())
         .expect("posted");
-    assert_eq!(response.status().as_u16(), 201);
-    let location = response
-        .headers()
-        .get("location")
-        .and_then(|value| value.to_str().ok())
-        .expect("a location")
-        .to_owned();
+    assert_eq!(answer.status(), 201);
+    let location = answer.header("location").expect("a location").to_owned();
     format!(
         "http://localhost{}",
         location.trim_start_matches("http://localhost")
     )
+}
+
+/// The page of the job at `location`, as it arrives.
+fn page(client: &Client, location: &str) -> Reading<Incoming> {
+    client
+        .get(&format!("{location}/NextDocument"))
+        .call(bound())
+        .expect("answered")
+        .reader()
 }
 
 // Requirement: decision 0305 -- eSCL over IPP over USB, the LiDE 400's
@@ -112,14 +131,14 @@ fn job(agent: &ureq::Agent) -> String {
 // simulator's recorded capabilities and what it heard.
 #[test]
 fn the_device_s_capabilities_are_asked_over_its_links_without_a_connection_field() {
-    let (scanner, _bus, agent) = standing(
+    let (scanner, _bus, client) = standing(
         Device::lide_400(),
         Faults::default(),
         UsbFaults::default(),
         None,
     );
     for _ in 0..3 {
-        assert_eq!(capabilities(&agent), Device::lide_400().capabilities());
+        assert_eq!(capabilities(&client), Device::lide_400().capabilities());
     }
     assert_eq!(scanner.requests(), vec!["GET /eSCL/ScannerCapabilities"; 3]);
     assert_eq!(scanner.hosts(), vec!["localhost"; 3]);
@@ -130,24 +149,21 @@ fn the_device_s_capabilities_are_asked_over_its_links_without_a_connection_field
 // writes its value in every request. Technique: specification; the
 // simulator heard the field, which it does not without the quirk (above).
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_device_s_connection_field_is_written_in_every_request() {
-    let (scanner, _bus, agent) = standing(
+    let (scanner, _bus, client) = standing(
         Device::lide_400(),
         Faults::default(),
         UsbFaults::default(),
         Some("close"),
     );
-    capabilities(&agent);
-    let mut response = agent
+    capabilities(&client);
+    client
         .get(CAPABILITIES)
         .header("Connection", "keep-alive")
-        .call()
-        .expect("answered");
-    response.body_mut().read_to_vec().expect("read");
+        .call(bound())
+        .expect("answered")
+        .read()
+        .expect("read");
     assert_eq!(scanner.connection_fields(), vec!["close"; 2]);
 }
 
@@ -156,7 +172,7 @@ fn a_device_s_connection_field_is_written_in_every_request() {
 // of any response. Technique: fault injection; oracle: the documents.
 #[test]
 fn stray_bytes_and_empty_packets_between_answers_are_passed_over() {
-    let (_scanner, _bus, agent) = standing(
+    let (_scanner, _bus, client) = standing(
         Device::lide_400(),
         Faults::default(),
         UsbFaults {
@@ -167,7 +183,7 @@ fn stray_bytes_and_empty_packets_between_answers_are_passed_over() {
         None,
     );
     for _ in 0..4 {
-        assert_eq!(capabilities(&agent), Device::lide_400().capabilities());
+        assert_eq!(capabilities(&client), Device::lide_400().capabilities());
     }
 }
 
@@ -176,35 +192,24 @@ fn stray_bytes_and_empty_packets_between_answers_are_passed_over() {
 // with no reset where the device finishes the page. Technique: state
 // transition; oracle: the next documents whole, no soft reset made.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_page_abandoned_half_read_is_drained_and_its_link_carries_the_next_request() {
-    let page = vec![0xa5_u8; 300_000];
-    let (scanner, bus, agent) = standing(
+    let image = vec![0xa5_u8; 300_000];
+    let (scanner, bus, client) = standing(
         Device::lide_400()
-            .with_pages(1, &page, "image/jpeg")
+            .with_pages(1, &image, "image/jpeg")
             .chunked(),
         Faults::default(),
         UsbFaults::default(),
         None,
     );
-    let location = job(&agent);
-    let mut response = agent
-        .get(&format!("{location}/NextDocument"))
-        .call()
-        .expect("answered");
+    let location = job(&client);
+    let mut reading = page(&client, &location);
     let mut first = [0; 1000];
-    response
-        .body_mut()
-        .as_reader()
-        .read_exact(&mut first)
-        .expect("a part of the page");
-    drop(response);
+    reading.read_exact(&mut first).expect("a part of the page");
+    drop(reading);
     // Both links carry requests again; the abandoned one is drained first.
     for _ in 0..4 {
-        assert_eq!(capabilities(&agent), Device::lide_400().capabilities());
+        assert_eq!(capabilities(&client), Device::lide_400().capabilities());
     }
     assert_eq!((bus.soft_resets(0), bus.soft_resets(1)), (0, 0));
     assert_eq!(scanner.requests().len(), 6);
@@ -217,46 +222,32 @@ fn a_page_abandoned_half_read_is_drained_and_its_link_carries_the_next_request()
 // observation, the simulator's capabilities read whole over the same
 // interface by new links, no soft reset made.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_page_abandoned_when_its_links_go_is_drained_before_they_are_gone() {
-    let page = vec![0xa5_u8; 300_000];
+    let image = vec![0xa5_u8; 300_000];
     let (bus, interfaces) = Bus::attached(1, UsbFaults::default());
     let scanner = Scanner::over_usb(
         Device::lide_400()
-            .with_pages(1, &page, "image/jpeg")
+            .with_pages(1, &image, "image/jpeg")
             .chunked(),
         Faults::default(),
         &bus,
     );
-    let over = |interface: &Interface| {
+    let linked = |interface: &Interface| {
         let link = Box::new(Simulated(Channel::new(
             interface.clone(),
             u16::try_from(PACKET).expect("a packet"),
         ))) as Box<dyn Link>;
-        agent_over(
-            ureq::Agent::config_builder()
-                .http_status_as_error(false)
-                .timeout_global(Some(Timeout::Answer.duration())),
-            Links::new(vec![link], None),
-        )
+        over(Links::new(vec![link], None))
     };
-    let agent = over(&interfaces[0]);
-    let location = job(&agent);
-    let mut response = agent
-        .get(&format!("{location}/NextDocument"))
-        .call()
-        .expect("answered");
-    response
-        .body_mut()
-        .as_reader()
+    let client = linked(&interfaces[0]);
+    let location = job(&client);
+    let mut reading = page(&client, &location);
+    reading
         .read_exact(&mut [0; 1000])
         .expect("a part of the page");
-    drop(response);
-    drop(agent);
-    let again = over(&interfaces[0]);
+    drop(reading);
+    drop(client);
+    let again = linked(&interfaces[0]);
     assert_eq!(capabilities(&again), Device::lide_400().capabilities());
     assert_eq!(bus.soft_resets(0), 0);
     assert_eq!(scanner.requests().len(), 3);
@@ -266,12 +257,8 @@ fn a_page_abandoned_when_its_links_go_is_drained_before_they_are_gone() {
 // a request does not wait on another's drain. Technique: state transition;
 // oracle: no time spent draining while a ready link was free.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_ready_link_is_taken_before_one_still_to_be_drained() {
-    let (_scanner, bus, agent) = standing(
+    let (_scanner, bus, client) = standing(
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),
         Faults {
             page_pause: Some(10_000),
@@ -280,19 +267,14 @@ fn a_ready_link_is_taken_before_one_still_to_be_drained() {
         UsbFaults::default(),
         None,
     );
-    let location = job(&agent);
-    let mut response = agent
-        .get(&format!("{location}/NextDocument"))
-        .call()
-        .expect("answered");
-    response
-        .body_mut()
-        .as_reader()
+    let location = job(&client);
+    let mut reading = page(&client, &location);
+    reading
         .read_exact(&mut [0; 5000])
         .expect("a part of the page");
-    drop(response);
+    drop(reading);
     let began = Instant::now();
-    capabilities(&agent);
+    capabilities(&client);
     assert!(began.elapsed() < DRAINED_WITHIN, "{:?}", began.elapsed());
     assert_eq!((bus.soft_resets(0), bus.soft_resets(1)), (0, 0));
 }
@@ -305,12 +287,8 @@ fn a_ready_link_is_taken_before_one_still_to_be_drained() {
 // device of one interface, so that the next request needs the link
 // abandoned; oracle: one soft reset, the documents whole, the bound held.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_reset() {
-    let (_scanner, bus, agent) = standing_on(
+    let (_scanner, bus, client) = standing_on(
         1,
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),
         Faults {
@@ -320,20 +298,15 @@ fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_rese
         UsbFaults::default(),
         None,
     );
-    let location = job(&agent);
-    let mut response = agent
-        .get(&format!("{location}/NextDocument"))
-        .call()
-        .expect("answered");
-    response
-        .body_mut()
-        .as_reader()
+    let location = job(&client);
+    let mut reading = page(&client, &location);
+    reading
         .read_exact(&mut [0; 5000])
         .expect("a part of the page");
-    drop(response);
+    drop(reading);
     let began = Instant::now();
     for _ in 0..3 {
-        assert_eq!(capabilities(&agent), Device::lide_400().capabilities());
+        assert_eq!(capabilities(&client), Device::lide_400().capabilities());
     }
     let took = began.elapsed();
     assert_eq!(bus.soft_resets(0), 1, "its link reset, once");
@@ -344,14 +317,10 @@ fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_rese
 // Requirement: SC-7 -- a device unplugged in the middle of a page is said
 // as gone within a second, never as a time run out; and a request after
 // is refused at once. Technique: fault injection (unplug); oracle:
-// `device_gone`, and the time it took.
+// `Failure::device_gone`, and the time it took.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
-    let (_scanner, bus, agent) = standing(
+    let (_scanner, bus, client) = standing(
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),
         Faults {
             page_pause: Some(10_000),
@@ -360,12 +329,8 @@ fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
         UsbFaults::default(),
         None,
     );
-    let location = job(&agent);
-    let mut response = agent
-        .get(&format!("{location}/NextDocument"))
-        .call()
-        .expect("answered");
-    let mut reader = response.body_mut().as_reader();
+    let location = job(&client);
+    let mut reader = page(&client, &location);
     reader
         .read_exact(&mut [0; 5000])
         .expect("a part of the page");
@@ -387,31 +352,27 @@ fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
         "{:?}",
         unplugged.elapsed()
     );
-    assert_eq!(
-        error.kind(),
-        std::io::ErrorKind::NotConnected,
+    let unread = Unread::from(error);
+    assert!(
+        matches!(&unread, Unread::Broken(failure) if failure.device_gone()),
         "{}",
-        atomos_error::said(&error)
+        atomos_error::said(&unread)
     );
+    assert!(Failure::from(unread).device_gone());
     drop(reader);
-    drop(response);
     let began = Instant::now();
-    let error = agent.get(CAPABILITIES).call().expect_err("gone");
-    assert!(device_gone(&error), "{}", atomos_error::said(&error));
+    let error = client.get(CAPABILITIES).call(bound()).expect_err("gone");
+    assert!(error.device_gone(), "{}", atomos_error::said(&error));
     assert!(began.elapsed() < Duration::from_secs(1));
-    assert!(!device_gone(&ureq::Error::Timeout(ureq::Timeout::Global)));
+    assert!(!Failure::Late(Step::Whole).device_gone());
 }
 
 // Requirement: one exchange a link -- a request waits for a free link as
 // long as its time to connect allows. Technique: boundary, both links
 // held.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a request's own deadline, finished on the request's configuration, which names no proxy: the agent and its transport stay atomos-https's (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_request_waits_for_a_free_link_as_long_as_its_time_to_connect() {
-    let (_scanner, _bus, agent) = standing(
+    let (_scanner, _bus, client) = standing(
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),
         Faults {
             page_pause: Some(10_000),
@@ -420,52 +381,55 @@ fn a_request_waits_for_a_free_link_as_long_as_its_time_to_connect() {
         UsbFaults::default(),
         None,
     );
-    let first = job(&agent);
-    let second = job(&agent);
+    let first = job(&client);
+    let second = job(&client);
     let mut held = Vec::new();
     for location in [first, second] {
-        let mut response = agent
-            .get(&format!("{location}/NextDocument"))
-            .call()
-            .expect("answered");
-        response
-            .body_mut()
-            .as_reader()
-            .read_exact(&mut [0; 100])
-            .expect("a part");
-        held.push(response);
+        let mut reading = page(&client, &location);
+        reading.read_exact(&mut [0; 100]).expect("a part");
+        held.push(reading);
     }
     let began = Instant::now();
-    let error = agent
+    let error = client
         .get(CAPABILITIES)
-        .config()
-        .timeout_connect(Some(Duration::from_millis(300)))
-        .build()
-        .call()
+        .steps(Steps {
+            connect: Some(Duration::from_millis(300)),
+            ..policy::LINKED_SCANNER.step_times()
+        })
+        .call(bound())
         .expect_err("no free link");
     assert!(
-        matches!(error, ureq::Error::Timeout(_)),
+        matches!(error, Failure::Late(_)),
         "{}",
         atomos_error::said(&error)
     );
     assert!(began.elapsed() >= Duration::from_millis(300));
-    assert!(!device_gone(&error));
+    assert!(!error.device_gone());
 }
 
-// Requirement: a link reaches its device's `http://localhost` alone.
-// Technique: partition of addresses.
+// Requirement: a link reaches its device's `http://localhost` alone --
+// its policy reaches no other host, and the link refuses one its client is
+// handed all the same, and TLS. Technique: partition of addresses.
 #[test]
 fn an_address_of_another_host_or_of_tls_is_refused_before_a_link_is_taken() {
-    let (scanner, _bus, agent) = standing(
+    let (scanner, _bus, client) = standing(
         Device::lide_400(),
         Faults::default(),
         UsbFaults::default(),
         None,
     );
-    for address in ["http://example.org/eSCL", "https://localhost/eSCL"] {
-        let error = agent.get(address).call().expect_err("refused");
+    let another = "http://example.org/eSCL";
+    let error = client.get(another).call(bound()).expect_err("unreached");
+    assert!(
+        matches!(error, Failure::Unreached),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let reaching = client.reaching(another);
+    for address in [another, "https://localhost/eSCL"] {
+        let error = reaching.get(address).call(bound()).expect_err("refused");
         assert!(
-            matches!(&error, ureq::Error::Io(error) if error.kind() == std::io::ErrorKind::InvalidInput),
+            matches!(&error, Failure::Connection(error) if error.kind() == std::io::ErrorKind::InvalidInput),
             "{}",
             atomos_error::said(&error)
         );

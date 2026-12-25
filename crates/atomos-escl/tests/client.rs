@@ -20,42 +20,32 @@ use atomos_escl::quirks::{self, Quirks};
 use atomos_escl::settings::{Region, Settings};
 use atomos_escl::status::State;
 use atomos_escl_simulator::{self as simulator, Device, Faults};
+use atomos_https::policy::{self, Policy};
+use atomos_https::{Client, Failure, Step};
 use atomos_testkit::timeout::Timeout;
-use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::NextTimeout;
 
-/// An agent of the one HTTPS client's.
-fn agent() -> ureq::Agent {
-    atomos_https::agent(ureq::Agent::config_builder())
+/// The scan service's policy, over plain HTTP to the simulator.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's simulated scanner on the loopback, asked over plain HTTP (CONTRIBUTING.md §5d rule 38)"
+)]
+const PLAIN: Policy = policy::SCANNER.plain("a test's simulated scanner on the loopback");
+
+/// A client of the scan service's policy, over plain HTTP.
+fn plain() -> Client {
+    Client::new(PLAIN)
+}
+
+/// A client trusting `simulated`'s certificate alone, of the scan
+/// service's policy.
+fn trusting(simulated: &simulator::Scanner) -> Client {
+    Client::trusting_only(policy::SCANNER, simulated.certificate())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A client of `simulated`, with `quirks`.
 fn client(simulated: &simulator::Scanner, quirks: Quirks) -> Scanner {
-    Scanner::new(agent(), &simulated.base()).with_quirks(quirks)
-}
-
-/// A resolver that finds every name on the loopback at one port: a
-/// simulated scanner reached through an address naming no port -- its
-/// scheme's, which `ureq` leaves out of `Host` -- while it listens on a
-/// port of its own.
-#[derive(Debug)]
-struct AtPort(u16);
-
-impl Resolver for AtPort {
-    #[expect(
-        clippy::disallowed_types,
-        reason = "ureq's Resolver is handed the agent's configuration, which it reads and never makes an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn resolve(
-        &self,
-        _: &ureq::http::Uri,
-        _: &ureq::config::Config,
-        _: NextTimeout,
-    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
-        let mut addresses = self.empty();
-        addresses.push(SocketAddr::from(([127, 0, 0, 1], self.0)));
-        Ok(addresses)
-    }
+    Scanner::new(plain(), &simulated.base()).with_quirks(quirks)
 }
 
 /// A patience that waits for nothing, keeps each pause it was asked to
@@ -206,7 +196,7 @@ fn a_scanners_documents_are_read_over_http() {
         ["GET /eSCL/ScannerCapabilities", "GET /eSCL/ScannerStatus"]
     );
     // A base written with its slash is the same base.
-    let slashed = Scanner::new(agent(), &format!("{}/", simulated.base()));
+    let slashed = Scanner::new(plain(), &format!("{}/", simulated.base()));
     assert_eq!(said(slashed.status(&endless())).state, State::Idle);
 }
 
@@ -216,15 +206,15 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
         simulator::Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
             .expect("a scanner");
     let pinned = simulated.certificate().to_owned();
-    let trusting = || {
-        atomos_https::agent_trusting_only(ureq::Agent::config_builder(), &pinned)
+    let pinning = || {
+        Client::trusting_only(policy::SCANNER, &pinned)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
-    let scanner = Scanner::new(trusting(), &simulated.base());
+    let scanner = Scanner::new(pinning(), &simulated.base());
     assert!(simulated.base().starts_with("https://localhost:"));
     assert_eq!(said(scanner.capabilities(&endless())).version, "2.63");
     simulated.presenting_another().expect("another certificate");
-    let fooled = Scanner::new(trusting(), &simulated.base());
+    let fooled = Scanner::new(pinning(), &simulated.base());
     let error = fooled.capabilities(&endless()).expect_err("an impostor");
     assert!(
         matches!(error, Error::Unreachable(_)),
@@ -236,27 +226,28 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
 
 #[test]
 fn a_document_that_cannot_be_used_is_refused_and_said() {
-    let simulated = simulator::Scanner::start(
-        Device::lide_400().with_capabilities(&vec![b' '; 1024 * 1024 + 1]),
-        Faults::default(),
-    )
-    .expect("a scanner");
-    let scanner = client(&simulated, Quirks::default());
-    assert!(matches!(
-        scanner.capabilities(&endless()),
-        Err(Error::Oversized)
-    ));
-    // A document of 1 MiB itself is read whole, and is no capabilities.
-    let longest = simulator::Scanner::start(
-        Device::lide_400().with_capabilities(&vec![b' '; 1024 * 1024]),
-        Faults::default(),
-    )
-    .expect("a scanner");
-    assert!(matches!(
-        client(&longest, Quirks::default()).capabilities(&endless()),
-        Err(Error::Malformed(_))
-    ));
-    let elsewhere = Scanner::new(agent(), &format!("{}/elsewhere", simulated.base()));
+    // Boundary (`atomos_testkit::bound`): a document of 1 MiB itself is
+    // read whole -- and is no capabilities -- and one a byte longer is
+    // refused for its length.
+    atomos_testkit::bound::holds(
+        1024 * 1024,
+        |length| {
+            let blank = vec![b' '; usize::try_from(length).expect("a length")];
+            let simulated = simulator::Scanner::start(
+                Device::lide_400().with_capabilities(&blank),
+                Faults::default(),
+            )
+            .expect("a scanner");
+            match client(&simulated, Quirks::default()).capabilities(&endless()) {
+                Err(Error::Malformed(_)) => Ok(()),
+                read => read.map(|_| ()),
+            }
+        },
+        |error| matches!(error, Error::Oversized),
+    );
+    let simulated =
+        simulator::Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
+    let elsewhere = Scanner::new(plain(), &format!("{}/elsewhere", simulated.base()));
     assert!(matches!(
         elsewhere.status(&endless()),
         Err(Error::Answered { status: 404 })
@@ -284,7 +275,7 @@ fn a_document_that_cannot_be_used_is_refused_and_said() {
         "the scanner's answer could not be read: the document is no scan:ScannerCapabilities"
     );
     let (_held, refusing) = atomos_testkit::listening::refusing();
-    let unreachable = Scanner::new(agent(), &format!("http://{refusing}/eSCL"));
+    let unreachable = Scanner::new(plain(), &format!("http://{refusing}/eSCL"));
     assert!(matches!(
         unreachable.capabilities(&endless()),
         Err(Error::Unreachable(_))
@@ -346,16 +337,8 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
         } else {
             simulator::Scanner::start(Device::lide_400(), silent).expect("a scanner")
         };
-        let agent = if tls {
-            atomos_https::agent_trusting_only(
-                ureq::Agent::config_builder(),
-                simulated.certificate(),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        } else {
-            agent()
-        };
-        let scanner = Scanner::new(agent, &simulated.base()).with_bounds(bound, bound);
+        let client = if tls { trusting(&simulated) } else { plain() };
+        let scanner = Scanner::new(client, &simulated.base()).with_bounds(bound, bound);
         let started = Instant::now();
         let error = scanner.status(&endless()).expect_err("silence");
         assert!(
@@ -366,6 +349,20 @@ fn a_scanner_that_never_says_a_word_is_left_at_the_bound() {
         assert!(
             started.elapsed() < bound * 10,
             "ended by the bound, TLS: {tls}"
+        );
+        // A job started is held to the same bounds as a document.
+        let started = Instant::now();
+        let error = scanner
+            .start(&settings(Input::Platen), &endless())
+            .expect_err("silence");
+        assert!(
+            matches!(error, Error::Unreachable(_)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            started.elapsed() < bound * 10,
+            "a job's start ended by the bound, TLS: {tls}"
         );
         assert_eq!(simulated.requests(), [] as [String; 0]);
     }
@@ -406,7 +403,7 @@ fn a_job_is_started_with_its_settings_and_found_at_its_location() {
         client(&nowhere, Quirks::default()).start(&settings(Input::Platen), &endless()),
         Err(Error::Malformed(Malformed::Location))
     ));
-    let refusing = Scanner::new(agent(), &format!("{}/ScannerStatus", simulated.base()));
+    let refusing = Scanner::new(plain(), &format!("{}/ScannerStatus", simulated.base()));
     assert!(matches!(
         refusing.start(&settings(Input::Platen), &endless()),
         Err(Error::Answered { status: 404 })
@@ -679,10 +676,14 @@ fn every_request_after_the_capabilities_names_localhost_where_the_quirk_says_so(
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's simulated scanner, every host it names connected to the simulator's port (CONTRIBUTING.md §5d rule 38)"
+)]
 fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so() {
     // Reached at an address that names no port -- port 80, the scheme's,
-    // which `ureq` leaves out of `Host` -- while the simulator listens on
-    // its own; a device that demands the port written.
+    // which the client leaves out of `Host` -- while the simulator listens
+    // on its own; a device that demands the port written.
     let demanding = || {
         simulator::Scanner::start(
             Device::lide_400(),
@@ -695,13 +696,13 @@ fn every_request_after_the_capabilities_names_the_port_where_the_quirk_says_so()
     };
     let reached = |simulated: &simulator::Scanner, quirks: Quirks| {
         let base = simulated.base();
-        let port = base
-            .parse::<ureq::http::Uri>()
-            .ok()
-            .and_then(|uri| uri.port_u16())
+        let port: u16 = base
+            .strip_prefix("http://localhost:")
+            .and_then(|rest| rest.split_once('/'))
+            .and_then(|(port, _)| port.parse().ok())
             .expect("the simulator's port");
-        let agent = atomos_https::agent_resolving(ureq::Agent::config_builder(), AtPort(port));
-        Scanner::new(agent, "http://localhost/eSCL").with_quirks(quirks)
+        let client = Client::connecting_to(PLAIN, SocketAddr::from(([127, 0, 0, 1], port)));
+        Scanner::new(client, "http://localhost/eSCL").with_quirks(quirks)
     };
     // Without the quirk the job names no port, and is refused every time:
     // the scenario fails.
@@ -844,12 +845,7 @@ fn a_page_cut_off_is_said_truncated() {
         let (_simulated, scanner, job) = if tls {
             let simulated =
                 simulator::Scanner::start_tls(device, faults, "localhost").expect("a scanner");
-            let agent = atomos_https::agent_trusting_only(
-                ureq::Agent::config_builder(),
-                simulated.certificate(),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let scanner = Scanner::new(agent, &simulated.base());
+            let scanner = Scanner::new(trusting(&simulated), &simulated.base());
             let job = said(scanner.start(&settings(Input::Platen), &endless()));
             (simulated, scanner, job)
         } else {
@@ -1000,10 +996,15 @@ fn every_error_says_what_went_wrong() {
     ] {
         assert_eq!(error.to_string(), said);
     }
-    let unreachable = Error::Unreachable(ureq::Error::ConnectionFailed);
-    assert!(
-        atomos_error::said(&unreachable).starts_with("the scanner could not be reached: "),
-        "{}",
-        atomos_error::said(&unreachable)
+    let unreachable = Error::Unreachable(Failure::Unconnected);
+    assert_eq!(
+        atomos_error::said(&unreachable),
+        "the scanner could not be reached: no connection could be made"
+    );
+    let late = Error::Unreachable(Failure::Late(Step::Answer));
+    assert_eq!(
+        atomos_error::said(&late),
+        "the scanner could not be reached: the step `receive response` took longer than it was \
+         given"
     );
 }

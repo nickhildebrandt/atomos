@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The ECB asked for its reference rates over HTTPS -- the one way out of
-//! the fetcher, through the one client atomos has ([`atomos_https`]):
-//! OpenSSL with the machine's own trust store, HTTPS alone, over IPv4 --
-//! IPv6 is off as a stack on every atomos machine, and the unit gives the
-//! fetcher no IPv6 socket -- no redirect followed, the whole fetch within
-//! [`DEADLINE`], and no more than [`LARGEST`] bytes read.
+//! the fetcher, through the one client atomos has ([`atomos_https`]), held
+//! to the exchange rates' policy ([`atomos_https::policy::EXCHANGE_RATES`]):
+//! OpenSSL with the machine's own trust store, HTTPS alone, the ECB's host
+//! alone, over IPv4 -- IPv6 is off as a stack on every atomos machine, and
+//! the unit gives the fetcher no IPv6 socket -- no redirect followed, no
+//! connection kept, the whole fetch within [`DEADLINE`], and no more than
+//! [`LARGEST`] bytes read.
 //!
 //! **The request says nothing of anyone** (decision 0369): `GET` of
 //! [`ECB`], the same for every machine, with the [`USER_AGENT`] that names
@@ -34,8 +36,8 @@ pub const USER_AGENT: &str = concat!(
 );
 
 /// How long a whole fetch may take, from its connection to its answer's
-/// last byte.
-pub const DEADLINE: Duration = Duration::from_secs(30);
+/// last byte: the exchange rates' policy's deadline.
+pub const DEADLINE: Duration = atomos_https::policy::EXCHANGE_RATES.deadline();
 
 /// The bound the ECB's answer is read within: [`LARGEST`] bytes, in the
 /// time of the whole fetch (atomos-https's one bounded read).
@@ -46,7 +48,7 @@ const TRANSFER: atomos_https::Bound = atomos_https::Bound::new(LARGEST as u64, D
 pub enum Error {
     /// The ECB could not be asked, or did not answer in time.
     #[error("the ECB could not be asked")]
-    Unasked(#[source] ureq::Error),
+    Unasked(#[source] atomos_https::Failure),
     /// Its answer was cut short, or did not come whole in time.
     #[error("the ECB's answer could not be read whole")]
     Unread(#[source] atomos_https::Unread),
@@ -61,24 +63,10 @@ pub enum Error {
     TooLarge,
 }
 
-/// What every agent the fetcher asks with is configured with: HTTPS alone,
-/// IPv4 alone, no redirect, a status read here rather than an error of the
-/// client's, the whole fetch within [`DEADLINE`], and no connection kept.
-#[must_use]
-pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .max_idle_connections(0)
-        .https_only(true)
-        .ip_family(ureq::config::IpFamily::Ipv4Only)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_global(Some(DEADLINE))
-}
-
-/// The ECB, asked over one agent.
+/// The ECB, asked over one client.
 #[derive(Debug)]
 pub struct Fetcher {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     address: String,
 }
 
@@ -87,15 +75,19 @@ impl Fetcher {
     /// program's one fetcher.
     #[must_use]
     pub fn ecb() -> Self {
-        Self::new(atomos_https::agent(configuration()), ECB)
+        Self::new(
+            atomos_https::Client::new(atomos_https::policy::EXCHANGE_RATES),
+            ECB,
+        )
     }
 
-    /// The document at `address`, asked over `agent`: a publisher a test
-    /// stands for the ECB, trusted alone.
+    /// The document at `address`, asked over `client`: a publisher a test
+    /// stands for the ECB, trusted alone, and its host handed to the client
+    /// ([`atomos_https::Client::reaching`]).
     #[must_use]
-    pub fn new(agent: ureq::Agent, address: &str) -> Self {
+    pub fn new(client: atomos_https::Client, address: &str) -> Self {
         Self {
-            agent,
+            client,
             address: address.to_owned(),
         }
     }
@@ -107,13 +99,12 @@ impl Fetcher {
     /// [`Error`], where it could not be asked, answered otherwise than with
     /// 200, packed its answer or sent more than [`LARGEST`] bytes.
     pub fn fetch(&self) -> Result<Vec<u8>, Error> {
-        let response = atomos_https::call(
-            self.agent
-                .get(&self.address)
-                .header("User-Agent", USER_AGENT),
-            TRANSFER,
-        )
-        .map_err(Error::Unasked)?;
+        let response = self
+            .client
+            .get(&self.address)
+            .header("User-Agent", USER_AGENT)
+            .call(TRANSFER)
+            .map_err(Error::Unasked)?;
         let status = response.status();
         if status != 200 {
             return Err(Error::Status(status));
@@ -133,26 +124,47 @@ impl Fetcher {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEADLINE, ECB, USER_AGENT, configuration};
+    use atomos_https::Failure;
+    use atomos_https::policy::{EXCHANGE_RATES, Family};
 
-    /// Verifies: REQ-RATES-1. Technique: scenario, the agent's
-    /// configuration. Oracle: specification, HTTPS alone, IPv4 alone, no
-    /// redirect, a deadline.
+    use super::{ECB, Error, Fetcher, USER_AGENT};
+
+    /// Verifies: REQ-RATES-1. Technique: partition, the program's fetcher's
+    /// address, another host's and a plain one handed to its client.
+    /// Oracle: specification, the ECB's address over HTTPS alone: another
+    /// host is not reached and a plain address not asked, both refused
+    /// before anything is sent; its client's policy over IPv4, following no
+    /// redirect, within 30 seconds (what a policy states is its client's
+    /// agent's configuration: atomos-https's
+    /// `every_policy_s_statements_are_its_agent_s_configuration`).
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn the_ecb_is_asked_over_https_and_ipv4_alone_and_followed_nowhere() {
-        let configured = configuration().build();
-        assert!(configured.https_only());
-        assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);
-        assert_eq!(configured.max_redirects(), 0);
-        assert_eq!(configured.max_idle_connections(), 0);
-        assert!(!configured.http_status_as_error());
-        assert_eq!(configured.timeouts().global, Some(DEADLINE));
+    fn the_ecb_is_asked_over_https_alone_and_no_other_host() {
+        assert_eq!(
+            (
+                EXCHANGE_RATES.family(),
+                EXCHANGE_RATES.redirects(),
+                EXCHANGE_RATES.deadline().as_secs()
+            ),
+            (Family::V4, 0, 30)
+        );
         assert!(ECB.starts_with("https://www.ecb.europa.eu/"));
         assert!(USER_AGENT.starts_with("atomos-exchange-rates/"));
         assert!(USER_AGENT.ends_with(" +https://atomos.ts13.de"));
+        let elsewhere = "https://127.0.0.1:1/stats/eurofxref/eurofxref-daily.xml";
+        let unreached = Fetcher::new(atomos_https::Client::new(EXCHANGE_RATES), elsewhere).fetch();
+        assert!(
+            matches!(unreached, Err(Error::Unasked(Failure::Unreached))),
+            "{unreached:?}"
+        );
+        let plain = "http://127.0.0.1:1/stats/eurofxref/eurofxref-daily.xml";
+        let insecure = Fetcher::new(
+            atomos_https::Client::new(EXCHANGE_RATES).reaching(plain),
+            plain,
+        )
+        .fetch();
+        assert!(
+            matches!(insecure, Err(Error::Unasked(Failure::Insecure))),
+            "{insecure:?}"
+        );
     }
 }

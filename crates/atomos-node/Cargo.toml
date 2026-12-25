@@ -47,7 +47,6 @@ hex = { workspace = true }
 # A field journald compressed with XZ, by Debian's liblzma (decision 0039).
 liblzma = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 # A field journald compressed with Zstandard, its default, by Debian's
 # libzstd (decision 0039).
 zstd = { workspace = true }

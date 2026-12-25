@@ -368,7 +368,10 @@ desktop and its apps on D-Bus.
   service and the hourly timer -- and its binary
   beside `atomos`; the desktop module installs them (M12.1, roadmap
   M22.61), and `api.met.no` is a host atomos reaches, never refused by the
-  threat feeds (`atomos_config::threats::REACHED`).
+  threat feeds -- named since 2026-12-25 by the service's policy in the
+  one client's register, `atomos_https::policy::FORECASTS`, which the
+  threat protection reads (roadmap M3.239, M5.53); before, by
+  `atomos_config::threats::REACHED`.
 - The Clocks' model loses its `locations` module and `Coordinates` to
   `atomos-places`; decision 0108 stands with the table's new home.
 

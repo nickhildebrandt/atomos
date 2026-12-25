@@ -12,7 +12,6 @@ use std::fmt::Write as _;
 
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, derive};
-use atomos_config::schema::location::Lookup;
 use atomos_config::threats::{Allowed, of};
 use atomos_feeds::feed::Feed;
 
@@ -1082,171 +1081,31 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     );
 }
 
-/// Hosts the code base names in an address that no machine reaches: names
-/// RFC 2606 and 6761 keep for examples and tests, the loopback, the feeds'
-/// terms and DB-IP's own page, which a message names and nothing fetches;
-/// the project's website, which an app's About dialog shows a person as a
-/// link and the person's browser opens, judged by the protection like any
-/// other page; the identifier of JSON Schema's draft 7, a name a schema's
-/// `$schema` gives and `atomos-cyclonedx` compares, never fetched; and a
-/// feed's host, which the machines that fetch it pass, as
-/// the test above says of those its machine fetches.
-fn reached_by_nobody(host: &str) -> bool {
-    let reserved = ["example", "invalid", "test", "localhost", "local"];
-    !host.contains('.')
-        || [
-            "abuse.ch",
-            "creativecommons.org",
-            "db-ip.com",
-            "atomos.ts13.de",
-            // `http://json-schema.org/draft-07/schema#`: a URI the draft
-            // names itself by, compared as text (decision 0119).
-            "json-schema.org",
-            // `https://gnome.org`: a link in the Markdown sample the Text
-            // Editor's preferences draw in the page's colours, never opened.
-            "gnome.org",
-            // The SVG and sitemap namespaces the website's generator writes,
-            // names that nothing fetches (CONTRIBUTING §8b).
-            "www.w3.org",
-            "www.sitemaps.org",
-            // eSCL's two XML namespaces, `http://schemas.hp.com/imaging/escl/
-            // 2011/05/03` and `http://www.pwg.org/schemas/2010/12/sm`: names
-            // a scanner's documents are read by and written in, compared as
-            // text, never fetched (decision 0224).
-            "schemas.hp.com",
-            "www.pwg.org",
-            // The introspection document type's system identifier, which
-            // the Secret Service writes into every introspection as D-Bus's
-            // own does; a name, never fetched (decision 0242).
-            "www.freedesktop.org",
-            // The ECB's two XML namespaces, `http://www.gesmes.org/xml/
-            // 2002-08-01` and `http://www.ecb.int/vocabulary/2002-08-01/
-            // eurofxref`: names its reference rates' document is read by,
-            // compared as text, never fetched (decision 0369).
-            "www.gesmes.org",
-            "www.ecb.int",
-        ]
-        .contains(&host)
-        || Feed::ALL.iter().any(|feed| feed.host() == Some(host))
-        || ["example.com", "example.net", "example.org"]
-            .iter()
-            .any(|example| host == *example || host.ends_with(&format!(".{example}")))
-        || reserved
-            .iter()
-            .any(|top| host.ends_with(&format!(".{top}")))
-}
-
-/// The crates the workspace runs as its own tools and never ships: each
-/// whose manifest's description ends "never shipped", as CONTRIBUTING.md
-/// §5's row of it says -- the package `.cargo/config.toml`'s aliases run
-/// (`cargo xtask`) among them, read from the aliases themselves, and the
-/// program it hands the tasks that link the product to. None may build a
-/// program the release's Debian package carries (`crates/atomos-cli`'s
-/// `[package.metadata.deb]`), or it would be shipped after all.
-fn tools_of_the_workspace() -> Vec<String> {
-    let crate_directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut tools: Vec<String> = std::fs::read_dir(crate_directory.join("../../crates"))
-        .expect("the crates")
-        .map(|entry| entry.expect("an entry").path())
-        .filter(|path| {
-            std::fs::read_to_string(path.join("Cargo.toml")).is_ok_and(|manifest| {
-                manifest.lines().any(|line| {
-                    line.starts_with("description = ") && line.ends_with("never shipped\"")
-                })
-            })
+/// The hosts atomos's own code asks over HTTPS, each program's as its
+/// policy names them: the register of the one client's policies, which no
+/// crate but atomos-https makes, so that a fetch a program adds is in it
+/// (`atomos_https::policy::ALL`) -- but a name of one label, a link's
+/// `localhost`, which no feed lists.
+fn registered() -> Vec<&'static str> {
+    atomos_https::policy::ALL
+        .iter()
+        .filter_map(|policy| match policy.reach() {
+            atomos_https::policy::Reach::Named(hosts) => Some(hosts),
+            atomos_https::policy::Reach::Any(_) => None,
         })
-        .filter_map(|path| {
-            path.file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-        })
-        .collect();
-    tools.sort();
-    let config = std::fs::read_to_string(crate_directory.join("../../.cargo/config.toml"))
-        .expect("cargo's config");
-    let aliases = config
-        .split_once("\n[alias]\n")
-        .map_or("", |(_, rest)| rest.split("\n[").next().unwrap_or_default());
-    for run in aliases
-        .lines()
-        .filter_map(|line| line.split_once('=').map(|(_, run)| run))
-    {
-        let words: Vec<&str> = run.trim().trim_matches('"').split_whitespace().collect();
-        if let Some(package) = words
-            .iter()
-            .position(|word| *word == "--package" || *word == "-p")
-            .and_then(|at| words.get(at + 1))
-        {
-            assert!(
-                tools.iter().any(|tool| tool == package),
-                "{package} is run by cargo's alias {run} and not said to be never shipped"
-            );
-        }
-    }
-    let manifest = std::fs::read_to_string(crate_directory.join("../atomos-cli/Cargo.toml"))
-        .expect("the command line's manifest");
-    for tool in &tools {
-        assert!(
-            !manifest.contains(&format!("\"target/release/{tool}\"")),
-            "{tool} is said to be never shipped, and is"
-        );
-    }
-    tools
+        .flatten()
+        .copied()
+        .filter(|host| atomos_feeds::name::read(host).is_ok())
+        .collect()
 }
 
-/// Every host the code base names in an `http` or `https` address outside
-/// its tests and comments and outside the workspace's own tools, each with
-/// the file it is in.
-fn hosts_in_the_code_base() -> Vec<(String, String)> {
-    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
-    let tools = tools_of_the_workspace();
-    let mut found = Vec::new();
-    let mut directories = vec![crates];
-    while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(&directory).expect("a directory") {
-            let path = entry.expect("an entry").path();
-            if path.is_dir() {
-                // A crate's tests, benches and examples are no program's,
-                // and a tool of the workspace reaches out from a
-                // developer's machine, never from one atomos protects.
-                if !["tests", "benches", "examples", "target"]
-                    .iter()
-                    .any(|skipped| path.ends_with(skipped))
-                    && !tools.iter().any(|tool| path.ends_with(tool))
-                {
-                    directories.push(path);
-                }
-                continue;
-            }
-            if path.extension().is_none_or(|extension| extension != "rs") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).expect("a source");
-            for line in text
-                .lines()
-                .take_while(|line| !line.starts_with("#[cfg(test)]"))
-            {
-                if line.trim_start().starts_with("//") {
-                    continue;
-                }
-                for (index, _) in line.match_indices("://") {
-                    if !line[..index].ends_with("http") && !line[..index].ends_with("https") {
-                        continue;
-                    }
-                    let host: String = line[index + 3..]
-                        .chars()
-                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-')
-                        .collect::<String>()
-                        .to_ascii_lowercase();
-                    if !host.is_empty() {
-                        found.push((host, path.display().to_string()));
-                    }
-                }
-            }
-        }
-    }
-    found
-}
-
+// Requirement: M5.53 -- the names the machine and atomos need are never
+// refused, whatever a feed lists: each feed's host, the clock's servers,
+// every host the register of atomos's own policies names, every base the
+// build's own code fetches below, and the hosts the build and the
+// certificate checks reach by their data. Technique: the whole of each
+// source (every feed, server, policy, base and row). Oracle:
+// specification.
 #[test]
 fn every_host_atomos_reaches_is_never_refused() {
     // A machine of a project that takes every feed, abuse.ch's key in its
@@ -1273,40 +1132,41 @@ fn every_host_atomos_reaches_is_never_refused() {
     for server in atomos_config::choices::TIME_SERVERS {
         assert!(never_refused(server), "{server}");
     }
-    // And every host a program of atomos's names: an address added to the
-    // code base is added to `REACHED`, or the test says where it is. The
-    // workspace's own tools are no machine's: `cargo xtask` among them, and
-    // the program it hands the tasks that link the product to.
-    assert!(
-        ["atomos-xtask", "atomos-manual-build"]
-            .iter()
-            .all(|tool| tools_of_the_workspace().contains(&(*tool).to_owned())),
-        "{:?}",
-        tools_of_the_workspace()
-    );
-    let found = hosts_in_the_code_base();
-    assert!(
-        found.iter().any(|(host, _)| host == "deb.debian.org"),
-        "{found:?}"
-    );
-    // A lookup's host is reached where the project chose it, and never
-    // refused there (`the_lookup_the_project_chose_is_never_refused_and_no_other`).
-    let looked_up = |host: &str| {
-        [Lookup::Beacondb, Lookup::Google, Lookup::None]
-            .iter()
-            .filter_map(|lookup| lookup.url())
-            .any(|url| url.split('/').nth(2) == Some(host))
-    };
-    assert!(looked_up("api.beacondb.net") && looked_up("www.googleapis.com"));
-    let unpassed: Vec<&(String, String)> = found
+    // Every host a program's own code asks, by the register; every base the
+    // build's own code fetches below, by the one table of them; and every
+    // host the build and the certificate checks reach by their data.
+    let registered = registered();
+    for host in ["api.met.no", "www.ecb.europa.eu", "nvd.nist.gov"] {
+        assert!(registered.contains(&host), "{host}: {registered:?}");
+    }
+    let bases: Vec<String> = atomos_oci::bases::ALL
         .iter()
-        .filter(|(host, _)| !reached_by_nobody(host) && !never_refused(host) && !looked_up(host))
+        .map(|(base, _)| {
+            atomos_https::Address::read(base)
+                .expect("a base with a host")
+                .host()
+                .to_owned()
+        })
         .collect();
-    assert!(unpassed.is_empty(), "reached and refusable: {unpassed:?}");
-    assert!(reached_by_nobody("www.example.com"));
-    assert!(reached_by_nobody("mirror"));
-    assert!(reached_by_nobody("router.local"));
-    assert!(!reached_by_nobody("deb.debian.org"));
+    for host in [
+        "deb.debian.org",
+        "snapshot.debian.org",
+        "static.rust-lang.org",
+        "static.crates.io",
+    ] {
+        assert!(bases.iter().any(|base| base == host), "{host}: {bases:?}");
+    }
+    for host in registered
+        .into_iter()
+        .chain(bases.iter().map(String::as_str))
+        .chain(
+            atomos_config::threats::REACHED
+                .iter()
+                .map(|(host, _)| *host),
+        )
+    {
+        assert!(never_refused(host), "reached and refusable: {host}");
+    }
 }
 
 #[test]

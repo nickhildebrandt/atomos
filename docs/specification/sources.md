@@ -1368,7 +1368,7 @@ entered by the block that adds it.
 | M5.50 | amended 2026-12-22 | in force | REQ-FIREWALL-87, REQ-FIREWALL-97 |
 | M5.51 | amended 2026-12-16 | superseded by M5.72 | owed: NET, IDENTITY |
 | M5.52 | amended 2026-12-16 | in force | owed: TEST, NET |
-| M5.53 | amended 2026-12-20 | in force | owed: NET, SCAN |
+| M5.53 | amended 2026-12-25 | in force | owed: NET, SCAN |
 | M5.54 | amended 2026-12-20 | in force | owed: NET, SCAN |
 | M5.55 | amended 2026-12-16 | in force | REQ-FIREWALL-99, REQ-FIREWALL-102, REQ-FIREWALL-113, REQ-FIREWALL-122; owed: SCAN |
 | M5.56 | - | in force | REQ-FIREWALL-123; owed: SCAN |

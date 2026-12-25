@@ -1122,11 +1122,13 @@ at the rates that measurement assumes.
 | crates/atomos-hotplug/src/service.rs | critical | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md); REQ-PERIPHERAL-1; REQ-PERIPHERAL-2; REQ-PERIPHERAL-3; REQ-PERIPHERAL-4; REQ-PERIPHERAL-18 | the decisions carried out on the bus, as a whole, every round; a fault admits an interface the decision held |
 | crates/atomos-https/ | major | Q-237; [0066](../decisions/0066-post-quantum-key-exchange.md) | the one HTTPS client every outbound request is made over |
 | crates/atomos-https/src/body.rs | major | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one bounded read of every answer's body, its bytes and its time; a fault lets a server fill the memory or hold a fetch open, visibly to the service that stalls |
+| crates/atomos-https/src/client.rs | critical | Q-237; CONTRIBUTING §5d rule 38; roadmap M3.239 | every request of the one client, made as its program's policy states it: its deadline and steps, HTTPS unless a reason is stated, the redirects it follows and the hosts it reaches; a fault sends a request in the clear, to a host its program does not reach, or without a bound in time |
 | crates/atomos-https/src/closure.rs | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md), amended 2026-12-23; Q-237 | whether a response over TLS came whole where its connection ended without the closure; a false whole takes a response an attacker cut short |
 | crates/atomos-https/src/failure.rs | critical | Q-237; CONTRIBUTING §6 | says a failure without the address, which may carry a key in its path or query; a fault writes the key to the journal |
 | crates/atomos-https/src/framing.rs | major | [0305](../decisions/0305-escl-over-ipp-usb.md) | where an HTTP response ends on a link of one exchange at a time; a fault fails the exchange, visibly |
 | crates/atomos-https/src/lib.rs | critical | Q-237; [0066](../decisions/0066-post-quantum-key-exchange.md) | the TLS step of the connector chain, the machine's trust store and the host name checked; a fault accepts an impostor server |
 | crates/atomos-https/src/link.rs | major | [0305](../decisions/0305-escl-over-ipp-usb.md) | HTTP over a device's one-exchange links; a fault fails the exchange, visibly |
+| crates/atomos-https/src/policy.rs | major | CONTRIBUTING §5d rule 38; roadmap M3.239, M5.53; [0089](../decisions/0089-dns-threat-feeds.md) | each program's policy and the register of them all, whose hosts the threat protection never refuses; a fault leaves a program unbounded or a host it reaches refusable |
 | crates/atomos-https/src/proxy.rs | major | Q-237 | the proxy an operator gives and the hosts not asked through it; TLS stays end to end |
 | crates/atomos-https/src/retry.rs | major | Q-237 | Retry-After read for 429 and 503 |
 | crates/atomos-https/src/tcp.rs | major | CONTRIBUTING §5d | the TCP connection read through Uninterrupted; a fault is a timeout |
@@ -1471,6 +1473,7 @@ at the rates that measurement assumes.
 | crates/atomos-ntp/src/system.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the sources and the clock's control over them; a fault steers the clock wrongly within the steerer's bounds |
 | crates/atomos-ntp/src/time.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | time as NTP counts it; a fault is a wrong offset within the steerer's bounds |
 | crates/atomos-oci/ | major | Q-377; Q-375; Q-400 | the one fetcher of what a build takes from the network, outside the trust boundary; a failure refuses the build, visibly |
+| crates/atomos-oci/src/bases.rs | major | roadmap M5.53; [0089](../decisions/0089-dns-threat-feeds.md) | the bases the build's own code fetches below, which the threat protection reads and never refuses; a fault leaves a host the build fetches refusable by a feed |
 | crates/atomos-oci/src/challenge.rs | major | Q-377 | reads a registry's WWW-Authenticate challenge, input from outside; a misread fails the fetch |
 | crates/atomos-oci/src/client/ | critical | Q-377 | asks a registry for manifests and blobs and holds each to its digest before it is handed on, so an error accepts an image other than the one pinned |
 | crates/atomos-oci/src/digest.rs | critical | Q-377; REQ-SIGN-41; REQ-SIGN-42 | the one check that a blob is the blob its digest names, so an error accepts any bytes a registry serves |
@@ -1851,6 +1854,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
+| crates/atomos-testkit/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
 | crates/atomos-testkit/src/budget.rs | minor | CONTRIBUTING §5d | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage |
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |

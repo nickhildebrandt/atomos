@@ -114,8 +114,9 @@ pub const API_PORT: u16 = 6443;
 
 /// How long a member is waited for to answer: a handshake on the site's
 /// network takes milliseconds, and one that has not answered in this is
-/// not taken to be there.
-pub const ANSWER_WITHIN: Duration = Duration::from_secs(3);
+/// not taken to be there -- the cluster's policy's deadline
+/// ([`atomos_https::policy::CLUSTER`]).
+pub const ANSWER_WITHIN: Duration = atomos_https::policy::CLUSTER.deadline();
 
 /// What could not be done.
 #[derive(Debug, thiserror::Error)]
@@ -372,19 +373,20 @@ pub fn joining(
 }
 
 /// Whether the API server at `address` answers within [`ANSWER_WITHIN`]:
-/// any answer over TLS whose certificate the servers' authority `servers`
-/// issued -- the cluster's, and no other's.
+/// any answer, whatever its status, over TLS whose certificate the servers'
+/// authority `servers` issued -- the cluster's, and no other's. Its body is
+/// not read.
 #[must_use]
 pub fn answers(servers: &str, address: &str) -> bool {
-    let config = ureq::Agent::config_builder()
-        .timeout_global(Some(ANSWER_WITHIN))
-        .http_status_as_error(false);
-    let Ok(agent) = atomos_https::agent_trusting_only(config, servers) else {
+    let url = format!("https://{address}:{API_PORT}/ping");
+    let Ok(client) = atomos_https::Client::trusting_only(atomos_https::policy::CLUSTER, servers)
+    else {
         return false;
     };
-    agent
-        .get(&format!("https://{address}:{API_PORT}/ping"))
-        .call()
+    client
+        .reaching(&url)
+        .get(&url)
+        .call(atomos_https::Bound::new(0, ANSWER_WITHIN))
         .is_ok()
 }
 

@@ -39,6 +39,8 @@
 
 use std::time::Duration;
 
+use atomos_https::policy::REGISTRY;
+use atomos_https::{Failure, Step};
 use atomos_secret::{Bytes, SecretString};
 use serde::Deserialize;
 
@@ -53,29 +55,6 @@ use crate::reference::{Reference, Version};
 /// not answering the question that was asked, and reading it would be reading
 /// something nobody wants.
 const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
-
-/// How long a connection — TLS included — may take to be made.
-///
-/// A registry that answers at all does this in well under a second. Ten is for a
-/// slow network; past it, the registry is not slow but unreachable, and a
-/// firewall that drops rather than refuses would otherwise hold the build for as
-/// long as anything is willing to wait (§13: both paths).
-pub(crate) const CONNECT: Duration = Duration::from_secs(10);
-
-/// How long a name may take to resolve: past the C library's own patience,
-/// which decides.
-///
-/// The C library asks the machine's resolver, gives it five seconds, and
-/// asks again and gives that ten more: by fifteen it has an answer or says
-/// it has none, so a resolver that is not there is still said, at fifteen
-/// seconds rather than ten. Ten cut its second try short: on the build
-/// machine, whose router loses an answer now and then -- three lookups of
-/// thirty, and five of three hundred, took five seconds on 2026-10-27 --
-/// the merge gate failed twice in one day on a name the next lookup found.
-pub(crate) const RESOLVE: Duration = Duration::from_secs(20);
-
-/// How long a registry may think before it starts to answer.
-pub(crate) const ANSWER: Duration = Duration::from_secs(30);
 
 /// The slowest download a build still waits out: 128 KiB a second.
 ///
@@ -100,93 +79,34 @@ pub(crate) fn body_budget_at(limit: u64, slowest: u64, at_least: Duration) -> Du
     Duration::from_micros(u64::try_from(micros).unwrap_or(u64::MAX)).max(at_least)
 }
 
-/// An HTTP client with this crate's patience and trust.
-///
-/// A status is not an error here: a 401 is the first half of a registry's
-/// conversation, not a failure, and with the default the headers naming where
-/// to get a token never reach this code. Whoever asks reads the status.
-///
-/// And each host is looked up once, for as long as the client lasts
-/// ([`Remembering`]).
-///
-/// HTTPS alone, a redirect and the address a registry names for its tokens
-/// included: what a registry answers is held to its digest, but a token sent
-/// in the clear is a token anybody on the way may use.
-pub(crate) fn agent() -> ureq::Agent {
-    configured(true)
+/// The whole of a request whose answer's body is at most `limit` bytes:
+/// the registry's steps together -- its name looked up, the connection
+/// made, the request sent, the answer begun ([`REGISTRY`]'s step times) --
+/// for each hop of the redirects its policy follows (a blob is sent from
+/// another host), and the body's budget ([`body_budget`]). So a blob's
+/// size decides how long it may take, never the policy's two minutes; a
+/// manifest and a token are given their whole the same way.
+fn whole(limit: u64) -> Duration {
+    REGISTRY.step_times().total() * (1 + REGISTRY.redirects()) + body_budget(limit)
 }
 
-/// The client, asking over HTTPS alone where `https_only` says so.
-fn configured(https_only: bool) -> ureq::Agent {
-    // Over OpenSSL, with the machine's own trust store, not a bundle compiled
-    // into this binary: a vendored list ages on its own schedule; the
-    // operator's store is what they maintain and what every other tool on
-    // the machine already honours (Q-237).
-    atomos_https::agent_resolving(config(https_only), Remembering::default())
-}
-
-/// This crate's patience, and HTTPS alone where `https_only` says so.
-pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .https_only(https_only)
-        .timeout_resolve(Some(RESOLVE))
-        .timeout_connect(Some(CONNECT))
-        .timeout_send_request(Some(CONNECT))
-        .timeout_recv_response(Some(ANSWER))
-        .http_status_as_error(false)
-}
-
-/// The machine's resolver, asked once for each host and port for as long as
-/// the client lasts -- and again, a few times, where it says its failure is
-/// temporary ([`atomos_https::Patient`]).
-///
-/// The client asks for a name at every request, a kept connection or not,
-/// and a resolver that loses a question is waited out by the C library for
-/// five seconds before it asks again. Measured on a build machine whose
-/// router lost about every other one: a fresh build fetching seventy-six
-/// packages, one after another, stood still for five seconds at every third,
-/// and took more than twice as long as apt fetching them itself. A build
-/// lasts minutes; an address the archive moves within one is the next
-/// build's to find.
-#[derive(Debug, Default)]
-pub(crate) struct Remembering {
-    asked: atomos_https::Patient,
-    known: std::sync::Mutex<
-        std::collections::BTreeMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>,
-    >,
-}
-
-impl ureq::unversioned::resolver::Resolver for Remembering {
-    #[expect(
-        clippy::disallowed_types,
-        reason = "ureq's Resolver is handed the agent's configuration, which it reads and never makes an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn resolve(
-        &self,
-        uri: &ureq::http::Uri,
-        config: &ureq::config::Config,
-        timeout: ureq::unversioned::transport::NextTimeout,
-    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-        let host = format!(
-            "{}://{}",
-            uri.scheme_str().unwrap_or_default(),
-            uri.authority()
-                .map_or_default(ureq::http::uri::Authority::as_str)
-        );
-        // Held while the resolver is asked, so that requests to one host
-        // made at once -- the archive's release files, the first packages
-        // of a build -- ask it once between them rather than each: several
-        // lookups at once of one name once stalled a build five seconds.
-        let mut known = self
-            .known
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(addresses) = known.get(&host) {
-            return Ok(addresses.clone());
-        }
-        let addresses = self.asked.resolve(uri, config, timeout)?;
-        known.insert(host, addresses.clone());
-        Ok(addresses)
+/// What a step of a request that took too long is said as: what the
+/// conversation was doing, and the time it was given -- a step the
+/// registry's policy gives a time, or the body, given its budget for at
+/// most `limit` bytes; the whole of a request, given its [`whole`]. None
+/// for a body sent, which no request to a registry carries.
+fn late(step: Step, limit: u64) -> Option<(&'static str, Duration)> {
+    let steps = REGISTRY.step_times();
+    match step {
+        Step::Resolve => steps.resolve.map(|time| ("looking up its name", time)),
+        Step::Connect => steps.connect.map(|time| ("connecting", time)),
+        Step::Send => steps.send.map(|time| ("asking", time)),
+        Step::Answer => steps.answer.map(|time| ("waiting for an answer", time)),
+        // A redirect's body, which the client reads to its end before it
+        // asks the next address, within the bound the request was sent with.
+        Step::Body => Some(("receiving it", body_budget(limit))),
+        Step::Whole => Some(("asking and receiving it", whole(limit))),
+        Step::SendBody => None,
     }
 }
 
@@ -253,7 +173,14 @@ pub enum Error {
 
 /// A conversation with one registry about one repository.
 pub struct Client {
-    agent: ureq::Agent,
+    /// The one HTTPS client, under the registry's policy ([`REGISTRY`]):
+    /// HTTPS alone, a redirect and the address a registry names for its
+    /// tokens included -- what a registry answers is held to its digest, but
+    /// a token sent in the clear is a token anybody on the way may use --
+    /// and each host looked up once for as long as it lasts. A status is an
+    /// answer, never a failure: a 401 is the first half of a registry's
+    /// conversation, and whoever asks reads it.
+    https: atomos_https::Client,
     registry: String,
     repository: String,
     token: Option<SecretString>,
@@ -295,9 +222,12 @@ impl Client {
     /// Start talking about one repository.
     #[must_use]
     pub fn new(reference: &Reference) -> Self {
-        let agent = agent();
         Self {
-            agent,
+            // Over OpenSSL, with the machine's own trust store, not a bundle
+            // compiled into this binary: a vendored list ages on its own
+            // schedule; the operator's store is what they maintain and what
+            // every other tool on the machine already honours (Q-237).
+            https: atomos_https::Client::new(REGISTRY),
             registry: reference.registry.clone(),
             repository: reference.repository.clone(),
             token: None,
@@ -422,7 +352,7 @@ impl Client {
             self.registry, self.repository
         );
         let doing = format!("fetching the manifest {wanted}");
-        let limit = entry.size.saturating_add(1).min(MANIFEST_LIMIT);
+        let limit = entry.size.min(MANIFEST_LIMIT);
         let body = self
             .get(Method::Get, &url, &entry.media_type, &doing, limit)?
             .body;
@@ -448,13 +378,10 @@ impl Client {
             self.registry, self.repository
         );
         let doing = format!("fetching the blob {wanted}");
-        // One byte more than declared: the reader refuses the read *after* the
-        // limit is reached, and reading to the end always tries one more. With
-        // the bare size a blob of exactly the right length is rejected, which
-        // is every blob.
-        let body = self
-            .get(Method::Get, &url, "*/*", &doing, size.saturating_add(1))?
-            .body;
+        // Bounded by the declared size itself: a body that long is read
+        // whole, and a byte more is refused while it comes
+        // ([`atomos_https::Bound`]).
+        let body = self.get(Method::Get, &url, "*/*", &doing, size)?.body;
         Ok(digest::verified(wanted, body)?)
     }
 
@@ -555,10 +482,10 @@ impl Client {
         bearer: Option<&str>,
     ) -> Result<Answer, Error> {
         let request = match method {
-            Method::Get => self.agent.get(url),
-            Method::Head => self.agent.head(url),
+            Method::Get => self.https.get(url),
+            Method::Head => self.https.head(url),
         };
-        let mut request = request.header("Accept", accept);
+        let mut request = request.header("Accept", accept).within(whole(limit));
         if let Some(token) = bearer {
             let authorization = SecretString::from(["Bearer ", token].concat());
             request = request.header("Authorization", authorization.expose_secret());
@@ -572,7 +499,7 @@ impl Client {
         };
         tracing::trace!("{verb} {url}, accepting {accept}");
         let bound = atomos_https::Bound::new(limit, body_budget(limit));
-        let response = atomos_https::call(request, bound).map_err(|source| {
+        let response = request.call(bound).map_err(|source| {
             tracing::debug!("{verb} {url}: no answer after {:.1?}", started.elapsed());
             failed(source)
         })?;
@@ -607,26 +534,21 @@ impl Client {
 /// What the HTTP client said, as this crate says it: a timeout names the part
 /// of the conversation that stopped and how long it was given, because
 /// "timeout" alone tells nobody what to do.
-fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
-    let (during, waited) = match &source {
-        ureq::Error::Timeout(ureq::Timeout::Resolve) => ("looking up its name", RESOLVE),
-        ureq::Error::Timeout(ureq::Timeout::Connect) => ("connecting", CONNECT),
-        ureq::Error::Timeout(ureq::Timeout::SendRequest) => ("asking", CONNECT),
-        ureq::Error::Timeout(ureq::Timeout::RecvResponse) => ("waiting for an answer", ANSWER),
-        // A redirect's body, which the client reads to its end before it
-        // asks the next address, within the bound the request was sent with.
-        ureq::Error::Timeout(ureq::Timeout::RecvBody) => ("receiving it", body_budget(limit)),
-        _ => {
-            return Error::Request {
-                doing: doing.to_owned(),
-                source: Box::new(source.into()),
-            };
-        }
+fn failure(doing: &str, limit: u64, source: Failure) -> Error {
+    let given = match &source {
+        Failure::Late(step) => late(*step, limit),
+        _ => None,
     };
-    Error::Unanswered {
-        doing: doing.to_owned(),
-        during,
-        waited,
+    match given {
+        Some((during, waited)) => Error::Unanswered {
+            doing: doing.to_owned(),
+            during,
+            waited,
+        },
+        None => Error::Request {
+            doing: doing.to_owned(),
+            source: Box::new(source),
+        },
     }
 }
 
@@ -724,29 +646,40 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Error, agent, body_budget, configured, detail_of, failure, unreceived};
+    use atomos_https::{Failure, Step};
 
+    use super::{Client, Error, body_budget, detail_of, failure, unreceived, whole};
+    use crate::reference::Reference;
+
+    /// A registry's token address over plain HTTP is refused before
+    /// anything is sent -- no connection is made at all: a token sent in the
+    /// clear is a token anybody on the way may use.
     #[test]
-    fn a_registry_is_asked_over_https_alone_and_the_archive_over_http_too() {
-        // Refused before anything is sent: no connection is made at all.
-        let refused = agent()
-            .get("http://127.0.0.1:9/v2/")
-            .call()
+    fn a_registry_s_token_address_is_asked_over_https_alone() {
+        let reference = Reference::read("localhost:9/library/x:latest").expect("named");
+        let refused = Client::new(&reference)
+            .token_at("http://127.0.0.1:9/token", "the realm")
             .expect_err("plain HTTP");
         assert!(
-            matches!(refused, ureq::Error::RequireHttpsOnly(_)),
+            matches!(&refused, Error::Request { source, .. } if matches!(**source, Failure::Insecure)),
             "{}",
             atomos_error::said(&refused)
         );
-        // The archive's is let out over HTTP, and finds nobody there.
-        let unanswered = configured(false)
-            .get("http://127.0.0.1:9/debian/dists/stable/InRelease")
-            .call()
-            .expect_err("nobody listens");
-        assert!(
-            !matches!(unanswered, ureq::Error::RequireHttpsOnly(_)),
-            "{}",
-            atomos_error::said(&unanswered)
+    }
+
+    /// Boundary: a request is given its steps together (20 s to look its
+    /// name up, 10 to connect, 10 to send, 30 for the answer to begin) for
+    /// itself and each of the ten redirects it may follow, and its body's
+    /// budget, as long as its size asks for.
+    #[test]
+    fn a_request_is_given_its_steps_and_its_body_s_budget_in_all() {
+        let steps = (20 + 10 + 10 + 30) * (1 + 10);
+        assert_eq!(whole(0).as_secs(), steps + 30);
+        assert_eq!(whole(4 * 1024 * 1024).as_secs(), steps + 32);
+        assert_eq!(
+            whole(30 * 1024 * 1024).as_secs(),
+            steps + 240,
+            "thirty megabytes of a layer are given as long as their size asks"
         );
     }
 
@@ -782,7 +715,7 @@ mod tests {
         let said = failure(
             "fetching the manifest for library/debian:trixie-slim",
             0,
-            ureq::Error::Timeout(ureq::Timeout::Connect),
+            Failure::Late(Step::Connect),
         )
         .to_string();
         assert!(said.contains("library/debian:trixie-slim"), "{said}");
@@ -792,15 +725,28 @@ mod tests {
             "what it looks like, so a person can tell: {said}"
         );
 
-        for (timeout, during) in [
-            (ureq::Timeout::Resolve, "looking up its name"),
-            (ureq::Timeout::SendRequest, "asking"),
-            (ureq::Timeout::RecvResponse, "waiting for an answer"),
-            (ureq::Timeout::RecvBody, "receiving it"),
+        for (step, during) in [
+            (Step::Resolve, "20s while looking up its name"),
+            (Step::Send, "10s while asking"),
+            (Step::Answer, "30s while waiting for an answer"),
+            (Step::Body, "30s while receiving it"),
         ] {
-            let said = failure("fetching", 1024, ureq::Error::Timeout(timeout)).to_string();
+            let said = failure("fetching", 1024, Failure::Late(step)).to_string();
             assert!(said.contains(during), "{said}");
         }
+        // A body sent, which no request to a registry carries: passed on as
+        // the client said it.
+        let sent = failure("fetching", 1024, Failure::Late(Step::SendBody));
+        assert_eq!(
+            atomos_error::said(&sent),
+            "fetching: the step `send body` took longer than it was given"
+        );
+        // The whole of a request: each hop's steps and the body's budget.
+        let overall = failure("fetching", 1024, Failure::Late(Step::Whole)).to_string();
+        assert!(
+            overall.contains(&format!("{:?} while asking and receiving it", whole(1024))),
+            "{overall}"
+        );
         // A body that did not arrive in its time names the time its bound
         // gave it.
         let late = unreceived(
@@ -816,8 +762,11 @@ mod tests {
 
     #[test]
     fn anything_else_the_client_says_is_passed_on_as_it_said_it() {
-        let failed = failure("fetching", 0, ureq::Error::HostNotFound);
-        assert!(matches!(failed, Error::Request { .. }), "{failed:?}");
+        let failed = failure("fetching", 0, Failure::Unfound);
+        assert_eq!(
+            atomos_error::said(&failed),
+            "fetching: the host was not found"
+        );
         let longer = unreceived("fetching", atomos_https::Unread::Oversized { most: 1 });
         assert_eq!(
             atomos_error::said(&longer),
@@ -930,9 +879,9 @@ mod tests {
                     Reference::read(&format!("localhost:{}/library/x:latest", self.port))
                         .expect("named");
                 let mut client = Client::new(&reference);
-                client.agent =
-                    atomos_https::agent_trusting_only(crate::client::config(true), &self.pem)
-                        .expect("an agent");
+                client.https =
+                    atomos_https::Client::trusting_only(atomos_https::policy::REGISTRY, &self.pem)
+                        .expect("a client trusting the registry's key");
                 client
             }
 
@@ -1237,33 +1186,6 @@ mod tests {
             }
         }
 
-        #[test]
-        fn a_host_is_looked_up_once_for_as_long_as_the_client_lasts() {
-            // The archive's agent, over plain HTTP: asked twice, the second time from
-            // what the first found.
-            let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-            let port = listener.local_addr().expect("its address").port();
-            let serving = std::thread::spawn(move || {
-                for stream in listener.incoming().take(2) {
-                    let stream = stream.expect("a connection");
-                    let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-                    let _ = heard_from(&mut stream);
-                    let _ = stream.write_all(
-                        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                    );
-                }
-            });
-            let agent = crate::client::configured(false);
-            for _ in 0..2 {
-                let answer = agent
-                    .get(&format!("http://localhost:{port}/"))
-                    .call()
-                    .expect("an answer");
-                assert_eq!(answer.status().as_u16(), 200);
-            }
-            serving.join().expect("served");
-        }
-
         /// A registry that asks for no token and answers every manifest with `size`
         /// bytes: the manifest, and after it the spaces JSON allows there.
         fn padded(size: usize) -> Box<Answering> {
@@ -1277,22 +1199,70 @@ mod tests {
             })
         }
 
+        /// Boundary: the limit, and a byte past it ([`atomos_testkit::bound`]).
+        /// Larger than any manifest is, and still one: read whole; a byte
+        /// longer refused while it comes, for its length.
         #[test]
         fn a_manifest_is_read_up_to_four_mebibytes_and_not_past() {
-            // Boundary: the limit, and a byte past it.
-            let limit = usize::try_from(MANIFEST_LIMIT).expect("a length");
-            assert_eq!(limit, 4 << 20);
-            // Larger than any manifest is, and still one: read whole.
-            let (document, _, body) = asked(&Registry::start(padded(limit))).expect("the manifest");
-            assert!(matches!(document, Document::Manifest(_)));
-            assert_eq!(body.len(), limit);
-            // One byte past the limit: refused while it comes.
-            let past = asked(&Registry::start(padded(limit + 1))).expect_err("too long");
-            assert!(matches!(past, Error::Request { .. }), "{past:?}");
-            assert_eq!(
-                atomos_error::said(&past),
-                "fetching the manifest for library/x:latest: the answer is longer than it may be"
+            assert_eq!(MANIFEST_LIMIT, 4 << 20);
+            let (document, _, body) = atomos_testkit::bound::holds(
+                MANIFEST_LIMIT,
+                |length| {
+                    asked(&Registry::start(padded(
+                        usize::try_from(length).expect("a length"),
+                    )))
+                },
+                |past| {
+                    atomos_error::said(past)
+                        == "fetching the manifest for library/x:latest: the answer is longer than it may be"
+                },
             );
+            assert!(matches!(document, Document::Manifest(_)));
+            assert_eq!(body.len() as u64, MANIFEST_LIMIT);
+        }
+
+        /// `length` bytes of a layer, as far as anybody here knows.
+        fn layer(length: u64) -> Vec<u8> {
+            (0..length)
+                .map(|at| u8::try_from(at % 251).expect("below 251"))
+                .collect()
+        }
+
+        /// A registry that asks for no token and answers every blob with
+        /// `length` bytes of [`layer`].
+        fn sized(length: u64) -> Box<Answering> {
+            Box::new(move |heard: &Heard, _: u16| {
+                if !heard.path.starts_with("/v2/library/x/blobs/") {
+                    return (404, Vec::new(), Vec::new());
+                }
+                (200, Vec::new(), layer(length))
+            })
+        }
+
+        /// Boundary: a blob as long as its manifest declares is read whole,
+        /// and one a byte longer is refused while it comes, for its length --
+        /// before its digest is reckoned ([`atomos_testkit::bound`]).
+        #[test]
+        fn a_blob_is_read_up_to_its_declared_size_and_not_past() {
+            const SIZE: u64 = 1000;
+            let declared =
+                Digest::read(&render(&atomos_cryptography::digest::sha256(&layer(SIZE))))
+                    .expect("a digest");
+            let blob = atomos_testkit::bound::holds(
+                SIZE,
+                |length| {
+                    Registry::start(sized(length))
+                        .client()
+                        .blob(&declared, SIZE)
+                },
+                |past| {
+                    atomos_error::said(past)
+                        == format!(
+                            "fetching the blob {declared}: the answer is longer than it may be"
+                        )
+                },
+            );
+            assert_eq!(blob, layer(SIZE));
         }
 
         #[test]

@@ -12,18 +12,16 @@ description = "IPP as atomos speaks it (decision 0249): one encoding of its mess
 # The names of the services browsed for, as DNS's one codec holds them
 # (decision 0271).
 atomos-dns = { workspace = true }
-# The one HTTPS client (Q-237), whose agents the client is handed: every
-# agent is its (§5d rule 38), the tests' as the print service's; and its
-# word on an answer cut short, over TLS too (decision 0261, amended
-# 2026-12-23).
+# The one HTTPS client (Q-237), which the client is handed: the tests' as
+# the print service's (§5d rule 38); its policy, its bounded read and its
+# failures; and its word on an answer cut short, over TLS too (decision
+# 0261, amended 2026-12-23).
 atomos-https = { workspace = true }
 # The instances a DNS-SD browse found, whose TXT records name a printer's
 # resource path, formats and UUID (decision 0224's browse), and the address
 # each is reached at, decided once for every service (roadmap M12.75).
 atomos-mdns = { workspace = true }
 thiserror = { workspace = true }
-# The agent's requests, as atomos-https makes the agent.
-ureq = { workspace = true }
 
 [dev-dependencies]
 # The key a printer's certificate is taken by, which a test pins.
