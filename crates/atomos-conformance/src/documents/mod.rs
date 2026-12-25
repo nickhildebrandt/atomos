@@ -23,7 +23,7 @@ mod links;
 mod paths;
 mod runtime;
 mod sections;
-mod standards;
+pub(crate) mod standards;
 mod technology;
 
 use unicode_normalization::UnicodeNormalization;
