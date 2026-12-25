@@ -795,6 +795,7 @@ dependencies = [
  "atomos-openraster",
  "atomos-paint",
  "atomos-password-policy",
+ "atomos-pdf-font",
  "atomos-pdf-lab",
  "atomos-pdf-syntax",
  "atomos-peer",
@@ -1377,6 +1378,19 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
  "unicode-normalization",
+]
+
+[[package]]
+name = "atomos-pdf-font"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-pdf-syntax",
+ "bitflags",
+ "brotli-decompressor",
+ "kurbo",
+ "skrifa",
+ "thiserror",
 ]
 
 [[package]]
@@ -1973,6 +1987,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-ntp",
+ "atomos-pdf-font",
  "atomos-peer",
  "atomos-secret",
  "atomos-signer",

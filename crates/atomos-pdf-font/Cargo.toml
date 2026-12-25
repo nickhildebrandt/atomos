@@ -1,0 +1,67 @@
+[package]
+name = "atomos-pdf-font"
+version.workspace = true
+edition.workspace = true
+# The data the crate compiles in, each beside its own licence:
+# PDFium's Foxit faces of the standard 14 (BSD-3-Clause) and Adobe's
+# predefined CMaps, Brotli-compressed (BSD-3-Clause).
+include = ["Cargo.toml", "ATTRIBUTION.md", "data/**", "src/**"]
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08"
+follows = "0.6.0"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-font"
+source = "crates.io"
+version = "0.6.0"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3"
+follows = "0.1.2"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-cmap"
+source = "crates.io"
+version = "0.1.2"
+
+[dependencies]
+atomos-budget = { workspace = true }
+atomos-pdf-syntax = { workspace = true }
+# The flags of a font descriptor's /Flags (ISO 32000-2 Table 121), the
+# workspace's one way to spell a set of flags.
+bitflags = { workspace = true }
+# The predefined CMaps, kept Brotli-compressed: the one decoder the
+# BrotliDecode filter already takes (decision 0254 section 5).
+brotli-decompressor = { workspace = true }
+# The outlines a glyph is drawn from, in the geometry the display list
+# (atomos-paint, on vello_cpu) draws (decision 0254).
+kurbo = { workspace = true }
+# Every font program -- Type 1, CFF, TrueType and OpenType -- read and its
+# outlines drawn unhinted (decision 0254 section 5).
+skrifa = { workspace = true }
+# The error a refused CMap program is read as, its cause under it: the
+# workspace's one way to write an error type.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refused read in a test's message with every cause under it (CONTRIBUTING
+# section 5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any bytes read without a panic, and the round trips of section 7.
+proptest = { workspace = true }
+# The machine's font directory of a substitution test, made of faces the
+# test writes (CONTRIBUTING section 5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

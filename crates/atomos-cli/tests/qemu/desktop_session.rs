@@ -40,7 +40,7 @@ use crate::acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_showing,
     a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
-    a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
+    a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, as_ada, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
     its_hardware, served, spread, the_compositor_s_cost, timed_by_fences,
 };
@@ -748,4 +748,83 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             spread(&quiet)
         );
     }
+}
+
+/// What `ada` measures of the faces the session draws with, a line each:
+/// first the interface's font as GTK reads it where no Settings portal
+/// runs -- `org.gnome.desktop.interface`'s `font-name` through GSettings,
+/// else the schema's default, else GTK's own -- and where from; then for
+/// each generic family and the interface's family, the face
+/// fontconfig answers as the image is, with the Noto faces rejected --
+/// what it answered before the image carried them -- and without the
+/// image's order of the families (`atomos_modules::desktop::FONT_ORDER`),
+/// each after a tab.
+const FACES_MEASURED: &str = r#"set -eu
+schema=/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml
+if command -v gsettings > /dev/null; then
+    font=$(gsettings get org.gnome.desktop.interface font-name); from=gsettings
+elif [ -r "$schema" ]; then
+    font=$(sed -n '/name="font-name"/{n;p}' "$schema"); from=schema
+else
+    font="'Sans 10'"; from=gtk
+fi
+font=${font#*\'}; font=${font%\'*}
+printf 'interface\t%s\t%s\n' "$font" "$from"
+dir=$(mktemp -d)
+printf '<fontconfig><include>/etc/fonts/fonts.conf</include><selectfont><rejectfont><glob>/usr/share/fonts/truetype/noto/*</glob><glob>/usr/share/fonts/opentype/noto/*</glob></rejectfont></selectfont></fontconfig>\n' \
+    > "$dir/rejected.conf"
+mkdir "$dir/conf.d"
+for rule in /etc/fonts/conf.d/*.conf; do
+    [ "${rule##*/}" = 59-atomos-desktop.conf ] || ln -s "$rule" "$dir/conf.d/"
+done
+sed "s#>conf.d<#>$dir/conf.d<#" /etc/fonts/fonts.conf > "$dir/unordered.conf"
+for family in sans-serif serif monospace "${font% *}"; do
+    printf '%s\t%s\t%s\t%s\n' "$family" \
+        "$(fc-match --format='%{family[0]}' "$family")" \
+        "$(FONTCONFIG_FILE="$dir/rejected.conf" fc-match --format='%{family[0]}' "$family")" \
+        "$(FONTCONFIG_FILE="$dir/unordered.conf" fc-match --format='%{family[0]}' "$family")"
+done
+rm -r "$dir""#;
+
+/// Verifies: REQ-PDF-42. Technique: scenario. Oracle: specification
+/// (decision 0254 section 5, Q10: every script the engine draws has a
+/// face) and observation (the faces fontconfig answered before the image
+/// carried the Noto faces).
+#[test]
+fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_they_were() {
+    // The Noto faces the desktop image carries for the PDF engine give every
+    // script it draws a face, each Han script one of its region, as the
+    // machine claims (`desktop:fonts/scripts`); and they change no face the
+    // session draws with: each generic family, and the interface's font as
+    // GTK reads it, is answered by the face fontconfig
+    // answers with the Noto faces rejected -- the face of the image before
+    // it carried them. What the faces would be without the image's order of
+    // the families is said beside, for the record.
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let claim = "TESTD ok desktop:fonts/scripts";
+    let scripts = said
+        .lines()
+        .find_map(|line| line.find(claim).map(|at| &line[at..]))
+        .unwrap_or_else(|| panic!("the machine's fonts were not claimed:\n{}", tail(&said)));
+    println!("{scripts}");
+    let measured = as_ada(port, &key, FACES_MEASURED, "the session's faces, measured");
+    println!("{measured}");
+    let rows: Vec<Vec<&str>> = measured
+        .lines()
+        .map(|line| line.split('\t').collect())
+        .filter(|fields: &Vec<&str>| fields.len() == 4)
+        .collect();
+    assert_eq!(rows.len(), 4, "a face of each family:\n{measured}");
+    for row in &rows {
+        assert_eq!(
+            row[1], row[2],
+            "{}'s face is the image's without the Noto faces:\n{measured}",
+            row[0]
+        );
+    }
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
 }

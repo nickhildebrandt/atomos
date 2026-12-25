@@ -988,6 +988,7 @@ fn check(check: &Check) -> Vec<String> {
             entry.as_deref().unwrap_or("-"),
         ),
         Check::ManualPage { path } => vec!["manual-page".to_owned(), path.clone()],
+        Check::FontScripts { directory } => vec!["font-scripts".to_owned(), directory.clone()],
     }
 }
 
@@ -2631,6 +2632,9 @@ mod tests {
             },
             Check::ManualPage {
                 path: String::new(),
+            },
+            Check::FontScripts {
+                directory: String::new(),
             },
         ]
     }

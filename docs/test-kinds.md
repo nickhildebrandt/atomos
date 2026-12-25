@@ -177,6 +177,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-settingsd | yes | yes | yes | yes |
 | atomos-dns | yes | yes | yes | yes |
 | atomos-budget | no -- every item of a budget, a generation and the store is public and held through its interface by the crate's tests | yes | yes | yes |
+| atomos-pdf-font | yes | yes | yes | yes |
 | atomos-pdf-syntax | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |

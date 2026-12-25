@@ -177,8 +177,10 @@ impl Decoded {
         }
     }
 
-    /// The bytes and the reservation that holds them.
-    pub(crate) fn into_parts(self) -> (Vec<u8>, Reservation) {
+    /// The bytes and the reservation that holds them: a result kept in the
+    /// document's store keeps the very bytes the decode reserved
+    /// ([`Store::adopt`](atomos_budget::Store::adopt)).
+    pub fn into_parts(self) -> (Vec<u8>, Reservation) {
         (self.bytes, self.reservation)
     }
 

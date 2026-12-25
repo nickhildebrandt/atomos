@@ -76,6 +76,10 @@ atomos-namespace = { workspace = true }
 # (`nts-time`), apart from the time service's synchroniser: adopted from
 # ntp-proto (decision 0153).
 atomos-ntp = { workspace = true }
+# The machine's fonts read by the one reader the PDF engine draws a font a
+# document does not embed from (decision 0254 section 5): `font-scripts`,
+# that a desktop's fonts give a face for every script the engine draws.
+atomos-pdf-font = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right

@@ -1123,6 +1123,16 @@ pub enum Check {
         /// Absolute path inside the image.
         path: String,
     },
+
+    /// The machine's fonts beneath a directory, as the PDF engine reads
+    /// them for a font a document does not embed (`atomos-pdf-font`'s
+    /// `SystemFonts`, decision 0254 section 5), give a face for every
+    /// script the engine draws, and each Han script a face of its own
+    /// region.
+    FontScripts {
+        /// The directory, `/usr/share/fonts`.
+        directory: String,
+    },
 }
 
 /// A TLS server, asked from a network as a client meets it: what

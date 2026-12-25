@@ -38,7 +38,13 @@ app's Help opens, and **the browser** it opens in, offline.
 - **Their libraries and what those load**, Debian's packages: GTK 4,
   libadwaita, GtkSourceView, GStreamer's core and base libraries, libinput,
   GBM, EGL and Mesa's drivers (the software rasteriser among them), the
-  keymaps, Cantarell and DejaVu, the Adwaita and hicolor icon themes, the
+  keymaps, Cantarell and DejaVu, Noto's faces for the scripts beyond
+  Latin -- Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai and the CJK
+  families, from which the PDF engine draws a document's fonts where the
+  document embeds none ([decision
+  0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
+  section 5; `fonts-noto-core`, `fonts-noto-cjk`, about 132 MiB
+  installed) --, the Adwaita and hicolor icon themes, the
   MIME database, the SVG loader, dconf, and the person's own bus
   (`dbus-user-session`) (`atomos_modules::desktop::PACKAGES`, and the
   compositor's own, `COMPOSITOR_PACKAGES`, which a [kiosk](kiosk.md)

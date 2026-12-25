@@ -122,11 +122,28 @@ pub enum Code {
     BudgetExhausted,
     /// The file ends without `%%EOF` after its last revision.
     EndMarkerMissing,
+    /// A font's embedded program could not be read; the font's glyphs are
+    /// drawn from a substitute (`atomos-pdf-font`).
+    FontProgramBroken,
+    /// A font is neither embedded nor one of the standard 14; a face of
+    /// the machine's fonts, chosen by its script and style, draws its
+    /// glyphs, each fitted to the document's widths.
+    FontSubstituted,
+    /// A font dictionary's `/Subtype` names no font type, or a composite
+    /// font names no CIDFont; its text is not drawn.
+    FontTypeUnknown,
+    /// A `CMap` -- an encoding or a `ToUnicode` map -- could not be read;
+    /// the font goes on without it.
+    CMapBroken,
+    /// An encoding names a `CMap` that is neither embedded nor one of the
+    /// predefined, or a composite font names no encoding; the font's text
+    /// is not drawn.
+    CMapUnknown,
 }
 
 impl Code {
     /// Every code, in the catalogue's order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 29] = [
         Self::HeaderMissing,
         Self::StartMissing,
         Self::CrossReferenceRebuilt,
@@ -151,6 +168,11 @@ impl Code {
         Self::ExternalStream,
         Self::BudgetExhausted,
         Self::EndMarkerMissing,
+        Self::FontProgramBroken,
+        Self::FontSubstituted,
+        Self::FontTypeUnknown,
+        Self::CMapBroken,
+        Self::CMapUnknown,
     ];
 
     /// The stable identifier, as the catalogue and the journal write it.
@@ -181,6 +203,11 @@ impl Code {
             Self::ExternalStream => "pdf-external-stream",
             Self::BudgetExhausted => "pdf-budget-exhausted",
             Self::EndMarkerMissing => "pdf-end-marker-missing",
+            Self::FontProgramBroken => "pdf-font-program-broken",
+            Self::FontSubstituted => "pdf-font-substituted",
+            Self::FontTypeUnknown => "pdf-font-type-unknown",
+            Self::CMapBroken => "pdf-cmap-broken",
+            Self::CMapUnknown => "pdf-cmap-unknown",
         }
     }
 
@@ -198,14 +225,19 @@ impl Code {
             | Self::CatalogueChosen
             | Self::StreamLengthWrong
             | Self::PageTreeRebuilt
-            | Self::EndMarkerMissing => Class::Repaired,
+            | Self::EndMarkerMissing
+            | Self::FontProgramBroken
+            | Self::FontSubstituted => Class::Repaired,
             Self::SectionCycle
             | Self::ReferenceUnresolved
             | Self::ObjectStreamCycle
             | Self::ObjectStreamBroken
             | Self::PageTreeCycle
             | Self::FilterBroken
-            | Self::PredictorBroken => Class::Ignored,
+            | Self::PredictorBroken
+            | Self::FontTypeUnknown
+            | Self::CMapBroken
+            | Self::CMapUnknown => Class::Ignored,
             Self::SectionChainTooLong | Self::NestingTooDeep | Self::BudgetExhausted => {
                 Class::Exhausted
             }
@@ -259,6 +291,19 @@ impl Code {
                 "the document's budget stopped a decode, a table, a walk or a read"
             }
             Self::EndMarkerMissing => "the file ends without %%EOF after its last revision",
+            Self::FontProgramBroken => {
+                "a font's embedded program could not be read; a substitute draws its glyphs"
+            }
+            Self::FontSubstituted => {
+                "a font is not embedded; a face of the machine's fonts draws its glyphs"
+            }
+            Self::FontTypeUnknown => {
+                "a font dictionary names no font type, or a composite font no CIDFont; its text is not drawn"
+            }
+            Self::CMapBroken => "a CMap could not be read; the font goes on without it",
+            Self::CMapUnknown => {
+                "an encoding names a CMap that is neither embedded nor predefined, or a composite font none"
+            }
         }
     }
 }

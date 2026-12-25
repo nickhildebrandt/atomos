@@ -560,7 +560,8 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 # file's objects, cross-reference data, object streams and revisions, each
 # filter, and the PostScript lexer of CMaps and Type 4 functions
 # (`read_pdf_objects`, `read_pdf_cross_reference`, `read_pdf_object_stream`,
-# `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`).
+# `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`), and
+# the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
 # The display list and its rasteriser, and the resampler its images go
@@ -570,6 +571,11 @@ atomos-resample = { path = "../crates/atomos-resample" }
 # The PDF engine's reference lab (decision 0254 section 8): the corpus's
 # manifest, read and written again by its survey (`read_pdf_lab_manifest`).
 atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
+
+# The PDF engine's fonts (decision 0254): a font dictionary and its
+# embedded program, a CMap, and a Type 1 program read through skrifa
+# (`read_pdf_font`, `read_cmap`, `read_type1`).
+atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
 
 [[bin]]
 name = "check_machine"
@@ -1991,6 +1997,18 @@ path = "targets/read_pdf_lab_manifest.rs"
 [[bin]]
 name = "read_postscript_tokens"
 path = "targets/read_postscript_tokens.rs"
+
+[[bin]]
+name = "read_pdf_font"
+path = "targets/read_pdf_font.rs"
+
+[[bin]]
+name = "read_cmap"
+path = "targets/read_cmap.rs"
+
+[[bin]]
+name = "read_type1"
+path = "targets/read_type1.rs"
 
 [[bin]]
 name = "read_ipp_message"

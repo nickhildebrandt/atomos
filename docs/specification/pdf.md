@@ -2,9 +2,10 @@
 
 The requirements of atomos's PDF engine ([decision
 0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md))
--- its syntax (`atomos-pdf-syntax`, roadmap M22.187), the document
-budget every crate of the engine draws on (`atomos-budget`) and the
-reference lab it is judged by (`atomos-pdf-lab`, roadmap M22.193) -- each once,
+-- its syntax (`atomos-pdf-syntax`, roadmap M22.187), its fonts
+(`atomos-pdf-font`, roadmap M22.190), the document budget every crate of
+the engine draws on (`atomos-budget`) and the reference lab it is judged
+by (`atomos-pdf-lab`, roadmap M22.193) -- each once,
 with a stable identifier that is never reused (decision 0259: the test
 strategy's specification, a page per area). A test names the requirement
 it verifies in the first line of its doc comment, as `Verifies:
@@ -39,10 +40,26 @@ is cited by its clauses (ISO 32000-2:2020).
 | REQ-PDF-32 | The agreement of two texts of a page shall be the F1 of their characters after NFKC with every white space removed, and their order the longest common subsequence of the first 3000 such characters over their mean length; both shall be 1 for a text and itself and symmetric. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §8; pdfengine-bench strand C | in force | functional.correctness | major | test: property, partition |
 | REQ-PDF-33 | When the parse gate reads a corpus file it chose whole, the syntax shall not panic, abort or overrun its time, and the gate shall count its diagnostics. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §8; roadmap M22.193 | in force | reliability.fault-tolerance | major | test: scenario |
 | REQ-PDF-34 | The parse gate's sample shall be the same files for the same seed and manifest on every machine, and every file of the gate in the release tier. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §8; CONTRIBUTING §7 | in force | maintainability.testability | minor | test: property |
+| REQ-PDF-35 | When a composite font's string is read, the font layer shall take each character code by the code space ranges of the font's `CMap` and its bases (ISO 32000-2 §9.7.6.2). | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §5; roadmap M22.190; ISO 32000-2 §9.7.6.2 | in force | functional.correctness | major | test: partition, boundary, property |
+| REQ-PDF-36 | The font layer shall read every predefined `CMap` of ISO 32000-2 §9.7.5.2 from data compiled into it, kept Brotli-compressed and decoded by the one Brotli decoder of the engine. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §5; roadmap M22.190; ISO 32000-2 §9.7.5.2 | in force | functional.completeness | major | test: partition, property |
+| REQ-PDF-37 | If a `CMap` cannot be read, then the font layer shall record `pdf-cmap-broken` and go on without it. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); roadmap M22.190; CONTRIBUTING §6a | in force | reliability.fault-tolerance | major | test: partition, syntax; analysis: fuzz target `read_cmap` |
+| REQ-PDF-38 | The font layer shall map every character code to Unicode by `ToUnicode`, then the glyph list, then the collection's UCS-2 `CMap`, keeping the glyph id when all fail. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §3; roadmap M22.190; ISO 32000-2 §9.10.2 | in force | functional.correctness | major | test: partition, decision-table, boundary, exhaustive |
+| REQ-PDF-39 | The font layer shall map a simple font's codes to glyph names by `/Differences` over `/BaseEncoding` over the font program's built-in encoding (ISO 32000-2 §9.6.5). | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); roadmap M22.190; ISO 32000-2 §9.6.5, Annex D | in force | functional.correctness | major | test: partition, decision-table |
+| REQ-PDF-40 | The font layer shall draw the standard 14 fonts from the Foxit faces compiled into it, whose advances equal the AFM metrics of Adobe's Core14 fonts. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §5; roadmap M22.190; ISO 32000-2 §9.6.2.2 | in force | functional.correctness | major | test: partition, exhaustive |
+| REQ-PDF-41 | When a font is not embedded, the font layer shall draw its glyphs from a substitute whose advance equals the document's `/Widths` entry. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §5; roadmap M22.190; ISO 32000-2 §9.6.2.1 | in force | functional.correctness | major | test: partition, property |
+| REQ-PDF-42 | When a font is neither embedded nor one of the standard 14, the font layer shall draw it from a face of the machine's fonts that covers the font's script, the nearest in serif, pitch, weight and slant. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §4, §5; roadmap M22.190; Q10 | in force | functional.appropriateness | major | test: partition, decision-table |
+| REQ-PDF-43 | Where a substitute face is lighter or more upright than the font it stands for, the font layer shall give the missing weight as a stroke and the missing slant as a shear of the outline. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §3, §5; roadmap M22.190 | in force | functional.appropriateness | major | test: partition, boundary |
+| REQ-PDF-44 | When a TrueType font's code maps to no glyph by the `cmap` subtables its Symbolic flag selects, the font layer shall try the other flag's subtables before it takes `.notdef`. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); roadmap M22.190; ISO 32000-2 §9.6.5.4 | in force | compatibility.interoperability | major | test: decision-table |
+| REQ-PDF-45 | If a font's embedded program cannot be read, then the font layer shall record `pdf-font-program-broken` and draw the font from a substitute. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); roadmap M22.190; CONTRIBUTING §6a | in force | reliability.fault-tolerance | major | test: partition, fault-injection |
+| REQ-PDF-46 | The font layer shall read any bytes as a font dictionary, a font program or a `CMap` without a panic, an abort or an allocation the document's budget did not grant. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §1, §8; roadmap M22.190; CONTRIBUTING §7 | in force | reliability.fault-tolerance | major | test: property, syntax; analysis: fuzz targets `read_pdf_font`, `read_cmap`, `read_type1` |
+| REQ-PDF-47 | The font layer shall hand a Type 3 glyph's content stream, the font's matrix and its resources to the interpreter, selecting the glyph by the encoding's name in `/CharProcs`. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §3; roadmap M22.190; ISO 32000-2 §9.6.4 | in force | functional.correctness | major | test: partition |
+| REQ-PDF-48 | When a composite font's `CMap` writes vertically, the font layer shall advance each glyph by `/W2` or `/DW2` and displace its origin by the position vector they give (ISO 32000-2 §9.7.4.3). | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); roadmap M22.190; ISO 32000-2 §9.7.4.3 | in force | functional.correctness | major | test: partition, boundary |
 | REQ-PDF-49 | The corpus table shall be written by the survey from the sources table, each source listed at its pinned version and each file's SHA-256 and size taken from its bytes, a file two sources give held once, and the seeds chosen among the small files of redistributed terms that the repository can hold as they are. | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §8; CONTRIBUTING §5d rule 7 | in force | maintainability.analysability | major | test: partition, property, fault-injection |
 
 The diagnostics the syntax records under REQ-PDF-2, REQ-PDF-4 and REQ-PDF-5
-are catalogued in [docs/pdf/diagnostics.md](../pdf/diagnostics.md).
+are catalogued in [docs/pdf/diagnostics.md](../pdf/diagnostics.md), and
+so are those the font layer records under REQ-PDF-37, REQ-PDF-42 and
+REQ-PDF-45.
 
 The differential oracles: qpdf 12.2.0's reading of the crate's fixtures
 (tables, cross-reference and object streams, an update that frees and
@@ -50,4 +67,8 @@ reuses numbers, encrypted and damaged files), made outside the tests and
 kept with their hashes (`tests/fixtures/qpdf/`), is held against the
 syntax by `tests/differential.rs`. Upstream hayro-syntax at the adopted
 commit, as an oracle of every corpus file's object graph, is the corpus
-lab's (roadmap M22.193), where the corpora are pinned.
+lab's (roadmap M22.193), where the corpora are pinned. The font layer's
+differential verification -- FreeType's, fontTools', MuPDF's and
+pdftotext's readings kept as data and held against REQ-PDF-38 and
+REQ-PDF-40 -- is pending under M22.193 too; until the lab's data lands,
+neither row claims it.
