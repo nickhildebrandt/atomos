@@ -48,9 +48,13 @@ SHA-256 (its first 16 digits). The facts:
 | `bus-declared` | A name an activation file or a policy's `own` names | `system activation org.freedesktop.Avahi by avahi-daemon.service` |
 | `attempt` | A privileged operation the trace shows | `clock clock_adjtime EPERM`, `netfilter nftables NFT_MSG_NEWTABLE`, `rtnetlink RTM_NEWLINK dev=eth0`, `sysctl net.ipv4.ip_forward`, `resolver /etc/resolv.conf`, `watchdog /dev/watchdog` |
 
-An inet socket is written with everything `listen:` keys it by: the protocol,
-the family, the address or wildcard, the port, the device it is bound to
-(`SO_BINDTODEVICE`), `IPV6_V6ONLY` and `SO_REUSEPORT`. A port the kernel
+An inet socket is written with the protocol, the family, the address or
+wildcard, the port, the device it is bound to (`SO_BINDTODEVICE`),
+`IPV6_V6ONLY` and `SO_REUSEPORT`. That is not yet all a `listen:` key holds
+(roadmap M3.163, M3.165's note of 2026-12-24): UDP's `SO_REUSEADDR`, which
+systemd sets on every inet socket a socket unit binds, with that socket's
+owner (PID 1's, uid 0, not the unit's `User=`), and an abstract socket's
+type are still to be recorded. A port the kernel
 chose -- a bind(2) to port 0, a listen(2) or a send on a socket never bound
 -- is drawn anew every run from the ephemeral range, and is said as
 `ephemeral`: that the program takes one is the fact, not its number. A Unix

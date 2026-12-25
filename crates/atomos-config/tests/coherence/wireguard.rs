@@ -336,6 +336,9 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
     assert!(twice.problem.contains("two peers' address"), "{twice:?}");
 }
 
+/// Verifies: REQ-RESOURCE-22 (one access a port, as the overlap model
+/// judges two ports declared alone). Technique: scenario. Oracle:
+/// specification (an access binds its UDP port on every address).
 #[test]
 fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {
     let shut_in = expect_contradiction_on(
