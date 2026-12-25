@@ -52,7 +52,7 @@ use atomos_modulekit::sandbox::Wanted;
 use crate::index::{Catalogue, Entry};
 
 /// The architecture an image is built for, besides `all`.
-const ARCHITECTURE: &str = "amd64";
+pub(crate) const ARCHITECTURE: &str = "amd64";
 
 /// Why no set of packages could be worked out.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
