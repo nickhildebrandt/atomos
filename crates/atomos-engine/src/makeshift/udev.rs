@@ -4,8 +4,8 @@
 //! lines, their keys, operators and values, and the commands they start, as
 //! udev(7) reads them.
 
-use super::unit::{read_lines, text_of, unescaped};
-use super::{BLANKS, Error, UNKNOWN};
+use super::{Error, UNKNOWN};
+use crate::units::reader::{BLANKS, read_lines, text_of, unescaped};
 
 /// Whether `path` is a rule file of udev's.
 pub(super) fn a_udev_rule(path: &str) -> bool {
