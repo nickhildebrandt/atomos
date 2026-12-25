@@ -2,16 +2,19 @@
 
 //! The atomos print service (decision 0249): an IPP printer to the
 //! programs of the machine on one local socket, and an IPP client over
-//! IPPS alone to the printers of the device directory. The program is
+//! IPPS alone to the printers the configuration names. The program is
 //! `src/main.rs`; this library holds what its tests and the fuzz target
 //! `read_print_request` must link.
 //!
 //! - [`http`]: HTTP/1.1 as IPP rides it on the socket, a request's head
 //!   and body read within bounds, an answer written.
-//! - [`directory`]: the printers the device directory hands the machine,
-//!   each by its UUID and the key confirmed for it, and the print rights.
-//! - [`printers`]: how each printer stands now -- found by DNS-SD on the
-//!   local network, asked over IPPS what it is and takes.
+//! - [`directory`]: the printers handed to the machine,
+//!   each by its name, how it is reached -- its `ipps` URI -- and the key
+//!   confirmed for it, and the print rights. Printers are not searched
+//!   for: a printer is fixed infrastructure the configuration names.
+//! - [`printers`]: how each printer stands now -- reached at an address of
+//!   the local networks its URI names or its name resolves to, never this
+//!   machine's own, and asked over IPPS what it is and takes.
 //! - [`jobs`]: a job and the one state machine it moves through.
 //! - [`service`]: each IPP operation answered for the caller the kernel
 //!   named, each job judged before it is queued.

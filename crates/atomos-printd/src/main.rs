@@ -15,7 +15,6 @@ use std::sync::Arc;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_printd::jobs::PATIENCE;
-use atomos_printd::printers::Network;
 use atomos_printd::service::{LONGEST_DOCUMENT, Places, SPOOL_BUDGET, Service};
 use atomos_printd::{directory, say, serving};
 
@@ -76,7 +75,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let service = Arc::new(Service::new(
-        Box::new(Network::default()),
+        // The local networks' addresses alone, never this machine's own
+        // (roadmap M12.75): where its printers may be reached.
+        Box::new(atomos_mdns::admission::admits),
         Places {
             printers: PathBuf::from(directory::PRINTERS),
             rights: PathBuf::from(directory::RIGHTS),
