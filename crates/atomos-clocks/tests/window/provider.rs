@@ -17,6 +17,8 @@ use atomos_clocks::stopwatch_item::StopwatchItem;
 use atomos_clocks::window::Window;
 use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
@@ -285,9 +287,9 @@ fn world() {
 }
 
 /// The Clocks' lists cannot be served a second time at their object, and
-/// say so; an application on no bus serves none; and without their
-/// settings they serve the stopwatches alone, the world clocks said to
-/// the journal as left out.
+/// say so, in the journal as an error; an application on no bus serves
+/// none; and without their settings they serve the stopwatches alone, the
+/// world clocks said to the journal as left out, as a warning.
 fn refused() {
     let application = registered();
     assert!(
@@ -298,6 +300,10 @@ fn refused() {
         .is_none(),
         "served already, at startup"
     );
+    let unserved = journal::awaited(Sought::Failure(
+        "the Clocks could not be served to the shell",
+    ));
+    assert_eq!(unserved.priority(), Priority::Error);
     let unregistered = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Unregistered"),
         gio::ApplicationFlags::NON_UNIQUE,
@@ -315,6 +321,10 @@ fn refused() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let served = provider::provided(&other, Err(missing()))
         .unwrap_or_else(|| panic!("served without settings"));
+    let unsaid = journal::awaited(Sought::Failure(
+        "the world clocks are not said to the shell",
+    ));
+    assert_eq!(unsaid.priority(), Priority::Warning);
     assert!(served.entries().is_empty(), "no world clock");
     assert!(served.live_items().is_empty(), "no window");
     // Not finalised while it is registered, as a program's application is

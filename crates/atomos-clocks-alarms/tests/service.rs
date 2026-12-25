@@ -36,6 +36,8 @@ use atomos_clocks_model::schedule::{ALARM_LIMIT, WAKE_LEAD};
 use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
@@ -855,6 +857,8 @@ fn a_failed_write_is_said_and_the_schedule_kept_as_it_changed() {
         recorded.taken().contains(&Happened::Changed(1, 0)),
         "and said to the clients"
     );
+    let unkept = journal::awaited(Sought::Failure("the alarms and timers could not be kept"));
+    assert_eq!(unkept.priority(), Priority::Error);
     assert!(file.is_dir(), "nothing written over it");
 }
 
