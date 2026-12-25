@@ -7,6 +7,11 @@
 //! the current location's row and setting; the keys, the shortcuts dialog
 //! and the window's size.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::time::Duration;
 
 use adw::prelude::*;

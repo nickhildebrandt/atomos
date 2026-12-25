@@ -7,6 +7,11 @@
 //! service holds -- each start, pause, reset, name and colour asked of it,
 //! and what it says shown (decision 0267).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use adw::prelude::*;
 use atomos_clocks::alarm_service::AlarmService;
 use atomos_clocks::clock::Clock;
@@ -22,6 +27,7 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{State, Timer};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::motion;
 use atomos_label_colour::Colour;
 
 use crate::stopwatch::pictured;
@@ -132,31 +138,6 @@ fn held_timer(identifier: &str) -> Timer {
         .find(|timer| timer.id == identifier)
         .cloned()
         .unwrap_or_else(|| panic!("the service holds no {identifier}"))
-}
-
-/// GTK's animations on while it lives: the harness turns them off, so that
-/// a picture is drawn the same every time, and a blink then never plays.
-struct Animated;
-
-impl Animated {
-    /// Turns the animations on.
-    fn on() -> Self {
-        set_animations(true);
-        Self
-    }
-}
-
-impl Drop for Animated {
-    fn drop(&mut self) {
-        set_animations(false);
-    }
-}
-
-/// Turns GTK's animations on or off on the display.
-fn set_animations(on: bool) {
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::Settings::for_display(&display).set_gtk_enable_animations(on);
-    }
 }
 
 /// A countdown's text.
@@ -327,82 +308,86 @@ fn counted_down() {
 }
 
 /// Pause, Resume and Reset beside a row: the timer's state, the row's
-/// buttons, its title and duration, and the blink while it is paused.
+/// buttons, its title and duration, and the blink while it is paused --
+/// with animations on, as on a desktop: the harness has them off, so that
+/// a picture is drawn the same every time, and a blink then never plays.
 fn row_actions() {
-    let _animated = Animated::on();
-    let (window, clock) = timer_window();
-    let face = window.timer();
-    let item = started(&face, 90, "Bread");
-    settled();
-    let row = row_of_timer(&face, &item);
-    let reset: gtk::Button = part(&row, "reset_button");
-    let start_stack: gtk::Stack = part(&row, "start_stack");
-    let delete: gtk::Button = part(&row, "delete_button");
-    let title: gtk::Label = part(&row, "timer_name");
-    let duration: gtk::Label = part(&row, "duration_label");
-    let label: gtk::Label = part(&row, "countdown_label");
-    let shown = || (reset.is_visible(), page(&start_stack), delete.is_visible());
-    assert_eq!(shown(), (false, "pause".into(), true));
-    assert_eq!(title.label(), "Bread");
-    assert_eq!(duration.label(), countdown(0, 1, 30));
-    assert!(!row.is_blinking());
-    advance(&clock, SECOND * 30);
-    act(&row, "timer-row.pause", None);
-    assert_eq!(held_timer(&item.identifier()).state(), State::Paused);
-    assert_eq!(item.state(), State::Paused);
-    assert_eq!(shown(), (true, "start".into(), true));
-    assert!(row.is_blinking());
-    assert_eq!(item.countdown(), countdown(0, 1, 0));
-    assert_eq!(item.wakes(), (false, false), "a paused timer sleeps");
-    advance(&clock, SECOND * 30);
-    assert_eq!(
-        item.countdown(),
-        countdown(0, 1, 0),
-        "a paused timer keeps its time"
-    );
-    act(&row, "timer-row.start", None);
-    assert_eq!(item.state(), State::Running);
-    assert!(!row.is_blinking());
-    act(&row, "timer-row.pause", None);
-    act(&row, "timer-row.reset", None);
-    assert_eq!(held_timer(&item.identifier()).state(), State::Stopped);
-    assert_eq!(item.state(), State::Stopped);
-    assert_eq!(shown(), (false, "start".into(), true));
-    assert!(!row.is_blinking());
-    assert!(label.has_css_class("dimmed"));
-    assert!(!label.has_css_class("accent"));
-    assert_eq!(item.countdown(), countdown(0, 1, 30));
-    // A timer without a name is titled "Timer".
-    item.edit("", None);
-    settled();
-    assert_eq!(held_timer(&item.identifier()).name, "");
-    assert_eq!(title.label(), "Timer");
-    window.destroy();
+    motion::animated(|| {
+        let (window, clock) = timer_window();
+        let face = window.timer();
+        let item = started(&face, 90, "Bread");
+        settled();
+        let row = row_of_timer(&face, &item);
+        let reset: gtk::Button = part(&row, "reset_button");
+        let start_stack: gtk::Stack = part(&row, "start_stack");
+        let delete: gtk::Button = part(&row, "delete_button");
+        let title: gtk::Label = part(&row, "timer_name");
+        let duration: gtk::Label = part(&row, "duration_label");
+        let label: gtk::Label = part(&row, "countdown_label");
+        let shown = || (reset.is_visible(), page(&start_stack), delete.is_visible());
+        assert_eq!(shown(), (false, "pause".into(), true));
+        assert_eq!(title.label(), "Bread");
+        assert_eq!(duration.label(), countdown(0, 1, 30));
+        assert!(!row.is_blinking());
+        advance(&clock, SECOND * 30);
+        act(&row, "timer-row.pause", None);
+        assert_eq!(held_timer(&item.identifier()).state(), State::Paused);
+        assert_eq!(item.state(), State::Paused);
+        assert_eq!(shown(), (true, "start".into(), true));
+        assert!(row.is_blinking());
+        assert_eq!(item.countdown(), countdown(0, 1, 0));
+        assert_eq!(item.wakes(), (false, false), "a paused timer sleeps");
+        advance(&clock, SECOND * 30);
+        assert_eq!(
+            item.countdown(),
+            countdown(0, 1, 0),
+            "a paused timer keeps its time"
+        );
+        act(&row, "timer-row.start", None);
+        assert_eq!(item.state(), State::Running);
+        assert!(!row.is_blinking());
+        act(&row, "timer-row.pause", None);
+        act(&row, "timer-row.reset", None);
+        assert_eq!(held_timer(&item.identifier()).state(), State::Stopped);
+        assert_eq!(item.state(), State::Stopped);
+        assert_eq!(shown(), (false, "start".into(), true));
+        assert!(!row.is_blinking());
+        assert!(label.has_css_class("dimmed"));
+        assert!(!label.has_css_class("accent"));
+        assert_eq!(item.countdown(), countdown(0, 1, 30));
+        // A timer without a name is titled "Timer".
+        item.edit("", None);
+        settled();
+        assert_eq!(held_timer(&item.identifier()).name, "");
+        assert_eq!(title.label(), "Timer");
+        window.destroy();
+    });
 }
 
 /// A paused timer's row blinks on when the list sorts its timers anew and
-/// makes its row again (F24).
+/// makes its row again (F24), with animations on, as on a desktop.
 fn blink_follows_the_state() {
-    let _animated = Animated::on();
-    let (window, clock) = timer_window();
-    let face = window.timer();
-    let paused = started(&face, 300, "Paused");
-    let running = started(&face, 600, "Running");
-    advance(&clock, SECOND * 5);
-    act(&row_of_timer(&face, &paused), "timer-row.pause", None);
-    assert!(row_of_timer(&face, &paused).is_blinking());
-    // The other timer stops, and the list sorts anew.
-    act(&row_of_timer(&face, &running), "timer-row.pause", None);
-    act(&row_of_timer(&face, &running), "timer-row.reset", None);
-    settled();
-    assert_eq!(
-        rows(&face)[0].item(),
-        paused,
-        "a paused timer before a stopped one"
-    );
-    assert!(row_of_timer(&face, &paused).is_blinking());
-    assert!(!row_of_timer(&face, &running).is_blinking());
-    window.destroy();
+    motion::animated(|| {
+        let (window, clock) = timer_window();
+        let face = window.timer();
+        let paused = started(&face, 300, "Paused");
+        let running = started(&face, 600, "Running");
+        advance(&clock, SECOND * 5);
+        act(&row_of_timer(&face, &paused), "timer-row.pause", None);
+        assert!(row_of_timer(&face, &paused).is_blinking());
+        // The other timer stops, and the list sorts anew.
+        act(&row_of_timer(&face, &running), "timer-row.pause", None);
+        act(&row_of_timer(&face, &running), "timer-row.reset", None);
+        settled();
+        assert_eq!(
+            rows(&face)[0].item(),
+            paused,
+            "a paused timer before a stopped one"
+        );
+        assert!(row_of_timer(&face, &paused).is_blinking());
+        assert!(!row_of_timer(&face, &running).is_blinking());
+        window.destroy();
+    });
 }
 
 /// Delete removes a timer from the service and the list, its wake-ups

@@ -131,10 +131,27 @@ requires):
   popover, and every navigation view without transitions. The stacks GTK
   and libadwaita make inside their own widgets are told apart: a library
   makes its stacks in code without an identifier, which an app may not
-  (`coded` refuses a stack made in code, `templates` one without an
-  identifier), or in its own templates under identifiers the test kit
-  lists by widget (`LIBRARY_STACKS`, read from GTK's and libadwaita's
-  sources).
+  (`templates` refuses a stack without an identifier; and, amended
+  2026-12-25 by motionfinish, Clippy refuses the types `gtk::Stack` and
+  `adw::ViewStack` in code by their resolved paths, but where
+  `ci/owners.tsv` grants them -- the module of a template's widget's
+  struct, the kit's and the test kit's motion, tests -- so that
+  `glib::Object::new::<gtk::Stack>()`, which `coded`'s words missed, is
+  refused with every other way to make one outside those modules; a
+  template's widget's module, which holds its stacks, is granted whole
+  because gtk4-macros' `CompositeTemplate` names each child's type again
+  in an impl beside the struct, and there `coded`'s words are what is
+  read. The review holds what neither sees: a stack made by
+  `glib::Object::new` in such a module -- in Clocks' window, `let pages:
+  adw::ViewStack = glib::Object::new();` handed to `set_child` -- one
+  whose type the compiler infers from a function that takes a stack
+  (`motion::content(&glib::Object::new())`, a view switcher's
+  `set_stack`), and one made from its type's name
+  (`glib::Type::from_name`) or from an interface definition written in
+  code; roadmap M12.106 narrows the grant to the template's struct and
+  its derive), or in its own templates under
+  identifiers the test kit lists by widget (`LIBRARY_STACKS`, read from
+  GTK's and libadwaita's sources).
 - `motion::declared` holds every stack of an app's templates to a call of
   the kit's naming it in the code of the template's widget, so that a
   stack in a row or a dialog no test shows is held too.
@@ -168,6 +185,32 @@ turns every transition off, as the toolkits do. The finer
 waits for GTK's own setting; reading the portal in the kit to restyle
 libadwaita's navigation, which the kit cannot reach, would make one half
 of the desktop follow it and not the other.
+
+**Decided 2026-12-22 (D-20261222-2056-13, the evening list's 14.10 and
+14.11; recorded here 2026-12-25 by motionfinish):**
+
+- **14.10: reduced motion keeps crossfades.** A crossfade moves
+  nothing, so the person's preference for less motion does not take it
+  away: the finer preference -- crossfades kept, slides turned into
+  them -- is the one atomos follows, adopted once atomos's own GTK
+  carries GTK's `gtk-interface-reduced-motion` (the GNOME stack built
+  from its releases, M24.22; D-20261223-0206), by roadmap M12.105. Until
+  then the toolkits' one switch is all the kit can read, and off it
+  still ends every transition, crossfades among them, as the paragraph
+  above says.
+- **14.11: the switch is "Reduce Animation" on the Settings'
+  Accessibility page,** as GNOME's is, when that page is built (M22.18),
+  and no lone switch before it.
+
+This record adds, as its design and not as 14.11's: until M12.105 the
+switch writes `org.gnome.desktop.interface` `enable-animations`, which
+GTK reads as `gtk-enable-animations` -- every transition off, as
+today -- through the one owner decision 0217 asks of every setting,
+the settings daemon that carries the accessibility settings (M22.19).
+What the switch is once the finer preference is adopted -- whether it
+becomes that preference's switch, keeping crossfades, and which key it
+then writes -- 14.11 did not decide: this record leaves it open, to be
+decided with M12.105.
 
 **Frames (R20.11)**: `atomos_desktop_testkit::motion::recorded` reads the
 frames a transition draws, and the app's work for each, from GDK's frame

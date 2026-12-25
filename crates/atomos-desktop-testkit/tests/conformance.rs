@@ -78,6 +78,7 @@ fn main() -> ExitCode {
             "stacks_the_kit_moves_pass_and_every_other_motion_is_said",
             motions,
         ),
+        Test::new("a_stack_made_by_object_new_is_refused", motion_typed),
         Test::new("motions_given_in_templates_are_said", motion_templates),
         Test::new("motions_given_in_code_are_said", motion_coded),
         Test::new(
@@ -298,6 +299,10 @@ fn menu_with_preferences() {
     window.destroy();
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
+)]
 fn menu_counted() {
     let window = window_with(&gtk::MenuButton::new());
     assert_eq!(
@@ -910,6 +915,10 @@ fn conforming() {
     window.destroy();
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
+)]
 fn departing() {
     let content = gtk::Box::builder().width_request(420).build();
     // A stack of the app's the kit gave no motion.
@@ -1135,6 +1144,10 @@ fn path_bars() {
     window.destroy();
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
+)]
 fn motions() {
     let content = identified::<adw::ViewStack>("AdwViewStack", "content");
     kit_motion::content(&content);
@@ -1214,6 +1227,28 @@ fn motions() {
           give it atomos_desktop_kit::motion::content"
         ]
     );
+}
+
+/// The breaker of R20.8's refusal in code: `glib::Object::new::<gtk::Stack>()`,
+/// the spelling `motion::coded`'s words missed, is refused by Clippy by the
+/// type its turbofish names (`ci/owners.tsv`, CONTRIBUTING.md §7a rule 17).
+/// The statement's own `expect` is fulfilled only while that refusal fires,
+/// so a Clippy that stops reading the turbofish fails the gate's clippy
+/// stage here. The function lifts nothing else: every other stack it named
+/// would be refused too. What the window check makes of such a stack is
+/// why the refusal is needed: made in code, it has no identifier, and
+/// `motion::violations` takes it for one of GTK's or libadwaita's own.
+fn motion_typed() {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "breaker (R20.8): a stack made by glib::Object::new is refused by the type it names"
+    )]
+    let stack = gtk::glib::Object::new::<gtk::Stack>();
+    assert_eq!(stack.type_().name(), "GtkStack");
+    assert_eq!(stack.buildable_id(), None);
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    root.append(&stack);
+    assert_eq!(motion::violations(&root), Vec::<String>::new());
 }
 
 fn motion_templates() {
@@ -1350,6 +1385,10 @@ fn motion_ranks() {
 }
 
 /// A shown content stack of two pages, the first shown.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
+)]
 fn crossfading() -> (adw::ApplicationWindow, adw::ViewStack) {
     let stack = adw::ViewStack::new();
     stack.add_named(
@@ -1397,6 +1436,10 @@ fn motion_recorded() {
     window.destroy();
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
+)]
 fn motion_unrecorded() {
     let unrealised = adw::ViewStack::new();
     assert!(motion::recorded(&unrealised, || (), || false, Duration::ZERO).is_none());

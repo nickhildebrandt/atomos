@@ -6,6 +6,11 @@
 //! the dark and the high-contrast styles, large text and the smallest
 //! size; the keyboard's walk through every control.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::path::Path;
 
 use adw::prelude::*;
