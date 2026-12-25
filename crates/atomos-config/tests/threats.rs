@@ -904,6 +904,19 @@ fn reached_by_nobody(host: &str) -> bool {
             // fetched (decision 0348).
             "s3.amazonaws.com",
             "acs.amazonaws.com",
+            // In-toto's statement type, `https://in-toto.io/Statement/v1`,
+            // and SLSA's provenance predicate type,
+            // `https://slsa.dev/provenance/v1`: the names a release
+            // builder's statement is typed by, compared as text by the
+            // signer and by `release verify`, never fetched (decision 0115).
+            "in-toto.io",
+            "slsa.dev",
+            // The official mirror of the build machine's country, a
+            // candidate of the race for Debian's archive (decision 0357):
+            // reached, and never needed -- a candidate a network refuses
+            // loses the race, and Debian's network, which is passed, stands
+            // behind every raced mirror.
+            "ftp.{name}.debian.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))
@@ -1013,11 +1026,23 @@ fn hosts_in_the_code_base() -> Vec<(String, String)> {
                     if !line[..index].ends_with("http") && !line[..index].ends_with("https") {
                         continue;
                     }
-                    let host: String = line[index + 3..]
+                    // A host a format string writes within a domain is read
+                    // whole, its placeholder with it --
+                    // `ftp.{name}.debian.org` -- and one that ends in a
+                    // placeholder up to it, as before.
+                    let whole: String = line[index + 3..]
                         .chars()
-                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-')
+                        .take_while(|c| c.is_ascii_alphanumeric() || ".-_{}".contains(*c))
                         .collect::<String>()
                         .to_ascii_lowercase();
+                    let host = match whole.rfind('}') {
+                        Some(end) if whole[end..].contains('.') => whole.clone(),
+                        _ => whole
+                            .split(['{', '_'])
+                            .next()
+                            .unwrap_or_default()
+                            .to_owned(),
+                    };
                     if !host.is_empty() {
                         found.push((host, path.display().to_string()));
                     }
@@ -1068,6 +1093,12 @@ fn every_host_atomos_reaches_is_never_refused() {
     let found = hosts_in_the_code_base();
     assert!(
         found.iter().any(|(host, _)| host == "deb.debian.org"),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|(host, _)| host == "ftp.{name}.debian.org"),
         "{found:?}"
     );
     // A lookup's host is reached where the project chose it, and never
