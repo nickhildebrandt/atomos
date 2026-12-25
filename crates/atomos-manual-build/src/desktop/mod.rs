@@ -991,6 +991,7 @@ pub(crate) mod tests {
         opens: &[],
         reach: Reach::Carried,
         preview: None,
+        plane: false,
         profile: "release",
         undumpable: false,
         opens_beneath: false,
