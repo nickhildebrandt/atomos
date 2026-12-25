@@ -333,7 +333,7 @@ pub(super) fn on_close_button(place: Rectangle<Logical>, x: f64, y: f64) -> bool
     let centre_x = f64::from(place.location.x) + f64::from(place.size.width) / 2.0;
     let centre_y = f64::from(place.location.y) + f64::from(place.size.height) / 2.0;
     let (dx, dy) = (x - centre_x, y - centre_y);
-    // Squared, so that no `hypot` links `libm` (`tests/linked.rs`).
+    // Squared, so that no `hypot` links `libm` (its `libraries` names none).
     dx * dx + dy * dy <= (CLOSE_DIAMETER / 2.0) * (CLOSE_DIAMETER / 2.0)
 }
 

@@ -73,7 +73,7 @@ None. The signer listens on a Unix socket alone and has no network
 | --- | --- | --- |
 | `signer::tests` (`crates/atomos-modules/src/signer.rs`) | L1 | An empty list writes nothing; a list writes the admissions, the account, the early socket and the unit with the role's grant |
 | `crates/atomos-device-signer/tests/signer.rs` | L1 | The partition over caller and operation, and, with a software TPM, the anchor key made, checked and a boot's start signed in the moment |
-| `crates/atomos-device-signer/tests/linked.rs` | L1 | The program links the TPM stack's libraries and OpenSSL's, and no other program does |
+| `no_program_but_the_device_signer_declares_the_tpm_software_stack` (`crates/atomos-programs/tests/table.rs`) | L1 | No program a release ships but the signer declares a library of the TPM Software Stack -- the half of REQ-TPM-11 held while no image carries the signer; its own libraries are held by the release's bytes (`crates/atomos-cli/tests/qemu/linked.rs`) once 03-sealer carries it, since a carried program without `libraries` is refused |
 
 | `signer::a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered`, `signer::the_anchor_key_signs_the_boot_s_start_in_the_moment`, `signer::the_anchor_key_is_refused_once_the_moment_has_ended`, `signer::the_tpm_s_device_is_given_to_the_signer_through_its_role` (`crates/atomos-cli/tests/qemu/signer.rs`) | L3 | On a booted machine, under the signer's unit as it ships: a unit admitted to nothing refused by name, the anchor key made and a boot's start signed before `sysinit` is measured, the same key refused after, and `/dev/tpmrm0` given to the signer alone of atomos's units in a role |
 

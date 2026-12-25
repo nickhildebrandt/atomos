@@ -387,9 +387,23 @@ program carrying a C library of its own. It follows that:
   the image is. `atomos-init` runs before the root file system is there, so
   the initramfs carries the image's own dynamic loader and C library beside
   it, from the same build.
-- **What a program links is checked**: the libraries each binary needs are
-  the ones its decision record names, and none carries a copy of a library
-  Debian ships.
+- **What a program links is checked, on the bytes a release ships**: every
+  program a release ships -- `atomos` and every program an image carries --
+  declares the shared objects it needs in its crate's
+  `[package.metadata.atomos]` (`libraries`, by their sonames, in byte
+  order), which the table of programs (`atomos-programs`) refuses a shipped
+  program without, and refuses on any other: nothing would hold them to a
+  build. The effect stage reads each program's ELF header where it built
+  the release (atomos-cli's acceptance test `linked`): glibc's loader runs
+  it, and it needs exactly its row. A `-sys` crate that found no library
+  and compiled a copy of its own leaves that library out of what the build
+  needs, and the row names it; a dependency that brings a library is one
+  more entry in the row of every shipped program it reaches, each written
+  in that program's own manifest (REQ-BUILD-15). Two rules of the same
+  check wait for what they read: no program defines `malloc` but the one
+  whose row names jemalloc (REQ-BUILD-693, the ELF reader's dynamic
+  symbols), and each `-sys` crate in a shipped program's graph yields its
+  soname in that program's row (REQ-BUILD-694, the table of C libraries).
 
 **Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's
 (libdbus left atomos's own code with decision 0150 and its amendment of
@@ -1342,7 +1356,7 @@ can test.
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, whether an image carries it yet and the shared objects a shipped one links -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -2623,9 +2637,10 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
 or `host`
 for a program of the build host (the command line, `command-line`; the
-workspace's tools, `tool`) -- and never typed by hand: a binary crate that
-declares neither is refused by the table's test, and so is an installed
-program that does not link `atomos-version` ([decision
+workspace's tools, `tool`), and `libraries` for every program a release
+ships (§3, "Linked dynamically") -- and never typed by hand: a binary crate
+that declares neither `role` nor `host` is refused by the table's test, and so is an
+installed program that does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
 program lives is its role's**, atomos's own rule: one a unit, D-Bus
 activation, the session's supervisor or systemd as a generator starts is a

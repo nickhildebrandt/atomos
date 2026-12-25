@@ -54,7 +54,7 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against, and how long a test waits.
+# How long a test waits.
 atomos-testkit = { workspace = true }
 # Its readers and its decisions held to any input (§7); the afl targets
 # are fuzz/targets/read_location_*.rs.

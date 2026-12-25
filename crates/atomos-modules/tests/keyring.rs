@@ -59,7 +59,8 @@ fn a_machine_without_a_vault_has_no_keyring_and_none_of_its_libraries() {
 fn debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs() {
     /// The C library's own packages, in every image Debian's base is.
     const EVERY_IMAGE: [&str; 2] = ["libc6", "libgcc-s1"];
-    for library in atomos_keyring::LINKED {
+    let keyring = atomos_programs::linkage("atomos-keyring").expect("a program a release ships");
+    for library in keyring.libraries {
         let out = atomos_testkit::run::command("dpkg")
             .args(["-S", &format!("/usr/lib/x86_64-linux-gnu/{library}")])
             .env("LANG", "C")

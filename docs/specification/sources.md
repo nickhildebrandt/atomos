@@ -38,7 +38,7 @@ entered by the block that adds it.
 | [0017](../decisions/0017-the-whole-template-language.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | superseded by Q-270 | owed: CONFIG |
 | [0018](../decisions/0018-what-a-template-error-says.md) | - | in force | owed: CONFIG, CLI |
 | [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0057](../decisions/0057-the-administrators-trust-model.md) | in force in part; superseded in part by [0057](../decisions/0057-the-administrators-trust-model.md) | REQ-VAULT-16, REQ-VAULT-30, REQ-VAULT-31, REQ-VAULT-32, REQ-VAULT-33, REQ-VAULT-34, REQ-VAULT-37, REQ-VAULT-173 |
-| [0020](../decisions/0020-jemalloc.md) | amended 2026-12-20 | in force | owed: BUILD, DEP |
+| [0020](../decisions/0020-jemalloc.md) | amended 2026-12-20 | in force | REQ-BUILD-693; owed: BUILD, DEP |
 | [0021](../decisions/0021-a-value-is-one-value.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | owed: CONFIG |
 | [0022](../decisions/0022-the-order-is-worked-out.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | owed: BUILD, MODULE |
 | [0023](../decisions/0023-the-command-line-shows-and-says.md) | amended 2026-10-19 | in force in part; superseded in part by [0028](../decisions/0028-one-way-of-speaking.md), Q-205 | owed: CLI |
@@ -57,7 +57,7 @@ entered by the block that adds it.
 | [0036](../decisions/0036-rcgen.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: IDENTITY, CRYPTO |
 | [0037](../decisions/0037-authenticode.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54 |
 | [0038](../decisions/0038-the-dyndns-program.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | owed: NET, CRYPTO |
-| [0039](../decisions/0039-linked-against-debian.md) | amended by [0150](../decisions/0150-atomos-dbus.md) | in force | REQ-BOOT-23, REQ-CI-528, REQ-DEP-6, REQ-VAULT-259; owed: DEP, BUILD |
+| [0039](../decisions/0039-linked-against-debian.md) | amended by [0150](../decisions/0150-atomos-dbus.md) | in force | REQ-BOOT-23, REQ-BUILD-15, REQ-BUILD-693, REQ-BUILD-694, REQ-CI-528, REQ-DEP-6, REQ-VAULT-259; owed: DEP |
 | [0040](../decisions/0040-openssl-everywhere.md) | amended 2026-12-20 | in force | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54, REQ-SIGN-61, REQ-SIGN-83, REQ-SIGN-138, REQ-VAULT-22, REQ-VAULT-52; owed: CRYPTO, DEP |
 | [0041](../decisions/0041-libdbus.md) | amended 2026-12-21 | in force in part; superseded in part by [0150](../decisions/0150-atomos-dbus.md) | REQ-VAULT-128, REQ-VAULT-129, REQ-VAULT-130, REQ-VAULT-131, REQ-VAULT-132, REQ-VAULT-133, REQ-VAULT-134, REQ-VAULT-136, REQ-VAULT-137; owed: BUS, DEP |
 | [0042](../decisions/0042-the-warnings-catalogue.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0154](../decisions/0154-one-taxonomy-of-findings.md) | owed: CONFIG, CLI |
@@ -87,7 +87,7 @@ entered by the block that adds it.
 | [0066](../decisions/0066-post-quantum-key-exchange.md) | amended 2026-12-20 | in force in part; superseded in part by [0074](../decisions/0074-the-cryptography-crate.md), Q-362 | REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-94; owed: CRYPTO, NET |
 | [0067](../decisions/0067-atomos-writes-its-own-updates.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force in part; superseded in part by [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-81, REQ-BOOT-112, REQ-BOOT-113, REQ-SIGN-89, REQ-SIGN-90, REQ-SIGN-91, REQ-SIGN-92, REQ-SIGN-96, REQ-SIGN-97, REQ-SIGN-98, REQ-SIGN-99, REQ-SIGN-100, REQ-SIGN-101, REQ-SIGN-102, REQ-SIGN-105, REQ-UPDATE-1, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-7, REQ-UPDATE-8, REQ-UPDATE-9, REQ-UPDATE-10, REQ-UPDATE-12, REQ-UPDATE-13, REQ-UPDATE-14, REQ-UPDATE-15, REQ-UPDATE-17, REQ-UPDATE-18, REQ-UPDATE-19, REQ-UPDATE-20, REQ-UPDATE-22, REQ-UPDATE-26, REQ-UPDATE-27, REQ-UPDATE-28, REQ-UPDATE-29, REQ-UPDATE-30, REQ-UPDATE-31, REQ-UPDATE-32, REQ-UPDATE-33, REQ-UPDATE-34, REQ-UPDATE-35, REQ-UPDATE-36, REQ-UPDATE-37, REQ-UPDATE-38, REQ-UPDATE-39, REQ-UPDATE-40, REQ-UPDATE-41, REQ-UPDATE-42, REQ-UPDATE-43, REQ-UPDATE-45, REQ-UPDATE-46, REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-55, REQ-UPDATE-61, REQ-UPDATE-62, REQ-UPDATE-63, REQ-UPDATE-64, REQ-UPDATE-77, REQ-UPDATE-116, REQ-UPDATE-117, REQ-UPDATE-118, REQ-UPDATE-142, REQ-UPDATE-184, REQ-VAULT-85 |
 | [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
-| [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
+| [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-BUILD-693, REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-21 | in force | REQ-CI-530; owed: DOCS |
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
@@ -228,7 +228,7 @@ entered by the block that adds it.
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | owed: RELEASE |
-| [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
+| [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5, REQ-BUILD-15, REQ-BUILD-694 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 
@@ -2301,7 +2301,7 @@ entered by the block that adds it.
 | CONTRIBUTING §2 "The build machine" | - | in force | REQ-CI-354, REQ-CI-379, REQ-CI-381, REQ-CI-382, REQ-CI-502; owed: BUILD |
 | CONTRIBUTING §3 | amended 2026-12-20 | in force | REQ-BOOT-23, REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-526, REQ-PERM-122, REQ-PERM-124, REQ-PERM-125; owed: SYSCALL, DESKTOP |
 | CONTRIBUTING §3 "C libraries may be linked. External commands may not be called." | amended 2026-09-20 | in force | REQ-CI-349, REQ-CI-527; owed: BUILD |
-| CONTRIBUTING §3 "Linked dynamically, against Debian's" | amended 2026-12-21 | in force | REQ-CI-528; owed: DEP, BUILD |
+| CONTRIBUTING §3 "Linked dynamically, against Debian's" | amended 2026-12-21 | in force | REQ-BUILD-15, REQ-BUILD-693, REQ-BUILD-694, REQ-CI-528; owed: DEP, BUILD |
 | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach" | amended 2026-12-20 | in force | owed: BUILD, MODULE, DESKTOP |
 | CONTRIBUTING §4 | - | in force | owed: DEP |
 | CONTRIBUTING §4 "Cryptography: one library, the standard, never our own" | amended 2026-12-13 | in force | REQ-SIGN-59, REQ-SIGN-93, REQ-SIGN-138; owed: CRYPTO, DEP |

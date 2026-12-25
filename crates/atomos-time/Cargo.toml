@@ -15,6 +15,7 @@ description = "The time service (decision 0207): the clock kept over NTS from se
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libm.so.6", "libssl.so.3"]
 role = "service"
 
 [[test]]

@@ -13,6 +13,7 @@ description = "A person's own Secret Service (decision 0242): the freedesktop Se
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 desktop = true
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libssl.so.3"]
 role = "service"
 
 [dependencies]
@@ -49,8 +50,7 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits for the service (§5d rule 35), and what the
-# program is linked against (tests/linked.rs, decision 0039).
+# How long a test waits for the service (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The store's reader held to any input (§7); the afl target is
 # fuzz/targets/read_secret_store.rs.

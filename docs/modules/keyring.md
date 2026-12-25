@@ -108,8 +108,9 @@ secret given.
 
 **Who carries what it asks for** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 the module writes nothing a program reads; it installs the packages of the
-libraries the keyring is linked against. `atomos_keyring::LINKED` names those
-libraries, and the program's own test holds it to them;
+libraries the keyring is linked against. Its crate's `libraries`
+(`atomos_programs::linkage`) names those libraries, and the effect stage
+holds the program a release ships to them;
 `debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs`
 asks Debian's package database, `dpkg -S`, which package carries each: every
 one is in `keyring::LINKS` or the C library's own, which every image has. The
