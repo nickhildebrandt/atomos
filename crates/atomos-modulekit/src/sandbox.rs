@@ -18,22 +18,37 @@
 //! ([`crate::facility`], [decision 0056]). A third module that wanted to
 //! run a program would be a third exception, argued on its own.
 //!
-//! What a grant runs is held by construction, not by a list:
+//! Who runs a program, and what it runs, is held by the compiler and the
+//! `clippy` stage: which crate by the compiler, which file by Clippy's
+//! refusals, what a granted file does under its lift by review.
 //! [`Sandbox::run`] and [`Sandbox::ask`] take nothing of what to run but a
-//! [`Grant`], which holds the commands and their variables, which only this
-//! crate makes, and only at the two doors that are the grants --
-//! [`dpkg`](trait.Sandbox.html#method.dpkg), the image's own `dpkg` with one
-//! of the closed set of [`Dpkg`]'s and no other program, and the facility's
-//! [`run`](../facility/trait.Facility.html#method.run) and
-//! [`ask`](../facility/trait.Facility.html#method.ask), the commands they
-//! are given in the tree they are given. No crate makes a grant of commands
-//! of its own, and a sandbox that passes a grant on passes on what it was
-//! made for. *Who* calls a door the type does not hold yet: both are
-//! public, so any module could install any package through `dpkg`, or run
-//! any commands on any tree, the image's too, through the facility's door.
-//! Until the compiler closes the doors to their two holders (the grantdoors
-//! block), that is the review's, and the facility's check of what an
-//! environment holds.
+//! [`Grant`] -- the commands and their variables -- which only this crate
+//! makes, and only at its two doors, which only this crate calls:
+//!
+//! - `dyn Sandbox::dpkg`, the image's own `dpkg` with one of the closed set
+//!   of what it is asked, called by the dpkg step alone
+//!   ([`crate::packages::Installation::installed`]): a package a verified
+//!   index names, handed over by the sandbox at [`HANDED`]; a package
+//!   atomos built, laid by the step at its own place; or an audit;
+//! - the facility's `run` and `ask`, called by the closed list of recipes
+//!   alone ([`crate::recipes`]): the commands each writes there, in an
+//!   [`Environment`](crate::facility::Environment), a type the image is
+//!   not -- which stops a mistake, not a swap: its tree is handed out
+//!   mutably, so a granted file could exchange it for the image's.
+//!
+//! A module calls neither door -- each is `pub(crate)`, so a call from
+//! another crate does not compile (the doc tests on [`Grant`] and
+//! [`crate::facility::Facility`]) -- and the one way through each is held
+//! to the files the owner table grants it (`ci/owners.tsv`, Clippy's
+//! `disallowed-methods`, CONTRIBUTING §7a rule 17): the dpkg step to the
+//! package module, each recipe to the module whose recipe it is. A sandbox
+//! that passes a grant on passes on what it was made for. What is left to
+//! review is code that reaches a granted program as data: a package atomos
+//! built carries maintainer scripts its module wrote, until such a package
+//! leaves the image with decision 0300's base layer (roadmap M24.3); a
+//! recipe's sources run as its build runs them, held to the digest its
+//! module pins; and dpkg and the scripts read and run what the image holds,
+//! which modules write (CONTRIBUTING §3).
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
@@ -49,6 +64,11 @@ use crate::rootfs::Rootfs;
 /// module's grant (§15.5) -- never the build machine's, and never from a
 /// `PATH`.
 pub const DPKG: &str = "/usr/bin/dpkg";
+
+/// Where the sandbox hands the packages its programs install over, in the
+/// tree they run on: the build's own copy of each, bound over this place
+/// ([`Sandbox::archives`]), and what dpkg is given them by.
+pub const HANDED: &str = "/var/cache/atomos/packages";
 
 /// The variable a program reads the moment to stamp what it makes with, as
 /// the reproducible-builds specification names it.
@@ -66,17 +86,20 @@ pub enum Holder {
 
 /// What the package module asks of [`DPKG`]: the closed set of its grant
 /// (§15.5), each with the options the package module fixes, so that no
-/// argument a caller passes is an option of dpkg's.
+/// argument a caller passes is an option of dpkg's. This crate's alone:
+/// the dpkg step ([`crate::packages::Installation`]) makes each.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Dpkg {
-    /// `dpkg --install --force-confold` of `archives`, each by its absolute
-    /// path -- with `--force-depends` where `depends_forced`, for the
-    /// essential packages, which depend on each other in a circle: keeping
-    /// a configuration file this project wrote before the package arrived,
-    /// which dpkg does anyway when nobody can be asked, said so that it is
-    /// a decision and not a default nobody wrote down.
+pub(crate) enum Dpkg {
+    /// `dpkg --install --force-confold` of `archives`, each by the absolute
+    /// path the dpkg step put it at -- with `--force-depends` where
+    /// `depends_forced`, for the essential packages, which depend on each
+    /// other in a circle: keeping a configuration file this project wrote
+    /// before the package arrived, which dpkg does anyway when nobody can be
+    /// asked, said so that it is a decision and not a default nobody wrote
+    /// down.
     Install {
-        /// The packages' files, where the sandbox hands them over.
+        /// The packages' files, where the sandbox handed them over or the
+        /// step laid them.
         archives: Vec<String>,
         /// Whether a package is installed before what it depends on.
         depends_forced: bool,
@@ -87,12 +110,7 @@ pub enum Dpkg {
 
 impl Dpkg {
     /// The command line, [`DPKG`] first.
-    ///
-    /// # Errors
-    ///
-    /// An archive not named by its absolute path, which dpkg could take for
-    /// an option.
-    fn command(&self) -> Result<Vec<String>, Refusal> {
+    fn command(&self) -> Vec<String> {
         let mut command = vec![DPKG.to_owned()];
         match self {
             Self::Install {
@@ -103,33 +121,24 @@ impl Dpkg {
                 if *depends_forced {
                     command.push("--force-depends".to_owned());
                 }
-                for archive in archives {
-                    if !archive.starts_with('/') {
-                        return Err(Refusal(format!(
-                            "dpkg is given a package by its absolute path, and {archive:?} is \
-                             none"
-                        )));
-                    }
-                    command.push(archive.clone());
-                }
+                command.extend(archives.iter().cloned());
             }
             Self::Audit => command.push("--audit".to_owned()),
         }
-        Ok(command)
+        command
     }
 }
 
 /// The grant a program runs under in the build sandbox: what
 /// [`Sandbox::run`] and [`Sandbox::ask`] take, and all they take of what to
 /// run -- the commands and their variables are the grant's, made by this
-/// crate alone at the door each holder's grant is:
-/// [`dpkg`](trait.Sandbox.html#method.dpkg) for the package module, the
-/// image's dpkg with one of the closed set of [`Dpkg`]'s; the facility's
-/// [`run`](../facility/trait.Facility.html#method.run) and
-/// [`ask`](../facility/trait.Facility.html#method.ask) for the build
-/// facility, in the environment it gives. A sandbox that passes on the
-/// grant it is given passes on those commands and no others, and keeps
-/// none: it is lent, never handed over.
+/// crate alone, at its two doors, which this crate alone calls: `dpkg` for
+/// the package module, the image's dpkg with one of the closed set of what
+/// it is asked, from the dpkg step ([`crate::packages::Installation`]); the
+/// facility's `run` and `ask` for the build facility, from the closed list
+/// of recipes ([`crate::recipes`]), in the environment it gives. A sandbox
+/// that passes on the grant it is given passes on those commands and no
+/// others, and keeps none: it is lent, never handed over.
 ///
 /// Another crate names it, and reads it:
 ///
@@ -146,10 +155,9 @@ impl Dpkg {
 /// ```
 ///
 /// but cannot make one, of its own commands or of a holder's -- a grant for
-/// a program of a crate's own choosing does not compile (which door it may
-/// call is not held here: see the module's documentation):
+/// a program of a crate's own choosing does not compile:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0451
 /// use std::collections::BTreeMap;
 /// use atomos_modulekit::sandbox::{Grant, Holder};
 ///
@@ -158,6 +166,19 @@ impl Dpkg {
 ///     commands: vec![vec!["/bin/sh".to_owned()]],
 ///     variables: BTreeMap::new(),
 /// };
+/// ```
+///
+/// nor have the package module's door make one -- dpkg, with whatever a
+/// module would hand it, does not compile outside this crate, whose dpkg
+/// step alone calls it:
+///
+/// ```compile_fail,E0624
+/// use std::collections::BTreeMap;
+/// use atomos_modulekit::rootfs::Rootfs;
+/// use atomos_modulekit::sandbox::{Refusing, Sandbox};
+///
+/// let sandbox: &dyn Sandbox = &Refusing;
+/// let _ = sandbox.dpkg(&mut Rootfs::new(), &[], &BTreeMap::new());
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 pub struct Grant {
@@ -383,13 +404,13 @@ impl dyn Sandbox + '_ {
     /// Run [`DPKG`] in the image, once for each of `asked`, with
     /// `variables`: the package module's door, and the one program, with
     /// the closed set of what is asked of it, its grant is for (§15.5). The
-    /// image is what dpkg left, as for [`Sandbox::run`].
+    /// image is what dpkg left, as for [`Sandbox::run`]. This crate's alone:
+    /// the dpkg step ([`crate::packages::Installation`]) calls it.
     ///
     /// # Errors
     ///
-    /// As [`Sandbox::run`]; and, before anything runs, an archive not named
-    /// by its absolute path.
-    pub fn dpkg(
+    /// As [`Sandbox::run`].
+    pub(crate) fn dpkg(
         &self,
         image: &mut Rootfs,
         asked: &[Dpkg],
@@ -397,7 +418,7 @@ impl dyn Sandbox + '_ {
     ) -> Result<(), Refusal> {
         let grant = Grant {
             holder: Holder::PackageModule,
-            commands: asked.iter().map(Dpkg::command).collect::<Result<_, _>>()?,
+            commands: asked.iter().map(Dpkg::command).collect(),
             variables: variables.clone(),
         };
         self.run(image, &grant)
@@ -529,37 +550,6 @@ mod tests {
             )]
         );
         assert_eq!(DPKG, "/usr/bin/dpkg");
-    }
-
-    /// Verifies: an archive dpkg could take for an option is refused, and
-    /// nothing runs. Technique: error guessing -- an option given as a
-    /// package's file. Oracle: dpkg's command line, on which an argument
-    /// that begins with `-` is an option.
-    #[test]
-    fn an_archive_not_named_by_its_absolute_path_is_refused_before_anything_runs() {
-        let willing = Willing::default();
-        let sandbox: &dyn Sandbox = &willing;
-        let Err(Refusal(why)) = sandbox.dpkg(
-            &mut Rootfs::new(),
-            &[
-                Dpkg::Audit,
-                Dpkg::Install {
-                    archives: vec!["--pre-invoke=/bin/sh".to_owned()],
-                    depends_forced: false,
-                },
-            ],
-            &BTreeMap::new(),
-        ) else {
-            panic!("an option ran as a package");
-        };
-        assert_eq!(
-            why,
-            "dpkg is given a package by its absolute path, and \"--pre-invoke=/bin/sh\" is none"
-        );
-        assert_eq!(
-            willing.ran.into_inner().expect("nothing else holds it"),
-            Vec::<Ran>::new()
-        );
     }
 
     /// Verifies: each grant says whose it is, in the build's words, and

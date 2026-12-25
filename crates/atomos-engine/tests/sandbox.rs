@@ -1664,8 +1664,7 @@ fn handed_over_from_the_pool(work: &Path) {
             .fetch(std::slice::from_ref(&wanted))
             .expect("handed over");
         let mut tree = with_a_shell();
-        let facility: &dyn atomos_modulekit::facility::Facility = &given;
-        facility
+        sandbox
             .run(
                 &mut tree,
                 &shell(
@@ -1728,8 +1727,13 @@ impl Ran for Sandbox {
 }
 
 /// What a module's step holds is the sandbox behind the trait, which runs
-/// it as the sandbox itself does -- what the facility's door runs, under its
-/// grant -- and says a failure as a module's refusal.
+/// it as the sandbox itself does -- what the facility runs, under its
+/// grant: its question of the ids an environment maps -- and says a failure
+/// as a module's refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test asks the facility's question and runs the dpkg step through the sandbox behind the trait (§7a rule 17)"
+)]
 fn as_a_module_runs_it(work: &Path) {
     let sandbox = sandbox_in(work);
     let given = atomos_engine::run::Supplied {
@@ -1737,20 +1741,49 @@ fn as_a_module_runs_it(work: &Path) {
         supplies: None,
     };
     let asked: &dyn atomos_modulekit::facility::Facility = &given;
-    let mut tree = with_a_shell();
-    asked
-        .run(&mut tree, &shell("echo made > /made"), &path_only())
-        .expect("ran");
-    assert_eq!(
-        tree.read("/made").map(<[u8]>::to_vec),
-        Some(b"made\n".to_vec())
+    let question = atomos_modulekit::recipes::Question::UserIds;
+    let mut environment = atomos_modulekit::facility::Environment::new();
+    *environment.tree_mut() = with_a_shell();
+    (environment.tree_mut())
+        .link("/usr/bin/cat", "/usr/bin/busybox")
+        .expect("linked");
+    let said = question
+        .asked(asked, &mut environment)
+        .unwrap_or_else(|refusal| panic!("{}", refusal.0));
+    // The kernel's map of the namespace's ids: lines of three numbers.
+    let map = String::from_utf8(said).expect("the kernel's words");
+    assert!(
+        map.lines().next().is_some_and(|line| {
+            line.split_whitespace()
+                .filter(|number| number.parse::<u32>().is_ok())
+                .count()
+                == 3
+        }),
+        "{map:?}"
     );
-    let Err(atomos_modulekit::sandbox::Refusal(said)) =
-        asked.run(&mut tree, &shell("exit 3"), &path_only())
+    // A program that cannot be started is refused, named.
+    let tree = environment.tree_mut();
+    tree.remove("/usr/bin/cat").expect("taken away");
+    tree.put("/usr/bin/cat", Entry::file("no program", 0o644))
+        .expect("written");
+    let Err(atomos_modulekit::sandbox::Refusal(said)) = question.asked(asked, &mut environment)
     else {
-        panic!("a program that failed was a success");
+        panic!("a program that could not be started was a success");
     };
-    assert!(said.contains("exit"), "{said}");
+    assert!(
+        said.starts_with("/usr/bin/cat in the sandbox: ")
+            && said.contains("could not be started: Permission denied"),
+        "{said}"
+    );
+    // What the dpkg step runs goes through the same door, under the package
+    // module's grant: in a tree with no dpkg, it is refused, named.
+    let mut image = with_a_shell();
+    let Err(atomos_modulekit::sandbox::Refusal(said)) =
+        atomos_modulekit::packages::Installation::default().installed(&sandbox, &mut image)
+    else {
+        panic!("a dpkg that is not there ran");
+    };
+    assert!(said.starts_with("/usr/bin/dpkg in the sandbox: "), "{said}");
 }
 
 /// A sandbox of its own in `work`, beside any others there.
