@@ -262,8 +262,18 @@ pub fn rsa_public(pem: &[u8]) -> Result<RsaPublic, Refused> {
 pub fn rsa_fingerprint(modulus: &[u8], exponent: &[u8]) -> [u8; 32] {
     crate::digest::shared(
         crate::digest::Shared::SystemdKeyFingerprint,
-        &der::sequence(&[&der::unsigned(modulus), &der::unsigned(exponent)]),
+        &rsa_pkcs1(modulus, exponent),
     )
+}
+
+/// An RSA public key as PKCS #1 writes it (`RSAPublicKey`, RFC 8017
+/// appendix A.1.1): the DER of a SEQUENCE of the modulus and the exponent,
+/// each an unsigned INTEGER, both given big-endian -- the crate's one
+/// writer of the form, which [`rsa_fingerprint`] hashes and
+/// [`crate::key::PublicKey::rsa_pkcs1`] writes.
+#[must_use]
+pub fn rsa_pkcs1(modulus: &[u8], exponent: &[u8]) -> Vec<u8> {
+    der::sequence(&[&der::unsigned(modulus), &der::unsigned(exponent)])
 }
 
 #[cfg(test)]

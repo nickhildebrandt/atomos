@@ -57,7 +57,7 @@ use atomos_cryptography::password::Cost;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_keyring::configuration::{self, Configuration};
-use atomos_keyring::credentials::{self, TABLES};
+use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
@@ -65,6 +65,7 @@ use atomos_keyring::{
     PROCESSES, VAULT, early, give, issue, keep, networkmanager, say, sealed, watch,
 };
 use atomos_secret::SecretBox;
+use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::Vault;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's

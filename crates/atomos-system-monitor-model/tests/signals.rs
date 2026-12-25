@@ -11,8 +11,8 @@ use std::path::Path;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
+use atomos_peer::status;
 use atomos_system_monitor_model::proc::stat::{self, State};
-use atomos_system_monitor_model::proc::status;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source as _;
 use atomos_system_monitor_model::signal::{Action, Error, Target};
@@ -140,7 +140,7 @@ fn the_kernel_refuses_another_user_s_process_the_model_let_through() {
     let reader = Reader::open(Path::new("/")).expect("a reader");
     let owner = status::read(&std::fs::read("/proc/1/status").expect("the first process's status"))
         .expect("a status")
-        .real_uid;
+        .real;
     // Only a process of another user proves the kernel's refusal: as root,
     // or where the first process is this user's (a container of its own),
     // the signal would be delivered, so none is sent.
