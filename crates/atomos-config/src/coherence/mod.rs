@@ -136,11 +136,13 @@ fn a_machine_that_serves_dns_says_where_it_asks(path: &str, config: &Config) -> 
             serves.name.value
         ),
         primary: Anchor {
+            file: None,
             location: location(&serves.role),
             field: "networks.role".to_owned(),
             note: "this machine answers DNS on this network".to_owned(),
         },
         related: vec![Anchor {
+            file: None,
             location: location(&serves.name),
             field: "networks.name".to_owned(),
             note: "and its clients are told to ask it".to_owned(),
@@ -186,6 +188,7 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
         path: path.to_owned(),
         problem: "nothing tells this machine a resolver to ask".to_owned(),
         primary: Anchor {
+            file: None,
             location: location(&first.address),
             field: "networks.address".to_owned(),
             note: format!(
@@ -228,6 +231,7 @@ fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), Error> {
             unreached.value
         ),
         primary: Anchor {
+            file: None,
             location: location(unreached),
             field: "dns.upstream".to_owned(),
             note: "every query would wait for it".to_owned(),
@@ -262,11 +266,13 @@ fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(
             path: path.to_owned(),
             problem: format!("{:?} is named twice", resolver.value),
             primary: Anchor {
+                file: None,
                 location: location(again),
                 field: "dns.upstream".to_owned(),
                 note: "the same resolver again".to_owned(),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(resolver),
                 field: "dns.upstream".to_owned(),
                 note: "already named here".to_owned(),
@@ -321,11 +327,13 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Err
                 resolver.value, network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(resolver),
                 field: "dns.upstream".to_owned(),
                 note: "asked about every name this machine does not know".to_owned(),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
                 note: "this machine, and the network it is on".to_owned(),
@@ -339,6 +347,30 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Err
     Ok(())
 }
 
+/// The mend of a network named that `config` does not declare, `wanted`:
+/// the declared network nearest the name first, where one is
+/// ([`atomos_yaml::near`]), then every network declared -- or that none is.
+pub(super) fn declared_networks(config: &Config, wanted: &str) -> String {
+    let known: Vec<&str> = config
+        .networks
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    if known.is_empty() {
+        return "no networks are declared at all; add one under `networks`".to_owned();
+    }
+    let nearest = atomos_yaml::near::nearest(wanted, known.iter().copied());
+    let declared = format!("the declared networks are: {}", known.join(", "));
+    if nearest.is_empty() {
+        declared
+    } else {
+        format!(
+            "did you mean {}? {declared}",
+            atomos_yaml::near::either(&nearest)
+        )
+    }
+}
+
 // --- ssh ---------------------------------------------------------------
 
 /// A service cannot answer on a network the file never describes.
@@ -350,11 +382,6 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Erro
         if config.networks.iter().any(|n| n.name.value == wanted.value) {
             continue;
         }
-        let known: Vec<&str> = config
-            .networks
-            .iter()
-            .map(|n| n.name.value.as_str())
-            .collect();
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
@@ -362,16 +389,13 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Erro
                 wanted.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(wanted),
                 field: "ssh.reachable_from".to_owned(),
                 note: format!("names {:?}", wanted.value),
             },
             related: Vec::new(),
-            remedy: if known.is_empty() {
-                "no networks are declared at all; add one under `networks`".to_owned()
-            } else {
-                format!("the declared networks are: {}", known.join(", "))
-            },
+            remedy: declared_networks(config, &wanted.value),
         }
         .at());
     }
@@ -413,6 +437,7 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
                 opening.because()
             ),
             primary: Anchor {
+                file: None,
                 location: location(internet),
                 field: "networks.internet".to_owned(),
                 note: "outbound: an inward service here is accepted from the network's subnet \
@@ -420,6 +445,7 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
                     .to_owned(),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
                 note: format!(
@@ -458,11 +484,13 @@ fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), Err
                     user.name.value
                 ),
                 primary: Anchor {
+                    file: None,
                     location: location(&user.service),
                     field: "users.service".to_owned(),
                     note: "a service user has no shell at all".to_owned(),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: location(shell),
                     field: "users.shell".to_owned(),
                     note: "and this asks for one".to_owned(),
@@ -499,11 +527,13 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Error
                     user.name.value
                 ),
                 primary: Anchor {
+                    file: None,
                     location: location(&user.service),
                     field: "users.service".to_owned(),
                     note: "a service user has no shell and no keys".to_owned(),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: location(granted),
                     field: "ssh.users.user".to_owned(),
                     note: "and this lets it in".to_owned(),
@@ -544,6 +574,7 @@ fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), Error> {
                 granted.user.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&granted.user),
                 field: "ssh.users.user".to_owned(),
                 note: format!("grants access to {:?}", granted.user.value),
@@ -580,11 +611,13 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
                 path: path.to_owned(),
                 problem: format!("two pools are both called {name:?}"),
                 primary: Anchor {
+                    file: None,
                     location: here,
                     field: "pools.name".to_owned(),
                     note: format!("declares {name:?}"),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: *there,
                     field: "pools.name".to_owned(),
                     note: format!("already declared {name:?}"),
@@ -633,12 +666,14 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
                 pool.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&pool.disks),
                 field: "pools.disks".to_owned(),
                 note: "one disk: an error can be detected and not repaired".to_owned(),
             },
             related: if declared {
                 vec![Anchor {
+                    file: None,
                     location: location(&pool.mirrored),
                     field: "pools.mirrored".to_owned(),
                     note: "integrity enforcement is on".to_owned(),
@@ -667,11 +702,13 @@ fn datasets_are_named_once_per_pool(path: &str, config: &Config) -> Result<(), E
                         pool.name.value
                     ),
                     primary: Anchor {
+                        file: None,
                         location: location(&dataset.name),
                         field: "pools.datasets.name".to_owned(),
                         note: format!("declares {name:?}"),
                     },
                     related: vec![Anchor {
+                        file: None,
                         location: *there,
                         field: "pools.datasets.name".to_owned(),
                         note: "already declared here".to_owned(),
@@ -700,11 +737,13 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Error>
                 path: path.to_owned(),
                 problem: format!("two datasets are both mounted at {mount}"),
                 primary: Anchor {
+                    file: None,
                     location: one.said,
                     field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: other.said,
                     field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("from pool {:?}", other.pool.name.value),
@@ -741,11 +780,13 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Er
                 path: path.to_owned(),
                 problem: format!("{inner} is inside {outer}, and they are on different pools"),
                 primary: Anchor {
+                    file: None,
                     location: one.said,
                     field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("{inner}, from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: other.said,
                     field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("{outer}, from pool {:?}", other.pool.name.value),
@@ -775,6 +816,7 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
             path: path.to_owned(),
             problem: format!("pool {:?} mounts data over {mount}", one.pool.name.value),
             primary: Anchor {
+                file: None,
                 location: one.said,
                 field: crate::schema::storage::DATASET_PATH.to_owned(),
                 note: if itself {
@@ -822,6 +864,7 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
             path: path.to_owned(),
             problem: format!("pool {:?} is never mounted", pool.name.value),
             primary: Anchor {
+                file: None,
                 location: location(&pool.name),
                 field: "pools.name".to_owned(),
                 note: "declares a pool with no datasets".to_owned(),
@@ -851,11 +894,13 @@ fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), 
                 path: path.to_owned(),
                 problem: format!("two files are copied to {to}"),
                 primary: Anchor {
+                    file: None,
                     location: location(&file.to),
                     field: "files.to".to_owned(),
                     note: format!("from {}", file.from.value),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: *there,
                     field: "files.to".to_owned(),
                     note: "already written here".to_owned(),
@@ -887,11 +932,13 @@ fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Er
                 path: path.to_owned(),
                 problem: format!("{to} is written into the image and then covered by a mount"),
                 primary: Anchor {
+                    file: None,
                     location: location(&file.to),
                     field: "files.to".to_owned(),
                     note: format!("copied from {}", file.from.value),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: one.said,
                     field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("{mount} is mounted from pool {:?}", one.pool.name.value),
@@ -920,12 +967,14 @@ fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<()
             path: path.to_owned(),
             problem: format!("{to} is both copied in and generated from {owner_field}"),
             primary: Anchor {
+                file: None,
                 location: location(&file.to),
                 field: "files.to".to_owned(),
                 note: format!("copied from {}", file.from.value),
             },
             related: match owner_line {
                 Some(line) => vec![Anchor {
+                    file: None,
                     location: Location { line, column: 1 },
                     field: owner_field.to_owned(),
                     note: "generates the same path".to_owned(),
@@ -986,6 +1035,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
                 claim.origin.field
             ),
             primary: Anchor {
+                file: None,
                 location: location(&file.to),
                 field: "files.to".to_owned(),
                 note: format!("replaced by {}, as `replaces_atomos` says", file.from.value),
@@ -994,6 +1044,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
                 .origin
                 .line
                 .map(|line| Anchor {
+                    file: None,
                     location: Location { line, column: 1 },
                     field: claim.origin.field.clone(),
                     note: format!("says what is in it, which {} checks", claim.id),
@@ -1057,6 +1108,7 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
             path: path.to_owned(),
             problem: format!("{to} is written at build time and replaced at boot"),
             primary: Anchor {
+                file: None,
                 location: location(&file.to),
                 field: "files.to".to_owned(),
                 note: format!("{root} is mounted fresh by the kernel on every boot"),
@@ -1098,6 +1150,7 @@ fn updates_name_its_networks(path: &str, config: &Config) -> Result<(), Error> {
                 wanted.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(wanted),
                 field: "updates.reachable_from".to_owned(),
                 note: format!("names {:?}", wanted.value),
@@ -1152,6 +1205,7 @@ fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
 /// Where the target is written, for a message about it.
 fn target_anchor(config: &Config, note: &str) -> Vec<Anchor> {
     vec![Anchor {
+        file: None,
         location: location(&config.target),
         field: "target".to_owned(),
         note: note.to_owned(),
@@ -1169,6 +1223,7 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
             path: path.to_owned(),
             problem: "sizes for a virtual machine's disk, on a machine that is not one".to_owned(),
             primary: Anchor {
+                file: None,
                 location: location(size),
                 field: "pools.capacity".to_owned(),
                 note: "how large the pool's partition is on the disk the installer writes"
@@ -1202,6 +1257,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                 path: path.to_owned(),
                 problem: "a pool on a virtual machine asks for more than one disk".to_owned(),
                 primary: Anchor {
+                    file: None,
                     location: location(&pool.disks),
                     field: "pools.disks".to_owned(),
                     note: format!("{} disks", pool.disks.value),
@@ -1220,6 +1276,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
             path: path.to_owned(),
             problem: "a pool on a virtual machine has no capacity".to_owned(),
             primary: Anchor {
+                file: None,
                 location: location(&pool.name),
                 field: "pools.name".to_owned(),
                 note: format!("pool {:?} becomes a partition on the disk", pool.name.value),

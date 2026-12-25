@@ -67,11 +67,13 @@ fn files_placed_once(path: &str, config: &Config) -> Result<(), Error> {
                 first.name.value, test.name.value, there.to.value, file.to.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&file.to),
                 field: "tests.files.to".to_owned(),
                 note: format!("placed by {:?}", test.name.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&there.to),
                 field: "tests.files.to".to_owned(),
                 note: format!("placed by {:?} already", first.name.value),
@@ -136,12 +138,14 @@ fn files_placed_where_atomos_writes_nothing(path: &str, config: &Config) -> Resu
                 test.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&file.to),
                 field: "tests.files.to".to_owned(),
                 note: format!("placed by {:?}", test.name.value),
             },
             related: line
                 .map(|line| Anchor {
+                    file: None,
                     location: Location { line, column: 1 },
                     field: field.clone(),
                     note,
@@ -175,11 +179,13 @@ fn files_placed_for_accounts_the_image_has(path: &str, config: &Config) -> Resul
                 test.name.value, file.to.value, owner.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(owner),
                 field: "tests.files.owner".to_owned(),
                 note: format!("names {:?}", owner.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&file.to),
                 field: "tests.files.to".to_owned(),
                 note: "the file placed here".to_owned(),
@@ -221,11 +227,13 @@ fn authenticated_where_checked(
             test.name.value
         ),
         primary: Anchor {
+            file: None,
             location: location(asked),
             field: "tests.authenticated".to_owned(),
             note: "asks for an authenticated answer".to_owned(),
         },
         related: vec![Anchor {
+            file: None,
             location: location(unchecked),
             field: "dns.dnssec".to_owned(),
             note: "passes answers on unchecked, and marks none authenticated".to_owned(),
@@ -260,29 +268,19 @@ fn on_a_wire(
              `wireguard:joined`, from the internet"
                 .to_owned(),
         ),
-        None => {
-            let known: Vec<&str> = config
-                .networks
-                .iter()
-                .map(|declared| declared.name.value.as_str())
-                .collect();
-            (
-                format!(
-                    "a test is asked on a network called {:?}, which is not declared",
-                    network.value
-                ),
-                if known.is_empty() {
-                    "no networks are declared at all; add one under `networks`".to_owned()
-                } else {
-                    format!("the declared networks are: {}", known.join(", "))
-                },
-            )
-        }
+        None => (
+            format!(
+                "a test is asked on a network called {:?}, which is not declared",
+                network.value
+            ),
+            super::declared_networks(config, &network.value),
+        ),
     };
     Err(Contradiction {
         path: path.to_owned(),
         problem,
         primary: Anchor {
+            file: None,
             location: location(network),
             field: field.to_owned(),
             note: format!("names {:?}", network.value),

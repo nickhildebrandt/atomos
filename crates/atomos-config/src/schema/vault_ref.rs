@@ -97,10 +97,32 @@ pub(crate) fn validate(
     }
     refuse(
         "not a usable entry name",
-        format!("{entry:?}"),
+        unusable(entry),
         "an entry is named as everything is (docs/schema/rules.md#names): lowercase letters, \
          digits and hyphens, a letter first, as the vault keeps it",
     )
+}
+
+/// What makes `entry` no name the vault keeps, by the rule it breaks and
+/// never by its text: what follows `vault:` in a refused reference is where
+/// a person who mistypes pastes the secret itself (D-20261225-0413-6).
+fn unusable(entry: &str) -> String {
+    let why = if entry.is_empty() {
+        "nothing"
+    } else if entry.chars().count() > LONGEST {
+        "longer than an entry's name may be"
+    } else if entry.chars().any(char::is_whitespace) {
+        "a name with a space in it"
+    } else if entry.chars().any(|letter| letter.is_ascii_uppercase()) {
+        "a name with a capital letter in it"
+    } else if !entry.starts_with(|first: char| first.is_ascii_lowercase()) {
+        "a name that does not begin with a letter"
+    } else if entry.ends_with('-') {
+        "a name that ends with a hyphen"
+    } else {
+        "a name with a character other than a lowercase letter, a digit or a hyphen in it"
+    };
+    format!("{why}, not repeated here: what follows `vault:` may be the secret itself")
 }
 
 impl fmt::Display for VaultRef {
@@ -114,15 +136,54 @@ impl<'de> Deserialize<'de> for VaultRef {
     where
         D: Deserializer<'de>,
     {
-        Ok(Self {
-            written: String::deserialize(deserializer)?,
-        })
+        /// The text written, asked for as a newtype of the name
+        /// [`crate::diagnostic::VAULT_REF`] says, by which the schema's walk
+        /// knows a field a secret is referred to in; a reader that knows no
+        /// such name reads the text inside. No block of a file: it has no
+        /// field.
+        #[derive(Deserialize)]
+        struct VaultRef(String);
+        let VaultRef(written) = VaultRef::deserialize(deserializer)?;
+        Ok(Self { written })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::VaultRef;
+
+    /// Partition: each rule of a name broken, and none. Oracle: the rule's
+    /// own words; the text after `vault:` never among them.
+    #[test]
+    fn a_refused_entry_is_said_by_the_rule_it_breaks_never_by_its_text() {
+        let long = "x".repeat(super::LONGEST + 1);
+        for (entry, said) in [
+            ("", "nothing"),
+            (long.as_str(), "longer than"),
+            ("pppoe isp XYZZY", "a space"),
+            ("PppoeXYZZY", "a capital letter"),
+            ("9xyzzy", "does not begin with a letter"),
+            ("xyzzy-", "ends with a hyphen"),
+            ("xy_zzy", "a character other than"),
+        ] {
+            let found = super::unusable(entry);
+            assert!(found.contains(said), "{entry:?}: {found}");
+            assert!(
+                entry.is_empty() || !found.contains(entry),
+                "{entry:?}: {found}"
+            );
+            assert!(
+                !found.contains("XYZZY") && !found.contains("xyzzy"),
+                "{found}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reference_is_read_by_a_reader_that_knows_no_newtype_as_its_text() {
+        let read: VaultRef = serde_json::from_str("\"vault:wifi\"").expect("text");
+        assert_eq!(read.entry(), "wifi");
+    }
 
     #[test]
     fn a_value_read_where_a_reference_belongs_is_not_printed_for_debugging() {
