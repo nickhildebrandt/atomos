@@ -272,6 +272,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-programs",
  "atomos-syscall",
@@ -522,6 +523,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -833,6 +835,7 @@ dependencies = [
  "atomos-forecasts-interface",
  "atomos-https",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1127,6 +1130,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-namespace",
  "atomos-node",
  "atomos-peer",
  "atomos-programs",
@@ -1584,6 +1588,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-read",
  "atomos-cryptography",
+ "atomos-namespace",
  "atomos-png",
  "atomos-xml",
  "hex",
@@ -1891,6 +1896,9 @@ dependencies = [
 [[package]]
 name = "atomos-programs"
 version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
+]
 
 [[package]]
 name = "atomos-publicsuffix"
@@ -2221,6 +2229,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-namespace",
  "jiff",
  "thiserror",
 ]
@@ -2294,6 +2303,7 @@ name = "atomos-systemd-client"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-namespace",
  "hex",
  "thiserror",
 ]

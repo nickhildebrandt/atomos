@@ -59,9 +59,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{
-    self, Connection, NAME_HAS_NO_OWNER, NO_REPLY, REPLY_TIMEOUT, SERVICE_UNKNOWN,
-};
+use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
+use atomos_dbus::specified::{NAME_HAS_NO_OWNER, NO_REPLY, SERVICE_UNKNOWN};
 use atomos_journal::Priority;
 use atomos_systemd_client::Call;
 use atomos_systemd_client::manager::{self, Job, Mode};
@@ -158,7 +157,9 @@ fn unheld(error: &atomos_systemd_client::Error) -> bool {
     matches!(
         error,
         atomos_systemd_client::Error::Refused { name, .. }
-            if name == SERVICE_UNKNOWN || name == NAME_HAS_NO_OWNER || name == NO_REPLY
+            if [SERVICE_UNKNOWN, NAME_HAS_NO_OWNER, NO_REPLY]
+                .iter()
+                .any(|unheld| name == unheld.word())
     )
 }
 

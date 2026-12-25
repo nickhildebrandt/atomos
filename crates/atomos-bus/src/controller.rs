@@ -52,10 +52,11 @@ use crate::broker::{Instance, Limits, Monitoring, Options, Ownership, PeerId, Un
 use crate::identity::Identity;
 
 /// The controller's interface, its version in its name.
-pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
+pub const INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("Bus", "Controller1");
 
 /// The object every controller message is a signal of.
-pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Bus", "Controller");
 
 /// What the launcher compiles and the broker is held to: who may monitor
 /// the bus, who may own which name, and each connection's budget.
@@ -331,7 +332,9 @@ impl Report {
 /// member by the codec's reading of it.
 fn member(message: &Message) -> Result<String, Error> {
     let ours = message.kind() == Kind::Signal
-        && message.interface().is_some_and(|name| **name == *INTERFACE)
+        && message
+            .interface()
+            .is_some_and(|name| **name == *INTERFACE.word())
         && message.path().is_some_and(|path| **path == *PATH);
     message
         .member()
@@ -711,7 +714,8 @@ mod tests {
         // set's table in the module's documentation.
         for foreign in [
             Message::signal("/elsewhere", INTERFACE, "Start").expect("a signal"),
-            Message::signal(PATH, "de.ts13.atomos.Bus.Controller2", "Start").expect("a signal"),
+            Message::signal(PATH, atomos_namespace::name!("Bus", "Controller2"), "Start")
+                .expect("a signal"),
             Message::method_call(PATH, "Start")
                 .and_then(|call| call.with_interface(INTERFACE))
                 .expect("a call"),

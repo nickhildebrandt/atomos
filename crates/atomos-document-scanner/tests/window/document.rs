@@ -597,7 +597,7 @@ fn inhibited() {
     let window = opened(&service);
     services.forget();
     let held = session::Inhibition {
-        application: SCHEMA.to_owned(),
+        application: SCHEMA.word().to_owned(),
         why: text(messages::UNSAVED),
         flags: Reason::Unsaved.flags().bits(),
     };

@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_portal::call::PATH;
 use atomos_portal::dconf;
 use atomos_portal::service::{NAME, Places, Portal};
@@ -108,13 +108,7 @@ pub(crate) fn serving_after(
         .follow(&mut connection, &mut journal)
         .unwrap_or_else(|error| panic!("following dconf: {}", atomos_error::said(&error)));
     assert_eq!(
-        connection
-            .request_name(
-                const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
-                4,
-                PATIENCE,
-            )
-            .expect("asked"),
+        connection.request_name(NAME, 4, PATIENCE).expect("asked"),
         1,
         "the portal holds its name"
     );
@@ -127,10 +121,10 @@ pub(crate) fn serving_after(
 }
 
 /// A call of `member` of `interface` on the portal's object, holding `body`.
-pub(crate) fn call(interface: &str, member: &str, body: Vec<Value>) -> Message {
+pub(crate) fn call(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
     Message::method_call(PATH, member)
         .and_then(|call| call.with_interface(interface))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }

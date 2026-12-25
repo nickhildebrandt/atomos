@@ -258,7 +258,7 @@ fn toggles() {
 
 /// The settings as they are, not reset.
 fn fresh_settings_kept() -> gio::Settings {
-    gio::Settings::new(atomos_text_editor::settings::SCHEMA)
+    gio::Settings::new(atomos_text_editor::settings::SCHEMA.word())
 }
 
 /// A nearer `.gitignore` takes back what a farther one ignored, and a

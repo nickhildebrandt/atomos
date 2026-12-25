@@ -25,6 +25,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -39,13 +40,23 @@ use atomos_testkit::timeout::Timeout;
 /// oracle, not the client's constant.
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 
+/// Its manager's interface.
+const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
+
 /// A job's object, as the played manager names it.
 const JOB: &str = "/org/freedesktop/systemd1/job/42";
 
 /// How the played manager answers `call`: by its member.
 fn answer_of(call: &Message) -> Message {
     let member = call.member().map_or_default(ToString::to_string);
-    let error = |name: &str, text: &str| Message::error(call, name, text);
+    let error = |name: &'static str, text: &str| {
+        Message::error(
+            call,
+            ReverseDomainName::standard(Standard::FreeDesktop, name),
+            text,
+        )
+    };
     match member.as_str() {
         "StartUnit" => Message::method_return(call).and_then(|reply| {
             reply.with_body(vec![Value::ObjectPath(
@@ -532,12 +543,8 @@ fn an_answer_of_another_kind_or_shape_is_none_of_its_method_s() {
     );
     // A call or a signal handed in as an answer.
     let call = manager::subscribe().expect("a call");
-    let signal = Message::signal(
-        "/org/freedesktop/systemd1",
-        "org.freedesktop.systemd1.Manager",
-        "Reloading",
-    )
-    .expect("a signal");
+    let signal =
+        Message::signal("/org/freedesktop/systemd1", MANAGER, "Reloading").expect("a signal");
     let (message, reading) = call.into_parts();
     assert_eq!(reading.method(), "Subscribe");
     assert_eq!(
@@ -563,21 +570,17 @@ fn job_removed(sender: &str, result: &str) -> Message {
 /// The manager's `JobRemoved` of the job `job`, ended as `result`, sent by
 /// `sender`.
 fn job_removed_of(job: &str, sender: &str, result: &str) -> Message {
-    Message::signal(
-        "/org/freedesktop/systemd1",
-        "org.freedesktop.systemd1.Manager",
-        "JobRemoved",
-    )
-    .and_then(|signal| signal.with_sender(sender))
-    .and_then(|signal| {
-        signal.with_body(vec![
-            Value::Uint32(42),
-            Value::ObjectPath(ObjectPath::read(job).expect("a job")),
-            "a.service".into(),
-            result.into(),
-        ])
-    })
-    .expect("a signal")
+    Message::signal("/org/freedesktop/systemd1", MANAGER, "JobRemoved")
+        .and_then(|signal| signal.with_sender(sender))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                Value::Uint32(42),
+                Value::ObjectPath(ObjectPath::read(job).expect("a job")),
+                "a.service".into(),
+                result.into(),
+            ])
+        })
+        .expect("a signal")
 }
 
 #[test]
@@ -600,36 +603,24 @@ fn a_job_s_end_is_heard_from_the_manager_alone() {
     );
     // Another sender, another signal, a body of another shape.
     assert_eq!(JobRemoved::read(&done, ":1.2"), None);
-    let reloading = Message::signal(
-        "/org/freedesktop/systemd1",
-        "org.freedesktop.systemd1.Manager",
-        "Reloading",
-    )
-    .and_then(|signal| signal.with_sender(":1.1"))
-    .and_then(|signal| signal.with_body(vec![Value::Boolean(true)]))
-    .expect("a signal");
+    let reloading = Message::signal("/org/freedesktop/systemd1", MANAGER, "Reloading")
+        .and_then(|signal| signal.with_sender(":1.1"))
+        .and_then(|signal| signal.with_body(vec![Value::Boolean(true)]))
+        .expect("a signal");
     assert_eq!(JobRemoved::read(&reloading, ":1.1"), None);
-    let garbled = Message::signal(
-        "/org/freedesktop/systemd1",
-        "org.freedesktop.systemd1.Manager",
-        "JobRemoved",
-    )
-    .and_then(|signal| signal.with_sender(":1.1"))
-    .and_then(|signal| signal.with_body(vec![Value::Uint32(42)]))
-    .expect("a signal");
+    let garbled = Message::signal("/org/freedesktop/systemd1", MANAGER, "JobRemoved")
+        .and_then(|signal| signal.with_sender(":1.1"))
+        .and_then(|signal| signal.with_body(vec![Value::Uint32(42)]))
+        .expect("a signal");
     assert_eq!(JobRemoved::read(&garbled, ":1.1"), None);
 }
 
 /// The bus's `NameOwnerChanged` of `name`, from `sender`, to `owner`.
 fn owner_changed(sender: &str, name: &str, owner: &str) -> Message {
-    Message::signal(
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameOwnerChanged",
-    )
-    .and_then(|signal| signal.with_sender(sender))
-    .and_then(|signal| signal.with_body(vec![name.into(), "".into(), owner.into()]))
-    .expect("a signal")
+    Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged")
+        .and_then(|signal| signal.with_sender(sender))
+        .and_then(|signal| signal.with_body(vec![name.into(), "".into(), owner.into()]))
+        .expect("a signal")
 }
 
 #[test]
@@ -760,7 +751,7 @@ fn changed(sender: &str, interface: &str, main: u32, code: i32) -> Message {
     let invalidated = Array::new(Type::String, Vec::new()).expect("as");
     Message::signal(
         "/org/freedesktop/systemd1/unit/a_2eservice",
-        "org.freedesktop.DBus.Properties",
+        PROPERTIES,
         "PropertiesChanged",
     )
     .and_then(|signal| signal.with_sender(sender))
@@ -805,7 +796,7 @@ fn a_service_s_main_process_ended_is_heard_from_the_manager_alone() {
     // A change of another shape: its interface alone.
     let shapeless = Message::signal(
         "/org/freedesktop/systemd1/unit/a_2eservice",
-        "org.freedesktop.DBus.Properties",
+        PROPERTIES,
         "PropertiesChanged",
     )
     .and_then(|signal| signal.with_sender(":1.1"))

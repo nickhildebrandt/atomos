@@ -641,7 +641,9 @@ fn autosave(on: bool) -> gio::Settings {
 /// The pause a document's text rests before it saves itself, as the
 /// settings now say (`auto-save-delay`).
 fn pause() -> Duration {
-    auto_save_delay(&gio::Settings::new(atomos_text_editor::settings::SCHEMA))
+    auto_save_delay(&gio::Settings::new(
+        atomos_text_editor::settings::SCHEMA.word(),
+    ))
 }
 
 /// Requirement: M12.22, with "Save Automatically" on a document that has a

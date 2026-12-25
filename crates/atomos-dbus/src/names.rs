@@ -23,6 +23,8 @@
 
 use std::fmt;
 
+use atomos_namespace::ReverseDomainName;
+
 /// The longest a bus name, an interface, a member or an error is, in bytes.
 pub const LONGEST: usize = 255;
 
@@ -173,6 +175,29 @@ name!(
     Kind::ObjectPath,
     path
 );
+
+/// The names a program writes -- an interface's, an error's -- are
+/// [`ReverseDomainName`]s, made within atomos's namespace or a named
+/// standard's (decision 0319): the grammar such a name is checked against
+/// as it is made is the D-Bus specification's interface name, which an
+/// error's is too, so each is one of these by construction.
+macro_rules! written {
+    ($($type:ident),+) => {$(
+        impl From<ReverseDomainName> for $type {
+            fn from(name: ReverseDomainName) -> Self {
+                Self(name.word().to_owned())
+            }
+        }
+
+        impl PartialEq<ReverseDomainName> for $type {
+            fn eq(&self, other: &ReverseDomainName) -> bool {
+                self.0 == other.word()
+            }
+        }
+    )+};
+}
+
+written!(InterfaceName, ErrorName);
 
 impl BusName {
     /// Whether it is a connection's unique name, which the bus gives.
@@ -332,6 +357,7 @@ fn path(kind: Kind, text: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_namespace::ReverseDomainName;
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{BusName, Error, ErrorName, InterfaceName, Kind, MemberName, ObjectPath};
@@ -516,6 +542,49 @@ mod tests {
             ObjectPath::read("").expect_err("empty").to_string(),
             "an empty object path is none"
         );
+    }
+
+    /// Verifies: REQ-NAMESPACE-11. Technique: partition, atomos's own
+    /// name and one of each standard's. Oracle: specification, the D-Bus
+    /// specification's grammar of an interface's and an error's name.
+    #[test]
+    fn a_name_made_within_a_namespace_is_an_interface_and_an_error_as_written() {
+        let mut names = vec![atomos_namespace::name!("Power", "Error", "Failed")];
+        // Each standard's namespace, or where it lists its names (GNOME's),
+        // the first it lists.
+        names.extend(atomos_namespace::Standard::EVERY.map(|standard| {
+            let name = standard
+                .names()
+                .and_then(|listed| listed.first().copied())
+                .unwrap_or_else(|| standard.namespace());
+            ReverseDomainName::standard(standard, name)
+        }));
+        for name in names {
+            let interface = InterfaceName::from(name);
+            let error = ErrorName::from(name);
+            assert_eq!(InterfaceName::read(name.word()), Ok(interface.clone()));
+            assert_eq!(ErrorName::read(name.word()), Ok(error.clone()));
+            assert!(interface == name && error == name, "{name}");
+        }
+        let power = InterfaceName::from(atomos_namespace::name!("Power"));
+        assert_ne!(power, atomos_namespace::name!("Location"));
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-NAMESPACE-11. Technique: property, every name of
+        /// the namespace's grammar. Oracle: invariant, a name made within
+        /// the namespace reads as the interface and the error it is
+        /// written as.
+        #[test]
+        fn every_name_of_the_namespace_s_grammar_reads_as_written(
+            elements in proptest::collection::vec("[A-Za-z_][A-Za-z0-9_]{0,15}", 1..5)
+        ) {
+            let text = format!("{}.{}", atomos_namespace::REVERSE_DOMAIN, elements.join("."));
+            let name = ReverseDomainName::atomos(Box::leak(text.into_boxed_str()));
+            prop_assert!(InterfaceName::read(name.word()) == Ok(InterfaceName::from(name)));
+            prop_assert!(ErrorName::read(name.word()) == Ok(ErrorName::from(name)));
+        }
     }
 
     proptest! {

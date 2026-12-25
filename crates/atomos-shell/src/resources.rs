@@ -12,7 +12,7 @@ use std::sync::Once;
 
 /// Where its icons are, as GTK's icon theme looks a resource path through:
 /// `scalable/status/<name>.svg` under it.
-pub const ICONS: &str = "/de/ts13/atomos/Shell/icons";
+pub const ICONS: &str = atomos_namespace::reverse_domain_path!("Shell", "icons");
 
 /// The keep-awake toggle's and indicator's icon, a coffee cup.
 pub const KEEP_AWAKE: &str = "keep-awake-symbolic";

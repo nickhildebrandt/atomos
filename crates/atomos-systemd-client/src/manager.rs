@@ -12,11 +12,12 @@ use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::{BusName, ObjectPath};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 
 use crate::call::{self, Call, Error};
@@ -288,7 +289,7 @@ pub fn start_transient_unit(
 pub fn owner() -> Result<Call<BusName>, Error> {
     let message = Message::method_call(BUS_PATH, "GetNameOwner")?
         .with_interface(BUS)?
-        .with_destination(BUS)?
+        .with_destination(BUS.word())?
         .with_body(vec![NAME.into()])?;
     Ok(Call::new(message, "GetNameOwner", |body| match body {
         [Value::String(owner)] => BusName::read(owner).ok().filter(BusName::is_unique),
@@ -306,8 +307,8 @@ pub fn owner() -> Result<Call<BusName>, Error> {
 pub fn owner_changed() -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)
-        .and_then(|rule| rule.interface(BUS))
+        .sender(BUS.word())
+        .and_then(|rule| rule.interface(BUS.word()))
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.path(BUS_PATH))
         .and_then(|rule| rule.argument(0, NAME))?)
@@ -318,7 +319,7 @@ pub fn owner_changed() -> Result<MatchRule, Error> {
 #[must_use]
 pub fn came(message: &Message) -> bool {
     message.kind() == Kind::Signal
-        && message.sender().is_some_and(|sender| *sender == BUS)
+        && message.sender().is_some_and(|sender| *sender == BUS.word())
         && message
             .member()
             .is_some_and(|member| *member == "NameOwnerChanged")
@@ -336,7 +337,7 @@ pub fn came(message: &Message) -> bool {
 ///
 /// [`Error::Message`] where the message cannot be made.
 pub fn virtualisation() -> Result<Call<String>, Error> {
-    call::get(PATH, MANAGER, "Virtualization", unit::text)
+    call::get(PATH, MANAGER.word(), "Virtualization", unit::text)
 }
 
 /// The rule of every `JobRemoved` the manager broadcasts.
@@ -348,7 +349,7 @@ pub fn jobs_removed() -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
         .sender(NAME)
-        .and_then(|rule| rule.interface(MANAGER))
+        .and_then(|rule| rule.interface(MANAGER.word()))
         .and_then(|rule| rule.member("JobRemoved"))?)
 }
 

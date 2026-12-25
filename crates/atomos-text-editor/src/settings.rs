@@ -10,7 +10,7 @@
 //! R8.1), with upstream's words as their nicks.
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.TextEditor";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("TextEditor");
 
 /// The keys of the schema.
 pub mod keys {

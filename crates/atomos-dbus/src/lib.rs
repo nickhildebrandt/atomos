@@ -49,4 +49,5 @@ pub mod message;
 pub mod names;
 pub mod peer_to_peer;
 pub mod signature;
+pub mod specified;
 pub mod value;

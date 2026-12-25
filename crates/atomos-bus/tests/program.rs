@@ -45,6 +45,7 @@ use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::{Connection, Error as ConnectionError};
 use atomos_dbus::message::Message;
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, name};
 use atomos_peer::unit::Placement;
@@ -475,9 +476,9 @@ impl Drop for Launched {
 
 /// A call of the bus's `member` with `body`.
 fn bus_call(member: &str, body: Vec<Value>) -> Message {
-    Message::method_call("/org/freedesktop/DBus", member)
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
-        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+    Message::method_call(BUS_PATH, member)
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -944,7 +945,7 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
             PATIENCE,
         )
         .map_err(|error| atomos_error::said(&error))?;
-    let signal = Message::signal("/a", TRACED.word(), "Said").expect("a signal");
+    let signal = Message::signal("/a", TRACED, "Said").expect("a signal");
     client
         .send(&signal, PATIENCE)
         .map_err(|error| atomos_error::said(&error))?;
@@ -978,7 +979,7 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     }
     // A message of 2 MiB, past the C library's threshold of a mapping of
     // its own, to the client's own rule, and read back.
-    let large = Message::signal("/a", TRACED.word(), "Large")
+    let large = Message::signal("/a", TRACED, "Large")
         .and_then(|signal| signal.with_body(vec!["x".repeat(2 << 20).into()]))
         .expect("a large signal");
     client

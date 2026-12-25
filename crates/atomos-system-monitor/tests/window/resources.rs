@@ -487,7 +487,7 @@ fn bound_once() {
     assert!(graphs.iter().all(|graph| graph.lines().is_empty()));
     page.bind_settings(&fresh_settings());
     let other = gio::Settings::with_backend(
-        atomos_system_monitor::settings::SCHEMA,
+        atomos_system_monitor::settings::SCHEMA.word(),
         &gio::memory_settings_backend_new(),
     );
     other

@@ -129,7 +129,7 @@ fn said_once_and_whole() {
     let heard: Rc<RefCell<Vec<Vec<Item>>>> = Rc::default();
     let _subscription = client.subscribe_to_signal(
         provider.unique_name().as_deref(),
-        Some(LIVE_ITEMS),
+        Some(LIVE_ITEMS.word()),
         Some(ITEMS_CHANGED),
         Some(PATH),
         None,
@@ -165,7 +165,7 @@ fn introspection_is_its_calls() {
         (Interface::LiveItems, LIVE_ITEMS_XML, LIVE_ITEMS),
         (Interface::DateMenu, DATE_MENU_XML, DATE_MENU),
     ] {
-        assert_eq!(interface.word(), name);
+        assert_eq!(interface.word(), name.word());
         assert_eq!(interface.xml(), xml);
         let info = interface
             .info()
@@ -176,7 +176,7 @@ fn introspection_is_its_calls() {
         assert_eq!(
             <Call as gio::prelude::DBusMethodCall>::parse_call(
                 PATH,
-                Some(name),
+                Some(name.word()),
                 GET_ITEMS,
                 ().to_variant()
             ),
@@ -188,20 +188,20 @@ fn introspection_is_its_calls() {
 fn other_calls_refused() {
     let unknown = <Call as gio::prelude::DBusMethodCall>::parse_call(
         PATH,
-        Some(LIVE_ITEMS),
+        Some(LIVE_ITEMS.word()),
         "SetItems",
         ().to_variant(),
     );
     assert!(
         unknown.is_err_and(|error| error.matches(gio::DBusError::UnknownMethod)
-            && error.message().contains(LIVE_ITEMS))
+            && error.message().contains(LIVE_ITEMS.word()))
     );
     let nameless =
         <Call as gio::prelude::DBusMethodCall>::parse_call(PATH, None, "SetItems", ().to_variant());
     assert!(nameless.is_err_and(|error| error.message().contains("the interface")));
     let shaped = <Call as gio::prelude::DBusMethodCall>::parse_call(
         PATH,
-        Some(LIVE_ITEMS),
+        Some(LIVE_ITEMS.word()),
         GET_ITEMS,
         (1_u32,).to_variant(),
     );

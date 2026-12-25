@@ -33,9 +33,10 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_network_manager::supplicant::event::Event;
@@ -885,7 +886,7 @@ fn a_roam_to_an_access_point_not_yet_seen_asks_about_it_first() {
         .into_iter()
         .map(|body| body[0].clone())
         .collect();
-    assert!(asked.contains(&BSS.into()), "{asked:?}");
+    assert!(asked.contains(&BSS.word().into()), "{asked:?}");
 }
 
 #[test]
@@ -962,7 +963,7 @@ fn a_signal_of_the_supplicant_s_a_stranger_sends_is_no_event_and_changes_nothing
         bss_removed(2).with_destination(&client_s).unwrap(),
         bss_removed(3)
             .with_destination(&client_s)
-            .and_then(|signal| signal.with_sender(BUS))
+            .and_then(|signal| signal.with_sender(BUS.word()))
             .unwrap(),
         bss_removed(4)
             .with_destination(&client_s)
@@ -1002,7 +1003,7 @@ fn whoever_but_the_bus_says_the_name_changed_hands_the_next_call_and_its_passphr
         &mut stranger,
         &handed(&holder, &thief)
             .with_destination(&client_s)
-            .and_then(|signal| signal.with_sender(BUS))
+            .and_then(|signal| signal.with_sender(BUS.word()))
             .unwrap(),
     );
     // The holder says it gave the name to the stranger: to everyone --
@@ -1208,7 +1209,7 @@ proptest! {
             let holder_s = holders[count - 1].unique_name().to_string();
             let claimed = |claimed: Claimed| match claimed {
                 Claimed::Nobody => None,
-                Claimed::Bus => Some(BUS),
+                Claimed::Bus => Some(BUS.word()),
                 Claimed::Holder => Some(holder_s.as_str()),
             };
             match said {
@@ -1454,7 +1455,7 @@ fn another_card_s_join_is_not_asked_about() {
     let signal = Message::signal(&other, PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                INTERFACE.into(),
+                INTERFACE.word().into(),
                 change,
                 Value::Array(
                     atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, vec![])
@@ -1522,7 +1523,7 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
     let signal = Message::signal(IFACE, PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                INTERFACE.into(),
+                INTERFACE.word().into(),
                 forged,
                 Value::Array(
                     atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, vec![])
@@ -1580,10 +1581,7 @@ fn every_call_of_an_interface_and_each_refusal_is_the_client_s() {
     let properties = client.properties(&interface, INTERFACE).unwrap();
     assert_eq!(entry(&properties, "State"), Some("disconnected".into()));
     let unknown = client
-        .properties(
-            "/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/9",
-            "fi.w1.wpa_supplicant1.BSS",
-        )
+        .properties("/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/9", BSS)
         .unwrap_err();
     assert!(
         matches!(&unknown, Error::Refused { method: "GetAll", refusal: Refusal::Other { name, .. } } if name == "org.freedesktop.DBus.Error.UnknownObject")
@@ -1772,7 +1770,7 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
         atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, vec![]).unwrap(),
     );
     let signal = Message::signal(IFACE, PROPERTIES, "PropertiesChanged")
-        .and_then(|signal| signal.with_body(vec![INTERFACE.into(), changed, invalidated]))
+        .and_then(|signal| signal.with_body(vec![INTERFACE.word().into(), changed, invalidated]))
         .unwrap()
         .encode(NonZeroU32::MIN)
         .unwrap();

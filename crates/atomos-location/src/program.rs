@@ -407,7 +407,7 @@ fn info() -> Info {
         vendor: "atomos".to_owned(),
         product: "atomos-location".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        url: "https://atomos.ts13.de".to_owned(),
+        url: atomos_namespace::website!().to_owned(),
         interfaces: vec![interface::DEFINITION],
     }
 }

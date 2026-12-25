@@ -207,7 +207,7 @@ fn properties(device: &gstreamer::Device) -> BTreeMap<String, String> {
 pub fn microphone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     let properties = gstreamer::Structure::builder("properties")
         .field("media.role", "production")
-        .field("application.icon_name", SCHEMA)
+        .field("application.icon_name", SCHEMA.word())
         .build();
     gstreamer::ElementFactory::make("pulsesrc")
         .name("microphone")
@@ -225,7 +225,7 @@ pub fn microphone(device: Option<&str>) -> Result<gstreamer::Element, glib::Bool
 pub fn speaker() -> Result<gstreamer::Element, glib::BoolError> {
     let properties = gstreamer::Structure::builder("properties")
         .field("media.role", "event")
-        .field("application.icon_name", SCHEMA)
+        .field("application.icon_name", SCHEMA.word())
         .build();
     gstreamer::ElementFactory::make("pulsesink")
         .name("speaker")

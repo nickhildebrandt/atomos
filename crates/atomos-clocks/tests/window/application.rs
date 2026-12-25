@@ -140,7 +140,7 @@ fn runs() {
             .all(|window| !window.is_visible()),
         "quitting closed the window"
     );
-    let settings = gio::Settings::new(atomos_clocks::settings::SCHEMA);
+    let settings = gio::Settings::new(atomos_clocks::settings::SCHEMA.word());
     assert_eq!(
         settings.int(atomos_desktop_kit::window_state::WIDTH),
         870,
@@ -215,7 +215,7 @@ fn without_settings() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(atomos_clocks::settings::SCHEMA),
+        String::from_utf8_lossy(&output.stderr).contains(atomos_clocks::settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
