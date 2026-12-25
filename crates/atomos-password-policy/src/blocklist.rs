@@ -217,7 +217,7 @@ fn window(codes: &[u8], at: u64) -> u64 {
 /// The fingerprint of `normal`, a password in its normal form: the first
 /// [`FINGERPRINT_BITS`] bits of its SHA-256.
 fn fingerprint(normal: &str) -> u64 {
-    let digest = atomos_cryptography::digest::sha256(normal.as_bytes());
+    let digest = atomos_cryptography::digest::content(normal.as_bytes());
     let mut word = [0; 8];
     word[2..].copy_from_slice(&digest[..6]);
     u64::from_be_bytes(word)
@@ -316,7 +316,7 @@ impl<'bytes> Blocklist<'bytes> {
         if bytes.len() < STARTS || !bytes.starts_with(MAGIC) {
             return Err(Unreadable::NotAList);
         }
-        if atomos_cryptography::digest::sha256(&bytes[PARAMETERS..])[..]
+        if atomos_cryptography::digest::content(&bytes[PARAMETERS..])[..]
             != bytes[DIGEST..PARAMETERS]
         {
             return Err(Unreadable::Changed);
@@ -587,7 +587,7 @@ pub fn build<'password>(
     body.extend_from_slice(&codes.bytes);
     let mut file = Vec::with_capacity(PARAMETERS + body.len());
     file.extend_from_slice(MAGIC);
-    file.extend_from_slice(&atomos_cryptography::digest::sha256(&body));
+    file.extend_from_slice(&atomos_cryptography::digest::content(&body));
     file.extend_from_slice(&body);
     Ok(file)
 }
@@ -603,7 +603,7 @@ mod tests {
     /// `file` with its SHA-256 taken again: a change a test makes to reach
     /// what the SHA-256 alone would refuse first.
     fn sealed(mut file: Vec<u8>) -> Vec<u8> {
-        let digest = atomos_cryptography::digest::sha256(&file[PARAMETERS..]);
+        let digest = atomos_cryptography::digest::content(&file[PARAMETERS..]);
         file[DIGEST..PARAMETERS].copy_from_slice(&digest);
         file
     }
