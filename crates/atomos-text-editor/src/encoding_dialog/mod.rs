@@ -11,8 +11,8 @@
 //! the document tells when it changes (upstream adopted a detected encoding
 //! without telling, so that the dialog showed a stale one, #873).
 //!
-//! The encodings are ordered by their names as the person's language sorts
-//! them (upstream compared their bytes).
+//! The encodings are ordered by their names in the desktop's one order of
+//! names (decision 0205; upstream compared their bytes).
 
 mod imp;
 pub mod row;
@@ -34,20 +34,22 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
 }
 
-/// GtkSourceView's encodings, ordered by their names as the person's
-/// language sorts them.
+/// GtkSourceView's encodings, ordered by their names in the desktop's one
+/// order of names ([`atomos_matching::compare_names`], decision 0205).
 #[must_use]
 pub fn encodings() -> Vec<sourceview5::Encoding> {
-    let mut encodings: Vec<(glib::CollationKey, sourceview5::Encoding)> =
-        sourceview5::Encoding::all()
-            .into_iter()
-            .map(|encoding| (glib::CollationKey::from(encoding.name()), encoding))
-            .collect();
-    encodings.sort_by(|(left, _), (right, _)| left.cmp(right));
-    encodings
-        .into_iter()
-        .map(|(_, encoding)| encoding)
-        .collect()
+    in_order_of_names(sourceview5::Encoding::all(), |encoding| {
+        encoding.name().to_string()
+    })
+}
+
+/// `items` in the one order of the names `name` gives them, two of one
+/// name as they came. GtkSourceView names its encodings in the person's
+/// language once for the process, so the order is a function of its own,
+/// which its tests give names of their choosing.
+fn in_order_of_names<T>(mut items: Vec<T>, name: impl Fn(&T) -> String) -> Vec<T> {
+    items.sort_by(|one, other| atomos_matching::compare_names(&name(one), &name(other)));
+    items
 }
 
 #[gtk::template_callbacks]
@@ -154,4 +156,34 @@ impl EncodingDialog {
 /// Opens the encoding dialog for `document` over `parent`.
 pub fn choose(parent: &impl IsA<gtk::Widget>, document: &Document) {
     EncodingDialog::new(document).present(Some(parent));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_order_of_names;
+
+    /// Verifies: R23.4. Technique: partition, names apart by case, accent
+    /// and number, and one name twice. Oracle: specification (decision
+    /// 0205 item 5: the lower case first, an accent beside its letter,
+    /// numbers by their value; GLib's collation in the C locale would put
+    /// `B` before `a`, `file10` before `file2` and `\u{C9}` last).
+    #[test]
+    fn the_encodings_are_in_the_desktop_s_one_order_of_names() {
+        let named = ["b", "B", "a", "\u{C9}", "e", "file10", "file2", "a"];
+        let items: Vec<(usize, &str)> = named.into_iter().enumerate().collect();
+        let ordered = in_order_of_names(items, |(_, name)| (*name).to_owned());
+        assert_eq!(
+            ordered,
+            [
+                (2, "a"),
+                (7, "a"),
+                (0, "b"),
+                (1, "B"),
+                (4, "e"),
+                (3, "\u{C9}"),
+                (6, "file2"),
+                (5, "file10"),
+            ]
+        );
+    }
 }
