@@ -4,10 +4,11 @@
 //! under -- the program's path, the unit, the bus name -- is the service's
 //! own. The Apache crates write the names again, so that no program of
 //! theirs is conveyed under the GPL for a name (CONTRIBUTING §11); this
-//! holds the two to one another (decision 0138). The unit's name is held to the broker's on the Apache side.
+//! holds the two to one another (decision 0138). The unit's name is the
+//! wake interface's, which both sides link.
 
 use atomos_clocks_interface::interface::{CLOCKS, NAME};
-use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
+use atomos_config::schema::desktop::ALARMS_BUS_NAME;
 
 #[test]
 fn the_image_names_the_service_as_the_service_names_itself() {
@@ -24,5 +25,8 @@ fn the_image_names_the_service_as_the_service_names_itself() {
             .iter()
             .any(|need| need.name == env!("CARGO_PKG_NAME"))
     );
-    assert_eq!(ALARMS_UNIT, format!("{}.service", env!("CARGO_PKG_NAME")));
+    assert_eq!(
+        atomos_wake_interface::SERVICE,
+        format!("{}.service", env!("CARGO_PKG_NAME"))
+    );
 }

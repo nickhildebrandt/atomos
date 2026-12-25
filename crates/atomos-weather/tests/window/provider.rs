@@ -11,8 +11,9 @@ use std::collections::HashMap;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait;
+use atomos_forecasts_interface::call::Method;
 use atomos_shell_model::provided::SEARCH as INTERFACE;
-use atomos_weather::forecasts::Method;
+use atomos_weather::forecasts;
 use atomos_weather::search_provider::{self, OBJECT, Places, UNREAD};
 use atomos_weather::settings::SCHEMA;
 use atomos_weather::window::{Location, Shown, Window};
@@ -222,7 +223,7 @@ fn metas() {
     );
     let waited = began.elapsed();
     assert!(
-        waited >= Method::Held.deadline(),
+        waited >= forecasts::deadline(Method::Held),
         "the call ended after {waited:?}, before its deadline"
     );
     let (metas,) = answer

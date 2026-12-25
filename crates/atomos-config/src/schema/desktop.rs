@@ -64,10 +64,6 @@ pub const SESSION: &str = "atomos-desktop";
 /// in: Chromium's, as Debian's package installs it.
 pub const BROWSER: &str = "chromium.desktop";
 
-/// The alarm service's user unit, the one unit the broker that wakes the
-/// machine answers (`atomos_wake::peer::SERVICE`).
-pub const ALARMS_UNIT: &str = "atomos-clocks-alarms.service";
-
 /// The name the alarm service owns on the person's session bus, and the
 /// identity its notifications are shown under: the GPL crate's
 /// `interface::NAME`, written here again so that no program that links

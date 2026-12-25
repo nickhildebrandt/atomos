@@ -5,10 +5,10 @@
 //! asked of the broker `atomos-wake`, which alone may set the kernel's
 //! alarm timer that wakes a suspended machine.
 //!
-//! The broker's protocol, as the decision gives it: over a `SOCK_SEQPACKET`
-//! connection to `/run/atomos-wake/socket`, one message of eight bytes, a
-//! little-endian `u64` of nanoseconds of `CLOCK_BOOTTIME` -- nought for no
-//! wake -- answered by one byte, nought where it was taken. A wake is held
+//! The broker's protocol, as the decision gives it and
+//! `atomos-wake-interface` holds it for the broker and this service alike:
+//! over a `SOCK_SEQPACKET` connection to its socket, one request of eight
+//! bytes, answered by one byte ([`Answer`]). A wake is held
 //! for as long as the connection is. The service connects when it first
 //! needs a wake and keeps the connection for as long as it runs, asking
 //! for no wake by nought, so that a burst of changes makes no burst of
@@ -25,12 +25,10 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_wake_interface::protocol::{Answer, Request};
 use gio::prelude::*;
 
 use crate::journal;
-
-/// Where the broker listens.
-pub const SOCKET: &str = "/run/atomos-wake/socket";
 
 /// How long after the broker ended a connection the wake is asked again:
 /// a broker restarted is back by then, and one that ends every connection
@@ -47,18 +45,6 @@ pub const GAP: Duration = Duration::from_secs(1);
 /// fails, up to this -- a broker restarted is reached within seconds, and
 /// a machine without one is not woken every few seconds to look.
 pub const RETRY_LIMIT: Duration = Duration::from_secs(320);
-
-/// What the broker answers where it took the message.
-const TAKEN: u8 = 0;
-
-/// The message asking for a wake at `at`, or for none.
-#[must_use]
-pub fn message(at: Option<Duration>) -> [u8; 8] {
-    let nanoseconds = at.map_or(0, |at| {
-        u64::try_from(at.as_nanos()).unwrap_or(u64::MAX).max(1)
-    });
-    nanoseconds.to_le_bytes()
-}
 
 /// The connection and what was last asked over it.
 #[derive(Debug)]
@@ -190,7 +176,9 @@ impl Waker {
         }
         let sent = self.connected.borrow_mut().as_mut().map(|connected| {
             connected.held = at;
-            connected.socket.send(message(at), gio::Cancellable::NONE)
+            connected
+                .socket
+                .send(Request::from(at).encoded(), gio::Cancellable::NONE)
         });
         if let Some(Err(error)) = sent {
             journal::failed(Priority::Warning, "the wake could not be asked for", &error);
@@ -269,7 +257,7 @@ impl Waker {
         let received = socket.receive(&mut answer, gio::Cancellable::NONE).ok();
         if received == Some(1) {
             self.answers.borrow_mut().push(answer[0]);
-            if answer[0] != TAKEN {
+            if Answer::read(answer[0]) != Some(Answer::Held) {
                 journal::say(
                     Priority::Warning,
                     &format!(
@@ -311,7 +299,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::{RETRY, RETRY_LIMIT, Waker, message};
+    use super::{RETRY, RETRY_LIMIT, Waker};
 
     #[test]
     fn a_broker_not_there_is_tried_again_ever_later_up_to_the_limit() {
@@ -325,25 +313,5 @@ mod tests {
             "doubled from the retry up to the limit"
         );
         assert_eq!(RETRY * 64, RETRY_LIMIT);
-    }
-
-    #[test]
-    fn a_wake_is_its_nanoseconds_little_endian_and_none_is_nought() {
-        assert_eq!(message(None), [0; 8]);
-        // The broker's own vectors (atomos-wake's protocol tests).
-        assert_eq!(
-            message(Some(Duration::new(3, 7))),
-            3_000_000_007_u64.to_le_bytes()
-        );
-        assert_eq!(
-            message(Some(Duration::new(1, 2))),
-            1_000_000_002_u64.to_le_bytes()
-        );
-        assert_eq!(
-            message(Some(Duration::ZERO)),
-            1_u64.to_le_bytes(),
-            "nought is no wake"
-        );
-        assert_eq!(message(Some(Duration::MAX)), u64::MAX.to_le_bytes());
     }
 }

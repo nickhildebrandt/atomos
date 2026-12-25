@@ -38,8 +38,8 @@
 //! said in the statistics of `atomos_statistics` (decision 0343): its
 //! percentiles by one definition, and the latency a gate holds to a budget
 //! with the confidence sequence that says whether it decides it.
-//! [`compositor`] reads the compositor's own frame
-//! records and holds them to the kernel's trace.
+//! [`compositor`] holds the compositor's own frame records, as
+//! `atomos-compositor-interface` reads them, to the kernel's trace.
 //!
 //! ## The noise model
 //!

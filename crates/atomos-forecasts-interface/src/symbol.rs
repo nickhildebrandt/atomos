@@ -6,11 +6,12 @@
 //! its height of the sun, `clearsky_day`, `partlycloudy_night`,
 //! `fair_polartwilight` -- at most [`LONGEST`] bytes.
 //!
-//! **The service checks a symbol's form, and no list of conditions.** Which
-//! codes there are, and what each is drawn as, is the Weather's model's: a
-//! code MET adds reaches it as MET sends it, and the model shows it as it
-//! shows a code it does not know, rather than the service refusing the
-//! whole forecast for one period's symbol. A symbol of another form -- a
+//! **The interface checks a symbol's form, and no list of conditions.**
+//! Which codes there are, and what each is drawn as, is the Weather's
+//! model's: a code MET adds reaches it as MET sends it, and the model shows
+//! it as it shows a code it does not know, rather than the service refusing
+//! the whole forecast for one period's symbol. The service and the Weather
+//! both hold a symbol to this one form. A symbol of another form -- a
 //! capital, a space, a sign -- is no code of MET's, and refuses the answer
 //! as any value of another form does.
 
@@ -32,6 +33,8 @@ pub fn well_formed(symbol: &str) -> bool {
 mod tests {
     use super::{LONGEST, well_formed};
 
+    /// Technique: oracle, MET's own legend. Oracle: MET Norway's list of
+    /// its symbols, every code and each height of the sun.
     #[test]
     fn every_code_of_met_s_legend_is_well_formed_with_each_of_its_variants() {
         let path = concat!(
@@ -55,6 +58,8 @@ mod tests {
         assert_eq!(checked, 41 + 21 * 3);
     }
 
+    /// Technique: partition and boundary value, the longest code and one
+    /// past it. Oracle: specification, the form of MET's codes.
     #[test]
     fn a_symbol_of_another_form_is_refused_and_a_code_met_adds_taken() {
         for symbol in ["cloudy", "clearsky_day", "a", "sandstorm_night", "x_y_z"] {
