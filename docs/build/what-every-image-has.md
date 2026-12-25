@@ -81,6 +81,7 @@ is found by name meanwhile (Q-232).
 | `/etc/hostname`, `/etc/hosts` | The name — the configuration's `name` unless `hostname` says | [`hostname`](../modules/hostname.md) |
 | `/usr/lib/os-release`, `/etc/atomos/target` | What the image is and what it was built for; `/etc/machine-id` emptied, the D-Bus one a link to it | [`identity`](../modules/identity.md) |
 | `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf`, `/var/log/{dpkg,alternatives,fontconfig}.log` as links to `/dev/null` | How packages were installed, and logs of nothing | [`apt`](../modules/apt.md) |
+| `/etc/ld.so.cache`, `/var/lib/systemd/catalog/database`, every icon theme's `icon-theme.cache`, `/etc/.updated`, `/var/.updated` | The linker's cache, the journal's catalogue and the icon themes' caches, made from the finished tree; and the stamps that keep systemd from making the first two again at every start | [the image's caches](image-caches.md) |
 
 A directory a file is written into and that is not there is made too, root's
 and `0755`, as `install -D` makes it: `/etc/atomos/` and the drop-in

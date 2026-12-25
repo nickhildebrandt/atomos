@@ -339,9 +339,11 @@ line. The `mechanism` stage runs it.
 Every image carries `/usr/lib/systemd/catalog/atomos.catalog`, the
 catalogue of atomos's journal messages as systemd's message catalogue
 writes it: for each, its 128-bit identifier, a subject, what it means and
-what to do. `systemd-journal-catalog-update.service` compiles it with
-systemd's own at the first boot of an image, and `journalctl -x` then
-explains an entry of atomos's as it explains one of systemd's:
+what to do. The build compiles it with systemd's own into the image's
+`/var/lib/systemd/catalog/database` ([the image's
+caches](../build/image-caches.md)), so no start compiles it again, and
+`journalctl -x` explains an entry of atomos's as it explains one of
+systemd's:
 
 ```text
 journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10

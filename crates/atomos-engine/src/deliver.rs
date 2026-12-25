@@ -50,6 +50,7 @@
 //! so it is asked, and a build that would produce such a machine fails here
 //! instead, naming the setting.
 
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
@@ -897,15 +898,15 @@ pub fn loadable(rootfs: &Rootfs, program: &[u8], name: &'static str) -> Result<(
 pub(crate) type Found<'a> = (String, &'a [u8], Vec<(String, String)>);
 
 /// The file at `path` in the image, followed through every link on the way.
-pub(crate) fn followed<'a>(
-    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+pub(crate) fn followed<'a, E: Borrow<atomos_modulekit::rootfs::Entry>>(
+    entries: &'a BTreeMap<String, E>,
     path: &str,
 ) -> Option<Found<'a>> {
     use atomos_modulekit::rootfs::Content as Is;
     let (here, content, links) = walked(entries, path)?;
     match content {
         Is::File(bytes) => Some((here, bytes, links)),
-        Is::HardLink(target) => match &entries.get(target)?.content {
+        Is::HardLink(target) => match &entries.get(target)?.borrow().content {
             Is::File(bytes) => Some((here, bytes, links)),
             _ => None,
         },
@@ -915,8 +916,8 @@ pub(crate) fn followed<'a>(
 
 /// The directory at `path` in the image, followed through every link on
 /// the way: where it really is.
-pub(crate) fn directory(
-    entries: &BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+pub(crate) fn directory<E: Borrow<atomos_modulekit::rootfs::Entry>>(
+    entries: &BTreeMap<String, E>,
     path: &str,
 ) -> Option<String> {
     use atomos_modulekit::rootfs::Content as Is;
@@ -928,7 +929,7 @@ pub(crate) fn directory(
 
 /// What is at a path in the image: where it really is, what it is, and each
 /// link on the way.
-type Walked<'a> = (
+pub(crate) type Walked<'a> = (
     String,
     &'a atomos_modulekit::rootfs::Content,
     Vec<(String, String)>,
@@ -941,8 +942,8 @@ static ROOT: atomos_modulekit::rootfs::Content = atomos_modulekit::rootfs::Conte
 /// as the kernel follows it: where it really is, what it is, and each link
 /// on the way, by the path it is at and what it says. A path that ends in
 /// `.` or `..`, or names the root, is the directory it ends at.
-fn walked<'a>(
-    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+pub(crate) fn walked<'a, E: Borrow<atomos_modulekit::rootfs::Entry>>(
+    entries: &'a BTreeMap<String, E>,
     path: &str,
 ) -> Option<Walked<'a>> {
     use atomos_modulekit::rootfs::Content as Is;
@@ -967,7 +968,7 @@ fn walked<'a>(
         }
         at.push(part);
         let here = at.join("/");
-        match &entries.get(&here)?.content {
+        match &entries.get(&here)?.borrow().content {
             Is::Symlink(target) => {
                 if hops == 0 {
                     return None;
@@ -995,7 +996,7 @@ fn walked<'a>(
     let content = if here.is_empty() {
         &ROOT
     } else {
-        &entries.get(&here)?.content
+        &entries.get(&here)?.borrow().content
     };
     Some((here, content, links))
 }

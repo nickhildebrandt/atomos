@@ -3980,6 +3980,7 @@ cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
 | A module of what several others need | named for what it holds: `bounds`, `escaping`, `undefined`, `splitting` | `utils`, `util`, `common`, `helpers` |
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
+| The files the build makes from the finished image for its programs to read -- the linker's, the journal's catalogue, an icon theme's -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches`, `Cache` -- two things, two words | `Cache` for one of the image's, `image_caches` for the build's store |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 
 ## §6 Error handling

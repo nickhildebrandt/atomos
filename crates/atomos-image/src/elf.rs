@@ -94,9 +94,13 @@ pub enum Error {
     /// The table of names points past the file.
     #[error("its table of names is outside the file")]
     NamesOutside,
-    /// A library is named by something that is not a file's name.
-    #[error("a library it needs is not named by a file's name")]
+    /// A library is named by something that is not a file's name: one it
+    /// needs, or its own ([`soname`]).
+    #[error("a library it needs, or its own name, is not a file's name")]
     LibraryUnnamed,
+    /// No dynamic section: no library a loader loads ([`soname`]).
+    #[error("it has no dynamic section, so no loader loads it as a library")]
+    Static,
     /// The section headers point past the file ([`measured`]).
     #[error("its section headers are outside the file")]
     SectionsOutside,
@@ -159,11 +163,16 @@ const PT_GNU_PROPERTY: u32 = 0x6474_e553;
 /// The program header flag of an executable segment.
 const PF_X: u32 = 1;
 
+/// The ELF machine of 32-bit x86, at the same place in either class's
+/// header.
+const EM_386: u16 = 3;
+
 /// Dynamic section tags.
 const DT_NULL: u64 = 0;
 const DT_NEEDED: u64 = 1;
 const DT_STRTAB: u64 = 5;
 const DT_STRSZ: u64 = 10;
+const DT_SONAME: u64 = 14;
 const DT_BIND_NOW: u64 = 24;
 const DT_FLAGS: u64 = 30;
 const DT_FLAGS_1: u64 = 0x6fff_fffb;
@@ -180,13 +189,14 @@ const GNU_PROPERTY_X86_FEATURE_1_AND: u32 = 0xc000_0002;
 const GNU_PROPERTY_X86_FEATURE_1_IBT: u32 = 0x1;
 const GNU_PROPERTY_X86_FEATURE_1_SHSTK: u32 = 0x2;
 
-/// What a program needs, or why `binary` is not a program for this machine
-/// that this can read.
+/// Whether `binary`'s ELF header is one of a program or library for this
+/// machine: 64-bit, little-endian, position-independent or a library, for
+/// x86-64.
 ///
 /// # Errors
 ///
-/// [`Error`]: what is wrong with it, for a message that names the file.
-pub fn read(binary: &[u8]) -> Result<Program, Error> {
+/// [`Error`]: the first of these it is not.
+fn header(binary: &[u8]) -> Result<(), Error> {
     let magic = binary.get(..4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
         return Err(Error::NotElf);
@@ -207,6 +217,17 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
     if u16_at(binary, 0x12) != Some(62) {
         return Err(Error::NotX86_64);
     }
+    Ok(())
+}
+
+/// What a program needs, or why `binary` is not a program for this machine
+/// that this can read.
+///
+/// # Errors
+///
+/// [`Error`]: what is wrong with it, for a message that names the file.
+pub fn read(binary: &[u8]) -> Result<Program, Error> {
+    header(binary)?;
 
     let headers = program_headers(binary)?;
     let interpreter = headers
@@ -247,11 +268,82 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
             needed: Vec::new(),
         });
     }
+    let strings = names(binary, &headers, table, table_size)?;
+    let names = needed
+        .into_iter()
+        .map(|offset| file_name(strings, offset))
+        .collect::<Option<Vec<String>>>()
+        .ok_or(Error::LibraryUnnamed)?;
+    Ok(Program {
+        interpreter,
+        needed: names,
+    })
+}
+
+/// The name a shared library is asked for by, its `DT_SONAME`, as the
+/// loader's cache names it (roadmap M15.102): `None` where its dynamic
+/// section names none.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program or library for this machine -- of a
+/// 32-bit object, [`Error::Not64Bit`] for x86's alone, and
+/// [`Error::NotX86_64`] for another machine's --;
+/// [`Error::Static`] for one with no dynamic section, which no loader loads
+/// as a library; and [`Error::NamesMissing`], [`Error::NamesUnloaded`],
+/// [`Error::NamesOutside`] or [`Error::LibraryUnnamed`] for a name that
+/// cannot be read.
+pub fn soname(binary: &[u8]) -> Result<Option<String>, Error> {
+    // Its header alone: what it needs is not asked, as the loader's cache
+    // does not ask it. A 32-bit object of another machine than x86's is
+    // no library of this machine at all.
+    match header(binary) {
+        Err(Error::Not64Bit) if u16_at(binary, 0x12) != Some(EM_386) => {
+            return Err(Error::NotX86_64);
+        }
+        checked => checked?,
+    }
+    let headers = program_headers(binary)?;
+    let dynamic = headers
+        .iter()
+        .find(|header| header.kind == PT_DYNAMIC)
+        .ok_or(Error::Static)?;
+    let (mut name, mut table, mut table_size) = (None, None, None);
+    for (tag, value) in dynamic_entries(binary, dynamic)? {
+        match tag {
+            DT_SONAME => name = Some(value),
+            DT_STRTAB => table = Some(value),
+            DT_STRSZ => table_size = Some(value),
+            _ => {}
+        }
+    }
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    let strings = names(binary, &headers, table, table_size)?;
+    file_name(strings, name)
+        .map(Some)
+        .ok_or(Error::LibraryUnnamed)
+}
+
+/// The dynamic section's table of names, which it says at the address
+/// `table` when loaded, `table_size` long: where that is in the file, the
+/// segment that loads it says.
+///
+/// # Errors
+///
+/// [`Error::NamesMissing`] where either is not said,
+/// [`Error::NamesUnloaded`] for a table no segment loads, and
+/// [`Error::NamesOutside`] for one past the file.
+fn names<'a>(
+    binary: &'a [u8],
+    headers: &[Header],
+    table: Option<u64>,
+    table_size: Option<u64>,
+) -> Result<&'a [u8], Error> {
     let (Some(table), Some(table_size)) = (table, table_size) else {
         return Err(Error::NamesMissing);
     };
-    // The table is named by its address when loaded: where that is in the
-    // file, the segment that loads it says.
     let at = headers
         .iter()
         .filter(|header| header.kind == PT_LOAD)
@@ -263,25 +355,20 @@ pub fn read(binary: &[u8]) -> Result<Program, Error> {
         })
         .and_then(|header| header.offset.checked_add(table - header.address))
         .ok_or(Error::NamesUnloaded)?;
-    let strings = slice(binary, at, table_size).ok_or(Error::NamesOutside)?;
-    let names = needed
-        .into_iter()
-        .map(|offset| {
-            let start = usize::try_from(offset)
-                .ok()
-                .filter(|start| *start < strings.len())?;
-            let name = strings[start..].split(|byte| *byte == 0).next()?;
-            std::str::from_utf8(name)
-                .ok()
-                .filter(|name| !name.is_empty() && !name.contains('/'))
-                .map(str::to_owned)
-        })
-        .collect::<Option<Vec<String>>>()
-        .ok_or(Error::LibraryUnnamed)?;
-    Ok(Program {
-        interpreter,
-        needed: names,
-    })
+    slice(binary, at, table_size).ok_or(Error::NamesOutside)
+}
+
+/// The name at `offset` of the table `strings`, where it is a file's name:
+/// not empty, no `/` in it, UTF-8.
+fn file_name(strings: &[u8], offset: u64) -> Option<String> {
+    let start = usize::try_from(offset)
+        .ok()
+        .filter(|start| *start < strings.len())?;
+    let name = strings[start..].split(|byte| *byte == 0).next()?;
+    std::str::from_utf8(name)
+        .ok()
+        .filter(|name| !name.is_empty() && !name.contains('/'))
+        .map(str::to_owned)
 }
 
 /// Whether `binary`, a program [`read`] reads, keeps LLVM's coverage
@@ -586,7 +673,7 @@ fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{COUNTERS, Error, Hardening, Program, hardening, measured, read};
+    use super::{COUNTERS, Error, Hardening, Program, hardening, measured, read, soname};
 
     /// A minimal ELF program: the header, the program headers given, and
     /// then `tail` at offset 0x200.
@@ -650,6 +737,75 @@ mod tests {
                 needed: vec!["libgcc_s.so.1".to_owned(), "libc.so.6".to_owned()],
             })
         );
+    }
+
+    /// A library whose dynamic section says `entries`, its names at 0x240
+    /// being `names`, one segment loading all of it at 0x10000.
+    fn named(entries: &[(u64, u64)], names: &[u8]) -> Vec<u8> {
+        let mut tail = vec![0u8; 0x100];
+        tail[0x40..0x40 + names.len()].copy_from_slice(names);
+        let section = dynamic(entries);
+        tail[0x80..0x80 + section.len()].copy_from_slice(&section);
+        elf(
+            &[
+                (1, 0x200, 0x10200, 0x100),
+                (2, 0x280, 0x10280, section.len() as u64),
+            ],
+            &tail,
+        )
+    }
+
+    /// Verifies: REQ-BUILD-6. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_library_says_the_name_it_is_asked_for_by() {
+        let names = b"\0libc.so.6\0libz.so.1\0lib/z\0";
+        let table = |more: &[(u64, u64)]| {
+            let mut entries = vec![(5, 0x10240), (10, names.len() as u64)];
+            entries.extend(more);
+            entries.push((0, 0));
+            named(&entries, names)
+        };
+        assert_eq!(
+            soname(&table(&[(1, 1), (14, 11)])),
+            Ok(Some("libz.so.1".to_owned()))
+        );
+        assert_eq!(soname(&table(&[(1, 1)])), Ok(None));
+        assert_eq!(soname(&table(&[(14, 21)])), Err(Error::LibraryUnnamed));
+        assert_eq!(soname(&table(&[(14, 99)])), Err(Error::LibraryUnnamed));
+        assert_eq!(
+            soname(&named(&[(14, 1), (0, 0)], names)),
+            Err(Error::NamesMissing)
+        );
+        // No dynamic section: nothing a loader loads as a library.
+        assert_eq!(soname(&elf(&[(1, 0, 0, 0x200)], &[])), Err(Error::Static));
+        assert_eq!(soname(b"!<arch>\n"), Err(Error::NotElf));
+        // A 32-bit object: x86's is one the cache would name, another
+        // machine's none of this machine's. What a library needs is not
+        // asked: one whose interpreter is relative still says its name.
+        let narrow = |machine: u8| {
+            let mut header = vec![0_u8; 0x34];
+            header[..6].copy_from_slice(b"\x7fELF\x01\x01");
+            header[0x10] = 3;
+            header[0x12] = machine;
+            header
+        };
+        assert_eq!(soname(&narrow(3)), Err(Error::Not64Bit));
+        assert_eq!(soname(&narrow(40)), Err(Error::NotX86_64));
+        let mut tail = vec![0u8; 0x100];
+        tail[0x40..0x40 + names.len()].copy_from_slice(names);
+        let section = dynamic(&[(5, 0x10240), (10, names.len() as u64), (14, 11), (0, 0)]);
+        tail[0x80..0x80 + section.len()].copy_from_slice(&section);
+        let relative = elf(
+            &[
+                (1, 0x200, 0x10200, 0x100),
+                (2, 0x280, 0x10280, section.len() as u64),
+                // "lib/z", a relative interpreter.
+                (3, 0x255, 0x10255, 6),
+            ],
+            &tail,
+        );
+        assert_eq!(read(&relative).map(|_| ()), Err(Error::InterpreterRelative));
+        assert_eq!(soname(&relative), Ok(Some("libz.so.1".to_owned())));
     }
 
     #[test]

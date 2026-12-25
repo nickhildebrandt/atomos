@@ -478,7 +478,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  156                                                                                │
+│ Expectations  160                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -535,7 +535,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  390                                                                                │
+│ Expectations  394                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1069,145 +1069,247 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 53 steps
- ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/53] Check schema and coherence                                                          0.0 s
- ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/53] Check secret references against the vault                                           0.0 s
- ✓ [ 5/53] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/53] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/53] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 8/53] Derive build plan                                                                   0.0 s
- ✓ [ 9/53] Check build sandbox                                                                 0.0 s
- ✓ [10/53] Verify signed Debian archive release                                                1.5 s
- ✓ [11/53] Read package indexes                                                                0.7 s
- ✓ [12/53] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/53] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/53] Install the system bus (dbus)                                                      cached
- ✓ [15/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/53] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/53] Install Linux kernel, microcode and firmware                                       cached
- ✓ [18/53] Install manual page viewer (man-db)                                                cached
- ✓ [19/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/53] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
- ✓ [22/53] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/53] Set keyboard layout: de                                                            cached
- ✓ [25/53] Install the libraries atomos-keyring links                                         cached
- ✓ [26/53] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/53] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/53] Install packages: tcpdump, vim                                                     cached
- ✓ [31/53] Install OpenSSH server                                                             cached
- ✓ [32/53] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/53] Set hostname: gw01                                                                 cached
- ✓ [34/53] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/53] Write OS identification: gw01                                                      cached
- ✓ [36/53] Configure DHCP and DNS for network private                                         cached
- ✓ [37/53] Allow SSH login: nick                                                              cached
- ✓ [38/53] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [39/53] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/53] Create user account: nick                                                          cached
- ✓ [41/53] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/53] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/53] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/53] Extract kernel for boot image                                                       0.0 s
- ✓ [45/53] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/53] Record installed packages                                                           0.2 s
- ✓ [47/53] Remove package tooling                                                              2.0 s
- ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [50/53] Write unified kernel image                                                          0.0 s
- ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [52/53] Write build record and SBOM                                                         0.2 s
- ✓ [53/53] Move outputs into place                                                             0.4 s
+Build examples/office/gw01.atomos.yaml · 66 steps
+ ✓ [ 1/66] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/66] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/66] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/66] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/66] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/66] Bring the machine's vault in examples/office/atomos.project.keys/gw01 up to date    1.7 s
+ ✓ [ 7/66] Check output paths and boot programs                                                0.0 s
+ ✓ [ 8/66] Open build cache in [..]/.cache/atomos                                              0.0 s
+ ✓ [ 9/66] Derive build plan                                                                   0.0 s
+ ✓ [10/66] Check build sandbox                                                                 0.0 s
+ ✓ [11/66] Verify signed Debian archive release                                                0.1 s
+ ✓ [12/66] Read package indexes                                                                0.4 s
+ ✓ [13/66] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [14/66] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [15/66] Install the system bus (dbus)                                                      cached
+ ✓ [16/66] Configure firewall (nftables): deny by default, 11 openings, 1 forwarding route    cached
+ ✓ [17/66] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [18/66] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [19/66] Install Linux kernel, microcode and firmware                                       cached
+ ✓ [20/66] Install manual page viewer (man-db)                                                cached
+ ✓ [21/66] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [22/66] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [23/66] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24, 192.168.11.0/28 cached
+ ✓ [24/66] Trust the instance's root                                                          cached
+ ✓ [25/66] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [26/66] Set keyboard layout: de                                                            cached
+ ✓ [27/66] Install the libraries atomos-keyring links                                         cached
+ ✓ [28/66] Keep the vault's passphrase sealed to the TPM                                      cached
+ ✓ [29/66] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [30/66] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [31/66] Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112              cached
+ ✓ [32/66] Configure DHCP (Kea) on: private                                                   cached
+ ✓ [33/66] Install packages: tcpdump, vim                                                     cached
+ ✓ [34/66] Install OpenSSH server                                                             cached
+ ✓ [35/66] Threat feeds: refuse what feodo list; drop what feodo, drop list                   cached
+ ✓ [36/66] Take a version an administrator pushes into the free slot, and count a new version's boots cached
+ ✓ [37/66] Set hostname: gw01                                                                 cached
+ ✓ [38/66] Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm cached
+ ✓ [39/66] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [40/66] Write atomos Setup's target, which the UKI's Setup profile starts into             cached
+ ✓ [41/66] Write OS identification: gw01                                                      cached
+ ✓ [42/66] Configure DHCP and DNS for network private                                         cached
+ ✓ [43/66] Configure DNS for network admin                                                    cached
+ ✓ [44/66] Allow SSH login: nick                                                              cached
+ ✓ [45/66] Trust the SSH host authority SHA256:Pid8NYdUp5M7ibOLQixtgzrONmN+MlK708YCrGlkuLs    cached
+ ✓ [46/66] Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync cached
+ ✓ [47/66] Set timezone: Europe/Berlin                                                        cached
+ ✓ [48/66] Create user account: nick                                                          cached
+ ✓ [49/66] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [50/66] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [51/66] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [52/66] Write the units that run atomos-keyring                                            cached
+ ✓ [53/66] Write the units that run atomos-update                                             cached
+ ✓ [54/66] Extract kernel for boot image                                                       0.0 s
+ ✓ [55/66] Install atomos's programs: atomos-connection-table, atomos-ingress, atomos-keyring, atomos-time, atomos-update, atomos-trial-generator, atomos-pools, atomos-feeds 0.0 s
+ ✓ [56/66] Install the vault                                                                   0.0 s
+ ✓ [57/66] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [58/66] Record installed packages                                                           0.0 s
+ ✓ [59/66] Remove package tooling                                                              0.1 s
+ ✓ [60/66] Make the image's caches                                                             0.0 s
+ ✓ [61/66] Compress root filesystem (squashfs, zstd)                                           0.5 s
+ ✓ [62/66] Assemble initramfs and unified kernel image                                         0.1 s
+ ✓ [63/66] Write unified kernel image                                                          0.0 s
+ ✓ [64/66] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [65/66] Write build record and SBOM                                                         0.0 s
+ ✓ [66/66] Move outputs into place                                                             0.1 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
-│ Configuration    examples/office/gw01.atomos.yaml                                             │
+│ Configuration    examples/office/gw01.atomos.yaml                                                │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 31 from the cache                                                        │
-│ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
+│ Steps            0 run, 40 from the cache                                                        │
+│ Packages         251 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
-│ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
-│ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
-│ Boot image       46.6 MiB (48822936 bytes)                                                       │
+│ Fetched          3 files, 225.8 KiB in 0.0 s, at most 3 connections at once                      │
+│ Root filesystem  25361 paths, 295.9 MiB (310243328 bytes)                                        │
+│ Boot image       41.7 MiB (43714448 bytes)                                                       │
+│ Makeshifts       33 left on the closed list, each with the lane that removes it: UpdateFloor,    │
+│                  UpdateRaise, UpdateBrakeClock, MemoryErrors, Sensors, SshHostKey, Vault, Pools, │
+│                  LeaseNames, OpenZfs, SysvScripts, SysvInstall, ConsoleSetup, ManDb,             │
+│                  KernelHooks, Ppp, Unbound, PamNamespace, Smartmontools, Runit, Motd,            │
+│                  DebugShell, Networkd, UdevShells, OpenSsh, DocumentationExamples, Python,       │
+│                  OpenSslMisc, PackageHelpers, UnrecipedExamples, RootStoreExamples,              │
+│                  ZfsTestSuite, VimMacros                                                         │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
-│ Took             15.5 s                                                                          │
-│ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
+│ Took             9.3 s                                                                           │
+│ Secrets          3 named, all in the vault                                                       │
 │ Vault            opened by the TPM, sealed to this machine's boot measurements -- by atomos      │
 │                  Setup at installation, and by the machine itself again at its first start       │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw01                            because its name in the project, line 35            │
-│ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
-│                                              project file                                        │
-│ resolver     this machine, on the loopback   because it serves private                           │
-│ forwarding   on                              because it serves private                           │
-│ dnssec       every answer checked against    because it serves private, and its clients ask it   │
-│              the root's keys                                                                     │
-│ persistence  on the pool system              because an installation, which is the default       │
-│                                              target, has a pool, so what it keeps there -- its   │
-│                                              journal, its runtime vault, the datasets it mounts  │
-│                                              -- outlives a boot                                  │
-│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
-│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
-│                                              per kernel, and signs its module with the machine's │
-│                                              Secure Boot db key                                  │
-│ arc          at most 50 % of the memory      because half the memory caches the pools, and half  │
-│                                              is left to what the machine runs, whose own caches  │
-│                                              a cache that grows into all of it would push out    │
-│ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
-│              days, a tenth of the pool at    dataset of its own there; the journal is security   │
-│              most                            evidence, and the project's                         │
-│                                              `retention.security_evidence` says 90 days, line 41 │
-│                                              of its file                                         │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
-│              microcode, loaded early; the    of its file                                         │
-│              general firmware                                                                    │
-│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
-│              ptbtime4.ptb.de,                each of PTB's, Netnod's and TimeNL's, which keep or │
-│              sth1.nts.netnod.se,             carry Germany's, Sweden's and the Netherlands'      │
-│              sth2.nts.netnod.se,             legal time, so that an operator that lies is        │
-│              ntppool3.time.nl,               outvoted                                            │
-│              ntppool4.time.nl, over NTS                                                          │
-│ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
-│                                              first host                                          │
-│ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │
-│              external                        is given the address                                │
-│ names        on private: files as            because this machine runs private, and the          │
-│              192.168.10.5                    project's other machines on it are asked for there, │
-│                                              by their names                                      │
-│ exposure     nothing                         because the internet reaches into external, and     │
-│                                              reaches what is named for it there                  │
-│ built        uki                             because `target: installation`, line 83: an         │
-│                                              installation boots its UKI, which the installer     │
-│                                              lays onto the machine's disks                       │
+│ host name       gw01                            because its name in the project, line 47         │
+│ timezone        Europe/Berlin                   because its site's `timezone`, line 14 of the    │
+│                                                 project file                                     │
+│ plane           the project's Management Plane  because the project's `plane`, the one place a   │
+│                 runs on files                   managed project writes (Q-511, Q-621)            │
+│ resolver        this machine, on the loopback   because it serves private, admin                 │
+│ forwarding      on                              because it serves private, admin                 │
+│ dnssec          every answer checked against    because it serves private, admin, and its        │
+│                 the root's keys                 clients ask it                                   │
+│ upstream        asked over TLS on port 853, as  because every resolver `dns.upstream` names,     │
+│                 dns.quad9.net                   from line 62, is one atomos knows, and all prove │
+│                                                 that name                                        │
+│ threats         refused as the feeds list       because this machine resolves upstream, and the  │
+│                 them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its    │
+│                 (CC0 1.0, for any use)          file)                                            │
+│ exempt                                                                                           │
+│ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
+│ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, ntppool3.time.nl, │
+│ ntppool4.time.nl, nvd.nist.gov, objects.githubusercontent.com, office.example.com,               │
+│ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
+│ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
+│ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
+│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.spamhaus.org                                │
+│                                                 because what the machine and atomos need         │
+│                                                 themselves -- its domain, the names it serves    │
+│                                                 and reaches, where it takes its updates and its  │
+│                                                 feeds from, the hosts atomos's own tools reach   │
+│                                                 -- whatever a feed lists                         │
+│ blocked         dropped and logged as the       because this machine forwards for others         │
+│                 feeds list them, to and from    (firewall.routes): a client calling a botnet's   │
+│                 every network it forwards for:  controller or a hijacked netblock at a literal   │
+│                 abuse.ch Feodo Tracker (CC0     address, which no resolver sees, is stopped here │
+│                 1.0, for any use), Spamhaus                                                      │
+│                 DROP (Spamhaus's DROP Fair Use                                                   │
+│                 Policy, free of charge and                                                       │
+│                 revocable, credit to The                                                         │
+│                 Spamhaus Project)                                                                │
+│ persistence     on the pool system              because `target: installation` has a pool, so    │
+│                                                 what it keeps there -- its journal, its runtime  │
+│                                                 vault, the datasets it mounts -- outlives a boot │
+│ state           kept on the pool system: Kea's  because the machine has a pool, so each place    │
+│                 leases, the threat feeds'       its services keep state in is a dataset of its   │
+│                 zones and lists and what the    own on it, which outlives a boot:                │
+│                 fetcher knows of each, the      system/atomos-kea at /var/lib/kea,               │
+│                 last time the clock was known   system/atomos-feeds at /var/lib/atomos-feeds,    │
+│                 synchronised                    system/atomos-timesync at                        │
+│                                                 /var/lib/systemd/timesync                        │
+│ state           the last version proven and     because the machine takes updates, and what      │
+│                 marked good kept in the TPM     holds a version while the TPM's minimum is ahead │
+│                                                 of the clock outlives every boot, with a pool or │
+│                                                 without (decision 0078)                          │
+│ filesystem      ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build │
+│                 image's kernel                  compiles the OpenZFS release this atomos pins,   │
+│                                                 once per kernel, and signs its module with the   │
+│                                                 machine's Secure Boot db key                     │
+│ journal         kept on the pool system, a      because it is the pool that holds the machine's  │
+│                 tenth of it at most, 90 days    state, and the journal has a dataset of its own  │
+│                                                 there, which atomos's standard bounds; the       │
+│                                                 journal is security evidence, and the project's  │
+│                                                 `retention.security_evidence` says 90 days, line │
+│                                                 41 of its file                                   │
+│ proprietary     both vendors' processor         because the project's `proprietary: true`, line  │
+│                 microcode, loaded early; the    39 of its file                                   │
+│                 general firmware                                                                 │
+│ address         192.168.10.1/24 on private      because this machine provides private: its       │
+│                                                 range's first host                               │
+│ address         192.168.11.1/28 on admin        because this machine provides admin: its range's │
+│                                                 first host                                       │
+│ address         the PPPoE session's on          because its `pppoe` block dials the session,     │
+│                 external                        which is given the address                       │
+│ names           on private: files as            because this machine runs private, and the       │
+│                 192.168.10.5                    project's other machines on it are asked for     │
+│                                                 there, by their names                            │
+│ trust           the instance's root, among the  because the clock of gw01 is served with a       │
+│                 authorities every client here   certificate of the internal CA, and every        │
+│                 reads                           machine of the project may ask it                │
+│ exposure        nothing                         because the internet reaches into external, and  │
+│                                                 reaches what is named for it there               │
+│ idle timeout    7440 s for a connection out of  because a translator forgets an idle connection  │
+│                 external, the kernel's 432000   after two hours and four minutes at the least    │
+│                 s for every other               (RFC 5382), longer than TCP's keepalive; one     │
+│                                                 routed or to this machine is not taken up again  │
+│                                                 where the SYN proxy answers, and is kept         │
+│ bogons          refused on external             because no sender on the internet has an address │
+│                                                 of the special-purpose blocks (RFC 6890) --      │
+│                                                 where this machine's own address there is one    │
+│                                                 the internet routes to                           │
+│ fragments       to this machine, dropped on     because nothing this machine runs or translates  │
+│                 private and admin               there takes one: no service over UDP of the      │
+│                                                 operator's, no WireGuard, no link, no TCP port   │
+│                                                 the internet reaches, nothing translated out of  │
+│                                                 it                                               │
+│ connections     6 % of the memory, 131072       because this machine carries other machines'     │
+│                 entries at least                connections: it serves a network, or the         │
+│                                                 internet reaches something of its (measurement   │
+│                                                 0097)                                            │
+│ ingress         XDP on private (early, dhcp,    because what the ruleset drops anyway is dropped │
+│                 storm), admin (early, storm)    before the stack, DHCP is limited per client     │
+│                                                 where Kea's packet socket sees a frame before    │
+│                                                 the ruleset, and broadcast and multicast where   │
+│                                                 this machine provides the network (decision      │
+│                                                 0086)                                            │
+│ velocity brake  each update counted per         because the machine takes updates, and the       │
+│                 administrator and for the       project's file writes no brake limits: atomos's  │
+│                 project by what it does to      defaults (decision 0097)                         │
+│                 what this machine trusts --                                                      │
+│                 administrator grants at most                                                     │
+│                 3/h and 5/d by one                                                               │
+│                 administrator, 6/h and 10/d by                                                   │
+│                 all, administrator removals at                                                   │
+│                 most 5/h and 10/d by one                                                         │
+│                 administrator, 10/h and 20/d                                                     │
+│                 by all, publications at most                                                     │
+│                 5/h and 20/d by one                                                              │
+│                 administrator, 10/h and 40/d                                                     │
+│                 by all, weakenings at most 5/h                                                   │
+│                 and 10/d by one administrator,                                                   │
+│                 10/h and 20/d by all -- and                                                      │
+│                 one past a limit, or wanting                                                     │
+│                 four eyes or the recovery key,                                                   │
+│                 not written until an approval                                                    │
+│                 names every act                                                                  │
+│ built           uki                             because `target: installation`, line 98: an      │
+│                                                 installation boots its UKI, which the installer  │
+│                                                 lays onto the machine's disks                    │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
-│ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
-│ verity  4.0 MiB (4239360 bytes)      gw.root-verity.raw                                          │
-│ loader  123.6 KiB (126616 bytes)     gw.loader.efi                                               │
+│ uki     41.7 MiB (43714448 bytes)    gw.efi                                                      │
+│ system  295.9 MiB (310243328 bytes)  gw.root.raw                                                 │
+│ verity  4.7 MiB (4927488 bytes)      gw.root-verity.raw                                          │
+│ loader  122.9 KiB (125840 bytes)     gw.loader.efi                                               │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
-│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Memory         1280 MiB to boot and run, 126 MiB of it the boot's at its peak                    │
 │ Processors     1                                                                                 │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
 │ Disks          2 of at least 20.0 GB each                                                        │
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
+note: the image carries the machine's own vault, examples/office/atomos.project.keys/gw01/vault, which holds ca_root (for networks.role, line 47), pppoe-isp (for networks.pppoe.password, line 55), receiver_gw01 (for atomos.project.yaml: administrators, line 59): the entries its configuration refers to, and no other of the project's. Its passphrase is in the project's vault
+warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
 │ Cache      /home/builder/.cache/atomos                                                           │
-│ Collected  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                 │
+│ Collected  nothing freed; 1.5 GiB kept; the root of a record that is gone taken away; 33.5 MiB   │
+│            retained besides, outside every cap: the recipes' sources                             │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

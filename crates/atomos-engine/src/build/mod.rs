@@ -256,6 +256,10 @@ pub enum Error {
     #[error(transparent)]
     Tooling(#[from] tooling::Refusal),
 
+    /// The caches of the finished tree could not be made (roadmap M15.102).
+    #[error(transparent)]
+    Caches(#[from] crate::image_caches::Error),
+
     /// The UKI could not be written.
     #[error(transparent)]
     Output(#[from] crate::outputs::Error),
@@ -648,6 +652,8 @@ fn held(
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
+    // What follows only takes the package tooling out and makes the caches
+    // of what is here (roadmap M15.102), adding nothing the audit asks about.
     progress::stage(watching, at.audit, || {
         audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
     })?;
@@ -661,6 +667,9 @@ fn held(
     // tooling goes, and the list of what the image carries is written in its
     // place (Q-402).
     let tooling = without_tooling(&mut assembled, &packages, watching, at)?;
+    // Every file is in: the caches the image's programs read are made from
+    // them.
+    caches_made(&mut assembled.rootfs, watching, at)?;
     let makeshifts = makeshifts(config, &mut assembled)?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
@@ -1139,6 +1148,22 @@ fn without_tooling(
         removed: taken.packages,
         kept: taken.kept,
     })
+}
+
+/// The caches of the finished tree made ([`crate::image_caches`]). The
+/// record does not name them among what atomos laid: they are made from the
+/// image's own packages, so two images of one project hold two of each,
+/// where that list holds one build of every thing (decision 0318).
+fn caches_made(
+    rootfs: &mut Rootfs,
+    watching: &dyn Progress,
+    at: &progress::At,
+) -> Result<(), Error> {
+    let written = progress::stage(watching, at.caches, || {
+        crate::image_caches::made(rootfs).map_err(Error::from)
+    })?;
+    tracing::info!("made the image's caches: {}", written.join(", "));
+    Ok(())
 }
 
 /// The declared accounts that do not have the id their names and the others'

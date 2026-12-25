@@ -20,6 +20,7 @@ pub mod disabled;
 pub mod disks;
 pub mod download;
 pub mod facility;
+pub mod image_caches;
 pub mod images;
 pub mod index;
 pub mod integrity;

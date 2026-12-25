@@ -143,10 +143,6 @@ const PLACES: &[(&str, &[&str])] = &[
 /// The triggers taking the tooling out sets off whose work no image keeps:
 /// dpkg would run them, and nothing is lost where it cannot.
 const WORK_NOT_KEPT: &[&str] = &[
-    // The linker's cache, which systemd's ldconfig.service builds again at
-    // every boot from the libraries that are there: the image's writable
-    // /etc starts without the stamp that would keep it from running.
-    "ldconfig",
     // man-db's index of the manual pages, which no image carries: the
     // package facility empties /var/cache/man after every install, and man
     // finds a page without it.
@@ -922,9 +918,14 @@ fn triggered(
             set_off.push((watched.to_owned(), interested(by)));
         }
     }
+    // A trigger whose work the image's caches do again from the finished
+    // tree, once the tooling is out, needs no dpkg (`crate::image_caches`).
+    let done_elsewhere = |trigger: &str| {
+        WORK_NOT_KEPT.contains(&trigger) || crate::image_caches::DONE_AGAIN.contains(&trigger)
+    };
     match set_off
         .into_iter()
-        .find(|(trigger, by)| !removed.contains(by) && !WORK_NOT_KEPT.contains(&trigger.as_str()))
+        .find(|(trigger, by)| !removed.contains(by) && !done_elsewhere(trigger))
     {
         Some((trigger, interested)) => Err(Refusal::Trigger {
             package: package.to_owned(),
@@ -1380,8 +1381,9 @@ mod tests {
         image
             .link("/var/log/dpkg.log", "/dev/null")
             .expect("linked");
-        // The triggers removing them sets off: the linker's cache, and
-        // man-db's index -- neither kept by any image.
+        // The triggers removing them sets off: the linker's cache, which
+        // the image's caches make again from the finished tree, and
+        // man-db's index, which no image keeps.
         image
             .write(
                 "/var/lib/dpkg/info/libapt-pkg7.0:amd64.triggers",

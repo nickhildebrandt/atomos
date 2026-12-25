@@ -3,8 +3,9 @@
 //! The ELF reader, held to what `readelf` says of real programs and
 //! libraries: Debian's own, as an image holds them.
 
-/// The interpreter and the needed libraries, as `readelf` prints them.
-fn readelf(path: &str) -> (Option<String>, Vec<String>) {
+/// The interpreter, the needed libraries and the library's own name, as
+/// `readelf` prints them.
+fn readelf(path: &str) -> (Option<String>, Vec<String>, Option<String>) {
     let out = atomos_testkit::run::command("readelf")
         .args(["--program-headers", "--dynamic", "--wide", path])
         .output()
@@ -25,7 +26,15 @@ fn readelf(path: &str) -> (Option<String>, Vec<String>) {
                 .map(str::to_owned)
         })
         .collect();
-    (interpreter, needed)
+    let soname = said
+        .lines()
+        .filter(|line| line.contains("(SONAME)"))
+        .find_map(|line| {
+            line.split_once("Library soname: [")
+                .and_then(|(_, rest)| rest.strip_suffix(']'))
+                .map(str::to_owned)
+        });
+    (interpreter, needed, soname)
 }
 
 #[test]
@@ -47,9 +56,10 @@ fn readelf_and_the_reader_agree_on_debian_s_programs_and_libraries() {
             continue;
         };
         let read = atomos_image::elf::read(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
-        let (interpreter, needed) = readelf(path);
+        let (interpreter, needed, soname) = readelf(path);
         assert_eq!(read.interpreter, interpreter, "{path}");
         assert_eq!(read.needed, needed, "{path}");
+        assert_eq!(atomos_image::elf::soname(&bytes), Ok(soname), "{path}");
     }
 }
 
