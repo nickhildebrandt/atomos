@@ -52,10 +52,13 @@
 //!
 //! The log's checkpoint is signed by a composite key made from a seed the
 //! project's vault keeps, [`SEED`], made on the register's first write and
-//! never printed; its public half, the verifier, is kept in the register's
-//! directory, so that a push reads the register without the vault.
-//! Whoever can write the project's directory can replace the register and
-//! its verifier together, as they can take it away: said, not hidden.
+//! never printed -- written into the vault, as every write of it is, through
+//! the vault's guard (REQ-VAULT-287): the command's own, which each function
+//! that may make the seed is given. Its public half, the verifier, is kept
+//! in the register's directory, so that a push reads the register without
+//! the vault. Whoever can write the project's directory can replace the
+//! register and its verifier together, as they can take it away: said, not
+//! hidden.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -207,16 +210,19 @@ impl Project {
     }
 }
 
-/// The seed of the register's checkpoint key, from the project's vault --
-/// made there, and the vault written, where it keeps none.
+/// The seed of the register's checkpoint key, from the project's vault,
+/// which `guard` holds -- made there, and the vault written through the
+/// guard, where it keeps none: the command's own guard, which every caller
+/// holds over the vault (REQ-VAULT-287), since a lock taken again here
+/// would wait on the command itself.
 ///
 /// # Errors
 ///
 /// A vault that does not open or cannot be written, randomness the machine
 /// cannot produce, or an entry that is no seed.
-fn seed(project: &Path, key: &PrivateKey) -> Result<atomos_secret::Key, Error> {
-    let path = vault::beside(project);
-    let mut opened = vault::opened_with(project, key)?;
+fn seed(guard: &mut vault::Guard, key: &PrivateKey) -> Result<atomos_secret::Key, Error> {
+    let path = guard.path().to_owned();
+    let mut opened = guard.opened_with(key)?;
     if !opened.holds(SEED) {
         let mut made = Buffer::with_capacity(KEY);
         made.resize(KEY);
@@ -225,7 +231,8 @@ fn seed(project: &Path, key: &PrivateKey) -> Result<atomos_secret::Key, Error> {
         opened
             .put_generated(SEED, &made)
             .context("putting the register's checkpoint key in")?;
-        vault::write_project(&path, &opened)
+        guard
+            .write(&opened)
             .with_context(|| format!("keeping {SEED} in {}", path.display()))?;
     }
     let held = opened.get(SEED)?;
@@ -263,22 +270,23 @@ fn kept_with(
     Ok((kept, verifier))
 }
 
-/// The register of `project`, opened by its writer with the key `key`
-/// opens the vault with: its checkpoint key made from the vault's seed, its
-/// verifier kept beside its log -- written where it is not, and held to the
-/// key where it is -- and the seed.
+/// The register of the project whose vault `guard` holds, opened by its
+/// writer with the key `key` opens the vault with: its checkpoint key made
+/// from the vault's seed ([`seed`]), its verifier kept beside its log --
+/// written where it is not, and held to the key where it is -- and the
+/// seed.
 ///
 /// # Errors
 ///
 /// The vault's, a verifier kept that is not the checkpoint key's, and
 /// [`kept::Error`].
 fn opened(
-    project: &Path,
+    guard: &mut vault::Guard,
     read: &Project,
     key: &PrivateKey,
 ) -> Result<(Kept<Composite>, atomos_secret::Key), Error> {
-    let root = directory(project);
-    let seed = seed(project, key)?;
+    let root = directory(guard.project());
+    let seed = seed(guard, key)?;
     let (kept, verifier) = kept_with(&root, &read.name, &seed)?;
     let file = root.join(VERIFIER);
     // Every caller read the register first ([`read`]), by this verifier
@@ -297,21 +305,21 @@ fn opened(
     Ok((kept, seed))
 }
 
-/// The register of `project` opened by its writer, as every command that
-/// logs opens it ([`opened`]): an act a run cut short left pending finished
-/// first ([`finished`]).
+/// The register of the project whose vault `guard` holds, opened by its
+/// writer, as every command that logs opens it ([`opened`]): an act a run
+/// cut short left pending finished first ([`finished`]).
 ///
 /// # Errors
 ///
 /// As [`opened`] and [`finished`].
 fn writer(
-    project: &Path,
+    guard: &mut vault::Guard,
     read: &Project,
     key: &PrivateKey,
     output: &Output,
 ) -> Result<(Kept<Composite>, atomos_secret::Key), Error> {
-    let (mut kept, seed) = opened(project, read, key)?;
-    finished(project, read, &mut kept, output)?;
+    let (mut kept, seed) = opened(guard, read, key)?;
+    finished(guard.project(), read, &mut kept, output)?;
     Ok((kept, seed))
 }
 
@@ -744,7 +752,8 @@ fn confirmed(
 /// said: the act, the machine's standing now, and every alert and alarm
 /// the velocity brake logged it with. Both are judged by the register's
 /// rule first ([`judged`]): the vault's seed, the register's directory and
-/// its verifier are made for an act the rule logs alone.
+/// its verifier are made for an act the rule logs alone -- the seed written
+/// through the vault's guard, taken here, as nothing before holds it.
 ///
 /// # Errors
 ///
@@ -759,7 +768,8 @@ fn written(
     let (_, founding) = judged(project, read, (key, &signed), machine)?;
     let limits = crate::brake::project_limits(project)?;
     let at = now()?;
-    let (mut kept, _) = writer(project, read, key, output)?;
+    let mut guard = vault::Guard::taken(project)?;
+    let (mut kept, _) = writer(&mut guard, read, key, output)?;
     if !founding.is_empty() {
         let fingerprint = key.public()?.fingerprint();
         let said = founded(&read.name, &fingerprint, &founding, true);
@@ -887,8 +897,9 @@ pub(crate) fn lags(project: &Path, old: &PublicKey) -> Result<bool, Error> {
 }
 
 /// The renewal of the administrator's key `old` to `new` logged in the
-/// register of the project whose file is `project`, where it keeps one and
-/// lists `old` unremoved: one act (Q-389), `new` granted to the person
+/// register of the project whose vault `guard` holds -- the renewal's own
+/// guard, told of every vault it wrote -- where it keeps one and lists
+/// `old` unremoved: one act (Q-389), `new` granted to the person
 /// `old` is, with the rights `old` holds, until the day the project's file
 /// says `new` expires, in place of `old`, which it removes -- signed by
 /// `old` alone, the vault opened with `new`, to which the renewal encrypted
@@ -906,10 +917,11 @@ pub(crate) fn lags(project: &Path, old: &PublicKey) -> Result<bool, Error> {
 /// The vault's, a project's file that does not name `new`, and what the
 /// register refuses.
 pub(crate) fn renewed(
-    project: &Path,
+    guard: &mut vault::Guard,
     (old, new): (&PrivateKey, &PrivateKey),
     output: &Output,
 ) -> Result<(), Error> {
+    let project = &guard.project().to_owned();
     let (old_public, new_public) = (old.public()?, new.public()?);
     if !lags(project, &old_public)? {
         return Ok(());
@@ -925,7 +937,7 @@ pub(crate) fn renewed(
         .context("the project's file does not name the renewed key")?;
     let limits = crate::brake::project_limits(project)?;
     let at = now()?;
-    let (mut kept, _) = writer(project, &read, new, output)?;
+    let (mut kept, _) = writer(guard, &read, new, output)?;
     let register = kept.register();
     let administrator = unremoved(register, &old_public)
         .cloned()
@@ -998,7 +1010,7 @@ pub(crate) fn pended(pending: Option<&Pending>) -> Result<(), Error> {
     }
 }
 
-/// The act of the register of the project whose file is `project` that
+/// The act of the register of the project whose vault `guard` holds that
 /// `made` makes -- its kind and body, about the key `public` -- signed by
 /// `key`: judged as it is logged, by the register's rule, a renewal's
 /// expiry and the velocity brake ([`Kept::weigh`]), once an act a run cut
@@ -1010,17 +1022,18 @@ pub(crate) fn pended(pending: Option<&Pending>) -> Result<(), Error> {
 /// A register that does not read, what the register refuses, randomness the machine cannot produce, and a vault that `key`
 /// does not open.
 fn pending(
-    project: &Path,
+    guard: &mut vault::Guard,
     (key, public): (&PrivateKey, &PublicKey),
     made: impl FnOnce(&Register) -> Option<(Kind, Body)>,
     output: &Output,
 ) -> Result<Option<Pending>, Error> {
+    let project = &guard.project().to_owned();
     let read = Project::read(project)?;
     if self::read(project, &read)?.is_none() {
         return Ok(None);
     }
     let limits = crate::brake::project_limits(project)?;
-    let (kept, seed) = writer(project, &read, key, output)?;
+    let (kept, seed) = writer(guard, &read, key, output)?;
     let register = kept.register();
     let Some((kind, body)) = made(register) else {
         return Ok(None);
@@ -1043,7 +1056,7 @@ fn pending(
     }))
 }
 
-/// The act of the register of the project whose file is `project` that
+/// The act of the register of the project whose vault `guard` holds that
 /// `change`, signed by `key`, is -- judged before the project's file is
 /// written, so that a change the register refuses changes nothing
 /// ([`pending`]): a grant judged by the register's rule as any act is, a
@@ -1057,7 +1070,7 @@ fn pending(
 /// As [`pending`], and randomness the machine cannot produce for a person
 /// admitted.
 pub(crate) fn listing(
-    project: &Path,
+    guard: &mut vault::Guard,
     key: &PrivateKey,
     change: &Change<'_>,
     output: &Output,
@@ -1091,10 +1104,10 @@ pub(crate) fn listing(
             .map(|_| (Kind::Scope, Body::Scope(rights.clone()))),
         Change::Removal(public) => unremoved(register, public).map(|_| (Kind::Removal, Body::Bare)),
     };
-    pending(project, (key, public), made, output)
+    pending(guard, (key, public), made, output)
 }
 
-/// The act of the register of the project whose file is `project` naming
+/// The act of the register of the project whose vault `guard` holds naming
 /// `recovery` its recovery key -- at the key's making and at every
 /// replacement, counted as an administrator added (decision 0097) --
 /// signed by `key`, judged before the project's file is written
@@ -1104,13 +1117,13 @@ pub(crate) fn listing(
 ///
 /// As [`pending`].
 pub(crate) fn recovering(
-    project: &Path,
+    guard: &mut vault::Guard,
     key: &PrivateKey,
     recovery: &PublicKey,
     output: &Output,
 ) -> Result<Option<Pending>, Error> {
     let made = |_: &Register| Some((Kind::Recovery, Body::Recovery(recovery.clone())));
-    pending(project, (key, recovery), made, output)
+    pending(guard, (key, recovery), made, output)
 }
 
 /// `pending`, the act [`listing`] or [`recovering`] judged and [`pended`]
@@ -1211,4 +1224,45 @@ fn finished(
         }
     }
     crate::admin::taken_away(&file)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_secret::Buffer;
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::project;
+
+    use super::{SEED, seed};
+    use crate::vault;
+
+    /// A vault whose entry is no seed of the key's length makes no key, and
+    /// says so: the vault laid down through its one writer, the guard, as no
+    /// command of atomos lays it.
+    #[test]
+    fn a_vault_whose_entry_is_no_seed_of_the_key_s_length_makes_no_key() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-register-seed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = directory.path().join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  - \
+             name: gw\n    instances: one\n",
+        )
+        .expect("a project");
+        let key = PrivateKey::generate().expect("a key");
+        let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        made.anchored(&vault::anchor_now(&project).expect("an anchor"))
+            .expect("anchored");
+        made.put_generated(SEED, &Buffer::from(&[1; 5][..]))
+            .expect("put");
+        let mut guard = vault::Guard::taken(&project).expect("taken");
+        guard.write_anew(&made).expect("written");
+        let refused = seed(&mut guard, &key)
+            .map(|_| ())
+            .expect_err("a seed of five bytes");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("is no seed of 32 bytes"), "{said}");
+    }
 }
