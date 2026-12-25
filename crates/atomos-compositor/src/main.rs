@@ -50,10 +50,10 @@
 //! damage against it drawn whole on, and off again
 //! (`atomos_compositor::compose`). It serves its privileged interfaces on
 //! the session's bus `--bus ADDRESS` names, where it names one
-//! (`interfaces`), which comes after the screen; and once it serves, as its
-//! session's display server, a desktop's starts on that bus the session's
-//! target `--session-target UNIT` names, which comes after the bus
-//! (`starting`). A desktop's keeps whether its session is locked in its
+//! (`interfaces`), which comes after the screen; and once it serves and its
+//! first frame is on every monitor, as its session's display server, a
+//! desktop's starts on that bus the session's target `--session-target
+//! UNIT` names, which comes after the bus (`starting`). A desktop's keeps whether its session is locked in its
 //! unit's file descriptor store, and one that comes back after a crash
 //! starts locked where the session was locked (`lock_record`). It says
 //! its entries through atomos-journal (`journal`, decision 0256): by
@@ -138,8 +138,9 @@ struct Asked {
     /// Where it binds its socket and where the session's bus is, as its
     /// unit told it.
     locations: SessionLocations,
-    /// The session's target it starts on the session's bus once it serves,
-    /// where the command line names one.
+    /// The session's target it starts on the session's bus once it serves
+    /// and its first frame is on every monitor, where the command line
+    /// names one.
     session_target: Option<String>,
 }
 
@@ -253,9 +254,6 @@ enum Error {
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
     Socket(#[source] atomos_wayland::socket::Unbound),
-    /// The session's start could not be asked on a thread of its own.
-    #[error("the session's start could not be asked on a thread of its own")]
-    Starting(#[source] std::io::Error),
     /// A kiosk's socket could not be opened to its group.
     #[error("the kiosk's socket could not be opened to its group")]
     SocketMode(#[source] std::io::Error),
@@ -454,8 +452,8 @@ struct Serving {
     /// Its runtime directory, and the session's bus where the command line
     /// named one.
     locations: SessionLocations,
-    /// The session's target it starts once it serves, where the command
-    /// line named one.
+    /// The session's target it starts once it serves and its first frame is
+    /// on every monitor, where the command line named one.
     session_target: Option<String>,
     /// The directory of the firmware's BGRT, for a screen the firmware or
     /// another session handed over: a DRM device's (decision 0269).
@@ -470,8 +468,8 @@ struct Serving {
 /// privileged interfaces served on `serving`'s bus where it names one and
 /// it is the person's own, until SIGTERM, SIGINT or SIGHUP -- or a
 /// greeter's end --, then ended ([`ending`]); a desktop's session's target
-/// started once it serves ([`starting`]), where it names one, locked or
-/// not; says that it serves first, and the outputs it serves on -- what
+/// started once it serves and its first frame is on every monitor
+/// ([`starting`]), where it names one, locked or not; says that it serves first, and the outputs it serves on -- what
 /// the screen found of its monitors follows among the session's lines --
 /// and tells systemd. Its exit status: a greeter's where it served one.
 fn serve<S: session::Screen + 'static>(
@@ -555,12 +553,12 @@ fn serve<S: session::Screen + 'static>(
     if let Profile::Greeter { program, login } = profile {
         session.start_greeter(&program, login, &locations);
     }
-    // Once it serves: the apps the session's target starts connect to it.
+    // Once its first frame is on every monitor: the apps the session's
+    // target starts connect to it, and take no processor from that frame.
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&session, (address, target), start.clone(), say)
-            .map_err(Error::Starting)?;
+        starting::begin(&mut session, (address, target), start.clone(), say);
     }
     session::serve(
         &mut session,

@@ -1324,7 +1324,8 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
 /// The compositor as ada's session's unit starts it (M12.1), read from the
 /// process itself through `port` with `root`'s key: its own program, told
 /// her bus by its address on its command line, and the session's target it
-/// starts there once it serves (M0.203); its runtime directory the
+/// starts there once it serves and its first frame is shown (M0.203); its
+/// runtime directory the
 /// one systemd names for the unit, and of the session's variables PAM set
 /// none it could not reach; and its socket in that directory, hers.
 pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Path) {
