@@ -1299,6 +1299,13 @@ keys:
     reference: GNU coreutils
     not: [tree, directory]
 
+  - word: renewal
+    sense: When a PPPoE session is ended and dialled again before its provider's deadline, `never` or a span of the day.
+    form: singular
+    shape: value
+    source: english
+    not: [reconnect, redial, window]
+
   - word: renewed
     sense: The keys an administrator held before the current one, oldest first, each with the days it was valid and its signature renewing it to the next.
     form: participle

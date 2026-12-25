@@ -751,44 +751,21 @@ fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
     }
 }
 
-/// What the connection tracker is told: on every machine the size of its
-/// table -- a share of the memory, worked out on the machine as
-/// `atomos-connection-table` works it out, or the fixed size; where the SYN
-/// proxy answers, that it takes up no connection in its middle, and the
-/// thresholds `atomos-connection-table` derives from the table; and where the machine
-/// carries other machines' connections, how long it remembers an idle one:
-/// the kernel's five days for one it routes, two hours and four minutes for
-/// one it translates (measurement 0097).
-fn tracking(config: &Config) -> Vec<Expectation> {
-    use crate::filtering::{
-        CONNECTION_BUCKETS_PER_PAGE, CONNECTION_ENTRY, CONNECTION_TABLE_MOST,
-        ESTABLISHED_DEFAULT_SECONDS, ESTABLISHED_SECONDS, connection_share, proxied, translated,
-    };
-    use crate::schema::firewall::CONNECTION_TABLE;
-    let origin = Origin::defaulted("firewall");
-    // The size, as `atomos-connection-table` works it out: the share of the memory over
-    // an entry's bytes, held between the least and the most; the buckets as
-    // many, rounded up to a whole page of them, as the kernel rounds them.
-    let share = connection_share(config);
-    let wanted = match share {
-        Some(share) => format!(
-            "entries=$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * \
-             {share} / 100 / {CONNECTION_ENTRY} )); [ \"$entries\" -ge {CONNECTION_TABLE} ] || \
-             entries={CONNECTION_TABLE}; [ \"$entries\" -le {CONNECTION_TABLE_MOST} ] || \
-             entries={CONNECTION_TABLE_MOST}"
-        ),
-        None => format!("entries={CONNECTION_TABLE}"),
-    };
+/// The table's claim, `firewall:connection_table`: the kernel holds the
+/// size `wanted` works out as `$entries`, and the buckets as many, rounded
+/// up to a whole page of them, as the kernel rounds them.
+fn table(wanted: &str, origin: Origin) -> Expectation {
+    use crate::filtering::CONNECTION_BUCKETS_PER_PAGE;
     let table = "/proc/sys/net/netfilter/nf_conntrack_max";
     let buckets = "/proc/sys/net/netfilter/nf_conntrack_buckets";
-    let mut out = vec![Expectation {
+    Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo 65536 > {table}"),
             mends: format!("{wanted}; echo \"$entries\" > {table}"),
         },
         id: "firewall:connection_table".to_owned(),
         level: Level::Three,
-        origin: origin.clone(),
+        origin,
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -801,7 +778,69 @@ fn tracking(config: &Config) -> Vec<Expectation> {
                 ),
             ],
         },
-    }];
+    }
+}
+
+/// The accounting's claim, `firewall:tracking/accounted`, on a machine
+/// that dials a PPPoE session ([`crate::filtering::accounted`], roadmap
+/// M21.33): the tracker counts what each connection carried and stamps
+/// when it began, the two settings of [`crate::filtering::ACCOUNTED`] 1 as
+/// `sysctl -n` says, which the Network Manager learns the line's quiet time
+/// from. Broken by both turned off.
+fn accounting(origin: Origin) -> Expectation {
+    use crate::filtering::ACCOUNTED;
+    let held = ACCOUNTED.map(|setting| format!("test \"$(sysctl -n {setting})\" = 1"));
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "sysctl -q -w {}",
+                ACCOUNTED.map(|key| format!("{key}=0")).join(" ")
+            ),
+            mends: format!(
+                "sysctl -q -w {}",
+                ACCOUNTED.map(|key| format!("{key}=1")).join(" ")
+            ),
+        },
+        id: "firewall:tracking/accounted".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), held.join(" && ")],
+        },
+    }
+}
+
+/// What the connection tracker is told: on every machine the size of its
+/// table ([`table`]); where the SYN proxy answers, that it takes up no
+/// connection in its middle, and the thresholds `atomos-connection-table`
+/// derives from the table; where the machine carries other machines'
+/// connections, how long it remembers an idle one: the kernel's five days
+/// for one it routes, two hours and four minutes for one it translates
+/// (measurement 0097); and where it dials a PPPoE session, that it counts
+/// and stamps each connection ([`accounting`]).
+fn tracking(config: &Config) -> Vec<Expectation> {
+    use crate::filtering::{
+        CONNECTION_ENTRY, CONNECTION_TABLE_MOST, ESTABLISHED_DEFAULT_SECONDS, ESTABLISHED_SECONDS,
+        connection_share, proxied, translated,
+    };
+    use crate::schema::firewall::CONNECTION_TABLE;
+    let origin = Origin::defaulted("firewall");
+    // The size, as `atomos-connection-table` works it out: the share of the memory over
+    // an entry's bytes, held between the least and the most.
+    let share = connection_share(config);
+    let wanted = match share {
+        Some(share) => format!(
+            "entries=$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * \
+             {share} / 100 / {CONNECTION_ENTRY} )); [ \"$entries\" -ge {CONNECTION_TABLE} ] || \
+             entries={CONNECTION_TABLE}; [ \"$entries\" -le {CONNECTION_TABLE_MOST} ] || \
+             entries={CONNECTION_TABLE_MOST}"
+        ),
+        None => format!("entries={CONNECTION_TABLE}"),
+    };
+    let mut out = vec![table(&wanted, origin.clone())];
+    if crate::filtering::accounted(config) {
+        out.push(accounting(origin.clone()));
+    }
     let proxied = proxied(config);
     if !proxied.is_empty() {
         out.push(Expectation {

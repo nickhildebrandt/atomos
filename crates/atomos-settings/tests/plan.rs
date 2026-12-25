@@ -17,7 +17,8 @@ use std::path::Path;
 use atomos_ip_address::Family;
 use atomos_network_plan::Authentication;
 use atomos_network_plan::{
-    Addressing, BondMode, InterfaceName, LinkKind, Plan, Rule, WayOut, read,
+    Addressing, BondMode, InterfaceName, LinkKind, Plan, Renewal, Rule, Span, Veto, WayOut, Work,
+    read,
 };
 use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
@@ -79,6 +80,7 @@ fn several() -> (Vec<Declared>, Settings) {
             username: "backup@provider".to_owned(),
             authentication: Authentication::Chap,
             entry: "backup".to_owned(),
+            renewal: Renewal::Within(Span::new(1380, 60).expect("a span")),
         },
         way_out: true,
         place: Some(nth(4)),
@@ -195,7 +197,8 @@ fn golden(case: &str, written: &str) {
 
 /// The plan of a machine that binds.
 fn planned(declared: &[Declared], settings: &Settings) -> Plan {
-    plan(declared, settings).unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
+    plan(declared, &[], settings)
+        .unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
 }
 
 #[test]
@@ -230,7 +233,7 @@ fn networks_that_come_to_one_link_s_name_are_refused_at_the_build() {
          network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n",
     )
     .expect("settings");
-    let refused = plan(&networks, &settings).expect_err("one name twice");
+    let refused = plan(&networks, &[], &settings).expect_err("one name twice");
     assert_eq!(
         atomos_error::said(&refused),
         "the networks make a network plan the Network Manager would refuse: the network plan \
@@ -635,6 +638,70 @@ fn a_wireguard_network_is_its_tunnel_and_a_joined_one_a_tunnel_beside_the_wire()
     assert_eq!(peers[0].allowed.len(), 2);
 }
 
+/// Verifies: M21.33 (Q-588's Q2) -- a session is renewed as its network
+/// declares: learnt, the standard, `never`, or within a span of the day.
+/// Technique: partition over the three renewals. Oracle: specification (the
+/// declaration, carried whole into the plan's session).
+#[test]
+fn a_session_is_renewed_as_its_network_declares() {
+    for renewal in [
+        Renewal::Learnt,
+        Renewal::Never,
+        Renewal::Within(Span::new(180, 300).expect("a span")),
+    ] {
+        let mut networks = uplink(Authentication::Chap);
+        if let Address::Pppoe {
+            renewal: declared, ..
+        } = &mut networks[2].address
+        {
+            *declared = renewal;
+        }
+        let made = planned(&networks, &dialled("tagged"));
+        assert_eq!(
+            made.sessions
+                .iter()
+                .map(|session| session.renewal)
+                .collect::<Vec<_>>(),
+            [renewal]
+        );
+    }
+}
+
+/// Verifies: M21.33 (research pppoe-experience section 4.2) -- the units
+/// whose run defers a renewal are the plan's as the image gives them, each
+/// once, in the order of their names whatever the order given, and a unit
+/// given twice is refused at the build. Technique: partition (none, several
+/// out of order, one twice). Oracle: specification (the plan's reader).
+#[test]
+fn the_plan_holds_the_image_s_vetoes_each_once_in_the_order_of_their_units() {
+    let veto = |work: Work, unit: &str| Veto {
+        work,
+        unit: unit.to_owned(),
+    };
+    let given = [
+        veto(Work::Update, "atomos-update-receive@.service"),
+        veto(Work::Backup, "atomos-backup-snapshot-data.service"),
+        veto(Work::Backup, "atomos-backup-pull-files.service"),
+    ];
+    let networks = uplink(Authentication::Chap);
+    let settings = dialled("tagged");
+    assert_eq!(planned(&networks, &settings).vetoes, [] as [Veto; 0]);
+    let made = plan(&networks, &given, &settings)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        made.vetoes,
+        [given[2].clone(), given[1].clone(), given[0].clone()]
+    );
+    assert_eq!(read(made.json().as_bytes()).ok(), Some(made));
+    let twice = [given[1].clone(), given[1].clone()];
+    let refused = plan(&networks, &twice, &settings).expect_err("a unit twice");
+    assert!(
+        atomos_error::said(&refused).contains("atomos-backup-snapshot-data.service"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 #[test]
 fn an_ssid_is_held_as_it_is_broadcast() {
     for (ssid, _) in AWKWARD_SSIDS {
@@ -646,7 +713,7 @@ fn an_ssid_is_held_as_it_is_broadcast() {
 /// What `plan` refuses `declared` with, bound by `settings`, which the
 /// profiles refuse it with too: the whole sentence.
 fn refused_as_profiles_refuse(declared: &[Declared], settings: &Settings) -> String {
-    let refused = plan(declared, settings).expect_err("refused");
+    let refused = plan(declared, &[], settings).expect_err("refused");
     let theirs = profiles(declared, settings).expect_err("refused by the profiles");
     assert_eq!(refused, theirs);
     refused.to_string()
@@ -719,7 +786,9 @@ fn a_binding_the_profiles_refuse_the_plan_refuses_with_the_same_words() {
 /// sentence.
 fn unplannable(declared: &[Declared], settings: &Settings) -> String {
     profiles(declared, settings).expect("the profiles take it");
-    plan(declared, settings).expect_err("refused").to_string()
+    plan(declared, &[], settings)
+        .expect_err("refused")
+        .to_string()
 }
 
 #[test]

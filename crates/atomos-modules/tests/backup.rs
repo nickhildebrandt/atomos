@@ -638,6 +638,60 @@ fn a_hub_that_pulls_nobody_admits_no_key_and_knows_no_host() {
     }
 }
 
+/// Verifies: M21.33 (research pppoe-experience section 4.2) -- the units a
+/// machine's vetoes name for its backup are units its image carries, each
+/// with the timer it runs on: on a machine backed up each pool's snapshot,
+/// on its hub each machine's pull; and none where the vault does not open,
+/// as nothing of the backup is written there. Technique: partition (a hub,
+/// a machine of two pools, a machine without a vault). Oracle: the image
+/// the backup module writes.
+#[test]
+fn every_unit_a_backup_vetoes_a_renewal_by_is_one_its_image_carries() {
+    let second = "  - name: media\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \
+                  datasets:\n      - name: photos\n        path: /var/lib/photos\n";
+    let (keeper, files) = site(&files("passphrase", second), "");
+    for (config, expected) in [
+        (&keeper, vec!["atomos-backup-pull-files.service"]),
+        (
+            &files,
+            vec![
+                "atomos-backup-snapshot-data.service",
+                "atomos-backup-snapshot-media.service",
+            ],
+        ),
+    ] {
+        let units: Vec<String> = config.vetoes().into_iter().map(|veto| veto.unit).collect();
+        assert_eq!(units, expected);
+        let image = imaged(config);
+        for unit in &units {
+            let timer = unit.replace(".service", ".timer");
+            for path in [unit, &timer] {
+                assert!(
+                    image
+                        .entry(&format!("/etc/systemd/system/{path}"))
+                        .is_some(),
+                    "{path}"
+                );
+            }
+        }
+    }
+    let mut locked = files;
+    locked.vault = None;
+    assert_eq!(
+        locked
+            .vetoes()
+            .into_iter()
+            .map(|veto| veto.unit)
+            .collect::<Vec<_>>(),
+        [] as [String; 0]
+    );
+    assert!(
+        imaged(&locked)
+            .entry("/etc/systemd/system/atomos-backup-snapshot-data.service")
+            .is_none()
+    );
+}
+
 #[test]
 fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
     let second = "  - name: media\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \

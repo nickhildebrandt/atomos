@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::authentication::Authentication;
 use crate::names::{InterfaceName, SecretReference, VlanId};
+use crate::renewal::{Renewal, Veto};
 
 /// A machine's network plan.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -39,6 +40,9 @@ pub struct Plan {
     pub wlans: Vec<Wlan>,
     /// The VRRP groups the machine is a member of (RFC 9568).
     pub vrrp: Vec<VrrpGroup>,
+    /// The units whose run defers a session's renewal (roadmap M21.33):
+    /// the machine's backups, replications and updates, each once.
+    pub vetoes: Vec<Veto>,
 }
 
 /// A network: its name, the link its traffic is on, how it is addressed
@@ -281,6 +285,9 @@ pub struct Session {
     pub authentication: Authentication,
     /// The vault entry its password is.
     pub password: SecretReference,
+    /// When it is renewed before its provider's deadline (roadmap M21.33,
+    /// Q-588).
+    pub renewal: Renewal,
 }
 
 /// A wireless network the machine joins.

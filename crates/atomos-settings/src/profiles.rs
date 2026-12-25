@@ -51,7 +51,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_network_plan::Authentication;
+use atomos_network_plan::{Authentication, Renewal};
 
 use crate::{Bond, Mode, Settings};
 
@@ -136,6 +136,10 @@ pub enum Address {
         /// The vault entry its password is: the profile leaves the password
         /// to the keyring, which answers with that entry.
         entry: String,
+        /// When it is renewed before its provider's deadline (roadmap
+        /// M21.33): the plan's alone, as NetworkManager's profile has no
+        /// word for it.
+        renewal: Renewal,
     },
 }
 
