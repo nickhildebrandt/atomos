@@ -27,6 +27,7 @@ carried = false
 domain = "desktop/session/scan-service"
 renamed = "atomos-scan-service"
 role = "service"
+serves = ["Scanner"]
 
 [package.metadata.atomos.origin]
 kind = "own"

@@ -14,6 +14,7 @@ domain = "desktop/apps/clocks"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+serves = ["Clocks.Alarms"]
 
 [package.metadata.atomos.origin]
 kind = "ported"
