@@ -216,6 +216,88 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
     );
 }
 
+/// Requirement: systemd's build took every switch its recipe asks -- what
+/// it keeps on purpose (polkit for logind's console switch, decision 0293;
+/// the BPF framework that makes the walls hold, archreview-r29; `AppArmor`,
+/// Q-576; resolved for multicast DNS alone, Q-574; PID 1's metrics,
+/// D-20261223-1738) and what it leaves out -- and no option of the build is
+/// the build host's: every option its record leaves `auto` is a meson
+/// feature, which `-Dauto_features=disabled` disables; every run-check of
+/// its configuration ran its program, and none reads the build host's
+/// `/etc` (brief systemdrecipe, item 1;
+/// archreview-r30 and r38 addenda). Technique: integration over the
+/// records the plan's own `meson setup` wrote, systemd v263 on a build VM
+/// (atomos-build11, 2026-12-24, Clang 19, meson 1.7.0); error guessing --
+/// the record of a build that dropped polkit. Oracle: the upstream records
+/// themselves, and meson's documented `auto_features`.
+#[test]
+fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
+    let build = line_build("systemd");
+    let text = record("systemd/intro-buildoptions.json");
+    let effective = held(&build, &text).expect("taken as asked");
+    for (option, value) in [
+        ("auto_features", "disabled"),
+        ("polkit", "enabled"),
+        ("bpf-framework", "enabled"),
+        ("apparmor", "enabled"),
+        ("report", "enabled"),
+        ("resolve", "true"),
+        ("nss-resolve", "enabled"),
+        ("default-mdns", "resolve"),
+        ("dns-servers", ""),
+        ("sbat-distro", ""),
+        ("vmlinux-h", "disabled"),
+        ("oomd", "false"),
+        ("initrd", "false"),
+        ("mountfsd", "true"),
+        ("nsresourced", "true"),
+        ("mode", "release"),
+        ("system-alloc-uid-min", "100"),
+        ("system-uid-max", "999"),
+        ("system-alloc-gid-min", "100"),
+        ("system-gid-max", "999"),
+    ] {
+        assert_eq!(
+            effective.entries.get(option).map(String::as_str),
+            Some(value),
+            "{option}"
+        );
+    }
+    // Every option left `auto` is a feature -- its choices meson's three --
+    // which the plan's `auto_features` disables: none is the host's.
+    let options: Vec<serde_json::Value> = serde_json::from_str(&text).expect("the record");
+    let feature = serde_json::json!(["enabled", "disabled", "auto"]);
+    let left: Vec<&str> = options
+        .iter()
+        .filter(|option| option["value"] == "auto")
+        .filter(|option| option["choices"] != feature)
+        .filter_map(|option| option["name"].as_str())
+        .collect();
+    assert_eq!(left, Vec::<&str>::new());
+    // A build that dropped polkit is refused.
+    let dropped = text.replacen(
+        "\"name\": \"polkit\",\n    \"value\": \"enabled\"",
+        "\"name\": \"polkit\",\n    \"value\": \"disabled\"",
+        1,
+    );
+    assert_ne!(dropped, text, "the record names polkit as meson writes it");
+    assert_eq!(
+        differences(held(&build, &dropped)),
+        ["-Dpolkit=enabled: requested enabled, effective disabled"]
+    );
+    // Every run-check of its configuration ran its program.
+    let log = record("systemd/meson-log.txt");
+    ran(Log::Meson, &log).expect("every run-check ran");
+    // No command of its configuration reads the build host's /etc: an
+    // option left at its default there (the system-account range read
+    // /etc/login.defs) would make the build the host's.
+    let host: Vec<&str> = log
+        .lines()
+        .filter(|line| line.starts_with("Running command:") && line.contains(" /etc/"))
+        .collect();
+    assert_eq!(host, Vec::<&str>::new());
+}
+
 /// Requirement: under `-Dauto_features=disabled`, which every meson plan
 /// sets and holds, no `auto` feature is decided by the build host: a
 /// feature no switch names stays `auto` in the record, and the build

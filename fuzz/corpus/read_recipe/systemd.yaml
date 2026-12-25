@@ -1,0 +1,872 @@
+# systemd v263, the newest stable release (D-20261223-0713; upstream keeps no
+# long-term series, docs/BACKPORTS.md), built by atomos from GitHub's archive
+# of the tag Luca Boccassi signed, whose tree was proven the tag's when the
+# source was pinned (docs/build/recipes.md, "What the tag proves"). The
+# signing key is his primary key A9EA9081...BC8C7E2E with the signing subkey
+# AC24AAC7...CD77241E.
+#
+# Every part atomos does not use or replaces is left out by systemd's own
+# switches, never by a patch or a deletion behind the build's back
+# (D-20261223-0720): meson runs with -Dauto_features=disabled, so every
+# feature below that is not enabled is off whatever the build host holds,
+# and a feature enabled fails at configure where its library is missing.
+# The options that are no features but read the build host when left at
+# their default are set here: split-bin (whether the host's /usr/sbin is a
+# link, meson.build:104-105), sbat-distro (the host's /etc/os-release,
+# src/boot/meson.build:116-122), vmlinux-h (the host's running kernel's BTF,
+# src/bpf/meson.build:264-278), the completion directories (pkg-config),
+# and the system-account range (the host's /etc/login.defs,
+# meson.build:936-959), set to Q-125's range for services, 100 to 999.
+#
+# What replaces each part left out: networkd -- atomos-network-manager
+# (0121); timesyncd -- ntpd-rs (Q-632); homed and userdb -- the accounts and
+# the login daemon (0270); machined, nspawn, importd, portabled -- k3s and
+# KubeVirt (0047); repart, sysupdate, kernel-install, ukify -- the engine,
+# which lays the disk and builds the UKI, and atomos-update; cryptsetup,
+# veritysetup -- ZFS's encryption and atomos-init's verity; journal-remote
+# and journal-upload -- atomos-node (0122); the initrd's units -- atomos-init
+# is the initramfs. environment.d and the XDG autostart generator serve a
+# person's service manager, which atomos does not run (D-20261223-0802).
+# oomd is off until it is measured on the laptop (decision 0354).
+#
+# What is kept and why it needs its switch: AppArmor confines services
+# (Q-576), loaded by dlopen; polkit, because logind's chvt check allows
+# every caller where polkit is compiled out (src/login/logind-polkit.c:
+# 24-28; decision 0293 rule 2) -- atomos's own authority answers
+# org.freedesktop.PolicyKit1, no polkit daemon ships; the BPF framework,
+# without which RestrictFileSystems=, RestrictNetworkInterfaces= and
+# SocketBindAllow=/Deny= are accepted and enforce nothing (archreview-r29
+# R29-6); resolved and nss-resolve for .local by multicast DNS on a desktop
+# (Q-574), resolving only -- it never announces the machine's name or
+# answers a neighbour (default-mdns=resolve) -- with no unicast DNS of its
+# own: no fallback servers, no LLMNR, no DNS over TLS -- Unbound resolves;
+# report, for PID 1's metrics over
+# io.systemd.Metrics (D-20261223-1738); mountfsd and nsresourced, the first
+# choice for a development environment's id mapping without admin rights
+# (D-20261223-0652, devenvsrevise).
+#
+# Left open: vmlinux-h. The BPF programs that need the kernel's types --
+# nsresourced's user-namespace restriction (without it nsresourced offers no
+# user namespace at all, src/nsresourced/nsresourced-manager.c:245-255),
+# RestrictFileSystemAccess='s trusted execution, the sysctl and varlink
+# monitors -- need a vmlinux.h made from the line's kernel (its BTF), an
+# input of this recipe from the kernel's (01-kernelline, 02-recipekeys).
+# Generated from the build host's own kernel it would be the host's, so it
+# is off until that input exists. IPE's policy loader waits for the
+# coordinator's ruling on IPE for the one kernel (Q-578).
+#
+# The ids: of the 21 groups systemd's basic.conf makes, root's 0 and
+# nobody's 65534 are fixed by systemd itself and the other 19 take the id
+# the line fixed for them by their <group>-gid switch (decision 0026 as
+# amended); the journal's group and the resolver's account take the id
+# Q-125's digest gives their names, so that no id of the base is allocated
+# when an image is laid. The compiled hwdb (hwdb.bin) is
+# made from the installed hwdb.d by `systemd-hwdb update` where an image is
+# composed; its vendor files stay (the coordinator, 2026-12-23).
+#
+# `meson test` runs 1858 tests; in an unprivileged build root without a
+# delegated cgroup three fail by their environment, not by the build
+# (test-cgroup-setup: no cgroup to create, EACCES; test-sd-device: no mount
+# namespace, EPROTO; test-sd-device-monitor: no netlink uevent send, EPERM).
+name: systemd
+version: "263"
+tag: v263
+released: 2026-12-17T14:42:53Z
+licence:
+  expression: LGPL-2.1-or-later
+  verified_in: [LICENSES/README.md:15-23]
+source:
+  url: https://github.com/systemd/systemd/archive/refs/tags/v263.tar.gz
+  sha256: 0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851
+  size: 21140902
+  tag:
+    file: systemd-v263.tag
+    sha256: c96563f9588f4e9d6e93a16f51bd9f35614666b0b9cc15a36d8eb107673bcfd9
+    object: c01fc432079fd11d80c7bc1f942dcb833db37fbb
+    commit: 43cffb16c8aa4da3a4511c8636e3ec925fab15c3
+    tree: 834c16b6e88742131679d46bd097d1355289c123
+    key:
+      file: systemd.asc
+      sha256: 210f02eae5e2b43b00ce1db3b108296484f97ccb83112d0a09a4a142f79f60cb
+watch:
+  github: systemd/systemd
+  fixes_in: point
+build:
+  meson:
+    switches:
+      - set: mode
+        value: release
+        verified_in: ["meson_options.txt:12-13", "meson.build:58-59,647-652"]
+        reason: {row: M24.78}
+      - set: experimental
+        value: disabled
+        verified_in: ["meson_options.txt:14-15", "meson.build:61-65"]
+        reason: {row: M24.78}
+      - set: split-bin
+        value: "true"
+        verified_in: ["meson_options.txt:142-143", "meson.build:104-110,140,785-803"]
+        reason: {row: M24.78}
+      - set: initrd
+        value: "false"
+        verified_in: ["meson_options.txt:123-124", "meson.build:119-121,1825-1835"]
+        reason: {decision: D-20261223-0713}
+      - set: compat-sysv-interfaces
+        value: "false"
+        verified_in: ["meson_options.txt:81-82"]
+        reason: {decision: D-20261223-0713}
+      - set: default-user-shell
+        value: /bin/sh
+        verified_in: ["meson_options.txt:103-104"]
+        reason: {decision: D-20261223-0254}
+      - set: install-sysconfdir
+        value: "false"
+        verified_in: ["meson_options.txt:201-202", "meson.build:151-152"]
+        reason: {row: M24.78}
+      - set: status-unit-format-default
+        value: description
+        verified_in: ["meson_options.txt:144-146", "meson.build:263-266"]
+        reason: {row: M24.78}
+      - set: sysupdated
+        value: disabled
+        verified_in: ["meson_options.txt:269-271", "meson.build:1742-1752"]
+        reason: {decision: D-20261223-0713}
+      - set: binfmt
+        value: "false"
+        verified_in: ["meson_options.txt:169-170"]
+        reason: {decision: D-20261223-0713}
+      - set: coredump
+        value: "false"
+        verified_in: ["meson_options.txt:173-174"]
+        reason: {decision: D-20261223-0713}
+      - set: environment-d
+        value: "false"
+        verified_in: ["meson_options.txt:181-182"]
+        reason: {decision: D-20261223-0802}
+      - set: firstboot
+        value: "false"
+        verified_in: ["meson_options.txt:183-184"]
+        reason: {decision: D-20261223-0713}
+      - set: hibernate
+        value: "false"
+        verified_in: ["meson_options.txt:187-188"]
+        reason: {decision: D-20261223-0713}
+      - set: hostnamed
+        value: "false"
+        verified_in: ["meson_options.txt:191-192"]
+        reason: {decision: D-20261223-0713}
+      - set: kernel-install
+        value: "false"
+        verified_in: ["meson_options.txt:205-206"]
+        reason: {decision: D-20261223-0745}
+      - set: ldconfig
+        value: "false"
+        verified_in: ["meson_options.txt:207-208"]
+        reason: {decision: D-20261223-0713}
+      - set: machined
+        value: "false"
+        verified_in: ["meson_options.txt:213-214"]
+        reason: {decision: "0047"}
+      - set: networkd
+        value: "false"
+        verified_in: ["meson_options.txt:221-222"]
+        reason: {decision: "0121"}
+      - set: nss-myhostname
+        value: "false"
+        verified_in: ["meson_options.txt:227-228"]
+        reason: {decision: D-20261223-0713}
+      - set: oomd
+        value: "false"
+        verified_in: ["meson_options.txt:235-236"]
+        reason: {decision: "0354"}
+      - set: portabled
+        value: "false"
+        verified_in: ["meson_options.txt:237-238"]
+        reason: {decision: D-20261223-0713}
+      - set: quotacheck
+        value: "false"
+        verified_in: ["meson_options.txt:243-244"]
+        reason: {decision: D-20261223-0713}
+      - set: storagetm
+        value: "false"
+        verified_in: ["meson_options.txt:261-262"]
+        reason: {decision: D-20261223-0713}
+      - set: sysext
+        value: "false"
+        verified_in: ["meson_options.txt:263-264"]
+        reason: {decision: D-20261223-0713}
+      - set: sysinstall
+        value: "false"
+        verified_in: ["meson_options.txt:265-266"]
+        reason: {decision: D-20261223-0713}
+      - set: timesyncd
+        value: "false"
+        verified_in: ["meson_options.txt:276-277"]
+        reason: {decision: Q-632}
+      - set: userdb
+        value: "false"
+        verified_in: ["meson_options.txt:282-283"]
+        reason: {decision: "0270"}
+      - set: utmp
+        value: "false"
+        verified_in: ["meson_options.txt:286-287"]
+        reason: {decision: Q-145}
+      - set: varlink-monitord
+        value: "false"
+        verified_in: ["meson_options.txt:290-291"]
+        reason: {decision: D-20261223-0713}
+      - set: xdg-autostart
+        value: "false"
+        verified_in: ["meson_options.txt:300-301"]
+        reason: {decision: D-20261223-0802}
+      - set: ima
+        value: "false"
+        verified_in: ["meson_options.txt:478-479"]
+        reason: {decision: Q-576}
+      - set: ipe
+        value: "false"
+        verified_in: ["meson_options.txt:480-481"]
+        reason: {open: Q-578}
+      - set: smack
+        value: "false"
+        verified_in: ["meson_options.txt:488-489"]
+        reason: {decision: Q-576}
+      - set: idn
+        value: "false"
+        verified_in: ["meson_options.txt:514-515"]
+        reason: {decision: D-20261223-0713}
+      - set: resolve
+        value: "true"
+        verified_in: ["meson_options.txt:253-254"]
+        reason: {decision: Q-574}
+      - set: mountfsd
+        value: "true"
+        verified_in: ["meson_options.txt:219-220"]
+        reason: {decision: D-20261223-0652}
+      - set: nsresourced
+        value: "true"
+        verified_in: ["meson_options.txt:225-226", "src/nsresourced/nsresourced-manager.c:245-255"]
+        reason: {decision: D-20261223-0652}
+      - enable: acl
+        verified_in: ["meson_options.txt:496-497"]
+        reason: {row: M24.78}
+      - enable: apparmor
+        verified_in: ["meson_options.txt:472-473", "meson.build:1279-1282"]
+        reason: {decision: Q-576}
+      - enable: blkid
+        verified_in: ["meson_options.txt:500-501"]
+        reason: {decision: D-20261223-0720}
+      - enable: bootloader
+        verified_in: ["meson_options.txt:580-581"]
+        reason: {row: M24.78}
+      - enable: bpf-framework
+        verified_in: ["meson_options.txt:476-477", "meson.build:1213-1222", "src/bpf/meson.build:1-81"]
+        reason: {decision: D-20261223-0720}
+      - enable: kmod
+        verified_in: ["meson_options.txt:516-517"]
+        reason: {row: M24.78}
+      - enable: libcrypt
+        verified_in: ["meson_options.txt:520-521"]
+        reason: {row: M24.78}
+      - enable: libmount
+        verified_in: ["meson_options.txt:532-533"]
+        reason: {decision: D-20261223-0720}
+      - enable: measure
+        verified_in: ["meson_options.txt:215-216", "meson.build:1698-1703"]
+        reason: {row: M24.78}
+      - enable: nss-resolve
+        verified_in: ["meson_options.txt:231-232"]
+        reason: {decision: Q-574}
+      - enable: openssl
+        verified_in: ["meson_options.txt:536-537"]
+        reason: {row: M24.78}
+      - enable: pam
+        verified_in: ["meson_options.txt:540-541"]
+        reason: {row: M24.78}
+      - enable: pcre2
+        verified_in: ["meson_options.txt:544-545"]
+        reason: {row: M24.78}
+      - enable: polkit
+        verified_in: ["meson_options.txt:482-483", "meson.build:1299-1307", "src/login/logind-polkit.c:8-29"]
+        reason: {decision: "0293"}
+      - enable: report
+        verified_in: ["meson_options.txt:251-252", "meson.build:1710"]
+        reason: {decision: D-20261223-1738}
+      - enable: seccomp
+        verified_in: ["meson_options.txt:484-485"]
+        reason: {row: M24.78}
+      - enable: sleep
+        verified_in: ["meson_options.txt:257-258"]
+        reason: {row: M24.78}
+      - enable: tpm2
+        verified_in: ["meson_options.txt:552-553", "meson.build:1474-1477"]
+        reason: {row: M24.78}
+      - enable: xkbcommon
+        verified_in: ["meson_options.txt:562-563"]
+        reason: {row: M24.78}
+      - enable: zstd
+        verified_in: ["meson_options.txt:574-575", "meson.build:1543-1547"]
+        reason: {row: M24.78}
+      - set: default-compression
+        value: zstd
+        verified_in: ["meson_options.txt:576-577", "meson.build:1554-1564"]
+        reason: {row: M24.78}
+      - set: dns-over-tls
+        value: "false"
+        verified_in: ["meson_options.txt:461-463", "meson.build:1666-1677"]
+        reason: {decision: Q-574}
+      - set: default-mdns
+        value: resolve
+        verified_in: ["meson_options.txt:453-456", "meson.build:1688-1691"]
+        reason: {decision: Q-574}
+      - set: default-llmnr
+        value: "no"
+        verified_in: ["meson_options.txt:457-460", "meson.build:1693-1696"]
+        reason: {decision: Q-574}
+      - clear: dns-servers
+        verified_in: ["meson_options.txt:464-466", "meson.build:1100-1104"]
+        reason: {decision: Q-574}
+      - set: vmlinux-h
+        value: disabled
+        verified_in: ["meson_options.txt:556-557", "src/bpf/meson.build:246-315", "src/nsresourced/meson.build:38-44"]
+        reason: {open: D-20261223-0720}
+      - clear: sbat-distro
+        verified_in: ["meson_options.txt:582-583", "src/boot/meson.build:108-128"]
+        reason: {row: M24.78}
+      - set: bashcompletiondir
+        value: "no"
+        verified_in: ["meson_options.txt:611-612", "shell-completion/bash/meson.build:3-13"]
+        reason: {decision: D-20261223-0254}
+      - set: zshcompletiondir
+        value: "no"
+        verified_in: ["meson_options.txt:613-614"]
+        reason: {decision: D-20261223-0254}
+      - set: rpmmacrosdir
+        value: "no"
+        verified_in: ["meson_options.txt:338-339", "meson.build:160-163"]
+        reason: {decision: D-20261223-0713}
+      - set: sshconfdir
+        value: "no"
+        verified_in: ["meson_options.txt:340-341", "meson.build:233-237"]
+        reason: {decision: D-20261223-0713}
+      - set: sshdconfdir
+        value: "no"
+        verified_in: ["meson_options.txt:342-343", "meson.build:239-243"]
+        reason: {decision: D-20261223-0713}
+      - set: shellprofiledir
+        value: "no"
+        verified_in: ["meson_options.txt:346-347", "meson.build:254-260"]
+        reason: {decision: D-20261223-0713}
+      - set: dbus-interfaces-dir
+        value: "no"
+        verified_in: ["meson_options.txt:324-325", "meson.build:1653-1662"]
+        reason: {decision: D-20261223-0713}
+      - set: adm-gid
+        value: "4"
+        verified_in: ["meson_options.txt:384-385", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: audio-gid
+        value: "29"
+        verified_in: ["meson_options.txt:386-387", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: cdrom-gid
+        value: "24"
+        verified_in: ["meson_options.txt:388-389", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: clock-gid
+        value: "16"
+        verified_in: ["meson_options.txt:390-391", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: dialout-gid
+        value: "20"
+        verified_in: ["meson_options.txt:392-393", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: disk-gid
+        value: "6"
+        verified_in: ["meson_options.txt:394-395", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: empower-gid
+        value: "14"
+        verified_in: ["meson_options.txt:396-397", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: input-gid
+        value: "17"
+        verified_in: ["meson_options.txt:398-399", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: kmem-gid
+        value: "15"
+        verified_in: ["meson_options.txt:400-401", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: kvm-gid
+        value: "18"
+        verified_in: ["meson_options.txt:402-403", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: lp-gid
+        value: "7"
+        verified_in: ["meson_options.txt:404-405", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: render-gid
+        value: "19"
+        verified_in: ["meson_options.txt:406-407", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: sgx-gid
+        value: "23"
+        verified_in: ["meson_options.txt:408-409", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: tape-gid
+        value: "26"
+        verified_in: ["meson_options.txt:410-411", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: tty-gid
+        value: "5"
+        verified_in: ["meson_options.txt:412-413", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: users-gid
+        value: "100"
+        verified_in: ["meson_options.txt:414-415", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: utmp-gid
+        value: "43"
+        verified_in: ["meson_options.txt:416-417", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: video-gid
+        value: "44"
+        verified_in: ["meson_options.txt:418-419", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: wheel-gid
+        value: "11"
+        verified_in: ["meson_options.txt:420-421", "meson.build:1039-1072"]
+        reason: {decision: "0026"}
+      - set: system-alloc-uid-min
+        value: "100"
+        verified_in: ["meson_options.txt:352-353", "meson.build:936-959"]
+        reason: {decision: Q-125}
+      - set: system-uid-max
+        value: "999"
+        verified_in: ["meson_options.txt:356-357", "meson.build:936-959"]
+        reason: {decision: Q-125}
+      - set: system-alloc-gid-min
+        value: "100"
+        verified_in: ["meson_options.txt:354-355", "meson.build:936-959"]
+        reason: {decision: Q-125}
+      - set: system-gid-max
+        value: "999"
+        verified_in: ["meson_options.txt:358-359", "meson.build:936-959"]
+        reason: {decision: Q-125}
+      - set: systemd-journal-gid
+        value: "921"
+        verified_in: ["meson_options.txt:422-423", "meson.build:1039-1072"]
+        reason: {decision: Q-125}
+      - set: systemd-resolve-uid
+        value: "127"
+        verified_in: ["meson_options.txt:426-427", "meson.build:1039-1072"]
+        reason: {decision: Q-125}
+check:
+  command: [meson, test]
+outputs:
+  runtime:
+    - file: /usr/bin/bootctl
+      mode: "0755"
+    - file: /usr/bin/busctl
+      mode: "0755"
+    - file: /usr/bin/journalctl
+      mode: "0755"
+    - file: /usr/bin/localectl
+      mode: "0755"
+    - file: /usr/bin/loginctl
+      mode: "0755"
+    - file: /usr/bin/resolvectl
+      mode: "0755"
+    - link: /usr/bin/run0
+      target: systemd-run
+    - file: /usr/bin/systemctl
+      mode: "0755"
+    - file: /usr/bin/systemd-ac-power
+      mode: "0755"
+    - file: /usr/bin/systemd-analyze
+      mode: "0755"
+    - file: /usr/bin/systemd-ask-password
+      mode: "0755"
+    - file: /usr/bin/systemd-cat
+      mode: "0755"
+    - file: /usr/bin/systemd-cgls
+      mode: "0755"
+    - file: /usr/bin/systemd-cgtop
+      mode: "0755"
+    - file: /usr/bin/systemd-creds
+      mode: "0755"
+    - file: /usr/bin/systemd-delta
+      mode: "0755"
+    - file: /usr/bin/systemd-detect-virt
+      mode: "0755"
+    - file: /usr/bin/systemd-dissect
+      mode: "0755"
+    - file: /usr/bin/systemd-escape
+      mode: "0755"
+    - file: /usr/bin/systemd-hwdb
+      mode: "0755"
+    - file: /usr/bin/systemd-id128
+      mode: "0755"
+    - file: /usr/bin/systemd-inhibit
+      mode: "0755"
+    - file: /usr/bin/systemd-machine-id-setup
+      mode: "0755"
+    - file: /usr/bin/systemd-manifest
+      mode: "0755"
+    - file: /usr/bin/systemd-mount
+      mode: "0755"
+    - file: /usr/bin/systemd-mstack
+      mode: "0755"
+    - file: /usr/bin/systemd-mute-console
+      mode: "0755"
+    - file: /usr/bin/systemd-notify
+      mode: "0755"
+    - file: /usr/bin/systemd-path
+      mode: "0755"
+    - file: /usr/bin/systemd-pty-forward
+      mode: "0755"
+    - link: /usr/bin/systemd-resolve
+      target: resolvectl
+    - file: /usr/bin/systemd-run
+      mode: "0755"
+    - file: /usr/bin/systemd-socket-activate
+      mode: "0755"
+    - file: /usr/bin/systemd-stdio-bridge
+      mode: "0755"
+    - file: /usr/bin/systemd-sysusers
+      mode: "0755"
+    - file: /usr/bin/systemd-tmpfiles
+      mode: "0755"
+    - file: /usr/bin/systemd-tty-ask-password-agent
+      mode: "0755"
+    - link: /usr/bin/systemd-umount
+      target: systemd-mount
+    - file: /usr/bin/systemd-vpick
+      mode: "0755"
+    - file: /usr/bin/timedatectl
+      mode: "0755"
+    - file: /usr/bin/udevadm
+      mode: "0755"
+      licence: GPL-2.0-or-later
+    - file: /usr/bin/varlinkctl
+      mode: "0755"
+    - directory: /usr/lib/credstore
+    - file: /usr/lib/libnss_resolve.so.2
+      mode: "0755"
+    - file: /usr/lib/libnss_systemd.so.2
+      mode: "0755"
+    - link: /usr/lib/libsystemd.so.0
+      target: libsystemd.so.0.46.0
+    - file: /usr/lib/libsystemd.so.0.46.0
+      mode: "0755"
+    - link: /usr/lib/libudev.so.1
+      target: libudev.so.1.7.16
+    - file: /usr/lib/libudev.so.1.7.16
+      mode: "0755"
+    - file: /usr/lib/modprobe.d/systemd.conf
+      mode: "0644"
+    - directory: /usr/lib/modules-load.d
+    - file: /usr/lib/nvpcr/cryptsetup.nvpcr
+      mode: "0644"
+    - file: /usr/lib/nvpcr/hardware.nvpcr
+      mode: "0644"
+    - file: /usr/lib/nvpcr/login.nvpcr
+      mode: "0644"
+    - file: /usr/lib/nvpcr/verity.nvpcr
+      mode: "0644"
+    - file: /usr/lib/pam.d/systemd-run0
+      mode: "0644"
+    - file: /usr/lib/pam.d/systemd-user
+      mode: "0644"
+    - directory: /usr/lib/pcrlock.d
+    - file: /usr/lib/security/pam_systemd.so
+      mode: "0755"
+    - file: /usr/lib/security/pam_systemd_loadkey.so
+      mode: "0755"
+    - file: /usr/lib/sysctl.d/50-default.conf
+      mode: "0644"
+    - file: /usr/lib/sysctl.d/50-pid-max.conf
+      mode: "0644"
+    - directory: /usr/lib/systemd
+      licence: LGPL-2.1-or-later AND GPL-2.0-or-later
+    - file: /usr/lib/sysusers.d/basic.conf
+      mode: "0644"
+    - file: /usr/lib/sysusers.d/systemd-journal.conf
+      mode: "0644"
+    - file: /usr/lib/sysusers.d/systemd-resolve.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/20-systemd-stub.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/20-systemd-varlink.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/credstore.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/etc.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/home.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/journal-nocow.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/provision.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/root.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/static-nodes-permissions.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/systemd-nologin.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/systemd-pstore.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/systemd-resolve.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/systemd-tmp.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/systemd.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/tmp.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/var.conf
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/x11.conf
+      mode: "0644"
+    - directory: /usr/lib/udev
+      licence: LGPL-2.1-or-later AND GPL-2.0-or-later
+    - link: /usr/sbin/halt
+      target: ../bin/systemctl
+    - link: /usr/sbin/init
+      target: ../lib/systemd/systemd
+    - link: /usr/sbin/mount.ddi
+      target: ../bin/systemd-dissect
+    - link: /usr/sbin/mount.mstack
+      target: ../bin/systemd-mstack
+    - link: /usr/sbin/poweroff
+      target: ../bin/systemctl
+    - link: /usr/sbin/reboot
+      target: ../bin/systemctl
+    - link: /usr/sbin/resolvconf
+      target: ../bin/resolvectl
+    - link: /usr/sbin/shutdown
+      target: ../bin/systemctl
+    - link: /usr/share/dbus-1/services/org.freedesktop.systemd1.service
+      target: ../system-services/org.freedesktop.systemd1.service
+    - file: /usr/share/dbus-1/system-services/org.freedesktop.locale1.service
+      mode: "0644"
+    - file: /usr/share/dbus-1/system-services/org.freedesktop.login1.service
+      mode: "0644"
+    - file: /usr/share/dbus-1/system-services/org.freedesktop.resolve1.service
+      mode: "0644"
+    - file: /usr/share/dbus-1/system-services/org.freedesktop.systemd1.service
+      mode: "0644"
+    - file: /usr/share/dbus-1/system-services/org.freedesktop.timedate1.service
+      mode: "0644"
+    - file: /usr/share/dbus-1/system.d/org.freedesktop.locale1.conf
+      mode: "0644"
+    - file: /usr/share/dbus-1/system.d/org.freedesktop.login1.conf
+      mode: "0644"
+    - file: /usr/share/dbus-1/system.d/org.freedesktop.resolve1.conf
+      mode: "0644"
+    - file: /usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf
+      mode: "0644"
+    - file: /usr/share/dbus-1/system.d/org.freedesktop.timedate1.conf
+      mode: "0644"
+    - file: /usr/share/factory/etc/issue
+      mode: "0644"
+    - file: /usr/share/factory/etc/locale.conf
+      mode: "0644"
+    - file: /usr/share/factory/etc/vconsole.conf
+      mode: "0644"
+    - file: /usr/share/locale/ar/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/be/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/be@latin/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/bg/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/bo/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ca/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/cs/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/da/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/de/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/el/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/eo/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/es/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/et/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/eu/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/fi/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/fr/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/gl/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/he/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/hi/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/hr/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/hu/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ia/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/id/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/it/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ja/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ka/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/kab/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/kk/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/km/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/kn/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ko/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/kw/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/lo/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/lt/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/lv/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/mn_CN/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/nb_NO/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/nl/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/nn/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pa/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pl/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt_BR/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ro/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ru/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/si/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sk/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sl/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr@latin/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/sv/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/tr/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/ug/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/uk/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_CN/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_TW/LC_MESSAGES/systemd.mo
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/io.systemd.ask-password.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/io.systemd.credentials.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/io.systemd.mount-file-system.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/io.systemd.namespace-resource.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/org.freedesktop.locale1.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/org.freedesktop.login1.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/org.freedesktop.resolve1.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/org.freedesktop.systemd1.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/actions/org.freedesktop.timedate1.policy
+      mode: "0644"
+    - file: /usr/share/polkit-1/rules.d/empower.rules
+      mode: "0644"
+    - directory: /usr/share/systemd
+    - file: /usr/share/user-tmpfiles.d/20-systemd-varlink.conf
+      mode: "0644"
+    - directory: /var/log/journal
+  development:
+    - file: /usr/include/libudev.h
+      mode: "0644"
+    - directory: /usr/include/systemd
+    - link: /usr/lib/libsystemd.so
+      target: libsystemd.so.0
+    - link: /usr/lib/libudev.so
+      target: libudev.so.1
+    - file: /usr/lib/modprobe.d/README
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libsystemd.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libudev.pc
+      mode: "0644"
+    - file: /usr/lib/sysctl.d/README
+      mode: "0644"
+    - file: /usr/lib/sysusers.d/README
+      mode: "0644"
+    - file: /usr/lib/tmpfiles.d/README
+      mode: "0644"
+    - directory: /usr/share/doc/systemd
+    - file: /usr/share/pkgconfig/systemd.pc
+      mode: "0644"
+    - file: /usr/share/pkgconfig/udev.pc
+      mode: "0644"
+    - file: /usr/share/polkit-1/rules.d/10-systemd-logind-root-ignore-inhibitors.rules.example
+      mode: "0644"
+  # What no image lays (the coordinator's ruling of 2026-12-25 on this
+  # recipe's review). systemd's factory pam.d -- an `other` that takes a
+  # password by pam_unix for every service without a file of its own,
+  # "not building systems safely" by its own header -- and its factory
+  # nsswitch.conf, which tmpfiles.d/etc.conf's `C!` lines would copy into
+  # an empty /etc: absent, the copy is skipped
+  # (src/tmpfiles/tmpfiles.c:4728-4733); every image lays its own pam.d,
+  # with an `other` that denies, and its own nsswitch.conf. And mountfsd
+  # and nsresourced, whose actions polkit allows every local user where no
+  # authority answers them (POLKIT_DEFAULT_ALLOW): built, as archreview-r29
+  # asks, and laid once atomos's authority answers them for the session in
+  # front alone and a claim shows the refusal.
+  left_out:
+    - path: /usr/share/factory/etc/pam.d
+      reason: {row: M24.78}
+    - path: /usr/share/factory/etc/nsswitch.conf
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/systemd-mountfsd
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/systemd-mountwork
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/system/systemd-mountfsd.service
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/system/systemd-mountfsd.socket
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/systemd-nsresourced
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/systemd-nsresourcework
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/system/systemd-nsresourced.service
+      reason: {row: M24.78}
+    - path: /usr/lib/systemd/system/systemd-nsresourced.socket
+      reason: {row: M24.78}

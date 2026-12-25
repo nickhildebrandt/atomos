@@ -1,0 +1,3650 @@
+[
+  {
+    "name": "build.cmake_prefix_path",
+    "value": [],
+    "section": "core",
+    "machine": "build",
+    "type": "array",
+    "description": "List of additional prefixes for cmake to search"
+  },
+  {
+    "name": "build.pkg_config_path",
+    "value": [],
+    "section": "core",
+    "machine": "build",
+    "type": "array",
+    "description": "List of additional paths for pkg-config to search"
+  },
+  {
+    "name": "auto_features",
+    "value": "disabled",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "Override value of all 'auto' features"
+  },
+  {
+    "name": "backend",
+    "value": "ninja",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "ninja",
+      "vs",
+      "vs2010",
+      "vs2012",
+      "vs2013",
+      "vs2015",
+      "vs2017",
+      "vs2019",
+      "vs2022",
+      "xcode",
+      "none"
+    ],
+    "type": "combo",
+    "description": "Backend to use"
+  },
+  {
+    "name": "buildtype",
+    "value": "plain",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "plain",
+      "debug",
+      "debugoptimized",
+      "release",
+      "minsize",
+      "custom"
+    ],
+    "type": "combo",
+    "description": "Build type to use"
+  },
+  {
+    "name": "cmake_prefix_path",
+    "value": [],
+    "section": "core",
+    "machine": "host",
+    "type": "array",
+    "description": "List of additional prefixes for cmake to search"
+  },
+  {
+    "name": "debug",
+    "value": false,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Enable debug symbols and other information"
+  },
+  {
+    "name": "default_both_libraries",
+    "value": "shared",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "shared",
+      "static",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "Default library type for both_libraries"
+  },
+  {
+    "name": "default_library",
+    "value": "shared",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "shared",
+      "static",
+      "both"
+    ],
+    "type": "combo",
+    "description": "Default library type"
+  },
+  {
+    "name": "force_fallback_for",
+    "value": [],
+    "section": "core",
+    "machine": "any",
+    "type": "array",
+    "description": "Force fallback for those subprojects"
+  },
+  {
+    "name": "genvslite",
+    "value": "vs2022",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "vs2022"
+    ],
+    "type": "combo",
+    "description": "Setup multiple buildtype-suffixed ninja-backend build directories, and a [builddir]_vs containing a Visual Studio meta-backend with multiple configurations that calls into them"
+  },
+  {
+    "name": "install_umask",
+    "value": 18,
+    "section": "core",
+    "machine": "any",
+    "type": "integer",
+    "description": "Default umask to apply on permissions of installed files"
+  },
+  {
+    "name": "layout",
+    "value": "mirror",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "mirror",
+      "flat"
+    ],
+    "type": "combo",
+    "description": "Build directory layout"
+  },
+  {
+    "name": "optimization",
+    "value": "plain",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "plain",
+      "0",
+      "g",
+      "1",
+      "2",
+      "3",
+      "s"
+    ],
+    "type": "combo",
+    "description": "Optimization level"
+  },
+  {
+    "name": "pkg_config_path",
+    "value": [],
+    "section": "core",
+    "machine": "host",
+    "type": "array",
+    "description": "List of additional paths for pkg-config to search"
+  },
+  {
+    "name": "pkgconfig.relocatable",
+    "value": false,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Generate pkgconfig files as relocatable"
+  },
+  {
+    "name": "prefer_static",
+    "value": false,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Whether to try static linking before shared linking"
+  },
+  {
+    "name": "python.allow_limited_api",
+    "value": true,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Whether to allow use of the Python Limited API"
+  },
+  {
+    "name": "python.bytecompile",
+    "value": 0,
+    "section": "core",
+    "machine": "any",
+    "type": "integer",
+    "description": "Whether to compile bytecode"
+  },
+  {
+    "name": "python.install_env",
+    "value": "prefix",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "prefix",
+      "system",
+      "venv"
+    ],
+    "type": "combo",
+    "description": "Which python environment to install to"
+  },
+  {
+    "name": "python.platlibdir",
+    "value": "",
+    "section": "core",
+    "machine": "any",
+    "type": "string",
+    "description": "Directory for site-specific, platform-specific files."
+  },
+  {
+    "name": "python.purelibdir",
+    "value": "",
+    "section": "core",
+    "machine": "any",
+    "type": "string",
+    "description": "Directory for site-specific, non-platform-specific files."
+  },
+  {
+    "name": "strip",
+    "value": false,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Strip targets on install"
+  },
+  {
+    "name": "unity",
+    "value": "off",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "on",
+      "off",
+      "subprojects"
+    ],
+    "type": "combo",
+    "description": "Unity build"
+  },
+  {
+    "name": "unity_size",
+    "value": 4,
+    "section": "core",
+    "machine": "any",
+    "type": "integer",
+    "description": "Unity block size"
+  },
+  {
+    "name": "vsenv",
+    "value": false,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Activate Visual Studio environment"
+  },
+  {
+    "name": "warning_level",
+    "value": "2",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "everything"
+    ],
+    "type": "combo",
+    "description": "Compiler warning level to use"
+  },
+  {
+    "name": "werror",
+    "value": false,
+    "section": "core",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Treat warnings as errors"
+  },
+  {
+    "name": "wrap_mode",
+    "value": "nodownload",
+    "section": "core",
+    "machine": "any",
+    "choices": [
+      "default",
+      "nofallback",
+      "nodownload",
+      "forcefallback",
+      "nopromote"
+    ],
+    "type": "combo",
+    "description": "Wrap mode"
+  },
+  {
+    "name": "backend_max_links",
+    "value": 0,
+    "section": "backend",
+    "machine": "any",
+    "type": "integer",
+    "description": "Maximum number of linker processes to run or 0 for no limit"
+  },
+  {
+    "name": "b_asneeded",
+    "value": true,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Use -Wl,--as-needed when linking"
+  },
+  {
+    "name": "b_colorout",
+    "value": "always",
+    "section": "base",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "always",
+      "never"
+    ],
+    "type": "combo",
+    "description": "Use colored output"
+  },
+  {
+    "name": "b_coverage",
+    "value": false,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Enable coverage tracking."
+  },
+  {
+    "name": "b_lto",
+    "value": false,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Use link time optimization"
+  },
+  {
+    "name": "b_lto_mode",
+    "value": "default",
+    "section": "base",
+    "machine": "any",
+    "choices": [
+      "default",
+      "thin"
+    ],
+    "type": "combo",
+    "description": "Select between different LTO modes."
+  },
+  {
+    "name": "b_lto_threads",
+    "value": 0,
+    "section": "base",
+    "machine": "any",
+    "type": "integer",
+    "description": "Use multiple threads for Link Time Optimization"
+  },
+  {
+    "name": "b_lundef",
+    "value": true,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Use -Wl,--no-undefined when linking"
+  },
+  {
+    "name": "b_ndebug",
+    "value": "false",
+    "section": "base",
+    "machine": "any",
+    "choices": [
+      "true",
+      "false",
+      "if-release"
+    ],
+    "type": "combo",
+    "description": "Disable asserts"
+  },
+  {
+    "name": "b_pch",
+    "value": true,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Use precompiled headers"
+  },
+  {
+    "name": "b_pgo",
+    "value": "off",
+    "section": "base",
+    "machine": "any",
+    "choices": [
+      "off",
+      "generate",
+      "use"
+    ],
+    "type": "combo",
+    "description": "Use profile guided optimization"
+  },
+  {
+    "name": "b_pie",
+    "value": false,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Build executables as position independent"
+  },
+  {
+    "name": "b_sanitize",
+    "value": "none",
+    "section": "base",
+    "machine": "any",
+    "choices": [
+      "none",
+      "address",
+      "thread",
+      "undefined",
+      "memory",
+      "leak",
+      "address,undefined"
+    ],
+    "type": "combo",
+    "description": "Code sanitizer to use"
+  },
+  {
+    "name": "b_staticpic",
+    "value": true,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Build static libraries as position independent"
+  },
+  {
+    "name": "b_thinlto_cache",
+    "value": false,
+    "section": "base",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Use LLVM ThinLTO caching for faster incremental builds"
+  },
+  {
+    "name": "b_thinlto_cache_dir",
+    "value": "",
+    "section": "base",
+    "machine": "any",
+    "type": "string",
+    "description": "Directory to store ThinLTO cache objects"
+  },
+  {
+    "name": "build.c_args",
+    "value": [
+      "-march=x86-64-v3",
+      "-O2",
+      "-g",
+      "-D_FORTIFY_SOURCE=3",
+      "-D_GLIBCXX_ASSERTIONS",
+      "-fstack-protector-strong",
+      "-fstack-clash-protection",
+      "-fcf-protection=full",
+      "-ftrivial-auto-var-init=zero",
+      "-fstrict-flex-arrays=3",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "section": "compiler",
+    "machine": "build",
+    "type": "array",
+    "description": "Extra arguments passed to the c compiler"
+  },
+  {
+    "name": "build.c_link_args",
+    "value": [
+      "-Wl,-z,relro,-z,now,-z,noexecstack",
+      "-Wl,--as-needed",
+      "-Wl,--gc-sections",
+      "-march=x86-64-v3",
+      "-O2",
+      "-g",
+      "-D_FORTIFY_SOURCE=3",
+      "-D_GLIBCXX_ASSERTIONS",
+      "-fstack-protector-strong",
+      "-fstack-clash-protection",
+      "-fcf-protection=full",
+      "-ftrivial-auto-var-init=zero",
+      "-fstrict-flex-arrays=3",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "section": "compiler",
+    "machine": "build",
+    "type": "array",
+    "description": "Extra arguments passed to the c linker"
+  },
+  {
+    "name": "build.c_std",
+    "value": "gnu17",
+    "section": "compiler",
+    "machine": "build",
+    "choices": [
+      "none",
+      "c89",
+      "c99",
+      "c11",
+      "c17",
+      "c18",
+      "c2x",
+      "c23",
+      "gnu89",
+      "gnu99",
+      "gnu11",
+      "gnu17",
+      "gnu18",
+      "gnu2x",
+      "gnu23"
+    ],
+    "type": "combo",
+    "description": "C language standard to use"
+  },
+  {
+    "name": "c_args",
+    "value": [
+      "-march=x86-64-v3",
+      "-O2",
+      "-g",
+      "-D_FORTIFY_SOURCE=3",
+      "-D_GLIBCXX_ASSERTIONS",
+      "-fstack-protector-strong",
+      "-fstack-clash-protection",
+      "-fcf-protection=full",
+      "-ftrivial-auto-var-init=zero",
+      "-fstrict-flex-arrays=3",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "section": "compiler",
+    "machine": "host",
+    "type": "array",
+    "description": "Extra arguments passed to the c compiler"
+  },
+  {
+    "name": "c_link_args",
+    "value": [
+      "-Wl,-z,relro,-z,now,-z,noexecstack",
+      "-Wl,--as-needed",
+      "-Wl,--gc-sections",
+      "-march=x86-64-v3",
+      "-O2",
+      "-g",
+      "-D_FORTIFY_SOURCE=3",
+      "-D_GLIBCXX_ASSERTIONS",
+      "-fstack-protector-strong",
+      "-fstack-clash-protection",
+      "-fcf-protection=full",
+      "-ftrivial-auto-var-init=zero",
+      "-fstrict-flex-arrays=3",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "section": "compiler",
+    "machine": "host",
+    "type": "array",
+    "description": "Extra arguments passed to the c linker"
+  },
+  {
+    "name": "c_std",
+    "value": "gnu17",
+    "section": "compiler",
+    "machine": "host",
+    "choices": [
+      "none",
+      "c89",
+      "c99",
+      "c11",
+      "c17",
+      "c18",
+      "c2x",
+      "c23",
+      "gnu89",
+      "gnu99",
+      "gnu11",
+      "gnu17",
+      "gnu18",
+      "gnu2x",
+      "gnu23"
+    ],
+    "type": "combo",
+    "description": "C language standard to use"
+  },
+  {
+    "name": "cpp_args",
+    "value": [
+      "-march=x86-64-v3",
+      "-O2",
+      "-g",
+      "-D_FORTIFY_SOURCE=3",
+      "-D_GLIBCXX_ASSERTIONS",
+      "-fstack-protector-strong",
+      "-fstack-clash-protection",
+      "-fcf-protection=full",
+      "-ftrivial-auto-var-init=zero",
+      "-fstrict-flex-arrays=3",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "section": "compiler",
+    "machine": "host",
+    "type": "array",
+    "description": "Extra arguments passed to the cpp compiler"
+  },
+  {
+    "name": "cpp_debugstl",
+    "value": false,
+    "section": "compiler",
+    "machine": "host",
+    "type": "boolean",
+    "description": "STL debug mode"
+  },
+  {
+    "name": "cpp_eh",
+    "value": "default",
+    "section": "compiler",
+    "machine": "host",
+    "choices": [
+      "none",
+      "default",
+      "a",
+      "s",
+      "sc"
+    ],
+    "type": "combo",
+    "description": "C++ exception handling type"
+  },
+  {
+    "name": "cpp_link_args",
+    "value": [
+      "-Wl,-z,relro,-z,now,-z,noexecstack",
+      "-Wl,--as-needed",
+      "-Wl,--gc-sections",
+      "-march=x86-64-v3",
+      "-O2",
+      "-g",
+      "-D_FORTIFY_SOURCE=3",
+      "-D_GLIBCXX_ASSERTIONS",
+      "-fstack-protector-strong",
+      "-fstack-clash-protection",
+      "-fcf-protection=full",
+      "-ftrivial-auto-var-init=zero",
+      "-fstrict-flex-arrays=3",
+      "-ffunction-sections",
+      "-fdata-sections"
+    ],
+    "section": "compiler",
+    "machine": "host",
+    "type": "array",
+    "description": "Extra arguments passed to the cpp linker"
+  },
+  {
+    "name": "cpp_rtti",
+    "value": true,
+    "section": "compiler",
+    "machine": "host",
+    "type": "boolean",
+    "description": "Enable RTTI"
+  },
+  {
+    "name": "cpp_std",
+    "value": "none",
+    "section": "compiler",
+    "machine": "host",
+    "choices": [
+      "none",
+      "c++98",
+      "c++03",
+      "c++11",
+      "c++14",
+      "c++17",
+      "c++1z",
+      "c++2a",
+      "c++20",
+      "c++23",
+      "c++26",
+      "gnu++98",
+      "gnu++03",
+      "gnu++11",
+      "gnu++14",
+      "gnu++17",
+      "gnu++1z",
+      "gnu++2a",
+      "gnu++20",
+      "gnu++23",
+      "gnu++26"
+    ],
+    "type": "combo",
+    "description": "C++ language standard to use"
+  },
+  {
+    "name": "bindir",
+    "value": "bin",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Executable directory"
+  },
+  {
+    "name": "datadir",
+    "value": "share",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Data file directory"
+  },
+  {
+    "name": "includedir",
+    "value": "include",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Header file directory"
+  },
+  {
+    "name": "infodir",
+    "value": "share/info",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Info page directory"
+  },
+  {
+    "name": "libdir",
+    "value": "lib",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Library directory"
+  },
+  {
+    "name": "libexecdir",
+    "value": "libexec",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Library executable directory"
+  },
+  {
+    "name": "licensedir",
+    "value": "",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Licenses directory"
+  },
+  {
+    "name": "localedir",
+    "value": "share/locale",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Locale data directory"
+  },
+  {
+    "name": "localstatedir",
+    "value": "/var",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Localstate data directory"
+  },
+  {
+    "name": "mandir",
+    "value": "share/man",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Manual page directory"
+  },
+  {
+    "name": "prefix",
+    "value": "/usr",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Installation prefix"
+  },
+  {
+    "name": "sbindir",
+    "value": "sbin",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "System executable directory"
+  },
+  {
+    "name": "sharedstatedir",
+    "value": "/var/lib",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Architecture-independent data directory"
+  },
+  {
+    "name": "sysconfdir",
+    "value": "/etc",
+    "section": "directory",
+    "machine": "any",
+    "type": "string",
+    "description": "Sysconf data directory"
+  },
+  {
+    "name": "acl",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libacl support"
+  },
+  {
+    "name": "adm-gid",
+    "value": 4,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"adm\" group"
+  },
+  {
+    "name": "adm-group",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "the ACL for adm group should be added"
+  },
+  {
+    "name": "agetty-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, agetty is looked up at runtime"
+  },
+  {
+    "name": "analyze",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install systemd-analyze"
+  },
+  {
+    "name": "apparmor",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "AppArmor support"
+  },
+  {
+    "name": "audio-gid",
+    "value": 29,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"audio\" group"
+  },
+  {
+    "name": "audit",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libaudit support"
+  },
+  {
+    "name": "backlight",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install systemd-backlight"
+  },
+  {
+    "name": "bashcompletiondir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for bash completion scripts [\"no\" disables]"
+  },
+  {
+    "name": "battery-check",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-battery-check and associated files"
+  },
+  {
+    "name": "binfmt",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for custom binary formats"
+  },
+  {
+    "name": "blkid",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libblkid support"
+  },
+  {
+    "name": "bootloader",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "sd-boot/stub and userspace tools"
+  },
+  {
+    "name": "bpf-compiler",
+    "value": "clang",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "clang",
+      "gcc"
+    ],
+    "type": "combo",
+    "description": "compiler used to build BPF programs"
+  },
+  {
+    "name": "bpf-framework",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "build BPF programs from source code in restricted C"
+  },
+  {
+    "name": "build-static",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "build static versions of supported binaries"
+  },
+  {
+    "name": "bump-proc-sys-fs-file-max",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "bump /proc/sys/fs/file-max to LONG_MAX"
+  },
+  {
+    "name": "bump-proc-sys-fs-nr-open",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "bump /proc/sys/fs/nr_open to INT_MAX"
+  },
+  {
+    "name": "bzip2",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "bzip2 compression support"
+  },
+  {
+    "name": "cdrom-gid",
+    "value": 24,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"cdrom\" group"
+  },
+  {
+    "name": "certificate-root",
+    "value": "/etc/ssl",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "the prefix for TLS certificates"
+  },
+  {
+    "name": "clock-gid",
+    "value": 16,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"clock\" group"
+  },
+  {
+    "name": "clock-valid-range-usec-max",
+    "value": 473364000000000,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "maximum value in microseconds for the difference between RTC and epoch not considered an RTC error [\"0\" disables]"
+  },
+  {
+    "name": "clonesetup",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-clonesetup and associated files"
+  },
+  {
+    "name": "compat-mutable-uid-boundaries",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "look at uid boundaries in /etc/login.defs for compatibility"
+  },
+  {
+    "name": "compat-sysv-interfaces",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "keep legacy SysV interfaces for compatibility"
+  },
+  {
+    "name": "configfiledir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for configuration files"
+  },
+  {
+    "name": "container-uid-base-max",
+    "value": 1878982656,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "maximum container UID base"
+  },
+  {
+    "name": "container-uid-base-min",
+    "value": 524288,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum container UID base"
+  },
+  {
+    "name": "coredump",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the coredump handler"
+  },
+  {
+    "name": "create-log-dirs",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "create /var/log/journal{,/remote}"
+  },
+  {
+    "name": "dbus",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libdbus support (for tests only)"
+  },
+  {
+    "name": "dbus-interfaces-dir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "export D-Bus introspection XML as standalone files"
+  },
+  {
+    "name": "dbuspolicydir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "D-Bus policy directory"
+  },
+  {
+    "name": "dbussessionservicedir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "D-Bus session service directory"
+  },
+  {
+    "name": "dbussystemservicedir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "D-Bus system service directory"
+  },
+  {
+    "name": "debug-extra",
+    "value": [],
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "hashmap",
+      "mmap-cache",
+      "siphash"
+    ],
+    "type": "array",
+    "description": "enable extra debugging"
+  },
+  {
+    "name": "debug-shell",
+    "value": "/bin/sh",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to debug shell binary"
+  },
+  {
+    "name": "debug-tty",
+    "value": "/dev/tty9",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "specify the tty device for debug shell"
+  },
+  {
+    "name": "default-compression",
+    "value": "zstd",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "zstd",
+      "lz4",
+      "xz"
+    ],
+    "type": "combo",
+    "description": "default compression algorithm"
+  },
+  {
+    "name": "default-dns-over-tls",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "yes",
+      "opportunistic",
+      "no"
+    ],
+    "type": "combo",
+    "description": "default DNS-over-TLS mode"
+  },
+  {
+    "name": "default-dnssec",
+    "value": "allow-downgrade",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "yes",
+      "allow-downgrade",
+      "no"
+    ],
+    "type": "combo",
+    "description": "default DNSSEC mode"
+  },
+  {
+    "name": "default-keymap",
+    "value": "us",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default keymap used when populating /etc/vconsole.conf"
+  },
+  {
+    "name": "default-kill-user-processes",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "the default value for KillUserProcesses= setting"
+  },
+  {
+    "name": "default-llmnr",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "yes",
+      "resolve",
+      "no"
+    ],
+    "type": "combo",
+    "description": "default LLMNR mode"
+  },
+  {
+    "name": "default-locale",
+    "value": "C.UTF-8",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default locale used when /etc/locale.conf does not exist"
+  },
+  {
+    "name": "default-mdns",
+    "value": "resolve",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "yes",
+      "resolve",
+      "no"
+    ],
+    "type": "combo",
+    "description": "default MulticastDNS mode"
+  },
+  {
+    "name": "default-mountfsd-trusted-directories",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "controls whether mountfsd should apply a relaxed policy on DDIs in system DDI directories"
+  },
+  {
+    "name": "default-net-naming-scheme",
+    "value": "latest",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default net.naming_scheme= value"
+  },
+  {
+    "name": "default-network",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install default .network files"
+  },
+  {
+    "name": "default-oci-registry",
+    "value": "docker.io",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "Default OCI registry name"
+  },
+  {
+    "name": "default-timeout-sec",
+    "value": 90,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "default timeout for system unit start/stop"
+  },
+  {
+    "name": "default-user-shell",
+    "value": "/bin/sh",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default interactive shell"
+  },
+  {
+    "name": "default-user-timeout-sec",
+    "value": 90,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "default timeout for user unit start/stop"
+  },
+  {
+    "name": "dev-kvm-mode",
+    "value": "0666",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "/dev/kvm access mode"
+  },
+  {
+    "name": "dialout-gid",
+    "value": 20,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"dialout\" group"
+  },
+  {
+    "name": "disk-gid",
+    "value": 6,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"disk\" group"
+  },
+  {
+    "name": "dlopen-tests",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "run the dlopen tests by default (requires linking all .standalone binaries)"
+  },
+  {
+    "name": "dns-over-tls",
+    "value": "false",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "gnutls",
+      "openssl",
+      "true",
+      "false"
+    ],
+    "type": "combo",
+    "description": "DNS-over-TLS support"
+  },
+  {
+    "name": "dns-servers",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "space-separated list of default DNS servers"
+  },
+  {
+    "name": "docdir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "documentation directory"
+  },
+  {
+    "name": "dynamic-uid-max",
+    "value": 65519,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "maximum dynamic UID"
+  },
+  {
+    "name": "dynamic-uid-min",
+    "value": 61184,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum dynamic UID"
+  },
+  {
+    "name": "efi",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "enable EFI support"
+  },
+  {
+    "name": "efi-addon-extra-sections",
+    "value": 15,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum number of sections to keep free in addon PE header"
+  },
+  {
+    "name": "efi-color-edit",
+    "value": "black,lightgray",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "boot loader color for option line edit"
+  },
+  {
+    "name": "efi-color-entry",
+    "value": "lightgray,black",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "boot loader color for entries"
+  },
+  {
+    "name": "efi-color-highlight",
+    "value": "black,lightgray",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "boot loader color for selected entries"
+  },
+  {
+    "name": "efi-color-normal",
+    "value": "lightgray,black",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "general boot loader color in \"foreground,background\" form, see constants from eficon.h"
+  },
+  {
+    "name": "efi-coverage",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "gcov instrumentation for the EFI binaries, the .gcda files are written to the ESP at exit"
+  },
+  {
+    "name": "efi-secondary-arch",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "Build for secondary EFI architecture too"
+  },
+  {
+    "name": "efi-stub-extra-sections",
+    "value": 512,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum number of sections to keep free in stub PE header"
+  },
+  {
+    "name": "elfutils",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "elfutils support"
+  },
+  {
+    "name": "empower-gid",
+    "value": 14,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"empower\" group"
+  },
+  {
+    "name": "environment-d",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for environment.d"
+  },
+  {
+    "name": "experimental",
+    "value": "disabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "enabled",
+      "envvar",
+      "disabled"
+    ],
+    "type": "combo",
+    "description": "allow using features marked as experimental"
+  },
+  {
+    "name": "extra-exec-search-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "colon-separated list of additional absolute directories appended to the built-in executable search path"
+  },
+  {
+    "name": "extra-net-naming-schemes",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "comma-separated list of extra net.naming_scheme= definitions"
+  },
+  {
+    "name": "fallback-default-target",
+    "value": "graphical.target",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unit to activate when default.target is not found on disk"
+  },
+  {
+    "name": "fallback-hostname",
+    "value": "localhost",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "the hostname used if none configured"
+  },
+  {
+    "name": "fdisk",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libfdisk support"
+  },
+  {
+    "name": "fexecve",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "use fexecve() to spawn children"
+  },
+  {
+    "name": "first-boot-full-preset",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "during first boot, do full preset-all (default will be changed to true later)"
+  },
+  {
+    "name": "firstboot",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install systemd-firstboot"
+  },
+  {
+    "name": "foreign-uid-base",
+    "value": 2147352576,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "foreign OS image UID base"
+  },
+  {
+    "name": "fuzz-tests",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "run the fuzzer regression tests"
+  },
+  {
+    "name": "gcrypt",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "gcrypt support"
+  },
+  {
+    "name": "geoip-endpoint",
+    "value": "https://reallyfreegeoip.org/json/",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default URL of the IP geolocation web service queried by systemd-report-geoip"
+  },
+  {
+    "name": "glib",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libglib support (for tests only)"
+  },
+  {
+    "name": "gnutls",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "gnutls support"
+  },
+  {
+    "name": "greeter-uid-max",
+    "value": 60705,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "maximum greeter UID"
+  },
+  {
+    "name": "greeter-uid-min",
+    "value": 60578,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum greeter UID"
+  },
+  {
+    "name": "group-render-mode",
+    "value": "0666",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "Access mode for devices owned by render group (e.g. /dev/dri/renderD*, /dev/kfd)."
+  },
+  {
+    "name": "growfs",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-growfs, systemd-makefs, and associated files"
+  },
+  {
+    "name": "gshadow",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for shadow group"
+  },
+  {
+    "name": "hibernate",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for hibernation (requires sleep support)"
+  },
+  {
+    "name": "homed",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-homed stack"
+  },
+  {
+    "name": "hostname-wordlist",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install default word lists for $ hostname wildcards"
+  },
+  {
+    "name": "hostnamed",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-hostnamed stack"
+  },
+  {
+    "name": "html",
+    "value": "disabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "build and install html pages"
+  },
+  {
+    "name": "hwdb",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for the hardware database"
+  },
+  {
+    "name": "idn",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "use IDN when printing hostnames"
+  },
+  {
+    "name": "ima",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "IMA support"
+  },
+  {
+    "name": "imds",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-imds stack"
+  },
+  {
+    "name": "imds-network",
+    "value": "unlocked",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "unlocked",
+      "locked"
+    ],
+    "type": "combo",
+    "description": "whether to default to locked/unlocked IMDS network mode"
+  },
+  {
+    "name": "importd",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-importd daemon"
+  },
+  {
+    "name": "initrd",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install services for use when running systemd in initrd"
+  },
+  {
+    "name": "input-gid",
+    "value": 17,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"input\" group"
+  },
+  {
+    "name": "install-sysconfdir",
+    "value": "false",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "true",
+      "no-samples",
+      "false"
+    ],
+    "type": "combo",
+    "description": "install configuration files and directories"
+  },
+  {
+    "name": "install-tests",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install test executables"
+  },
+  {
+    "name": "integritysetup",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-integritysetup and associated files"
+  },
+  {
+    "name": "ipe",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "IPE support"
+  },
+  {
+    "name": "journal-storage-default",
+    "value": "persistent",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "persistent",
+      "auto",
+      "volatile",
+      "none"
+    ],
+    "type": "combo",
+    "description": "default storage mode for journald (main namespace)"
+  },
+  {
+    "name": "kernel-install",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install kernel-install and associated files"
+  },
+  {
+    "name": "kexec-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, kexec is looked up at runtime"
+  },
+  {
+    "name": "kmem-gid",
+    "value": 15,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"kmem\" group"
+  },
+  {
+    "name": "kmod",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "support for loadable modules"
+  },
+  {
+    "name": "kmod-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, kmod is looked up at runtime"
+  },
+  {
+    "name": "kvm-gid",
+    "value": 18,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"kvm\" group"
+  },
+  {
+    "name": "ldconfig",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install ldconfig.service"
+  },
+  {
+    "name": "libarchive",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libarchive support"
+  },
+  {
+    "name": "libc",
+    "value": "glibc",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "glibc",
+      "musl"
+    ],
+    "type": "combo",
+    "description": "libc implementation to be used"
+  },
+  {
+    "name": "libcrypt",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libcrypt/libxcrypt support"
+  },
+  {
+    "name": "libcryptsetup",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libcryptsetup support"
+  },
+  {
+    "name": "libcryptsetup-plugins",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libcryptsetup LUKS2 external token handlers support (plugins)"
+  },
+  {
+    "name": "libcryptsetup-plugins-dir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for libcryptsetup plugins"
+  },
+  {
+    "name": "libcurl",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libcurl support"
+  },
+  {
+    "name": "libfido2",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "FIDO2 support"
+  },
+  {
+    "name": "libidn2",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libidn2 support"
+  },
+  {
+    "name": "libmount",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libmount support"
+  },
+  {
+    "name": "link-boot-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link bootctl and systemd-bless-boot against libsystemd-shared.so"
+  },
+  {
+    "name": "link-executor-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link (separate) systemd-executor to libsystemd-shared.so and libsystemd-core.so"
+  },
+  {
+    "name": "link-journalctl-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link journalctl against libsystemd-shared.so"
+  },
+  {
+    "name": "link-networkd-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link systemd-networkd and its helpers to libsystemd-shared.so"
+  },
+  {
+    "name": "link-portabled-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link systemd-portabled and its helpers to libsystemd-shared.so"
+  },
+  {
+    "name": "link-systemctl-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link systemctl against libsystemd-shared.so"
+  },
+  {
+    "name": "link-timesyncd-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link systemd-timesyncd and its helpers to libsystemd-shared.so"
+  },
+  {
+    "name": "link-udev-shared",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link systemd-udevd and its helpers to libsystemd-shared.so"
+  },
+  {
+    "name": "llvm-fuzz",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "build against LLVM libFuzzer"
+  },
+  {
+    "name": "loadkeys-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, loadkeys is looked up at runtime"
+  },
+  {
+    "name": "localed",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-localed stack"
+  },
+  {
+    "name": "localegen-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "absolute path to the locale-gen binary in case the system is using locale-gen"
+  },
+  {
+    "name": "log-message-verification",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "do fake printf() calls to verify format strings"
+  },
+  {
+    "name": "log-trace",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "enable low level debug logging"
+  },
+  {
+    "name": "logind",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-logind stack"
+  },
+  {
+    "name": "lp-gid",
+    "value": 7,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"lp\" group"
+  },
+  {
+    "name": "lz4",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "lz4 compression support"
+  },
+  {
+    "name": "machined",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-machined stack"
+  },
+  {
+    "name": "man",
+    "value": "disabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "build and install man pages"
+  },
+  {
+    "name": "measure",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-measure tool"
+  },
+  {
+    "name": "memory-accounting-default",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "enable MemoryAccounting= by default"
+  },
+  {
+    "name": "microhttpd",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "lib\u00b5httpd support"
+  },
+  {
+    "name": "mime",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install MIME type definitions"
+  },
+  {
+    "name": "mode",
+    "value": "release",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "developer",
+      "release"
+    ],
+    "type": "combo",
+    "description": "autoenable features suitable for systemd development/release builds"
+  },
+  {
+    "name": "mount-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to mount"
+  },
+  {
+    "name": "mountfsd",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-mountfsd stack"
+  },
+  {
+    "name": "networkd",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-networkd stack"
+  },
+  {
+    "name": "nobody-group",
+    "value": "nobody",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "The name of the nobody group (the one with GID 65534)"
+  },
+  {
+    "name": "nobody-user",
+    "value": "nobody",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "The name of the nobody user (the one with UID 65534)"
+  },
+  {
+    "name": "nologin-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to nologin"
+  },
+  {
+    "name": "nspawn",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "build and install systemd-nspawn"
+  },
+  {
+    "name": "nspawn-locale",
+    "value": "C.UTF-8",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default locale used by systemd-nspawn when executing commands in a container"
+  },
+  {
+    "name": "nsresourced",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-nsresourced stack"
+  },
+  {
+    "name": "nss-myhostname",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install nss-myhostname module"
+  },
+  {
+    "name": "nss-mymachines",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install nss-mymachines module"
+  },
+  {
+    "name": "nss-resolve",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install nss-resolve module"
+  },
+  {
+    "name": "nss-systemd",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install nss-systemd module"
+  },
+  {
+    "name": "ntp-servers",
+    "value": "time1.google.com time2.google.com time3.google.com time4.google.com",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "space-separated list of default NTP servers"
+  },
+  {
+    "name": "ok-color",
+    "value": "green",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "black",
+      "red",
+      "green",
+      "yellow",
+      "blue",
+      "magenta",
+      "cyan",
+      "white",
+      "highlight-black",
+      "highlight-red",
+      "highlight-green",
+      "highlight-yellow",
+      "highlight-blue",
+      "highlight-magenta",
+      "highlight-cyan",
+      "highlight-white"
+    ],
+    "type": "combo",
+    "description": "color of the \"OK\" status message"
+  },
+  {
+    "name": "oomd",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the userspace oom killer"
+  },
+  {
+    "name": "openssl",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "openssl support"
+  },
+  {
+    "name": "oss-fuzz",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "build against oss-fuzz"
+  },
+  {
+    "name": "p11kit",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "p11kit support"
+  },
+  {
+    "name": "pack-relative-relocs",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "use pack-relative-relocs link flag (this is incompatible with glibc < 2.36)"
+  },
+  {
+    "name": "pam",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "PAM support"
+  },
+  {
+    "name": "pamconfdir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for PAM configuration [\"no\" disables]"
+  },
+  {
+    "name": "pamlibdir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for PAM modules"
+  },
+  {
+    "name": "passwdqc",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libpasswdqc support"
+  },
+  {
+    "name": "pcre2",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "regexp matching support using pcre2"
+  },
+  {
+    "name": "pkgconfigdatadir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for arch-independent pkg-config files"
+  },
+  {
+    "name": "pkgconfiglibdir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for standard pkg-config files"
+  },
+  {
+    "name": "polkit",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "polkit support"
+  },
+  {
+    "name": "portabled",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-portabled stack"
+  },
+  {
+    "name": "pstore",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the pstore archival tool"
+  },
+  {
+    "name": "ptybroker",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-ptybroker and associated files"
+  },
+  {
+    "name": "pwquality",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libpwquality support"
+  },
+  {
+    "name": "qrencode",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "libqrencode support"
+  },
+  {
+    "name": "quotacheck",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for the quotacheck tools"
+  },
+  {
+    "name": "quotacheck-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, quotacheck is looked up at runtime"
+  },
+  {
+    "name": "quotaon-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, quotaon is looked up at runtime"
+  },
+  {
+    "name": "randomseed",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install systemd-random-seed.service"
+  },
+  {
+    "name": "remote",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "support for \"journal over the network\""
+  },
+  {
+    "name": "render-gid",
+    "value": 19,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"render\" group"
+  },
+  {
+    "name": "repart",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-repart tool"
+  },
+  {
+    "name": "report",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-report stack"
+  },
+  {
+    "name": "resolve",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "systemd-resolved stack"
+  },
+  {
+    "name": "rfkill",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for the rfkill tools"
+  },
+  {
+    "name": "rpmmacrosdir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for rpm macros [\"no\" disables]"
+  },
+  {
+    "name": "rust",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "support for programs written in Rust (needs rustc and bindgen)"
+  },
+  {
+    "name": "sbat-distro",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "SBAT distribution ID, e.g. fedora, or auto for autodetection"
+  },
+  {
+    "name": "sbat-distro-generation",
+    "value": 1,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "SBAT distribution generation"
+  },
+  {
+    "name": "sbat-distro-pkgname",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "SBAT distribution package name, e.g. systemd"
+  },
+  {
+    "name": "sbat-distro-summary",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "SBAT distribution summary, e.g. Fedora"
+  },
+  {
+    "name": "sbat-distro-url",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "SBAT distribution URL, e.g. https://src.fedoraproject.org/rpms/systemd"
+  },
+  {
+    "name": "sbat-distro-version",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "SBAT distribution package version, e.g. 248-7.fc34"
+  },
+  {
+    "name": "seccomp",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "SECCOMP support"
+  },
+  {
+    "name": "selinux",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "SELinux support"
+  },
+  {
+    "name": "service-watchdog",
+    "value": "3min",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default watchdog setting for systemd services"
+  },
+  {
+    "name": "setfont-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "unused, setfont is looked up at runtime"
+  },
+  {
+    "name": "sftp-server-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to the SFTP server binary"
+  },
+  {
+    "name": "sgx-gid",
+    "value": 23,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"sgx\" group"
+  },
+  {
+    "name": "shared-lib-tag",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "override the private shared library version tag (defaults to project version)"
+  },
+  {
+    "name": "shellprofiledir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for Shell profile drop-ins [\"no\" disables]"
+  },
+  {
+    "name": "sleep",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-sleep and associated files"
+  },
+  {
+    "name": "slow-tests",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "run the slow tests by default"
+  },
+  {
+    "name": "smack",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "SMACK support"
+  },
+  {
+    "name": "smack-default-process-label",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "default SMACK label for executed processes"
+  },
+  {
+    "name": "smack-run-label",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "run systemd --system itself with a specific SMACK label"
+  },
+  {
+    "name": "split-bin",
+    "value": "true",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "true",
+      "false"
+    ],
+    "type": "combo",
+    "description": "sbin is not a symlink to bin"
+  },
+  {
+    "name": "sshconfdir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for SSH client configuration [\"no\" disables]"
+  },
+  {
+    "name": "sshdconfdir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for SSH server configuration [\"no\" disables]"
+  },
+  {
+    "name": "sshdprivsepdir",
+    "value": "/run/sshd",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for SSH privilege separation [\"no\" disables]"
+  },
+  {
+    "name": "standalone-binaries",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "comma-separated list of patterns specifying binaries to install as .standalone"
+  },
+  {
+    "name": "static-libsystemd",
+    "value": "false",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "false",
+      "true",
+      "pic",
+      "no-pic"
+    ],
+    "type": "combo",
+    "description": "install a static library for libsystemd"
+  },
+  {
+    "name": "static-libudev",
+    "value": "false",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "false",
+      "true",
+      "pic",
+      "no-pic"
+    ],
+    "type": "combo",
+    "description": "install a static library for libudev"
+  },
+  {
+    "name": "status-unit-format-default",
+    "value": "description",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "description",
+      "name",
+      "combined"
+    ],
+    "type": "combo",
+    "description": "use unit name or description in messages by default"
+  },
+  {
+    "name": "storage",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-storage-block, systemd-storage-fs, storagectl, and associated files"
+  },
+  {
+    "name": "storagetm",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for Storage Target Mode"
+  },
+  {
+    "name": "sulogin-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to sulogin"
+  },
+  {
+    "name": "support-url",
+    "value": "https://lists.freedesktop.org/mailman/listinfo/systemd-devel",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "the support URL to show in catalog entries included in systemd"
+  },
+  {
+    "name": "swapoff-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to swapoff"
+  },
+  {
+    "name": "swapon-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to swapon"
+  },
+  {
+    "name": "sysext",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-sysext stack"
+  },
+  {
+    "name": "sysinstall",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-sysinstall tool"
+  },
+  {
+    "name": "system-alloc-gid-min",
+    "value": 100,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum system GID used when allocating"
+  },
+  {
+    "name": "system-alloc-uid-min",
+    "value": 100,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "minimum system UID used when allocating"
+  },
+  {
+    "name": "system-gid-max",
+    "value": 999,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "maximum system GID"
+  },
+  {
+    "name": "system-uid-max",
+    "value": 999,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "maximum system UID"
+  },
+  {
+    "name": "systemd-imds-uid",
+    "value": 0,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the systemd-imds user"
+  },
+  {
+    "name": "systemd-journal-gid",
+    "value": 921,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the systemd-journal group"
+  },
+  {
+    "name": "systemd-multicall-binary",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "link systemd+systemd-executor as a single binary"
+  },
+  {
+    "name": "systemd-network-uid",
+    "value": 0,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the systemd-network user"
+  },
+  {
+    "name": "systemd-resolve-uid",
+    "value": 127,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the systemd-resolve user"
+  },
+  {
+    "name": "systemd-timesync-uid",
+    "value": 0,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the systemd-timesync user"
+  },
+  {
+    "name": "sysupdate",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-sysupdate tool"
+  },
+  {
+    "name": "sysupdated",
+    "value": "disabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "enabled",
+      "disabled"
+    ],
+    "type": "combo",
+    "description": "install the systemd-sysupdated service"
+  },
+  {
+    "name": "sysusers",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for the sysusers configuration"
+  },
+  {
+    "name": "tape-gid",
+    "value": 26,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"tape\" group"
+  },
+  {
+    "name": "tests",
+    "value": "true",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "true",
+      "unsafe",
+      "false"
+    ],
+    "type": "combo",
+    "description": "enable extra tests with =unsafe"
+  },
+  {
+    "name": "time-epoch",
+    "value": 0,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "time epoch for time clients"
+  },
+  {
+    "name": "timedated",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-timedated daemon"
+  },
+  {
+    "name": "timesyncd",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-timesyncd daemon"
+  },
+  {
+    "name": "tmpfiles",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for tmpfiles.d"
+  },
+  {
+    "name": "tpm",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "TPM should be used to log events and extend the registers"
+  },
+  {
+    "name": "tpm2",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "TPM2 support"
+  },
+  {
+    "name": "tpm2-nvpcr-base",
+    "value": 30474752,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "Base for TPM2 nvindex based PCRs"
+  },
+  {
+    "name": "translations",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "build and install translations"
+  },
+  {
+    "name": "tty-gid",
+    "value": 5,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "the numeric GID of the \"tty\" group"
+  },
+  {
+    "name": "tty-mode",
+    "value": "0600",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "Access mode for tty/pts device nodes."
+  },
+  {
+    "name": "ukify",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install ukify"
+  },
+  {
+    "name": "umount-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to umount"
+  },
+  {
+    "name": "update-helper-user-timeout-sec",
+    "value": 15,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "timeout for user manager package operations"
+  },
+  {
+    "name": "urlify",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "enable pager Hyperlink ANSI sequence support"
+  },
+  {
+    "name": "user-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "$PATH to use for user sessions"
+  },
+  {
+    "name": "userdb",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-userdbd stack"
+  },
+  {
+    "name": "users-gid",
+    "value": 100,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"users\" group"
+  },
+  {
+    "name": "utmp",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for utmp/wtmp log handling"
+  },
+  {
+    "name": "utmp-gid",
+    "value": 43,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"utmp\" group"
+  },
+  {
+    "name": "validatefs",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-validatefs and associated files"
+  },
+  {
+    "name": "var-log-mode",
+    "value": "0755",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "0755",
+      "0775"
+    ],
+    "type": "combo",
+    "description": "Access mode for /var/log directory."
+  },
+  {
+    "name": "varlink-monitord",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the systemd-varlink-monitord daemon"
+  },
+  {
+    "name": "varlink-sftp",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the varlink-sftp sockets and services"
+  },
+  {
+    "name": "vconsole",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "support for vconsole configuration"
+  },
+  {
+    "name": "vcs-tag",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "append current git commit to version output when git information is available"
+  },
+  {
+    "name": "veritysetup",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install systemd-veritysetup and associated files"
+  },
+  {
+    "name": "version-tag",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "set the extended version string (defaults to project version)"
+  },
+  {
+    "name": "video-gid",
+    "value": 44,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"video\" group"
+  },
+  {
+    "name": "vmlinux-h",
+    "value": "disabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "auto",
+      "provided",
+      "generated",
+      "disabled"
+    ],
+    "type": "combo",
+    "description": "which vmlinux.h to use"
+  },
+  {
+    "name": "vmlinux-h-path",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "path to vmlinux.h to use"
+  },
+  {
+    "name": "vmspawn",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "install the systemd-vmspawn tool"
+  },
+  {
+    "name": "wheel-gid",
+    "value": 11,
+    "section": "user",
+    "machine": "any",
+    "type": "integer",
+    "description": "soft-static allocation for the \"wheel\" group"
+  },
+  {
+    "name": "wheel-group",
+    "value": true,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "the ACL for wheel group should be added"
+  },
+  {
+    "name": "www-target",
+    "value": "annarchy.freedesktop.org:/srv/www.freedesktop.org/www/software/systemd",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "the address and dir to upload docs too"
+  },
+  {
+    "name": "xdg-autostart",
+    "value": false,
+    "section": "user",
+    "machine": "any",
+    "type": "boolean",
+    "description": "install the xdg-autostart-generator and unit"
+  },
+  {
+    "name": "xenctrl",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "support for Xen kexec"
+  },
+  {
+    "name": "xinitrcdir",
+    "value": "",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for xinitrc files"
+  },
+  {
+    "name": "xkbcommon",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "xkbcommon keymap support"
+  },
+  {
+    "name": "xz",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "xz compression support"
+  },
+  {
+    "name": "zlib",
+    "value": "auto",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "zlib compression support"
+  },
+  {
+    "name": "zshcompletiondir",
+    "value": "no",
+    "section": "user",
+    "machine": "any",
+    "type": "string",
+    "description": "directory for zsh completion scripts [\"no\" disables]"
+  },
+  {
+    "name": "zstd",
+    "value": "enabled",
+    "section": "user",
+    "machine": "any",
+    "choices": [
+      "enabled",
+      "disabled",
+      "auto"
+    ],
+    "type": "combo",
+    "description": "zstd compression support"
+  },
+  {
+    "name": "errorlogs",
+    "value": true,
+    "section": "test",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Whether to print the logs from failing tests"
+  },
+  {
+    "name": "stdsplit",
+    "value": true,
+    "section": "test",
+    "machine": "any",
+    "type": "boolean",
+    "description": "Split stdout and stderr in test logs"
+  }
+]

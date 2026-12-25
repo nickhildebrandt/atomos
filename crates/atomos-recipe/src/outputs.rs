@@ -9,15 +9,20 @@
 //! Two parts: what the image ships (`runtime`) and what only other recipes
 //! build against (`development`: headers, the unversioned link). A debug
 //! artefact is neither: it is separated from every ELF file the build
-//! makes and never shipped.
+//! makes and never shipped. Beside them, what the build installs and no
+//! image ever lays (`left_out`), each path with its reason: a recipe's own
+//! statement, never a mask an image lays over it, so that nothing can copy
+//! from it -- systemd's factory `pam.d` and `nsswitch.conf`, which
+//! `systemd-tmpfiles` would copy into an empty `/etc`.
 
 use std::fmt::Write as _;
 
 use serde::Deserialize;
 
+use super::reason::Reason;
 use super::value::{ImagePath, Licence, Name, Word};
 
-/// A recipe's outputs, in two parts.
+/// A recipe's outputs, in two parts, and what it leaves out.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Outputs {
@@ -26,6 +31,21 @@ pub struct Outputs {
     /// What other recipes build against, never shipped.
     #[serde(default)]
     pub development: Vec<Output>,
+    /// What the build installs and no image lays.
+    #[serde(default)]
+    pub left_out: Vec<LeftOut>,
+}
+
+/// A path the build installs that no image lays -- a file, a link, or a
+/// directory with everything below it, which may lie below a directory
+/// installed whole -- and why.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeftOut {
+    /// Where the build installs it.
+    pub path: ImagePath,
+    /// Why no image lays it.
+    pub reason: Reason,
 }
 
 impl Outputs {
@@ -36,7 +56,8 @@ impl Outputs {
 
     /// Every output as one line, its part first: `runtime file
     /// /usr/lib/libz.so.1 0644`, with its owner and group where it is not
-    /// root's, and its licence where it has its own.
+    /// root's, and its licence where it has its own; then every path left
+    /// out: `left out /usr/share/factory/etc/pam.d`.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
         let parts = [
@@ -60,6 +81,11 @@ impl Outputs {
                 }
                 line
             })
+            .chain(
+                self.left_out
+                    .iter()
+                    .map(|left| format!("left out {}", left.path)),
+            )
             .collect()
     }
 }
@@ -324,5 +350,44 @@ mod tests {
                 "development directory /b"
             ]
         );
+    }
+
+    /// Requirement: what a build installs and no image lays is the recipe's
+    /// own statement, each path with its reason (the coordinator's ruling
+    /// of 2026-12-25 on systemdrecipe's review, decision 2: systemd's
+    /// factory `pam.d` is never laid, so that nothing can copy it).
+    /// Technique: equivalence partitioning -- a path with its reason, one
+    /// without, one with a field it does not have. Oracle: the shape's
+    /// rules.
+    #[test]
+    fn a_path_left_out_says_why_and_is_no_output() {
+        let outputs: Outputs = atomos_yaml::read(
+            "runtime:\n  - file: /a\n    mode: \"0644\"\nleft_out:\n  - path: \
+             /usr/share/factory/etc/pam.d\n    reason: {row: M24.78}\n",
+        )
+        .expect("outputs");
+        assert_eq!(outputs.all().count(), 1);
+        assert_eq!(
+            outputs.lines(),
+            [
+                "runtime file /a 0644",
+                "left out /usr/share/factory/etc/pam.d"
+            ]
+        );
+        for (text, says) in [
+            ("left_out:\n  - path: /b\n", "reason"),
+            (
+                "left_out:\n  - path: /b\n    reason: {row: M24.78}\n    mode: \"0644\"\n",
+                "unknown field",
+            ),
+        ] {
+            let text = format!("runtime:\n  - file: /a\n    mode: \"0644\"\n{text}");
+            let refused = atomos_yaml::read::<Outputs>(&text).expect_err(&text);
+            assert!(
+                refused.to_string().contains(says),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
     }
 }

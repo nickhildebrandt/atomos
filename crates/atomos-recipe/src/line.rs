@@ -4,9 +4,16 @@
 //! name, and the one value of each thing every recipe shares ([`BASE`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `keys/<file>`, `tags/<file>`, and the line's fixed accounts,
-//! `accounts.conf` ([`ACCOUNTS`]) -- and compiled in, so that the line a
+//! `keys/<file>` and `tags/<file>` -- and compiled in, so that the line a
 //! release builds is the line its atomos carries, keyed with its code.
+//!
+//! The line's accounts are no file of its own: they are what the
+//! sysusers.d(5) files its recipes install declare -- systemd's
+//! `basic.conf` first, with every id its build switches fix (the systemd
+//! recipe's `<group>-gid`, [decision 0026] as amended) -- read by the engine
+//! when it lays the base.
+//!
+//! [decision 0026]: ../../../docs/decisions/0026-the-accounts-debian-makes.md
 
 use atomos_hardware::level::BASELINE;
 
@@ -26,30 +33,8 @@ pub const BASE: Line = Line {
     },
 };
 
-/// The line's fixed accounts: the one table of the base's accounts and
-/// groups (roadmap M24.3), a sysusers.d(5) file laid into every image of
-/// the line at [`Accounts::path`], where `systemd-sysusers` reads it. What a
-/// recipe's output names as its owner is an account of it, or of a
-/// sysusers.d(5) file a recipe installs. The engine reads it, by the one
-/// reader of the account formats (`atomos_accounts::sysusers`), when it lays
-/// the base: this crate holds the line's data and reads no account format.
-pub const ACCOUNTS: Accounts = Accounts {
-    path: "/usr/lib/sysusers.d/basic.conf",
-    text: include_str!("../data/accounts.conf"),
-};
-
-/// The line's fixed accounts, as a file of the image.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Accounts {
-    /// Where the image holds it: the path systemd's own `basic.conf`
-    /// installs to, which the line's systemd recipe takes over.
-    pub path: &'static str,
-    /// Its text.
-    pub text: &'static str,
-}
-
 /// Every recipe's file, by its name.
-const RECIPES: [(&str, &str); 13] = [
+const RECIPES: [(&str, &str); 14] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
@@ -63,6 +48,7 @@ const RECIPES: [(&str, &str); 13] = [
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
     ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
+    ("systemd", include_str!("../data/recipes/systemd.yaml")),
     (
         "util-linux-libraries",
         include_str!("../data/recipes/util-linux-libraries.yaml"),
@@ -72,7 +58,7 @@ const RECIPES: [(&str, &str); 13] = [
 ];
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 10] = [
+const KEYS: [(&str, &[u8]); 11] = [
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
     (
         "gnupg-dist-2020.asc",
@@ -86,6 +72,7 @@ const KEYS: [(&str, &[u8]); 10] = [
     ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
     ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
+    ("systemd.asc", include_bytes!("../data/keys/systemd.asc")),
     (
         "util-linux.asc",
         include_bytes!("../data/keys/util-linux.asc"),
@@ -95,10 +82,14 @@ const KEYS: [(&str, &[u8]); 10] = [
 ];
 
 /// Every tag object the recipes name, by its file's name.
-const TAGS: [(&str, &[u8]); 2] = [
+const TAGS: [(&str, &[u8]); 3] = [
     (
         "libbz2-rs-v0.2.8.tag",
         include_bytes!("../data/tags/libbz2-rs-v0.2.8.tag"),
+    ),
+    (
+        "systemd-v263.tag",
+        include_bytes!("../data/tags/systemd-v263.tag"),
     ),
     (
         "zlib-rs-v0.6.10.tag",

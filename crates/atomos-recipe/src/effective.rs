@@ -667,6 +667,7 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
         (Named::Kernel, Toggle::Disable(_)) => None,
         (Named::Kernel, _) => Some(spelled.to_owned()),
         (Named::Meson | Named::Cmake, Toggle::Set(_, value)) => Some(value.to_string()),
+        (Named::Meson | Named::Cmake, Toggle::Clear(_)) => Some(String::new()),
         (Named::Make, Toggle::Set(..)) => return Err(Unheld::Valued),
         (Named::Meson | Named::Make, _) => Some(chosen(toggle, "enabled", "disabled")),
         (Named::Cmake, _) => Some(chosen(toggle, "ON", "OFF")),
@@ -768,6 +769,9 @@ fn word(format: Format, key: &str, value: Option<&str>) -> String {
         (Format::Autoconf, Some("")) if key.starts_with("define ") => {
             "defined as nothing".to_owned()
         }
+        // A string option set to nothing (`clear`), said so that it reads
+        // as a value and no line ends in a space.
+        (Format::Meson | Format::Cmake, Some("")) => "''".to_owned(),
         (_, Some(value)) => value.to_owned(),
         (Format::Kconfig, None) => format!("# CONFIG_{key} is not set"),
         (Format::Autoconf, None) if key.starts_with("define ") => "not defined".to_owned(),

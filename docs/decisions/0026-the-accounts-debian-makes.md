@@ -5,7 +5,8 @@
 **Paragraphs:** §3, §6, §12c ·
 **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-24, roadmap
 M24.3: an image laid from the base line's recipes takes its fixed accounts
-from the line's sysusers.d(5) table)
+from the line's sysusers.d(5) table; amended again the same day, M24.78:
+from systemd's own `basic.conf`, its ids fixed by its build switches)
 
 > **Amended 2026-12-24** (roadmap M24.3, under [decision
 > 0300](0300-the-exit-from-debian.md)): an image laid from the base line's
@@ -18,6 +19,19 @@ from the line's sysusers.d(5) table)
 > ([the recipes](../build/recipes.md), "The base laid from the recipes").
 > The two lists below stay what the check step and the build read for
 > images built from Debian's packages, until M24.29 removes that path.
+>
+> **Amended 2026-12-24** (roadmap M24.78, systemdrecipe): the line's table
+> is gone. The fixed accounts are what systemd's own `basic.conf` declares,
+> built by the line's systemd recipe with every group's id fixed by its
+> `<group>-gid` switches -- the same ids the table held -- and the journal's
+> group and the resolver's account at the ids Q-125 derives from their
+> names; nothing of the base is allocated. One source instead of a copy of
+> systemd's file beside systemd's file. Of the 21 groups `basic.conf`
+> makes, 19 take their id by a switch; root's 0 and nobody's 65534 are
+> systemd's own. The group 65534 is `nobody` on an image laid from the
+> recipes (systemd) and `nogroup` on one built from Debian's packages
+> (base-passwd): a reader of either matches it by its id, never by its
+> name.
 
 ## Context
 

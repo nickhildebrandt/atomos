@@ -7,18 +7,22 @@
 //!
 //! The six kinds, and how each spells a switch:
 //!
-//! | Kind | `enable` | `disable` | `with` / `without` | `set` |
-//! |---|---|---|---|---|
-//! | `autotools` | `--enable-N` | `--disable-N` | `--with-N[=V]` / `--without-N` | `--N=V` |
-//! | `meson` | `-DN=enabled` | `-DN=disabled` | -- | `-DN=V` |
-//! | `cmake` | `-DN=ON` | `-DN=OFF` | -- | `-DN=V` |
-//! | `make` | `enable-N` | `no-N` | -- | `--N=V` |
-//! | `cargo` | the feature `N` | `default` only: `--no-default-features` | -- | -- |
-//! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` |
+//! | Kind | `enable` | `disable` | `with` / `without` | `set` | `clear` |
+//! |---|---|---|---|---|---|
+//! | `autotools` | `--enable-N` | `--disable-N` | `--with-N[=V]` / `--without-N` | `--N=V` | -- |
+//! | `meson` | `-DN=enabled` | `-DN=disabled` | -- | `-DN=V` | `-DN=` |
+//! | `cmake` | `-DN=ON` | `-DN=OFF` | -- | `-DN=V` | `-DN=` |
+//! | `make` | `enable-N` | `no-N` | -- | `--N=V` | -- |
+//! | `cargo` | the feature `N` | `default` only: `--no-default-features` | -- | -- | -- |
+//! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | -- |
 //!
 //! `make` is a Makefile configured by the project's own script in
-//! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`). A switch a
-//! kind does not spell is refused where it is written.
+//! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`). `clear`
+//! sets a string option to nothing, where the empty string is a value the
+//! project gives a meaning of its own (systemd's `dns-servers`: no
+//! fallback server at all) -- a [`Word`] is never empty, so it is a kind of
+//! switch, not a value. A switch a kind does not spell is refused where it
+//! is written.
 
 use std::fmt;
 
@@ -163,6 +167,8 @@ pub enum Toggle {
     Without(Word),
     /// An option set to a value.
     Set(Word, Word),
+    /// A string option set to nothing.
+    Clear(Word),
 }
 
 impl Toggle {
@@ -175,6 +181,7 @@ impl Toggle {
             Self::With(..) => "with",
             Self::Without(_) => "without",
             Self::Set(..) => "set",
+            Self::Clear(_) => "clear",
         }
     }
 
@@ -193,7 +200,8 @@ impl Toggle {
             | Self::Disable(name)
             | Self::With(name, _)
             | Self::Without(name)
-            | Self::Set(name, _) => name,
+            | Self::Set(name, _)
+            | Self::Clear(name) => name,
         }
     }
 }
@@ -211,6 +219,8 @@ struct RawSwitch {
     without: Option<Word>,
     #[serde(default)]
     set: Option<Word>,
+    #[serde(default)]
+    clear: Option<Word>,
     #[serde(default)]
     value: Option<Word>,
     verified_in: Citations,
@@ -230,7 +240,7 @@ pub enum Unbuildable {
     #[error("set: {0} names no value")]
     Valueless(String),
     /// None, or more than one, of the switch's kinds.
-    #[error("a switch is one of enable, disable, with, without or set -- exactly one")]
+    #[error("a switch is one of enable, disable, with, without, set or clear -- exactly one")]
     NotOneToggle,
     /// A value given to a switch that takes none.
     #[error("{kind}: {name} takes no value")]
@@ -315,6 +325,9 @@ impl TryFrom<RawSwitch> for Written {
         }
         if let Some(name) = raw.without {
             toggles.push((Toggle::Without(name), false));
+        }
+        if let Some(name) = raw.clear {
+            toggles.push((Toggle::Clear(name), false));
         }
         if let Some(name) = raw.with {
             toggles.push((Toggle::With(name, value.clone()), true));
@@ -714,6 +727,7 @@ impl Build {
             (Self::Meson(_) | Self::Cmake(_), Toggle::Set(name, value)) => {
                 Some(format!("-D{name}={value}"))
             }
+            (Self::Meson(_) | Self::Cmake(_), Toggle::Clear(name)) => Some(format!("-D{name}=")),
             (Self::Cmake(_), Toggle::Enable(name)) => Some(format!("-D{name}=ON")),
             (Self::Cmake(_), Toggle::Disable(name)) => Some(format!("-D{name}=OFF")),
             (Self::Make(_), Toggle::Enable(name)) => Some(format!("enable-{name}")),
@@ -812,18 +826,29 @@ mod tests {
                     "--with-a",
                     "--without-a",
                     "--a=v",
+                    "",
                 ],
             ),
             (
                 "meson: {}\n",
-                ["-Da=enabled", "-Da=disabled", "", "", "-Da=v"],
+                ["-Da=enabled", "-Da=disabled", "", "", "-Da=v", "-Da="],
             ),
-            ("cmake: {}\n", ["-Da=ON", "-Da=OFF", "", "", "-Da=v"]),
+            (
+                "cmake: {}\n",
+                ["-Da=ON", "-Da=OFF", "", "", "-Da=v", "-Da="],
+            ),
             (
                 "kernel: {}\n",
-                ["CONFIG_a=y", "# CONFIG_a is not set", "", "", "CONFIG_a=v"],
+                [
+                    "CONFIG_a=y",
+                    "# CONFIG_a is not set",
+                    "",
+                    "",
+                    "CONFIG_a=v",
+                    "",
+                ],
             ),
-            ("cargo:\n  directory: x\n", ["a", "", "", "", ""]),
+            ("cargo:\n  directory: x\n", ["a", "", "", "", "", ""]),
         ];
         let toggles = [
             Toggle::Enable(word("a")),
@@ -831,6 +856,7 @@ mod tests {
             Toggle::With(word("a"), None),
             Toggle::Without(word("a")),
             Toggle::Set(word("a"), word("v")),
+            Toggle::Clear(word("a")),
         ];
         for (text, spellings) in kinds {
             let build = build(text).expect("a build");
@@ -861,6 +887,55 @@ mod tests {
         assert_eq!(make.spelled(&toggles[1]), Ok("no-a".to_owned()));
         assert_eq!(make.spelled(&toggles[4]), Ok("--a=v".to_owned()));
         assert!(make.spelled(&toggles[2]).is_err());
+        assert!(make.spelled(&toggles[5]).is_err());
+    }
+
+    /// Requirement: a string option is set to nothing by a switch of its
+    /// own, `clear`, which takes no value -- a [`Word`] is never empty -- and
+    /// is held to the empty value in its build's record (systemd's
+    /// `dns-servers` and `sbat-distro`: no fallback DNS server, no SBAT
+    /// entry read from the build host's `/etc/os-release`). Technique:
+    /// equivalence partitioning -- cleared, cleared with a value, cleared
+    /// beside another kind. Oracle: meson's `-DN=` (an empty string option)
+    /// and the switch grammar's rule of exactly one kind.
+    #[test]
+    fn a_cleared_option_is_set_to_nothing_and_held_to_the_empty_value() {
+        let reason = "      verified_in: [meson_options.txt:1]\n      reason: {row: M24.2}\n";
+        let cleared = build(&format!("meson:\n  switches:\n    - clear: a\n{reason}"))
+            .expect("a cleared option");
+        let [switch] = cleared.switches() else {
+            panic!("one switch")
+        };
+        assert_eq!(switch.toggle(), &Toggle::Clear(word("a")));
+        assert_eq!(switch.toggle().kind(), "clear");
+        assert!(!switch.turns_on());
+        assert_eq!(switch.spelled(), "-Da=");
+        let held = switch.held().expect("held");
+        assert_eq!((held.key.as_str(), held.value.as_deref()), ("a", Some("")));
+        assert_eq!(held.said(Format::Meson), "a ''");
+        for (text, says) in [
+            (
+                format!("meson:\n  switches:\n    - clear: a\n      value: v\n{reason}"),
+                "clear: a takes no value",
+            ),
+            (
+                format!(
+                    "meson:\n  switches:\n    - clear: a\n      set: a\n      value: v\n{reason}"
+                ),
+                "exactly one",
+            ),
+            (
+                format!("autotools:\n  switches:\n    - clear: a\n      conditional: A\n{reason}"),
+                "clear: a is no switch a autotools build spells",
+            ),
+        ] {
+            let refused = build(&text).expect_err(&text);
+            assert!(
+                refused.to_string().contains(says),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
     }
 
     /// Requirement: a build is exactly one kind, and its switches are each

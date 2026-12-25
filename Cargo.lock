@@ -1657,6 +1657,7 @@ dependencies = [
  "atomos-oci",
  "atomos-programs",
  "atomos-realtime",
+ "atomos-recipe",
  "atomos-reflect",
  "atomos-ruleset",
  "atomos-template",
