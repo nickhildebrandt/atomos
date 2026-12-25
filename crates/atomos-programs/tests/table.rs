@@ -75,6 +75,7 @@ struct Declared {
     packages: Vec<String>,
     opens: Vec<String>,
     reach: Reach,
+    plane: bool,
     profile: String,
     undumpable: bool,
 }
@@ -117,7 +118,7 @@ const RELEASE: &str = "release";
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 15] = [
+const FACTS: [&str; 16] = [
     "role",
     "host",
     "identifier",
@@ -128,6 +129,7 @@ const FACTS: [&str; 15] = [
     "data",
     "carried",
     "tested_on_machines",
+    "plane",
     "profile",
     "licence",
     "serves",
@@ -254,6 +256,7 @@ fn declared(
         packages: texts("packages")?,
         opens: Vec::new(),
         reach: reach(package, carried, tested)?,
+        plane: truth("plane", false)?,
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
         undumpable: truth("undumpable", false)?,
     };
@@ -515,7 +518,8 @@ fn written(derived: &Derived) -> String {
              opens: &[{opens}],
     reach: Reach::{reach:?},
     \
-             profile: {profile:?},
+             plane: {plane},
+    profile: {profile:?},
     undumpable: {undumpable},
 }};
 ",
@@ -533,6 +537,7 @@ fn written(derived: &Derived) -> String {
             opens = opens.join(", "),
             data = data.join(", "),
             reach = declared.reach,
+            plane = declared.plane,
             profile = declared.profile,
             undumpable = declared.undumpable,
         );
@@ -803,13 +808,50 @@ fn the_facts_of_every_program_hold_together() {
                 "{program:?}"
             );
         }
+        // A component of the Management Plane is laid on the plane's
+        // machine alone, by the module that runs it there (Q-511, roadmap
+        // M9.61): never by the Desktop root, which a consumer's desktop
+        // takes whole, nor needed by a program of another machine's.
+        if program.plane {
+            assert!(!desktop().contains(&program), "{program:?}");
+        } else {
+            assert!(program.needs.iter().all(|need| !need.plane), "{program:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-PLANE-29.
+///
+/// Requirement: a crate declares its program a component of the
+/// Management Plane, and the table says so of it, so that the build lays
+/// it on the plane's machine alone (Q-511, roadmap M9.61); a program that
+/// declares nothing is no part of the plane. Technique: equivalence
+/// partitioning -- declared `true`, `false`, and not at all. Oracle: the
+/// derivation's contract, as this file's documentation states it.
+#[test]
+fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
+    for (declared, plane) in [
+        ("role = \"service\"\nplane = true\n", true),
+        ("role = \"service\"\nplane = false\n", false),
+        ("role = \"service\"\n", false),
+    ] {
+        let workspace = tempfile_workspace(declared, true);
+        let programs = derived(workspace.path()).expect(declared);
+        let program = &programs.programs["atomos-a"];
+        assert_eq!(program.plane, plane, "{declared}");
+        assert!(
+            written(&programs).contains(&format!(
+                "\n    reach: Reach::Carried,\n    plane: {plane},\n    profile: \"release\",\n"
+            )),
+            "{declared}"
+        );
     }
 }
 
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 21] = [
+const REFUSALS: [(&str, bool, &str); 22] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -906,6 +948,11 @@ const REFUSALS: [(&str, bool, &str); 21] = [
         "host = \"tool\"\nlicence = \"GPL-3.0-or-later\"\nprofile = \"release\"\n",
         true,
         "`host`, which is `command-line`, `release-tool` or `tool` and alone",
+    ),
+    (
+        "role = \"service\"\nplane = \"yes\"\n",
+        true,
+        "`plane`, which is true or false",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\n",

@@ -20,6 +20,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     packages: &["libbz2-1.0", "liblzma5", "libzstd1", "zlib1g"],
     opens: &["application/epub+zip", "application/vnd.android.package-archive", "application/x-bzip", "application/x-bzip-compressed-tar", "application/x-cbz", "application/x-compressed-tar", "application/x-ear", "application/x-gzip", "application/x-java-archive", "application/x-lzma", "application/x-lzma-compressed-tar", "application/x-tar", "application/x-war", "application/x-xz", "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/zip", "application/zstd"],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -38,6 +39,7 @@ pub const ARCHIVE_READER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -56,6 +58,7 @@ pub const BUS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -74,6 +77,7 @@ pub const BUS_LAUNCH: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -92,6 +96,7 @@ pub const CALCULATOR: Program = Program {
     packages: &["libgmp10", "libgtksourceview-5-0", "libmpc3", "libmpfr6"],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -110,6 +115,7 @@ pub const CALCULATOR_ANSWERS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -128,6 +134,7 @@ pub const CAMERA: Program = Program {
     packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -146,6 +153,7 @@ pub const CLIPBOARD_HISTORY: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -164,6 +172,7 @@ pub const CLOCKS: Program = Program {
     packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0", "libgweather-4-common"],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -182,6 +191,7 @@ pub const CLOCKS_ALARMS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -200,6 +210,7 @@ pub const COMPOSITOR: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release-compositor",
     undumpable: true,
 };
@@ -218,6 +229,7 @@ pub const CONNECTION_TABLE: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -236,6 +248,7 @@ pub const CONSOLE: Program = Program {
     packages: &["libvte-2.91-gtk4-0"],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -254,6 +267,7 @@ pub const CONSOLE_HOST: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -272,6 +286,7 @@ pub const DEVICE_SIGNER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::TestedOnMachines,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -290,6 +305,7 @@ pub const DOCUMENT_SCANNER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -308,6 +324,7 @@ pub const DYNDNS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -326,6 +343,7 @@ pub const EXCHANGE_RATES: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -344,6 +362,7 @@ pub const FEEDS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -362,6 +381,7 @@ pub const FILES: Program = Program {
     packages: &[],
     opens: &["inode/directory"],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -380,6 +400,7 @@ pub const FILES_THUMBNAILER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -398,6 +419,7 @@ pub const FORECASTS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -416,6 +438,7 @@ pub const GREETER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -434,6 +457,7 @@ pub const HOTPLUG: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -452,6 +476,7 @@ pub const INGRESS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -470,6 +495,7 @@ pub const INIT: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -488,6 +514,7 @@ pub const INSTANCE_LISTENER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -506,6 +533,7 @@ pub const KEYRING: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -524,6 +552,7 @@ pub const LOCATION: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -542,6 +571,7 @@ pub const LOGIN: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -560,6 +590,7 @@ pub const NETWORK_MANAGER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -578,6 +609,7 @@ pub const NODE: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -596,6 +628,7 @@ pub const NODE_HEALTH: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -614,6 +647,7 @@ pub const NOTIFICATIONS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -632,6 +666,7 @@ pub const PICTURE_LOADER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -650,6 +685,7 @@ pub const POLKIT_AGENT: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -668,6 +704,7 @@ pub const POOLS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -686,6 +723,7 @@ pub const PORTAL: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -704,6 +742,7 @@ pub const POWER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -722,6 +761,7 @@ pub const PRINTD: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -740,6 +780,7 @@ pub const REALTIME: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -758,6 +799,7 @@ pub const REFLECT: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -776,6 +818,7 @@ pub const SCAND: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -794,6 +837,7 @@ pub const SEARCH: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -812,6 +856,7 @@ pub const SEARCH_FEED: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -830,6 +875,7 @@ pub const SECRET_SERVICE: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -848,6 +894,7 @@ pub const SESSION_MANAGER: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -866,6 +913,7 @@ pub const SETTINGSD: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -884,6 +932,7 @@ pub const SETUP: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -902,6 +951,7 @@ pub const SHELL: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -920,6 +970,7 @@ pub const SOUND_RECORDER: Program = Program {
     packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -938,6 +989,7 @@ pub const SYSTEM_MONITOR: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -956,6 +1008,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -974,6 +1027,7 @@ pub const TEST_SETUP: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -992,6 +1046,7 @@ pub const TESTD: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -1010,6 +1065,7 @@ pub const TEXT_EDITOR: Program = Program {
     packages: &["libgtksourceview-5-0"],
     opens: &["text/plain", "application/x-zerosize"],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -1028,6 +1084,7 @@ pub const TIME: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -1046,6 +1103,7 @@ pub const TRIAL_GENERATOR: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -1064,6 +1122,7 @@ pub const UPDATE: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -1082,6 +1141,7 @@ pub const WAKE: Program = Program {
     packages: &[],
     opens: &[],
     reach: Reach::Carried,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
@@ -1100,6 +1160,7 @@ pub const WEATHER: Program = Program {
     packages: &["libgweather-4-common"],
     opens: &[],
     reach: Reach::BuiltOnly,
+    plane: false,
     profile: "release",
     undumpable: false,
 };
