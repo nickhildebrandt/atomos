@@ -20,7 +20,7 @@
 //! or sound; the microcode of both vendors and the general firmware on a
 //! real machine alone ([`microcode_and_firmware`]).
 
-use crate::schema::{Config, Target};
+use crate::schema::Config;
 
 /// The manual's page that says which proprietary parts an image carries,
 /// from whom, under which licence, and that building an image agrees to
@@ -42,7 +42,7 @@ pub const SAID: &str = "an atomos image carries the proprietary parts its hardwa
 /// applies its processor's, and virtual hardware needs no firmware.
 #[must_use]
 pub fn microcode_and_firmware(config: &Config) -> bool {
-    config.target.value != Target::Vm
+    !config.target.value.virtual_machine()
 }
 
 #[cfg(test)]

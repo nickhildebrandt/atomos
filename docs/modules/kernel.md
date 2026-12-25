@@ -90,7 +90,7 @@ No field of its own. One field reaches it:
 
 | Field | Type | Default | Required | What it changes here |
 | --- | --- | --- | --- | --- |
-| `target` | `installation` or `vm` | none: a choice | yes | `vm` leaves out the microcode and the general firmware |
+| `target` | `installation`, `vm` or `test_world` | none: a choice | yes | `vm` and `test_world` leave out the microcode and the general firmware |
 
 The step carries `machine: real` or `machine: virtual` as an input,
 so that one kind of kernel step is never served the other's from the cache,
