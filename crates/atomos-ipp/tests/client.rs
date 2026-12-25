@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The client against the IPP Everywhere simulator
-//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client's agent
+//! (`atomos_ipp_simulator`) over TLS, through the one HTTPS client's agent
 //! for a device: a printer described, a job validated, printed with its
 //! document streamed, followed and cancelled; a printer whose key nobody
 //! confirmed, an impostor and a printer without TLS never sent a job; and
@@ -10,17 +10,18 @@
 mod common;
 
 use std::io::Read;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint};
 use atomos_ipp::Unusable;
-use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer};
+use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer, Uri};
 use atomos_ipp::job::State as JobState;
 use atomos_ipp::operation::Operation;
 use atomos_ipp::printer::State;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::{Ticket, Unsupported};
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 
 use common::ticket;
 
@@ -32,7 +33,7 @@ const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
 
 /// The simulated `device` over TLS, with `faults`.
 fn simulated(device: Device, faults: Faults) -> simulator::Printer {
-    simulator::Printer::start_tls(device, faults, "localhost")
+    simulator::Printer::start_tls(device, faults, "localhost").expect("a printer")
 }
 
 /// A client of `simulated`, taking it by `confirmed`.
@@ -173,7 +174,7 @@ fn a_job_not_over_is_cancelled_and_one_the_printer_does_not_know_is_said_so() {
         refused(printer.job(9, "person").expect_err("no such job")),
         Status(0x0406)
     );
-    assert!(simulated.wait_jobs(1, atomos_testkit::timeout::Timeout::Answer));
+    assert!(simulated.wait_jobs(1, atomos_testkit::timeout::Timeout::Answer.duration()));
 }
 
 #[test]
@@ -202,7 +203,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
         .expect("the printer itself");
     // Another device at its address: a connection made from now on meets
     // it.
-    simulated.presenting_another();
+    simulated.presenting_another().expect("another key");
     let error = client(&simulated, key)
         .print(&ticket(), &mut &PAGE[..])
         .expect_err("an impostor");
@@ -220,7 +221,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
 #[test]
 fn a_printer_reached_without_tls_or_at_no_ipps_address_is_not_asked() {
     let agent = || atomos_https::agent_for_device(ureq::Agent::config_builder(), None);
-    let plain = simulator::Printer::start(Device::office(), Faults::default());
+    let plain = simulator::Printer::start(Device::office(), Faults::default()).expect("a printer");
     assert!(plain.uri().starts_with("ipp://"));
     assert_eq!(plain.certificate(), "");
     assert_eq!(plain.fingerprint(), None);
@@ -448,4 +449,32 @@ fn a_document_that_cannot_be_read_is_said_as_the_document_s_failure() {
     };
     assert_eq!(cause.to_string(), "the disk failed");
     assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: decision 0249 (a printer named by its `ipps` URI is asked at
+/// the address its caller chose -- the print service, which judged where
+/// the URI's name leads -- each request naming the URI, and taken by its
+/// key alone, whatever name its certificate holds). Technique: use case.
+/// Oracle: the simulator's description, and the URI the client says it
+/// names.
+#[test]
+fn a_printer_is_asked_at_the_address_its_caller_chose_under_its_uri() {
+    let simulated = simulated(Device::office(), Faults::default());
+    let port = simulated.address().expect("an address").port();
+    let uri: Uri = format!("ipps://printer.invalid:{port}/ipp/print")
+        .parse()
+        .expect("a URI");
+    let agent =
+        atomos_https::agent_for_device(ureq::Agent::config_builder(), simulated.fingerprint());
+    let printer = Printer::at(agent, &uri, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    assert_eq!(printer.uri(), uri.as_str());
+    assert_eq!(
+        printer.address(),
+        format!("https://127.0.0.1:{port}/ipp/print")
+    );
+    assert_eq!(
+        printer.describe("person").expect("described").name,
+        "Office"
+    );
+    assert_eq!(simulated.requests(), ["POST /ipp/print"]);
 }

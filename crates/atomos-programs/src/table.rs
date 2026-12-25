@@ -450,7 +450,7 @@ pub const PRINTD: Program = Program {
     data: &[],
     desktop: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 

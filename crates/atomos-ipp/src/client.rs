@@ -4,13 +4,15 @@
 //! (decision 0249): described, a job validated, printed with its document
 //! streamed, followed and cancelled.
 //!
-//! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI,
-//! which RFC 7472 maps to `https` at port 631 where it names none; an
-//! `ipp` URI is refused before anything is sent, and so is any other. The
-//! agent decides whom TLS takes the printer for -- the key a person
-//! confirmed (`atomos_https::agent_for_device`), or the project's
-//! authority for the print service -- and this module never reaches a
-//! printer past it.
+//! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI
+//! ([`Uri`]), which RFC 7472 maps to `https` at port 631 where it names
+//! none; an `ipp` URI is refused before anything is sent, and so is any
+//! other. It is asked at the URI's host, or at one address of it its
+//! caller chose ([`Printer::at`]) -- the print service, which judges where
+//! a name leads before a byte goes there. The agent decides whom TLS takes
+//! the printer for -- the key a person confirmed
+//! (`atomos_https::agent_for_device`), or the project's authority for the
+//! print service -- and this module never reaches a printer past it.
 //!
 //! Each request is an HTTP POST of `application/ipp`, the message's
 //! attributes and then, for Print-Job, the document copied from the
@@ -32,6 +34,7 @@
 
 use std::cell::RefCell;
 use std::io::Read;
+use std::net::{IpAddr, Ipv6Addr};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -122,21 +125,39 @@ pub enum Error {
 
 impl Printer {
     /// The printer at `uri`, an `ipps` URI, asked through `agent`, which
-    /// `atomos_https` made.
+    /// `atomos_https` made, at the URI's host.
     ///
     /// # Errors
     ///
     /// [`Error::Unencrypted`] for an `ipp` URI, [`Error::Address`] for any
     /// other that is no `ipps` URI with a host.
     pub fn new(agent: ureq::Agent, uri: &str) -> Result<Self, Error> {
-        Ok(Self {
+        let read = Uri::read(uri)?;
+        let address = read.https();
+        Ok(Self::asked_at(agent, read, address))
+    }
+
+    /// The printer at `uri`, asked through `agent` at `address`, one its
+    /// host is at, which the caller chose: the requests name `uri` as their
+    /// printer, and go to `address` at the URI's port and path. The agent
+    /// takes the printer by its key, so that the address it is reached at
+    /// names it to nobody.
+    #[must_use]
+    pub fn at(agent: ureq::Agent, uri: &Uri, address: IpAddr) -> Self {
+        let posted = uri.https_at(address);
+        Self::asked_at(agent, uri.clone(), posted)
+    }
+
+    /// The printer at `uri`, its requests posted to `address`.
+    fn asked_at(agent: ureq::Agent, uri: Uri, address: String) -> Self {
+        Self {
             agent,
-            uri: uri.to_owned(),
-            address: address(uri)?,
+            uri: uri.text,
+            address,
             request: AtomicU32::new(0),
             answer: ANSWER,
             document: DOCUMENT,
-        })
+        }
     }
 
     /// The printer, its connections, requests and answers bounded by
@@ -379,63 +400,153 @@ fn numbered(count: u32) -> u32 {
     count % 0x7FFF_FFFF + 1
 }
 
-/// The `https` address of the printer at `uri` (RFC 7472 section 4): its
-/// host -- a name, an IPv4 address or an IPv6 address in brackets -- its
-/// port, 631 where it names none, and its path, `/` where it names none.
-/// A query or a fragment, which no printer's address carries, user
-/// information and an empty or a zero port are refused, so that the
-/// address posted to is the one the URI names.
-fn address(uri: &str) -> Result<String, Error> {
-    let refused = || Error::Address {
-        uri: uri.to_owned(),
-    };
-    let Some((scheme, rest)) = uri.split_once("://") else {
-        return Err(refused());
-    };
-    if scheme.eq_ignore_ascii_case("ipp") {
-        return Err(Error::Unencrypted {
+/// A printer's host, as its URI names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Host {
+    /// A name, which a resolver turns into addresses.
+    Name(String),
+    /// An address: IPv4 as written, IPv6 written in brackets.
+    Address(IpAddr),
+}
+
+/// A printer's `ipps` URI, read (RFC 7472 section 4): its host -- a name,
+/// an IPv4 address or an IPv6 address in brackets -- its port, 631 where it
+/// names none, and its path, `/` where it names none. A query or a
+/// fragment, which no printer's address carries, user information and an
+/// empty or a zero port are refused, so that the address posted to is the
+/// one the URI names; and so is an `ipp` URI ([`Error::Unencrypted`]):
+/// printing is over IPPS alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uri {
+    text: String,
+    host: Host,
+    port: u16,
+    path: String,
+}
+
+impl Uri {
+    /// The URI `uri` says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unencrypted`] for an `ipp` URI, [`Error::Address`] for any
+    /// other that is no `ipps` URI with a host.
+    pub fn read(uri: &str) -> Result<Self, Error> {
+        let refused = || Error::Address {
             uri: uri.to_owned(),
-        });
-    }
-    let printable = rest.bytes().all(|byte| (0x21..=0x7E).contains(&byte));
-    if !scheme.eq_ignore_ascii_case("ipps") || !printable || rest.contains(['?', '#', '@']) {
-        return Err(refused());
-    }
-    let (authority, path) = rest.find('/').map_or((rest, "/"), |at| rest.split_at(at));
-    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
-        let (address, after) = bracketed.split_once(']').ok_or_else(refused)?;
-        if address.parse::<std::net::Ipv6Addr>().is_err() {
+        };
+        let Some((scheme, rest)) = uri.split_once("://") else {
+            return Err(refused());
+        };
+        if scheme.eq_ignore_ascii_case("ipp") {
+            return Err(Error::Unencrypted {
+                uri: uri.to_owned(),
+            });
+        }
+        let printable = rest.bytes().all(|byte| (0x21..=0x7E).contains(&byte));
+        if !scheme.eq_ignore_ascii_case("ipps") || !printable || rest.contains(['?', '#', '@']) {
             return Err(refused());
         }
-        let port = if after.is_empty() {
-            None
+        let (authority, path) = rest.find('/').map_or((rest, "/"), |at| rest.split_at(at));
+        let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+            let (address, after) = bracketed.split_once(']').ok_or_else(refused)?;
+            let address = address.parse::<Ipv6Addr>().map_err(|_| refused())?;
+            let port = if after.is_empty() {
+                None
+            } else {
+                Some(after.strip_prefix(':').ok_or_else(refused)?)
+            };
+            (Host::Address(IpAddr::V6(address)), port)
         } else {
-            Some(after.strip_prefix(':').ok_or_else(refused)?)
+            let (host, port) = match authority.split_once(':') {
+                Some((host, port)) => (host, Some(port)),
+                None => (authority, None),
+            };
+            let is_name = !host.is_empty()
+                && host.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || b"-._~%!$&'()*+,;=".contains(&byte)
+                });
+            if !is_name {
+                return Err(refused());
+            }
+            let host = host.parse().map_or_else(
+                |_| Host::Name(host.to_owned()),
+                |address| Host::Address(IpAddr::V4(address)),
+            );
+            (host, port)
         };
-        (&authority[..address.len() + 2], port)
-    } else {
-        match authority.split_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (authority, None),
-        }
-    };
-    let is_name = |host: &str| {
-        !host.is_empty()
-            && host
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"-._~%!$&'()*+,;=".contains(&byte))
-    };
-    if !(host.starts_with('[') || is_name(host)) {
-        return Err(refused());
+        let port = match port {
+            None => PORT,
+            Some(digits) => match digits.parse::<u16>() {
+                Ok(number) if number != 0 && digits.bytes().all(|byte| byte.is_ascii_digit()) => {
+                    number
+                }
+                _ => return Err(refused()),
+            },
+        };
+        Ok(Self {
+            text: uri.to_owned(),
+            host,
+            port,
+            path: path.to_owned(),
+        })
     }
-    let port = match port {
-        None => PORT,
-        Some(digits) => match digits.parse::<u16>() {
-            Ok(number) if number != 0 && digits.bytes().all(|byte| byte.is_ascii_digit()) => number,
-            _ => return Err(refused()),
-        },
-    };
-    Ok(format!("https://{host}:{port}{path}"))
+
+    /// Its host.
+    #[must_use]
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
+    /// Its port: the one it names, 631 where it names none.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Its path: the one it names, `/` where it names none.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The URI as it was written, as a request names its printer.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// The `https` address it is posted to at its host.
+    #[must_use]
+    pub fn https(&self) -> String {
+        match &self.host {
+            Host::Name(name) => format!("https://{name}:{}{}", self.port, self.path),
+            Host::Address(address) => self.https_at(*address),
+        }
+    }
+
+    /// The `https` address it is posted to at `address`.
+    #[must_use]
+    pub fn https_at(&self, address: IpAddr) -> String {
+        match address {
+            IpAddr::V4(address) => format!("https://{address}:{}{}", self.port, self.path),
+            IpAddr::V6(address) => format!("https://[{address}]:{}{}", self.port, self.path),
+        }
+    }
+}
+
+impl std::fmt::Display for Uri {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
+impl std::str::FromStr for Uri {
+    type Err = Error;
+
+    fn from_str(uri: &str) -> Result<Self, Error> {
+        Self::read(uri)
+    }
 }
 
 /// What a failure to read an answer's body is: one longer than its limit,
@@ -452,7 +563,14 @@ fn received(error: ureq::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, address, numbered, received};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    use super::{Error, Host, Uri, numbered, received};
+
+    /// The `https` address `uri` is posted to at its host, where it reads.
+    fn address(uri: &str) -> Result<String, Error> {
+        Uri::read(uri).map(|read| read.https())
+    }
 
     #[test]
     fn an_ipps_address_is_posted_to_over_https_at_port_631_where_it_names_none() {
@@ -471,6 +589,40 @@ mod tests {
         assert_eq!(
             address("ipps://[fd00::20]:443/ipp").ok(),
             Some("https://[fd00::20]:443/ipp".to_owned())
+        );
+    }
+
+    /// Verifies: RFC 7472 section 4 and decision 0249 (a printer named by
+    /// an `ipps` URI, its host a name or an address, asked at an address
+    /// its caller chose under the URI it names). Technique: equivalence
+    /// partitioning -- a name, IPv4, IPv6. Oracle: RFC 3986's forms.
+    #[test]
+    fn a_uri_s_host_is_a_name_or_an_address_and_it_is_posted_to_where_it_is_told() {
+        let named = Uri::read("ipps://printer.lan/ipp/print").expect("a URI");
+        assert_eq!(named.host(), &Host::Name("printer.lan".to_owned()));
+        assert_eq!((named.port(), named.path()), (631, "/ipp/print"));
+        assert_eq!(named.as_str(), "ipps://printer.lan/ipp/print");
+        assert_eq!(named.to_string(), named.as_str());
+        let at = named.https_at(IpAddr::V4(Ipv4Addr::new(10, 231, 0, 20)));
+        assert_eq!(at, "https://10.231.0.20:631/ipp/print");
+        let v6 = named.https_at(IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 0x20)));
+        assert_eq!(v6, "https://[fd00::20]:631/ipp/print");
+        let four: Uri = "ipps://10.231.0.20:8631".parse().expect("a URI");
+        assert_eq!(
+            four.host(),
+            &Host::Address(IpAddr::V4(Ipv4Addr::new(10, 231, 0, 20)))
+        );
+        assert_eq!((four.port(), four.path()), (8631, "/"));
+        let six = Uri::read("ipps://[fd00::20]/ipp").expect("a URI");
+        assert_eq!(
+            six.host(),
+            &Host::Address(IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 0x20)))
+        );
+        // Digits and dots that are no IPv4 address are a name, which the
+        // resolver is asked.
+        assert_eq!(
+            Uri::read("ipps://10.1/").expect("a URI").host(),
+            &Host::Name("10.1".to_owned())
         );
     }
 

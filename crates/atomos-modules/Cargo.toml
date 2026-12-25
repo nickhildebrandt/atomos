@@ -118,6 +118,10 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# The print service (decision 0249): the threads it may run and the path
+# its socket serves at -- one place, the program's own, as the scan
+# service's are.
+atomos-printd = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

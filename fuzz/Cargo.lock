@@ -956,11 +956,17 @@ dependencies = [
 name = "atomos-ipp"
 version = "0.1.0"
 dependencies = [
- "atomos-dns",
  "atomos-https",
- "atomos-mdns",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-ipp-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
 ]
 
 [[package]]
@@ -1457,7 +1463,6 @@ name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-dns",
  "atomos-error",
  "atomos-https",
  "atomos-ipp",
@@ -1827,6 +1832,8 @@ dependencies = [
  "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-ingress",
+ "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mdns",
@@ -1854,7 +1861,6 @@ dependencies = [
  "atomos-bus",
  "atomos-cryptography",
  "atomos-dbus",
- "atomos-device-simulator",
  "atomos-dns",
  "atomos-error",
  "atomos-image",

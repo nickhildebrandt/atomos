@@ -2,7 +2,7 @@
 
 //! A device of the local network simulated, as its one HTTP/1.1 server
 //! (decision 0224): what the eSCL scanner (`atomos-escl-simulator`) and the
-//! IPP printer (`atomos_testkit::ipp`) share, each answering its own
+//! IPP printer (`atomos-ipp-simulator`) share, each answering its own
 //! requests by a function over its own state ([`Answering`]).
 //!
 //! Test code, never shipped (CONTRIBUTING §7): the tests of the scan and
@@ -577,6 +577,14 @@ impl<S> Log<S> {
             .unwrap_or_else(PoisonError::into_inner);
         let new = held.server.requests.get(beyond..).unwrap_or_default();
         (!new.is_empty()).then(|| new.to_vec())
+    }
+
+    /// What the device shares with its answers, whoever held it last and
+    /// panicked -- as [`DeviceServer::locked`], and past the device: a
+    /// request is heard and answered under one lock, so that once
+    /// [`Log::after`] gives a request, what its answer changed holds here.
+    pub fn locked(&self) -> MutexGuard<'_, DeviceState<S>> {
+        locked(&self.shared)
     }
 }
 
@@ -1245,5 +1253,44 @@ mod tests {
         assert_eq!(name, device.name);
         assert_eq!(device.certificate(), presented, "the one it presented");
         assert_eq!(device.fingerprint(), fingerprint);
+    }
+
+    #[test]
+    fn a_log_holds_what_a_request_s_answer_changed_once_it_gives_the_request() {
+        // Requirement: whoever logs what a device hears on a thread of its
+        // own reads, with a request, what its answer changed, and keeps it
+        // past the device (the test daemon's printers, decision 0249).
+        // Technique: state transition -- before a request, after it, after
+        // the device is dropped. Oracle: the count of answers the device
+        // kept, one per request.
+        let device = DeviceServer::start(
+            LOOPBACK,
+            0_u32,
+            None,
+            Manner::default(),
+            |held: &mut DeviceState<u32>, request, _| {
+                held.state += 1;
+                Answer::document("text/plain", request.path.clone().into_bytes())
+            },
+        )
+        .expect("a device");
+        let log = device.log();
+        assert_eq!(log.locked().state, 0);
+        let stream =
+            TcpStream::connect(device.address().expect("an address")).expect("a connection");
+        let mut stream = Uninterrupted::new(stream, PATIENCE);
+        stream
+            .write_all(b"GET /counted HTTP/1.1\r\nConnection: close\r\n\r\n")
+            .expect("written");
+        assert_eq!(log.after(0), Some(vec!["GET /counted".to_owned()]));
+        assert_eq!(log.locked().state, 1);
+        let mut answer = Vec::new();
+        let _ = stream.read_to_end(&mut answer);
+        assert!(answer.ends_with(b"/counted"), "{answer:?}");
+        drop(device);
+        assert_eq!(log.after(1), None);
+        let kept = log.locked();
+        assert_eq!(kept.state, 1);
+        assert_eq!(kept.server.requests, ["GET /counted"]);
     }
 }

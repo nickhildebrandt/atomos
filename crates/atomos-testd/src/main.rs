@@ -25,7 +25,12 @@
 //! `serve-page` ([`page`]). To be the scanners of a person's network, it
 //! stands them up behind the machine, published by multicast DNS, as
 //! `serve-scanners`, and asks the machine's scan service about them as an
-//! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
+//! app does, as `ask-scanner` ([`scanners`]); to be the printers of that
+//! network, it stands them up behind the machine on the same plumbing
+//! ([`behind`]), as `serve-printers`, and prints through the machine's
+//! print service to them as an app does, as `print`, and asks after a job
+//! once, as `job` ([`printers`]). On a
+//! machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), and holds a certificate to its
@@ -47,6 +52,7 @@
 
 mod answer;
 mod asked;
+mod behind;
 mod breaking;
 mod claim;
 mod confinement;
@@ -63,6 +69,7 @@ mod ingress;
 mod journal;
 mod nts;
 mod page;
+mod printers;
 mod probe;
 mod provider;
 mod radios;
@@ -261,6 +268,21 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("ask-scanner") => exited(
             "ask-scanner",
             scanners::asking::ask(rest, &mut std::io::stdout().lock()),
+        ),
+        // A person's network printers, stood up where the test's namespace
+        // is, and the machine's print service printed through to them as an
+        // app prints (decision 0249).
+        Some("serve-printers") => exited(
+            "serve-printers",
+            printers::serve(rest, std::io::stdin().lock()),
+        ),
+        Some("print") => exited(
+            "print",
+            printers::asking::print(rest, &mut std::io::stdout().lock()),
+        ),
+        Some("job") => exited(
+            "job",
+            printers::asking::job(rest, &mut std::io::stdout().lock()),
         ),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
@@ -866,6 +888,9 @@ mod tests {
             "read-cost",
             "serve-scanners",
             "ask-scanner",
+            "serve-printers",
+            "print",
+            "job",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

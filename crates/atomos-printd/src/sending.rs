@@ -24,6 +24,7 @@ use atomos_ipp::job::State as Remote;
 use atomos_ipp::status::Status;
 use atomos_journal::Priority;
 
+use crate::directory::Entry;
 use crate::jobs::{Job, Patience, State, Wait};
 use crate::printers::{self, Standing};
 use crate::service::{self, Service};
@@ -160,15 +161,9 @@ fn sent(service: &Service, job: &Job) -> Result<atomos_ipp::job::Job, Failed> {
             job.printer
         ))
     })?;
-    let advertised = service.advertised();
-    let Some(found) = printers::advertised_as(&entry, &advertised) else {
-        return Err(Failed::Wait(
-            Wait::Unreachable,
-            Standing::Absent.hindrance().unwrap_or_default(),
-        ));
-    };
-    let printer = printers::client(&entry, found)
-        .map_err(|_| Failed::Abort(Standing::Unencrypted.hindrance().unwrap_or_default()))?;
+    let printer = service
+        .client(&entry)
+        .map_err(|standing| stood(&standing))?;
     let mut document = File::open(service.spooled(job.id)).map_err(|error| {
         Failed::Abort(format!(
             "its document could not be read: {}",
@@ -177,11 +172,23 @@ fn sent(service: &Service, job: &Job) -> Result<atomos_ipp::job::Job, Failed> {
     })?;
     printer
         .print(&service::ticket(job), &mut document)
-        .map_err(|error| failed(&error))
+        .map_err(|error| failed(&entry, &error))
 }
 
-/// What `error` of a printer asked to print says for its job.
-fn failed(error: &client::Error) -> Failed {
+/// What a printer reached at no address says for its job: aborted where
+/// it is at none the service reaches, which a person changes, and waiting
+/// where its name could not be resolved now.
+fn stood(standing: &Standing) -> Failed {
+    let why = standing.hindrance().unwrap_or_default();
+    if standing.is_refusal() {
+        Failed::Abort(why)
+    } else {
+        Failed::Wait(Wait::Unreachable, why)
+    }
+}
+
+/// What `error` of the printer `entry`, asked to print, says for its job.
+fn failed(entry: &Entry, error: &client::Error) -> Failed {
     let why = atomos_error::said(error);
     match error {
         client::Error::Unusable(atomos_ipp::Unusable::Refused { status })
@@ -195,11 +202,11 @@ fn failed(error: &client::Error) -> Failed {
             Failed::Wait(Wait::Busy, why)
         }
         client::Error::Unreachable(_) | client::Error::Truncated => {
-            match printers::refused(error) {
-                Standing::KeyChanged { .. } => {
-                    Failed::Abort(printers::refused(error).hindrance().unwrap_or(why))
-                }
-                _ => Failed::Wait(Wait::Unreachable, why),
+            let standing = printers::refused(entry, error);
+            if standing.is_refusal() {
+                Failed::Abort(standing.hindrance().unwrap_or(why))
+            } else {
+                Failed::Wait(Wait::Unreachable, why)
             }
         }
         _ => Failed::Abort(why),
@@ -252,12 +259,9 @@ fn waited(service: &Service, id: i32, wait: Wait, why: &str) {
 /// follows a job.
 fn follow(service: &Arc<Service>, job: &Job, remote: i32, since: Option<Instant>) {
     let id = job.id;
-    let entry = service.entry(&job.printer);
-    let advertised = service.advertised();
-    let printer = entry.as_ref().and_then(|entry| {
-        printers::advertised_as(entry, &advertised)
-            .and_then(|found| printers::client(entry, found).ok())
-    });
+    let printer = service
+        .entry(&job.printer)
+        .and_then(|entry| service.client(&entry).ok());
     if job.withdrawn {
         if let Some(printer) = &printer {
             let _ = printer.cancel(remote, &job.account);
