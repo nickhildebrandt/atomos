@@ -106,8 +106,10 @@ package of its system and initramfs by name, version and architecture with
 the SHA-256 of its `.deb` and the source it was built from; each program
 and object atomos laid by its name, wherever it lays it -- were
 `atomos-init`, laid at `/init` in the initramfs, laid into the system as
-well, both would be one build -- and each file of a tree by its place; each with its SHA-256 -- and `Catalogue::of`
-reads the records of a project's images together. A catalogue exists only
+well, both would be one build -- and each file of a tree by its place; each
+with its SHA-256 -- and `Concordance::of` reads the records of images
+together (named `Catalogue` until the block runcatalogue, 2026-12-25: that
+word names the findings catalogue, M3.114). A concordance exists only
 where one thing at one version is the same bytes from the same origin in
 every image and every part of an image; otherwise it is refused, naming
 each build and the images that carry it. An image may carry part of a tree
@@ -119,6 +121,48 @@ hold it ([the specification](../specification/build.md)): a site's backup
 hub and the file server it pulls, each built as it ships in a cache of its
 own with a store of recipe results of its own, so that OpenZFS is compiled
 twice, kept under one key and carried as one package by both.
+
+**Every image the acceptance tests build of a run** (block runcatalogue,
+M15.126, REQ-BUILD-695): every image the tests build themselves in one run
+-- through the harness's one build (an update's two versions, a router's
+pair, every machine a test builds and boots), the test of `atomos build
+--test`, the slot-reads measurement and the examples' warm builds -- joins
+one concordance, in whatever test process. Each build enters what its
+image carries as a file of its own into the run's directory
+(`ATOMOS_CI_RUN`'s `concordance/`; a run that measures the machines'
+coverage, whose images carry the programs built for measuring (point 5),
+its measurement's own; outside a run of the CI driver, the test process is
+the run) and only then reads every file there, so that of any two builds
+the later reads both, and a second build of a thing it carries fails it,
+naming the image that carries the other.
+
+**What is not joined.** The images `atomos test` builds of a configuration
+itself -- the release tier's pairwise variants and the machines of the
+project test among them -- are built into its cache and taken away when it
+passes: no record of them is left to read, and they join no concordance
+until `atomos test` keeps each image's record and those tests join it
+(REQ-BUILD-701, roadmap M15.130).
+
+**Point 4 by the coordinator's ruling** (2026-12-23, on the brief
+runcatalogue): one concordance per project for what a project signs, and
+images of different projects compared without their signatures and keys,
+by the digest of each program and library alone. So a package atomos built
+and signed is a thing of the db key it was signed under (`ProjectKey`, the
+SHA-256 of the key's certificate), held to one build -- its bytes -- among
+that key's images, and never the package of an archive of its name and
+version; every other thing -- a package of an archive, a program, an object
+or a file atomos laid -- is held to its digest among the images of every
+project. **The ruling is not met yet for a package atomos builds and signs
+in two projects:** its record names only the signed package, so across
+projects such a package -- today the OpenZFS modules and programs -- is
+compared by its origin alone, the address of the source it was built from.
+That misses a second build from the same source: the same pinned tarball
+compiled with other switches, another environment or another compiler in
+two projects passes, as does any difference inside the package that its
+signature hides. The coordinator does not accept the origin and the
+recipe's key (REQ-BUILD-3) as meeting the ruling (2026-12-25); the record
+naming the unsigned build's digest, and that digest compared across
+projects, is roadmap M15.131.
 
 ## Reasons
 

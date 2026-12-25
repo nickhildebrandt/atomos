@@ -132,6 +132,11 @@ pub const NO_JOURNAL_STREAM: &str = "";
 /// own ([`crate::plan::Work::is_own`]).
 pub const JOB: &str = "job";
 
+/// The variable every job of a run is told the run's directory in
+/// (`target/ci/<run>/`): the name the tests read it by,
+/// `atomos_testkit::driver_run::VARIABLE`.
+pub const RUN: &str = "ATOMOS_CI_RUN";
+
 /// The task `arguments` name, run: what the process exits with.
 pub fn main(arguments: Vec<OsString>) -> ExitCode {
     let arguments: Vec<String> = arguments
@@ -895,9 +900,9 @@ fn pipeline(
             if plan.strict { "1" } else { "0" }.to_owned(),
         ),
         // The run's directory, which a gate brings home: a window test keeps
-        // the pictures of a failed comparison in it, by this name
-        // (`atomos_desktop_testkit::picture::RUN`, CONTRIBUTING §5d rule 32).
-        ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
+        // the pictures of a failed comparison in it (CONTRIBUTING §5d rule
+        // 32), and the acceptance tests their images entered (decision 0318).
+        (RUN.to_owned(), directory.display().to_string()),
         ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
         ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
         ("JOURNAL_STREAM".to_owned(), NO_JOURNAL_STREAM.to_owned()),
@@ -1341,7 +1346,7 @@ impl Within {
                 .parse()
                 .map_err(|_| Error::Unrun("ATOMOS_CI_TIER"))?,
             strict: set("ATOMOS_CI_STRICT")? == "1",
-            run: PathBuf::from(set("ATOMOS_CI_RUN")?),
+            run: PathBuf::from(set(RUN)?),
             base: variable(crate::repository::BASE).map(|base| base.to_string_lossy().into_owned()),
         })
     }
@@ -1850,7 +1855,7 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
+        Command, Error, Misused, NO_BUS, RUN, failures_of, fix, fixed, outcome_said, read_command,
         read_setup, summarised, summary_of,
     };
     use crate::machine::Machine;
@@ -1864,6 +1869,13 @@ mod tests {
         // One address, named twice: atomos-ci depends on the testkit only
         // for its tests.
         assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
+    }
+
+    #[test]
+    fn the_driver_tells_its_jobs_their_run_s_directory_by_the_name_the_tests_read() {
+        // One name, said twice: the tests read it by the testkit's, which
+        // atomos-ci depends on for its tests alone.
+        assert_eq!(RUN, atomos_testkit::driver_run::VARIABLE);
     }
 
     /// The plan of `asked` on a machine of 4 cores and 8 GiB.

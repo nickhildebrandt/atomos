@@ -256,8 +256,12 @@ failure, does not pass.
 and `events.jsonl`, each job's start and end with its outcome, and in
 `atomos-pictures/<process>/` the pictures of every window test's
 comparison that failed -- the picture drawn, its reference and where they
-differ ([CONTRIBUTING §5d rule 32](../CONTRIBUTING.md)); every job is
-given the directory as `ATOMOS_CI_RUN`. The newest
+differ ([CONTRIBUTING §5d rule 32](../CONTRIBUTING.md)); and in
+`concordance/` what every image the run's acceptance tests built
+themselves carries (not yet those `atomos test` builds of a configuration
+itself: roadmap M15.130), a file each, which every later build of the run is held to, one build of
+each thing they share (decision 0318, `atomos_engine::carried`); every job
+is given the directory as `ATOMOS_CI_RUN`. The newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone. `--keep-going` ends no job

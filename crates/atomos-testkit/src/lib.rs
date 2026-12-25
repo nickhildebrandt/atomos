@@ -42,7 +42,8 @@
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
 //! And a run of the acceptance tests [`measured`] for coverage, each
-//! machine's programs counting onto a share of its own.
+//! machine's programs counting onto a share of its own; and the directory
+//! of the run of the CI driver a test is part of, [`driver_run`].
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And the builds a test runs weighed below the test and its machines, and the
 //! load a timed bound met: [`contention`]; and a point of a boot, its time
@@ -73,6 +74,7 @@ pub mod budget;
 pub mod bus;
 pub mod contention;
 pub mod credentials;
+pub mod driver_run;
 pub mod escl;
 pub mod executable;
 pub mod floats;
