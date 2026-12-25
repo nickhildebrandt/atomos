@@ -224,3 +224,23 @@ mod coverage {
         ));
     }
 }
+
+/// Verifies: REQ-PERM-192. Technique: boundary value analysis (a file
+/// within the bound, one that reaches it inside a line, one that reaches
+/// it with no whole line; one that cannot be read). Oracle: the record's
+/// own rule -- read to the bound at most, to the last whole line within
+/// it, and nothing where it cannot be read.
+#[test]
+fn what_was_left_is_read_to_its_bound_and_no_further_than_a_whole_line() {
+    /// A file whose read fails.
+    struct Unreadable;
+    impl std::io::Read for Unreadable {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("unreadable"))
+        }
+    }
+    assert_eq!(super::read_to_a_bound(&b"a\nb\n"[..], 8), b"a\nb\n");
+    assert_eq!(super::read_to_a_bound(&b"a\nbcdefgh\n"[..], 4), b"a\n");
+    assert_eq!(super::read_to_a_bound(&b"abcdefgh\n"[..], 4), b"");
+    assert_eq!(super::read_to_a_bound(Unreadable, 4), b"");
+}
