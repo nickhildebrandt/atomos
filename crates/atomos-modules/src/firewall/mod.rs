@@ -430,18 +430,6 @@ const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
 /// ruleset would load it only later.
 const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
 
-/// Where the image carries the share of the memory the table may take, on a
-/// machine that carries other machines' connections: [`TABLE_UNIT`] works
-/// the size out of it and the memory at every start
-/// (`atomos_connection_table::SHARE` names it).
-pub const CONNECTION_SHARE: &str = "/etc/atomos/connection-share";
-
-/// Where the size such a machine's table has is written for
-/// `systemd-sysctl`: by the build for the least table, and again by
-/// [`TABLE_UNIT`] at every start for the table it sizes
-/// (`atomos_connection_table::SETTINGS` names it).
-pub const TABLE_SIZED: &str = "/etc/sysctl.d/81-atomos-connection-table.conf";
-
 /// How long sizing the table may take: two files written.
 const TABLE_LIMIT: &str = "30s";
 
@@ -484,7 +472,7 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
         systemfile::install(
             build.image,
             &SystemFile {
-                path: CONNECTION_SHARE.to_owned(),
+                path: atomos_connection_table::SHARE.to_owned(),
                 contents: format!(
                     "# The share of the memory, in per cent, the connection table may take,\n\
                      # which atomos-connection-table sizes it by at every start (measurement\n\
@@ -516,9 +504,9 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
 
 /// A machine's table sized at every start by a unit of its own,
 /// [`TABLE_UNIT`], of the share the image carries and the memory the
-/// kernel counts: written to [`TABLE_SIZED`] before `systemd-sysctl` applies
+/// kernel counts: written to [`atomos_connection_table::SETTINGS`] before `systemd-sysctl` applies
 /// it, and the SYN proxy's thresholds of it to the file the ruleset includes
-/// ([`filtering::HANDSHAKE_LIMITS`]) before the ruleset loads -- each a file
+/// ([`atomos_connection_table::HANDSHAKES`]) before the ruleset loads -- each a file
 /// the build writes for the least table, which the machine keeps where the
 /// unit fails. Root's ([`atomos_program_manifest::Root::Sizing`]): both files are root's,
 /// written in place, the two paths it may write, and it asks no capability
@@ -529,7 +517,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     systemfile::install(
         build.image,
         &SystemFile {
-            path: TABLE_SIZED.to_owned(),
+            path: atomos_connection_table::SETTINGS.to_owned(),
             contents: format!(
                 "# The connection table's least size, which atomos-connection-table writes\n\
                  # again at every start for the table it sizes (measurement 0097).\n\
@@ -552,8 +540,8 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     // The thresholds where the image proxies a port: `-`, as one that
     // proxies none carries none.
     program.writable = vec![
-        TABLE_SIZED.to_owned(),
-        format!("-{}", filtering::HANDSHAKE_LIMITS),
+        atomos_connection_table::SETTINGS.to_owned(),
+        format!("-{}", atomos_connection_table::HANDSHAKES),
     ];
     program.limits.time = Some(TABLE_LIMIT.to_owned());
     let mut service = systemd::Service::declared(program)
@@ -880,7 +868,7 @@ impl Legacy for Firewall {
             systemfile::install(
                 build.image,
                 &SystemFile {
-                    path: filtering::HANDSHAKE_LIMITS.to_owned(),
+                    path: atomos_connection_table::HANDSHAKES.to_owned(),
                     contents: format!(
                         "# The SYN proxy's thresholds for the least table, {CONNECTION_TABLE}\n\
                          # entries, which atomos-connection-table writes again at every start\n\
@@ -1139,7 +1127,7 @@ fn early(config: &Config) -> String {
              \t\t# every threshold holds at most a {}th of the table, for {} s each\n\
              \t\t# entry. Only a SYN for an address of the network it came in on: one\n\
              \t\t# for another is tracked, and dropped as it arrives, flood or not.",
-            filtering::HANDSHAKE_LIMITS,
+            atomos_connection_table::HANDSHAKES,
             filtering::FLOOD_SHARE,
             filtering::HANDSHAKE_SECONDS
         );
@@ -1666,7 +1654,7 @@ fn blocked(config: &Config) -> String {
 /// internet reaches into is ([`filtering::BOGONS`], intervals); this
 /// machine's own addresses on each of several ways out ([`OWN`]); the
 /// timeout of what it translates ([`TRANSLATED`]); and the SYN proxy's
-/// thresholds, included from [`filtering::HANDSHAKE_LIMITS`].
+/// thresholds, included from [`atomos_connection_table::HANDSHAKES`].
 fn objects(config: &Config) -> String {
     let mut out = String::new();
     if config
@@ -1722,14 +1710,14 @@ fn objects(config: &Config) -> String {
             "\t# The SYN proxy's thresholds, a limit for each port, of the table\n\
              \t# atomos-connection-table sizes at every start.\n\
              \tinclude \"{}\"\n",
-            filtering::HANDSHAKE_LIMITS
+            atomos_connection_table::HANDSHAKES
         );
     }
     out
 }
 
 /// The SYN proxy's thresholds, as the image carries them in
-/// [`filtering::HANDSHAKE_LIMITS`] (`handshakes` in the step): for the least
+/// [`atomos_connection_table::HANDSHAKES`] (`handshakes` in the step): for the least
 /// table, which [`TABLE_UNIT`] writes again for the table it sizes -- empty
 /// where no port is proxied.
 fn handshakes(config: &Config) -> String {

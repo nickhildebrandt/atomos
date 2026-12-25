@@ -39,7 +39,6 @@ use atomos_openssl::x509::{
 };
 
 use crate::Refused;
-use crate::der::element;
 use crate::key::{PrivateKey, PublicKey, certificate_digest};
 
 /// How many seconds a day has: what OpenSSL counts a time's distance in,
@@ -510,20 +509,29 @@ fn marked(role: Role) -> Result<(X509Extension, X509Extension), Refused> {
 /// Names under `domain`, and no others, and no address at all: the name
 /// constraints extension (RFC 5280, 4.2.1.10), critical, permitting the one
 /// DNS subtree and excluding every IPv4 and every IPv6 address. Its DER is
-/// written here -- a structure, not cryptography -- since OpenSSL's
-/// builders have none for it.
+/// written by the crate's [`der`](crate::der) -- a structure, not
+/// cryptography -- since OpenSSL's builders have none for it.
 fn within(domain: &str) -> Result<X509Extension, Refused> {
-    // permittedSubtrees [0]: one GeneralSubtree, a dNSName [2] IMPLICIT.
-    let permitted = element(0xa0, &element(0x30, &element(0x82, domain.as_bytes())));
-    // excludedSubtrees [1]: two GeneralSubtrees, each an iPAddress [7]
-    // IMPLICIT of an address and its mask, all noughts -- 0.0.0.0/0 and
-    // ::/0, every address of either family.
-    let every = |bytes: usize| element(0x30, &element(0x87, &vec![0; bytes]));
-    let excluded = element(0xa1, &[every(8), every(32)].concat());
-    let constraints = element(0x30, &[permitted, excluded].concat());
     let name = Asn1Object::from_str("2.5.29.30")?;
-    let value = Asn1OctetString::new_from_bytes(&constraints)?;
+    let value = Asn1OctetString::new_from_bytes(&constraints(domain))?;
     Ok(X509Extension::new_from_der(&name, true, &value)?)
+}
+
+/// The `NameConstraints` (RFC 5280, 4.2.1.10, its tags implicit) of
+/// [`within`]: the DER of the extension's value.
+fn constraints(domain: &str) -> Vec<u8> {
+    use crate::der::{CONTEXT, implicit, sequence, tagged};
+    // permittedSubtrees [0]: one GeneralSubtree, a dNSName [2].
+    let permitted = implicit(
+        0,
+        &sequence(&[&sequence(&[&tagged(CONTEXT | 2, domain.as_bytes())])]),
+    );
+    // excludedSubtrees [1]: two GeneralSubtrees, each an iPAddress [7] of
+    // an address and its mask, all noughts -- 0.0.0.0/0 and ::/0, every
+    // address of either family.
+    let every = |bytes: usize| sequence(&[&tagged(CONTEXT | 7, &vec![0; bytes])]);
+    let excluded = implicit(1, &sequence(&[&every(8), &every(32)]));
+    sequence(&[&permitted, &excluded])
 }
 
 /// Why a chain does not verify, in OpenSSL's words.
@@ -594,7 +602,9 @@ pub fn verify(
 mod tests {
     use std::path::Path;
 
-    use super::{Certificate, Issuer, Purpose, Request, Role, Serial, issue, verify, written};
+    use super::{
+        Certificate, Issuer, Purpose, Request, Role, Serial, constraints, issue, verify, written,
+    };
     use crate::key::tests::{foreign, openssl};
     use crate::key::{Kind, PrivateKey, RsaBits};
 
@@ -1245,5 +1255,30 @@ mod tests {
         let words = stack.to_string();
         assert_ne!(words, "");
         assert_eq!(super::Unverified::from(stack).to_string(), words);
+    }
+
+    /// Verifies: REQ-SIGN-198. Technique: partition. Oracle: specification.
+    /// RFC 5280, 4.2.1.10: `NameConstraints`, its tags implicit -- the
+    /// permitted `dNSName` [2] in one `GeneralSubtree` under [0], and under
+    /// [1] two `iPAddress` [7] subtrees of eight and 32 noughts -- written
+    /// by hand.
+    #[test]
+    fn name_constraints_permit_the_domain_and_exclude_every_address() {
+        let ipv4 = ["300a", "8708", &"00".repeat(8)].concat();
+        let ipv6 = ["3022", "8720", &"00".repeat(32)].concat();
+        assert_eq!(
+            hex::encode(constraints("a.test")),
+            [
+                "303e",
+                "a00a",
+                "3008",
+                "8206",
+                &hex::encode("a.test"),
+                "a130",
+                &ipv4,
+                &ipv6,
+            ]
+            .concat()
+        );
     }
 }

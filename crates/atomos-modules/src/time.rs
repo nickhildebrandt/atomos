@@ -93,8 +93,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
-    ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE, SERVER_UNIT,
-    STEERER_ACCOUNT, STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT,
+    ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_UNIT, STEERER_ACCOUNT,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -624,7 +624,7 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
              # with (Q-263).\n\
              issue\t{SERVER_UNIT}\t{NTS_CERTIFICATE}\t{NTS_KEY}\t{nts}\n"
         );
-        let written = image.write(SERVER_TABLE, table.as_bytes(), 0o600);
+        let written = image.write(&server_table(), table.as_bytes(), 0o600);
         written.map_err(|error| Error::tree(ID, "the table of the clock's certificate", error))?;
     }
     systemd::install(

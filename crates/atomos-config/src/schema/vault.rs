@@ -72,10 +72,6 @@ pub const GIVE: &str = "/run/atomos-keyring/give";
 /// condition asks before it makes something the vault keeps.
 pub const KEPT: &str = "/run/atomos-keyring/kept";
 
-/// The tables of who is given and who keeps what, a file for each part of
-/// the image that asks.
-pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
-
 /// The internal CA's root in the vault (Q-201): its certificate and key, as
 /// the build makes them where the vault lacks them (M3.5).
 pub const CA_ROOT: &str = "ca_root";

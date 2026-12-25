@@ -636,21 +636,11 @@ fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
 
 /// The source packages a bill names in Debian's namespace, each at the
 /// version the image holds: its packages' ancestors of the architecture
-/// `source`, their purls' names and versions percent-decoded.
+/// `source`, their purls' names and versions percent-decoded -- each purl
+/// read by the one reader of them (`atomos_security_documents::purl`),
+/// which decodes by the one percent-encoding (decision 0366).
 fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
     let document: serde_json::Value = serde_json::from_slice(bill).expect("a bill");
-    let decoded = |text: &str| {
-        let mut out = String::new();
-        let mut rest = text;
-        while let Some(at) = rest.find('%') {
-            out.push_str(&rest[..at]);
-            let code = u8::from_str_radix(&rest[at + 1..at + 3], 16).expect("a percent code");
-            out.push(char::from(code));
-            rest = &rest[at + 3..];
-        }
-        out.push_str(rest);
-        out
-    };
     document["components"]
         .as_array()
         .expect("components")
@@ -662,14 +652,12 @@ fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
                 .unwrap_or_default()
         })
         .filter_map(|ancestor| {
-            let purl = ancestor["purl"].as_str()?.strip_prefix("pkg:deb/debian/")?;
-            let (named, qualifiers) = purl.split_once('?')?;
-            qualifiers
-                .split('&')
-                .any(|one| one == "arch=source")
-                .then_some(())?;
-            let (name, version) = named.split_once('@')?;
-            Some((name.to_owned(), decoded(version)))
+            let purl = atomos_security_documents::purl::read(ancestor["purl"].as_str()?).ok()?;
+            (purl.kind == "deb"
+                && purl.namespace == ["debian"]
+                && purl.qualifiers.get("arch").map(String::as_str) == Some("source"))
+            .then_some(())?;
+            Some((purl.name, purl.version?))
         })
         .collect()
 }

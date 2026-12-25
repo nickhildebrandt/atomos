@@ -57,8 +57,8 @@
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published,
-    QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS,
-    SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW,
+    QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES, TRIAL_GENERATOR,
+    TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -70,6 +70,7 @@ use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
+use atomos_update::settings::{FILE as SETTINGS, Settings};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -194,11 +195,15 @@ impl Legacy for Updates {
             systemd::BOOT_CHECK
         )));
         if let Some(published) = published {
+            let settings = settings(config, published)
+                .written()
+                .map_err(systemfile::unwritable(ID))?;
+            let brake = published.brake.text().map_err(systemfile::unwritable(ID))?;
             step = step
                 .declared("administrators", published.at)
-                .with("settings", settings(config, published))
+                .with("settings", settings)
                 .with("administrators", administrators(published))
-                .with("brake", published.brake.text())
+                .with("brake", brake)
                 .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
                 .writes(Place::path(ADMINISTRATORS))
@@ -215,7 +220,7 @@ impl Legacy for Updates {
         if config.receives_pushes() {
             step = step
                 .with("receiver", receiver_entry(&config.name.value))
-                .writes(Place::path(RECEIVER_TABLE));
+                .writes(Place::path(receiver_table()));
             // On a server of a site's cluster, the account its restart's
             // admission and its rejoin ask etcd as (roadmap M5.244).
             if config.cluster.is_some() {
@@ -487,16 +492,14 @@ fn slot_rules() -> String {
 
 /// What the build tells `atomos-update` of the machine: its project and its
 /// name as the project names it, and on a server of a site's cluster its
-/// cluster, whose quorum its restarts are admitted by (roadmap M5.244).
-fn settings(config: &Config, published: &Published) -> String {
-    let cluster = config
-        .cluster
-        .as_ref()
-        .map_or_else(String::new, |cluster| format!("cluster {}\n", cluster.name));
-    format!(
-        "project {}\nmachine {}\n{cluster}",
-        published.project, config.name.value
-    )
+/// cluster, whose quorum its restarts are admitted by (roadmap M5.244) --
+/// written by the updater's own writer ([`Settings::written`]).
+fn settings(config: &Config, published: &Published) -> Settings {
+    Settings {
+        project: published.project.clone(),
+        machine: config.name.value.to_string(),
+        cluster: config.cluster.as_ref().map(|cluster| cluster.name.clone()),
+    }
 }
 
 /// The keyring's table of the receiver's key: this module's part of the
@@ -510,7 +513,7 @@ fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Re
          give\t{RECEIVER}\t{RECEIVER_KEY}\t{entry}\n"
     );
     image
-        .write(RECEIVER_TABLE, table.as_bytes(), 0o600)
+        .write(&receiver_table(), table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
 }
 

@@ -11,9 +11,10 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_files_model::location::{
-    Error, LONGEST_TEXT, Location, PATH_MAX, file_uri, lexical, path_of_uri, read, uri,
+    Error, LONGEST_TEXT, Location, PATH_MAX, lexical, path_of_uri, read, typed, uri,
 };
 use atomos_files_model::messages;
+use atomos_uri::file;
 use proptest::prelude::*;
 
 /// The folder a person is in, for the rows.
@@ -80,7 +81,13 @@ fn the_three_views_are_named_by_their_uris() {
         ("trash:", Location::Trash),
     ] {
         assert_eq!(location_of(text), Ok(location.clone()), "{text:?}");
-        assert_eq!(location_of(&uri(&location)), Ok(location));
+        let written = uri(&location).expect("a view's own URI");
+        assert_eq!(typed(&location), written);
+        assert_eq!(location_of(&written), Ok(location));
+    }
+    // A folder is typed as its path, a relative one too, which has no URI.
+    for path in ["/home/ann/a=b c", "relative"] {
+        assert_eq!(typed(&folder_at(path)), path);
     }
     assert!(matches!(
         location_of("trash:///old"),
@@ -126,14 +133,14 @@ fn malformed_file_uris_are_refused() {
         "file:a",
     ] {
         assert!(
-            matches!(location_of(text), Err(Error::Malformed { .. })),
+            matches!(location_of(text), Err(Error::File(_))),
             "{text:?} is refused"
         );
     }
-    assert!(matches!(
+    assert_eq!(
         path_of_uri("http://x/"),
-        Err(Error::Malformed { .. })
-    ));
+        Err(Error::File(file::Error::Scheme { offset: 0 }))
+    );
     // A zero byte, which no C string holds, unescaped or in a query: the
     // fuzz target read_starred's crashes (2026-12-21).
     for uri in [
@@ -144,10 +151,10 @@ fn malformed_file_uris_are_refused() {
     ] {
         assert_eq!(path_of_uri(uri), Err(Error::Zero), "{uri:?}");
     }
-    assert!(matches!(
+    assert_eq!(
         path_of_uri("fil\u{e9}:/x"),
-        Err(Error::Malformed { .. })
-    ));
+        Err(Error::File(file::Error::Scheme { offset: 3 }))
+    );
     assert_eq!(
         location_of("file://server/share"),
         Err(Error::Host {
@@ -221,6 +228,7 @@ fn each_refusal_says_upstreams_words() {
             host: "h".to_owned(),
         },
         Error::Malformed { why: "x" },
+        Error::File(file::Error::Scheme { offset: 0 }),
     ] {
         assert_eq!(
             error.text().map(|text| text.message),
@@ -239,18 +247,22 @@ fn a_folder_is_written_as_glib_escapes_it() {
         .filter(|byte| *byte != b'/')
         .map(char::from)
         .collect();
+    let folder = |path: PathBuf| uri(&Location::Folder(path)).expect("an absolute folder");
     assert_eq!(
-        file_uri(&Path::new("/").join(&printable)),
+        folder(Path::new("/").join(&printable)),
         "file:///%20!%22%23$%25&'()*+,-.0123456789:%3B%3C=%3E%3F@ABCDEFGHIJKLMNOPQRSTUVWXYZ%5B%5C%5D%5E_%60abcdefghijklmnopqrstuvwxyz%7B%7C%7D~"
     );
-    assert_eq!(file_uri(Path::new("/a/\u{e9} b")), "file:///a/%C3%A9%20b");
+    assert_eq!(folder(PathBuf::from("/a/\u{e9} b")), "file:///a/%C3%A9%20b");
     assert_eq!(
-        uri(&Location::Folder(PathBuf::from(OsStr::from_bytes(
-            b"/\xff"
-        )))),
+        folder(PathBuf::from(OsStr::from_bytes(b"/\xff"))),
         "file:///%FF"
     );
-    assert_eq!(file_uri(Path::new("relative")), "file:///relative");
+    // g_filename_to_uri refuses a relative path: it names no folder of
+    // its own.
+    assert_eq!(
+        uri(&Location::Folder(PathBuf::from("relative"))),
+        Err(file::NotAbsolute)
+    );
 }
 
 #[test]
@@ -284,7 +296,8 @@ proptest! {
     #[test]
     fn a_folders_uri_reads_back_as_the_folder(path in a_folder_path()) {
         let location = Location::Folder(path);
-        prop_assert_eq!(location_of(&uri(&location)), Ok(location));
+        let written = uri(&location).expect("an absolute folder");
+        prop_assert_eq!(location_of(&written), Ok(location));
     }
 
     #[test]

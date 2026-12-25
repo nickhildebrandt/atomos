@@ -566,7 +566,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             .collect();
     }
     let origin = Origin::declared("networks.socket", port.defined.line());
-    let check = if crate::schema::bonds::is_hardware_address(&port.value) {
+    let check = if atomos_network_plan::is_hardware_address(&port.value) {
         Check::FileContains {
             path: format!("/sys/class/net/{name}/address"),
             needle: format!("{}\n", port.value),
@@ -606,7 +606,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
                     name = quoted(name)
                 ),
             }
-        } else if crate::schema::bonds::is_hardware_address(&port.value) {
+        } else if atomos_network_plan::is_hardware_address(&port.value) {
             Breaker::Commands {
                 breaks: format!("ip link set dev {} address {ANOTHER_CARD}", quoted(name)),
                 mends: format!("ip link set dev {} address {}", quoted(name), port.value),

@@ -184,7 +184,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
 
-    use atomos_cryptography::ssh::wire::{put_string, put_u32};
+    use atomos_cryptography::ssh::wire::{Bounded, Writer};
     use atomos_testd::kexinit::Offer;
 
     use super::{judged, offered};
@@ -398,17 +398,16 @@ mod tests {
             &Vec::new(),
             &Vec::new(),
         ] {
-            put_string(&mut payload, list.join(",").as_bytes());
+            let joined = list.join(",");
+            Writer::new(&mut payload)
+                .string(Bounded::new("name-list", joined.as_bytes()).expect("a short list"));
         }
-        payload.push(0);
-        put_u32(&mut payload, 0);
+        Writer::new(&mut payload).byte(0).uint32(0);
         let padding = 4 + (8 - (payload.len() + 9) % 8) % 8;
         let mut bytes = format!("{}\r\n", offer.identification).into_bytes();
-        put_u32(
-            &mut bytes,
-            u32::try_from(payload.len() + padding + 1).expect("a short packet"),
-        );
-        bytes.push(u8::try_from(padding).expect("a byte"));
+        Writer::new(&mut bytes)
+            .uint32(u32::try_from(payload.len() + padding + 1).expect("a short packet"))
+            .byte(u8::try_from(padding).expect("a byte"));
         bytes.extend(payload);
         bytes.extend(std::iter::repeat_n(0, padding));
         bytes

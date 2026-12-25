@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A socket's name in an attachment, held to the one form of a socket's
+# name the configuration's and the settings' checks share (§5d rule 28).
+atomos-network-plan = { workspace = true }
 # Where the loader is on the machine, from atomos's one table of programs
 # (decision 0264), which the units name.
 atomos-programs = { workspace = true }

@@ -90,7 +90,7 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
                     .as_ref()
                     .map_or_default(|machine| machine.hardware_of(&network.name.value))
                     .into_iter()
-                    .filter(|socket| atomos_ingress_definition::attachment::socket_named(socket))
+                    .filter(|socket| atomos_network_plan::is_socket(socket))
                     .collect(),
                 protections,
                 subnet,

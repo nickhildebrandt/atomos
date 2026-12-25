@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the build tells the service, in the file it writes beside it: a line
-//! for each setting, its name, a space, its value. Names only and never a
-//! secret -- the password or key comes as the credential the keyring gives the
-//! unit (decision 0033).
+//! for each setting, its name, a space, its value, as
+//! [`atomos_setting_lines`] reads and writes every such file (decision
+//! 0367) -- written by the build with [`Settings::written`] and read by the
+//! program with [`read`], one type both sides, the writer writing nothing
+//! the program would read as other settings. Names only and never a
+//! secret -- the password or key comes as the credential the keyring gives
+//! the unit (decision 0033).
 
 use std::time::Duration;
 
@@ -104,134 +108,185 @@ impl Settings {
 /// What is wrong with the file: the line, or the setting that is missing.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A line that is not a name and a value.
-    #[error("{FILE}, line {line}: a name and a value")]
-    Unpaired {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A setting said twice.
-    #[error("{FILE}, line {line}: {name} again")]
-    Repeated {
-        /// The line, counted from one.
-        line: usize,
-        /// The setting.
-        name: String,
-    },
-    /// A setting that is missing.
-    #[error("{FILE} says nothing of {name}")]
-    Unsaid {
-        /// The setting.
-        name: &'static str,
-    },
+    /// A file that is no file of settings, or says too much or too little.
+    #[error("{FILE}")]
+    Lines(#[from] atomos_setting_lines::Error),
     /// A protocol there is none of.
-    #[error("{FILE}: {protocol:?} is no protocol")]
+    #[error("{FILE}, line {line}: {protocol:?} is no protocol")]
     Protocol {
+        /// The line, counted from one.
+        line: usize,
         /// What it says.
         protocol: String,
     },
     /// `every` that is not a number.
-    #[error("{FILE}: every is a number of seconds")]
-    Every,
+    #[error("{FILE}, line {line}: every is a number of seconds")]
+    Every {
+        /// The line, counted from one.
+        line: usize,
+    },
 }
 
-/// The file's text, read.
+/// The file, read.
 ///
 /// # Errors
 ///
 /// [`Error`]: the line that is wrong, or the setting that is missing.
-pub fn read(text: &str) -> Result<Settings, Error> {
-    let mut values = std::collections::BTreeMap::new();
-    for (number, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (name, value) = line
-            .split_once(' ')
-            .ok_or(Error::Unpaired { line: number + 1 })?;
-        if values.insert(name, value).is_some() {
-            return Err(Error::Repeated {
-                line: number + 1,
-                name: name.to_owned(),
-            });
-        }
-    }
-    let take = |name: &'static str| {
-        values
-            .get(name)
-            .map(|value| (*value).to_owned())
-            .ok_or(Error::Unsaid { name })
-    };
-    let keeping = match take("protocol")?.as_str() {
+pub fn read(input: &[u8]) -> Result<Settings, Error> {
+    let mut lines = atomos_setting_lines::read(input)?;
+    let protocol = lines.one("protocol")?;
+    let server = lines.one("server")?.value.to_owned();
+    let keeping = match protocol.value {
         "dyndns2" => Keeping::Dyndns2 {
-            server: take("server")?,
-            username: take("username")?,
+            server,
+            username: lines.one("username")?.value.to_owned(),
         },
         "rfc2136" => Keeping::Rfc2136 {
-            server: take("server")?,
-            key_name: take("key_name")?,
+            server,
+            key_name: lines.one("key_name")?.value.to_owned(),
         },
         other => {
             return Err(Error::Protocol {
+                line: protocol.line,
                 protocol: other.to_owned(),
             });
         }
     };
-    let source = if let Ok(url) = take("address_from") {
-        let every = take("every")?.parse().map_err(|_| Error::Every)?;
-        Source::Asked {
-            url,
-            every: Duration::from_secs(every),
+    let source = match lines.optional("address_from")? {
+        Some(url) => {
+            let every = lines.one("every")?;
+            let seconds = every
+                .value
+                .parse()
+                .map_err(|_| Error::Every { line: every.line })?;
+            Source::Asked {
+                url: url.value.to_owned(),
+                every: Duration::from_secs(seconds),
+            }
         }
-    } else {
-        Source::Interface(take("interface")?)
+        None => Source::Interface(lines.one("interface")?.value.to_owned()),
     };
+    let domain = lines.one("domain")?.value.to_owned();
+    lines.end()?;
     Ok(Settings {
-        domain: take("domain")?,
+        domain,
         keeping,
         source,
     })
+}
+
+/// What the writer refuses: settings [`read`] would read as other settings.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unwritable {
+    /// A value no line holds.
+    #[error(transparent)]
+    Line(#[from] atomos_setting_lines::Unwritable),
+    /// An interval of a fraction of a second, which `every` cannot say: it
+    /// is a whole number of seconds.
+    #[error("every {every:?} is no whole number of seconds")]
+    Every {
+        /// The interval.
+        every: Duration,
+    },
+}
+
+impl Settings {
+    /// The file [`read`] reads back as these settings: the protocol, the
+    /// server, the account or the key's name, the domain, and where the
+    /// address comes from. Every value a line holds reads back as itself
+    /// but an interval, which reads as whole seconds: one of a fraction is
+    /// refused rather than written as another.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable::Line`] for a value no line holds,
+    /// [`Unwritable::Every`] for an interval of a fraction of a second.
+    pub fn written(&self) -> Result<String, Unwritable> {
+        let mut writer = atomos_setting_lines::Writer::default();
+        let (protocol, server, account) = match &self.keeping {
+            Keeping::Dyndns2 { server, username } => ("dyndns2", server, ("username", username)),
+            Keeping::Rfc2136 { server, key_name } => ("rfc2136", server, ("key_name", key_name)),
+        };
+        writer
+            .setting("protocol", protocol)?
+            .setting("server", server)?
+            .setting(account.0, account.1)?
+            .setting("domain", &self.domain)?;
+        match &self.source {
+            Source::Asked { url, every } => {
+                if every.subsec_nanos() != 0 {
+                    return Err(Unwritable::Every { every: *every });
+                }
+                writer
+                    .setting("address_from", url)?
+                    .setting("every", &every.as_secs().to_string())?;
+            }
+            Source::Interface(name) => {
+                writer.setting("interface", name)?;
+            }
+        }
+        Ok(writer.finish())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{Keeping, Source, read};
+    use super::{Error, Keeping, Settings, Source, Unwritable, read};
 
+    fn behind_nat() -> Settings {
+        Settings {
+            domain: "office.example.com".to_owned(),
+            keeping: Keeping::Dyndns2 {
+                server: "https://d.example/nic/update".to_owned(),
+                username: "office".to_owned(),
+            },
+            source: Source::Asked {
+                url: "https://checkip.example.net".to_owned(),
+                every: Duration::from_secs(300),
+            },
+        }
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- each protocol and each source, written by the
+    /// build's writer, is the file the service reads back as the same
+    /// settings, and says what it read.
     #[test]
     fn what_the_build_writes_is_what_the_service_reads() {
-        let read = read(
-            "# Written by atomos.\nprotocol rfc2136\nserver ns1.example.net:5353\n\
-             key_name office-update.example.net\ndomain office.example.com\ninterface uplink\n",
-        )
-        .expect("read");
-        assert_eq!(
-            read.keeping,
-            Keeping::Rfc2136 {
+        let interface = Settings {
+            domain: "office.example.com".to_owned(),
+            keeping: Keeping::Rfc2136 {
                 server: "ns1.example.net:5353".to_owned(),
-                key_name: "office-update.example.net".to_owned()
-            }
-        );
-        assert_eq!(read.source, Source::Interface("uplink".to_owned()));
+                key_name: "office-update.example.net".to_owned(),
+            },
+            source: Source::Interface("uplink".to_owned()),
+        };
+        let written = interface.written().expect("written");
         assert_eq!(
-            read.said(),
+            written,
+            "protocol rfc2136\nserver ns1.example.net:5353\nkey_name office-update.example.net\n\
+             domain office.example.com\ninterface uplink\n"
+        );
+        assert_eq!(
+            read(format!("# Written by atomos.\n{written}").as_bytes()),
+            Ok(interface.clone())
+        );
+        assert_eq!(
+            interface.said(),
             "keeps office.example.com by rfc2136 at ns1.example.net:5353 with the key \
              office-update.example.net; the address is uplink's own, as the kernel announces \
              each change"
         );
-        let asked = super::read(
-            "protocol dyndns2\nserver https://d.example/nic/update\nusername office\n\
-             domain office.example.com\naddress_from https://checkip.example.net\nevery 300\n",
-        )
-        .expect("read");
+        let asked = behind_nat();
+        let written = asked.written().expect("written");
         assert_eq!(
-            asked.source,
-            Source::Asked {
-                url: "https://checkip.example.net".to_owned(),
-                every: Duration::from_secs(300)
-            }
+            written,
+            "protocol dyndns2\nserver https://d.example/nic/update\nusername office\n\
+             domain office.example.com\naddress_from https://checkip.example.net\nevery 300\n"
         );
+        assert_eq!(read(written.as_bytes()), Ok(asked.clone()));
         assert_eq!(
             asked.said(),
             "keeps office.example.com by dyndns2 at https://d.example/nic/update as office; \
@@ -239,29 +294,169 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-3, REQ-SETTINGLINES-5, REQ-SETTINGLINES-6.
+    /// Technique: partition. Oracle: specification --
+    /// a protocol there is none of, a setting missing, said twice or not
+    /// read for the protocol and source, a number that is none, and a
+    /// value no line holds are each refused by what they are.
     #[test]
     fn a_file_that_says_too_little_or_too_much_is_refused_by_name() {
+        let refused = |text: &str| {
+            read(text.as_bytes())
+                .map_err(|error| atomos_error::said(&error))
+                .expect_err("refused")
+        };
         assert_eq!(
-            read("protocol nsupdate\n").map_err(|error| error.to_string()),
-            Err(format!("{}: \"nsupdate\" is no protocol", super::FILE))
+            refused("protocol nsupdate\nserver a\n"),
+            format!("{}, line 1: \"nsupdate\" is no protocol", super::FILE)
         );
-        assert!(
-            read("protocol dyndns2\n")
-                .expect_err("no server")
-                .to_string()
-                .contains("server")
+        assert_eq!(
+            refused("protocol dyndns2\nserver a\n"),
+            format!("{}: username is not said", super::FILE)
         );
-        assert!(
-            read("protocol x\nprotocol y\n")
-                .expect_err("twice")
-                .to_string()
-                .contains("again")
+        assert_eq!(
+            refused("protocol x\nprotocol y\n"),
+            format!("{}: line 2 says protocol again", super::FILE)
         );
-        assert!(
-            read("protocol\n")
-                .expect_err("no value")
-                .to_string()
-                .contains("line 1")
+        assert_eq!(
+            refused("protocol\n"),
+            format!(
+                "{}: line 1 is not a name of lower-case letters, digits and `_`, a space and a \
+                 value",
+                super::FILE
+            )
         );
+        let written = behind_nat().written().expect("written");
+        assert_eq!(
+            read(written.replace("every 300", "every often").as_bytes()),
+            Err(Error::Every { line: 6 })
+        );
+        // A way the program was not told to take: an interface beside the
+        // address asked for.
+        assert_eq!(
+            refused(&format!("{written}interface uplink\n")),
+            format!(
+                "{}: line 7 says \"interface\", which is no setting read here",
+                super::FILE
+            )
+        );
+        assert_eq!(
+            Error::Every { line: 6 }.to_string(),
+            format!("{}, line 6: every is a number of seconds", super::FILE)
+        );
+        let mut unwritable = behind_nat();
+        unwritable.domain = "office.example.com\n".to_owned();
+        assert!(matches!(unwritable.written(), Err(Unwritable::Line(_))));
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7. Technique: boundary. Oracle:
+    /// specification -- an interval of whole seconds is written, one a
+    /// nanosecond past them, which the service would read as the whole
+    /// seconds, is refused.
+    #[test]
+    fn an_interval_of_a_fraction_of_a_second_is_never_written() {
+        let mut fraction = behind_nat();
+        fraction.source = Source::Asked {
+            url: "https://checkip.example.net".to_owned(),
+            every: Duration::new(300, 1),
+        };
+        assert_eq!(
+            fraction.written(),
+            Err(Unwritable::Every {
+                every: Duration::new(300, 1)
+            })
+        );
+        assert_eq!(
+            Unwritable::Every {
+                every: Duration::new(1, 500_000_000)
+            }
+            .to_string(),
+            "every 1.5s is no whole number of seconds"
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SETTINGLINES-7. Technique: property. Oracle:
+        /// relation -- any settings of either protocol and either source,
+        /// every value a line holds, written by the build's writer, read
+        /// back as themselves.
+        #[test]
+        fn any_settings_written_read_back_as_themselves(
+            rfc2136 in proptest::bool::ANY,
+            asked in proptest::option::of(0_u64..=86_400),
+            values in proptest::array::uniform4("[^\\p{Cc} ]([^\\p{Cc}]{0,16}[^\\p{Cc} ])?"),
+        ) {
+            let [domain, server, account, source] = values;
+            let settings = Settings {
+                domain,
+                keeping: if rfc2136 {
+                    Keeping::Rfc2136 { server, key_name: account }
+                } else {
+                    Keeping::Dyndns2 { server, username: account }
+                },
+                source: match asked {
+                    Some(seconds) => Source::Asked {
+                        url: source,
+                        every: Duration::from_secs(seconds),
+                    },
+                    None => Source::Interface(source),
+                },
+            };
+            let written = settings.written().expect("written");
+            proptest::prop_assert_eq!(read(written.as_bytes()), Ok(settings));
+        }
+
+        /// Verifies: REQ-SETTINGLINES-7. Technique:
+        /// property. Oracle: relation -- for any settings of either
+        /// protocol and either source, any text in each value, control
+        /// characters, spaces and nothing at all among them, and any
+        /// interval to the nanosecond, what the writer writes the service
+        /// reads back as the same settings, and what it refuses is a file
+        /// the service refuses, or reads as other settings, where the values
+        /// are laid out by hand as the form says.
+        #[test]
+        fn the_writer_writes_exactly_what_the_service_reads_back(
+            rfc2136 in proptest::bool::ANY,
+            asked in proptest::option::of((0_u64..=600, proptest::sample::select(vec![0_u32, 1, 500_000_000]))),
+            values in proptest::array::uniform4("[a-z \\t\\r\\n\\u{85}\\u{e9}]{0,4}"),
+        ) {
+            let [domain, server, account, source] = values;
+            let settings = Settings {
+                domain,
+                keeping: if rfc2136 {
+                    Keeping::Rfc2136 { server, key_name: account }
+                } else {
+                    Keeping::Dyndns2 { server, username: account }
+                },
+                source: match asked {
+                    Some((seconds, nanoseconds)) => Source::Asked {
+                        url: source,
+                        every: Duration::new(seconds, nanoseconds),
+                    },
+                    None => Source::Interface(source),
+                },
+            };
+            let (protocol, server, account) = match &settings.keeping {
+                Keeping::Dyndns2 { server, username } => ("dyndns2", server, format!("username {username}")),
+                Keeping::Rfc2136 { server, key_name } => ("rfc2136", server, format!("key_name {key_name}")),
+            };
+            let source = match &settings.source {
+                // Whole seconds, all the form says of an interval.
+                Source::Asked { url, every } => {
+                    format!("address_from {url}\nevery {}\n", every.as_secs())
+                }
+                Source::Interface(name) => format!("interface {name}\n"),
+            };
+            let by_hand = format!(
+                "protocol {protocol}\nserver {server}\n{account}\ndomain {}\n{source}",
+                settings.domain
+            );
+            if let Ok(written) = settings.written() {
+                proptest::prop_assert_eq!(read(written.as_bytes()), Ok(settings));
+            } else {
+                proptest::prop_assert_ne!(read(by_hand.as_bytes()), Ok(settings));
+            }
+        }
     }
 }

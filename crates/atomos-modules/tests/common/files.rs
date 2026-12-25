@@ -22,7 +22,7 @@ pub(crate) fn text(image: &Rootfs, path: &str) -> String {
 pub(crate) fn rules(image: &Rootfs) -> String {
     let mut written = text(image, "/etc/nftables.conf");
     for (indent, path) in [
-        ("\t", atomos_config::filtering::HANDSHAKE_LIMITS),
+        ("\t", atomos_connection_table::HANDSHAKES),
         ("", atomos_feeds::floor::SETS),
     ] {
         let included = format!("{indent}include \"{path}\"\n");

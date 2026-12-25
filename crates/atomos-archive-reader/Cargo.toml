@@ -64,6 +64,9 @@ atomos-syscall = { workspace = true }
 atomos-version = { workspace = true }
 
 [dev-dependencies]
+# The CRC-32 a test's packed ZIP entry is said to sum to: the one of
+# atomos's own code (decision 0234).
+atomos-crc = { workspace = true }
 # Rule 45's sign test of a median, the one implementation, that the speed
 # budgets' verdict takes (CONTRIBUTING.md §5d rule 45).
 atomos-frametrace = { workspace = true }

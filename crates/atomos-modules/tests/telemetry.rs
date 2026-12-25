@@ -93,7 +93,7 @@ fn the_program_and_the_build_agree_on_every_name() {
 fn what_the_build_writes_is_what_the_program_reads() {
     for (source, journal) in [(IN_MEMORY, VOLATILE), (KEPT, PERSISTENT)] {
         let image = common::build_case(source, &Recording::default());
-        let read = Settings::read(&text(&image, FILE)).unwrap_or_else(|why| {
+        let read = Settings::read(text(&image, FILE).as_bytes()).unwrap_or_else(|why| {
             panic!(
                 "the program reads its settings: {}",
                 atomos_error::said(&why)
@@ -112,7 +112,10 @@ fn what_the_build_writes_is_what_the_program_reads() {
         // header, which the reader passes over.
         let written = text(&image, FILE);
         assert!(written.starts_with("# Written by atomos: "), "{written}");
-        assert!(written.ends_with(&read.written()), "{written}");
+        assert!(
+            written.ends_with(&read.written().expect("written")),
+            "{written}"
+        );
     }
 }
 
@@ -134,7 +137,7 @@ fn a_receiver_outside_the_domain_is_taken_by_the_authority_the_project_names() {
          authority: |\n{indented}networks:\n  - name: lan\n    internet: outbound\n"
     );
     let image = common::build_case((&project, IN_MEMORY.1), &Recording::default());
-    let read = Settings::read(&text(&image, FILE)).unwrap_or_else(|why| {
+    let read = Settings::read(text(&image, FILE).as_bytes()).unwrap_or_else(|why| {
         panic!(
             "the program reads its settings: {}",
             atomos_error::said(&why)
@@ -238,7 +241,8 @@ fn a_router_whose_sets_are_filled_reports_what_they_hold() {
     // connection as the feeds' account, of `/run` the sets' directory alone.
     use atomos_config::schema::telemetry::SETS;
     let image = common::build_case(SETS_FILLED, &Recording::default());
-    let read = Settings::read(&text(&image, FILE)).expect("the program reads its settings");
+    let read =
+        Settings::read(text(&image, FILE).as_bytes()).expect("the program reads its settings");
     assert_eq!(read.sources, [SETS.interface]);
     let socket = text(&image, &format!("/etc/systemd/system/{}.socket", SETS.unit));
     assert!(
@@ -275,7 +279,8 @@ fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
     let (project, machine) = pushed();
     let case = (project.as_str(), machine.as_str());
     let image = common::build_case(case, &Recording::default());
-    let read = Settings::read(&text(&image, FILE)).expect("the program reads its settings");
+    let read =
+        Settings::read(text(&image, FILE).as_bytes()).expect("the program reads its settings");
     assert_eq!(read.sources, [atomos_brake::metrics::INTERFACE]);
     provider_written(&image);
     let unit = text(&image, &metrics_unit());

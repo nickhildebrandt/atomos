@@ -204,7 +204,7 @@ pub fn read(written: &str) -> Result<Attachment, Error> {
     let named_as = parts.next().unwrap_or_default();
     let mut sockets: Vec<String> = Vec::new();
     for socket in parts {
-        if !socket_named(socket) || sockets.iter().any(|seen| seen == socket) {
+        if !atomos_network_plan::is_socket(socket) || sockets.iter().any(|seen| seen == socket) {
             return Err(Error::Socket(socket.to_owned()));
         }
         sockets.push(socket.to_owned());
@@ -264,37 +264,6 @@ pub fn read(written: &str) -> Result<Attachment, Error> {
     }
 }
 
-/// Whether `socket` names a socket as the machine's binding writes one: a
-/// hardware address, six lowercase hex pairs, or a PCI slot as udev writes
-/// its `ID_PATH` -- `pci-0000:03:00.0`, domain, bus, device below 32 and
-/// function below 8. The settings file holds a machine's sockets to the same
-/// forms (`atomos-settings`), and the build writes no other.
-#[must_use]
-pub fn socket_named(socket: &str) -> bool {
-    let hex = |text: &str, digits: usize| {
-        text.len() == digits
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    };
-    if let Some(slot) = socket.strip_prefix("pci-") {
-        let Some((slot, function)) = slot.split_once('.') else {
-            return false;
-        };
-        let parts: Vec<&str> = slot.split(':').collect();
-        let [domain, bus, device] = parts[..] else {
-            return false;
-        };
-        return hex(domain, 4)
-            && hex(bus, 2)
-            && hex(device, 2)
-            && u8::from_str_radix(device, 16).is_ok_and(|device| device < 32)
-            && matches!(function, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7");
-    }
-    let pairs: Vec<&str> = socket.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| hex(pair, 2))
-}
-
 /// Whether `name` is one an interface can have, and one a path under
 /// `/sys/class/net` can only mean that interface by: the kernel's own rule
 /// (`dev_valid_name`), narrowed to the letters a network's name has.
@@ -314,7 +283,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Attachment, Error, Protection, read, socket_named};
+    use super::{Attachment, Error, Protection, read};
 
     /// The subnet the tests' DHCP is served on.
     const SERVED: std::net::Ipv4Addr = std::net::Ipv4Addr::new(192, 168, 10, 0);
@@ -519,21 +488,6 @@ mod tests {
             Error::Unasked("lan".to_owned()).to_string(),
             "`lan` names a subnet and limits no DHCP"
         );
-    }
-
-    #[test]
-    fn a_socket_is_a_hardware_address_or_a_slot_as_udev_writes_them() {
-        for socket in ["a4:bb:6d:00:1f:01", "pci-0000:03:00.0", "pci-ffff:ff:1f.7"] {
-            assert!(socket_named(socket), "{socket}");
-        }
-        for socket in [
-            "A4:BB:6D:00:1F:01",
-            "pci-0000:03:00",
-            "pci-0000:03:00.x",
-            "lan",
-        ] {
-            assert!(!socket_named(socket), "{socket}");
-        }
     }
 
     proptest! {
