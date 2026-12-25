@@ -28,10 +28,6 @@ where one is wrong. What it holds:
 - *The source is fetched from where the workspace says it is.* A `git
   clone` names the workspace's `repository` with `.git`: the runner hands
   the machine the commit under test under exactly that address.
-- *The programs built are the release's.* A `cargo build` that names
-  packages names the packages of the programs a release ships, each once:
-  ci/release-flags.sh's one list, which `check` reads on its standard
-  input as `release_programs` writes it, a package and its program a line.
 - *The status is the roadmap's.* Every row of the table under `## Status`
   is `| <capability> | <status> <!-- roadmap: <id> ... --> |`: each id a
   row of docs/planning/roadmap.md, and the status what their share done
@@ -49,7 +45,6 @@ import sys
 README = "README.md"
 ROADMAP = "docs/planning/roadmap.md"
 MANIFEST = "Cargo.toml"
-SHIPPED = "ci/release-flags.sh"
 
 # The steps a new Debian 13 machine runs, in the README's order: the source
 # fetched, the host set up, the programs built, the package made and
@@ -147,13 +142,6 @@ def workspace_repository(manifest):
     return None
 
 
-def shipped(listed):
-    """The packages of the programs a release ships, from `listed`: the
-    lines ci/release-flags.sh's `release_programs` writes, a package and its
-    program each."""
-    return [line.split()[0] for line in listed.splitlines() if line.strip()]
-
-
 def roadmap_done(text):
     """Every roadmap row's id and its share done, from the right, since an
     item's text may hold a ` | ` of its own."""
@@ -179,7 +167,7 @@ def status_of(shares):
     return "In progress"
 
 
-def findings(readme, exists, repository, programs, roadmap):
+def findings(readme, exists, repository, roadmap):
     """What is wrong with `readme`, a line each, and what was inspected:
     `exists` answers whether a path is the repository's."""
     lines = readme.splitlines()
@@ -221,10 +209,6 @@ def findings(readme, exists, repository, programs, roadmap):
             words = command.split()
             if words[:2] == ["git", "clone"] and (len(words) < 3 or words[2] != f"{repository}.git"):
                 wrong.append(f"{README}:{number}: `{command}` fetches from elsewhere than the workspace's repository, {repository}.git")
-            if words[:2] == ["cargo", "build"] and "-p" in words:
-                named = [words[index + 1] for index, word in enumerate(words[:-1]) if word == "-p"]
-                if sorted(named) != sorted(programs) or len(set(named)) != len(named):
-                    wrong.append(f"{README}:{number}: `cargo build` builds {' '.join(named)}, and the release's programs are {' '.join(programs)} ({SHIPPED})")
 
     # The status table.
     heading = next((index for index, line in enumerate(lines) if line == "## Status"), None)
@@ -303,8 +287,7 @@ sudo bash ci/host-setup.sh   # the host
 
 <!-- debian-13: build -->
 ```sh
-cargo build --locked --release \\
-    -p one -p two
+cargo xtask release programs
 ```
 
 <!-- debian-13: package -->
@@ -343,18 +326,16 @@ FIXED = [
      ["README.md:11: step host is not directly above a sh block"]),
     (GOOD.replace("https://example.org/x.git", "https://elsewhere.org/x.git"),
      ["README.md:7: `git clone https://elsewhere.org/x.git` fetches from elsewhere than the workspace's repository, https://example.org/x.git"]),
-    (GOOD.replace("-p one -p two", "-p one"),
-     ["README.md:18: `cargo build` builds one, and the release's programs are one two (ci/release-flags.sh)"]),
     (GOOD.replace("| Half | In progress", "| Half | Available"),
-     ["README.md:32: says Available, and its roadmap items (M1.1 100 %, M1.3 0 %) make it In progress"]),
+     ["README.md:31: says Available, and its roadmap items (M1.1 100 %, M1.3 0 %) make it In progress"]),
     (GOOD.replace("| None | Planned", "| None | Soon"),
-     ["README.md:33: \"Soon\" is no status; one of Available, In progress, Planned"]),
+     ["README.md:32: \"Soon\" is no status; one of Available, In progress, Planned"]),
     (GOOD.replace("roadmap: M1.3 -->", "roadmap: M9.9 -->"),
-     ["README.md:33: M9.9 is no row of docs/planning/roadmap.md"]),
+     ["README.md:32: M9.9 is no row of docs/planning/roadmap.md"]),
     (GOOD.replace("roadmap: M1.3 -->", "roadmap: M1.4 -->"),
-     ["README.md:33: M1.4 has no share done that can be read in docs/planning/roadmap.md"]),
+     ["README.md:32: M1.4 has no share done that can be read in docs/planning/roadmap.md"]),
     (GOOD.replace(" <!-- roadmap: M1.3 -->", ""),
-     ["README.md:33: a status row is `| <capability> | <status> <!-- roadmap: <id> ... --> |`"]),
+     ["README.md:32: a status row is `| <capability> | <status> <!-- roadmap: <id> ... --> |`"]),
     (GOOD.replace("```sh\nsudo", "  ```sh\nsudo"),
      ["README.md:12: a fence starts at the line's first column, so that every reader reads the same blocks"]),
     (GOOD.replace("## Status", "## State"),
@@ -364,7 +345,7 @@ FIXED = [
 STEPS_FIXED = (
     "printf '%s\\n' '### step: source'\ngit clone https://example.org/x.git\ncd x\n"
     "printf '%s\\n' '### step: host'\nsudo bash ci/host-setup.sh   # the host\n"
-    "printf '%s\\n' '### step: build'\ncargo build --locked --release \\\n    -p one -p two\n"
+    "printf '%s\\n' '### step: build'\ncargo xtask release programs\n"
     "printf '%s\\n' '### step: package'\nci/release-package.sh --compile target/debian\n"
 )
 
@@ -374,7 +355,7 @@ def fixed():
     wrong = []
     roadmap = roadmap_done(ROADMAP_FIXED)
     for readme, want in FIXED:
-        got, _ = findings(readme, THERE.__contains__, "https://example.org/x", ["one", "two"], roadmap)
+        got, _ = findings(readme, THERE.__contains__, "https://example.org/x", roadmap)
         if got != want:
             wrong.append(f"FAIL\ta case answers {got!r}, and should {want!r}")
     if script(GOOD) != STEPS_FIXED:
@@ -408,7 +389,6 @@ def main(argv):
         readme,
         lambda path: os.path.exists(os.path.join(root, path)),
         repository,
-        shipped(sys.stdin.read()),
         roadmap_done(read(root, ROADMAP)),
     )
     for line in found:

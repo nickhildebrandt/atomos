@@ -19,7 +19,12 @@
 //!   the publication's precondition ([`held`]), handed to the signer, its
 //!   answer verified ([`sign::request`]);
 //! - `release sign <exchange>` -- the signer, the one program the release
-//!   key is opened for ([`sign::sign`]).
+//!   key is opened for ([`sign::sign`]);
+//! - `release programs [--measured] [--unchanged] [--tested] [--target-dir
+//!   <directory>] [--messages <file>]` -- every program a release carries,
+//!   the release set, built the one way the effect stage, the release step,
+//!   the README and every hint build them, and the programs a machine's test
+//!   alone runs ([`programs`], decision 0318).
 //!
 //! What a release builds in its one cargo invocation, the release set, is
 //! [`set`]'s: read from where each program is declared, recorded as the
@@ -37,6 +42,7 @@ pub mod checks;
 pub mod compare;
 pub mod evidence;
 pub mod held;
+pub mod programs;
 pub mod provenance;
 pub mod set;
 pub mod sign;
@@ -93,16 +99,18 @@ pub enum Command {
         /// The exchange directory.
         exchange: PathBuf,
     },
+    /// `programs`.
+    Programs(programs::Request),
 }
 
 /// A usage error of `release`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
     /// No such command.
-    #[error("release takes build, compare, request or sign, not {0}")]
+    #[error("release takes build, compare, request, sign or programs, not {0}")]
     Command(String),
     /// None at all.
-    #[error("release takes build, compare, request or sign")]
+    #[error("release takes build, compare, request, sign or programs")]
     None,
     /// Not the words the command takes.
     #[error("usage: cargo xtask release {0}")]
@@ -133,8 +141,10 @@ pub fn read_command(words: &[String]) -> Result<Command, Misused> {
     let Some((command, rest)) = words.split_first() else {
         return Err(Misused::None);
     };
-    if command == "build" {
-        return read_build(rest);
+    match command.as_str() {
+        "build" => return read_build(rest),
+        "programs" => return programs::read(rest).map(Command::Programs),
+        _ => {}
     }
     let (option, rest) = match (command.as_str(), rest) {
         ("compare", [flag, value, rest @ ..]) if flag == "--evidence" => (Some(value), rest),
@@ -273,6 +283,10 @@ pub fn main(words: &[String]) -> ExitCode {
             Ok(root) => requested(&output, &root, keys, &revision, &build, &exchange),
             Err(why) => failed(&output, &why),
         },
+        Command::Programs(request) => match root() {
+            Ok(root) => built_programs(&output, &root, &request, &programs::stated),
+            Err(why) => failed(&output, &why),
+        },
         Command::Sign { exchange } => {
             let Some(credentials) = std::env::var_os("CREDENTIALS_DIRECTORY") else {
                 return failed(
@@ -335,6 +349,26 @@ fn built(
     }
 }
 
+/// `release programs`, run in the checkout at `root` for what `request`
+/// chooses ([`programs::chosen`]), the revision stated by `stated`: where
+/// nothing can be chosen, failure, and nothing built.
+fn built_programs(
+    output: &Output,
+    root: &Path,
+    request: &programs::Request,
+    stated: &programs::Stating,
+) -> ExitCode {
+    match programs::chosen(root, request) {
+        Ok(chosen) => {
+            // As `release build`'s: a signal ends the build with its
+            // process group (`process::Error::Interrupted`).
+            let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+            programs::main(output, root, (&chosen, request), stated)
+        }
+        Err(why) => failed(output, &atomos_error::said(&why)),
+    }
+}
+
 /// `release request`, run.
 fn requested(
     output: &Output,
@@ -378,9 +412,12 @@ fn failed(output: &Output, why: &str) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
+    use std::process::ExitCode;
 
-    use super::{Command, Misused, read_command};
+    use atomos_output::Output;
+
+    use super::{Command, Misused, built_programs, programs, read_command, set};
     use crate::release::build::Environment;
 
     fn read(words: &[&str]) -> Result<Command, Misused> {
@@ -464,11 +501,11 @@ mod tests {
         let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             said(&[]),
-            Err("release takes build, compare, request or sign".to_owned())
+            Err("release takes build, compare, request, sign or programs".to_owned())
         );
         assert_eq!(
             said(&["publish"]),
-            Err("release takes build, compare, request or sign, not publish".to_owned())
+            Err("release takes build, compare, request, sign or programs, not publish".to_owned())
         );
         let usage = |command: &str| Err(format!("usage: cargo xtask release {command}"));
         assert_eq!(said(&["build", "main"]), usage(super::BUILD));
@@ -533,5 +570,60 @@ mod tests {
             ]),
             tested
         );
+    }
+
+    /// Verifies: REQ-CI-493. Technique: equivalence classes of a checkout
+    /// (its programs chosen, none choosable), the revision's statement
+    /// stood in for by one a signal ended. Oracle: specification: what can
+    /// be chosen is built, the revision stated first, and a signal's status
+    /// is `128 + n`; where nothing can be chosen, failure, and nothing
+    /// stated or built.
+    #[test]
+    fn release_programs_builds_what_it_chooses_and_fails_where_it_can_choose_nothing() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let root = scratch.path().join("checkout");
+        let table = root.join(set::TABLE);
+        std::fs::create_dir_all(table.parent().expect("in a directory")).expect("made");
+        std::fs::write(
+            &table,
+            "atomos-signer\tatomos-signer\tusr/lib/atomos\trelease\ttested\n",
+        )
+        .expect("the table");
+        let target = scratch.path().join("target");
+        let request = programs::Request {
+            tested: true,
+            target: Some(target.clone()),
+            ..programs::Request::default()
+        };
+        // Its status, 143, is this statement's alone: where it is not
+        // asked, the status is another.
+        let stated = |at: &Path| -> Result<Vec<(String, String)>, programs::Error> {
+            assert!(at.ends_with("checkout"), "the checkout's: {}", at.display());
+            Err(programs::Error::Program(
+                crate::process::Error::Interrupted {
+                    program: "ci/revision.py".to_owned(),
+                    signal: 15,
+                },
+            ))
+        };
+        let output = Output::new(false);
+        assert_eq!(
+            built_programs(&output, &root, &request, &stated),
+            ExitCode::from(143),
+            "the revision stated first"
+        );
+
+        std::fs::remove_file(&table).expect("the table taken away");
+        assert_eq!(
+            built_programs(&output, &root, &request, &stated),
+            ExitCode::FAILURE
+        );
+        let elsewhere = scratch.path().join("no checkout");
+        assert_eq!(
+            built_programs(&output, &elsewhere, &request, &stated),
+            ExitCode::FAILURE,
+            "nothing chosen, nothing stated"
+        );
+        assert!(!target.exists(), "nothing built");
     }
 }
