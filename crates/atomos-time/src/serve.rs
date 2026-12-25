@@ -72,10 +72,10 @@ use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
-use atomos_time_interface::client::{self, Client};
+use atomos_time_interface::client::{self, ANSWERED_WITHIN, Client};
 use atomos_time_interface::{LeapSecond, Standing, Synchronisation};
 
-use crate::program::{ANSWERED_WITHIN, say};
+use crate::program::say;
 use crate::synchronise::{LAST_RETRY, timestamp};
 
 /// The certificate's file among systemd's credentials: the server's own,
