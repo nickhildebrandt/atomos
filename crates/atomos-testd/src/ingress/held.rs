@@ -103,22 +103,41 @@ fn watched(
              it: {why}"
         )
     })?;
+    throughout(pace, || {
+        Ok(kea_of(units, interface)?
+            .is_some_and(|kea| kea.sockets.contains(&index))
+            .then(|| {
+                format!(
+                    "the Kea of {interface} holds a packet socket on it while the program does \
+                     not protect it: it answers DHCP there with no limit in front of it"
+                )
+            }))
+    })
+}
+
+/// That `wrong` finds nothing wrong for `pace.held`, looked at every
+/// `pace.look`: the first wrong it finds, or why it could not look.
+///
+/// # Errors
+///
+/// What `wrong` found, or why it did not look.
+pub(super) fn throughout(
+    pace: &Pace,
+    mut wrong: impl FnMut() -> Result<Option<String>, String>,
+) -> Result<(), String> {
     let from = std::time::Instant::now();
     loop {
-        if kea_of(units, interface)?.is_some_and(|kea| kea.sockets.contains(&index)) {
-            return Err(format!(
-                "the Kea of {interface} holds a packet socket on it while the program does not \
-                 protect it: it answers DHCP there with no limit in front of it"
-            ));
+        if let Some(why) = wrong()? {
+            return Err(why);
         }
         if from.elapsed() >= pace.held {
             return Ok(());
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "Kea looked at again within the window it is watched: that it opens no \
-                      packet socket for the whole window is the claim, and the kernel announces \
-                      no socket's opening"
+            reason = "Kea looked at again within the window it is watched: that no socket is \
+                      opened for the whole window is the claim, and the kernel announces no \
+                      socket's opening"
         )]
         std::thread::sleep(pace.look);
     }

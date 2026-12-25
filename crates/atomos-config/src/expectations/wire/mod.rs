@@ -865,6 +865,27 @@ fn check(check: &Check) -> Vec<String> {
             holding,
             releasing,
         } => three("dhcp-held-back", interface, holding, releasing),
+        Check::DhcpRestarted {
+            interface,
+            taking_down,
+            bringing_up,
+            stopping,
+            starting,
+            beside,
+        } => [
+            "dhcp-restarted",
+            interface,
+            taking_down,
+            bringing_up,
+            stopping,
+            starting,
+            &beside.network,
+            &beside.address,
+            &beside.stopping,
+            &beside.starting,
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         Check::IngressLatePort {
             interface,
             networks,

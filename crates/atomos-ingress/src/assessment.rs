@@ -50,8 +50,8 @@ use crate::xdp::{Attachment, Protection, ports, read};
 pub const UNIT: &str = "atomos-ingress-assessment.service";
 
 /// How long a protected network's Kea is given to hold its socket: Kea
-/// opens it within a second of its start, and tries again every five where
-/// the interface has no address yet.
+/// opens it within a second of its start, and where the interface has no
+/// address yet ends and is started again by its unit, within five seconds.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What the assessment says, critically, of the network `name` whose
