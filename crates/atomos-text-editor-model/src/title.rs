@@ -19,7 +19,7 @@ pub const MOST: usize = 100;
 
 /// The characters after which a separator ends the title
 /// (`TITLE_LAST_WORD_POS`).
-pub const LAST_WORD: usize = 20;
+pub(crate) const LAST_WORD: usize = 20;
 
 /// The title of a text that begins with `characters`, of which only the
 /// first [`MOST`] and the separators between them are read; `separator`

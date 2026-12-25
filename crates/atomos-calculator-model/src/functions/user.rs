@@ -76,7 +76,7 @@ impl Definition {
     /// Whether the name and every parameter are letters alone
     /// (`is_name_valid`).
     #[must_use]
-    pub fn has_valid_names(&self) -> bool {
+    pub(crate) fn has_valid_names(&self) -> bool {
         is_name_valid(&self.name)
             && self
                 .parameters

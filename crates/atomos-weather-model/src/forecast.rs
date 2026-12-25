@@ -199,7 +199,7 @@ impl Length {
 
     /// The time it lasts.
     #[must_use]
-    pub fn duration(self) -> SignedDuration {
+    pub(crate) fn duration(self) -> SignedDuration {
         SignedDuration::from_hours(self.hours())
     }
 }
@@ -239,14 +239,14 @@ impl Step {
 
     /// The shortest period that starts at the step.
     #[must_use]
-    pub fn shortest(&self) -> Option<&Period> {
+    pub(crate) fn shortest(&self) -> Option<&Period> {
         self.periods.iter().min_by_key(|period| period.length)
     }
 
     /// How long the step stands for: its shortest period, an hour where it
     /// has none.
     #[must_use]
-    pub fn stands_for(&self) -> SignedDuration {
+    pub(crate) fn stands_for(&self) -> SignedDuration {
         self.shortest()
             .map_or(Length::OneHour, |period| period.length)
             .duration()

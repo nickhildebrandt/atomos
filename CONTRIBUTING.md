@@ -6919,9 +6919,11 @@ its documentation. The crates held, and their
 types, are those [`ci/accuracy.tsv`](ci/accuracy.tsv) lists: today
 `atomos-multiprecision`'s `Float` and `Complex` and
 `atomos-calculator-model`'s `Number`. Of each listed type's inherent `impl`
-outside the tests, every `pub fn` -- a `pub const fn` too, a `pub(crate)`
-one not -- whose return type names `Self` or a type listed for its crate,
-inside an `Option`, a `Result`, a tuple or a reference as well, carries in
+outside the tests, every function -- a `const fn` too, and whatever its
+visibility: a `pub(crate)` or private one is held as a `pub` one, for a
+caller inside the crate reads the same contract and a narrower visibility
+is no exemption -- whose return type names `Self` or a type listed for
+its crate, inside an `Option`, a `Result`, a tuple or a reference as well, carries in
 the first paragraph of its documentation exactly one line of four forms:
 
 - `Accuracy: exact` -- no rounding at all;

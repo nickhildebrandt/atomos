@@ -492,7 +492,7 @@ impl Destination {
 
     /// The path a name in the destination has, for what is said of it.
     #[must_use]
-    pub fn path_of(&self, name: &EntryPath) -> PathBuf {
+    pub(crate) fn path_of(&self, name: &EntryPath) -> PathBuf {
         self.path.join(OsStr::from_bytes(name.as_bytes()))
     }
 

@@ -26,7 +26,7 @@ pub struct Ticks {
 impl Ticks {
     /// Its whole time.
     #[must_use]
-    pub const fn total(self) -> u64 {
+    pub(crate) const fn total(self) -> u64 {
         self.busy.saturating_add(self.idle)
     }
 }

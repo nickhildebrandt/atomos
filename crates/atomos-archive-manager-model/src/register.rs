@@ -182,7 +182,7 @@ impl Register {
 
     /// Keeps this holder's mark when it goes, for the next start to sweep:
     /// a partial file it names could not be removed.
-    pub fn keep(&self) {
+    pub(crate) fn keep(&self) {
         if let Some(mark) = &mut *self.mark.lock().unwrap_or_else(PoisonError::into_inner) {
             mark.kept = true;
         }
