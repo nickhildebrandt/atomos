@@ -5,6 +5,7 @@
 //! the controlling terminal of a session of its own, for as long as the
 //! session lives.
 
+use atomos_config::layers::Layer;
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, Screen, User};
 
 use super::Service;
@@ -43,7 +44,13 @@ const UNKILLED_WEIGHT: i16 = -1000;
 /// restart then answers (the desktop session's QEMU test, logged out and
 /// never in again). Its unit
 /// resets and hangs up the console, which the session's unit leaves
-/// alone.
+/// alone. It stands in the agent's layer (decision 0152), beside the
+/// logins it keeps a way in for, and not in the workload's with its
+/// session: a workload killed whole by its slice -- the kiosk's browser,
+/// the session's unit -- took it along, and its failure put the consoles
+/// back on the screen (`OnFailure=`), where they stayed after the session
+/// came back (the memory test's `desktop:screen/console`, and the kiosk's
+/// restart).
 pub(super) fn console_holder(service: &Service) -> Option<Service> {
     let session = service
         .program
@@ -67,7 +74,7 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
     program.restart = Restart::Never;
     program.console = Some(session.console);
     program.oom_score_adjust = Some(UNKILLED_WEIGHT);
-    let mut holder = Service::declared(program);
+    let mut holder = Service::declared(program).in_layer(Layer::Agent);
     holder.part_of = vec![format!("{}.service", service.program.name)];
     holder.on_failure.clone_from(&service.on_failure);
     Some(holder)
