@@ -347,6 +347,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-intake",
  "atomos-output",
+ "atomos-programs",
  "atomos-secret-patterns",
  "atomos-synthetic",
  "atomos-syscall-process",
