@@ -130,7 +130,7 @@ fn resolved(root: &Path, cargo: &Program, stop: &Arc<AtomicBool>) -> Resolved {
     let cargo = cargo.clone().until(Arc::clone(stop));
     let mut graphs = Vec::new();
     for workspace in WORKSPACES {
-        let said = match metadata::asked(&root.join(workspace), project(workspace), &cargo) {
+        let said = match metadata::asked(&root.join(workspace), project(workspace), &cargo, None) {
             Ok(said) => said,
             Err(metadata::Error::Asked(process::Error::Stopped { .. })) => {
                 return Resolved::Stopped;
