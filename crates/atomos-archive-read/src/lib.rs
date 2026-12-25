@@ -20,10 +20,11 @@
 //!   ZIP64, data descriptors, names in UTF-8 or IBM code page 437 --
 //!   read from its central directory, every entry's local header held to
 //!   it.
-//! - [`ar`]: the common `ar` archive dpkg-deb and GNU `ar` write, read from
-//!   memory, no long-name extension of GNU's or BSD's among it -- `deb(5)`'s
-//!   container; and a static library's, GNU's long names among them, by
-//!   [`ar::library`] until the reader takes its dialect.
+//! - [`ar`]: the `ar` archive, read from memory in the dialect its caller
+//!   names ([`ar::Dialect`]): the common format dpkg-deb and GNU `ar`
+//!   write, no long-name extension of GNU's or BSD's among it -- `deb(5)`'s
+//!   container -- or a static library as GNU `ar` writes one, its tables
+//!   members of their own names, for the toolchain's leak check.
 //! - [`rar`]: RAR 1.5 to 4.x and RAR 5, read and never written -- stored,
 //!   LZSS and PPMd data, their filters, solid streams and sets of volumes
 //!   -- adopted from rar-reader, a port of libarchive's RAR readers
