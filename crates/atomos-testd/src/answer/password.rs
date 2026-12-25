@@ -8,7 +8,7 @@ use std::path::Path;
 
 use atomos_error::said;
 
-use super::Answer;
+use super::{Answer, value};
 
 /// Where the accounts' password fields are.
 pub(super) const SHADOW: &str = "/etc/shadow";
@@ -36,7 +36,12 @@ pub(super) fn locked(shadow: &Path, account: &str) -> Answer {
     });
     match field {
         None => Answer::Failed(format!("{} has no entry for {account}", shadow.display())),
-        Some(field) if field.starts_with(['!', '*']) => Answer::Ok,
+        // The mark that locks it its raw answer, never the field, whose
+        // hash is a secret.
+        Some(field) if field.starts_with(['!', '*']) => Answer::Ok(value(format!(
+            "{account}'s password field begins with {}",
+            field.get(..1).unwrap_or_default()
+        ))),
         Some("") => Answer::Failed(format!(
             "{account}'s password field is empty, which lets a login with no password in"
         )),
@@ -65,9 +70,18 @@ mod tests {
         )
         .expect("written");
         let asked = |account: &str| super::locked(&shadow, account);
-        assert_eq!(asked("root"), Answer::Ok, "Debian's `*`");
-        assert_eq!(asked("ada"), Answer::Ok, "atomos's `!`");
-        assert_eq!(asked("bob"), Answer::Ok, "a hash behind `!`, locked");
+        let locked = |account: &str, mark: &str| {
+            Answer::Ok(super::value(format!(
+                "{account}'s password field begins with {mark}"
+            )))
+        };
+        assert_eq!(asked("root"), locked("root", "*"), "Debian's `*`");
+        assert_eq!(asked("ada"), locked("ada", "!"), "atomos's `!`");
+        assert_eq!(
+            asked("bob"),
+            locked("bob", "!"),
+            "a hash behind `!`, locked, and the hash never said"
+        );
         let failed = |account: &str| match asked(account) {
             Answer::Failed(why) => why,
             other => panic!("{account}: {other:?}"),
