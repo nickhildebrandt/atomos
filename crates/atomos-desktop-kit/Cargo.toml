@@ -103,7 +103,8 @@ atomos-journal = { workspace = true }
 # is shown.
 atomos-layout = { workspace = true }
 # How the command search matches what a person types against a command's
-# name: the desktop's one folding, word starts and score (decision 0205).
+# name: the desktop's one folding, word starts and score; and the desktop's
+# one order of names, which a list's sorter of names orders by (decision 0205).
 atomos-matching = { workspace = true }
 # The desktop's one motion: its duration, its pulse and its two curves,
 # which the kit gives libadwaita's animations (decision 0257).
