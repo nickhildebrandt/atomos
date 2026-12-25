@@ -558,7 +558,7 @@ impl std::fmt::Display for Logged {
 /// A message as `journalctl --output=json` writes it: text; the bytes of
 /// one that is no UTF-8, as an array of numbers; or, where an entry holds
 /// the field more than once, an array of those, said a line each.
-fn message(value: &serde_json::Value) -> String {
+pub(crate) fn message(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Array(items) if items.iter().all(serde_json::Value::is_number) => {
@@ -809,7 +809,7 @@ fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Op
 /// sent before it once it returns (journalctl(1)), so that a line still in
 /// journald's queue is read -- or why it did not say so, where a read
 /// after it would say nothing of such a line.
-fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
+pub(crate) fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
     let argv = [journalctl, "--sync"];
     let ran = crate::answer::ran_once(&argv, patience)?;
     if ran.worked {
@@ -828,10 +828,30 @@ fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
 /// `--output=json` a line, each read given `patience`: read whole, or why
 /// it says nothing.
 fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Value>, String> {
+    let read = argv.join(" ");
+    printed_whole(argv, patience)?
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).map_err(|_| {
+                format!(
+                    "{read} wrote a line that is no JSON: {}",
+                    crate::answer::shorten(line)
+                )
+            })
+        })
+        .collect()
+}
+
+/// What `argv`, a `journalctl` read, printed, each read given `patience`
+/// -- read whole ([`read_whole`]), nothing where its `--grep` matched no
+/// line ([`grepped_nothing`]) -- or why it says nothing: it failed, or
+/// left a file out in each of its reads.
+pub(crate) fn printed_whole(argv: &[&str], patience: Duration) -> Result<String, String> {
     let ran = read_whole(argv, patience, PAUSE)?;
     let read = argv.join(" ");
     if grepped_nothing(argv, &ran) {
-        return Ok(Vec::new());
+        return Ok(String::new());
     }
     if !ran.worked {
         return Err(format!(
@@ -847,18 +867,7 @@ fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Val
             crate::answer::shorten(ran.complained().trim())
         ));
     }
-    ran.printed
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).map_err(|_| {
-                format!(
-                    "{read} wrote a line that is no JSON: {}",
-                    crate::answer::shorten(line)
-                )
-            })
-        })
-        .collect()
+    Ok(ran.printed)
 }
 
 /// Whether `ran`, journalctl's run of `argv`, is its word that `--grep`

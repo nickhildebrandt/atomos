@@ -34,7 +34,8 @@ impl Errno {
     /// `ECONNABORTED`: a connection ended before it was accepted.
     pub const CONNABORTED: Self = Self(libc::ECONNABORTED);
     /// `ECONNREFUSED`: nobody receives at the address -- a datagram
-    /// socket's peer closed, said to the first send after.
+    /// socket's peer closed, said to the first send after -- or, for the
+    /// kernel's audit, a request from outside the first user namespace.
     pub const CONNREFUSED: Self = Self(libc::ECONNREFUSED);
     /// `ECONNRESET`: the other end closed the connection with what was
     /// sent to it unread.

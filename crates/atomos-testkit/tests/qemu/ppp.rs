@@ -72,7 +72,11 @@ fn ppp_guest_image(parts: &Parts) -> Vec<u8> {
             .expect("atomos-testd is readable"),
     );
     // Measured in a measured run: the guest runs `atomos-testd`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured(
+        parts,
+        &mut fs,
+        &format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING),
+    );
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
