@@ -97,7 +97,7 @@ crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk 
 crates/atomos-testd/src/answer/mod.rs	54
 crates/atomos-testd/src/answer/running.rs	1
 crates/atomos-testd/src/asked.rs	20
-crates/atomos-testd/src/breaking.rs	16
+crates/atomos-testd/src/breaking/mod.rs	16
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
