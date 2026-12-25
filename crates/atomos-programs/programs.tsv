@@ -19,6 +19,7 @@ atomos-console	atomos-console	usr/bin	release	desktop
 atomos-console-host	atomos-console-host	usr/lib/atomos	release	desktop
 atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	tested
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
+atomos-document-store	atomos-document-store	usr/lib/atomos	release	none
 atomos-dyndns	atomos-dyndns	usr/lib/atomos	release	beside
 atomos-exchange-rates	atomos-exchange-rates	usr/lib/atomos	release	none
 atomos-feeds	atomos-feeds	usr/lib/atomos	release	beside
@@ -26,7 +27,7 @@ atomos-files	atomos-files	usr/bin	release	desktop
 atomos-files-thumbnailer	atomos-files-thumbnailer	usr/libexec/atomos	release	desktop
 atomos-forecasts	atomos-forecasts	usr/lib/atomos	release	none
 atomos-greeter	atomos-greeter	usr/lib/atomos	release	desktop
-atomos-hotplug	atomos-hotplug	usr/lib/atomos	release	none
+atomos-hotplug	atomos-hotplug	usr/lib/atomos	release	beside
 atomos-ingress	atomos-ingress	usr/lib/atomos	release	beside
 atomos-init	atomos-init	usr/lib/atomos	release	beside
 atomos-keyring	atomos-keyring	usr/lib/atomos	release	beside
@@ -35,6 +36,7 @@ atomos-login	atomos-login	usr/lib/atomos	release	desktop
 atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	none
 atomos-node	atomos-node	usr/lib/atomos	release	beside
 atomos-notifications	atomos-notifications	usr/lib/atomos	release	none
+atomos-operations	atomos-operations	usr/lib/atomos	release	desktop
 atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	desktop
 atomos-polkit-agent	atomos-polkit-agent	usr/lib/atomos	release	none
 atomos-pools	atomos-pools	usr/lib/atomos	release	beside

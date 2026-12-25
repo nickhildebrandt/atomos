@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_crc::fnv;
 use atomos_error::said;
-use atomos_init::peripherals::bus::{Bus, Device};
+use atomos_hardware_admission_interface::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::Priority;
@@ -456,7 +456,7 @@ impl Service {
         &mut self,
         device: &Device,
         key: &Key,
-        held: &[&atomos_init::peripherals::bus::Interface],
+        held: &[&atomos_hardware_admission_interface::bus::Interface],
         configured: bool,
         state: State,
         now: &mut dyn FnMut() -> State,

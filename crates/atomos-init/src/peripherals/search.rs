@@ -18,9 +18,9 @@
 use std::path::Path;
 
 use atomos_error::said;
+use atomos_hardware_admission_interface::bus::{Bus, Interface};
 use atomos_journal::Priority;
 
-use super::bus::{Bus, Interface};
 use super::drivers::{Families, Family};
 use super::{Facts, HUB, MASS_STORAGE, Origin, State, Verdict, decide};
 
