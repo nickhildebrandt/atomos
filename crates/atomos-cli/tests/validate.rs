@@ -251,7 +251,7 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
 }
 
 fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
-    // Q-454: the pool that `holds: backups` makes its machine the site's
+    // Q-454: the pool that `holds: [backups]` makes its machine the site's
     // hub, which pulls every other machine of the site with a pool, and
     // each machine says who pulls it. Its machines take the versions an
     // administrator pushes, so it is read as its tests build it: with one

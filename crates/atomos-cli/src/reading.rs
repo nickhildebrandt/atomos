@@ -2044,7 +2044,7 @@ mod tests {
         )
         .expect("a project");
         for (machine, address, pool) in [
-            ("keeper", "10.9.0.2", "    holds: backups\n"),
+            ("keeper", "10.9.0.2", "    holds: [backups]\n"),
             (
                 "files",
                 "10.9.0.20",

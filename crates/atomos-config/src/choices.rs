@@ -9,7 +9,7 @@
 //! exactly where it applies, and nothing fills one in. Where it applies is
 //! itself a consequence of the files, and each choice's is a predicate here:
 //! `file_cache` on a machine with a pool, `sleep` on one that provides
-//! nothing, `holds: state` on one with several pools, the project's
+//! nothing, `state` in a pool's `holds` on one with several pools, the project's
 //! `time.servers` where a machine of it takes time from the internet.
 //!
 //! What was a default is now the **recommendation**: what `atomos init` and
@@ -32,9 +32,9 @@ use atomos_yaml::Spanned;
 
 use crate::error::{Error, Location};
 use crate::project::{Entry, Instances, MachineFile, Project};
-use crate::schema::backup::Holds;
 use crate::schema::networks::{Internet, Isolation};
 use crate::schema::retention::{Class, Periods, Retention};
+use crate::schema::storage::Holds;
 use crate::schema::units::{Duration, Share};
 use crate::schema::wireguard::Tunnel;
 use crate::schema::{Sleep, Target, at};
@@ -87,8 +87,15 @@ pub struct Missing {
     pub field: String,
     /// The line it goes after: the file's last, for a field of the file's
     /// top; its entry's name, for a field of an entry. Zero for a file
-    /// with nothing in it.
+    /// with nothing in it. Where it [`Missing::replaces`], the first line it
+    /// takes the place of.
     pub after: u64,
+    /// Where the text takes the place of lines rather than following one:
+    /// the last of them, `after` the first -- a field the file writes
+    /// already, in any shape, that the choice extends, such as a pool's
+    /// `holds`, rewritten as the canonical form writes it (decision 0282
+    /// C1).
+    pub replaces: Option<u64>,
     /// The text to copy, indented as it is written there, with its reason
     /// as a comment: one line, or a block's lines.
     pub text: String,
@@ -118,8 +125,9 @@ pub enum Fill {
     Sleep(usize, Sleep),
     /// Its `file_cache`, in hundredths.
     FileCache(usize, u8),
-    /// `holds: state` on its pool of that index.
-    State(usize, usize),
+    /// Words its pool of that index holds besides those it writes: `state`,
+    /// `builds`, `tests`.
+    Holds(usize, usize, Vec<Holds>),
     /// Its `updates.reachable_from`.
     Updates(usize, Vec<String>),
     /// The `shell` of its account of that index.
@@ -174,7 +182,11 @@ impl fmt::Display for Unwritten {
 
 impl fmt::Display for Missing {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let after = if self.after == 0 {
+        let after = if let Some(last) = self.replaces.filter(|last| *last > self.after) {
+            format!("in place of lines {} to {last}", self.after)
+        } else if self.replaces.is_some() {
+            format!("in place of line {}", self.after)
+        } else if self.after == 0 {
             "at its start".to_owned()
         } else {
             format!("after line {}", self.after)
@@ -206,6 +218,39 @@ impl fmt::Display for Missing {
             self.command
         )
     }
+}
+
+/// What the machine `name`, whose file is `machine`, of `project`
+/// provides that others depend on its being up for: the project's plane
+/// where it is `plane`, a network, a service of its own, a link's end, its
+/// site's backups -- as its file and its project say it before it is
+/// assembled. None where it provides nothing, and `sleep` is its choice.
+pub(crate) fn provided(
+    project: &Project,
+    (name, machine): (&str, &MachineFile),
+    plane: Option<&str>,
+) -> Option<String> {
+    if plane == Some(name) {
+        return Some("it runs the project's Management Plane".to_owned());
+    }
+    if let Some(network) = machine
+        .networks
+        .iter()
+        .find(|attachment| attachment.provides())
+    {
+        return Some(format!("it provides {}", network.network.value));
+    }
+    if let Some(service) = machine.services.first() {
+        return Some(format!("it runs the service {}", service.name.value));
+    }
+    if machine.pools.iter().any(|pool| pool.holds(Holds::Backups)) {
+        return Some("a pool of it holds its site's backups".to_owned());
+    }
+    project
+        .links
+        .iter()
+        .find(|link| link.between.value.iter().any(|end| end.value == name))
+        .map(|link| format!("it ends the link {}", link.name.value))
 }
 
 impl Unwritten {
@@ -262,7 +307,7 @@ pub struct Settled {
 ///
 /// [`Error::Invalid`] where a choice is written where it does not apply --
 /// `sleep` on a machine that provides something, `file_cache` without a
-/// pool, `holds: state` on a machine of one pool or on two, `threats`
+/// pool, `state` in `holds` on a machine of one pool or on two, `threats`
 /// where no machine resolves upstream or forwards -- or where a site's
 /// country is not written that its timezone does not settle and a radio is
 /// at; [`Unwritten`] naming every choice not written where it applies.
@@ -318,6 +363,7 @@ pub(crate) fn gathered(
         };
         machines.push(asked.chosen(at_site, &mut missing)?);
     }
+    crate::project::placement::jobs(project, project_path, files, plane.as_deref(), &mut missing)?;
     Ok((backup, machines, missing))
 }
 
@@ -363,6 +409,7 @@ impl Asked<'_> {
             path: self.path.to_owned(),
             field: field.to_owned(),
             after: self.machine.ends,
+            replaces: None,
             command: format!(
                 "atomos machine set {} {field}={value}",
                 self.entry.name.value
@@ -458,43 +505,15 @@ impl Asked<'_> {
     }
 
     /// Whether the machine provides anything others depend on its being up
-    /// for: the project's plane -- where `plane` counts it, which it does
-    /// not where it is only recommended and a line of the machine's stands
-    /// against it --, a network, a service of its own, a link's end, its
-    /// site's backups -- as its file and its project say it before it is
-    /// assembled.
+    /// for ([`provided`]) -- the project's plane where `plane` counts it,
+    /// which it does not where it is only recommended and a line of the
+    /// machine's stands against it.
     fn provides(&self, plane: bool) -> Option<String> {
-        let machine = self.machine;
-        if plane && self.plane == Some(self.entry.name.value.as_str()) {
-            return Some("it runs the project's Management Plane".to_owned());
-        }
-        if let Some(network) = machine
-            .networks
-            .iter()
-            .find(|attachment| attachment.provides())
-        {
-            return Some(format!("it provides {}", network.network.value));
-        }
-        if let Some(service) = machine.services.first() {
-            return Some(format!("it runs the service {}", service.name.value));
-        }
-        if machine
-            .pools
-            .iter()
-            .any(crate::schema::storage::Pool::holds_backups)
-        {
-            return Some("a pool of it holds its site's backups".to_owned());
-        }
-        self.project
-            .links
-            .iter()
-            .find(|link| {
-                link.between
-                    .value
-                    .iter()
-                    .any(|end| end.value == self.entry.name.value)
-            })
-            .map(|link| format!("it ends the link {}", link.name.value))
+        provided(
+            self.project,
+            (&self.entry.name.value, self.machine),
+            self.plane.filter(|_| plane),
+        )
     }
 
     /// `sleep`: a choice where the machine provides nothing; where it
@@ -586,26 +605,21 @@ impl Asked<'_> {
         }
     }
 
-    /// `holds: state`: on one of a machine's several pools, written once;
+    /// `state` in a pool's `holds`: on one of a machine's several pools, written once;
     /// with one pool its state is there, which follows.
     fn state(&self, missing: &mut Vec<Missing>) -> Result<(), Error> {
         let pools = &self.machine.pools;
         let holding: Vec<(usize, &Spanned<Holds>)> = pools
             .iter()
             .enumerate()
-            .filter_map(|(index, pool)| {
-                pool.holds
-                    .as_ref()
-                    .filter(|holds| holds.value == Holds::State)
-                    .map(|holds| (index, holds))
-            })
+            .filter_map(|(index, pool)| pool.holding(Holds::State).map(|holds| (index, holds)))
             .collect();
         match (pools.len(), &holding[..]) {
             (1, [(_, holds)]) => Err(follows(
                 self.path,
                 at(holds),
                 "pools.holds",
-                "holds: state",
+                "state",
                 "the machine has one pool, which holds its state",
             )),
             (_, [_, (_, second), ..]) => Err(refused(
@@ -614,39 +628,46 @@ impl Asked<'_> {
                 "pools.holds",
                 (
                     "the machine's state held on two pools",
-                    "holds: state on one pool",
+                    "state in the `holds` of one pool",
                 ),
-                "holds: state, twice".to_owned(),
+                "state, on two pools".to_owned(),
                 "take it from all but one: the journal, the runtime vault and what the \
                  services keep are on one pool",
             )),
             (0 | 1, []) | (_, [_]) => Ok(()),
             (_, []) => {
-                let Some((index, pool)) = pools
+                // The first pool that holds nothing else; or else the first,
+                // its words kept.
+                let index = pools
                     .iter()
-                    .enumerate()
-                    .find(|(_, pool)| pool.holds.is_none())
-                else {
-                    return Ok(());
-                };
-                let indent = indent_of(&pool.name);
+                    .position(|pool| pool.holds.is_none())
+                    .unwrap_or_default();
+                let pool = &pools[index];
+                let (after, replaces, text, list) = crate::project::placement::holds_line(
+                    pool,
+                    &[Holds::State],
+                    "the journal, the runtime vault, what its services keep",
+                );
                 missing.push(Missing {
                     path: self.path.to_owned(),
                     field: "pools.holds".to_owned(),
-                    after: pool.name.defined.line(),
-                    text: format!(
-                        "{indent}holds: state  # the journal, the runtime vault, what its \
-                         services keep"
-                    ),
+                    after,
+                    replaces,
+                    text,
                     recommended: Some(format!("state, on {}", pool.name.value)),
-                    why: "the machine has several pools, and its state is kept on one of them: \
-                          the first that holds nothing else"
-                        .to_owned(),
+                    why: if replaces.is_none() {
+                        "the machine has several pools, and its state is kept on one of them: \
+                         the first that holds nothing else"
+                    } else {
+                        "the machine has several pools, and its state is kept on one of them: \
+                         each holds something else, and the first takes it beside the rest"
+                    }
+                    .to_owned(),
                     command: format!(
-                        "atomos machine set {} pools.{}.holds=state",
+                        "atomos machine set {} pools.{}.holds=[{list}]",
                         self.entry.name.value, pool.name.value
                     ),
-                    fill: Fill::State(self.index, index),
+                    fill: Fill::Holds(self.index, index, vec![Holds::State]),
                 });
                 Ok(())
             }
@@ -727,6 +748,7 @@ impl Asked<'_> {
             path: self.path.to_owned(),
             field: "updates.reachable_from".to_owned(),
             after: self.machine.ends,
+            replaces: None,
             text: format!(
                 "updates: {{ reachable_from: [{listed}] }}  # the networks a pushed version may \
                  arrive on; [] for versions by stick alone"
@@ -802,6 +824,7 @@ impl Asked<'_> {
                 path: self.path.to_owned(),
                 field: "users.shell".to_owned(),
                 after: user.name.defined.line(),
+                replaces: None,
                 text: format!(
                     "{}shell: {SHELL}  # the login shell of the person",
                     indent_of(&user.name)
@@ -876,7 +899,7 @@ fn project_choices(
 
 /// The project's `plane`, where the project is managed by anything
 /// but the plane itself (Q-511, Q-621): its triggers named, and the machine
-/// the placement model recommends ([`crate::project::plane::best`]) --
+/// the placement model recommends ([`crate::project::placement::best`]) --
 /// refused where no single machine is there to run it. The machine the
 /// plane runs on, written or recommended; none in an image project.
 ///
@@ -890,6 +913,7 @@ fn plane(
     read: &[(&Entry, &str, &MachineFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<Option<String>, Error> {
+    use crate::project::placement::{self, Placement};
     use crate::project::plane::{self, Kind, Trigger};
     if let Some(written) = &project.plane {
         return Ok(Some(written.value.clone()));
@@ -909,7 +933,7 @@ fn plane(
     } else {
         ""
     };
-    let Some(machine) = plane::best(project, read) else {
+    let Some(machine) = placement::best(project, read, Placement::Plane, None) else {
         return Err(refused(
             path,
             at(&project.name),
@@ -926,11 +950,12 @@ fn plane(
             ),
         ));
     };
-    let because = plane::recommended_because(project, read, &machine);
+    let because = placement::recommended_because(project, read, Placement::Plane, &machine);
     missing.push(Missing {
         path: path.to_owned(),
         field: "plane".to_owned(),
         after: project.ends,
+        replaces: None,
         text: format!("plane: {machine}  # where the atomos Management Plane runs, whole"),
         recommended: Some(machine.clone()),
         why: format!(
@@ -956,6 +981,7 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             path: path.to_owned(),
             field: "sites".to_owned(),
             after: project.ends,
+            replaces: None,
             text: format!(
                 "sites:\n  - name: {name}\n    timezone: {TIMEZONE}  # the machines' clocks: the \
                  zone they stand in\n    {PEOPLE_LINE}"
@@ -988,6 +1014,7 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             path: path.to_owned(),
             field: "sites.people".to_owned(),
             after: last,
+            replaces: None,
             text: format!("{}{PEOPLE_LINE}", indent_of(&site.name)),
             recommended: None,
             why: PEOPLE_WHY.to_owned(),
@@ -1029,6 +1056,7 @@ fn proprietary(project: &Project, path: &str, missing: &mut Vec<Missing>) {
         path: path.to_owned(),
         field: "proprietary".to_owned(),
         after: project.ends,
+        replaces: None,
         text: "proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: \
                proprietary-left-out"
             .to_owned(),
@@ -1094,6 +1122,7 @@ fn retention(project: &Project, path: &str, missing: &mut Vec<Missing>) -> Resul
         path: path.to_owned(),
         field: unwritten.field,
         after: unwritten.after,
+        replaces: None,
         text: unwritten.text,
         recommended: Some(
             classes
@@ -1165,6 +1194,7 @@ fn time(
             path: path.to_owned(),
             field: "time.servers".to_owned(),
             after: project.ends,
+            replaces: None,
             text: format!(
                 "time:\n  servers: [{servers}]  # keepers of legal time in three countries, \
                  so an operator that lies is outvoted"
@@ -1226,6 +1256,7 @@ fn threats(
                 path: path.to_owned(),
                 field: "threats".to_owned(),
                 after: project.ends,
+                replaces: None,
                 text,
                 recommended: Some(format!("[{}]", words.join(", "))),
                 why: "a machine of the project resolves upstream or forwards for others: every \
@@ -1311,6 +1342,7 @@ fn lookup_missing(
         path: path.to_owned(),
         field: "location.lookup".to_owned(),
         after,
+        replaces: None,
         text: format!(
             "{before}{word}  # beacondb free, no key; google with the project's key; none asks \
              nobody"
@@ -1340,7 +1372,7 @@ fn backup(
         machine
             .pools
             .iter()
-            .any(crate::schema::storage::Pool::holds_backups)
+            .any(|pool| pool.holds(crate::schema::storage::Holds::Backups))
     });
     if !held {
         return None;
@@ -1363,6 +1395,7 @@ fn backup(
             path: path.to_owned(),
             field: "backup".to_owned(),
             after: project.ends,
+            replaces: None,
             text: format!("backup:\n  {every_line}\n  {keep_line}"),
             recommended: Some(format!("every {every_days}d, kept {keep_days}d")),
             why: format!("{why_every}; {why_keep}"),
@@ -1375,6 +1408,7 @@ fn backup(
             path: path.to_owned(),
             field: "backup.every".to_owned(),
             after: written.defined.line(),
+            replaces: None,
             text: format!(
                 "{}{every_line}",
                 indent_at(written.defined.column(), "keep")
@@ -1388,6 +1422,7 @@ fn backup(
             path: path.to_owned(),
             field: "backup.keep".to_owned(),
             after: written.defined.line(),
+            replaces: None,
             text: format!(
                 "{}{keep_line}",
                 indent_at(written.defined.column(), "every")
@@ -1424,6 +1459,7 @@ fn tunnels(project: &Project, path: &str, missing: &mut Vec<Missing>) {
                 path: path.to_owned(),
                 field: "networks.wireguard.peers.tunnel".to_owned(),
                 after: peer.name.defined.line(),
+                replaces: None,
                 text: format!(
                     "{}tunnel: split  # only the project's networks through the tunnel; full \
                      sends everything",

@@ -418,7 +418,7 @@ fn backup_writes_its_goldens() {
                    name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: \
                    keeper\n    instances: one\n  - name: files\n    instances: one\n";
     let keeper = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
-                  passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n";
+                  passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: [backups]\n";
     let files = "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: \
                  passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                  encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n";

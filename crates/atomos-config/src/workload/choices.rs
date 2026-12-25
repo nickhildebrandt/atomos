@@ -107,6 +107,7 @@ impl Asked<'_> {
             path: self.path.to_owned(),
             field: format!("{block}.{field}"),
             after: name.defined.line(),
+            replaces: None,
             text: format!("{}{line}", crate::choices::indent_of(name)),
             recommended,
             why: why.to_owned(),
@@ -348,6 +349,7 @@ fn workloads(asked: &mut Asked<'_>, platform: &Platform<'_>) {
                     path: asked.path.to_owned(),
                     field: "workloads.uses.restore".to_owned(),
                     after: used.workload.defined.line(),
+                    replaces: None,
                     text: format!(
                         "{}restore: together  # restored to one instant with {}",
                         crate::choices::indent_of_key(&used.workload, "workload"),

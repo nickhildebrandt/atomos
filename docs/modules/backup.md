@@ -9,7 +9,7 @@ hub, which holds no key** ([Q-454](../QUESTIONS.md#settled), [decision
 M10.7). The principle, the diagrams and the caveats for a reader of the
 manual: [Backups](../../manual/src/concepts/backups.md).
 
-**The hub is the machine with a pool that `holds: backups`.** It pulls every
+**The hub is the machine with a pool that `holds: [backups]`.** It pulls every
 single machine of its site (`instances: one`) that has a pool and reaches it
 at a fixed address on a network both are on; never a class's device, never
 itself; one hub per site. Every pool of a machine it pulls must be encrypted
@@ -205,7 +205,7 @@ key is loaded, and nothing of the pool is mounted yet.
 
 | Field | What it decides here |
 | --- | --- |
-| `pools[].holds: backups`, a machine's | Its machine is the site's hub, and that pool holds the backups |
+| `pools[].holds: [backups]`, a machine's | Its machine is the site's hub, and that pool holds the backups |
 | `pools[].encrypted`, of a machine pulled | Must be `true`: refused otherwise, at the field |
 | `backup.every`, the project's | A choice (decision 0100). Each pool's snapshot timer, spread over an hour: `1d`, the recommendation, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>`. The hub's pulls two hours after: `02:00` daily, `Mon 02:00` weekly, `*-*-1/<days> 02:00` |
 | `backup.keep`, the project's | A choice (decision 0100): how long the hub keeps a backup, by the time it received it, from `every` to `3650d`; `90d` is recommended |
@@ -504,7 +504,7 @@ vault:
 pools:
   - name: backups
     disks: 2
-    holds: backups
+    holds: [backups]
 
 acknowledge:
   - warning: backups-held-once

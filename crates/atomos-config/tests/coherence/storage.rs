@@ -214,7 +214,7 @@ fn the_first_pool_of_a_machine_that_keeps_state_is_mounted_by_its_places() {
         "{}",
         c.problem
     );
-    assert!(c.remedy.contains("holds: state"), "{}", c.remedy);
+    assert!(c.remedy.contains("holds: [state]"), "{}", c.remedy);
 }
 
 #[test]

@@ -301,7 +301,7 @@ links:
     port: 51822
 
 # How the machines are backed up: each site's hub, the machine whose pool
-# `holds: backups`, pulls every single machine of its site with a pool.
+# `holds: [backups]`, pulls every single machine of its site with a pool.
 # Written where a pool holds the backups.
 backup:
   # How often, in whole days, 1d to 30d. A choice, written where a pool

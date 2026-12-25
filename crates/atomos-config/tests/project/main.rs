@@ -19,6 +19,7 @@ mod neighbours;
 mod networks;
 mod operator_tests;
 mod pair;
+mod placement;
 mod plane;
 mod pushed;
 mod routes;

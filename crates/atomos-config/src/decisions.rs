@@ -331,7 +331,7 @@ fn backed_up(config: &Config) -> impl Iterator<Item = Decision> + '_ {
                         .join(", ")
                 )
             },
-            because: "its `holds: backups`: every single machine of its site with a pool, and \
+            because: "its `holds: [backups]`: every single machine of its site with a pool, and \
                       a vault that opens at boot, is pulled, never a class and never itself"
                 .to_owned(),
         });

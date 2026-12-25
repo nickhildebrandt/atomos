@@ -283,6 +283,33 @@ fn what_only_one_machine_can_hold_is_refused_on_a_pair() {
     .expect("a member's address by DHCP");
 }
 
+/// Verifies: REQ-PLANE-26. Technique: partition. Oracle: specification.
+#[test]
+fn builds_and_tests_on_a_pair_are_refused_at_the_word() {
+    // A builder is one machine, enrolled and attested on its own, as the
+    // plane's is: a pair's two members built from one file are none.
+    for word in ["builds", "tests"] {
+        let file = format!(
+            "{PROVIDED}  - network: uplink\n    role: consumer\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nvault:\n  unlock: passphrase\npools:\n  - name: tank\n    disks: \
+             2\n    holds: [{word}]\n"
+        );
+        let refusal = refused(paired(&file));
+        assert_eq!(
+            (
+                refusal.field.as_str(),
+                refusal.problem.as_str(),
+                refusal.location.line
+            ),
+            (
+                "pools.holds",
+                format!("{word} on a router pair").as_str(),
+                15
+            )
+        );
+    }
+}
+
 #[test]
 fn a_member_named_as_another_machine_is_refused() {
     let refusal = refused(project::read(

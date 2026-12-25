@@ -88,7 +88,7 @@ pub(crate) fn ordered(
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
         anyhow::bail!(
             "{name} is backed up by no hub, so there is nothing to restore it from: a pool that \
-             `holds: backups` at its site makes one (Q-454)"
+             `holds: [backups]` at its site makes one (Q-454)"
         );
     };
     let (pools, at) = chosen(&config, asked, name)?;
@@ -296,7 +296,7 @@ mod tests {
         )
         .expect("a project");
         for (machine, address, pool) in [
-            ("keeper", "10.9.0.2", "    holds: backups\n"),
+            ("keeper", "10.9.0.2", "    holds: [backups]\n"),
             (
                 "files",
                 "10.9.0.20",

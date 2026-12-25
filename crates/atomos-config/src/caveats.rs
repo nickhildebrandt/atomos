@@ -381,7 +381,7 @@ fn without_backup(config: &Config) -> Option<Warning> {
              reaches them at: keep what matters on a single machine of the site its hub pulls, a \
              file server the devices use, and a device's pool for what is made again"
         } else {
-            "a pool of another machine of its site that `holds: backups` makes that machine the \
+            "a pool of another machine of its site that `holds: [backups]` makes that machine the \
              site's hub, which pulls this one"
         };
         let said = format!(
@@ -403,7 +403,10 @@ fn without_backup(config: &Config) -> Option<Warning> {
             .at("pools", crate::schema::at(&first.name)),
         );
     }
-    let holding = config.pools.iter().find_map(|pool| pool.holds.as_ref())?;
+    let holding = config
+        .pools
+        .iter()
+        .find_map(|pool| pool.holding(crate::schema::storage::Holds::Backups))?;
     crate::risk::holds_backups(config).then(|| {
         Warning::held(
             &warnings::BACKUPS_HELD_ONCE,

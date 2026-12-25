@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Who backs up where (Q-454, decision 0058): a pool that `holds: backups`
+//! Who backs up where (Q-454, decision 0058): a pool that `holds: [backups]`
 //! makes its machine its site's hub, which pulls every single machine of the
 //! site with a pool -- derived, never written -- and the project's `backup`
 //! says how often and how long.
@@ -42,7 +42,12 @@ fn file(address: &str, unlock: &str, plain: bool, extra: &str) -> String {
 
 /// The hub's file: its pool holds the backups.
 fn keeper() -> String {
-    file("192.168.10.2", "passphrase", false, "    holds: backups\n")
+    file(
+        "192.168.10.2",
+        "passphrase",
+        false,
+        "    holds: [backups]\n",
+    )
 }
 
 /// The machine it pulls.
@@ -268,7 +273,7 @@ fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
     let keeper = keeper();
     let files = files();
     // A class holds no backups: it has no fixed address.
-    let class = file("dhcp", "passphrase", false, "    holds: backups\n")
+    let class = file("dhcp", "passphrase", false, "    holds: [backups]\n")
         .replace("    address: dhcp\n", "");
     assert_eq!(
         refusal_said(site_assembled(&site_project(""), &[("desks", &class)])),
@@ -278,7 +283,12 @@ fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
         )
     );
     // One hub to a site.
-    let second = file("192.168.10.20", "passphrase", false, "    holds: backups\n");
+    let second = file(
+        "192.168.10.20",
+        "passphrase",
+        false,
+        "    holds: [backups]\n",
+    );
     assert_eq!(
         refusal_said(site_assembled(
             &site_project(""),
