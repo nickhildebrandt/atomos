@@ -46,7 +46,8 @@
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
 //! And a run of the acceptance tests [`measured`] for coverage, each
-//! machine's programs counting onto a share of its own.
+//! machine's programs counting onto a share of its own; and the directory
+//! of the run of the CI driver a test is part of, [`driver_run`].
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And whether a run compares with its golden files or blesses them, the
 //! one reading of `ATOMOS_BLESS`: [`golden`].
@@ -120,6 +121,7 @@ pub mod contention;
 pub mod credentials;
 pub mod dbus_daemon;
 pub mod disks;
+pub mod driver_run;
 pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
