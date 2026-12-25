@@ -34,11 +34,12 @@
 //! profiles in a stage-2 run). A profile with a region below zero is moved
 //! out of the run's directory, into `<run>.apart/`, where the report of the
 //! rest does not read it; the lines it counted, a count above zero and below
-//! 2^63, are written as an lcov export of their own, which `ci/coverage.py`
-//! joins to the rest's as it joins the machines': it marks lines reached and
+//! 2^63, are written as an lcov export of their own, which the coverage's
+//! judging ([`crate::coverage`]) joins to the rest's as it joins the
+//! machines': it marks lines reached and
 //! measures none. Every other profile stays and is summed and reported as
 //! before: with no region below zero in any of them, their sum is zero
-//! exactly where each one's is, and `ci/coverage.py` fails a summed count
+//! exactly where each one's is, and [`crate::coverage`] fails a summed count
 //! below zero as a profile this missed.
 //!
 //! What stays wrong, and is said rather than mended: a process that ended

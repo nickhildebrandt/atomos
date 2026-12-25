@@ -46,8 +46,9 @@
 //! the last five runs are kept under the target directory's `flakes/`.
 //!
 //! **What does not**: a test `ci/quarantine.tsv` holds in force, as its
-//! run's base holds it ([`crate::verdict::program::entries`], the
-//! quarantine's one reader), that failed in some of the rounds and not in
+//! run's base holds it and the security rule admits it
+//! ([`crate::verdict::program::entries`], the quarantine's one reader; a
+//! row passed over is said), that failed in some of the rounds and not in
 //! all, of its row's cause alone: the job comes out quarantined, and the
 //! run exits 2, never 0 (REQ-CI-456). One that failed in every round is
 //! broken, not flaky, and fails the stage.
@@ -113,7 +114,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_conformance::lists::identity::{Target, TestIdentity};
-use atomos_conformance::quarantine::Entry;
+use atomos_conformance::quarantine::{Admitted, Entry};
 use atomos_syscall_process::locked::{Locked, opened};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -1009,7 +1010,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     let kept = kept_added(&kept_at, &units, &ran.under, today)?;
     ended?;
     let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
-    let entries = crate::verdict::program::entries(root, within.base.as_deref());
+    let entries = honoured(root, within.base.as_deref(), say);
     Ok(judged(
         &ran,
         &setting,
@@ -1017,6 +1018,17 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         &weekly,
         say,
     ))
+}
+
+/// The quarantine's rows the run at `root`, its base `base`, honours: those
+/// the security rule admits alone ([`crate::verdict::program::entries`]),
+/// each row passed over said by `say`, as the verdict says it.
+fn honoured(root: &Path, base: Option<&str>, say: &mut dyn FnMut(&str)) -> Vec<Entry> {
+    let (admitted, passed_over) = crate::verdict::program::entries(root, base);
+    for why in &passed_over {
+        say(&format!("flakes: {why}"));
+    }
+    admitted.iter().map(Admitted::entry).cloned().collect()
 }
 
 /// What the rounds of `setting` are, as a run says them before they begin.
@@ -1308,14 +1320,14 @@ mod tests {
     use atomos_conformance::Day;
     use atomos_conformance::lists::debt::Debt;
     use atomos_conformance::lists::identity::TestIdentity;
-    use atomos_conformance::quarantine::{Entry, signature};
+    use atomos_conformance::quarantine::{Captured, Entry, signature};
 
     use super::bound::{Bound, Listed};
     use super::rounds::{self, Failure, Pressure, Unit};
     use super::{
         CHANGE_BUDGET, CHANGE_ROUNDS, Error, KEPT, RELEASE_BUDGET, Scope, Setting, Weekly, asked,
-        below_floor, concluded, git, held, judged, kept_added, kept_count, listed, narrowed,
-        programs, pruned, selection, stale, starving, units, workspace,
+        below_floor, concluded, git, held, honoured, judged, kept_added, kept_count, listed,
+        narrowed, programs, pruned, selection, stale, starving, units, workspace,
     };
     use crate::control_groups::Hierarchy;
     use crate::deadline::FLAKES_ROUNDS;
@@ -1697,7 +1709,11 @@ mod tests {
             failed: 3,
             runs: 42,
             condition: "the flakes stage's row 2".to_owned(),
-            captured: vec!["a.log".to_owned(), "b.log".to_owned()],
+            captured: Captured {
+                commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+                failed: "a.log".to_owned(),
+                passed: "b.log".to_owned(),
+            },
             owner: "00-windowflakes".to_owned(),
             entered: Day::written("2026-12-23").expect("a day"),
             debt: Debt {
@@ -1752,6 +1768,35 @@ mod tests {
             program: PathBuf::from("/t/window-0123abcd"),
             ..unit("atomos-a", "test/window")
         }]
+    }
+
+    /// Verifies: REQ-CI-781. Technique: partition -- a row whose proof ran
+    /// on a commit of the base's history, and one whose proof ran beside
+    /// it. Oracle: specification -- decision 0358: a run honours only the
+    /// rows admitted, and says each it passes over.
+    #[test]
+    fn the_rows_a_run_honours_are_the_admitted_and_each_other_is_said() {
+        let proven = tempfile::tempdir().expect("a directory of the test's own");
+        crate::verdict::program::tests::held_with_proof(proven.path(), true);
+        let mut said = Vec::new();
+        let entries = honoured(proven.path(), Some("HEAD~1"), &mut |line| {
+            said.push(line.to_owned());
+        });
+        assert_eq!(entries.len(), 1, "{said:?}");
+        assert_eq!(entries[0].test.test, "closes");
+        assert_eq!(said, Vec::<String>::new());
+        let beside = tempfile::tempdir().expect("a directory of the test's own");
+        crate::verdict::program::tests::held_with_proof(beside.path(), false);
+        let entries = honoured(beside.path(), Some("HEAD~1"), &mut |line| {
+            said.push(line.to_owned());
+        });
+        assert_eq!(entries, Vec::<Entry>::new());
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("flakes: ")
+                && said[0].contains("which is no commit of the base's history"),
+            "{said:?}"
+        );
     }
 
     /// Verifies: REQ-CI-456, REQ-CI-655. Technique: decision table over

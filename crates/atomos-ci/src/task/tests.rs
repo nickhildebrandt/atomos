@@ -12,13 +12,55 @@ use atomos_output::Output;
 
 use super::{
     Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-    read_setup, summarised, summary_of,
+    read_setup, summarised, summary_of, unread_by_either,
 };
 use crate::machine::Machine;
 use crate::model::{Stage, Tier};
 use crate::plan::{self, Asked, GIB};
 use crate::run::{Done, Outcome};
 use crate::times::Said;
+
+/// Verifies: REQ-CI-780. Technique: partition -- a run whose objects
+/// have a place of the person's own, and one with none. Oracle: Git's
+/// tree name of the checkout, and `-`, no tree's, which no later run
+/// shares.
+#[test]
+fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
+    let output = Output::new(false);
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = &directory.path().join("repository");
+    std::fs::create_dir(root).expect("made");
+    std::fs::write(root.join("a"), "a\n").expect("written");
+    let said = crate::process::Program::new("git")
+        .args(["init", "-q"])
+        .current_dir(root)
+        .output(atomos_testkit::timeout::Timeout::Start.duration())
+        .expect("git ran");
+    assert!(said.exit.success(), "{said:?}");
+    let none = atomos_directories::Directories::of(|_| None);
+    assert_eq!(super::tree_of(root, &none, &output), "-");
+    let home = directory.path().join("cache");
+    let cache = atomos_directories::Directories::of(|variable| {
+        (variable == atomos_directories::Variable::CacheHome).then(|| home.as_os_str().to_owned())
+    });
+    let named = super::tree_of(root, &cache, &output);
+    assert_eq!(named.len(), 40, "{named}");
+    assert!(
+        named.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{named}"
+    );
+}
+
+/// Verifies: REQ-CI-778. Technique: error guessing -- the coverage's
+/// task named with nothing to judge. Oracle: the task's usage, and the
+/// status a usage error ends with.
+#[test]
+fn the_coverage_task_is_the_driver_s() {
+    assert_eq!(
+        super::main(["xtask", "coverage"].map(super::OsString::from).to_vec()),
+        std::process::ExitCode::from(super::USAGE)
+    );
+}
 
 #[test]
 fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {
@@ -282,6 +324,24 @@ fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
     assert_eq!(status(&[], 0), code(0));
     assert_eq!(status(&unread, 0), code(1));
     assert_eq!(status(&unread, 15), code(143));
+}
+
+/// Verifies: REQ-CI-593 (§5d rule 51). Technique: partition -- a place
+/// only the first run could not read, one only the second, and one both.
+/// Oracle: specification -- decision 0358's second run of a slow stage
+/// adds what it could not read to the first's, so that it fails the run
+/// as the first's would; each place once.
+#[test]
+fn a_place_a_second_run_could_not_read_is_the_run_s_too() {
+    let place = |name: &str| format!("crates/{name}/tests: Permission denied (os error 13)");
+    assert_eq!(
+        unread_by_either(vec![place("a"), place("b")], vec![place("b"), place("c")]),
+        [place("a"), place("b"), place("c")]
+    );
+    assert_eq!(
+        unread_by_either(Vec::new(), Vec::new()),
+        Vec::<String>::new()
+    );
 }
 
 // Requirement: a run whose driver cannot find its own program, which

@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 
 use atomos_conformance::Day;
 use atomos_conformance::lists::identity::{Target, TestIdentity};
-use atomos_conformance::quarantine::{self, Entry, Standing};
+use atomos_conformance::quarantine::{self, Admitted, Entry, Standing};
 
 use self::log::{Came, Read};
 use crate::process::Program;
@@ -342,8 +342,10 @@ pub struct Judging<'a> {
     pub until: Instant,
     /// The quarantine's rows the run honours: those its base holds as the
     /// change does ([`honoured`]), so that no change quarantines its own
-    /// reds.
-    pub entries: Vec<Entry>,
+    /// reds, whose proof ran on a commit of the base's history -- a tree
+    /// without the change -- and that the security rule admits
+    /// ([`quarantine::admit`]; decision 0358).
+    pub entries: Vec<Admitted>,
 }
 
 /// The quarantine's rows of `tree`, the change's list, that `base`, the
@@ -523,6 +525,15 @@ pub fn of_its_cause(entry: &Entry, cause: &str) -> bool {
     quarantine::unlined(cause) == quarantine::unlined(&entry.signature)
 }
 
+/// What a run says of a quarantined test `entry` holds, its runs as
+/// `judged`: named, never counted silently green (decision 0358).
+fn named(entry: &Entry, judged: &Judged) -> String {
+    format!(
+        "{}: failed {} of {} runs; in quarantine until {}, mended by {} ({})",
+        entry.test, judged.failures, judged.runs, entry.debt.until, entry.debt.row, entry.owner
+    )
+}
+
 /// The tests `said` judged: `entries` the quarantine's rows, `starts` each
 /// program's start by its file, `asking` its programs. A failure a program
 /// does not list is no test of its own -- the output of a test's own
@@ -530,7 +541,7 @@ pub fn of_its_cause(entry: &Entry, cause: &str) -> bool {
 fn judge(
     said: &Said<'_>,
     judging: &Judging<'_>,
-    entries: &[Entry],
+    entries: &[Admitted],
     starts: &BTreeMap<String, Recorded>,
     asking: &Asking<'_>,
 ) -> Verdict {
@@ -572,11 +583,15 @@ fn judge(
         // The entry that holds it: for a failure, for the cause it failed
         // of, its line aside ([`quarantine::unlined`]); a test that passed
         // is held by its entry whatever its cause.
-        let holding = entries.iter().filter(holds).find(|entry| {
-            signature
-                .as_ref()
-                .is_none_or(|signature| of_its_cause(entry, signature))
-        });
+        let holding = entries
+            .iter()
+            .map(Admitted::entry)
+            .filter(holds)
+            .find(|entry| {
+                signature
+                    .as_ref()
+                    .is_none_or(|signature| of_its_cause(entry, signature))
+            });
         let failed = signature.is_some();
         let repeat = test.libtest
             && match (failed, test.came == Came::Passed) {
@@ -600,15 +615,7 @@ fn judge(
         let flaky = judged.failures > 0 && judged.failures < judged.runs;
         let class = match (failed, judged.runs > 1, flaky, holding) {
             (_, true, true, Some(entry)) => {
-                quarantined.push(format!(
-                    "{}: failed {} of {} runs; in quarantine until {}, mended by {} ({})",
-                    entry.test,
-                    judged.failures,
-                    judged.runs,
-                    entry.debt.until,
-                    entry.debt.row,
-                    entry.owner
-                ));
+                quarantined.push(named(entry, &judged));
                 judged.quarantine = Some(format!("{} until {}", entry.debt.row, entry.debt.until));
                 Some(Class::Quarantined)
             }
@@ -645,10 +652,10 @@ mod tests {
     use std::sync::atomic::AtomicBool;
     use std::time::Instant;
 
-    use atomos_conformance::Day;
     use atomos_conformance::lists::debt::Debt;
     use atomos_conformance::lists::identity::{Target, TestIdentity};
-    use atomos_conformance::quarantine::{Entry, signature};
+    use atomos_conformance::quarantine::{Admitted, Captured, Entry, admit, signature};
+    use atomos_conformance::{Day, Tree};
 
     use super::{
         Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said, Verdict,
@@ -681,7 +688,11 @@ mod tests {
             failed: 3,
             runs: 41,
             condition: "stage 2 coverage".to_owned(),
-            captured: vec!["a.log".to_owned(), "b.log".to_owned()],
+            captured: Captured {
+                commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+                failed: "a.log".to_owned(),
+                passed: "b.log".to_owned(),
+            },
             owner: "00-windowflakes".to_owned(),
             entered: day("2026-12-23"),
             debt: Debt {
@@ -745,6 +756,51 @@ mod tests {
         )])
     }
 
+    /// The files of a base whose window tests of the files' `tests` are
+    /// each traced to a requirement outside security, which the
+    /// specification holds: what a run reads to admit their rows.
+    pub(super) fn traced(tests: &[&str]) -> Vec<(String, String)> {
+        let functions: String = tests
+            .iter()
+            .map(|test| format!("/// Verifies: REQ-FILES-1.\n#[test]\nfn {test}() {{}}\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        vec![
+            ("crates/atomos-files/tests/window.rs".to_owned(), functions),
+            (
+                "docs/specification/files.md".to_owned(),
+                "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+                 | --- | --- | --- | --- | --- | --- | --- |\n\
+                 | REQ-FILES-1 | A window closes. | Case | in force | functional.correctness | major \
+                 | test: partition |\n"
+                    .to_owned(),
+            ),
+        ]
+    }
+
+    /// `entries` admitted as a run admits its rows: window tests of the
+    /// files', traced to nothing of security.
+    fn admitted(entries: &[Entry]) -> Vec<Admitted> {
+        let mut base = Tree::new();
+        let tests: Vec<&str> = entries
+            .iter()
+            .map(|entry| entry.test.test.as_str())
+            .collect();
+        for (path, text) in traced(&tests) {
+            // A program of the files' of another kind, `bin/window`, its
+            // tests traced alike: a row of it is admitted, and the judging
+            // alone tells the two programs apart.
+            if path.ends_with("/tests/window.rs") {
+                base.insert("crates/atomos-files/src/bin/window.rs", text.clone());
+            }
+            base.insert(path, text);
+        }
+        entries
+            .iter()
+            .map(|entry| admit(&base, entry.clone()).expect("admitted"))
+            .collect()
+    }
+
     /// The log `text` judged on `today`, each repetition beyond the first
     /// failing `again` times of four, of the cases' cause.
     fn judged(text: &str, entries: &[Entry], today: &str, again: u32) -> Verdict {
@@ -763,7 +819,7 @@ mod tests {
         judge(
             &Said::of(&read, &read),
             &judging(Path::new("/nowhere"), today),
-            entries,
+            &admitted(entries),
             starts,
             &Asking {
                 repeated: &|_, _| failing(again, &signature(SITE, MESSAGE)),
@@ -961,7 +1017,7 @@ mod tests {
         let other = judge(
             &Said::of(&read, &read),
             &judging(Path::new("/nowhere"), "2026-12-24"),
-            &held,
+            &admitted(&held),
             &started(),
             &Asking {
                 repeated: &|_, _| failing(1, "src/else.rs:1: another"),
@@ -1032,6 +1088,36 @@ mod tests {
         assert_eq!(clean.quarantined, None);
     }
 
+    /// Verifies: REQ-CI-781. Technique: state transition of one listed
+    /// test over its days -- in (red the day after it entered), green,
+    /// red on its last day, red past it. Oracle: decision 0358 -- a listed
+    /// red is run again and named, never counted silently green, and past
+    /// its last day it stops landings again.
+    #[test]
+    fn a_listed_test_is_named_while_it_stands_and_fails_past_its_last_day() {
+        let held = [entry("closes")];
+        let red = log(&["closes"], &[]);
+        let entered = judged(&red, &held, "2026-12-24", 1);
+        assert_eq!(entered.tests[0].class, Some(Class::Quarantined));
+        let named = entered.quarantined.expect("named");
+        assert!(
+            named[0].contains("atomos-files/test/window/closes"),
+            "{named:?}"
+        );
+        let green = judged(&log(&[], &["closes"]), &held, "2026-12-25", 0);
+        assert_eq!(
+            classes(&green),
+            [(Some("closes".to_owned()), None, 0, REPETITIONS)]
+        );
+        assert_eq!(green.quarantined, None);
+        let last_day = judged(&red, &held, "2026-12-30", 1);
+        assert_eq!(last_day.tests[0].class, Some(Class::Quarantined));
+        assert!(last_day.quarantined.is_some());
+        let past = judged(&red, &held, "2026-12-31", 1);
+        assert_eq!(past.tests[0].class, Some(Class::Flaky));
+        assert_eq!(past.quarantined, None);
+    }
+
     /// Verifies: REQ-CI-606. Technique: equivalence partitioning of a
     /// failure by its program's own listing -- named in it, not named, the
     /// listing unknown -- and of `--list --format terse`'s lines. Oracle:
@@ -1046,7 +1132,7 @@ mod tests {
             judge(
                 &Said::of(&read, &read),
                 &judging(Path::new("/nowhere"), "2026-12-24"),
-                &held,
+                &admitted(&held),
                 &started(),
                 &Asking {
                     repeated: &|_, _| failing(1, &signature(SITE, MESSAGE)),
@@ -1233,7 +1319,7 @@ mod tests {
         let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
         let row = |test: &str, until: &str| {
             format!(
-                "atomos-files/test/window/{test}\t{}\tfailed: 3\truns: 41\tcondition: c\tcaptured: a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
+                "atomos-files/test/window/{test}\t{}\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
                 signature(SITE, MESSAGE)
             )
         };
