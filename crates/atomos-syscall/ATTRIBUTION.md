@@ -197,6 +197,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/time/timerfd.rs` -> `src/time.rs`
 - `rustix:src/timespec.rs` -> `src/time.rs`
 - `rustix:src/ugid.rs` -> `src/process.rs`
+- own -> `src/bpf.rs` -- rustix has no `bpf(2)`; written from the kernel's UAPI header `linux/bpf.h` for atomos's own XDP loader (decision 0086)
 - own -> `src/device_mapper.rs` -- taken from atomos-init's system calls
 - own -> `src/dmabuf.rs` -- written from the kernel's UAPI header `linux/udmabuf.h`
 - own -> `src/drm/atomic.rs` -- written from the kernel's UAPI headers `drm/drm.h` and `drm/drm_mode.h`; nothing of rustix
@@ -215,6 +216,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`
 - own -> `src/ptp.rs` -- a PTP clock's offset requests, which rustix has not
+- own -> `src/raw/bpf.rs` -- as `src/bpf.rs`
 - own -> `src/raw/dmabuf.rs` -- as `src/dmabuf.rs`
 - own -> `src/raw/drm.rs` -- as `src/drm/mod.rs`
 - own -> `src/raw/evdev.rs` -- as `src/evdev.rs`

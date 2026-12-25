@@ -104,7 +104,7 @@ entered by the block that adds it.
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | owed: CLUSTER, BACKUP, CONFIG |
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11; owed: NET, IDENTITY |
-| [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-16 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152; owed: NET |
+| [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | owed: SEC, DOCS |
 | [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-TESTIMAGE-4, REQ-UNBOUND-5, REQ-UNBOUND-6; owed: NET |
@@ -737,7 +737,7 @@ entered by the block that adds it.
 | Q-496 | amended by Q-518 | in force | REQ-FIREWALL-101 |
 | Q-497 | - | in force | REQ-FIREWALL-138, REQ-FIREWALL-141, REQ-PERM-57, REQ-PERM-58, REQ-PERM-160, REQ-PERM-161; owed: SEC, OBSERVE |
 | Q-498 | - | in force | REQ-FIREWALL-84; owed: CLUSTER, MODULE |
-| Q-499 | - | in force | REQ-BOOT-126, REQ-BOOT-128, REQ-FIREWALL-86, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-UPDATE-65, REQ-VAULT-83; owed: NET |
+| Q-499 | - | in force | REQ-BOOT-126, REQ-BOOT-128, REQ-FIREWALL-86, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-214, REQ-UPDATE-65, REQ-VAULT-83; owed: NET |
 | Q-500 | - | in force | REQ-VAULT-159, REQ-VAULT-161 |
 | Q-501 | - | in force | owed: CLI |
 | Q-502 | - | in force | owed: DOCS |
@@ -1470,7 +1470,7 @@ entered by the block that adds it.
 | M5.148 | - | in force | owed: SEC, DATABASE |
 | M5.149 | - | in force | owed: DATABASE, CLUSTER |
 | M5.158 | - | in force | owed: IMAGE, BUILD |
-| M5.159 | - | in force | REQ-FIREWALL-153; owed: DEP |
+| M5.159 | - | in force | REQ-FIREWALL-153, REQ-SYSCALL-105; owed: DEP |
 | M5.160 | - | in force | REQ-FIREWALL-84; owed: MODULE, CLUSTER |
 | M5.162 | - | in force | REQ-FIREWALL-191; owed: NET, CONFIG |
 | M5.165 | - | in force | REQ-SIGN-44; owed: CONTAINER, FLEET |

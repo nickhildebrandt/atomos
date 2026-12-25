@@ -92,10 +92,10 @@ atomos-image = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
 # layer, written once for the build and atomos-init alike: a leaf.
 atomos-image-names = { workspace = true }
-# Where `atomos-ingress` is on the machine, which loads and attaches the
-# XDP program the ingress module compiles (decision 0086), and where that
-# program's object lies, which the record names as laid (roadmap M4.102).
-atomos-ingress = { workspace = true }
+# Where the XDP program the ingress module compiles lies on the machine,
+# and its name, which the record names as laid (roadmap M4.102, decision
+# 0086): its definition, which links none of the loader.
+atomos-ingress-definition = { workspace = true }
 # The hash dm-verity holds the system to and the names the kernel's crypto
 # API asks its implementations by, which the initramfs carries for PID 1
 # (roadmap M15.87); the modules atomos-init loads from the initramfs, as it

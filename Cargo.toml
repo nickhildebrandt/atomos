@@ -65,6 +65,7 @@ members = [
     "crates/atomos-update",
     "crates/atomos-feeds",
     "crates/atomos-ingress",
+    "crates/atomos-ingress-definition",
     "crates/atomos-node",
     "crates/atomos-ntp",
     "crates/atomos-time",
@@ -259,8 +260,6 @@ version = "0.1.0"
 # 1.7 (decision 0104).
 adw = { package = "libadwaita", version = "0.9.2", features = ["gtk_v4_18", "v1_7"] }
 anyhow = "1.0.104"
-aya = { version = "0.16.0", default-features = false }
-aya-obj = { version = "0.6.0", default-features = false }
 # The flag sets atomos-syscall's calls take (decision 0125).
 bitflags = "2.13.2"
 # The website's Brotli copies of its text files, beside the gzip ones
@@ -583,6 +582,7 @@ atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.
 atomos-ruleset = { path = "crates/atomos-ruleset", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
+atomos-ingress-definition = { path = "crates/atomos-ingress-definition", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }

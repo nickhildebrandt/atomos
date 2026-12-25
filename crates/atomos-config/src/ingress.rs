@@ -37,7 +37,7 @@
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
-use atomos_ingress::xdp::{Attachment, Protection};
+use atomos_ingress_definition::attachment::{Attachment, Protection};
 
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Network, Role, mask};
@@ -90,7 +90,7 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
                     .as_ref()
                     .map_or_default(|machine| machine.hardware_of(&network.name.value))
                     .into_iter()
-                    .filter(|socket| atomos_ingress::xdp::socket_named(socket))
+                    .filter(|socket| atomos_ingress_definition::attachment::socket_named(socket))
                     .collect(),
                 protections,
                 subnet,

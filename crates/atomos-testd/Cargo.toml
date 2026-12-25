@@ -71,9 +71,12 @@ atomos-https = { workspace = true }
 # puts it on the line and the daemon that reads it there: a leaf.
 atomos-image-names = { workspace = true }
 # The image's XDP ingress program loaded, run on frames the daemon makes
-# and its tag asked, by the loader `atomos-ingress` loads it with (decision
-# 0086).
+# and its tag asked, by the loader `atomos-ingress` loads it with, and what
+# its assessment says of a network not there (decision 0086).
 atomos-ingress = { workspace = true }
+# The program's budgets, layout and object, each network's statement and
+# the units' names, as the build and the units share them (decision 0086).
+atomos-ingress-definition = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs. And a journal line's severity,

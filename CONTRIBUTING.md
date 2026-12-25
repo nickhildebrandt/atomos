@@ -1393,7 +1393,7 @@ connection table's arithmetic a leaf of its own, `atomos-connection-table`,
 which its sizing unit runs and the ruleset's loader shares, and the drop-ins
 of a version on trial a systemd generator of its own,
 `atomos-trial-generator`, which runs before any unit with nothing else in it;
-and [decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
+[decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
 which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
 canonical form -- one leaf, `atomos-cbor`, before the attestation, ACME,
@@ -1437,7 +1437,11 @@ format, one word list per language, one reader, one ceremony, each code
 opening only its own thing, in place of the project's key's own encoding
 in the vault and of every code a later block would have worded by itself
 ([decision 0060](docs/decisions/0060-the-administrators-keys.md), as
-amended that day).
+amended that day);
+and the dependency audit's item 9 (decision 0086's amendment by this block,
+roadmap M5.159), which made the ingress program's definition a leaf of its
+own, `atomos-ingress-definition`, so that the configuration and the build
+no longer link its loader.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1474,6 +1478,7 @@ can test.
 | `atomos-forecasts` | The weather forecasts of the atomos Desktop's Weather app (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-exchange-rates` | The exchange rates of the atomos Desktop's Calculator and its search (decision 0369): the European Central Bank's reference rates, fetched on TARGET working days by a process no caller reaches, kept as the document the ECB published, and answered over Varlink by a process without network |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
+| `atomos-ingress-definition` | The XDP ingress program's one definition (decision 0086), as the build, its units and the test daemon share it: its sources and the maps they define, where its object lies and what is pinned where, the budgets, a network's attachment and its reader, Kea's leases, each network's statement and the units' names -- data and readers, no call to the kernel |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
@@ -1694,7 +1699,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
+  `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
@@ -1942,15 +1947,26 @@ inherited from the workspace, each by the crate it is:
   names of the firewall's sets -- pure functions, no process and no file
   system -- so that what the build writes and what the program keeps are
   one format.
-- `atomos-ingress` depends on `atomos-journal` and `atomos-version`, and on
-  aya, the pure-Rust loader of a BPF object, with aya's own description of
-  an object (`aya-obj`), whose attach type a pinned program is opened by.
-  It runs on the target, as the units of the `ingress` module and Kea's
+- `atomos-ingress-definition` depends on `atomos-programs`, whose one
+  table says where the loader lies, and on nothing else of this project; of
+  the libraries, on `thiserror` alone. It holds the XDP ingress program's
+  one definition -- its sources and the layout of its maps and pins, the
+  budgets, a network's attachment and its reader, Kea's leases, each
+  network's statement and the units' names -- as data and pure readers,
+  with no call to the kernel, so that what the build derives, what it
+  compiles, what the machine loads and what the daemon asks are one
+  description, and the build links none of the loader (decision 0086).
+- `atomos-ingress` depends on `atomos-journal` and `atomos-version`, on
+  `atomos-ingress-definition`, whose definition it loads and attaches by,
+  on `atomos-syscall`, whose `bpf` calls load it -- a reader of the one
+  object of its own, map relocations alone, no BPF library (decision 0086,
+  roadmap M5.159) -- and on `atomos-netlink`, whose route netlink a
+  network on a bond waits on for its cards. It runs on the target, as the units of the `ingress` module and Kea's
   start ask it, each for one job (decision 0086). `atomos-config`,
-  `atomos-modules` and `atomos-testd` read its reader of an attachment, its
-  budgets, the program's sources and the layout of its maps -- pure
-  functions and data -- so that what the build derives, what it compiles,
-  what the machine loads and what the daemon asks are one description.
+  `atomos-modules` and `atomos-engine` read none of it but the definition
+  crate; `atomos-testd` reads the definition, and the loader too, which it
+  loads an instance of its own with, and what the assessment says of a
+  network not there.
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's

@@ -112,8 +112,8 @@ pub const NAMING: &str = atomos_config::expectations::NAMING;
 pub const RETOLD: u32 = 10;
 
 /// Where every network's Kea keeps its leases, a file each
-/// ([`atomos_ingress::xdp::leases::file`]), which [`PROGRAM`] reads.
-pub const STATE: &str = atomos_ingress::xdp::leases::STATE;
+/// ([`atomos_ingress_definition::leases::file`]), which [`PROGRAM`] reads.
+pub const STATE: &str = atomos_ingress_definition::leases::STATE;
 
 /// The group Kea runs as, which its lease files are readable by.
 pub const GROUP: &str = "_kea";
@@ -272,7 +272,7 @@ pub fn hand_out(
 /// lock file -- two Kea's would share Debian's. Started again after every
 /// failure, never given up on.
 fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
-    let protected = atomos_ingress::program::instance(network);
+    let protected = atomos_ingress_definition::units::instance(network);
     let configuration = kea_configuration(network);
     let runtime = format!("kea/{network}");
     // A member of a pair is given its certificate by the keyring, as its
@@ -589,7 +589,7 @@ impl Failover {
 /// lease file, and its part ([`SUBNETS`]), included -- and, on a member of a
 /// router pair, the failover with its partner.
 fn configuration(network: &str, failover: Option<&Failover>) -> String {
-    let leases = atomos_ingress::xdp::leases::of(std::path::Path::new(STATE), network);
+    let leases = atomos_ingress_definition::leases::of(std::path::Path::new(STATE), network);
     let hooks = failover.map_or_else(String::new, Failover::hooks);
     format!(
         "{{\n\
@@ -813,7 +813,7 @@ fn program(networks: &[String]) -> String {
     let leases: Vec<String> = networks
         .iter()
         .map(|network| {
-            atomos_ingress::xdp::leases::of(std::path::Path::new(STATE), network)
+            atomos_ingress_definition::leases::of(std::path::Path::new(STATE), network)
                 .display()
                 .to_string()
         })

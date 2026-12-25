@@ -265,12 +265,6 @@ deny = [
 # binary cannot meet in one. Anything else in two versions still fails.
 
 #
-# And `object` 0.39, which `ar_archive_writer` writes the static archive of
-# psm's assembly with, in psm's build script -- under the manual's
-# templates in atomos-manual-build, which is never shipped (decision 0070) -- beside
-# 0.40, which aya reads the XDP program's object with in atomos-ingress
-# (decision 0086). The build script's runs on the build machine alone.
-#
 # And `system-deps` 7, which the build scripts of libadwaita-sys,
 # sourceview5-sys and vte4-sys ask pkg-config through, beside the 9 of the rest of
 # gtk-rs: a build dependency alone, in no binary (decision 0104).
@@ -294,7 +288,6 @@ deny = [
 # goes when `png` moves to 0.9 (decision 0235).
 skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
-    { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-manual-build's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary" },
     { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },

@@ -29,11 +29,11 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_ingress::protected::{DIRECTORY, FILE};
-use atomos_ingress::xdp::Protection;
-use atomos_ingress::xdp::budgets::Class;
-use atomos_ingress::xdp::layout::{OBJECT, PINS};
 use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
+use atomos_ingress_definition::attachment::Protection;
+use atomos_ingress_definition::budgets::Class;
+use atomos_ingress_definition::layout::{OBJECT, PINS};
+use atomos_ingress_definition::protected::{DIRECTORY, FILE};
 
 use super::stopped::asking::{self, Child, Signal};
 use super::stopped::serving::{self, Runs};
@@ -460,7 +460,10 @@ impl Units for Machine {
     }
 
     fn said(&mut self) -> Result<Vec<String>, String> {
-        let field = format!("_SYSTEMD_UNIT={}", atomos_ingress::assessment::UNIT);
+        let field = format!(
+            "_SYSTEMD_UNIT={}",
+            atomos_ingress_definition::units::ASSESSMENT
+        );
         Ok(printed(&[
             "journalctl",
             "--no-pager",

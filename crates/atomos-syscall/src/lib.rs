@@ -48,6 +48,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod bpf;
 pub mod device_mapper;
 pub mod dmabuf;
 pub mod drm;

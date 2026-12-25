@@ -291,6 +291,9 @@ pub const GUARDED: &[Guarded] = &[
     // The publish barrier: a machine takes only a generation proven first.
     module("atomos-cli", "publish", UPDATES),
     whole("atomos-ingress", FIREWALL),
+    // The program's attachments, budgets, leases and statements, which the
+    // build and the units share.
+    whole("atomos-ingress-definition", FIREWALL),
     program("atomos-config", "filtering", FIREWALL),
     program("atomos-config", "reputation", FIREWALL),
     program("atomos-modules", "filtering", FIREWALL),
@@ -817,6 +820,7 @@ const SECURITY_PLACES: &[&str] = &[
     "crates/atomos-cli/",
     "crates/atomos-image/",
     "crates/atomos-ingress/",
+    "crates/atomos-ingress-definition/",
     "crates/atomos-init/",
     "crates/atomos-journal/",
     "crates/atomos-keyring/",

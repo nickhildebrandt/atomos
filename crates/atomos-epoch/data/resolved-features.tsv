@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	cc18ef4fa7adb354
+inputs	9451bb90e769daa3
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -18,7 +18,6 @@ workspace	anstyle-query 1.1.5	-
 workspace	anyhow 1.0.104	default,std
 workspace	ar_archive_writer 0.5.5	-
 workspace	arrayvec 0.7.9	-
-workspace	assert_matches 1.5.0	-
 workspace	atomic_refcell 0.1.14	default
 workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
@@ -106,6 +105,7 @@ workspace	atomos-image 0.1.0	-
 workspace	atomos-image-names 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
+workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-intake 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
@@ -245,8 +245,6 @@ workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
 workspace	atomos-yaml 0.1.0	-
 workspace	autocfg 1.5.1	-
-workspace	aya 0.16.0	-
-workspace	aya-obj 0.6.0	-
 workspace	base64 0.23.1	alloc,default,simd-unsafe,std
 workspace	bitfield 0.19.5	-
 workspace	bitfield-macros 0.19.5	-
@@ -352,7 +350,7 @@ workspace	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace	guillotiere 0.7.0	-
 workspace	handlebars 6.4.4	default
 workspace	hashbrown 0.17.2	-
-workspace	hashbrown 0.17.2	default-hasher,equivalent
+workspace	hashbrown 0.17.2	default-hasher
 workspace	heck 0.5.0	-
 workspace	hex 0.4.3	alloc,default,std
 workspace	hostname-validator 1.1.1	-
@@ -414,7 +412,6 @@ workspace	num-order 1.2.0	default
 workspace	num-rational 0.4.2	-
 workspace	num-traits 0.2.19	default,i128,std
 workspace	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
-workspace	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 workspace	oid 0.2.1	default,serde,serde_support,std
 workspace	once_cell 1.21.4	alloc,default,race,std
 workspace	option-operations 0.6.1	default,std
@@ -570,7 +567,6 @@ workspace-tests	anstyle-query 1.1.5	-
 workspace-tests	anyhow 1.0.104	default,std
 workspace-tests	ar_archive_writer 0.5.5	-
 workspace-tests	arrayvec 0.7.9	-
-workspace-tests	assert_matches 1.5.0	-
 workspace-tests	atomic_refcell 0.1.14	default
 workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
@@ -658,6 +654,7 @@ workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-names 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
+workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
@@ -797,8 +794,6 @@ workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
 workspace-tests	atomos-yaml 0.1.0	-
 workspace-tests	autocfg 1.5.1	-
-workspace-tests	aya 0.16.0	-
-workspace-tests	aya-obj 0.6.0	-
 workspace-tests	base64 0.23.1	alloc,default,simd-unsafe,std
 workspace-tests	bitfield 0.19.5	-
 workspace-tests	bitfield-macros 0.19.5	-
@@ -906,7 +901,8 @@ workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_
 workspace-tests	guillotiere 0.7.0	-
 workspace-tests	half 2.7.1	-
 workspace-tests	handlebars 6.4.4	default
-workspace-tests	hashbrown 0.17.2	default-hasher,equivalent
+workspace-tests	hashbrown 0.17.2	-
+workspace-tests	hashbrown 0.17.2	default-hasher
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
 workspace-tests	hostname-validator 1.1.1	-
@@ -969,7 +965,6 @@ workspace-tests	num-order 1.2.0	default
 workspace-tests	num-rational 0.4.2	-
 workspace-tests	num-traits 0.2.19	default,i128,std
 workspace-tests	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
-workspace-tests	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 workspace-tests	oid 0.2.1	default,serde,serde_support,std
 workspace-tests	once_cell 1.21.4	alloc,default,race,std
 workspace-tests	option-operations 0.6.1	default,std
@@ -1117,7 +1112,6 @@ workspace-tests	zune-core 0.5.5	std
 workspace-tests	zune-jpeg 0.5.17	default,neon,std,x86
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
-atomos-cli	assert_matches 1.5.0	-
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	-
@@ -1147,7 +1141,7 @@ atomos-cli	atomos-http 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-image-names 0.1.0	-
-atomos-cli	atomos-ingress 0.1.0	-
+atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
@@ -1214,8 +1208,6 @@ atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake 0.1.0	-
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
-atomos-cli	aya 0.16.0	-
-atomos-cli	aya-obj 0.6.0	-
 atomos-cli	base64 0.23.1	alloc,std
 atomos-cli	bitflags 2.13.2	-
 atomos-cli	bytes 1.12.1	default,std
@@ -1227,17 +1219,13 @@ atomos-cli	clap_complete 4.6.11	default
 atomos-cli	clap_derive 4.6.7	default
 atomos-cli	clap_lex 1.1.1	-
 atomos-cli	clap_mangen 0.3.4	default
-atomos-cli	crc32fast 1.5.2	std
-atomos-cli	equivalent 1.0.3	-
+atomos-cli	crc32fast 1.5.2	-
 atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
-atomos-cli	foldhash 0.2.0	-
-atomos-cli	hashbrown 0.17.2	default-hasher,equivalent
 atomos-cli	heck 0.5.0	-
 atomos-cli	hex 0.4.3	alloc,default,std
 atomos-cli	http 1.5.0	std
 atomos-cli	httparse 1.10.1	-
-atomos-cli	indexmap 2.15.0	std
 atomos-cli	itoa 1.0.18	-
 atomos-cli	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-cli	jiff-core 1.1.1	alloc,std
@@ -1251,7 +1239,6 @@ atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,default,std
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
-atomos-cli	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
 atomos-cli	percent-encoding 2.3.2	alloc,default,std
 atomos-cli	pin-project-lite 0.2.19	-
@@ -1260,7 +1247,6 @@ atomos-cli	proc-macro2 1.0.107	default,proc-macro
 atomos-cli	quick-xml 0.41.0	default
 atomos-cli	quote 1.0.47	default,proc-macro
 atomos-cli	roff 1.1.1	-
-atomos-cli	scopeguard 1.2.0	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	result,std
 atomos-cli	serde_derive 1.0.228	default
@@ -1297,7 +1283,6 @@ atomos-manual-build	alloc-stdlib 0.3.0	-
 atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
-atomos-manual-build	assert_matches 1.5.0	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	-
@@ -1330,7 +1315,7 @@ atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
-atomos-manual-build	atomos-ingress 0.1.0	-
+atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
@@ -1407,8 +1392,6 @@ atomos-manual-build	atomos-wayland-scanner 0.1.0	-
 atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
 atomos-manual-build	autocfg 1.5.1	-
-atomos-manual-build	aya 0.16.0	-
-atomos-manual-build	aya-obj 0.6.0	-
 atomos-manual-build	base64 0.23.1	alloc,std
 atomos-manual-build	bitflags 2.13.2	std
 atomos-manual-build	block-buffer 0.12.1	-
@@ -1444,11 +1427,10 @@ atomos-manual-build	fdeflate 0.3.7	-
 atomos-manual-build	find-msvc-tools 0.1.13	-
 atomos-manual-build	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
 atomos-manual-build	fnv 1.0.7	default,std
-atomos-manual-build	foldhash 0.2.0	-
 atomos-manual-build	font-awesome-as-a-crate 0.3.1	-
 atomos-manual-build	getrandom 0.4.3	-
 atomos-manual-build	handlebars 6.4.4	default
-atomos-manual-build	hashbrown 0.17.2	default-hasher,equivalent
+atomos-manual-build	hashbrown 0.17.2	-
 atomos-manual-build	heck 0.5.0	-
 atomos-manual-build	hex 0.4.3	alloc,default,std
 atomos-manual-build	html5ever 0.39.0	-
@@ -1489,7 +1471,6 @@ atomos-manual-build	num-modular 0.6.5	-
 atomos-manual-build	num-order 1.2.0	default
 atomos-manual-build	num-traits 0.2.19	default,std
 atomos-manual-build	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
-atomos-manual-build	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 atomos-manual-build	once_cell 1.21.4	alloc,default,race,std
 atomos-manual-build	parking_lot 0.12.5	default
 atomos-manual-build	parking_lot_core 0.9.12	-
