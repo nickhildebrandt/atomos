@@ -988,18 +988,18 @@ fn a_host_of(
     declared: &ProjectNetwork,
     path: &str,
     written: &Spanned<String>,
-    (octets, length): ([u8; 4], u8),
+    range: crate::schema::networks::Fixed,
 ) -> Result<(), Error> {
     let Ok(address) = written.value.parse::<std::net::Ipv4Addr>() else {
         return Ok(());
     };
-    let mask = crate::schema::networks::mask(length);
-    let network = u32::from_be_bytes(octets) & mask;
+    let length = range.prefix();
+    let network = u32::from(range.first());
     let host = u32::from(address);
-    let broadcast = network | !mask;
+    let broadcast = u32::from(range.last());
     // A /31 has two hosts and neither address is the network's; a /32 one.
     let edges = length < 31 && (host == network || host == broadcast);
-    if host & mask == network && !edges {
+    if range.holds(address) && !edges {
         return Ok(());
     }
     let range = declared
@@ -1104,7 +1104,7 @@ pub(super) fn address(
             "the project says the network's range once",
         )),
         (text, Some(range)) => {
-            a_host_of(declared, path, written, range.cidr())?;
+            a_host_of(declared, path, written, range)?;
             let host = crate::schema::networks::parse_octets(text).ok_or_else(|| {
                 crate::schema::networks::unreadable_address(
                     path,
