@@ -1,0 +1,9 @@
+==================
+WARNING: ThreadSanitizer: data race (pid=3900928)
+  Read of size 8 at 0x55efc3c34768 by thread T2:
+    #0 atomos_openssl::raw::context::count /srv/work/blocks/atomos/crates/atomos-openssl/src/raw/context.rs:38:44 (planted+0x10feab) (BuildId: bed9f36ddd5afad4dee685d6dc06bc1f59274533)
+    #2 <null> <null> (libcrypto.so.3+0x26540a) (BuildId: 799633d5ff109cfb886a0b60a2506d2f4a852350)
+  Previous write of size 8 at 0x55efc3c34768 by thread T1:
+    #0 atomos_openssl::raw::context::bump /srv/work/blocks/atomos/crates/atomos-openssl/src/raw/context.rs:39:14 (planted+0x110575)
+SUMMARY: ThreadSanitizer: data race /srv/work/blocks/atomos/crates/atomos-openssl/src/raw/context.rs:38:44 in atomos_openssl::raw::context::count
+==================

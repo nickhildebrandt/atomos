@@ -95,8 +95,13 @@ fn run_as(name: Option<&'static str>) {
 /// GStreamer's debug log, asked of a run to capture what a pipeline did
 /// (the Camera's stalled stream, 2026-12-23, whose capture had none), but
 /// none of GStreamer's other variables: its plugin path and registry are
-/// the machine's, never a run's.
-const KEPT: [&str; 9] = [
+/// the machine's, never a run's. And the sanitizers' runtimes' options,
+/// which the `sanitizers` stage gives a run so that each program writes
+/// its reports where the stage reads them: left out, LeakSanitizer ran in
+/// every window test's child with its defaults and ended it, its report on
+/// standard error, unread (measurement 0390).
+const KEPT: [&str; 11] = [
+    "ASAN_OPTIONS",
     "GST_DEBUG",
     "GST_DEBUG_FILE",
     "GST_DEBUG_NO_COLOR",
@@ -105,6 +110,7 @@ const KEPT: [&str; 9] = [
     "RUST_LIB_BACKTRACE",
     "RUST_TEST_NOCAPTURE",
     "TMPDIR",
+    "TSAN_OPTIONS",
     "TZ",
 ];
 
@@ -794,6 +800,8 @@ mod tests {
     fn the_child_is_given_a_run_s_switches_and_nothing_of_a_session() {
         let environment = [
             ("LLVM_PROFILE_FILE", "/target/%p.profraw"),
+            ("ASAN_OPTIONS", "log_path=/results/report:detect_leaks=0"),
+            ("TSAN_OPTIONS", "log_path=/results/report"),
             ("ATOMOS_BLESS", "1"),
             ("CARGO_LLVM_COV_TARGET_DIR", "/target"),
             ("PROPTEST_CASES", "64"),
@@ -814,6 +822,8 @@ mod tests {
             names,
             [
                 "LLVM_PROFILE_FILE",
+                "ASAN_OPTIONS",
+                "TSAN_OPTIONS",
                 "ATOMOS_BLESS",
                 "CARGO_LLVM_COV_TARGET_DIR",
                 "PROPTEST_CASES",

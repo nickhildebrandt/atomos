@@ -54,3 +54,4 @@ left out, not in the commit tier:
   outstanding      run in: release
   measurements     run in: release
   mutation         in no tier: the router's VM runs it, by its name
+  sanitizers       in no tier: the router's VM runs it, by its name

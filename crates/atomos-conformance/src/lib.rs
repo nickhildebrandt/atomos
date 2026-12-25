@@ -93,6 +93,7 @@ use std::fmt;
 
 pub use change::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
 pub use day::Day;
+pub use unsafety::exception_crates;
 
 /// The files a commit holds, by their paths from the repository's root,
 /// each with its bytes, and its symbolic links, by their paths alone: a

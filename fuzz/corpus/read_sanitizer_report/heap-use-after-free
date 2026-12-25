@@ -1,0 +1,8 @@
+=================================================================
+==3900589==ERROR: AddressSanitizer: heap-use-after-free on address 0x7c58f45e3020 at pc 0x561c4be8feec bp 0x7bf8f1ffe290 sp 0x7bf8f1ffe288
+READ of size 1 at 0x7c58f45e3020 thread T1
+    #0 0x561c4be8feeb in core::ptr::read_volatile::<u8> /rustc/4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25/library/core/src/ptr/mod.rs:2159:9
+    #1 0x561c4be8feeb in atomos_syscall::raw::io::read /srv/work/blocks/atomos/crates/atomos-syscall/src/raw/io.rs:25:24
+freed by thread T1 here:
+    #0 0x561c4be4a9b7 in free /rustc/llvm/src/llvm-project/compiler-rt/lib/asan/asan_malloc_linux.cpp:51:3
+SUMMARY: AddressSanitizer: heap-use-after-free /srv/work/blocks/atomos/crates/atomos-syscall/src/raw/io.rs:25:24 in atomos_syscall::raw::io::read

@@ -12,7 +12,9 @@
 //! offline (`--all-features --locked --offline`): what any build of the
 //! workspace could link, never what a manifest's text seems to say, so
 //! that an edge counts whatever section, target or feature declares it and
-//! through whatever crate it is reached.
+//! through whatever crate it is reached. A caller that asks what builds
+//! for one platform names it, and Cargo leaves out every edge and package
+//! another platform's declaration alone brings in (`--filter-platform`).
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -212,12 +214,18 @@ pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
 
 /// The graph of the project in `directory` -- the workspace, or the fuzz
 /// targets' -- with every feature on, from its lock, offline, as `cargo`
-/// says it.
+/// says it: of every platform, or where `platform` names a target triple,
+/// of what builds for it alone.
 ///
 /// # Errors
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
-pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadata, Error> {
+pub fn asked(
+    directory: &Path,
+    project: &str,
+    cargo: &Program,
+    platform: Option<&str>,
+) -> Result<Metadata, Error> {
     let said = cargo
         .clone()
         .args([
@@ -228,6 +236,11 @@ pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadat
             "--locked",
             "--offline",
         ])
+        .args(
+            platform
+                .into_iter()
+                .flat_map(|platform| ["--filter-platform", platform]),
+        )
         .current_dir(directory)
         .output(WITHIN)?;
     if !said.exit.success() {

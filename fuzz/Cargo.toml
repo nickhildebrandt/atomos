@@ -50,8 +50,10 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # deps stage reads (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`), and a test job's log read for its
-# tests (`read_ci_test_log`, decision 0259 §9).
+# timelines (`read_bench_timeline`), a test job's log read for its
+# tests (`read_ci_test_log`, decision 0259 §9), and the sanitizers'
+# reports, their runs' record and their finds (`read_sanitizer_report`,
+# `read_sanitizer_finds`, decision 0259 §10).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -1532,6 +1534,14 @@ path = "targets/read_mutation_results.rs"
 [[bin]]
 name = "read_continuous_tables"
 path = "targets/read_continuous_tables.rs"
+
+[[bin]]
+name = "read_sanitizer_report"
+path = "targets/read_sanitizer_report.rs"
+
+[[bin]]
+name = "read_sanitizer_finds"
+path = "targets/read_sanitizer_finds.rs"
 
 [[bin]]
 name = "list_git_index"

@@ -1,0 +1,7 @@
+==1==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 8 byte(s) in 1 object(s) allocated from:
+    #0 0x1 in f (+0x10)
+    #1 0x2 in g (/lib/x86_64-linux-gnu/)
+
+SUMMARY: AddressSanitizer: 8 byte(s) leaked in 1 allocation(s).

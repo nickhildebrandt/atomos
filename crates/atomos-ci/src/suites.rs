@@ -527,8 +527,8 @@ pub enum Error {
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
 pub fn asked(root: &Path, cargo: &Program, source: Source<'_>) -> Result<Inventory, Error> {
-    let workspace = metadata::asked(root, "the workspace", cargo)?;
-    let fuzz = metadata::asked(&root.join("fuzz"), "the fuzz targets", cargo)?;
+    let workspace = metadata::asked(root, "the workspace", cargo, None)?;
+    let fuzz = metadata::asked(&root.join("fuzz"), "the fuzz targets", cargo, None)?;
     Ok(Inventory::read(&workspace, &fuzz, root, source))
 }
 

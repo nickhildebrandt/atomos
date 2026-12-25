@@ -44,6 +44,12 @@
 //!   of code that is gone, and no row: a run at an older revision found
 //!   it. A run of the changed code alone is no part: what it tested, its
 //!   part's next run tests again.
+//! - **The sanitizers' finds.** Each sanitizer's newest run that ran
+//!   every unit and judged its reports ([`crate::sanitizers`]) says the
+//!   rows of its sanitizer: a report the table did not list is a find
+//!   where it is in Rust's code, said where it is in a C library's, which
+//!   gets no verdict (decision 0259 §10); a row that run no longer reports
+//!   goes, its fix in. A sanitizer with no such run keeps its rows.
 //! - **The jobs' state.** Each job's last good run and its newest.
 //!
 //! No file of the results is read through a link, nor through a file put
@@ -60,14 +66,16 @@ use jiff::civil::Date;
 
 use super::campaigns::{Campaign, Ended};
 use super::mutants::{self, Mutant};
-use super::results::{self, Input, Outcome, Run, Snapshot};
+use super::results::{self, Input, Outcome, Run, SanitizerRun, Snapshot};
 use super::runs::Tried;
 use super::tables::crashes::{self, Crash, SAYS};
 use super::tables::jobs::{self, Good, Job, State};
 use super::tables::regressions;
+use super::tables::sanitizers::{self as sanitizer_finds, Code, Find};
 use super::tables::survivors::{self, Survivor};
 use super::tables::{self, field};
 use crate::process;
+use crate::sanitizers::selection::Sanitizer;
 
 /// How far before a fuzzing job's last good campaign the targets it ran
 /// are counted: a day.
@@ -144,6 +152,11 @@ pub struct Repository {
     pub crashes: Vec<Crash>,
     /// `ci/fuzz-regressions.tsv`: each input's test, by the input's file.
     pub regressions: BTreeMap<String, Held>,
+    /// `ci/sanitizer-finds.tsv`.
+    pub sanitizer_finds: Vec<Find>,
+    /// `ci/sanitizer-regressions.tsv`: each find's test, by the find's key
+    /// ([`Find::key`]).
+    pub sanitizer_regressions: BTreeMap<(Sanitizer, String, String, String), Held>,
 }
 
 /// What an import makes of the repository.
@@ -155,6 +168,8 @@ pub struct Plan {
     pub crashes: Vec<Crash>,
     /// `ci/continuous-jobs.tsv`'s rows.
     pub jobs: Vec<State>,
+    /// `ci/sanitizer-finds.tsv`'s rows.
+    pub sanitizer_finds: Vec<Find>,
     /// The files added to the corpora, each its path in the repository and
     /// its bytes.
     pub added: Vec<(String, Vec<u8>)>,
@@ -252,7 +267,12 @@ pub fn plan(
     seeds(snapshot, judge, &mut judged)?;
     untried(snapshot, repository, &rows, &mut plan);
     survivors(snapshot, repository, &mut plan);
-    plan.jobs = vec![fuzzing(&snapshot.campaigns), mutation(&snapshot.runs)];
+    sanitizer_rows(snapshot, repository, &mut plan);
+    plan.jobs = vec![
+        fuzzing(&snapshot.campaigns),
+        mutation(&snapshot.runs),
+        sanitizers(&snapshot.sanitizer_runs),
+    ];
     plan.said.extend(
         snapshot
             .passed_over
@@ -1023,6 +1043,218 @@ fn mutation(runs: &[Run]) -> State {
     }
 }
 
+/// Whether the listed `row`, which a sanitizer's newest judged run reports
+/// no more, stays, and why: a row of Rust's code goes once its regression
+/// test is there -- a run that did not report it, a race that did not
+/// happen, a line that moved, fixed nothing -- and a C library's goes.
+fn unreported(row: &Find, repository: &Repository) -> (bool, String) {
+    let (sanitizer, kind, place, unit) = row.key();
+    let key = (
+        sanitizer,
+        kind.to_owned(),
+        place.to_owned(),
+        unit.to_owned(),
+    );
+    match (row.code, repository.sanitizer_regressions.get(&key)) {
+        (Code::Foreign, _) => (false, "the row goes".to_owned()),
+        (Code::Rust, Some(held)) if held.there => {
+            (false, format!("held by {}, the row goes", held.test))
+        }
+        (Code::Rust, Some(held)) => (
+            true,
+            format!(
+                "its test {} ({}) is not there: the row stays",
+                held.test,
+                sanitizer_finds::REGRESSIONS
+            ),
+        ),
+        (Code::Rust, None) => (
+            true,
+            format!(
+                "no test holds it in {}: the row stays",
+                sanitizer_finds::REGRESSIONS
+            ),
+        ),
+    }
+}
+
+/// Each sanitizer's newest run that ran every unit and judged its
+/// reports, and its finds.
+fn judging(runs: &[SanitizerRun]) -> BTreeMap<Sanitizer, (&SanitizerRun, &[Find])> {
+    let mut newest: BTreeMap<Sanitizer, (&SanitizerRun, &[Find])> = BTreeMap::new();
+    for run in runs {
+        if let Ok(finds) = &run.finds {
+            let held = newest
+                .entry(run.record.sanitizer)
+                .or_insert((run, finds.as_slice()));
+            if run.record.ended_at >= held.0.record.ended_at {
+                *held = (run, finds.as_slice());
+            }
+        }
+    }
+    newest
+}
+
+/// The sanitizers' finds: each sanitizer's newest run that ran every unit
+/// and judged its reports says its rows, over the table's; a newer run
+/// that ran every unit and left no finds to read is said.
+fn sanitizer_rows(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
+    let newest = judging(&snapshot.sanitizer_runs);
+    for run in &snapshot.sanitizer_runs {
+        let judged_since = newest
+            .get(&run.record.sanitizer)
+            .is_some_and(|(judging, _)| judging.record.ended_at >= run.record.ended_at);
+        if let (Ended::Completed, Err(why), false) = (run.record.ended, &run.finds, judged_since) {
+            plan.said.push(format!(
+                "{}: {}; its sanitizer's rows are as its newest judged run left them",
+                run.record.run,
+                atomos_error::said(why)
+            ));
+        }
+    }
+    let before: BTreeMap<_, &Find> = repository
+        .sanitizer_finds
+        .iter()
+        .map(|row| (row.key(), row))
+        .collect();
+    let mut rows = Vec::new();
+    for row in &repository.sanitizer_finds {
+        match newest.get(&row.sanitizer) {
+            Some((run, finds)) => {
+                if finds.iter().any(|find| find.key() == row.key()) {
+                    continue;
+                }
+                let (stays, why) = unreported(row, repository);
+                plan.said.push(format!(
+                    "{}: {} {} at {} in {}, found at {}, is reported by {} no more; {why}",
+                    sanitizer_finds::PATH,
+                    row.sanitizer.word(),
+                    row.kind,
+                    row.place,
+                    row.unit,
+                    row.revision,
+                    run.record.run
+                ));
+                if stays {
+                    rows.push(row.clone());
+                }
+            }
+            None => rows.push(row.clone()),
+        }
+    }
+    for (run, finds) in newest.values() {
+        for find in *finds {
+            let mut row = find.clone();
+            let listed = before.get(&find.key());
+            if let Some(listed) = listed {
+                row.seen = row.seen.min(listed.seen);
+            }
+            // A row listed as a C library's that a run judges Rust's is a
+            // find, as a new one is.
+            match (listed.map(|listed| listed.code), find.code) {
+                (Some(Code::Rust), _) | (Some(Code::Foreign), Code::Foreign) => {}
+                (_, Code::Rust) => plan.found.push(format!(
+                    "{}Sanitizer: {} at {} in {}, reported by {}: {}",
+                    capitalised(find.sanitizer),
+                    find.kind,
+                    find.place,
+                    find.unit,
+                    run.record.run,
+                    find.says
+                )),
+                (None, Code::Foreign) => plan.said.push(format!(
+                    "{}Sanitizer: {} at {} in {}, in a C library's code, no verdict (decision \
+                     0259 §10)",
+                    capitalised(find.sanitizer),
+                    find.kind,
+                    find.place,
+                    find.unit
+                )),
+            }
+            rows.push(row);
+        }
+    }
+    // Once a key, whichever code a run's two reports of it were judged.
+    let mut once = BTreeMap::new();
+    for row in rows {
+        let key = (
+            row.sanitizer,
+            row.kind.clone(),
+            row.place.clone(),
+            row.unit.clone(),
+        );
+        once.entry(key).or_insert(row);
+    }
+    let mut rows: Vec<Find> = once.into_values().collect();
+    rows.sort();
+    plan.sanitizer_finds = rows;
+}
+
+/// The sanitizer's name, as its runtime's begins: `Address`, `Thread`.
+fn capitalised(sanitizer: Sanitizer) -> &'static str {
+    match sanitizer {
+        Sanitizer::Address => "Address",
+        Sanitizer::Thread => "Thread",
+    }
+}
+
+/// The sanitizers' job's state, from its runs: good as far as both
+/// sanitizers are -- its last good run the older of their newest judged
+/// runs, none while either has none -- so that one sanitizer that stopped
+/// working reads as that, whatever the other does.
+fn sanitizers(runs: &[SanitizerRun]) -> State {
+    let judging = judging(runs);
+    let both: Vec<&(&SanitizerRun, &[Find])> = Sanitizer::ALL
+        .iter()
+        .filter_map(|sanitizer| judging.get(sanitizer))
+        .collect();
+    let good = (both.len() == Sanitizer::ALL.len())
+        .then(|| both.iter().min_by_key(|(run, _)| run.record.ended_at))
+        .flatten()
+        .map(|(oldest, _)| Good {
+            ended: oldest.record.ended_at,
+            revision: oldest.record.revision.clone(),
+            done: both
+                .iter()
+                .map(|(run, finds)| format!("{}: {} report(s) judged", run.record.run, finds.len()))
+                .collect::<Vec<_>>()
+                .join("; "),
+        });
+    let newest = runs.iter().map(|run| run.record.ended_at).max();
+    let why = if runs.is_empty() {
+        format!(
+            "the results hold no sanitizer's run ({})",
+            crate::sanitizers::RECORD
+        )
+    } else {
+        let each: Vec<String> = Sanitizer::ALL
+            .iter()
+            .map(|sanitizer| {
+                let last = runs
+                    .iter()
+                    .filter(|run| run.record.sanitizer == *sanitizer)
+                    .max_by_key(|run| run.record.ended_at);
+                match last.map(|run| (run, &run.finds)) {
+                    None => format!("no {} run", sanitizer.word()),
+                    Some((run, Ok(_))) => {
+                        format!("{}: ran every unit and judged its reports", run.record.run)
+                    }
+                    Some((run, Err(why))) => {
+                        format!("{}: {}", run.record.run, atomos_error::said(why))
+                    }
+                }
+            })
+            .collect();
+        field(&each.join("; "), 400)
+    };
+    State {
+        job: Job::Sanitizers,
+        good,
+        newest,
+        why,
+    }
+}
+
 /// The table at `path` under `root`, read; none where it is not there.
 fn table<T>(
     root: &Path,
@@ -1158,6 +1390,28 @@ impl Repository {
                 entry.insert(source(root, path)?);
             }
         }
+        let mut sanitizer_regressions = BTreeMap::new();
+        for regression in table(
+            root,
+            sanitizer_finds::REGRESSIONS,
+            sanitizer_finds::read_regressions,
+        )? {
+            let there = source(root, &regression.file)?
+                .is_some_and(|text| regressions::defines(&text, &regression.function));
+            let (sanitizer, kind, place, unit) = regression.key();
+            sanitizer_regressions.insert(
+                (
+                    sanitizer,
+                    kind.to_owned(),
+                    place.to_owned(),
+                    unit.to_owned(),
+                ),
+                Held {
+                    test: regression.test(),
+                    there,
+                },
+            );
+        }
         let mut held = BTreeMap::new();
         for regression in table(root, regressions::PATH, regressions::read)? {
             let there = source(root, &regression.file)?
@@ -1178,6 +1432,8 @@ impl Repository {
             sources,
             crashes: table(root, crashes::PATH, crashes::read)?,
             regressions: held,
+            sanitizer_finds: table(root, sanitizer_finds::PATH, sanitizer_finds::read)?,
+            sanitizer_regressions,
         })
     }
 }
@@ -1203,6 +1459,10 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         (survivors::PATH, survivors::write(&plan.survivors)),
         (crashes::PATH, crashes::write(&plan.crashes)),
         (jobs::PATH, jobs::write(&plan.jobs)),
+        (
+            sanitizer_finds::PATH,
+            sanitizer_finds::write(&plan.sanitizer_finds),
+        ),
     ] {
         let file = root.join(path);
         std::fs::write(&file, text).map_err(wrong(&file))?;
@@ -1225,10 +1485,13 @@ mod tests {
 
     use super::{Error, Held, Judge, Plan, Repository, Selection, Verdict, apply, holdable, plan};
     use crate::continuous::campaigns::{Campaign, Ended};
-    use crate::continuous::results::{self, Snapshot};
+    use crate::continuous::results::{self, SanitizerRun, Snapshot, Unjudged};
+    use crate::continuous::sanitizer_record::Recorded;
     use crate::continuous::tables::crashes::{self, Crash};
     use crate::continuous::tables::jobs::{self, Job};
+    use crate::continuous::tables::sanitizers::{Code, Find};
     use crate::continuous::tables::survivors::{self, Survivor};
+    use crate::sanitizers::selection::Sanitizer;
 
     /// A stand-in for the targets (an oracle by construction): an input
     /// crashes its target where it holds `crash` -- or `breaks`, which AFL's
@@ -2175,6 +2438,56 @@ mod tests {
         assert_eq!(second.jobs, first.jobs);
     }
 
+    /// Verifies: REQ-CI-792. Technique: equivalence partitioning of a row
+    /// of `ci/sanitizer-regressions.tsv` -- its test there, its test not
+    /// there. Oracle: the list's form: each find's key, and whether the
+    /// test it names is defined under `#[test]` in its file.
+    #[test]
+    fn the_sanitizers_regressions_are_read_with_whether_their_tests_are_there() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        put(root, "fuzz/targets/edit.rs", b"");
+        put(root, "fuzz/corpus/edit/a", b"seed");
+        put(root, "crates/a/tests/t.rs", b"#[test]\nfn held() {}\n");
+        put(
+            root,
+            "ci/sanitizer-regressions.tsv",
+            b"# kind: data\n\
+              thread\tdata race\tcrates/a/src/x.rs:3\tatomos-a\tcrates/a/tests/t.rs::held\ta race\n\
+              address\tSEGV\tcrates/a/src/x.rs:4\tatomos-a\tcrates/a/tests/t.rs::gone\ta read\n",
+        );
+        let repository =
+            Repository::read(root, "73472ece".to_owned(), &BTreeSet::new()).expect("read");
+        let held = |test: &str, there| Held {
+            test: test.to_owned(),
+            there,
+        };
+        assert_eq!(
+            repository.sanitizer_regressions,
+            [
+                (
+                    (
+                        Sanitizer::Thread,
+                        "data race".to_owned(),
+                        "crates/a/src/x.rs:3".to_owned(),
+                        "atomos-a".to_owned()
+                    ),
+                    held("crates/a/tests/t.rs::held", true)
+                ),
+                (
+                    (
+                        Sanitizer::Address,
+                        "SEGV".to_owned(),
+                        "crates/a/src/x.rs:4".to_owned(),
+                        "atomos-a".to_owned()
+                    ),
+                    held("crates/a/tests/t.rs::gone", false)
+                ),
+            ]
+            .into()
+        );
+    }
+
     /// Specification of the checkout's side: the repository read from its
     /// files -- its targets, its corpora, its tables, the files its rows
     /// name that it no longer has -- and a plan applied, read back as the
@@ -2276,9 +2589,296 @@ mod tests {
         let again = Repository::read(root, "73472ece".to_owned(), &named).expect("read");
         assert_eq!(again.crashes, plan.crashes);
         assert_eq!(again.survivors, plan.survivors);
+        assert_eq!(again.sanitizer_finds, plan.sanitizer_finds);
         let jobs = jobs::read(&std::fs::read_to_string(root.join(jobs::PATH)).expect("written"))
             .expect("read");
         assert_eq!(jobs, plan.jobs);
+    }
+
+    fn sanitizer_find(sanitizer: Sanitizer, place: &str, code: Code, seen: &str) -> Find {
+        Find {
+            sanitizer,
+            kind: "heap-use-after-free".to_owned(),
+            place: place.to_owned(),
+            code,
+            unit: "atomos-syscall".to_owned(),
+            seen: day(seen),
+            revision: "46b25c9926".to_owned(),
+            says: "heap-use-after-free in f".to_owned(),
+        }
+    }
+
+    fn sanitizer_run(
+        sanitizer: Sanitizer,
+        run: &str,
+        ended: &str,
+        finds: Result<Vec<Find>, Unjudged>,
+    ) -> SanitizerRun {
+        SanitizerRun {
+            record: Recorded {
+                ended_at: at(ended),
+                revision: "46b25c9926".to_owned(),
+                sanitizer,
+                run: run.to_owned(),
+                ended: if finds == Err(Unjudged::Stopped) {
+                    Ended::Failed
+                } else {
+                    Ended::Completed
+                },
+            },
+            finds,
+        }
+    }
+
+    /// The sanitizers' runs of the import's tests, and the table they are
+    /// imported over: AddressSanitizer's older run that completed, its
+    /// newest that completed and a newer that failed; ThreadSanitizer's
+    /// older run that judged its reports and a newer that left no finds;
+    /// and a row the newest reports again, one it reports no more, and one
+    /// of ThreadSanitizer's.
+    fn sanitizers_runs() -> (Snapshot, Repository) {
+        let (address, thread) = (Sanitizer::Address, Sanitizer::Thread);
+        let snapshot = Snapshot {
+            sanitizer_runs: vec![
+                sanitizer_run(
+                    address,
+                    "address-new",
+                    "2026-12-25T03:00:00Z",
+                    Ok(vec![
+                        sanitizer_find(address, "again.rs:1", Code::Rust, "2026-12-25"),
+                        sanitizer_find(address, "new.rs:2", Code::Rust, "2026-12-25"),
+                        sanitizer_find(address, "libgiac.so.0", Code::Foreign, "2026-12-25"),
+                    ]),
+                ),
+                // Older, though read after: the newer says the rows.
+                sanitizer_run(
+                    address,
+                    "address-old",
+                    "2026-12-24T01:00:00Z",
+                    Ok(vec![sanitizer_find(
+                        address,
+                        "old.rs:1",
+                        Code::Rust,
+                        "2026-12-24",
+                    )]),
+                ),
+                sanitizer_run(
+                    address,
+                    "address-stopped",
+                    "2026-12-25T04:00:00Z",
+                    Err(Unjudged::Stopped),
+                ),
+                sanitizer_run(
+                    thread,
+                    "thread-old",
+                    "2026-12-24T02:00:00Z",
+                    Ok(vec![
+                        sanitizer_find(thread, "kept.rs:4", Code::Rust, "2026-12-24"),
+                        sanitizer_find(thread, "race.rs:7", Code::Rust, "2026-12-24"),
+                        sanitizer_find(thread, "turned.rs:5", Code::Rust, "2026-12-24"),
+                    ]),
+                ),
+                sanitizer_run(
+                    thread,
+                    "thread-unjudged",
+                    "2026-12-25T02:00:00Z",
+                    Err(Unjudged::Unwritten),
+                ),
+            ],
+            ..Snapshot::default()
+        };
+        let repository = Repository {
+            sanitizer_finds: vec![
+                sanitizer_find(address, "again.rs:1", Code::Rust, "2026-12-20"),
+                sanitizer_find(address, "fixed.rs:3", Code::Rust, "2026-12-20"),
+                sanitizer_find(address, "unheld.rs:5", Code::Rust, "2026-12-20"),
+                sanitizer_find(address, "untested.rs:6", Code::Rust, "2026-12-20"),
+                sanitizer_find(address, "libgone.so.1", Code::Foreign, "2026-12-20"),
+                sanitizer_find(thread, "kept.rs:4", Code::Rust, "2026-12-21"),
+                sanitizer_find(thread, "turned.rs:5", Code::Foreign, "2026-12-20"),
+            ],
+            sanitizer_regressions: [("fixed.rs:3", true), ("untested.rs:6", false)]
+                .into_iter()
+                .map(|(place, there)| {
+                    (
+                        (
+                            address,
+                            "heap-use-after-free".to_owned(),
+                            place.to_owned(),
+                            "atomos-syscall".to_owned(),
+                        ),
+                        Held {
+                            test: format!("crates/atomos-syscall/src/lib.rs::{}", &place[..5]),
+                            there,
+                        },
+                    )
+                })
+                .collect(),
+            ..Repository::default()
+        };
+        (snapshot, repository)
+    }
+
+    /// Verifies: REQ-CI-792. Technique: state transition of a row of
+    /// `ci/sanitizer-finds.tsv` -- listed and reported again, listed as a C
+    /// library's and reported as Rust's, listed and reported no more (of
+    /// Rust's code held by a test that is there, by one that is not, by
+    /// none; of a C library's), listed and reported by an older run where the
+    /// newest left no finds, listed of a sanitizer with no run, new in
+    /// Rust's code, new in a C library's -- over each sanitizer's runs
+    /// (`sanitizers_runs`). Oracle: the module's rules --
+    /// the newest judged run says its sanitizer's rows, a new row of Rust's
+    /// code a find and one of a C library's said, a row of Rust's code
+    /// reported no more gone only once its regression test is there, a row
+    /// reported again keeping its first day.
+    #[test]
+    fn a_sanitizer_s_newest_judged_run_says_its_rows_and_a_new_one_of_rust_is_a_find() {
+        let (snapshot, repository) = sanitizers_runs();
+        let plan = planned(&snapshot, &repository);
+        let rows: Vec<(&str, &str, String)> = plan
+            .sanitizer_finds
+            .iter()
+            .map(|row| {
+                (
+                    row.sanitizer.word(),
+                    row.place.as_str(),
+                    row.seen.to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("address", "again.rs:1", "2026-12-20".to_owned()),
+                ("address", "libgiac.so.0", "2026-12-25".to_owned()),
+                ("address", "new.rs:2", "2026-12-25".to_owned()),
+                ("address", "unheld.rs:5", "2026-12-20".to_owned()),
+                ("address", "untested.rs:6", "2026-12-20".to_owned()),
+                ("thread", "kept.rs:4", "2026-12-21".to_owned()),
+                ("thread", "race.rs:7", "2026-12-24".to_owned()),
+                ("thread", "turned.rs:5", "2026-12-20".to_owned()),
+            ]
+        );
+        assert_eq!(
+            plan.found,
+            [
+                "AddressSanitizer: heap-use-after-free at new.rs:2 in atomos-syscall, reported by \
+                 address-new: heap-use-after-free in f",
+                "ThreadSanitizer: heap-use-after-free at race.rs:7 in atomos-syscall, reported by \
+                 thread-old: heap-use-after-free in f",
+                "ThreadSanitizer: heap-use-after-free at turned.rs:5 in atomos-syscall, reported by \
+                 thread-old: heap-use-after-free in f"
+            ]
+        );
+        let said = plan.said.join("\n");
+        assert!(
+            said.contains(
+                "ci/sanitizer-finds.tsv: address heap-use-after-free at fixed.rs:3 in \
+                 atomos-syscall, found at 46b25c9926, is reported by address-new no more; held \
+                 by crates/atomos-syscall/src/lib.rs::fixed, the row goes"
+            ),
+            "{said}"
+        );
+        // Of Rust's code and reported no more, a row stays until the test
+        // that holds it is there; a C library's goes.
+        for (place, why) in [
+            (
+                "unheld.rs:5",
+                "no test holds it in ci/sanitizer-regressions.tsv: the row stays",
+            ),
+            (
+                "untested.rs:6",
+                "its test crates/atomos-syscall/src/lib.rs::untes \
+                 (ci/sanitizer-regressions.tsv) is not there: the row stays",
+            ),
+            ("libgone.so.1", "the row goes"),
+        ] {
+            assert!(
+                said.contains(&format!(
+                    "address heap-use-after-free at {place} in atomos-syscall, found at \
+                     46b25c9926, is reported by address-new no more; {why}"
+                )),
+                "{said}"
+            );
+        }
+        assert!(
+            said.contains(
+                "AddressSanitizer: heap-use-after-free at libgiac.so.0 in atomos-syscall, in a C \
+                 library's code, no verdict (decision 0259 §10)"
+            ),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "thread-unjudged: it left no finds.tsv; its sanitizer's rows are as its newest \
+                 judged run left them"
+            ),
+            "{said}"
+        );
+
+        // Imported again: nothing new, the rows as they were.
+        let again = Repository {
+            sanitizer_finds: plan.sanitizer_finds.clone(),
+            ..Repository::default()
+        };
+        let second = planned(&snapshot, &again);
+        assert_eq!(second.found, Vec::<String>::new());
+        assert_eq!(second.sanitizer_finds, plan.sanitizer_finds);
+
+        // No run at all: the rows stay.
+        let none = planned(&Snapshot::default(), &again);
+        assert_eq!(none.sanitizer_finds, plan.sanitizer_finds);
+    }
+
+    /// Verifies: REQ-CI-792. Technique: equivalence partitioning of the
+    /// sanitizers' job's state by its newest run -- one that failed, one
+    /// that judged its reports, none. Oracle: `ci/continuous-jobs.tsv`'s
+    /// rules: the last good run the newest that judged its reports, and why
+    /// the newest is or is not good.
+    #[test]
+    fn the_sanitizers_job_s_state_is_its_newest_run_and_its_newest_judged() {
+        let (snapshot, repository) = sanitizers_runs();
+        let plan = planned(&snapshot, &repository);
+        let state = &plan.jobs[2];
+        assert_eq!(state.job, Job::Sanitizers);
+        assert_eq!(state.newest, Some(at("2026-12-25T04:00:00Z")));
+        assert_eq!(
+            state.why,
+            "address-stopped: it did not run every unit; thread-unjudged: it left no finds.tsv"
+        );
+        // Both judged: the older of the two is the job's last good run.
+        let good = state.good.as_ref().expect("a good run");
+        assert_eq!(
+            (good.ended, good.revision.as_str(), good.done.as_str()),
+            (
+                at("2026-12-24T02:00:00Z"),
+                "46b25c9926",
+                "address-new: 3 report(s) judged; thread-old: 3 report(s) judged"
+            )
+        );
+        let none = planned(&Snapshot::default(), &repository);
+        assert_eq!(none.jobs[2].good, None);
+        assert_eq!(
+            none.jobs[2].why,
+            "the results hold no sanitizer's run (sanitizers.tsv)"
+        );
+        // One sanitizer judged, the other never run: no good run, as the
+        // job is good only as far as both are.
+        let judged = Snapshot {
+            sanitizer_runs: vec![sanitizer_run(
+                Sanitizer::Thread,
+                "thread-judged",
+                "2026-12-25T05:00:00Z",
+                Ok(Vec::new()),
+            )],
+            ..Snapshot::default()
+        };
+        let state = planned(&judged, &Repository::default()).jobs.remove(2);
+        assert_eq!(state.good, None);
+        assert_eq!(
+            state.why,
+            "no address run; thread-judged: ran every unit and judged its reports"
+        );
     }
 
     /// Partition of what keeps a checkout from being read or a plan from

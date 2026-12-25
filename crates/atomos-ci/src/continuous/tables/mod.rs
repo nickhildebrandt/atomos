@@ -17,8 +17,11 @@
 //!   newest, so that a reader of the tables can say a job that stopped
 //!   working, not merely one that found nothing;
 //! - [`regressions`], `ci/fuzz-regressions.tsv`: each input whose
-//!   regression is a unit test, and that test -- the one of the four a
-//!   person writes; [`super::import`] writes the other three alone.
+//!   regression is a unit test, and that test -- the one of the five a
+//!   person writes; [`super::import`] writes the other four alone;
+//! - [`sanitizers`], `ci/sanitizer-finds.tsv`: each report of the
+//!   sanitizers' newest runs, a row of Rust's code a task, one of a C
+//!   library's said with no verdict.
 //!
 //! Each says in its header what it is, its kind and its columns, then a
 //! row a line, a tab between two columns. They are the interface: what
@@ -31,6 +34,7 @@
 pub mod crashes;
 pub mod jobs;
 pub mod regressions;
+pub mod sanitizers;
 pub mod survivors;
 
 use jiff::Timestamp;

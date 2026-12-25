@@ -350,6 +350,7 @@ stages, in execution order, and the tiers that run them:
   outstanding  release
   measurements release
   mutation     none: the router's VM runs it, by its name
+  sanitizers   none: the router's VM runs it, by its name
 ```
 
 Of the fuzz targets, the gates run the `replay` stage: every target built as
@@ -1103,6 +1104,7 @@ written from it as well; a test fails while it says otherwise
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
+| Sanitizers | `cargo xtask ci sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
@@ -1131,9 +1133,10 @@ does, so that either kind of scheduler takes it as it is.
 
 ## The router's finds
 
-Fuzzing and mutation run on the router's VM around the clock, in no stage
-(decision 0059). What they find comes back through one task, which reads
-the jobs' results directory and writes the repository's own files:
+Fuzzing and mutation run on the router's VM around the clock, and the
+sanitizers once a day ("The sanitizers", below), in no stage (decision
+0059). What they find comes back through one task, which reads the jobs'
+results directory and writes the repository's own files:
 
 ```sh
 cargo xtask continuous import <results>
@@ -1144,9 +1147,9 @@ said as an error, as loudly as a red test -- 1 when it failed, and 3 on a
 usage error. It reads the results and writes only into the checkout; where
 the results come from -- a copy of the VM's, read over SSH -- is its
 schedule's. A results directory that is not there fails it: read as
-empty, it would say that both jobs ran nothing.
+empty, it would say that the jobs ran nothing.
 
-**The results directory.** What the two jobs keep, and the one place its
+**The results directory.** What the jobs keep, and the one place its
 layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 
 | Path | What |
@@ -1156,13 +1159,16 @@ layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 | `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask continuous record <results> <target> <revision> completed\|failed` |
 | `mutants/<shard>-<revision>-<YYYYMMDDTHHMM>/` | a part of every mutant, two digits: cargo-mutants' `outcomes.json` and its `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt` |
 | `mutants/diff-<from>-<to>-<YYYYMMDDTHHMM>/` | the mutants of the code a move of `develop` changed, the same files |
+| `sanitizers.tsv` | a line a sanitizer's run that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, `address` or `thread`, the run's directory, `completed` (every unit run and its finds written) or `failed`, a tab between -- written by the job (`crates/atomos-ci/src/continuous/sanitizer_record.rs`) |
+| `sanitizers/<address\|thread>-<revision>-<YYYYMMDDTHHMM>/` | a sanitizer's run: a directory a unit -- a crate, `fuzz/<target>`, `planted` -- holding the runtime's reports, and `finds.tsv`, its judged reports in the form of `ci/sanitizer-finds.tsv`, the one file of the run the import reads |
 
 What is not of this layout is passed over and said. No file of the results
 is read through a link: the tables are mirrored in public, and a link
 planted among the results would read a file of the machine the import runs
 on into them. A link anywhere in the layout -- an input, a target's
 directory, `corpus/`, `crashes/`, `mutants/`, a run's directory, its
-`outcomes.json` or a list, `fuzzing.tsv` -- ends the import, naming it, and
+`outcomes.json` or a list, `fuzzing.tsv`, `sanitizers.tsv`, `sanitizers/`,
+a sanitizer's run and its `finds.tsv` -- ends the import, naming it, and
 a file is opened only where it is a plain file; one put in its place between
 that look and the opening is refused once opened, by its device and inode,
 before a byte of it is read. That holds against a copy that brings links
@@ -1270,12 +1276,31 @@ another matter, as the directory is the import's own.
   function a body replacement replaces) -- runs at older revisions find
   such code. A run of the changed code alone is no part: what it tested,
   its part's next run tests again.
+- *The sanitizers' reports.* Each sanitizer's newest run that ran every
+  unit and wrote its `finds.tsv` says that sanitizer's rows: a report the
+  table did not list is a find where its culprit is in Rust's code --
+  atomos's or a crate's -- and said, with no verdict, where it is in a C
+  library's (decision 0259 §10, "The sanitizers" below); a row of a C
+  library's that run reports no more goes; a row of Rust's code goes only
+  once the run reports it no more and the test `ci/sanitizer-regressions.tsv`
+  names for it is there -- a race that did not happen in one run, or a find
+  whose line moved, fixed nothing -- and stays, a task, said, until then; a
+  row reported again keeps the day it was first seen. A sanitizer with no
+  such run -- none yet, or its newest stopped -- keeps its rows. A find is
+  mended as a fuzz crash is: an entry of the escape ledger
+  (`docs/escapes.md`) and a regression test at its class, named in
+  `ci/sanitizer-regressions.tsv`. The paths a row holds are written the same
+  on every machine -- from the checkout's root, the registry's crate, the
+  standard library, a home directory's owner left out -- as the table is
+  published with the repository.
 - *The jobs.* Each job's last good run -- a campaign that ran its time, a
-  mutation run whose baseline passed -- and its newest run, with why.
+  mutation run whose baseline passed, a sanitizer's run that ran every unit
+  and judged its reports -- and its newest run, with why.
 
-**The tables.** Tracked in `ci/`, the first three written by the import
-alone, the fourth by whoever writes a regression's unit test; each with its
-kind and columns in its header, a row a line, a tab between two columns.
+**The tables.** Tracked in `ci/`, all but `ci/fuzz-regressions.tsv` and
+`ci/sanitizer-regressions.tsv` written by the import alone, those two by
+whoever writes a regression's unit test; each with its kind and columns in its header, a row a line, a tab
+between two columns.
 They are the interface the finds are read by. Two readers are to come, and
 neither reads them yet: the dashboard (the coordinator's `gen.py`) and a
 release's `outstanding` (01-cirust7). The rule that holds every list of
@@ -1286,5 +1311,119 @@ either; until it does, the tables' own readers refuse a row out of form.
 | --- | --- |
 | `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the first day), `revision` |
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
-| `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
+| `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`, `sanitizers`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
 | `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |
+| `ci/sanitizer-regressions.tsv` | `sanitizer`, `kind`, `place`, `unit` (a find's key, as `ci/sanitizer-finds.tsv` writes it), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the find was) |
+| `ci/sanitizer-finds.tsv` | `sanitizer` (`address`, `thread`), `kind` (as the runtime names it: `heap-use-after-free`, `data race`), `place` (the culprit's `<file>:<line>`, or its library), `code` (`rust`, a find and a task; `foreign`, a C library's, no verdict), `unit` (the crate or `fuzz/<target>` whose programs reported it), `seen` (`YYYY-MM-DD`, the first day), `revision` (where it was last reported), `says` (the runtime's summary, at most 300 characters) |
+
+## The sanitizers
+
+AddressSanitizer and ThreadSanitizer run atomos's tests in the `sanitizers`
+stage, which no tier runs: the router's VM runs it once a day by its name,
+beside fuzzing and the mutants ("Scheduled jobs" above; decision 0259 §10
+and §13, Q-642). The targets and their limits are CONTRIBUTING §2's; how
+the stage chooses, runs and judges is `atomos_ci::sanitizers`, and here.
+
+**The targets.** The pinned release's `x86_64-unknown-linux-gnuasan` and
+`x86_64-unknown-linux-gnutsan`, a standard library built with each
+sanitizer, added by `cargo xtask setup --for sanitizers` -- `rustup target
+add`, as the person, into the toolchain the pin names -- and by a setup for
+every stage, which adds every stage's tools: a build VM or a laptop set up
+whole has them too. What holds is that no tier builds for them: every build
+is written to `target/sanitizers/` by the stage alone, which no tier runs,
+and no release is built for a target but `x86_64-unknown-linux-gnu`. A sanitizer's target is the host's machine and
+C library, so its builds take the host's libraries through pkg-config
+(`PKG_CONFIG_ALLOW_CROSS=1`, which pkg-config's crate asks of any target
+but the host's).
+
+**What each runs.** A decision table over three conditions of a crate of
+the workspace (`atomos_ci::sanitizers::selection`):
+
+| Rule | `unsafe` (a §3 exception) | A foreign library | A fuzz target | AddressSanitizer | ThreadSanitizer |
+| --- | --- | --- | --- | --- | --- |
+| 1 | yes | -- | -- | its tests | its tests |
+| 2 | no | yes | -- | its tests | -- |
+| 3 | no | no | yes | the target over its corpus | -- |
+| 4 | no | no | no | -- | -- |
+
+A crate holds `unsafe` where §3's allowlist names it (seven crates,
+`atomos_conformance::exception_crates`); it binds a foreign library where
+one of its own dependencies, normal or development, links a C library or
+reaches one through normal dependencies outside the workspace, at any
+depth: a package links one where it is named `-sys`, Cargo's convention
+for a binding, and has a build script, which is what links it, so that the
+pure Rust `linux-raw-sys` does not. The graph is the one that builds for
+`x86_64-unknown-linux-gnu`, as both targets do (`cargo metadata
+--filter-platform`), so that a dependency of another platform alone --
+`tempfile`'s on `windows-sys` -- binds nothing (47 crates on 2026-12-25:
+the GTK and GStreamer apps, the users of the compressors' and Wayland's
+bindings, the test kits). Every fuzz target runs over every input its
+committed corpus holds, as the `replay` stage runs it.
+ThreadSanitizer runs rule 1, and the tests of a named list of the crates
+that start threads of their own as their job, each with its reason
+(`selection::CONCURRENT`: the engine's worker pools, the image writer's
+compressors, the fetchers, the services that serve a connection a thread,
+and more): safe Rust has no data race, so that what it can find is in the
+`unsafe` code those threads drive -- the exceptions', the adopted crates'
+and the standard library's channels, locks and atomics. The binding
+crates' races would be the libraries' own -- every race it reported on the
+exceptions' tests was at a C library's frame (libaudit through PAM, Mesa's
+EGL, OpenSSL's Argon2 threads; measurement 0390). That is its blind spot:
+a library not built for it is not seen into, and a race there is reported
+at a foreign frame or not at all; nor does it report a lock-order
+inversion of `std`'s `Mutex`, which waits on a futex.
+
+**The breakers.** Each job first writes a crate of its own under
+`target/sanitizers/planted/`, in safe Rust, and runs its sanitizer's test
+of it: under AddressSanitizer a recursion without a bound, which the
+runtime reports as a `stack-overflow` in `planted::descend`; under
+ThreadSanitizer an allocation of 2 TiB, past the 1 TiB the runtime serves,
+reported as `allocation-size-too-big` in `planted::reserve` -- a data race
+needs `unsafe`, which a crate holds only by the owner's grant
+(D-20261223-0809-4), so that ThreadSanitizer's breaker proves its runtime
+linked, writing where the job reads and naming Rust's frames, not a race
+found. Both were run under their targets on atomos-build8 (measurement
+0390, runs 6 and 7). Neither proves a crate under test instrumented: the
+stack overflow is caught by the runtime's handler of the fault, and the
+allocation by its allocator, so that a crate built without the sanitizer
+would still pass its breaker while no find in it is possible; only an
+`unsafe` fixture -- a read past a buffer -- would prove the instrumentation,
+and D-20261223-0809-4 admits none. A job that does not see its breaker's
+report cannot find what it is for, and fails; so does one whose frames name no function, as without
+`llvm-symbolizer` they name a module and an offset alone.
+
+**The runtime's options.** Each unit -- a crate's tests, a fuzz target, the
+planted crate -- writes its reports into a directory of its own
+(`log_path`). AddressSanitizer runs with `detect_leaks=0`: a leak is no
+undefined behaviour in Rust, a child a test forks and ends by `exit` on
+purpose holds only the thread that forked, so that LeakSanitizer takes the
+harness's heap for lost, and the C++ libraries' own allocations at exit are
+theirs (all nine reports of the fuzz corpora were leaks). Both run with
+`allocator_may_return_null=1`, as a test of an allocation's failure asks
+for one. A fuzz input runs under the replay stage's limits but the address
+space's, which AddressSanitizer's shadow memory cannot live under.
+
+**The verdict.** Each report is read (`atomos_ci::sanitizers::report`),
+filed under its culprit, the first frame past the runtime's own that is
+atomos's, else the first with a source, and judged: a find, which fails the
+job and becomes a row of `ci/sanitizer-finds.tsv` (above), or a C library's,
+said with no verdict (decision 0259 §10). An AddressSanitizer report is a
+find wherever a frame of its stacks is Rust's -- a library reading past a
+buffer Rust's code handed it is that code's defect -- and a C library's
+only where none is; a ThreadSanitizer report is a C library's where its top
+frame is, its blind spot. A unit that fails with no report -- a test that
+lowers the address space, one that hands the target's name to a C
+compiler through bindgen, which knows it not -- is said, and stage 2 judges it on the
+target it is written for.
+
+**Its share of the router's VM.** Measured before the first run
+(REQ-CI-438; measurement 0390): a processor of the router's VM compiles
+about 3.5 times slower than one of atomos-build8, and a day's round, its
+builds counted as from new, takes about 6.2 hours of one for
+AddressSanitizer and 0.2 for ThreadSanitizer -- 4.4 % of the VM's 144
+processor-hours a day, the most of it the binding users' tests and
+builds. Its disk is the bound: the builds hold about 70 GB, where the VM
+has 7.2 GB free, so that the round does not run there until its disk is
+grown or the round made smaller (the owner's question of M0.135). The
+job's unit has systemd's default weight, above fuzzing's and the
+mutants', whose share it takes first.

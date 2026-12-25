@@ -437,7 +437,7 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
         });
     let mut graphs: Vec<(&str, Metadata)> = Vec::new();
     for (name, directory, cargo) in asked {
-        match metadata::asked(&directory, name, cargo) {
+        match metadata::asked(&directory, name, cargo, None) {
             Ok(mut metadata) => {
                 for package in &mut metadata.packages {
                     package.manifest_path = std::fs::canonicalize(&package.manifest_path)
