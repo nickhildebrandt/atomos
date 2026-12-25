@@ -170,6 +170,9 @@ msgstr "_Αντιγραφή"
 msgid "_Paste"
 msgstr "_Επικόλληση"
 
+msgid "Approximately"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "Equation"
 msgstr "Εξίσωση"
@@ -2371,6 +2374,19 @@ msgstr "Προηγούμενη Εξίσωση"
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
 msgstr "Επόμενη Εξίσωση"
+
+msgctxt "shortcuts dialog"
+msgid "Show Result as Fraction or Decimal"
+msgstr ""
+
+msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Fraction"
+msgstr ""
+
+msgid "Show as Mixed Number"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"

@@ -170,6 +170,9 @@ msgstr "_Copier"
 msgid "_Paste"
 msgstr "C_oller"
 
+msgid "Approximately"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "Equation"
 msgstr "Équation"
@@ -2375,6 +2378,19 @@ msgstr "Équation précédente"
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
 msgstr "Équation suivante"
+
+msgctxt "shortcuts dialog"
+msgid "Show Result as Fraction or Decimal"
+msgstr ""
+
+msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Fraction"
+msgstr ""
+
+msgid "Show as Mixed Number"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"

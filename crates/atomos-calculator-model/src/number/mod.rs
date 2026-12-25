@@ -16,7 +16,10 @@
 //! The operations keep upstream's names where those are words and its
 //! semantics everywhere, with the corrections the porting specification
 //! lists in section 13: an exact rational is kept through integer powers
-//! too, a square root of a negative real is exactly imaginary, and an exact
+//! too -- and, so that an exact result is shown as one (Q-601), through the
+//! absolute value, the integer and fractional components, floor, ceiling,
+//! rounding, a root that is rational and the factorial of an integer --
+//! a square root of a negative real is exactly imaginary, and an exact
 //! rational that grows beyond [`EXACT_BITS`] falls back to the float rather
 //! than taking the memory.
 //!
@@ -525,7 +528,29 @@ impl Number {
     /// Accuracy: correctly rounded (nearest, ties to even), MPC's modulus; exact for a real.
     #[must_use]
     pub fn absolute(&self) -> Self {
-        Self::of_real(self.value.absolute(self.precision()))
+        self.exactly(
+            |exact| {
+                if exact.numerator().is_negative() {
+                    -exact
+                } else {
+                    exact.clone()
+                }
+            },
+            || Self::of_real(self.value.absolute(self.precision())),
+        )
+    }
+
+    /// The number of an operation on its exact rational, where it keeps
+    /// one, else `inexact`, the operation on its float.
+    fn exactly(
+        &self,
+        operation: impl FnOnce(&Rational) -> Rational,
+        inexact: impl FnOnce() -> Self,
+    ) -> Self {
+        match &self.exact {
+            Some(exact) => Self::of_rational(self.precision(), operation(exact)),
+            None => inexact(),
+        }
     }
 
     /// The argument of the complex number, in the angle unit; that of a
@@ -573,7 +598,10 @@ impl Number {
     /// Accuracy: exact: MPFR's truncation at the part's own precision, which holds it.
     #[must_use]
     pub fn integer_component(&self) -> Self {
-        Self::of_real(self.value.real().truncation(self.precision()))
+        self.exactly(
+            |exact| Rational::from(truncated(exact)),
+            || Self::of_real(self.value.real().truncation(self.precision())),
+        )
     }
 
     /// The real part less its integer part, of the real part's sign
@@ -581,7 +609,10 @@ impl Number {
     /// Accuracy: exact: MPFR's fractional part at the part's own precision, which holds it.
     #[must_use]
     pub fn fractional_component(&self) -> Self {
-        Self::of_real(self.value.real().fractional_part(self.precision()))
+        self.exactly(
+            |exact| exact - Rational::from(truncated(exact)),
+            || Self::of_real(self.value.real().fractional_part(self.precision())),
+        )
     }
 
     /// `x - \u{230a}x\u{230b}` (`{x}`).
@@ -620,7 +651,10 @@ impl Number {
         if self.is_complex() {
             return Err(Error::mathematical(text::CEILING_REAL));
         }
-        Ok(Self::of_real(self.value.real().ceiling(self.precision())))
+        Ok(self.exactly(
+            |exact| Rational::from(ceiled(exact)),
+            || Self::of_real(self.value.real().ceiling(self.precision())),
+        ))
     }
 
     /// `[x]`: the nearest integer, a half away from zero.
@@ -634,8 +668,9 @@ impl Number {
         if self.is_complex() {
             return Err(Error::mathematical(text::ROUND_REAL));
         }
-        Ok(Self::of_real(
-            self.value.real().nearest_integer(self.precision()),
+        Ok(self.exactly(
+            |exact| Rational::from(nearest(exact)),
+            || Self::of_real(self.value.real().nearest_integer(self.precision())),
         ))
     }
 
@@ -789,12 +824,21 @@ impl Number {
             return Err(Error::mathematical(text::ZEROTH_ROOT));
         }
         let precision = self.precision();
+        let order = degree.unsigned_abs();
+        let rational_root = self
+            .exact
+            .as_ref()
+            .and_then(|exact| exact_root(exact, order))
+            .filter(|root| degree > 0 || !root.is_zero());
+        if let Some(root) = rational_root {
+            let root = if degree < 0 { root.reciprocal() } else { root };
+            return Ok(Self::of_rational(precision, root));
+        }
         let radicand = if degree < 0 {
             self.value.reciprocal(precision)
         } else {
             self.value.clone()
         };
-        let order = degree.unsigned_abs();
         let odd = order % 2 == 1;
         if !self.is_complex() && (!self.is_negative() || odd) {
             return Ok(Self::of_real(real_root(radicand.real(), order)));
@@ -862,6 +906,19 @@ impl Number {
             return Err(Error::mathematical(text::FACTORIAL_NEGATIVE));
         }
         self.check_magnitude(budget, budget.limits().factorial, text::FACTORIAL_TOO_LARGE)?;
+        let natural = self
+            .exact
+            .as_ref()
+            .filter(|exact| *exact.denominator() == 1)
+            .and_then(|exact| exact.numerator().to_u32())
+            .filter(|natural| {
+                u64::from(*natural).saturating_mul(u64::from(natural.bit_width()))
+                    <= u64::from(EXACT_BITS)
+            })
+            .and_then(Integer::factorial);
+        if let Some(factorial) = natural {
+            return Ok(Self::of_rational(precision, Rational::from(factorial)));
+        }
         let argument = self.value.real().sum(&Float::from(1), precision);
         let result = Self::of_real(argument.gamma(precision));
         underflow_unless(result, false)
@@ -962,7 +1019,10 @@ impl Number {
 
     /// The floor of the real part, which every real has.
     pub(crate) fn floor_real(&self) -> Self {
-        Self::of_real(self.value.real().floor(self.precision()))
+        self.exactly(
+            |exact| Rational::from(floored(exact)),
+            || Self::of_real(self.value.real().floor(self.precision())),
+        )
     }
 
     /// `x \u{f7} n` for an integer `n`.
@@ -1005,6 +1065,74 @@ impl Number {
         }
         Ok(remainder)
     }
+}
+
+/// A rational's integer part, towards zero.
+fn truncated(value: &Rational) -> Integer {
+    value.numerator() / value.denominator()
+}
+
+/// The greatest integer not above a rational.
+fn floored(value: &Rational) -> Integer {
+    let integer = truncated(value);
+    if value.numerator().is_negative() && *value.denominator() != 1 {
+        integer - &Integer::from(1)
+    } else {
+        integer
+    }
+}
+
+/// The least integer not below a rational.
+fn ceiled(value: &Rational) -> Integer {
+    let integer = truncated(value);
+    if !value.numerator().is_negative() && *value.denominator() != 1 {
+        integer + &Integer::from(1)
+    } else {
+        integer
+    }
+}
+
+/// The integer nearest a rational, a half away from zero as MPFR's
+/// `mpfr_round`: `\u{230a}(2|p| + q) \u{f7} 2q\u{230b}`, signed.
+fn nearest(value: &Rational) -> Integer {
+    let two = Integer::from(2);
+    let doubled = value.numerator().clone().absolute() * &two + value.denominator();
+    let magnitude = &doubled / &(value.denominator() * &two);
+    if value.numerator().is_negative() {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
+/// The real `order`-th root of a rational where it is a rational too: the
+/// roots of its numerator and denominator, each raised back to be sure; a
+/// negative rational's for an odd order only.
+fn exact_root(value: &Rational, order: u64) -> Option<Rational> {
+    let order = u32::try_from(order).ok()?;
+    let negative = value.numerator().is_negative();
+    if negative && order % 2 == 0 {
+        return None;
+    }
+    let numerator = integer_root(&value.numerator().clone().absolute(), order)?;
+    let denominator = integer_root(value.denominator(), order)?;
+    let root = Rational::fraction(numerator, denominator);
+    Some(if negative { -root } else { root })
+}
+
+/// The `order`-th root of a natural number where it is an integer: the
+/// nearest integer to a float that holds every bit of the root, raised
+/// back. A number of fewer bits than the order has the root 0 or 1 alone,
+/// which is found without a power of that order.
+fn integer_root(value: &Integer, order: u32) -> Option<Integer> {
+    if value.significant_bits() < u64::from(order) {
+        return (*value <= 1).then(|| value.clone());
+    }
+    let precision = u32::try_from(value.significant_bits() / u64::from(order) + 64).ok()?;
+    let candidate = Float::with_integer(precision, value)
+        .root(order, precision)
+        .to_integer()?;
+    (candidate.power(order).as_ref() == Some(value)).then_some(candidate)
 }
 
 /// `base^exponent` exactly, if the result stays within [`EXACT_BITS`]. Zero

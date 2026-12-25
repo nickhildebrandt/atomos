@@ -3,13 +3,15 @@
 <!-- The Calculator's own icons, compiled by make-resource.sh into
      calculator.gresource (decision 0109): the views' symbolic icons, the
      picker's and the tabs' (roadmap M12.53), drawn for the port; upstream
-     had no views to show. Under the prefix the program gives
+     had no views to show; and the switch of a result between its decimal
+     and its fractions (Q-601), which upstream had none of. Under the prefix the program gives
      IconTheme::add_resource_path. -->
 <gresources>
   <gresource prefix="/de/ts13/atomos/Calculator">
     <file preprocess="xml-stripblanks">icons/scalable/actions/calculator-basic-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/calculator-conversion-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/calculator-financial-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/calculator-fraction-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/calculator-programming-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/calculator-scientific-symbolic.svg</file>
   </gresource>

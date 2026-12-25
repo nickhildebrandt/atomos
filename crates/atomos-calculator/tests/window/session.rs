@@ -12,7 +12,6 @@ use atomos_calculator::application;
 use atomos_calculator::session::{Restored, Session};
 use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
-use atomos_calculator_model::history::Calculation;
 use atomos_calculator_model::workspace::worksheet::{self, KeptWindow};
 use atomos_desktop_testkit::picture;
 
@@ -70,7 +69,10 @@ pub(crate) fn written_and_reopened() {
         (first.selected, first.height, first.maximised),
         (1, 600, false)
     );
-    assert_eq!(first.sheets[0].calculations, [Calculation::new("1+1", "2")]);
+    assert_eq!(
+        first.sheets[0].calculations,
+        [super::shown_exactly("1+1", "2")]
+    );
     assert_eq!(
         first.sheets[1].view,
         atomos_calculator_model::workspace::view::View::Scientific

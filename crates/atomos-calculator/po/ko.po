@@ -170,6 +170,9 @@ msgstr "복사(_C)"
 msgid "_Paste"
 msgstr "붙여넣기(_P)"
 
+msgid "Approximately"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "Equation"
 msgstr "수식"
@@ -2355,6 +2358,19 @@ msgstr "이전 수식"
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
 msgstr "다음 수식"
+
+msgctxt "shortcuts dialog"
+msgid "Show Result as Fraction or Decimal"
+msgstr ""
+
+msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Fraction"
+msgstr ""
+
+msgid "Show as Mixed Number"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"
