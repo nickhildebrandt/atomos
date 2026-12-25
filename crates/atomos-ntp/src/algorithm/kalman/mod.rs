@@ -332,19 +332,20 @@ impl KalmanClockController {
     /// The selection and the combination at `time`, and what follows for
     /// the clock at `now`.
     fn update_clock(&mut self, time: NtpTimestamp, now: NtpTimestamp) -> StateUpdate {
-        // Every estimate must be of the same moment: a source ahead of it
-        // waits for the next.
-        if self
+        // Every estimate of the same moment, the latest any source was
+        // measured at: one handed over after a later one is moved forward
+        // to it, as every other is.
+        let time = self
             .sources
             .values()
             .filter_map(|(snapshot, _)| snapshot.map(|snapshot| snapshot.state.time))
-            .any(|source_time| time.is_before(source_time))
-        {
-            return StateUpdate {
-                time_snapshot: Some(self.timedata),
-                ..StateUpdate::default()
-            };
-        }
+            .fold(time, |latest, source_time| {
+                if latest.is_before(source_time) {
+                    source_time
+                } else {
+                    latest
+                }
+            });
         for (snapshot, _) in self.sources.values_mut() {
             if let Some(snapshot) = snapshot {
                 snapshot.state = snapshot.state.progress_time(time, snapshot.wander);
@@ -1047,8 +1048,13 @@ pub(super) mod tests {
         assert_eq!(removed, StateUpdate::default());
     }
 
+    /// Verifies: M5.197. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_word_older_than_another_source_s_waits_for_the_next() {
+    fn a_word_older_than_another_source_s_counts_at_the_later_moment() {
+        // Upstream left a word measured before another source's latest to
+        // wait for its source's next poll; it is taken at once, moved
+        // forward to the later moment, and the two step the clock -- the
+        // estimate's moment the later one, moved with the step.
         let mut controller = controller(0.0);
         let mut ahead = said(1, 2.0);
         let later = now() + NtpDuration::from_seconds(1.0);
@@ -1056,9 +1062,19 @@ pub(super) mod tests {
         ahead.inner.last_update = later;
         controller.source_message(SourceId(1), ahead, now());
         let behind = controller.source_message(SourceId(2), said(2, 2.0), now());
-        assert_eq!(behind.clock, []);
-        assert_eq!(behind.used_sources, None);
-        assert_eq!(behind.time_snapshot, Some(controller.timedata()));
+        let [ClockAction::Step(step), ..] = behind.clock.as_slice() else {
+            panic!("no step first: {:?}", behind.clock);
+        };
+        assert!((step.to_seconds() - 2.0).abs() < 1e-6, "{step:?}");
+        assert_eq!(
+            behind.used_sources.as_ref().map(Vec::len),
+            Some(2),
+            "{behind:?}"
+        );
+        assert_eq!(
+            controller.timedata().root_variance_base_time,
+            later + NtpDuration::from_seconds(step.to_seconds())
+        );
     }
 
     #[test]

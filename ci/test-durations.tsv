@@ -40,6 +40,7 @@ crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(1)	the fault inject
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(91 * 24)	the fault injected: the time saved 91 days before the true time, the real-time clock dead, past the journal's 90 days of keeping
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(7 * 24)	the fault injected: the time saved rolled back a week, the real-time clock dead, which the raise goes no further than
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(24)	the fault injected: the time saved a day ahead of the true time, the real-time clock dead, which one step back corrects
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(3)	the claim: the step at most this long after the last keys agreed before it, by the console's monotonic times, which the clock is set within where two operators answer (M5.197)
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(48)	the least the time saved lies after the image's date, which the world is dated by so that a raise is told from PID 1's start
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
@@ -628,6 +629,7 @@ crates/atomos-modules/tests/firewall.rs	Duration::from_secs(1)	REQ-FIREWALL-6's 
 crates/atomos-ntp/src/source.rs	Duration::from_secs(6)	a moment past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-ntp/src/time.rs	Duration::from_millis(2500)	a length converted to NTP's fixed point
 crates/atomos-ntp/src/time.rs	Duration::from_secs(3)	the distance between two monotonic moments, measured either way
+crates/atomos-ntp/tests/synchronisation.rs	Duration::from_secs(16)	a moment, the next poll's at the shortest interval, at which a replayed answer is handed over again
 crates/atomos-ntp/src/time.rs	Duration::from_secs(1)	the shortest poll interval a timer waits, a second
 crates/atomos-ntp/src/time.rs	Duration::from_secs(64)	a poll interval of 2^6 seconds as a timer's length
 crates/atomos-ntp/src/server/cookie.rs	Duration::from_secs(1)	a second past the moment a key falls due, at which the eighth turn is made

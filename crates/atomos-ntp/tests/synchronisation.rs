@@ -28,6 +28,8 @@ use atomos_ntp::packet::{Answer, NtpLeapIndicator, read};
 use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession};
 use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
+use atomos_testkit::floats;
+use proptest::prelude::{prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 /// The answer of a key exchange server: NTP version 4, SIV-CMAC-256,
 /// eight cookies.
@@ -304,4 +306,291 @@ fn a_liar_near_with_the_shortest_round_trip_pulls_the_clock_no_further_than_the_
         );
         assert!(system.system_snapshot().synchronised, "{lie}");
     }
+}
+
+/// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+#[test]
+fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
+    // Two operators' servers asked round after round; each round the
+    // second answer handed over was measured a little before the first --
+    // its request sent first, its answer read after the other's. Upstream
+    // dropped such an answer until its source's next poll and then moved
+    // it forward a whole interval at a frequency as uncertain as ten
+    // seconds a second, out of every selection, round after round until
+    // both filters had their eighth sample: two minutes at 16 s. Every
+    // estimate is now taken at the latest moment and a starting source's
+    // frequency is as uncertain as the filter's own start, so the first
+    // round steps, however the answers fall, at 16 s and in a burst's 2 s.
+    for interval in [16_u64, 2] {
+        for earlier in [0.000_02, 0.005, 0.020] {
+            let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
+            let mut system = System::new(
+                Synchronisation::default(),
+                AlgorithmConfiguration::default(),
+                0.0,
+            );
+            let server = keys(response.algorithm);
+            let base = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+            let start = NtpInstant::now();
+            let mut sources: Vec<(SourceId, NtpSource)> = (1..=2)
+                .map(|index| {
+                    let id = SourceId(index);
+                    let (client_to_server, server_to_client) = keys(response.algorithm);
+                    let (source, _) = system.create_ntp_source(
+                        id,
+                        (Some(Operator(index)), Validity::Current),
+                        SourceConfiguration::default(),
+                        (
+                            IpAddr::from([192, 0, 2, 100]),
+                            SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
+                        ),
+                        NtsSession::new(
+                            client_to_server,
+                            server_to_client,
+                            response.cookies.clone(),
+                        ),
+                    );
+                    (id, source)
+                })
+                .collect();
+            let mut stepped_in = None;
+            // Until the first step, which the sources are never told of.
+            'rounds: for round in 0..9_u64 {
+                let elapsed = round * interval;
+                let now = start + std::time::Duration::from_secs(elapsed);
+                let read_at = base
+                    + NtpDuration::from_seconds(f64::from(u32::try_from(elapsed).expect("small")));
+                for (position, (id, source)) in sources.iter_mut().enumerate() {
+                    let at = if position == 0 {
+                        read_at
+                    } else {
+                        read_at - NtpDuration::from_seconds(earlier)
+                    };
+                    let actions = poll(source, &server, (at, now), Travel::even(2.0, 0.001));
+                    let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+                        panic!("an update: {actions:?}");
+                    };
+                    let clock: Vec<ClockAction> = system
+                        .handle_source_update(*id, *update, at)
+                        .into_iter()
+                        .filter_map(|action| match action {
+                            SystemAction::Clock(action) => Some(action),
+                            _ => None,
+                        })
+                        .collect();
+                    if stepped(&clock).is_some() {
+                        stepped_in = Some(round);
+                        break 'rounds;
+                    }
+                }
+            }
+            assert_eq!(
+                stepped_in,
+                Some(0),
+                "every {interval} s, the second answer {earlier} s earlier"
+            );
+            assert!(system.system_snapshot().synchronised);
+        }
+    }
+}
+
+/// A server's source asking the time: its id, its operator and how its
+/// answer travels, its answer read `moment` seconds after a round's start.
+#[derive(Clone, Copy)]
+struct Asked {
+    operator: u32,
+    travel: Travel,
+    moment: f64,
+}
+
+/// One round of `servers`' first answers, handed to a system that sets the
+/// clock where two operators agree in the order `order` names them: the
+/// steps it told, the sources it used and whether it is synchronised.
+fn handed(servers: &[Asked], order: &[usize]) -> (Vec<f64>, Vec<SourceId>, bool) {
+    let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
+    let mut system = System::new(
+        Synchronisation::default(),
+        AlgorithmConfiguration::default(),
+        0.0,
+    );
+    let server = keys(response.algorithm);
+    let base = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+    let now = NtpInstant::now();
+    let mut sources: Vec<NtpSource> = servers
+        .iter()
+        .enumerate()
+        .map(|(index, asked)| {
+            let (client_to_server, server_to_client) = keys(response.algorithm);
+            system
+                .create_ntp_source(
+                    SourceId(u32::try_from(index + 1).expect("small")),
+                    (Some(Operator(asked.operator)), Validity::Current),
+                    SourceConfiguration::default(),
+                    (
+                        IpAddr::from([192, 0, 2, 100]),
+                        SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
+                    ),
+                    NtsSession::new(client_to_server, server_to_client, response.cookies.clone()),
+                )
+                .0
+        })
+        .collect();
+    let mut steps = Vec::new();
+    for &index in order {
+        let asked = servers[index];
+        let at = base + NtpDuration::from_seconds(asked.moment);
+        let actions = poll(&mut sources[index], &server, (at, now), asked.travel);
+        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+            panic!("an update: {actions:?}");
+        };
+        let id = SourceId(u32::try_from(index + 1).expect("small"));
+        steps.extend(
+            system
+                .handle_source_update(id, *update, at)
+                .into_iter()
+                .filter_map(|action| match action {
+                    SystemAction::Clock(ClockAction::Step(step)) => Some(step.to_seconds()),
+                    _ => None,
+                }),
+        );
+    }
+    let mut used = system.used_sources().to_vec();
+    used.sort_unstable();
+    (steps, used, system.system_snapshot().synchronised)
+}
+
+/// Every order of `count` items.
+fn orders(count: usize) -> Vec<Vec<usize>> {
+    if count == 0 {
+        return vec![Vec::new()];
+    }
+    let mut all = Vec::new();
+    for rest in orders(count - 1) {
+        for at in 0..=rest.len() {
+            let mut order = rest.clone();
+            order.insert(at, count - 1);
+            all.push(order);
+        }
+    }
+    all
+}
+
+proptest! {
+    /// Verifies: M5.197. Technique: property. Oracle: relation.
+    #[test]
+    fn answers_handed_over_in_any_order_set_the_clock_alike(
+        moments in proptest::collection::vec(floats::within(-0.020..0.020f64), 3),
+        round_trips in proptest::collection::vec(floats::within(0.000_2..0.040f64), 3),
+        noise in proptest::collection::vec(floats::within(-0.000_1..0.000_1f64), 2),
+        liar in proptest::option::of(prop_oneof![
+            floats::within(-3600.0..-1.0f64),
+            floats::within(1.0..3600.0f64),
+        ]),
+    ) {
+        // Two honest operators two seconds ahead, each measured at its own
+        // moment of a round, and perhaps a liar's server far off: in every
+        // order the answers are handed over in, one step, the same to the
+        // microsecond, from the honest operators alone -- the liar outvoted
+        // wherever it comes, an older answer never left out.
+        let mut servers: Vec<Asked> = (0..2)
+            .map(|index| Asked {
+                operator: u32::try_from(index + 1).expect("small"),
+                travel: Travel::even(2.0 + noise[index], round_trips[index]),
+                moment: moments[index],
+            })
+            .collect();
+        if let Some(lie) = liar {
+            servers.push(Asked {
+                operator: 3,
+                travel: Travel::even(2.0 + lie, round_trips[2]),
+                moment: moments[2],
+            });
+        }
+        let mut first: Option<f64> = None;
+        for order in orders(servers.len()) {
+            let (steps, used, synchronised) = handed(&servers, &order);
+            prop_assert_eq!(steps.len(), 1, "{:?}: {:?}", order, steps);
+            let step = steps[0];
+            prop_assert!((step - 2.0).abs() <= 0.000_1 + 1e-6, "{:?}: {}", order, step);
+            prop_assert_eq!(&used, &[SourceId(1), SourceId(2)], "{:?}", order);
+            prop_assert!(synchronised);
+            let first = *first.get_or_insert(step);
+            prop_assert!((step - first).abs() < 1e-6, "{:?}: {} against {}", order, step, first);
+        }
+    }
+}
+
+/// Verifies: M5.197. Technique: fault-injection. Oracle: specification.
+#[test]
+fn an_answer_handed_over_again_is_refused_by_its_source() {
+    // A replayed answer -- the same bytes once more -- is refused by the
+    // source before the system sees it, apart from the moment the system
+    // takes its estimates at: only the first reaches it.
+    let response = key_exchange::read(&key_exchange_answer()).expect("an answer");
+    let mut system = System::new(
+        Synchronisation::default(),
+        AlgorithmConfiguration::default(),
+        0.0,
+    );
+    let server = keys(response.algorithm);
+    let (client_to_server, server_to_client) = keys(response.algorithm);
+    let (mut source, _) = system.create_ntp_source(
+        SourceId(1),
+        (Some(Operator(1)), Validity::Current),
+        SourceConfiguration::default(),
+        (
+            IpAddr::from([192, 0, 2, 100]),
+            SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
+        ),
+        NtsSession::new(client_to_server, server_to_client, response.cookies.clone()),
+    );
+    let now = NtpInstant::now();
+    let actions = source.handle_timer(now).expect("a request");
+    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+        panic!("a request first: {actions:?}");
+    };
+    let sent = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+    let back = read(request, &server.0)
+        .expect("a request the server reads")
+        .answer(
+            &said(sent, Travel::even(2.0, 0.001)),
+            &[vec![0xC0; 64]],
+            &server.1,
+        )
+        .expect("an answer");
+    let received = sent + NtpDuration::from_seconds(0.001);
+    let first = source.handle_incoming(&back, now, sent, received);
+    assert!(
+        matches!(first.as_slice(), [NtpSourceAction::UpdateSystem(_)]),
+        "{first:?}"
+    );
+    // The next request outstanding, the first answer again is refused as
+    // answering none of it; a fresh answer to it is taken.
+    let later = now + std::time::Duration::from_secs(16);
+    let actions = source.handle_timer(later).expect("a request");
+    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+        panic!("a second request: {actions:?}");
+    };
+    let sent_again = sent + NtpDuration::from_seconds(16.0);
+    let received_again = sent_again + NtpDuration::from_seconds(0.001);
+    let again = source.handle_incoming(&back, later, sent_again, received_again);
+    assert!(
+        again
+            .iter()
+            .all(|action| !matches!(action, NtpSourceAction::UpdateSystem(_))),
+        "{again:?}"
+    );
+    let fresh = read(request, &server.0)
+        .expect("a request the server reads")
+        .answer(
+            &said(sent_again, Travel::even(2.0, 0.001)),
+            &[vec![0xC1; 64]],
+            &server.1,
+        )
+        .expect("an answer");
+    let taken = source.handle_incoming(&fresh, later, sent_again, received_again);
+    assert!(
+        matches!(taken.as_slice(), [NtpSourceAction::UpdateSystem(_)]),
+        "{taken:?}"
+    );
 }

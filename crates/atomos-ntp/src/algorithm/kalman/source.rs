@@ -179,10 +179,6 @@ pub(crate) struct AveragingBuffer {
     next: usize,
 }
 
-/// The frequency uncertainty a snapshot of a filter still starting up is
-/// given: none at all, in effect.
-const INITIALISATION_FREQUENCY_UNCERTAINTY: f64 = 100.0;
-
 /// The upper tail of the chi-squared distribution of one degree of freedom
 /// at `chi`, by Abramowitz and Stegun's 7.1.26 for the error function.
 fn chi_1(chi: f64) -> f64 {
@@ -336,6 +332,16 @@ fn initial_variance(max_roundtrip: f64) -> f64 {
     sqr(max_roundtrip / 2.0)
 }
 
+/// The variance of a filter's frequency from its first sample until the
+/// Kalman filter has measured it, in seconds a second squared: the one
+/// value both the estimate of a filter still starting up and the Kalman
+/// filter's start read, so that they cannot part again. Upstream gave the
+/// former 100, ten seconds a second, which made an estimate moved forward
+/// to another source's moment useless after some 12 ms (decision 0153
+/// item 6).
+fn initial_frequency_variance(algorithm: &AlgorithmConfiguration) -> f64 {
+    sqr(algorithm.initial_frequency_uncertainty)
+}
 
 /// A filter's first eight measurements, averaged before the Kalman filter
 /// starts from them: until then the source's estimate is their mean, its
@@ -569,7 +575,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
                             state: Vector::new_vector([filter.initial_offset.mean(), 0.]),
                             uncertainty: Matrix::new([
                                 [filter.initial_offset.variance(), 0.],
-                                [0., sqr(algorithm.initial_frequency_uncertainty)],
+                                [0., initial_frequency_variance(algorithm)],
                             ]),
                             time: measurement.localtime,
                         },
@@ -649,7 +655,7 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone
                         ]),
                         uncertainty: Matrix::new([
                             [initial_variance(max_roundtrip), 0.0],
-                            [0.0, INITIALISATION_FREQUENCY_UNCERTAINTY],
+                            [0.0, initial_frequency_variance(algorithm)],
                         ]),
                         time: last_measurement.localtime,
                     },
@@ -886,7 +892,8 @@ mod tests {
         // RFC 5905 section 8's bound, taken as the standard deviation: half
         // the longest round trip so far, never the round trip's seconds
         // taken as the variance, as upstream's form had (decision 0153
-        // item 6).
+        // item 6). Its frequency as uncertain as the Kalman filter's start,
+        // 100 ppm, never ten seconds a second.
         let start = NtpInstant::now();
         let mut filter = filter();
         for (sample, (round_trip, longest)) in [(0.040, 0.040), (0.010, 0.040), (0.120, 0.120)]
@@ -903,6 +910,8 @@ mod tests {
                 "after {round_trip} s: {uncertainty}"
             );
             assert!((message.inner.delay - longest).abs() < 1e-6);
+            let frequency = message.inner.state.frequency_variance().sqrt();
+            assert!((frequency - 100e-6).abs() < 1e-12, "{frequency}");
         }
         assert!((initial_variance(0.2) - 0.01).abs() < 1e-15);
     }

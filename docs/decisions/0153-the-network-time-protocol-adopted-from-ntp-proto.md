@@ -5,7 +5,8 @@
 per operator, time-service Q1); the crate's shape, its interface and the
 changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 §7, §11d · roadmap M5.151 · amended 2026-12-25, a starting filter's
-uncertainty (item 6's third, the builder's; M5.197) ·
+uncertainty and the moment of the estimates (item 6's third and fourth,
+the builder's; M5.197) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -119,7 +120,7 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
    before it can ask for the same step twice. The error estimates carry
    the offset still to be corrected, which the clock is off by until a
    slew has taken it away.
-6. **Three faults of upstream's corrected.**
+6. **Four faults of upstream's corrected.**
    - A source's filter passes over a measurement whose round trip is an
      outlier, unless the one before was passed over too. Upstream never
      clears that flag after a good measurement, so after the first outlier
@@ -159,6 +160,43 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
      millisecond beside honest operators, a liar just inside and just
      outside honest intervals of 40 ms round trips, and an answer held back
      150 ms one way.
+   - Every estimate is taken at the latest moment any source was measured
+     at, and a starting filter's frequency is as uncertain as the Kalman
+     filter's own start, 100 ppm (amended 2026-12-25, M5.197). Upstream
+     left an answer measured before another source's latest -- its
+     request sent first, its answer read second, microseconds apart -- to
+     wait for its source's next poll, and then moved that estimate forward
+     the whole interval with a starting frequency uncertainty of 100,
+     seconds a second squared: ten seconds a second, which takes any
+     estimate moved more than some 12 ms out of the selection. Where the
+     answers fell in that order, as they do by chance in every round
+     alike, no two sources were taken together before both had eight
+     samples: the clocked tests' second mode on atomos-build17, some
+     100 s longer in about one run of four, and on develop on
+     atomos-build20 and -5 the clock set some 116 s after the keys
+     instead of 0.1 s in 7 starts of 70, with first round trips of 0.3 to
+     1.0 ms, so the round trip was not its cause (2026-12-25; the
+     selection's word printed on atomos-build21 showed the answer left to
+     wait and then outside it). Corrected, 32 starts, 6 of them out of
+     order, set the clock 0.1 to 0.3 s after the keys. A source's own
+     estimate is moved forward only, never back, as before; the selection
+     and the quorum are untouched. On a virtual machine a server's first
+     answers now count beside the hypervisor's clock, which reads every
+     second and left every answer measured before its latest reading to
+     wait; two operators may outvote it from their first answers, as they
+     may later. What holds it: answers handed over in every order give
+     one step, alike to the microsecond, from the honest operators alone,
+     a liar's server anywhere within an hour among them -- a property over
+     generated moments, round trips and liars; an answer measured first
+     and handed over second counts at once; a replayed answer, the next
+     request outstanding, is refused by its source before the selection
+     sees it. What was not shown: that upstream's forms never took a liar
+     -- run against them, the property failed by a step that never came,
+     in the case it was reduced to, and no more was asked of them.
+     Upstream's newest stable release, 1.9.0, still has both rules
+     (`ntp-proto/src/algorithm/kalman/mod.rs` lines 107 to 119,
+     `source.rs` lines 270 and 834 to 835); its 2.0 line's estimator has
+     neither (`ci/adopted.tsv`).
 7. **A negative acknowledgement counts.** A source asks for a new key
    exchange (`NtpSourceAction::Reset`) when its cookies are gone, when
    three polls in a row went unanswered -- as upstream -- and after two

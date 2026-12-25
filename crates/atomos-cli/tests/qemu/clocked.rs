@@ -75,6 +75,20 @@ use crate::acceptance::vm::{alone_in_a_project, assembled, changed_in_its_projec
 /// nanoseconds.
 const STEPPED: &str = "the clock stepped by ";
 
+/// What the synchronising process says once keys are agreed with a
+/// server.
+const KEYS_AGREED: &str = "atomos-time: keys agreed with ";
+
+/// How long after the last keys agreed before it the step may come where
+/// two operators answer over a short path: their first answers set the
+/// clock (decision 0153 item 6, M5.197). Measured 2026-12-25 in 32 such starts,
+/// each source order among them, on atomos-build18 and -21 under the lane's
+/// load: 0.1 to 0.3 s; before the correction 7 starts of 70 took some
+/// 116 s and 2 a poll later, 16 s. Ten times the most measured, and short
+/// of one poll's 16 s, so that a round lost fails -- a first answer lost on
+/// the virtual link fails it as well, by design.
+const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
+
 /// What the steerer says of each step it refuses.
 const REFUSED_A_STEP: &str = "refused a step of ";
 
@@ -679,6 +693,33 @@ fn stepped_once(told: &str) -> (i128, u64) {
         panic!("stepped {} times, not once:\n{told}", steps.len());
     };
     step
+}
+
+/// That the one step in `told` came within [`SET_AFTER_THE_KEYS`] of the
+/// last keys agreed before it, by the console's monotonic times: a second
+/// operator's key exchange asked again is its own wait, not this one.
+fn stepped_soon_after_the_keys(told: &str) {
+    let (_, stepped_at) = stepped_once(told);
+    let keys: Vec<u64> = told
+        .lines()
+        .filter(|line| line.contains(KEYS_AGREED))
+        .filter_map(monotonic_microseconds)
+        .collect();
+    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
+    // Lines of two processes reach the console in the order journald
+    // forwards them: keys said after the step that followed them count as
+    // no wait at all.
+    let keys_at = keys
+        .iter()
+        .copied()
+        .filter(|at| *at <= stepped_at)
+        .max()
+        .unwrap_or(stepped_at);
+    let after = Duration::from_micros(stepped_at - keys_at);
+    assert!(
+        after <= SET_AFTER_THE_KEYS,
+        "stepped {after:?} after the last keys agreed, past {SET_AFTER_THE_KEYS:?}:\n{told}"
+    );
 }
 
 /// That the machine behind `port`, asked as root by `key`, reads the
@@ -1673,6 +1714,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
         }
     }
     let (step, _) = stepped_once(&told);
+    stepped_soon_after_the_keys(&told);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     assert!(
         !told.contains(REFUSED_A_STEP),
@@ -1725,6 +1767,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
         "a certificate was taken as lapsed:\n{told}"
     );
     let (step, _) = stepped_once(&told);
+    stepped_soon_after_the_keys(&told);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(
         &said,

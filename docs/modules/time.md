@@ -196,10 +196,15 @@ still the writable layer in memory and no pool is imported
   first answer, its offset as uncertain as half its round trip -- within
   which an NTP measurement lies of the true offset, however unevenly the
   delay falls on the two ways (RFC 5905 section 8) -- so that the
-  selection's quarter of a second holds a path of up to 200 ms
+  selection's quarter of a second holds a path of up to 200 ms; and every
+  estimate is taken at the latest moment any source was measured at, a
+  starting source's frequency as uncertain as the filter's own start
   ([decision 0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md),
-  item 6; M5.197). Upstream's form took no source over some 15 ms until
-  its eighth sample, two minutes on at 16 s apart.
+  item 6; M5.197). Upstream's forms took no source over some 15 ms until
+  its eighth sample, and none at all, over any path, where an answer
+  measured first was handed over second: two minutes on, at 16 s apart.
+  The second set a loaded virtual machine's clock some 100 s late in one
+  start of four.
 
 A saved time rolled back raises the clock less; one in the future is
 bounded by the image's horizon and stepped back by the first authenticated
