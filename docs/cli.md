@@ -1069,60 +1069,59 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 53 steps
- ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/53] Check schema and coherence                                                          0.0 s
- ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/53] Check secret references against the vault                                           0.0 s
- ✓ [ 5/53] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/53] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/53] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 8/53] Derive build plan                                                                   0.0 s
- ✓ [ 9/53] Check build sandbox                                                                 0.0 s
- ✓ [10/53] Verify signed Debian archive release                                                1.5 s
- ✓ [11/53] Read package indexes                                                                0.7 s
- ✓ [12/53] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/53] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/53] Install the system bus (dbus)                                                      cached
- ✓ [15/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/53] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/53] Install Linux kernel, microcode and firmware                                       cached
- ✓ [18/53] Install manual page viewer (man-db)                                                cached
- ✓ [19/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/53] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
- ✓ [22/53] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/53] Set keyboard layout: de                                                            cached
- ✓ [25/53] Install the libraries atomos-keyring links                                         cached
- ✓ [26/53] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/53] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/53] Install packages: tcpdump, vim                                                     cached
- ✓ [31/53] Install OpenSSH server                                                             cached
- ✓ [32/53] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/53] Set hostname: gw01                                                                 cached
- ✓ [34/53] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/53] Write OS identification: gw01                                                      cached
- ✓ [36/53] Configure DHCP and DNS for network private                                         cached
- ✓ [37/53] Allow SSH login: nick                                                              cached
- ✓ [38/53] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [39/53] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/53] Create user account: nick                                                          cached
- ✓ [41/53] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/53] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/53] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/53] Extract kernel for boot image                                                       0.0 s
- ✓ [45/53] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/53] Record installed packages                                                           0.2 s
- ✓ [47/53] Remove package tooling                                                              2.0 s
- ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [50/53] Write unified kernel image                                                          0.0 s
- ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [52/53] Write build record and SBOM                                                         0.2 s
- ✓ [53/53] Move outputs into place                                                             0.4 s
+Build examples/office/gw01.atomos.yaml · 52 steps
+ ✓ [ 1/52] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/52] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/52] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/52] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/52] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/52] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/52] Open build cache in [..]/.cache/atomos                                              0.0 s
+ ✓ [ 8/52] Derive build plan                                                                   0.0 s
+ ✓ [ 9/52] Check build sandbox                                                                 0.0 s
+ ✓ [10/52] Verify signed Debian archive release                                                1.5 s
+ ✓ [11/52] Read package indexes                                                                0.7 s
+ ✓ [12/52] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [13/52] Install the system bus (dbus)                                                      cached
+ ✓ [14/52] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [15/52] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [16/52] Install Linux kernel, microcode and firmware                                       cached
+ ✓ [17/52] Install manual page viewer (man-db)                                                cached
+ ✓ [18/52] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [19/52] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [20/52] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
+ ✓ [21/52] Update into the other slot, and count a new version's boots                        cached
+ ✓ [22/52] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [23/52] Set keyboard layout: de                                                            cached
+ ✓ [24/52] Install the libraries atomos-keyring links                                         cached
+ ✓ [25/52] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [26/52] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [27/52] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [28/52] Configure DHCP (Kea) on: private                                                   cached
+ ✓ [29/52] Install packages: tcpdump, vim                                                     cached
+ ✓ [30/52] Install OpenSSH server                                                             cached
+ ✓ [31/52] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [32/52] Set hostname: gw01                                                                 cached
+ ✓ [33/52] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [34/52] Write OS identification: gw01                                                      cached
+ ✓ [35/52] Configure DHCP and DNS for network private                                         cached
+ ✓ [36/52] Allow SSH login: nick                                                              cached
+ ✓ [37/52] Create and import the pools system and mount /srv, /var/log/journal                cached
+ ✓ [38/52] Set timezone: Europe/Berlin                                                        cached
+ ✓ [39/52] Create user account: nick                                                          cached
+ ✓ [40/52] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [41/52] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [42/52] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [43/52] Extract kernel for boot image                                                       0.0 s
+ ✓ [44/52] Audit root filesystem for shipping                                                  0.1 s
+ ✓ [45/52] Record installed packages                                                           0.2 s
+ ✓ [46/52] Remove package tooling                                                              2.0 s
+ ✓ [47/52] Compress root filesystem (squashfs, zstd)                                           5.7 s
+ ✓ [48/52] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [49/52] Write unified kernel image                                                          0.0 s
+ ✓ [50/52] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [51/52] Write build record and SBOM                                                         0.2 s
+ ✓ [52/52] Move outputs into place                                                             0.4 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
@@ -1133,7 +1132,7 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │                  SHA-256                                                                         │
 │ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
 │ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
-│ Boot image       46.6 MiB (48822936 bytes)                                                       │
+│ Boot image       44.6 MiB (46808728 bytes)                                                       │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             15.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
@@ -1185,7 +1184,7 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
+│ uki     44.6 MiB (46808728 bytes)    gw.efi                                                      │
 │ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
 │ verity  4.0 MiB (4239360 bytes)      gw.root-verity.raw                                          │
 │ loader  123.6 KiB (126616 bytes)     gw.loader.efi                                               │
@@ -1193,7 +1192,7 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
-│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Memory         1280 MiB to boot and run, 134 MiB of it the boot's at its peak                    │
 │ Processors     1                                                                                 │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
 │ Disks          2 of at least 20.0 GB each                                                        │
@@ -1408,8 +1407,7 @@ input, so the archive as it is now is never asked.
 - **Every package** from the cache where it is kept, else from those imports:
   each one the record names, held to the SHA-256 the verified index names.
   The finished image is held to the record's packages, every one by name,
-  version, architecture and SHA-256, and to the rescue shell's, before it is
-  packed.
+  version, architecture and SHA-256, before it is packed.
 
 Wherever an input cannot be had as recorded, the build stops and says which,
 `not as recorded: …` -- a release file snapshot.debian.org says otherwise of,
@@ -1783,14 +1781,14 @@ $ atomos scan --bill-of-materials gw.cdx.json
 
 ```text
  ✓ [1] Read the bill of materials                                                              0.0 s
- ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                               10.0 s
- ✓ [3] Match the packages                                                                      1.9 s
- ✓ [4] Fetch NVD's assessments, 21 years                                                      58.1 s
+ ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                                5.1 s
+ ✓ [3] Match the packages                                                                      0.7 s
+ ✓ [4] Fetch NVD's assessments, 21 years                                                      13.1 s
 ┌─ Scan of gw ─────────────────────────────────────────────────────────────────────────────────────┐
 │ Bill of materials  gw.cdx.json                                                                   │
 │ Debian             trixie                                                                        │
 │ Assessed           9 source packages, 3 crates                                                   │
-│ Found              515 critical, 3097 high, 1597 medium, 34 low, 77 negligible, 4333 unknown     │
+│ Found              514 critical, 3107 high, 1588 medium, 28 low, 69 negligible, 4750 unknown     │
 ├─ Vulnerabilities ────────────────────────────────────────────────────────────────────────────────┤
 │ SEVERITY                                                                                         │
 │ VULNERABILITY                                                                                    │
@@ -1806,31 +1804,34 @@ $ atomos scan --bill-of-materials gw.cdx.json
 │                linux        no          8.3%    6.12.117-1                                       │
 ...
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ linux        6.12.57-1                 9393 findings, held by linux-image-6.12.57+deb13-amd64    │
+│ linux        6.12.57-1                 9829 findings, held by linux-image-6.12.57+deb13-amd64    │
 │ openssh      1:9.2p1-2                 48 findings, held by openssh-client, openssh-server       │
-│ openssl      3.5.1-1                   75 findings, held by libssl3t64                           │
-│ busybox      1:1.37.0-6                42 findings, held by busybox-static                       │
+│ openssl      3.5.1-1                   76 findings, held by libssl3t64                           │
 │ golang-1.24  1.24.4-1                  86 findings, held by containerd                           │
 │ cggmp21      crate 0.3.0               3 findings, held by atomos-init, atomos-pools             │
 │ containerd   1.7.24-1                  4 findings, held by containerd                            │
 │ zlib         1:1.3.dfsg+really1.3.1-1  2 findings, held by zlib1g                                │
+│ dbus         1.16.2-2                  8 findings, held by dbus                                  │
+├─ Not urgent: the distribution's word on its build ───────────────────────────────────────────────┤
+│ CVE-2026-123158  listed in CISA's catalogue since 2026-11-09, and not urgent: Debian holds it    │
+│                  unimportant for its build                                                       │
 ├─ Maintenance: advisories of no vulnerability ────────────────────────────────────────────────────┤
 │ KIND          ADVISORY           PACKAGE     GITHUB'S RATING  FIXED IN                           │
 │ unmaintained  RUSTSEC-2020-0144  lzw 0.10.0  -                0.10.1-0                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Feeds: fetched, of, and their SHA-256 ──────────────────────────────────────────────────────────┐
 │ debian-security-tracker                                                                          │
-│                2026-12-22T15:56:34Z  2026-12-22T15:49:03Z                                        │
-│ c9df9a8a24fccef00523006486d10ad28ec5268742f39d0872d25753726a8e60                                 │
-│ osv-debian-13  2026-12-22T15:56:37Z  2026-12-22T15:00:07Z                                        │
-│ 78a92f766c9c2b57c4f5022c15e05f6b1cb7fccf6036ba93c74fabf1c2eb6dcb                                 │
-│ osv-crates.io  2026-12-22T15:56:34Z  2026-12-22T09:45:02Z                                        │
-│ 621775a8136f001db366de333f62b20baedc837ccfaaf45811b7114dcc6ce1f2                                 │
-│ cisa-kev       2026-12-22T15:56:34Z  2026-12-22T14:43:26Z                                        │
-│ f005724de92dc22c66ff888592ef020f83c3feb13d50e5f0de8a89f2cff2e8f8                                 │
+│                2026-12-24T22:34:48Z  2026-12-24T21:37:22Z                                        │
+│ cb04c9dece418723bfefaca87c8e674138f85b18ef27d99a284fd9dacc74b49c                                 │
+│ osv-debian-13  2026-12-24T22:34:51Z  2026-12-24T22:00:10Z                                        │
+│ 578439db856ae765f00594b998a390aed27c4e759d4a3a5f15f57ce1265dbaa0                                 │
+│ osv-crates.io  2026-12-24T22:34:47Z  2026-12-24T12:15:03Z                                        │
+│ 29c7227de3a137f46ff7c30c778e337ee50fa648abc3b7a6952ee7f1b9f7d831                                 │
+│ cisa-kev       2026-12-24T22:34:47Z  2026-12-23T17:48:01Z                                        │
+│ a3f9e35384b410faf0a31248ec922163be10495022af76ba2086c2890a20ca4b                                 │
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the cache: nothing freed; 454.6 MiB kept
+note: the cache: nothing freed; 457.8 MiB kept
 note: [..] urgent findings hold the scan to failing: listed in CISA's catalogue of known exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code
 ```
 
@@ -2560,7 +2561,7 @@ and when, wherever the command's output is kept.
 
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
-fitting's — the serial console, the journal on it, the rescue shell — and the
+fitting's — the serial console and the journal on it — and the
 test's parts in an archive after the image's own, which `atomos-init` lays over
 the root: the [daemon](boot/testd.md) that answers from inside, the claims it
 reads, its unit. It is kept in the cache, under `tests/`, by the image's SHA-256
@@ -2673,7 +2674,7 @@ without `--keys`, or without the db certificate in them, is refused too. The
 test reads that certificate alone, never the key, and holds the boot loader
 the image starts by to it before anything boots: one another key signed,
 which the firmware would never start, is refused saying so. What the test
-makes of an image is **never signed with the db key**: it carries a rescue shell and a daemon that runs what it is asked, and
+makes of an image is **never signed with the db key**: it carries a daemon that runs what it is asked, and
 every machine that trusts the key would start it. It is signed with a key of
 the run's own, made in memory and gone with the run, which the firmware's db
 holds beside the db certificate and nothing else trusts. The prober is a
@@ -3504,7 +3505,7 @@ $ atomos doctor --image build/gw.efi
 │ Network ports  enp0s2                                                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
-│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Memory         1280 MiB to boot and run, 134 MiB of it the boot's at its peak                    │
 │ Processors     1, 4 recommended                                                                  │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
 │ Disks          2 of at least 20.0 GB each                                                        │

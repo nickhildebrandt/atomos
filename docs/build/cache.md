@@ -64,7 +64,7 @@ step once.
 That epoch is **worked out the same way, never listed**. Each kind of result
 the engine keeps names the module of `atomos-engine` whose code makes it --
 the step runner for a step, the facility for a recipe's result, the reader for
-an index table, the rescue shell's taker, the store for a compressed block,
+an index table, the store for a compressed block,
 the delivery for a test image -- and its epoch is everything that module
 reaches: every module of the engine its code goes through, transitively --
 `crate::` and `super::` paths, and an `impl` written in one module for
@@ -135,8 +135,7 @@ package's name, version, architecture, checksum and file
 ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)) —
 fetched and unpacked once per change of the archive. The answer that is kept for
 a build that cannot ask names its indexes, so such a build still records each
-package's checksum, checks every name a step installs (Q-090), and has the
-rescue shell, which is **kept as well**, under its package's hash (Q-094).
+package's checksum and checks every name a step installs (Q-090).
 
 A file whose signature does not hold is no answer — the same as one that never
 came — and so is one a mirror serves past the moment the archive said it would

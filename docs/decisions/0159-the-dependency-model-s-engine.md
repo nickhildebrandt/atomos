@@ -14,7 +14,9 @@ M15.76, the implementer's): the closure moved out of the modules' build
 script into `atomos-epoch`, and every epoch of the workspace is derived by
 it -- the modules', the engine's (a kept step, a block, an index table, a
 rescue shell, a recipe's result, a test image) and the scan's reduced
-form, whose hand-raised form number is gone. One reading for all: a kind
+form, whose hand-raised form number is gone. *(Amended 2026-12-24,
+D-20261224-1352: the boot image carries no rescue shell any more, and the
+engine keeps none.)* One reading for all: a kind
 of result names the modules of its crate whose code makes it; the epoch is
 the modules they reach, transitively -- by `crate::` and `super::` paths,
 read by a lexer so that a string or a comment decides nothing, and by an

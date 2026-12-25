@@ -7,7 +7,7 @@
 //! flags, the descriptors systemd hands a service at its start, and a call
 //! interrupted by a signal made again.
 
-use std::os::fd::{AsFd, AsRawFd as _, IntoRawFd as _, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -67,30 +67,6 @@ pub fn fcntl_getfd(file: impl AsFd) -> Result<FdFlags, Errno> {
 /// What the kernel answered.
 pub fn fcntl_setfd(file: impl AsFd, flags: FdFlags) -> Result<(), Errno> {
     raw::io::fcntl_setfd(file.as_fd(), flags.bits().cast_signed())
-}
-
-/// `dup2(2)` three times: standard input, output and error each made a
-/// copy of `file`, without `FD_CLOEXEC`, what each was closed.
-///
-/// `file` is taken: where its own number is one of the three -- a process
-/// started with none of them open gets 0, 1 or 2 for the first file it
-/// opens, as PID 1 does -- it stays open as that stream, which owns it from
-/// here on; otherwise it is closed once the three are copies of it. It is
-/// for a process whose descriptors 0 to 2 nothing else owns: an
-/// [`OwnedFd`] held there elsewhere would find its number replaced.
-///
-/// # Errors
-///
-/// What the kernel answered.
-pub fn as_standard_streams(file: OwnedFd) -> Result<(), Errno> {
-    for stream in [libc::STDIN_FILENO, libc::STDOUT_FILENO, libc::STDERR_FILENO] {
-        raw::io::dup2_standard(file.as_fd(), stream)?;
-    }
-    if file.as_raw_fd() <= libc::STDERR_FILENO {
-        // The stream it is now: closing it would close that stream.
-        let _stream = file.into_raw_fd();
-    }
-    Ok(())
 }
 
 /// The first descriptor systemd hands a service (`SD_LISTEN_FDS_START`).
@@ -286,89 +262,6 @@ mod tests {
         let mut buffer = [0_u8; 2];
         assert_eq!(super::read(&reader, &mut buffer), Ok(2));
         assert_eq!(&buffer, b"cw");
-    }
-
-    /// Whether descriptor `stream` of this process is `file`, as `/proc`
-    /// says.
-    fn is(stream: i32, file: &crate::fs::Stat) -> bool {
-        std::fs::metadata(format!("/proc/self/fd/{stream}"))
-            .is_ok_and(|found| std::os::unix::fs::MetadataExt::ino(&found) == file.st_ino)
-    }
-
-    /// The three standard streams are made copies of a file
-    /// `as_standard_streams` owns, and the file's own number above them is
-    /// closed.
-    ///
-    /// Verifies: SC-2
-    #[test]
-    fn the_standard_streams_are_made_copies_of_a_file_in_a_process_of_its_own() {
-        // Standard output of this test's process is the harness's; the
-        // replacement is shown in a child, which asks /proc what each of
-        // its three streams is and ends.
-        let (reader, writer) = std::io::pipe().expect("a pipe");
-        let writer = OwnedFd::from(writer);
-        let status = crate::raw::process::forked(|| {
-            let pipe = crate::fs::fstat(&writer).expect("the pipe");
-            let number = writer.as_raw_fd();
-            super::as_standard_streams(writer).is_ok()
-                && is(0, &pipe)
-                && is(1, &pipe)
-                && is(2, &pipe)
-                // Above the three, the file itself is closed.
-                && !std::path::Path::new(&format!("/proc/self/fd/{number}")).exists()
-        });
-        assert_eq!(status, 0);
-        let mut read = Vec::new();
-        std::io::Read::read_to_end(&mut &reader, &mut read).expect("read");
-        assert_eq!(read, b"");
-    }
-
-    /// Whether `bytes` were written to a copy of `stream`.
-    fn written(stream: impl std::os::fd::AsFd, bytes: &[u8]) -> bool {
-        super::dup(stream)
-            .map(std::fs::File::from)
-            .is_ok_and(|mut copy| std::io::Write::write_all(&mut copy, bytes).is_ok())
-    }
-
-    /// A file that already is standard input stays open at its number after it
-    /// is copied to the other two streams, and all three are written through.
-    ///
-    /// Verifies: SC-2
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test's child writes to the standard streams it was started with, which is what the test reads back (CONTRIBUTING.md §6b)"
-    )]
-    fn a_process_started_with_no_standard_streams_keeps_all_three() {
-        // PID 1 started from an initramfs without /dev/console: none of 0 to
-        // 2 open, so the console opens as 0 -- and closing it after the
-        // copies would close standard input again.
-        let directory = tempfile::tempdir().expect("a directory");
-        let console = directory.path().join("console");
-        std::fs::write(&console, b"").expect("made");
-        let status = crate::raw::process::forked(|| {
-            crate::raw::io::close_standard_streams();
-            let file = std::fs::OpenOptions::new()
-                .read(true)
-                .append(true)
-                .open(&console)
-                .expect("opened");
-            let opened = crate::fs::fstat(&file).expect("the file");
-            let number = std::os::fd::AsRawFd::as_raw_fd(&file);
-            number == 0
-                && super::as_standard_streams(OwnedFd::from(file)).is_ok()
-                && is(0, &opened)
-                && is(1, &opened)
-                && is(2, &opened)
-                // Written through copies of the two streams: the standard
-                // library's handles take a lock of the process's, which the
-                // test harness's reporting thread may have held at the fork
-                // and nobody in the child gives back.
-                && written(std::io::stdout(), b"out\n")
-                && written(std::io::stderr(), b"error\n")
-        });
-        assert_eq!(status, 0);
-        assert_eq!(std::fs::read(&console).expect("read"), b"out\nerror\n");
     }
 
     /// In a forked child with nothing open above the standard streams:

@@ -50,16 +50,9 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
         },
     )
     .expect("a keeper");
-    let wanted: BTreeSet<String> = [
-        "openssh",
-        "openssl",
-        "linux",
-        "zlib",
-        "busybox",
-        "golang-1.24",
-    ]
-    .map(str::to_owned)
-    .into();
+    let wanted: BTreeSet<String> = ["openssh", "openssl", "linux", "zlib", "dbus", "golang-1.24"]
+        .map(str::to_owned)
+        .into();
     let crates: BTreeSet<String> = ["cggmp21", "lzw", "smallvec"].map(str::to_owned).into();
     let feeds = keeper
         .feeds("Debian:13", &wanted, &crates, &Taking::Live)

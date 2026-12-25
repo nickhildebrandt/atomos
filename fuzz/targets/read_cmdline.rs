@@ -8,8 +8,9 @@
 
 /// One run: the input split at its first nought into the image's line and
 /// the kernel's -- where it has none, the same line both -- held to each
-/// other and read, and the rescue shell on its own, which is read even when
-/// another parameter is wrong.
+/// other and read, and atomos Setup's start on its own, which is read even
+/// when another parameter is wrong; and the sentence a boot that cannot
+/// start says of it.
 fn exercise(data: &[u8]) {
     let (image, effective) = match data.iter().position(|byte| *byte == 0) {
         Some(at) => (&data[..at], &data[at + 1..]),
@@ -24,10 +25,14 @@ fn exercise(data: &[u8]) {
             let _ = options.upper_size.mount_option();
         }
         Err(error) => {
-            let _ = error.to_string();
+            let _ = atomos_init::boot::cannot_start(
+                "holding the kernel's command line to the image's own",
+                &error.to_string(),
+                &atomos_init::boot::NextStep::Menu,
+            );
         }
     }
-    let _ = atomos_init::boot::asks_for_rescue(&effective);
+    let _ = atomos_init::boot::asks_for_setup(&effective);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

@@ -341,7 +341,7 @@ entered by the block that adds it.
 | Q-091 | - | in force | owed: SEC |
 | Q-092 | amended 2026-12-20 | superseded by Q-314 | owed: SEC |
 | Q-093 | amended by Q-404 | in force | owed: STORAGE, CONFIG |
-| Q-094 | - | in force | REQ-BOOT-29, REQ-BOOT-30, REQ-BOOT-62, REQ-SIGN-28 |
+| Q-094 | amended 2026-12-24 | in force | REQ-BOOT-29, REQ-BOOT-30, REQ-BOOT-61, REQ-BOOT-62, REQ-BOOT-166, REQ-SIGN-28 |
 | Q-109 | - | in force | REQ-LOGIN-133, REQ-PERM-19; owed: MODULE, SEC |
 | Q-110 | - | in force | none: carried by 0027 |
 | Q-111 | - | superseded by [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | owed: INSTALL, CLI |
@@ -2415,7 +2415,7 @@ entered by the block that adds it.
 | CONTRIBUTING §14a "One layout, the same sizes on every boot disk" | - | in force | REQ-BOOT-156, REQ-UPDATE-29; owed: IMAGE |
 | CONTRIBUTING §14a "Only a machine that needs configuration fails for the want of it" | - | in force | owed: INSTALL, IMAGE |
 | CONTRIBUTING §14b | - | in force | owed: BUILD, CONFIG |
-| CONTRIBUTING §15 | amended 2026-12-22 | in force | REQ-BOOT-29, REQ-BOOT-61, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-148, REQ-CI-349, REQ-CI-350, REQ-CI-482, REQ-CI-483; owed: SEC, BUILD, STORAGE, DESKTOP |
+| CONTRIBUTING §15 | amended 2026-12-24 | in force | REQ-BOOT-29, REQ-BOOT-61, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-148, REQ-BOOT-166, REQ-CI-349, REQ-CI-350, REQ-CI-482, REQ-CI-483; owed: SEC, BUILD, STORAGE, DESKTOP |
 | CONTRIBUTING §16 | - | in force | none: process alone, how a contributor changes a rule |
 | [CONTRIBUTING, When this document is silent ...](../../CONTRIBUTING.md) | - | in force | none: process alone, how an agent decides where the rules are silent |
 | [CONTRIBUTING, Asking instead of guessing ...](../../CONTRIBUTING.md) | - | in force | none: process alone, how a question is asked and recorded |

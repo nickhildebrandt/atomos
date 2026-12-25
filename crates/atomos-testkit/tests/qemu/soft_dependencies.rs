@@ -55,7 +55,7 @@ fn modules_with_a_refused_one(parts: &Parts, as_a_need: bool) -> Vec<(String, Ve
 /// The shipped init's system on a slot, its initramfs carrying `modules`.
 fn image_with_the_modules(parts: &Parts, at: &Path, modules: Vec<(String, Vec<u8>)>) -> PathBuf {
     let (fs, line, system, written) =
-        the_shipped_init_starting_with(parts, &root_named(&parts.busybox, PROBE), modules);
+        the_shipped_init_starting_with(&root_named(&parts.busybox, PROBE), modules);
     let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
     slot_disk(parts, at, &image, (&system, &written), &[])
 }
@@ -110,8 +110,7 @@ fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
     );
     let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()));
     assert!(
-        said.contains("cannot start this system")
-            && said.contains("loading the dm-mod driver")
+        said.contains("atomos cannot start: loading the dm-mod driver failed (")
             && said.contains(&format!("loading {REFUSED}")),
         "the boot did not stop naming the module that failed:\n{said}"
     );

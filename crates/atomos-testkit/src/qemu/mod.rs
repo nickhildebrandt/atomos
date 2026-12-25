@@ -638,7 +638,7 @@ impl Machine {
     /// Wait until the machine has stopped itself, and return what it said.
     ///
     /// For a guest that powers off when it is done. One that does not — a
-    /// machine sitting at a login prompt, or at a rescue shell — never will,
+    /// machine sitting at a login prompt — never will,
     /// and [`Self::until`] is the question to ask about those.
     ///
     /// Returns what was said either way, because a machine that did not stop
@@ -666,32 +666,6 @@ impl Machine {
         self.waiting_for(patience, |said| {
             markers.iter().any(|marker| said.contains(marker))
         })
-    }
-
-    /// Wait until the machine stops at `prompt` -- what it said ends with
-    /// it, on a line it leaves open because it waits for an answer, which no
-    /// wait for whole lines ever sees -- or has said any one of `or_any`;
-    /// and return all it said.
-    #[must_use]
-    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
-        let deadline = Instant::now() + patience;
-        loop {
-            let said = self.said();
-            let asked = plain(&said).ends_with(prompt);
-            if asked
-                || or_any
-                    .iter()
-                    .any(|marker| whole_lines(&said).contains(marker))
-                || Instant::now() > deadline
-            {
-                return said;
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until a marker is in it; the event is the reader thread's word on a channel as it appends a line"
-            )]
-            std::thread::sleep(Duration::from_millis(200));
-        }
     }
 
     /// Wait until the machine has said all of these, and return what it said.
@@ -1954,13 +1928,13 @@ mod tests {
             },
         );
         // Started from a directory, its ESP, in a gibibyte.
-        let rescue = at("rescue");
+        let initless = at("initless");
         golden(
             "harness-directory",
             &atomos_qemu::machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(1024),
-                disks: vec![esp(&rescue.join("esp"))],
-                ..described(&rescue)
+                disks: vec![esp(&initless.join("esp"))],
+                ..described(&initless)
             },
         );
         // A kiosk: its one card on QEMU's own network, and a screen.

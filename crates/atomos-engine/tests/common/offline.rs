@@ -84,11 +84,13 @@ pub(crate) const GREETING: Package = Package {
     file: "pool/main/g/greeting/greeting_2.0-1_amd64.deb",
 };
 
-/// Where the initramfs takes its rescue shell from.
-pub(crate) const RESCUE: Package = Package {
-    name: "busybox-static",
-    version: "1:1.37.0-1",
-    file: "pool/rescue/b/busybox-static/busybox-static_1.37.0-1_amd64.deb",
+/// The package of the test archive's second component (`extra`, a name of
+/// the fixture's): a static program of the smallest kind, which a build
+/// installs where it is named, as any other package.
+pub(crate) const SECOND: Package = Package {
+    name: "exits",
+    version: "1.0-1",
+    file: "pool/extra/e/exits/exits_1.0-1_amd64.deb",
 };
 
 /// Every package of the root, as the test archive names them, by name.

@@ -461,9 +461,6 @@ entries! {
     /// hard rule, 2026-12-23; `atomos_config::makeshift`).
     MAKESHIFT_IN_A_DECLARED_SERVICE = "makeshift-in-a-declared-service", Security, Operational, Tree, None,
         "A service the project declares runs a makeshift";
-    /// The initramfs carries no rescue shell (Q-094).
-    NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
-        "The initramfs carries no rescue shell";
     /// The archive's package indexes could not be read.
     INDEXES_UNREAD = "indexes-unread", Build, Operational, Operation, None,
         "The archive's package indexes could not be read";

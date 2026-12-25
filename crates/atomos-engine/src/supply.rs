@@ -259,8 +259,8 @@ fn nothing_named(no_indexes: bool, unasked: Option<&str>) -> String {
 
 /// What indexes that could not be read come to: for what installs
 /// packages, the end, since it could install none of them (§15.5); for a
-/// plan that installs none,
-/// a record without checksums and no rescue shell, said as a warning.
+/// plan that installs none, a record without checksums, said as a
+/// warning.
 fn unread(why: String, plan: &Plan) -> Result<(Catalogue, Option<Warning>, Vec<Unstored>), Error> {
     if plan.installs() {
         return Err(Error::IndexesUnread(why));
@@ -271,7 +271,7 @@ fn unread(why: String, plan: &Plan) -> Result<(Catalogue, Option<Warning>, Vec<U
             &atomos_config::warnings::INDEXES_UNREAD,
             format!(
                 "the archive's package indexes could not be read ({why}): the record names no \
-                 package's checksum, and no rescue shell was found in them"
+                 package's checksum"
             ),
         )),
         Vec::new(),

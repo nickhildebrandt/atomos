@@ -120,26 +120,6 @@ pub(crate) fn ioctl_written<T: Written>(file: BorrowedFd<'_>, mut value: T) -> R
     Ok(value)
 }
 
-/// `dup2(2)` of `file` onto one of the three standard streams.
-pub(crate) fn dup2_standard(file: BorrowedFd<'_>, stream: libc::c_int) -> Result<(), Errno> {
-    // SAFETY: SC-2 -- `file` is borrowed for the call, and `stream` is 0,
-    // 1 or 2, which `io::as_standard_streams` alone replaces: it owns the
-    // file it copies, keeps it where its number is the stream's, and is for
-    // a process whose 0 to 2 no other `OwnedFd` owns.
-    checked(unsafe { libc::dup2(file.as_raw_fd(), stream) }).map(drop)
-}
-
-/// The three standard streams closed: the state PID 1 can start in, made
-/// in a test's child.
-#[cfg(test)]
-pub(crate) fn close_standard_streams() {
-    for stream in [libc::STDIN_FILENO, libc::STDOUT_FILENO, libc::STDERR_FILENO] {
-        // SAFETY: SC-2 -- 0 to 2 are the process's standard streams, which
-        // no `OwnedFd` of the forked child owns; closing them is the test.
-        unsafe { libc::close(stream) };
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;

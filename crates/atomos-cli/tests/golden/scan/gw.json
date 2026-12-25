@@ -210,17 +210,17 @@
             "aliases": [],
             "package": {
               "ecosystem": "Debian:13",
-              "name": "busybox",
-              "version": "1:1.37.0-6",
+              "name": "dbus",
+              "version": "1.16.2-2",
               "binaries": [
-                "busybox-static"
+                "dbus"
               ],
               "carried_by": []
             },
             "status": "fixable",
-            "fixed": "1:1.37.0-7",
+            "fixed": "1.16.2-3",
             "rating": "unknown",
-            "description": "busybox's wget follows a redirect to a file.",
+            "description": "dbus-daemon lets one connection hold another's file descriptors.",
             "sources": [
               "osv-debian-13"
             ]

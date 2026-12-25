@@ -23,7 +23,7 @@
 //! serves another release's results.
 //!
 //! `atomos-engine`'s build script works out what invalidates a kept step, a
-//! block, an index, a rescue shell, a recipe's result and a test image;
+//! block, an index, a recipe's result and a test image;
 //! `atomos-modules'` each module's; `atomos-scan`'s the reduced form of its
 //! feeds. They share this crate, a build-dependency crate (§5d rule 8),
 //! only ever under `[build-dependencies]`, on `atomos-graph` and

@@ -212,7 +212,6 @@ fn every_stage_is_known_before_the_first_begins() {
             "Check build sandbox",
             "Verify signed Debian archive release",
             "Read package indexes",
-            "Fetch rescue shell (busybox-static)",
             "install something",
             "Extract kernel for boot image",
             "Audit root filesystem for shipping",
@@ -237,7 +236,6 @@ fn every_stage_is_known_before_the_first_begins() {
             .collect::<Vec<_>>(),
         [
             ("check", None),
-            ("fetch", None),
             ("fetch", None),
             ("fetch", None),
             ("step", Some(module)),

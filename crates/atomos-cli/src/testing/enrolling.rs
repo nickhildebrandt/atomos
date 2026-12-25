@@ -13,9 +13,9 @@
 //! anything boots.
 //!
 //! **What the test makes of an image is never signed with the db key**
-//! ([the UKI](../../../../docs/output/uki.md)): it carries a rescue shell and
-//! a daemon that runs what it is asked, and every machine that trusts the
-//! db key would start it. It is signed with a key of the run's own instead,
+//! ([the UKI](../../../../docs/output/uki.md)): it carries a daemon that
+//! runs what it is asked, and every machine that trusts the db key would
+//! start it. It is signed with a key of the run's own instead,
 //! made for the machine in memory and gone with the run, whose certificate
 //! the firmware's db holds beside the db certificate -- and nothing else
 //! anywhere does. The prober, atomos's own, is signed with it too and starts

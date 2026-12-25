@@ -315,7 +315,7 @@ mod tests {
     use super::{Error, Relation, read};
 
     /// A bill as `atomos build` writes one, in short: the image, a file, a
-    /// package of the root and one of the initramfs.
+    /// package of the root and the program of the initramfs.
     const BILL: &str = r#"{
       "bomFormat": "CycloneDX", "specVersion": "1.7", "version": 1,
       "metadata": {"component": {"type": "operating-system", "name": "gw",
@@ -335,8 +335,7 @@ mod tests {
             "purl": "pkg:deb/debian/golang-1.24@1.24.4-1?arch=source&distro=trixie",
             "properties": [{"name": "atomos:relation", "value": "static-built-using"}]}
          ]}},
-        {"type": "library", "name": "busybox-static", "version": "1:1.37.0-6+b9",
-         "purl": "pkg:deb/debian/busybox-static@1%3A1.37.0-6%2Bb9?arch=amd64&distro=trixie",
+        {"type": "application", "name": "atomos-init",
          "properties": [{"name": "atomos:part", "value": "initramfs"}]}
       ]}"#;
 
