@@ -674,6 +674,21 @@ pub(crate) fn left_unbroken(said: &str) -> std::collections::BTreeMap<String, St
         .collect()
 }
 
+/// The run `said` asked every claim but the catalogue's attacks it left out
+/// (`--leave-out` [`THE_FLAGSHIP_ATTACKS`]): each claim not asked one of
+/// them, said left out by that, and one at least.
+pub(crate) fn only_the_flagship_s_attacks_not_asked(said: &str) {
+    let unasked = not_asked(said);
+    let left_out = format!("left out: --leave-out {THE_FLAGSHIP_ATTACKS}");
+    assert!(
+        !unasked.is_empty()
+            && unasked
+                .iter()
+                .all(|(id, row)| id.starts_with(THE_FLAGSHIP_ATTACKS) && row.contains(&left_out)),
+        "not asked: {unasked:?}\n{said}"
+    );
+}
+
 /// The claims the run `said` tells as not asked, in its summary's "Not
 /// asked" table, each by its id with the rest of its row after it, its
 /// wrapped lines joined: its origin, and why it was not asked.
