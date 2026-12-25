@@ -297,6 +297,9 @@ msgstr "Synchranizavana"
 msgid "Not synchronised"
 msgstr "Nie synchranizavana"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Nieviadoma"
 

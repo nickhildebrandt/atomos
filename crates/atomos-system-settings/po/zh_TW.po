@@ -297,6 +297,9 @@ msgstr "已同步"
 msgid "Not synchronised"
 msgstr "未同步"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "未知"
 

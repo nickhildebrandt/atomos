@@ -297,6 +297,9 @@ msgstr "Synkroniserad"
 msgid "Not synchronised"
 msgstr "Inte synkroniserad"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Okänd"
 
