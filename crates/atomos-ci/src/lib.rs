@@ -112,6 +112,7 @@ pub mod history;
 pub mod inputs;
 pub mod json;
 pub mod judge;
+pub mod judging;
 pub mod kept_cases;
 pub mod listing;
 pub mod machine;
