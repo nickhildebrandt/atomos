@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    OWNED_BY_THE_RANGE, SENTINEL, directories, path_only, sandbox_in, set_mode, shell,
-    take_away_asked, with_a_shell,
+    OWNED_BY_THE_RANGE, ROOM, SENTINEL, directories, laid_on_disk, path_only, sandbox_in, set_mode,
+    shell, take_away_asked, with_a_shell,
 };
 
 /// What the namespace cannot take away either -- this process's own list of
@@ -44,13 +44,13 @@ pub(super) fn not_taken_away(work: &Path) {
 
     let beside = work.join("sandboxes");
     let sandbox = sandbox_in(&beside);
+    let mut tree = with_a_shell();
     sandbox
-        .run(
-            &mut with_a_shell(),
-            &shell(OWNED_BY_THE_RANGE),
-            &path_only(),
-        )
+        .run(&mut tree, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Laid in the tree on disk by the next run, under the range's ids
+    // (Q-308: what the programs made is staged from the image before it).
+    laid_on_disk(&sandbox, &mut tree);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };

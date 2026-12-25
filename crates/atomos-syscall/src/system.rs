@@ -65,6 +65,35 @@ pub fn nodename() -> Result<Vec<u8>, Errno> {
         .collect())
 }
 
+/// `uname(2)`'s release: the kernel's, as `uname -r` says it --
+/// `6.12.41+deb13-amd64` -- its bytes before their NUL.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing.
+pub fn kernel_release() -> Result<Vec<u8>, Errno> {
+    let names = raw::system::uname()?;
+    Ok(names
+        .release
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
+        .collect())
+}
+
+/// The swap the machine has, in bytes, as `sysinfo(2)` counts it:
+/// `SwapTotal` of `/proc/meminfo`.
+///
+/// # Errors
+///
+/// As [`total_memory`].
+pub fn total_swap() -> Result<u64, Errno> {
+    let info = raw::system::sysinfo()?;
+    info.totalswap
+        .checked_mul(u64::from(info.mem_unit))
+        .ok_or(Errno::RANGE)
+}
+
 /// The memory the machine has, in bytes, as the kernel counts it: what
 /// `sysinfo(2)` says of its RAM -- `MemTotal` of `/proc/meminfo`, the same
 /// count of the same pages, for a program that `ProcSubset=pid` shows no
@@ -219,6 +248,31 @@ mod tests {
             .and_then(|number| number.trim().parse().ok())
             .expect("MemTotal in kB");
         assert_eq!(super::total_memory(), Ok(kilobytes * 1024));
+    }
+
+    /// Verifies: Q-308. Technique: partition (this machine). Oracle: specification (`proc_meminfo(5)`).
+    /// The swap, as `SwapTotal` of `/proc/meminfo` says it: the same pages.
+    #[test]
+    fn the_swap_is_what_meminfo_says_in_bytes() {
+        let meminfo = std::fs::read_to_string("/proc/meminfo").expect("/proc/meminfo");
+        let kilobytes: u64 = meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix("SwapTotal:"))
+            .and_then(|rest| rest.trim().strip_suffix(" kB"))
+            .and_then(|number| number.trim().parse().ok())
+            .expect("SwapTotal in kB");
+        assert_eq!(super::total_swap(), Ok(kilobytes * 1024));
+    }
+
+    /// Verifies: Q-308. Technique: partition (this machine). Oracle: specification (proc(5), `/proc/sys/kernel/osrelease`, which `uname(2)` answers from).
+    /// The release, as the kernel's own file says it.
+    #[test]
+    fn the_kernel_s_release_is_what_procfs_says() {
+        let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").expect("osrelease");
+        assert_eq!(
+            super::kernel_release().expect("asked"),
+            release.trim_end().as_bytes()
+        );
     }
 
     #[test]
