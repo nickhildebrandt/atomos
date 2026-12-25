@@ -4036,7 +4036,34 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `ci/legacy.sh`; a test that needs the machine itself -- its other
     users, its set-user-ID programs, its own cards -- is listed in
     `ci/machine-bound.tsv` with why, and runs there alone where a step
-    asks for it.
+    asks for it. **What a test sends, serves or sets beside its oracle is
+    Rust's** (roadmap M0.247): a stand-in server -- the testkit's devices
+    and its dyndns2 provider, `atomos_testkit::dyndns2` --, a file's
+    extended attributes by atomos-syscall, a library's answer by its safe
+    binding in the tree, an address a job is told read from what it says.
+    Python runs in a test where Python itself is the oracle -- Jinja2
+    (atomos-jinja) and CPython's case folding (atomos-matching), these
+    alone -- and reaches a library through Python in these places alone,
+    each a bridge because no safe binding in the tree has the call, which
+    `unsafe` would make outside the crates §3 names, and each with the
+    roadmap row that removes it once a binding has the call: the Text
+    Editor's statistics oracle (atomos-text-editor-model's
+    `tests/fixtures/statistics/oracle.py`) on Pango's
+    `pango_get_log_attrs`, which pango-rs does not bind (pango-sys
+    declares it), M0.421; and the Text Editor's path oracle beside it
+    (`tests/fixtures/path/oracle.py`), upstream's `editor-path.c` line
+    for line on glibc's `wordexp`, which no binding in the tree has, and
+    on GLib's `g_path_is_absolute` and `g_build_filename`, which glib-rs
+    does not bind either, M0.422. No other test reaches a library
+    through Python: a call no binding has is the owner's to rule on, with
+    the row that removes it. The network oracles' senders and listeners
+    -- `packets.py`, `listen.py`, `flood.py`, and the inline `python3 -c`
+    of their shell harnesses and of `rule_evaluation.rs` -- stay Python
+    until M0.416 makes them threads of the tests' own programs. A program
+    of atomos's still written in Python -- the behaviour catalogue's
+    generator, the CI's scripts a test sources -- is tested as what it is
+    until its port, and a fixture's generator, run by hand and its output
+    committed, is no test.
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `ATOMOS_PROPTEST_CASES` (until a tier sets it, proptest's own
     default, 256), which the testkit's configuration reads (rule 51) --
