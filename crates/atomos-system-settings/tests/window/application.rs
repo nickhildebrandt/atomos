@@ -13,7 +13,9 @@ use adw::prelude::*;
 use atomos_desktop_kit::{program, settings};
 use atomos_desktop_testkit::display::Display;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
+use atomos_journal::Priority;
 use atomos_system_settings::application::{self, PROGRAM};
 use atomos_system_settings::keys;
 use atomos_system_settings::window::Window;
@@ -92,6 +94,13 @@ fn activation_shown() {
     }));
     settled();
     assert_eq!(application.windows().len(), before);
+    let unshown = journal::awaited(Sought::Failure("the Settings could not be shown"));
+    assert_eq!(unshown.priority(), Priority::Error);
+    assert_eq!(
+        unshown.message(),
+        "the Settings could not be shown: the settings schema \
+         de.ts13.atomos.SystemSettings.Missing is not installed"
+    );
     let directory = scratch("activated-");
     let window = window_on(nowhere(directory.path()));
     window.set_visible(false);

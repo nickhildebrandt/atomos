@@ -15,6 +15,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::{self, App, tokens};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_shell::app_item::AppItem;
 use atomos_shell::connection::Request;
 use atomos_shell::launch::Error;
@@ -208,6 +210,8 @@ fn a_refusal_is_said_and_the_overview_stays() {
     until("the launch's failure said", || {
         overview.launch_failure().is_visible()
     });
+    let refusal = journal::awaited(Sought::Failure("the app could not be launched"));
+    assert_eq!(refusal.priority(), Priority::Warning);
     assert!(overview.is_visible());
     assert!(
         !asked.borrow().contains(&Request::SetOverview(false)),
@@ -239,7 +243,8 @@ fn a_failure_is_not_said_to_a_later_opening() {
     // Requirement: a launch's failure is said to the opening it was asked
     // in, and to no later one. Technique: state transition -- the overview
     // left and opened again while the launch is still on its way; oracle:
-    // the label, hidden, once the launch has ended.
+    // the failure said to the journal as a warning, which is the launch's
+    // end, and the label, hidden then.
     let state = State::new();
     atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
     let mut client = Client::new();
@@ -254,6 +259,8 @@ fn a_failure_is_not_said_to_a_later_opening() {
     told_at_once(&state, &mut client, 0);
     told_at_once(&state, &mut client, 1);
     settled();
+    let failure = journal::awaited(Sought::Failure("the app could not be launched"));
+    assert_eq!(failure.priority(), Priority::Warning);
     assert!(overview.is_visible());
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
@@ -272,7 +279,8 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     // Requirement: the panel's launches report a missing bus plainly (the
     // shellglue brief, item 4). Technique: error guessing on the one
     // dependency a launch has; oracle: the label the person reads, in
-    // gnome-shell's words, cleared when the overview opens again.
+    // gnome-shell's words, cleared when the overview opens again, and the
+    // failure said to the journal as a warning.
     let state = State::new();
     let asked = Rc::new(RefCell::new(Vec::new()));
     state.set_sink(Box::new({
@@ -294,6 +302,8 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     until("the failure said", || {
         overview.launch_failure().is_visible()
     });
+    let failure = journal::awaited(Sought::Failure("the app could not be launched"));
+    assert_eq!(failure.priority(), Priority::Warning);
     assert_eq!(overview.launch_failure().text(), "Failed to launch “Music”");
     assert!(app.activated().is_empty());
     assert!(overview.is_visible());
