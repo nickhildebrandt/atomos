@@ -15,12 +15,13 @@ use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::Clients;
 use atomos_wayland::shell::{
-    APP_ID_BYTES, Area, PIECE_BYTES, SWITCHER_ENTRIES, ShellHandler, ShellState, Switching,
-    TITLE_BYTES, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
+    APP_ID_BYTES, Area, CAPTION_ENTRIES, PIECE_BYTES, SWITCHER_ENTRIES, ShellHandler, ShellState,
+    Switching, TITLE_BYTES, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use wayland_server::Display;
@@ -113,6 +114,12 @@ impl ShellHandler for Server {
     fn force_quit_window(&mut self, window: u32) {
         self.asked.push(format!("force quit {window}"));
     }
+
+    // No surface is made on this display, which serves no wl_compositor:
+    // a caption is set in tests/surface.rs.
+    fn set_caption(&mut self, window: u32, _icon: WlSurface, _title: WlSurface) {
+        self.asked.push(format!("caption {window}"));
+    }
 }
 
 atomos_wayland::delegate_shell!(Server);
@@ -165,13 +172,6 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
             atomos_shell_v1::Event::Workspaces { count, active } => {
                 format!("workspaces {count} {active}")
             }
-            atomos_shell_v1::Event::Slot {
-                window,
-                x,
-                y,
-                width,
-                height,
-            } => format!("slot {window} {x},{y} {width}x{height}"),
             atomos_shell_v1::Event::Switcher { windows, chosen } => {
                 let windows: Vec<u32> = windows
                     .as_chunks::<4>()
@@ -182,6 +182,20 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
                 format!("switcher {windows:?} {chosen}")
             }
             atomos_shell_v1::Event::CloseDialog { window } => format!("close dialog {window}"),
+            atomos_shell_v1::Event::Captions { windows } => {
+                let pairs: Vec<(u32, u32)> = windows
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|bytes| {
+                        let (window, width) = bytes.split_at(4);
+                        let word =
+                            |part: &[u8]| u32::from_ne_bytes(part.try_into().expect("four bytes"));
+                        (word(window), word(width))
+                    })
+                    .collect();
+                format!("captions {pairs:?}")
+            }
             atomos_shell_v1::Event::Done => "done".to_owned(),
         });
     }
@@ -341,17 +355,16 @@ fn longest() -> Window {
 }
 
 /// What a component knows once it applied `lines` group by group, each at
-/// its `done`: the windows, the slots, and the last of each value.
+/// its `done`: the windows, and the last of each value.
 #[derive(Debug, PartialEq, Eq, Default)]
 struct View {
     windows: BTreeMap<u32, String>,
-    slots: BTreeMap<u32, String>,
     values: BTreeMap<String, String>,
 }
 
 /// The view `lines` leave a component that started knowing nothing, and
-/// the groups they were in; a group with one window, slot or value twice,
-/// or a line after the last `done`, fails.
+/// the groups they were in; a group with one window or value twice, or a
+/// line after the last `done`, fails.
 fn applied(lines: &[String]) -> (View, usize) {
     let mut view = View::default();
     let mut groups = 0;
@@ -366,7 +379,6 @@ fn applied(lines: &[String]) -> (View, usize) {
             let words: Vec<&str> = event.splitn(3, ' ').collect();
             let key = match words[0] {
                 "window" | "closed" => format!("window {}", words[1]),
-                "slot" => format!("slot {}", words[1]),
                 value => value.to_owned(),
             };
             assert!(keys.insert(key), "told twice in one group: {event}");
@@ -377,13 +389,6 @@ fn applied(lines: &[String]) -> (View, usize) {
                 }
                 "closed" => {
                     view.windows.remove(&number());
-                    view.slots.remove(&number());
-                }
-                "slot" if words[2].ends_with(" 0x0") => {
-                    view.slots.remove(&number());
-                }
-                "slot" => {
-                    view.slots.insert(number(), words[2].to_owned());
                 }
                 value => {
                     view.values.insert(value.to_owned(), words[1..].join(" "));
@@ -435,15 +440,6 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
     world.server.shell.workspaces(3, 1);
     world.server.shell.focus(7);
     world.server.shell.overview(true);
-    world.server.shell.slots(&BTreeMap::from([(
-        7,
-        Area {
-            x: 10,
-            y: 20,
-            width: 300,
-            height: 200,
-        },
-    )]));
     world.server.shell.switcher(Switching {
         windows: vec![9, 7],
         chosen: 1,
@@ -456,12 +452,12 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
         [
             "window 7 \"de.ts13.atomos.Clocks\" \"Clocks\" 0",
             "window 9 \"\" \"\" 1",
-            "slot 7 10,20 300x200",
             "workspaces 3 1",
             "focus 7",
             "overview 1",
             "switcher [9, 7] 1",
             "close dialog 7",
+            "captions []",
             "done",
         ]
     );
@@ -492,21 +488,12 @@ fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     shell.overview(true);
     shell.workspaces(1, 0);
     shell.workspaces(2, 0);
-    let area = Area {
-        x: 0,
-        y: 0,
-        width: 40,
-        height: 30,
-    };
-    // A slot of a window not told is left out.
-    shell.slots(&BTreeMap::from([(1, area), (5, area)]));
     shell.switcher(Switching {
         windows: vec![1],
         chosen: 0,
     });
     let expected = [
         "window 1 \"de.ts13.atomos.Clocks\" \"Alarms\" 0",
-        "slot 1 0,0 40x30",
         "workspaces 2 0",
         "focus 1",
         "overview 1",
@@ -516,14 +503,13 @@ fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     assert_eq!(world.heard(&mut first), expected);
     assert_eq!(world.heard(&mut second), expected);
 
-    // The next turn: the slot lost, the switcher left, the overview shown
-    // and left again -- which changed nothing told.
+    // The next turn: the switcher left, the overview shown and left again
+    // -- which changed nothing told.
     let shell = &mut world.server.shell;
-    shell.slots(&BTreeMap::new());
     shell.switcher(Switching::default());
     shell.overview(false);
     shell.overview(true);
-    let expected = ["slot 1 0,0 0x0", "overview 1", "switcher [] 0", "done"];
+    let expected = ["overview 1", "switcher [] 0", "done"];
     assert_eq!(world.heard(&mut first), expected);
     assert_eq!(world.heard(&mut second), expected);
 
@@ -539,10 +525,9 @@ fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     assert_eq!(world.heard(&mut first), ["close dialog 0", "done"]);
     assert_eq!(world.heard(&mut second), ["close dialog 0", "done"]);
 
-    // Closing it takes its slot with it; a window not told closes silently,
-    // and one shown and closed between two turns is never told.
+    // A window not told closes silently, and one shown and closed between
+    // two turns is never told.
     let shell = &mut world.server.shell;
-    shell.slots(&BTreeMap::from([(1, area)]));
     shell.window_closed(1);
     shell.window_closed(1);
     shell.window_closed(42);
@@ -960,6 +945,39 @@ fn the_switcher_is_told_in_one_message_however_many_entries_it_has() {
     );
 }
 
+/// Verifies: R21.7. Technique: boundary-value. Oracle: specification.
+///
+/// The captions wanted, as atomos-shell-v1.xml's `captions` says: each
+/// window's number and its slot's width, told where they changed; more
+/// than one message holds, the first `CAPTION_ENTRIES` told.
+#[test]
+fn the_captions_wanted_are_told_in_one_message_however_many_windows_there_are() {
+    let mut world = World::new();
+    world.shown(7, &window("de.ts13.atomos.Clocks", "Clocks", 0));
+    let mut component = world.peer(component());
+    let _shell = world.bind(&mut component);
+    let _ = world.heard(&mut component);
+    world.server.shell.captions(vec![(7, 120)]);
+    world.server.shell.captions(vec![(7, 120)]);
+    assert_eq!(
+        world.heard(&mut component),
+        ["captions [(7, 120)]".to_owned(), "done".to_owned()]
+    );
+    let entries = u32::try_from(2 * CAPTION_ENTRIES).expect("a number");
+    let wanted: Vec<(u32, u32)> = (1..=entries).map(|window| (window + 1000, 80)).collect();
+    world.server.shell.captions(wanted.clone());
+    let told = &wanted[..CAPTION_ENTRIES];
+    assert_eq!(
+        world.heard(&mut component),
+        [format!("captions {told:?}"), "done".to_owned()]
+    );
+    world.server.shell.captions(Vec::new());
+    assert_eq!(
+        world.heard(&mut component),
+        ["captions []".to_owned(), "done".to_owned()]
+    );
+}
+
 #[test]
 fn every_request_is_handed_on_with_its_values_checked() {
     let mut world = World::new();
@@ -1111,27 +1129,18 @@ fn the_handler_is_told_each_binding_before_the_state_and_the_last_one_gone() {
 }
 
 #[test]
-fn what_was_told_is_forgotten_whole_and_the_slots_read_back() {
+fn what_was_told_is_forgotten_whole() {
     let mut world = World::new();
     world.shown(3, &window("de.ts13.atomos.Clocks", "Clocks", 1));
     let shell = &mut world.server.shell;
     shell.workspaces(2, 1);
     shell.focus(3);
     shell.overview(true);
-    let slot = Area {
-        x: 1,
-        y: 2,
-        width: 30,
-        height: 40,
-    };
-    shell.slots(&BTreeMap::from([(3, slot)]));
     shell.switcher(Switching {
         windows: vec![3],
         chosen: 0,
     });
-    assert_eq!(shell.told_slots(), &BTreeMap::from([(3, slot)]));
     shell.forget_told();
-    assert!(shell.told_slots().is_empty());
     // Forgotten: a component bound now is told the state as `new` made it.
     let mut component = world.peer(component());
     let _shell = world.bind(&mut component);
@@ -1143,6 +1152,7 @@ fn what_was_told_is_forgotten_whole_and_the_slots_read_back() {
             "overview 0",
             "switcher [] 0",
             "close dialog 0",
+            "captions []",
             "done",
         ]
     );

@@ -27,7 +27,7 @@ use atomos_desktop_testkit::{accessibility, picture};
 use atomos_shell::application;
 use atomos_shell::connection::Request;
 use atomos_shell::state::State;
-use atomos_shell_model::desktop::{Area, Client, Event};
+use atomos_shell_model::desktop::{Client, Event};
 
 pub(crate) use atomos_desktop_testkit::wait::{drained, until_undrained};
 
@@ -74,7 +74,6 @@ fn main() -> ExitCode {
                 directory,
             );
         })
-        .schemas(fixture("settings"))
         .data(fixture("data"))
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -141,7 +140,7 @@ pub(crate) fn state() -> (State, Rc<RefCell<Vec<Request>>>) {
     state.set_sink(Box::new(move |request| {
         recorded.borrow_mut().push(request.clone());
     }));
-    application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    application::read_apps(&state);
     // Apps are activated over the test's bus.
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -159,19 +158,6 @@ pub(crate) fn window(window: u32, app_id: &str, title: &str, workspace: u32) -> 
     }
 }
 
-/// The slot event of `window`.
-pub(crate) fn slot(window: u32, x: i32, y: i32, width: i32, height: i32) -> Event {
-    Event::Slot {
-        window,
-        area: Area {
-            x,
-            y,
-            width,
-            height,
-        },
-    }
-}
-
 /// The switcher event of `windows`, `chosen` chosen.
 pub(crate) fn switcher_of(windows: &[u32], chosen: u32) -> Event {
     Event::Switcher {
@@ -180,6 +166,17 @@ pub(crate) fn switcher_of(windows: &[u32], chosen: u32) -> Event {
             .flat_map(|window| window.to_ne_bytes())
             .collect(),
         chosen,
+    }
+}
+
+/// The captions event of `windows`, each a window's number and its
+/// slot's width.
+pub(crate) fn captions_of(windows: &[(u32, u32)]) -> Event {
+    Event::Captions {
+        windows: windows
+            .iter()
+            .flat_map(|(window, width)| [window.to_ne_bytes(), width.to_ne_bytes()].concat())
+            .collect(),
     }
 }
 
