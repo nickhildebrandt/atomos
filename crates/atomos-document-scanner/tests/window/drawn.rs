@@ -409,16 +409,13 @@ const TOO_WIDE: [(&str, u32); 13] = [
 fn conforms() {
     let application = registered();
     let service = ScanService::serving(Script::one_scanner());
-    let window = with_pages(&service, &[Shade::Green], false);
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| with_pages(&service, &[Shade::Green], false),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     assert_eq!(
         help::page(Path::new(help::DIRECTORY), &PROGRAM),
         Path::new("/usr/share/doc/atomos/html/desktop/document-scanner.html")
