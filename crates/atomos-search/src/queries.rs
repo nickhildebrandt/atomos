@@ -136,8 +136,12 @@ pub fn answered(index: &RwLock<Index>, home: &Path, job: &Job) -> Result<Message
             }
             let ticket = &job.ticket;
             let index = index.read().unwrap_or_else(PoisonError::into_inner);
+            // None where the ticket went stale, and none where the home is
+            // no absolute path, whose files no URI names: the service's home
+            // is the person's, an absolute path by the account database.
             let identifiers =
                 provider::result_set_until(&index, home, terms, &|| ticket.is_stale())
+                    .and_then(Result::ok)
                     .unwrap_or_default();
             drop(index);
             interface::results(&job.call, identifiers)

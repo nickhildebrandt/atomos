@@ -20,16 +20,19 @@
 //!   ZIP64, data descriptors, names in UTF-8 or IBM code page 437 --
 //!   read from its central directory, every entry's local header held to
 //!   it.
-//! - [`ar`]: GNU `ar`'s archive -- a Debian package's container and a
-//!   static library -- read whole from memory, member by member.
+//! - [`ar`]: the common `ar` archive dpkg-deb and GNU `ar` write, read from
+//!   memory, no long-name extension of GNU's or BSD's among it -- `deb(5)`'s
+//!   container; and a static library's, GNU's long names among them, by
+//!   [`ar::library`] until the reader takes its dialect.
 //! - [`rar`]: RAR 1.5 to 4.x and RAR 5, read and never written -- stored,
 //!   LZSS and PPMd data, their filters, solid streams and sets of volumes
 //!   -- adopted from rar-reader, a port of libarchive's RAR readers
 //!   (decision 0339).
-//! - [`limits`]: the one set of bounds every reader is held to: entries,
-//!   a name's length, metadata read into memory, what an archive may
-//!   expand to, how far one entry may expand per byte it stores, a
-//!   decoder's memory and a set's volumes.
+//! - [`limits`]: the one set of bounds every streaming reader is held to:
+//!   entries, a name's length, metadata read into memory, what an archive
+//!   may expand to, how far one entry may expand per byte it stores, a
+//!   decoder's memory and a set's volumes. The `ar` reader copies and
+//!   expands nothing, and holds none of them.
 //!
 //! A reader believes no byte it has not checked: a header's checksum, a
 //! number's digits, a record's length, a local header against its central

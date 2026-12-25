@@ -184,18 +184,13 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
 }
 
 /// The named limit of the SYNs to `port` on `network`: `handshakes.` and
-/// both -- what `atomos-connection-table` finds in [`HANDSHAKE_LIMITS`] by
+/// both -- what `atomos-connection-table` finds in the SYN proxy's
+/// thresholds the image carries (`atomos_connection_table::HANDSHAKES`) by
 /// its `limit <name> {` line.
 #[must_use]
 pub fn handshake_limit(network: &str, port: u16) -> String {
     format!("handshakes.{network}.tcp{port}")
 }
-
-/// Where the image carries the SYN proxy's thresholds, a named limit for
-/// each port, which the ruleset includes -- written for the least table by
-/// the build, and again by `atomos-connection-table` at every start for the
-/// table it sizes (`atomos_connection_table::HANDSHAKES` names it).
-pub const HANDSHAKE_LIMITS: &str = "/etc/atomos/handshakes.nft";
 
 /// The rate of SYNs, a second, above which the SYN proxy answers those of
 /// one of `openings` proxied openings, on a table of `entries` -- and below
@@ -216,9 +211,10 @@ pub fn threshold(entries: u64, openings: usize) -> u64 {
     (entries / FLOOD_SHARE / HANDSHAKE_SECONDS / openings).max(1)
 }
 
-/// [`HANDSHAKE_LIMITS`]' named limits, for a table of `entries`, one for
-/// each of `limits` -- the text `atomos-connection-table` writes in its
-/// stead, and the build for the least table.
+/// The SYN proxy's named limits (`atomos_connection_table::HANDSHAKES`),
+/// for a table of `entries`, one for each of `limits` -- the text
+/// `atomos-connection-table` writes in its stead, and the build for the
+/// least table.
 #[must_use]
 pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
     let rate = threshold(entries, limits.len());

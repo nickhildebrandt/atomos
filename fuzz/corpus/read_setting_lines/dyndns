@@ -1,0 +1,7 @@
+# Written by atomos: what atomos-dyndns keeps.
+# Changes here are replaced on the next build.
+protocol rfc2136
+server ns1.example.net:5353
+key_name office-update.example.net
+domain office.example.com
+interface uplink

@@ -24,6 +24,9 @@ atomos-error = { workspace = true }
 atomos-metrics = { workspace = true }
 # The brake's interface, built from atomos's one namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The limits an image carries, read and written by the one reader and
+# writer of their line form (decision 0367).
+atomos-setting-lines = { workspace = true }
 # An approval's signatures, each an administrator's, read and checked as
 # every signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }

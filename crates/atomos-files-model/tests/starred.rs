@@ -42,7 +42,10 @@ fn a_list_is_read_a_uri_a_line_and_written_in_order() {
         paths_of(&list),
         [Path::new("/home/ann/a"), Path::new("/home/ann/b c")]
     );
-    assert_eq!(list.text(), "file:///home/ann/a\nfile:///home/ann/b%20c\n");
+    assert_eq!(
+        list.text().as_deref(),
+        Ok("file:///home/ann/a\nfile:///home/ann/b%20c\n")
+    );
     assert_eq!((list.len(), list.is_empty()), (2, false));
     assert_eq!(starred_of("file:///x"), starred_of("file:///x\n"));
     assert!(starred_of("").is_empty());
@@ -110,7 +113,8 @@ fn a_line_with_a_zero_byte_is_refused_as_the_fuzzer_found_it() {
                 read,
                 Err(Error::Line {
                     line: found,
-                    source: location::Error::Zero | location::Error::Malformed { .. },
+                    source: location::Error::Zero
+                        | location::Error::File(atomos_uri::file::Error::Zero { .. }),
                 }) if found == line
             ),
             "{text:?}: {read:?}"
@@ -135,7 +139,7 @@ fn the_list_never_holds_what_its_reader_refuses() {
     );
     list.moved(Path::new("/home/ann/x"), Path::new("/home/ann/\0"));
     assert_eq!(paths_of(&list), [Path::new(&longest)]);
-    assert_eq!(starred_of(&list.text()), list);
+    assert_eq!(starred_of(&list.text().expect("absolute paths")), list);
 }
 
 #[test]
@@ -358,7 +362,7 @@ proptest! {
         for path in &paths {
             list.star(path);
         }
-        prop_assert_eq!(starred_of(&list.text()), list.clone());
+        prop_assert_eq!(starred_of(&list.text().expect("absolute paths")), list.clone());
         // Starred, but for a path no `file:` URI names: one with a zero
         // byte.
         for path in &paths {
@@ -370,7 +374,7 @@ proptest! {
     fn any_text_reads_or_is_refused(text in "(?s)(file:/{0,3}.{0,24}\n?){0,3}") {
         if let Ok(list) = Starred::read(&text) {
             prop_assert!(list.iter().all(Path::is_absolute));
-            prop_assert_eq!(starred_of(&list.text()), list);
+            prop_assert_eq!(starred_of(&list.text().expect("absolute paths")), list);
         }
     }
 }

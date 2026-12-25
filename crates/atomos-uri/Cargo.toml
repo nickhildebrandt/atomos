@@ -1,0 +1,23 @@
+[package]
+name = "atomos-uri"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one percent-encoding of atomos (RFC 3986 section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- and the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any bytes and any set written and read back, and any text read or
+# refused at the byte it names (§7: every parser boundary).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

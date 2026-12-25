@@ -22,6 +22,13 @@ fn a_shell_s_report_is_its_host_and_its_directory() {
     let bare = Location::read("file:///").expect("the root");
     assert_eq!(bare.host(), "");
     assert_eq!(bare.path(), Path::new("/"));
+    // `localhost`, in any case, is this machine as no host is (RFC 8089
+    // section 2): no host is named.
+    for local in ["file://localhost/x", "file://LocalHost/x"] {
+        let location = Location::read(local).expect("a location");
+        assert_eq!(location.host(), "", "{local}");
+        assert_eq!(location.path(), Path::new("/x"), "{local}");
+    }
 }
 
 #[test]
@@ -47,9 +54,15 @@ fn the_path_is_normalised_as_a_working_directory_must_be() {
         Err(Refusal::Climbs),
         "a directory that climbs is refused rather than resolved"
     );
-    // An escaped slash and dots are the same segments once decoded.
+    // An escaped slash would join two segments into one name: refused
+    // before it could climb (decision 0366).
     assert_eq!(
         Location::read("file://host/a%2F..%2Fb"),
+        Err(Refusal::Character)
+    );
+    // Escaped dots are the same segments once decoded.
+    assert_eq!(
+        Location::read("file://host/a/%2E%2E/b"),
         Err(Refusal::Climbs)
     );
 }
@@ -66,6 +79,20 @@ fn what_no_directory_is_is_refused() {
     assert_eq!(Location::read("file://host"), Err(Refusal::Relative));
     assert_eq!(Location::read("file://ho st/home"), Err(Refusal::Host));
     assert_eq!(Location::read("file://h\u{e4}st/home"), Err(Refusal::Host));
+    // No user and no port: a host is a name or an address alone (RFC
+    // 8089 section 2).
+    assert_eq!(Location::read("file://host:22/x"), Err(Refusal::Host));
+    assert_eq!(Location::read("file://anna@host/x"), Err(Refusal::Host));
+    // A registered name RFC 3986 allows but no host name holds (RFC 1123:
+    // letters, digits, `-` and `.`; `_` as DNS names carry it): refused by
+    // the Console's own rule on top of the one reader.
+    for name in ["a~b", "a!b", "a=b", "a,b"] {
+        assert_eq!(
+            Location::read(&format!("file://{name}/x")),
+            Err(Refusal::Host),
+            "{name}"
+        );
+    }
     assert_eq!(
         Location::read(&format!("file://{}/", "a".repeat(MAX_HOST + 1))),
         Err(Refusal::Host)

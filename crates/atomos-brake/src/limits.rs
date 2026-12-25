@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The limits an executor holds acts to, a line for each class as the
-//! image carries them (`/etc/atomos/brake`) and an update's manifest
+//! image carries them (`/etc/atomos/brake`, a file of
+//! [`atomos_setting_lines`]' form, decision 0367) and an update's manifest
 //! declares them: the project's `brake` block with every class it leaves
 //! out at its default, written by the build.
 //!
 //! Each class has two limits, each over an hour and a day ([`Scope`]): one
 //! actor's, and the project's -- every actor's acts together. A line is the
-//! class's word, then the actor's hour and day, then the project's:
+//! class's word, then the actor's hour and day, then the project's -- the
+//! class's word the setting's name, the four counts its value:
 //!
 //! ```text
 //! administrator_grants 3 5 6 10
@@ -22,7 +24,7 @@
 //! limit is held to the limits in force, its raise a weakening that needs
 //! four eyes ([`Limits::raised`], decision 0097).
 
-use std::fmt::Write as _;
+use atomos_setting_lines::Writer;
 
 use crate::class::Class;
 
@@ -197,62 +199,84 @@ impl Limits {
     /// and day, then the project's.
     #[must_use]
     pub fn line(&self, class: Class) -> String {
-        let [actor, project] = Scope::ALL.map(|scope| self.of(class, scope));
-        format!(
-            "{} {} {} {} {}",
-            class.word(),
-            actor.hour,
-            actor.day,
-            project.hour,
-            project.day
-        )
+        format!("{} {}", class.word(), self.counts(class))
     }
 
-    /// The lines the image carries: every class, in the catalogue's order.
-    #[must_use]
-    pub fn text(&self) -> String {
-        Class::ALL.iter().fold(String::new(), |mut text, class| {
-            let _ = writeln!(text, "{}", self.line(*class));
-            text
-        })
-    }
-
-    /// The limits `text` holds, as [`Limits::text`] writes them, a line
-    /// beginning with `#` and an empty line passed over.
+    /// The lines the image carries: every class, in the catalogue's order,
+    /// written by the one writer of the form and held to [`Limits::read`],
+    /// so that no limits it refuses are written.
     ///
     /// # Errors
     ///
-    /// [`Error::Line`] for a line that is not the next class's;
-    /// [`Error::Missing`] where a class has none.
-    pub fn read(text: &str) -> Result<Self, Error> {
+    /// [`Unwritable::Refused`] for limits [`Limits::read`] refuses: a count
+    /// of nought, or an hour's above its day's.
+    pub fn text(&self) -> Result<String, Unwritable> {
+        let mut writer = Writer::default();
+        for class in Class::ALL {
+            writer.setting(class.word(), &self.counts(class))?;
+        }
+        let text = writer.finish();
+        Self::read(text.as_bytes()).map_err(Unwritable::Refused)?;
+        Ok(text)
+    }
+
+    /// The four counts of `class`, as its line says them after its word:
+    /// the actor's hour and day, then the project's.
+    fn counts(&self, class: Class) -> String {
+        let [actor, project] = Scope::ALL.map(|scope| self.of(class, scope));
+        format!(
+            "{} {} {} {}",
+            actor.hour, actor.day, project.hour, project.day
+        )
+    }
+
+    /// The limits `input` holds, as [`Limits::text`] writes them: a line
+    /// for every class, in any order.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Lines`] for a file that is no file of settings, or says a
+    /// class twice, leaves one out or says one there is none of;
+    /// [`Error::Line`] for a class's counts that are not four, each a whole
+    /// number of one at least and each hour's no more than its day's.
+    pub fn read(input: &[u8]) -> Result<Self, Error> {
+        let mut lines = atomos_setting_lines::read(input)?;
         let mut limits = Self::default();
-        let mut next = Class::ALL.iter();
-        for (index, line) in text.lines().enumerate() {
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let class = next.next().ok_or(Error::Line { line: index + 1 })?;
+        for class in Class::ALL {
+            let said = lines.one(class.word())?;
             limits = limits
-                .read_line(*class, line)
-                .ok_or(Error::Line { line: index + 1 })?;
+                .counted(class, said.value)
+                .ok_or(Error::Line { line: said.line })?;
         }
-        match next.next() {
-            Some(class) => Err(Error::Missing { class: *class }),
-            None => Ok(limits),
-        }
+        lines.end()?;
+        Ok(limits)
     }
 
     /// The same, `class` held to what `line` says of it, as
     /// [`Limits::line`] writes it: none where it is not the class's word
     /// and four whole numbers of one at least, each hour's no more than its
     /// day's.
+    ///
+    /// A manifest's line, not a file of settings: the update's manifest is
+    /// a signed statement of one fixed order, whose own reader frames each
+    /// line and hands its value here -- the class it expects there, by the
+    /// catalogue's order, never a comment, an empty line or a class in
+    /// another order, which the file of [`Limits::read`] takes. The counts
+    /// are read by the one rule both share.
     #[must_use]
     pub fn read_line(self, class: Class, line: &str) -> Option<Self> {
-        let mut words = line.split(' ');
-        if words.next() != Some(class.word()) {
-            return None;
-        }
-        let counts: Vec<u64> = words.map(counted).collect::<Option<Vec<u64>>>()?;
+        let counts = line
+            .strip_prefix(class.word())
+            .and_then(|rest| rest.strip_prefix(' '))?;
+        self.counted(class, counts)
+    }
+
+    /// The same, `class` held to `counts`, its line's four after its word.
+    fn counted(self, class: Class, counts: &str) -> Option<Self> {
+        let counts: Vec<u64> = counts
+            .split(' ')
+            .map(counted)
+            .collect::<Option<Vec<u64>>>()?;
         let &[actor_hour, actor_day, project_hour, project_day] = counts.as_slice() else {
             return None;
         };
@@ -281,29 +305,42 @@ fn counted(written: &str) -> Option<u64> {
 /// Why the limits do not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// A line that is not the next class's limits.
+    /// A file that is no file of settings, or a class said twice, left out,
+    /// or none of the catalogue's.
+    #[error(transparent)]
+    Lines(#[from] atomos_setting_lines::Error),
+    /// A class's counts that are not its limits.
     #[error(
-        "line {line} of the brake's limits is not the next class's, `<class> <an actor's per \
-         hour> <per day> <the project's per hour> <per day>`, each a whole number of one at \
-         least and each hour's no more than its day's"
+        "line {line} of the brake's limits is not `<class> <an actor's per hour> <per day> <the \
+         project's per hour> <per day>`, each a whole number of one at least and each hour's no \
+         more than its day's"
     )]
     Line {
         /// Its number, from one.
         line: usize,
     },
-    /// A class with no line.
-    #[error("the brake's limits name none for {class}")]
-    Missing {
-        /// The first class without one.
-        class: Class,
-    },
+}
+
+/// What [`Limits::text`] refuses: limits [`Limits::read`] would refuse.
+#[derive(Debug, thiserror::Error)]
+pub enum Unwritable {
+    /// A line no file of settings holds.
+    #[error(transparent)]
+    Line(#[from] atomos_setting_lines::Unwritable),
+    /// Limits the brake would refuse as it reads them.
+    #[error("the brake would refuse these limits")]
+    Refused(#[source] Error),
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, Limit, Limits, Scope, Window};
+    use super::{Error, Limit, Limits, Scope, Unwritable, Window};
     use crate::class::Class;
 
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- the limits the build writes, a line for each class
+    /// in the catalogue's order, read back as written, under a header and in
+    /// any order of their lines.
     #[test]
     fn the_limits_read_back_as_they_are_written() {
         let limits = Limits::default()
@@ -313,16 +350,20 @@ mod tests {
                 Scope::Project,
                 Limit { hour: 4, day: 9 },
             );
-        let text = limits.text();
+        let text = limits.text().expect("written");
         assert!(
             text.starts_with("administrator_grants 3 5 6 10\nadministrator_removals 5 10 10 20\n"),
             "{text}"
         );
         assert!(text.contains("\ndevice_locks 3 7 4 9\n"), "{text}");
         assert_eq!(text.lines().count(), Class::ALL.len());
-        assert_eq!(Limits::read(&text).expect("it reads"), limits);
+        assert_eq!(Limits::read(text.as_bytes()).expect("it reads"), limits);
         let headed = format!("# Written by atomos.\n\n{text}");
-        assert_eq!(Limits::read(&headed).expect("it reads"), limits);
+        assert_eq!(Limits::read(headed.as_bytes()).expect("it reads"), limits);
+        let mut reversed: Vec<&str> = text.lines().collect();
+        reversed.reverse();
+        let reversed = format!("{}\n", reversed.join("\n"));
+        assert_eq!(Limits::read(reversed.as_bytes()).expect("it reads"), limits);
         assert_eq!(
             limits.of(Class::DeviceLocks, Scope::Actor),
             Limit { hour: 3, day: 7 }
@@ -332,18 +373,21 @@ mod tests {
             Class::Deletions.default_limit(Scope::Project)
         );
         assert_eq!(Scope::ALL.map(Scope::word), ["actor", "project"]);
+        assert_eq!(limits.line(Class::DeviceLocks), "device_locks 3 7 4 9");
     }
 
+    /// Verifies: REQ-SETTINGLINES-3, REQ-SETTINGLINES-5. Technique:
+    /// partition, boundary. Oracle: specification -- a class's counts that
+    /// are not four whole numbers of one at least, each hour's no more than
+    /// its day's, are refused at their line; a class said twice, left out or
+    /// none of the catalogue's is refused as the form says.
     #[test]
-    fn a_line_that_is_not_the_next_class_s_is_refused_at_its_number() {
-        let text = Limits::default().text();
+    fn a_line_that_is_not_a_class_s_limits_is_refused_at_its_number() {
+        let text = Limits::default().text().expect("written");
         let refused = |from: &str, to: &str| {
             let changed = text.replacen(from, to, 1);
             assert_ne!(changed, text, "{from:?}");
-            match Limits::read(&changed) {
-                Err(Error::Line { line }) => line,
-                other => panic!("{to:?}: {other:?}"),
-            }
+            Limits::read(changed.as_bytes()).expect_err("refused")
         };
         let first = "administrator_grants 3 5 6 10";
         for wrong in [
@@ -352,32 +396,65 @@ mod tests {
             "administrator_grants 03 5 6 10",
             "administrator_grants 3 x 6 10",
             "administrator_grants 3 5 6 10 1",
-            "device_locks 3 5 6 10",
             "administrator_grants 6 5 6 10",
             "administrator_grants 3 5 11 10",
+            "administrator_grants 3 5 6 10x",
         ] {
-            assert_eq!(refused(first, wrong), 1, "{wrong}");
+            assert!(
+                matches!(refused(first, wrong), Error::Line { line: 1 }),
+                "{wrong}"
+            );
         }
-        assert_eq!(
+        // The least of every count and the most of its day.
+        let least = text.replacen(first, "administrator_grants 1 1 1 1", 1);
+        assert!(Limits::read(least.as_bytes()).is_ok());
+        assert!(matches!(
             refused(
                 "containment 5 10 10 20\n",
                 "containment 5 10 10 20\ncontainment 5 10 10 20\n"
             ),
-            15
-        );
-        let said = Limits::read(&format!("{first}\n"))
+            Error::Lines(atomos_setting_lines::Error::Repeated { line: 15, .. })
+        ));
+        assert!(matches!(
+            refused(first, "device_locks 3 5 6 10"),
+            Error::Lines(atomos_setting_lines::Error::Missing {
+                name: "administrator_grants"
+            })
+        ));
+        let said = Limits::read(format!("{first}\n").as_bytes())
             .expect_err("short")
             .to_string();
-        assert_eq!(
-            said,
-            "the brake's limits name none for administrator removals"
-        );
+        assert_eq!(said, "administrator_removals is not said");
+        assert!(matches!(
+            refused(first, &format!("{first}\nunlocks 1 1 1 1")),
+            Error::Lines(atomos_setting_lines::Error::Unknown { line: 2, .. })
+        ));
         assert!(
-            Limits::read("x\n")
-                .expect_err("refused")
+            refused(first, "administrator_grants 0 5 6 10")
                 .to_string()
-                .starts_with("line 1 of the brake's limits")
+                .starts_with("line 1 of the brake's limits is not `<class>")
         );
+        // A manifest's line: the class's word, then its counts.
+        let limits = Limits::default();
+        assert_eq!(
+            limits
+                .clone()
+                .read_line(Class::AdministratorGrants, "administrator_grants 1 2 3 4")
+                .map(|read| read.of(Class::AdministratorGrants, Scope::Project)),
+            Some(Limit { hour: 3, day: 4 })
+        );
+        for wrong in [
+            "administrator_removals 1 2 3 4",
+            "administrator_grants_x 1 2 3 4",
+            "administrator_grants",
+            "administrator_grants 1 2 3",
+        ] {
+            assert_eq!(
+                limits.clone().read_line(Class::AdministratorGrants, wrong),
+                None,
+                "{wrong}"
+            );
+        }
     }
 
     #[test]
@@ -428,22 +505,94 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-7. Technique: boundary. Oracle:
+    /// specification -- limits the brake refuses as it reads them, a count
+    /// of nought and an hour's above its day's, are refused by the writer
+    /// with the brake's own refusal at the class's line.
+    #[test]
+    fn the_writer_refuses_limits_the_brake_refuses() {
+        for (limit, line) in [
+            (Limit { hour: 0, day: 1 }, 2),
+            (Limit { hour: 2, day: 1 }, 2),
+        ] {
+            let refused = Limits::default()
+                .with(Class::AdministratorRemovals, Scope::Project, limit)
+                .text()
+                .expect_err("refused");
+            assert!(
+                matches!(refused, Unwritable::Refused(Error::Line { line: at }) if at == line),
+                "{refused:?}"
+            );
+        }
+        let refused = Limits::default()
+            .with(
+                Class::AdministratorGrants,
+                Scope::Actor,
+                Limit { hour: 0, day: 0 },
+            )
+            .text()
+            .expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(
+                "the brake would refuse these limits: line 1 of the brake's limits is not"
+            ),
+            "{said}"
+        );
+    }
+
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn any_text_reads_as_limits_or_is_refused(text: String) {
+        fn any_text_reads_as_limits_or_is_refused(text: Vec<u8>) {
             // §7: a reader panics on nothing.
             let _ = Limits::read(&text);
         }
 
+        /// Verifies: REQ-SETTINGLINES-7. Technique: property. Oracle:
+        /// relation -- any limits of any class and scope, written, read
+        /// back as themselves.
         #[test]
         fn any_limits_read_back_as_written(hour in 1u64..10_000, more in 0u64..10_000) {
             let day = hour + more;
             for class in Class::ALL {
                 for scope in Scope::ALL {
                     let limits = Limits::default().with(class, scope, Limit { hour, day });
-                    proptest::prop_assert_eq!(Limits::read(&limits.text()).expect("reads"), limits);
+                    let text = limits.text().expect("written");
+                    proptest::prop_assert_eq!(Limits::read(text.as_bytes()).expect("reads"), limits);
                 }
+            }
+        }
+
+        /// Verifies: REQ-SETTINGLINES-7. Technique:
+        /// property. Oracle: relation -- for any counts of any class and
+        /// scope, nought and an hour's above its day's among them, what the
+        /// writer writes the brake reads back as the same limits, and what
+        /// it refuses is a file the brake refuses, where the counts are laid
+        /// out by hand a class a line, as the form says.
+        #[test]
+        fn the_writer_writes_exactly_what_the_brake_reads_back(
+            class in proptest::sample::select(Class::ALL.to_vec()),
+            scope in proptest::sample::select(Scope::ALL.to_vec()),
+            hour in 0u64..4,
+            day in 0u64..4,
+        ) {
+            let limits = Limits::default().with(class, scope, Limit { hour, day });
+            let by_hand: Vec<String> = Class::ALL
+                .into_iter()
+                .map(|each| {
+                    let [actor, project] = Scope::ALL.map(|scope| limits.of(each, scope));
+                    format!(
+                        "{} {} {} {} {}\n",
+                        each.word(), actor.hour, actor.day, project.hour, project.day
+                    )
+                })
+                .collect();
+            let by_hand = by_hand.concat();
+            if let Ok(text) = limits.text() {
+                proptest::prop_assert_eq!(Limits::read(text.as_bytes()).ok(), Some(limits));
+            } else {
+                proptest::prop_assert!(Limits::read(by_hand.as_bytes()).is_err());
             }
         }
     }
