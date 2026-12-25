@@ -25,6 +25,19 @@ pub enum Error {
         /// The schema's identifier.
         schema: String,
     },
+    /// The schema is not found by a start that has not the environment of
+    /// the person's session, which names the desktop's schemas
+    /// ([`SCHEMA_DIRECTORY`]): one from a login by ssh, as an
+    /// administrator's.
+    #[error(
+        "{schema}: an app of the desktop is started from the person's session, whose \
+         environment names its settings ({SCHEMA_DIRECTORY}); this start has not that \
+         environment"
+    )]
+    OutsideTheSession {
+        /// The schema's identifier.
+        schema: String,
+    },
     /// The schema has no path of its own, and GLib aborts where such a
     /// schema is opened without one: an app's settings are never
     /// relocatable.
@@ -41,11 +54,40 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error::NoSource`] where GLib knows no schema directory,
-/// [`Error::Missing`] where the schema is not installed, and
-/// [`Error::Relocatable`] where it has no path.
+/// [`Error::Missing`] where the schema is not installed --
+/// [`Error::OutsideTheSession`] where the start's environment does not name
+/// the desktop's schemas -- and [`Error::Relocatable`] where it has no
+/// path.
 pub fn open(identifier: &str) -> Result<gio::Settings, Error> {
-    let source = gio::SettingsSchemaSource::default().ok_or(Error::NoSource)?;
-    open_from(&source, identifier)
+    gio::SettingsSchemaSource::default()
+        .ok_or(Error::NoSource)
+        .and_then(|source| open_from(&source, identifier))
+        .map_err(|error| {
+            outside_the_session(
+                error,
+                identifier,
+                std::env::var_os(SCHEMA_DIRECTORY).is_some(),
+            )
+        })
+}
+
+/// The variable by which the person's session names the desktop's schemas
+/// to GLib (the desktop module's environment of the person's service
+/// manager).
+pub const SCHEMA_DIRECTORY: &str = "GSETTINGS_SCHEMA_DIR";
+
+/// `error`, the schema `identifier` [`Error::Missing`] -- or no schema
+/// source at all, [`Error::NoSource`] -- made [`Error::OutsideTheSession`]
+/// where the start's environment does not name the desktop's schemas
+/// (`named` false): the schema is installed where the session names it,
+/// and the start is not the session's.
+fn outside_the_session(error: Error, identifier: &str, named: bool) -> Error {
+    match error {
+        Error::Missing { .. } | Error::NoSource if !named => Error::OutsideTheSession {
+            schema: identifier.to_owned(),
+        },
+        error => error,
+    }
 }
 
 /// The settings of the schema `identifier`, from `source` and the sources
@@ -166,4 +208,45 @@ pub fn action(
     settings.bind_writable(key, &action, "enabled", false);
     window.as_ref().add_action(&action);
     action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, outside_the_session};
+
+    const EXAMPLE: &str = "de.ts13.atomos.Example";
+
+    #[test]
+    fn a_missing_schema_is_a_start_outside_the_session_where_its_environment_names_none() {
+        let missing = || Error::Missing {
+            schema: EXAMPLE.to_owned(),
+        };
+        let outside = outside_the_session(missing(), EXAMPLE, false);
+        assert_eq!(
+            outside,
+            Error::OutsideTheSession {
+                schema: EXAMPLE.to_owned()
+            }
+        );
+        let said = outside.to_string();
+        assert!(!said.contains('\n'), "one line: {said}");
+        assert!(said.contains("the person's session"), "{said}");
+        assert!(said.contains("GSETTINGS_SCHEMA_DIR"), "{said}");
+        assert_eq!(
+            outside_the_session(Error::NoSource, EXAMPLE, false),
+            outside
+        );
+        assert_eq!(outside_the_session(missing(), EXAMPLE, true), missing());
+        assert_eq!(
+            outside_the_session(Error::NoSource, EXAMPLE, true),
+            Error::NoSource
+        );
+        let relocatable = Error::Relocatable {
+            schema: EXAMPLE.to_owned(),
+        };
+        assert_eq!(
+            outside_the_session(relocatable.clone(), EXAMPLE, false),
+            relocatable
+        );
+    }
 }

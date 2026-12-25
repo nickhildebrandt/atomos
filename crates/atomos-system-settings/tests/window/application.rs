@@ -54,6 +54,10 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new("the_command_line_refuses_a_panel_it_does_not_know", unknown),
         Test::new("the_command_line_without_settings_fails", without_settings),
         Test::new(
+            "the_command_line_outside_the_person_s_session_says_so",
+            outside_the_session,
+        ),
+        Test::new(
             "the_command_line_without_the_desktop_settings_fails",
             without_the_desktop_settings,
         ),
@@ -558,6 +562,28 @@ fn without_settings() {
         String::from_utf8_lossy(&output.stderr).contains(atomos_system_settings::settings::SCHEMA),
         "{}",
         String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The program started where nothing names the desktop's schemas -- from a
+/// login by ssh, outside the person's session -- says in one line that it
+/// is started from the session, and ends with 1, not by a signal.
+fn outside_the_session() {
+    let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-settings"))
+        .args(["power"])
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove(atomos_desktop_kit::settings::SCHEMA_DIRECTORY)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(output.stdout, b"");
+    let why = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(why.lines().count(), 1, "{why}");
+    assert!(
+        why.starts_with(atomos_system_settings::settings::SCHEMA)
+            && why.contains("the person's session"),
+        "{why}"
     );
 }
 
