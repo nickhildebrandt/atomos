@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How every list, filter and search of the atomos Desktop matches what a
-//! person types (decision 0205): one folding, one notion of a word's start
-//! and one score, so that the shell's search, Files and an app's own lists
-//! find and rank alike.
+//! person types and orders names (decision 0205): one folding, one notion
+//! of a word's start, one score and one order of names, so that the
+//! shell's search, Files and an app's own lists find, rank and sort alike.
 //!
 //! - [`folded`]: the one folding of case, accents and compatibility forms
 //!   -- Unicode's compatibility caseless match, its stacking marks and its
@@ -18,6 +18,12 @@
 //!   [`Match`] with its score, the parts of the text to highlight, how
 //!   closely it follows what was typed ([`MatchKind`]), and a [`Rank`] that
 //!   orders matches the same every time.
+//! - [`compare_names`]: the one order of names -- numbers by their value,
+//!   letters by the folding, then accents, case and leading zeros -- and
+//!   [`collation_key`], the one key of a name, made once, whose bytes
+//!   order as the names do; and [`compare_file_names`] and
+//!   [`file_collation_key`], the same for a list of files, which puts a
+//!   name that begins with `.` or `#` last.
 //! - [`usage`]: the ranking from use -- what a person chose before, how
 //!   often and how lately ranks what matches now, a typed text stays
 //!   bound to its choice, and the result on top does not jump while a
@@ -43,12 +49,14 @@
 #![forbid(unsafe_code)]
 
 mod candidate;
+mod collation;
 mod folding;
 mod pattern;
 mod scoring;
 pub mod usage;
 
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
+pub use collation::{collation_key, compare_file_names, compare_names, file_collation_key};
 pub use folding::{folded, is_default_ignorable};
 pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, MatchKind, Pattern, Rank};
 

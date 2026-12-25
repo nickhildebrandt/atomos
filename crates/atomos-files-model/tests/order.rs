@@ -2,18 +2,26 @@
 
 //! How a view sorts: each sort key of upstream's
 //! `nautilus_file_compare_for_sort`, folders first and reversed, and the
-//! laws of a total order. Names are ordered by the one order of file
-//! names, `atomos-name-order`, whose own tests hold it.
+//! laws of a total order. Names are ordered by the desktop's one order of
+//! names with a name that starts with `.` or `#` last,
+//! `atomos_matching::compare_file_names`, whose own tests hold it.
 
 use std::cmp::Ordering;
+use std::time::Instant;
 
 use atomos_files_model::order::{SortKey, Sorted, compare};
+use atomos_matching::{compare_file_names, file_collation_key};
 use proptest::prelude::*;
 
+/// The key of `name`, made once and kept for the test's run.
+fn key_of(name: &str) -> &'static str {
+    Box::leak(file_collation_key(name).into_boxed_str())
+}
+
 /// A file of the given name, size and time, of the type "Text".
-fn file_entry(name: &str, size: u64, modified: Option<i64>) -> Sorted<'_> {
+fn file_entry(name: &str, size: u64, modified: Option<i64>) -> Sorted<'static> {
     Sorted {
-        name,
+        name_key: key_of(name),
         folder: false,
         size,
         modified,
@@ -22,9 +30,9 @@ fn file_entry(name: &str, size: u64, modified: Option<i64>) -> Sorted<'_> {
 }
 
 /// A folder of the given name.
-fn folder_entry(name: &str) -> Sorted<'_> {
+fn folder_entry(name: &str) -> Sorted<'static> {
     Sorted {
-        name,
+        name_key: key_of(name),
         folder: true,
         size: 0,
         modified: Some(0),
@@ -227,7 +235,7 @@ fn the_key(index: usize) -> SortKey {
 /// An entry for the laws.
 fn a_sorted_entry() -> impl Strategy<Value = Fields> {
     (
-        a_sortable_name(),
+        a_sortable_name().prop_map(|name| file_collation_key(&name)),
         any::<bool>(),
         0u64..3,
         proptest::option::of(-1i64..2),
@@ -235,14 +243,14 @@ fn a_sorted_entry() -> impl Strategy<Value = Fields> {
     )
 }
 
-/// The fields made into an entry.
+/// The fields made into an entry: the name's key, then the rest.
 type Fields = (String, bool, u64, Option<i64>, String);
 
 /// The entry of `fields`.
 fn an_entry(fields: &Fields) -> Sorted<'_> {
-    let (name, folder, size, modified, kind) = fields;
+    let (name_key, folder, size, modified, kind) = fields;
     Sorted {
-        name: name.as_str(),
+        name_key,
         folder: *folder,
         size: *size,
         modified: *modified,
@@ -271,4 +279,112 @@ proptest! {
             prop_assert_ne!(order(&x, &z), Ordering::Greater);
         }
     }
+}
+
+/// How many names the measurement sorts.
+const MEASURED: usize = 100_000;
+
+/// The runs of the measurement, the fastest and the median said.
+const RUNS: usize = 7;
+
+/// The words the measured names begin with: ASCII, accented, upper case,
+/// a compatibility form.
+const WORDS: [&str; 12] = [
+    "Report",
+    "notes",
+    "Photo",
+    "R\u{E9}sum\u{E9}",
+    "backup",
+    "\u{DC}bersicht",
+    "IMG_",
+    "invoice",
+    "Stra\u{DF}e",
+    "caf\u{E9}",
+    "Music",
+    "\u{FB01}le",
+];
+
+/// The extensions of the measured names.
+const EXTENSIONS: [&str; 5] = ["txt", "jpg", "png", "pdf", "tar.gz"];
+
+/// The measured names, in an order a folder might list them: a word, a
+/// number -- every third with leading zeros -- and an extension, every
+/// twentieth hidden; each name once.
+fn measured_names() -> Vec<String> {
+    (0..MEASURED)
+        .map(|index| {
+            // A step prime to the count takes every number once, out of
+            // order.
+            let at = index * 7_919 % MEASURED;
+            let word = WORDS[at % WORDS.len()];
+            let extension = EXTENSIONS[at / WORDS.len() % EXTENSIONS.len()];
+            let hidden = if at % 20 == 0 { "." } else { "" };
+            if at % 3 == 0 {
+                format!("{hidden}{word} {at:06}.{extension}")
+            } else {
+                format!("{hidden}{word} {at}.{extension}")
+            }
+        })
+        .collect()
+}
+
+/// The process's peak resident memory so far, in KiB (`VmHWM`, proc(5)).
+fn peak_resident() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmHWM:"))
+        .and_then(|kib| kib.trim().trim_end_matches("kB").trim().parse().ok())
+        .unwrap_or_else(|| panic!("no VmHWM in /proc/self/status"))
+}
+
+/// Files' sort of a folder of 100,000 names by name, folders first, each
+/// name's key made once as the view makes it: the time of each run, the
+/// keys made with it, and the peak resident memory before and after.
+#[test]
+#[ignore = "a measurement: run it with --ignored when Files' sort by name is measured again, alone, in a release build"]
+fn a_hundred_thousand_names_sorted_by_name() {
+    let names = measured_names();
+    // The first and the last name of the list, by the comparison itself.
+    let first = names.iter().min_by(|a, b| compare_file_names(a, b));
+    let last = names.iter().max_by(|a, b| compare_file_names(a, b));
+    let (first, last) = (
+        first.map(|name| file_collation_key(name)),
+        last.map(|name| file_collation_key(name)),
+    );
+    let resident = peak_resident();
+    let mut runs = Vec::new();
+    for _ in 0..RUNS {
+        let started = Instant::now();
+        let keys: Vec<String> = names.iter().map(|name| file_collation_key(name)).collect();
+        let mut entries: Vec<Sorted<'_>> = keys
+            .iter()
+            .map(|name_key| Sorted {
+                name_key,
+                folder: false,
+                size: 1,
+                modified: Some(0),
+                kind: "Text",
+            })
+            .collect();
+        entries.sort_by(|a, b| compare(a, b, SortKey::Name, false, true));
+        runs.push(started.elapsed());
+        assert_eq!(
+            entries.first().map(|entry| entry.name_key),
+            first.as_deref()
+        );
+        assert_eq!(entries.last().map(|entry| entry.name_key), last.as_deref());
+    }
+    runs.sort_unstable();
+    println!(
+        "names\tfastest ms\tmedian ms\tslowest ms\tpeak KiB with the names\tpeak KiB after the sorts"
+    );
+    println!(
+        "{MEASURED}\t{:.1}\t{:.1}\t{:.1}\t{resident}\t{}",
+        runs[0].as_secs_f64() * 1e3,
+        runs[RUNS / 2].as_secs_f64() * 1e3,
+        runs[RUNS - 1].as_secs_f64() * 1e3,
+        peak_resident()
+    );
 }
