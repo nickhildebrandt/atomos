@@ -145,9 +145,9 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
     );
     let unchecked = claims_on(HOME, &file);
     assert!(
-        !unchecked
-            .iter()
-            .any(|claim| claim.id == "dns:validates" || claim.id == "dns:refuses_forgeries"),
+        !unchecked.iter().any(|claim| claim.id == "dns:validates"
+            || claim.id == "dns:refuses_forgeries"
+            || claim.id == "dns:explains_refusals"),
         "{:?}",
         unchecked.iter().map(|claim| &claim.id).collect::<Vec<_>>()
     );
@@ -168,6 +168,42 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
                 .position(|line| line == "  dnssec: false")
                 .and_then(|index| u64::try_from(index + 1).ok())
         )
+    );
+}
+
+#[test]
+fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
+    // Roadmap M5.199, RFC 8914: the validating resolver's refusal of the
+    // world's forged name carries its reason, Extended DNS Error 6, asked as
+    // a client asks it; broken by the resolver told to say no reason, its
+    // validation kept.
+    use atomos_config::expectations::Breaker;
+    let claims = claims_on(HOME, COHERENT);
+    let explained = claims
+        .iter()
+        .find(|claim| claim.id == "dns:explains_refusals")
+        .expect("claimed");
+    assert_eq!(
+        explained.check,
+        Check::CommandOutputContains {
+            argv: ["dig", "+time=3", "+tries=1", "bogus.example"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "\n; EDE: 6 (DNSSEC Bogus)\n".to_owned(),
+        }
+    );
+    assert_eq!(explained.origin.field, "dns.upstream");
+    let Breaker::Commands { breaks, mends } = &explained.breaker else {
+        panic!("a breaker of commands")
+    };
+    assert!(breaks.contains("'    ede: no'"), "{breaks}");
+    assert!(
+        breaks.ends_with("systemctl reload unbound.service"),
+        "{breaks}"
+    );
+    assert!(
+        mends.ends_with("systemctl reload unbound.service"),
+        "{mends}"
     );
 }
 
