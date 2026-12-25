@@ -262,6 +262,10 @@ mod judged;
 // (Q-125, amended 2026-12-24).
 #[path = "qemu/ids_kept.rs"]
 mod ids_kept;
+// The desktop's start suites: each app's start held to its processor
+// time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
+#[path = "qemu/started.rs"]
+mod started;
 
 use std::path::Path;
 
