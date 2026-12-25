@@ -146,6 +146,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-243. Technique: partition. Oracle: specification.
     #[test]
     fn the_more_certain_source_weighs_more_and_comes_first() {
         let selection = [
@@ -170,6 +171,7 @@ mod tests {
         assert!(combine::<usize>(&[], &ignoring).is_none());
     }
 
+    /// Verifies: REQ-TIME-12, REQ-TIME-18, REQ-TIME-39. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_leap_second_is_announced_by_majority_alone() {
         use NtpLeapIndicator::{Leap59, Leap61, NoWarning, Unknown, Unsynchronised};
@@ -192,6 +194,7 @@ mod tests {
         assert_eq!(leap(&[]), NoWarning);
     }
 
+    /// Verifies: REQ-TIME-12, REQ-TIME-38, REQ-TIME-39. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_leap_second_is_voted_once_per_operator() {
         use NtpLeapIndicator::{Leap61, NoWarning, Unknown};
