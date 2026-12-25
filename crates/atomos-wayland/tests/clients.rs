@@ -15,7 +15,7 @@
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_syscall::net::sockopt::socket_send_buffer_size;
@@ -24,6 +24,7 @@ use atomos_syscall::time::{self, ClockId};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
+use atomos_wayland::clients::clock::Clock;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{Clients, Dropped, Ended, Error, Judged, RECOUNT};
 use atomos_wayland::quota;
@@ -369,12 +370,27 @@ const NEXT: u32 = 2;
 /// `wl_compositor.create_region`.
 const CREATE_REGION: u16 = 1;
 
+/// The clock the tests' clients' windows are counted on: it stands still
+/// until the test moves it, so that which dispatches share a window is
+/// what the test says, however long the machine keeps a dispatch from its
+/// processor.
+#[derive(Debug, Clone)]
+struct Stepped(Arc<Mutex<Instant>>);
+
+impl Clock for Stepped {
+    fn now(&self) -> Instant {
+        *self.0.lock().expect("the clock")
+    }
+}
+
 /// A display serving the three globals, and its clients.
 struct Served {
     display: Display<Hostile>,
     state: Hostile,
     clients: Clients,
-    /// The processor time of the paced turns since the last pause.
+    /// The clock the clients' windows are counted on.
+    clock: Stepped,
+    /// The processor time of the paced turns since a window last passed.
     busy: Duration,
 }
 
@@ -396,12 +412,19 @@ impl Served {
         let _compositor = handle.create_global::<Hostile, WlCompositor, ()>(6, ());
         let _output = handle.create_global::<Hostile, WlOutput, ()>(4, ());
         let _data = handle.create_global::<Hostile, WlDataDeviceManager, ()>(3, ());
+        let clock = Stepped(Arc::new(Mutex::new(Instant::now())));
         Self {
             display,
             state,
-            clients: Clients::on(machine).expect("the deadline's thread"),
+            clients: Clients::on(machine, clock.clone()).expect("the deadline's thread"),
+            clock,
             busy: Duration::ZERO,
         }
+    }
+
+    /// `duration` passed on the clock the clients' windows are counted on.
+    fn passes(&self, duration: Duration) {
+        *self.clock.0.lock().expect("the clock") += duration;
     }
 
     /// A client connected, its end of the socket returned.
@@ -439,11 +462,7 @@ impl Served {
         let used = self.timed_turn();
         self.busy += used;
         if self.busy >= quota::DISPATCH_TIME / 4 {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the case's pacing: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
-            )]
-            std::thread::sleep(quota::DISPATCH_WINDOW);
+            self.passes(quota::DISPATCH_WINDOW);
             self.busy = Duration::ZERO;
         }
     }
@@ -880,11 +899,7 @@ fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_w
     let first = served.timed_turn();
     assert!(first < quota::DISPATCH_TIME, "{first:?}");
     assert_eq!(served.clients.take_dropped(), []);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the case's subject: bursts a quarter of a second apart, the spacing the window is for"
-    )]
-    std::thread::sleep(Duration::from_millis(250));
+    served.passes(Duration::from_millis(250));
     served.turn().expect("a turn");
     hostile.write_all(&burst).expect("written");
     served.turn().expect("a turn");
@@ -907,10 +922,10 @@ const ADD: u16 = 1;
 /// socket takes no more, and once after: each dispatch reads at most a
 /// socket buffer, far from the deadline even in a debug build, and no write
 /// waits on a reader that is not running. The turns are paced: once they
-/// used a quarter of [`quota::DISPATCH_TIME`] of the processor, the writing
-/// pauses for a [`quota::DISPATCH_WINDOW`], so that a client the test only
-/// means to have make many objects is not taken for one that hogs the
-/// compositor.
+/// used a quarter of [`quota::DISPATCH_TIME`] of the processor, a
+/// [`quota::DISPATCH_WINDOW`] passes on the clients' clock, so that a
+/// client the test only means to have make many objects is not taken for
+/// one that hogs the compositor.
 ///
 /// # Errors
 ///
@@ -1207,11 +1222,8 @@ fn a_client_in_bursts_on_a_loaded_machine_is_ended_by_its_own_time_in_the_window
             break;
         }
         assert_eq!(dropped, []);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the case's subject: bursts a quarter of a second apart, the spacing the window is for"
-        )]
-        std::thread::sleep(Duration::from_millis(250));
+        // A quarter of a second apart: the spacing the window is for.
+        served.passes(Duration::from_millis(250));
         served.turn().expect("a turn");
     }
     let judged: Judged = ended.expect("ended by its window");
@@ -1287,7 +1299,9 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
     // Bursts of 150 ms on a machine that takes nothing: the first makes the
     // client watched; a window later it fell back, and a dispatch ends its
     // watch; the next burst makes it watched again, and the one after is
-    // ended by its window, measured from that burst on alone.
+    // ended by its window, measured from that burst on alone. The window
+    // is counted on the test's clock: the last two bursts share one however
+    // long the machine kept either dispatch from its processor.
     let directory = tempfile::tempdir().expect("a directory");
     let (machine, stalling) = Stalling::new(directory.path(), 0);
     let mut served = Served::on(
@@ -1309,19 +1323,22 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
     let burst = additions(FIRST, 1500).concat();
     hostile.write_all(&burst).expect("written");
     served.turn().expect("a turn");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the case's subject: the window falling back, a window and an eighth without a turn"
-    )]
-    std::thread::sleep(quota::DISPATCH_WINDOW + quota::DISPATCH_WINDOW / 8);
+    served.passes(quota::DISPATCH_WINDOW + quota::DISPATCH_WINDOW / 8);
     assert!(still_served(&mut served, &mut hostile, FIRST + 1));
+    // Each of the two bursts' turns: the processor time it used, and the
+    // clients it ended.
+    let mut turns = Vec::new();
     for _ in 0..2 {
         hostile.write_all(&burst).expect("written");
-        served.turn().expect("a turn");
+        let used = served.timed_turn();
+        turns.push((used, served.clients.take_dropped()));
     }
-    let dropped = served.clients.take_dropped();
+    let dropped: Vec<Dropped> = turns
+        .iter()
+        .flat_map(|(_, dropped)| dropped.iter().cloned())
+        .collect();
     let [Dropped::Hogged { judged, .. }] = dropped.as_slice() else {
-        panic!("{dropped:?}");
+        panic!("{turns:?}");
     };
     // The two bursts' window, of which the last alone was measured: the
     // first was watched, a window before, and is in it no more.
