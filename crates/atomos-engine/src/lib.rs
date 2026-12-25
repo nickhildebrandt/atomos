@@ -53,7 +53,6 @@ pub mod progress;
 pub mod recorded;
 pub mod release;
 pub mod requirement;
-pub mod rescue;
 pub mod resolve;
 pub mod run;
 pub mod sandbox;

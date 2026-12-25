@@ -64,8 +64,8 @@ explains the lock list.
 - **The same packages.** Each package the record names comes from the
   build cache where it is kept, and else from those imports, held to the
   SHA-256 that the verified index names. The finished image is held to the
-  record's packages, each by name, version, architecture and SHA-256, and
-  to the rescue shell's, before it is packed.
+  record's packages, each by name, version, architecture and SHA-256,
+  before it is packed.
 
 The summary says the archive was taken as recorded, from
 `snapshot.debian.org`. The new record names, for each release file, the
