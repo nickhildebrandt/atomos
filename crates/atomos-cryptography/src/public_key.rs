@@ -13,7 +13,7 @@
 //! one DER writer (`crate::der`), and read back by OpenSSL.
 
 use atomos_openssl::bn::BigNumContext;
-use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ec::{EcGroup, EcPoint, PointConversionForm};
 use atomos_openssl::ecdsa::EcdsaSig;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
@@ -123,8 +123,7 @@ pub fn ecc_subject_public_key_info(curve: Curve, x: &[u8], y: &[u8]) -> Result<V
     let group = EcGroup::from_curve_name(curve.nid())?;
     let mut context = BigNumContext::new()?;
     let point = EcPoint::from_bytes(&group, &uncompressed, &mut context)?;
-    let key = EcKey::from_public_key(&group, &point)?;
-    Ok(PKey::from_ec_key(key)?.public_key_to_der()?)
+    Ok(PKey::public_key_from_ec_point(&group, &point)?.public_key_to_der()?)
 }
 
 /// The point of the key `public`, a `SubjectPublicKeyInfo` in DER on
@@ -137,16 +136,24 @@ pub fn ecc_subject_public_key_info(curve: Curve, x: &[u8], y: &[u8]) -> Result<V
 /// [`Refused`] where the key cannot be read or is not on `curve`.
 pub fn ecc_point(curve: Curve, public: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Refused> {
     let key = PKey::public_key_from_der(public)?;
-    let key = key.ec_key()?;
-    if key.group().curve_name() != Some(curve.nid()) {
+    if key.ec_curve() != Some(curve.nid()) {
         return Err(Refused::policy("the key is not on the curve named"));
     }
+    // OpenSSL's own writing of the key, a named curve's
+    // SubjectPublicKeyInfo, ends with its point in SEC 1's form (section
+    // 2.3.3): uncompressed, 0x04 and the two coordinates; compressed, 0x02
+    // or 0x03 and `x` alone. The point is read as the curve's own, and
+    // written again uncompressed.
+    let info = key.public_key_to_der()?;
+    let length = curve.coordinate_length();
+    let group = EcGroup::from_curve_name(curve.nid())?;
     let mut context = BigNumContext::new()?;
-    let uncompressed =
-        key.public_key()
-            .to_bytes(key.group(), PointConversionForm::UNCOMPRESSED, &mut context)?;
-    // SEC 1's uncompressed form is 0x04 and the two coordinates, each as
-    // long as the curve's, which is how OpenSSL writes it.
+    let point = [1 + 2 * length, 1 + length]
+        .into_iter()
+        .filter_map(|size| info.len().checked_sub(size).and_then(|at| info.get(at..)))
+        .find_map(|tail| EcPoint::from_bytes(&group, tail, &mut context).ok())
+        .ok_or_else(|| Refused::policy("the key's point is not on the curve named"))?;
+    let uncompressed = point.to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)?;
     let coordinates = uncompressed.get(1..).unwrap_or_default();
     let (x, y) = coordinates.split_at(coordinates.len() / 2);
     Ok((x.to_vec(), y.to_vec()))
@@ -212,7 +219,7 @@ pub fn ecdsa_verified(
     signature: &[u8],
 ) -> Result<bool, Refused> {
     let key = PKey::public_key_from_der(public)?;
-    if key.ec_key()?.group().curve_name() != Some(curve.nid()) {
+    if key.ec_curve() != Some(curve.nid()) {
         return Err(Refused::policy("the key is not on the curve named"));
     }
     let mut verifier = Verifier::new(curve.message_digest(), &key)?;
@@ -266,10 +273,9 @@ pub fn rsa_fingerprint(modulus: &[u8], exponent: &[u8]) -> [u8; 32] {
 #[cfg(test)]
 mod tests {
     use atomos_openssl::bn::{BigNum, BigNumContext};
-    use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+    use atomos_openssl::ec::{EcGroup, EcPoint};
     use atomos_openssl::pkey::{PKey, Private};
     use atomos_openssl::pkey_ctx::NonceType;
-    use atomos_openssl::rsa::Rsa;
     use atomos_openssl::sign::Signer;
     use proptest::prelude::*;
 
@@ -281,15 +287,19 @@ mod tests {
     /// A key on `curve` made by OpenSSL, with its point's coordinates.
     fn key(curve: Curve) -> (PKey<Private>, Vec<u8>, Vec<u8>) {
         let group = EcGroup::from_curve_name(curve.nid()).expect("a group");
-        let key = EcKey::generate(&group).expect("a key");
-        let mut context = BigNumContext::new().expect("a context");
-        let point = key
-            .public_key()
-            .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
+        let key = PKey::generate_ec(&group).expect("a key");
+        // A named curve's SubjectPublicKeyInfo ends with its point,
+        // uncompressed: 0x04, then x and y (SEC 1 §2.3.3).
+        let info = key.public_key_to_der().expect("its public half");
+        let point = info
+            .len()
+            .checked_sub(1 + 2 * curve.coordinate_length())
+            .and_then(|at| info.get(at..))
             .expect("the point");
-        let (x, y) = point[1..].split_at(curve.coordinate_length());
-        let (x, y) = (x.to_vec(), y.to_vec());
-        (PKey::from_ec_key(key).expect("a key"), x, y)
+        let (form, coordinates) = point.split_first().expect("its form");
+        assert_eq!(*form, 0x04, "an uncompressed point");
+        let (x, y) = coordinates.split_at(curve.coordinate_length());
+        (key, x.to_vec(), y.to_vec())
     }
 
     /// `text`, hexadecimal as RFC 6979 writes it.
@@ -355,7 +365,7 @@ mod tests {
     }
 
     /// RFC 6979's private keys of A.2.5 and A.2.6.
-    fn rfc_6979_key(curve: Curve) -> EcKey<Private> {
+    fn rfc_6979_key(curve: Curve) -> PKey<Private> {
         let private = bytes(match curve {
             Curve::P256 => "C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721",
             Curve::P384 => {
@@ -370,7 +380,7 @@ mod tests {
         public
             .mul_generator(&group, &private, &mut context)
             .expect("the point");
-        EcKey::from_private_components(&group, &private, &public).expect("the key")
+        PKey::private_key_from_ec_components(&group, &private, &public).expect("the key")
     }
 
     /// Verifies: REQ-TPM-4. Technique: partition. Oracle: reference.
@@ -461,7 +471,7 @@ mod tests {
     fn the_rfc_s_points_and_integers_are_a_key_and_signatures_openssl_verifies() {
         for (curve, x, y, signatures) in rfc_6979() {
             let public = ecc_subject_public_key_info(curve, &bytes(x), &bytes(y)).expect("a key");
-            let private = PKey::from_ec_key(rfc_6979_key(curve)).expect("the key");
+            let private = rfc_6979_key(curve);
             assert_eq!(
                 public,
                 private.public_key_to_der().expect("its public half"),
@@ -486,7 +496,7 @@ mod tests {
     #[test]
     fn a_signature_s_integers_are_written_as_openssl_writes_them_byte_for_byte() {
         for (curve, count) in [(Curve::P256, 4096), (Curve::P384, 2048)] {
-            let key = PKey::from_ec_key(rfc_6979_key(curve)).expect("the key");
+            let key = rfc_6979_key(curve);
             let public = key.public_key_to_der().expect("its public half");
             let (mut short, mut first_bit) = (0, 0);
             for number in 0..count {
@@ -577,9 +587,11 @@ mod tests {
     /// Verifies: REQ-TPM-2. Technique: partition. Oracle: reference.
     #[test]
     fn an_rsa_key_s_modulus_exponent_and_fingerprint_are_read_from_its_subject_public_key_info() {
-        let rsa = Rsa::generate(2048).expect("a key");
-        let (modulus, exponent) = (rsa.modulus().to_vec(), rsa.public_exponent().to_vec());
-        let key = PKey::from_rsa(rsa).expect("a key");
+        let key = PKey::generate_rsa(2048).expect("a key");
+        let (modulus, exponent) = (
+            key.rsa_modulus().expect("its modulus").to_vec(),
+            key.rsa_public_exponent().expect("its exponent").to_vec(),
+        );
         let public = rsa_public(&key.public_key_to_pem().expect("PEM")).expect("read");
         assert_eq!(public.modulus, modulus);
         assert_eq!(public.exponent, vec![1, 0, 1]);

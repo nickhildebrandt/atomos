@@ -98,9 +98,9 @@
 //!   `Private` only by a function that made or read its private part, and
 //!   `Public` only by one that made or read its public part, so a key whose
 //!   parameter implements `HasPrivate`, `HasPublic` or `HasParams` holds
-//!   that part, and its `get0` accessors (`EC_KEY_get0_group`,
-//!   `RSA_get0_key`'s modulus and public exponent) answer pointers that are
-//!   not null.
+//!   that part, and a function that reads a part (signing, writing a PKCS#8
+//!   structure) is a method only of a key whose parameter says it holds
+//!   it.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -174,7 +174,6 @@ pub mod ssl;
 pub mod stack;
 pub mod string;
 pub mod symm;
-pub mod version;
 pub mod x509;
 
 use std::sync::Once;
@@ -338,6 +337,11 @@ mod tests {
             "HKDF, TLS13-KDF (QUIC's packet keys, RFC 9001 section 5.1) and Argon2id, by the crate's own names alone",
         ),
         (
+            "EVP_MD_fetch",
+            Offered::Standard,
+            "SHA-256 for its digest in parts, fetched once, by the crate's own name alone",
+        ),
+        (
             "EVP_PKEY_CTX_new_from_name",
             Offered::Standard,
             "ML-KEM-1024, ML-DSA-87 and Ed25519 from their seeds, and the Secret Service's DH, by the crate's own names alone",
@@ -350,11 +354,6 @@ mod tests {
             "a peer's key, named by the TLS checker",
         ),
         ("EVP_PKEY_HMAC", Offered::Standard, "HMAC-SHA-2"),
-        (
-            "EVP_PKEY_POLY1305",
-            Offered::Recognised,
-            "a key of no signature, refused by the signer",
-        ),
         (
             "EVP_PKEY_RSA",
             Offered::Exception,
@@ -403,36 +402,6 @@ mod tests {
             "NID_X9_62_prime256v1",
             Offered::Recognised,
             "a device's P-256 key, named",
-        ),
-        (
-            "NID_aes_128_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_128_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_192_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_192_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_256_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_256_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
         ),
         (
             "NID_authority_key_identifier",
@@ -736,9 +705,11 @@ mod tests {
         }),
     ];
 
-    /// OS-2, in a process of its own for each constructor, where nothing of
-    /// the crate ran before it: the constructor initialises OpenSSL before
-    /// it reaches it.
+    /// In a process of its own for each constructor, where nothing of the
+    /// crate ran before it, the constructor initialises OpenSSL before it
+    /// reaches it.
+    ///
+    /// Verifies: OS-2
     #[test]
     fn a_constructor_initialises_openssl_first() {
         if let Ok(first) = std::env::var(FIRST_CALL) {

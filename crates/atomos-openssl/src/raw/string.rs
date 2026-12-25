@@ -26,8 +26,7 @@ foreign_type_and_impl_send_sync! {
     /// is dropped.
     ///
     /// It holds the ASCII text of a big number, made by `BN_bn2hex` or
-    /// `BN_bn2dec` ([`BigNumRef::to_hex_str`](crate::bn::BigNumRef::to_hex_str),
-    /// [`BigNumRef::to_dec_str`](crate::bn::BigNumRef::to_dec_str)), the
+    /// `BN_bn2dec` (`BigNumRef::to_hex_str`, `BigNumRef::to_dec_str`), the
     /// only calls this crate makes one from; it dereferences to that text.
     pub struct OpensslString;
     /// A borrowed [`OpensslString`], which dereferences to its text.

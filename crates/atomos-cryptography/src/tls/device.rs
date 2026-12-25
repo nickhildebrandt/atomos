@@ -397,13 +397,12 @@ mod tests {
 
     /// A key of P-256.
     fn key() -> atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private> {
-        atomos_openssl::ec::EcKey::generate(
+        atomos_openssl::pkey::PKey::generate_ec(
             &atomos_openssl::ec::EcGroup::from_curve_name(
                 atomos_openssl::nid::Nid::X9_62_PRIME256V1,
             )
             .expect("P-256"),
         )
-        .and_then(atomos_openssl::pkey::PKey::from_ec_key)
         .expect("a key")
     }
 
