@@ -1,3 +1,28 @@
+== /etc/wireplumber/wireplumber.conf.d/61-atomos-plugged-in.conf  file, 0644, 0:0
+# Written by atomos: a USB or Bluetooth sound device plugged in takes the default and the running streams, a display's sound does not (media).
+# Changes here are replaced on the next build; change the configuration instead.
+# A sound device a person plugs in takes the default and the running streams;
+# a display's sound does not. A person's own choice ranks above these.
+monitor.alsa.rules = [
+  {
+    matches = [ { node.name = "~^alsa_output\\.usb-.*\\.(analog|iec958|mono|multichannel|pro)-" } ]
+    actions = { update-props = { priority.session = 1500 } }
+  }
+  {
+    matches = [ { node.name = "~^alsa_input\\.usb-.*\\.(analog|iec958|mono|multichannel|pro)-" } ]
+    actions = { update-props = { priority.session = 2500 } }
+  }
+]
+monitor.bluez.rules = [
+  {
+    matches = [ { node.name = "~^bluez_output\\." } ]
+    actions = { update-props = { priority.session = 1500 } }
+  }
+  {
+    matches = [ { node.name = "~^bluez_input\\." } ]
+    actions = { update-props = { priority.session = 2500 } }
+  }
+]
 == /usr/lib/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire-pulse.service.
 # Changes here are replaced on the next build; change the configuration instead.

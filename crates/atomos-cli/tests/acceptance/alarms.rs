@@ -151,6 +151,65 @@ impl Desktop {
         self.run("root", script)
     }
 
+    /// What `script` says, run by `ada`, while `meanwhile` is done to the
+    /// machine from outside -- a card plugged in, say -- once the script
+    /// has said `ready` on a line of its own: what the machine did on both
+    /// sides of that moment, read by the script, its errors among its
+    /// words. The script bounds its own time; the test fails where it
+    /// fails, or ends before it is ready.
+    pub(crate) fn as_ada_meanwhile(
+        &self,
+        script: &str,
+        ready: &str,
+        meanwhile: impl FnOnce(),
+    ) -> String {
+        use std::io::{BufRead as _, Read as _};
+        let mut ssh = self
+            .ssh_as("ada", &format!("exec 2>&1\n{script}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("ssh runs");
+        let mut out = std::io::BufReader::new(ssh.stdout.take().expect("its output"));
+        // What ssh itself says -- the script's own errors are among its
+        // words -- read once the script ended: a connection refused, say.
+        let mut errors = ssh.stderr.take().expect("its errors");
+        let mut ssh_said = || {
+            let mut said = String::new();
+            let _ = errors.read_to_string(&mut said);
+            said
+        };
+        let mut said = String::new();
+        loop {
+            let mut line = String::new();
+            let read = out.read_line(&mut line).expect("its output read");
+            said.push_str(&line);
+            if line.trim_end() == ready {
+                break;
+            }
+            assert!(
+                read > 0,
+                "the script ended before it said {ready}:\n{said}\nssh: {}",
+                ssh_said()
+            );
+        }
+        // A `meanwhile` that fails ends the script with it.
+        if let Err(failed) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(meanwhile)) {
+            let _ = ssh.kill();
+            let _ = ssh.wait();
+            std::panic::resume_unwind(failed);
+        }
+        out.read_to_string(&mut said).expect("its output read");
+        let ended = ssh.wait().expect("ssh ends");
+        assert!(
+            ended.success(),
+            "ada: {script}:\n{said}\nssh: {}",
+            ssh_said()
+        );
+        said
+    }
+
     /// The boot's journal lines `selected` selects, with the wall clock's
     /// seconds before each (`short-unix`).
     pub(crate) fn journal(&self, selected: &str) -> String {
