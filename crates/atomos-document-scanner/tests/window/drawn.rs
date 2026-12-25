@@ -276,16 +276,13 @@ fn smallest() {
 fn conforms() {
     let application = registered();
     let service = ScanService::serving(Script::one_scanner());
-    let window = with_pages(&service, &[Shade::Green], false);
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| with_pages(&service, &[Shade::Green], false),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     assert!(
         keys::TABLE
             .iter()

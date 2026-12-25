@@ -24,7 +24,9 @@
 //! that each say what breaks a rule, one sentence each, so that a test
 //! asserts the list empty: its primary [`menu`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
-//! smallest size with nothing GTK [`warnings`] of -- its page of the
+//! smallest size with nothing GTK [`warnings`] of -- its window in the two
+//! [`pseudolocale`]s, nothing cut, nothing left in English and mirrored
+//! from right to left, its page of the
 //! [`manual`], its long work's [`operations`] indicator, its [`sidebar`],
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); its [`activation`], by which
@@ -56,6 +58,7 @@ pub mod motion;
 pub mod operations;
 pub mod picture;
 pub mod properties;
+pub mod pseudolocale;
 pub mod session;
 pub mod sidebar;
 pub mod translations;
