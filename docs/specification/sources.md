@@ -860,7 +860,7 @@ entered by the block that adds it.
 | Q-547 | amended 2026-12-21 | in force | none: carried by 0145 |
 | Q-533 | - | in force | none: carried by 0132 |
 | Q-642 | - | in force | REQ-CI-436, REQ-CI-437 |
-| Q-643 | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-453, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-602, REQ-CI-603, REQ-CI-674 |
+| Q-643 | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-453, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-602, REQ-CI-603, REQ-CI-674, REQ-FIREWALL-215 |
 | Q-644 | - | in force | none: carried by 0259 |
 
 ## Entries of decided.md
@@ -1319,6 +1319,7 @@ entered by the block that adds it.
 | M4.103 | - | in force | REQ-UPDATE-7, REQ-VAULT-256; owed: MODULE |
 | M4.117 | - | in force | owed: SCAN |
 | M4.165 | 2026-12-25 | in force | REQ-IMAGE-341, REQ-IMAGE-342 |
+| M4.205 | - | in force | REQ-FIREWALL-215 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |
 | M5.2 | 2026-12-20 | superseded by M1.6 | owed: CONTAINER, CLUSTER |
 | M5.3 | 2026-12-22 | in force | owed: CLUSTER, IDENTITY |

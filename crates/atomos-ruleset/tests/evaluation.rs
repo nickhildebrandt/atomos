@@ -33,6 +33,9 @@ struct Packet {
     port: u128,
     state: u128,
     flags: u128,
+    /// The window it announces: none on a bare ACK -- a zero window's, or
+    /// the SYN proxy's answer -- and some on a SYN.
+    window: u128,
     /// What its destination is to the machine (`space::destination`).
     destination: u128,
     /// Whether a route leads back (`space::reverse_path`).
@@ -63,6 +66,7 @@ impl Packet {
             Field::TcpDestinationPort if self.protocol == protocols::TCP => self.port,
             Field::UdpDestinationPort if self.protocol == protocols::UDP => self.port,
             Field::TransportDestinationPort => self.port,
+            Field::TcpWindow if self.protocol == protocols::TCP => self.window,
             Field::ConnectionState => self.state,
             _ => return None,
         })
@@ -132,6 +136,7 @@ fn packets() -> Vec<Packet> {
                                                 port,
                                                 state,
                                                 flags,
+                                                window: if flags == 16 { 0 } else { 600 },
                                                 destination,
                                                 reverse_path,
                                                 fragment,
@@ -184,6 +189,8 @@ const RULES: &[&str] = &[
     "udp dport 53 @th,64,32 0x1000000 update @m { ip saddr limit rate over 1/second } drop",
     "update @n { ip saddr counter } drop",
     "@th,0,8 7 accept",
+    "tcp window 0 drop",
+    "tcp window != { 1-599, 601-65535 } accept",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -198,6 +205,7 @@ const EARLY: &[&str] = &[
     "meta mark set iifname map { \"b\" : 7 } accept",
     "meta mark set 3",
     "iifname \"a\" meta mark set iifname map { \"a\" : 7, \"b\" : 8 }",
+    "tcp window 0 notrack",
 ];
 
 /// A ruleset of the family: a chain before fragments are reassembled, an
@@ -480,6 +488,7 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
         at(Dimension::DestinationPort, packet.port),
         at(Dimension::State, packet.state),
         at(Dimension::Flags, packet.flags),
+        at(Dimension::Window, packet.window),
         at(Dimension::Destination, packet.destination),
         at(Dimension::ReversePath, packet.reverse_path),
         at(Dimension::Source, 1),
