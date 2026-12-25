@@ -15,7 +15,10 @@ half of a call's second argument),
 (the PDF renderer helper's threads, as the decode helper's); the amendment
 of 2026-12-24 below (roadmap M21.6: a call restricted by its arguments,
 SC-12's loads of any argument, and the Network Manager's engines confined
-by these layers)
+by these layers); amended 2026-12-24
+[below](#amended-2026-12-24-a-program-action-confined-by-the-same-layers)
+(a program action of the build confined by the same layers; SC-12's
+answers of a socket refused)
 
 ## Context
 
@@ -477,4 +480,63 @@ address named -- when its engine comes (roadmap M21.8, M21.9).
 same program as before. The research's suggestion of `seccompiler` for
 the engines' filter is not taken: decision 0125 makes `atomos-syscall` the
 one way to the kernel, and this crate the one way to confine.
+## Amended 2026-12-24: a program action confined by the same layers
+
+Roadmap M15.93 (the study `foreignsoftware`'s S-1 and S-16): every
+program the build sandbox runs whose code atomos did not write -- a
+package's maintainer scripts, a recipe's tools, the cache builders, a
+project's command -- runs confined by this crate's layers, laid by the
+same functions, never a second mechanism (`atomos_confinement::program`).
+What differs is what a program action is:
+
+- **Limits:** each process's data (`RLIMIT_DATA`, counted as a writable
+  mapping is made, not a reservation a runtime makes of address space it
+  may never use, which `RLIMIT_AS` would count), a file's size, the
+  processes and threads of each user (`RLIMIT_NPROC`, counted in the
+  sandbox's user namespace), and no dump. Each bound is a process's or a
+  user's, never the sandbox's in total: one over the whole sandbox, its
+  processes and its memory, is a delegated cgroup scope's (roadmap
+  M15.129). Time is the step's limit (decision 0051); space and inodes the
+  bound of the upper layer (Q-308, roadmap M15.11).
+- **Landlock:** reading, listing and running beneath the root, writing
+  beneath the places the action may write -- for dpkg, a recipe and a cache
+  builder the whole tree -- and no device made anywhere, at ABI 3 (Linux
+  6.2), below the build machine's floor of Linux 6.6 (Q-308): what later
+  ABIs scope, the sandbox's namespaces hold. Writing the whole tree, the
+  domain adds little today but the refusal of a whiteout, the one device
+  the kernel lets the sandbox make; it narrows for a project's command,
+  which writes beneath the paths it claims (roadmap M3.147).
+- **A deny filter, not a list:** no list can be traced of programs atomos
+  did not write. Every call runs but `system_calls::REFUSED`'s calls less
+  running a program (`execve`, `execveat`) and making one (`clone3`, whose
+  namespaces the next reasons refuse), less `chroot` (a root of its own
+  beneath the tree, which the Landlock domain holds by the files, not
+  their paths) and less the calls of the mount table and the namespaces,
+  which the sandbox's withheld capabilities and its user namespaces'
+  limit already refuse (one refusal each, held by the sandbox's own
+  test); `socket` and `socketpair`, which makes its sockets by the same
+  code of the family, run for `AF_UNIX`, `AF_INET`, `AF_INET6` and
+  netlink's route protocol alone. A denied call is answered
+  `Unsupported`, never ended: a program probing io_uring or the keyrings
+  falls back, as it does on a kernel without them. A socket refused is
+  answered as by a kernel built without its family (`EAFNOSUPPORT`) or,
+  for netlink, without its protocol (`EPROTONOSUPPORT`): what programs go
+  on from, where `ENOSYS` from `socket` reads as a broken system --
+  shadow's `useradd` and `groupadd`, which packages' scripts run, go on
+  without the kernel's audit on the first and end on the second. A call of
+  another ABI ends the process, as a helper's filter ends it.
+- **SC-12** gains two kinds. `socket`'s protocol is read by the load of
+  any argument the amendment above made (`Instruction::load_argument`, the
+  low half of the call's third argument, which the kernel reads as an
+  `int`). And two returns,
+  `Action::FamilyUnsupported` (`RET_ERRNO` with `EAFNOSUPPORT`) and
+  `Action::ProtocolUnsupported` (`RET_ERRNO` with `EPROTONOSUPPORT`), for a
+  socket refused. The reason holds as it holds for `Unsupported`: each is
+  one fixed, nonzero error, a socket failing as one the kernel lacks,
+  which no caller takes for success; no value a filter computed is ever
+  returned.
+
+The layers' errors say what failed without naming a helper, as the same
+functions now lay a program action's; a Landlock ABI below a domain's need
+names the ABI and the first release of Linux that speaks it.
 
