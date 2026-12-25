@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project store as the command line meets a project (decision 0375,
+//! research `project-store.md` §6.2): what the build reads of a project,
+//! gathered once for every command that takes a version of it, and the
+//! files of the project's directory nothing reads, which `validate` says.
+//!
+//! What the build reads is read here as every command reads it: the
+//! project's file and each machine's, each rendered with its variables, and
+//! every machine assembled ([`crate::reading::resolution`]), its sources
+//! listed by the one place that resolves them
+//! (`atomos_config::inputs::read_by_the_build`). Beside them, the lock list
+//! where it is kept, and every file a variable reads.
+
+use std::path::Path;
+
+use anyhow::Error;
+use atomos_output::Output;
+use atomos_project_store::snapshot::{Reading, Selection};
+
+/// What the build reads of the project whose file is `project`, in its
+/// directory: the places beside the file no version holds withheld
+/// ([`withheld`]).
+///
+/// # Errors
+///
+/// The project or a machine of it does not read.
+pub(crate) fn selection(project: &Path) -> Result<Selection, Error> {
+    let root = crate::program::directory_of(project);
+    let mut selection = Selection::new(withheld(project));
+    with_its_variables(&mut selection, root, project)?;
+    let lock = crate::lock::kept_beside(project);
+    if lock.is_file() {
+        add(&mut selection, root, &lock, Reading::Followed);
+    }
+    let resolution = crate::reading::resolution(project)?;
+    let assembled = resolution.assembled()?;
+    // In the order of the project's entries, which `assembled` keeps.
+    for (entry, machine) in resolution.entries().iter().zip(&assembled) {
+        let file = root.join(entry.file());
+        with_its_variables(&mut selection, root, &file)?;
+        for input in atomos_config::inputs::read_by_the_build(&machine.config, &file, Some(project))
+        {
+            let reading = input
+                .walked()
+                .map_or(Reading::Itself, |dot_files| Reading::Tree { dot_files });
+            selection.add(&directory_in(root, input.named_in()), input.from(), reading);
+        }
+    }
+    Ok(selection)
+}
+
+/// The places the project whose file is `project` keeps beside it
+/// ([`crate::program::beside`]) that no version holds, by their names: the
+/// replica, the brake's records, the vault and the keys -- every one but
+/// the lock list, which the build reads. Each is the project's own, here,
+/// and none is a version's to carry or to write over elsewhere.
+pub(crate) fn withheld(project: &Path) -> Vec<String> {
+    [
+        crate::ledger::replica_of(project),
+        crate::brake::records(project),
+        crate::vault::beside(project),
+        crate::material::beside(project),
+    ]
+    .iter()
+    .filter_map(|place| place.file_name())
+    .map(|name| name.to_string_lossy().into_owned())
+    .collect()
+}
+
+/// The file `file` of the project in `root`, and every file a variable it
+/// declares reads, beside it.
+fn with_its_variables(selection: &mut Selection, root: &Path, file: &Path) -> Result<(), Error> {
+    add(selection, root, file, Reading::Followed);
+    let display = file.display().to_string();
+    let source = crate::reading::hand_written(file)?;
+    for variable in atomos_config::schema::variables::declared(&display, &source)? {
+        if let Some(read) = &variable.value.file {
+            selection.add(&directory_in(root, file), &read.value, Reading::Followed);
+        }
+    }
+    Ok(())
+}
+
+/// The file `file`, read as `reading`, by its name in its directory.
+fn add(selection: &mut Selection, root: &Path, file: &Path, reading: Reading) {
+    let name = file
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    selection.add(&directory_in(root, file), &name, reading);
+}
+
+/// The directory `file` is in, as a path in the project's directory `root`:
+/// empty for the project's own.
+fn directory_in(root: &Path, file: &Path) -> String {
+    let directory = crate::program::directory_of(file);
+    directory
+        .strip_prefix(root)
+        .unwrap_or(directory)
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Said after a command that read every machine of the project whose file
+/// is `project`: each file of its directory nothing the build reads is, and
+/// each source the build reads from outside the project, as a note -- a
+/// version holds what the build reads inside the project alone, so nothing
+/// is left out of one without a word (research `project-store.md` §6.2).
+pub(crate) fn unreferenced(project: &Path, output: &Output) {
+    let root = crate::program::directory_of(project);
+    let listed = selection(project).and_then(|selection| {
+        let survey = selection.survey(root)?;
+        let outside: Vec<String> = survey.outside().map(str::to_owned).collect();
+        Ok((
+            survey.unreferenced(root, &[crate::init::AGENTS_FILE])?,
+            outside,
+        ))
+    });
+    let text = match listed {
+        Ok((unread, outside)) => {
+            let them = |paths: &[String]| if paths.len() == 1 { "it" } else { "them" };
+            let mut said = Vec::new();
+            if !unread.is_empty() {
+                said.push(format!(
+                    "nothing the build reads is {}: a version of the project holds what the \
+                     build reads alone, and leaves {} out",
+                    unread.join(", "),
+                    them(&unread)
+                ));
+            }
+            if !outside.is_empty() {
+                said.push(format!(
+                    "the build reads {} from outside the project: a version of the project \
+                     holds what is inside it alone, and leaves {} out",
+                    outside.join(", "),
+                    them(&outside)
+                ));
+            }
+            if said.is_empty() {
+                return;
+            }
+            said.join("; ")
+        }
+        Err(error) => format!(
+            "what nothing the build reads is could not be listed, as no version of the project \
+             could be taken: {}",
+            atomos_error::said(error.as_ref())
+        ),
+    };
+    output.finding(&atomos_config::warnings::PROJECT_FILE_UNREFERENCED, &text);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{selection, withheld};
+
+    /// `text` written at `path` below `root`, its directories made.
+    fn write(root: &Path, path: &str, text: &str) {
+        let place = root.join(path);
+        std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
+        std::fs::write(place, text).expect("written");
+    }
+
+    #[test]
+    fn a_project_s_selection_holds_its_files_its_sources_and_its_variables_files() {
+        // Decision 0375, research project-store.md §6.2 -- requirement: a
+        // version holds exactly what the build reads. Technique:
+        // equivalence partitions over what a project reads -- its file and
+        // a machine's in a directory of its own, the lock list, a
+        // variable's file, a copy's source, a tree, a test's file, a
+        // source outside, an absolute source inside the project -- beside a
+        // file nothing reads and every place kept beside the project's file
+        // but the lock list: the replica, the brake's records, the vault,
+        // the keys (the review's finding 5). Oracle: the fields that name
+        // each, and `program::beside`'s endings.
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/ci");
+        let project = std::fs::read_to_string(example.join("atomos.project.yaml"))
+            .expect("the example's project")
+            .replace(
+                "  - name: runner\n    instances: one\n",
+                "  - name: runner\n    instances: one\n    file: machines/runner.atomos.yaml\n",
+            );
+        write(
+            root,
+            "atomos.project.yaml",
+            &format!("{project}variables:\n  - name: release\n    file: RELEASE\n"),
+        );
+        // The project's variable, used where a variable is: nothing unused
+        // is declared.
+        let machine = std::fs::read_to_string(example.join("runner.atomos.yaml"))
+            .expect("the example's machine")
+            .replace(
+                "description: A pipeline runner",
+                "description: \"A pipeline runner, ${release}\"",
+            );
+        write(
+            root,
+            "machines/runner.atomos.yaml",
+            &format!(
+                "{machine}files:\n  - from: motd\n    to: /etc/motd\n  - from: site\n    to: \
+                 /srv/site\n    recursive: true\n    dot_files: false\n  - from: \
+                 /etc/hostname\n    to: /etc/copied\n    mode: \"0644\"\n  - from: \
+                 {}/machines/absolute.txt\n    to: /etc/absolute\n    mode: \"0644\"\n",
+                root.display()
+            ),
+        );
+        write(root, "RELEASE", "1");
+        write(root, "atomos.project.lock", "");
+        write(root, "machines/motd", "hi\n");
+        write(root, "machines/site/index.html", "<p>\n");
+        write(root, "notes.txt", "mine\n");
+        write(root, "AGENTS.md", "# Working on this atomos project\n");
+        write(root, "machines/absolute.txt", "here\n");
+        write(root, "atomos.project.vault", "sealed\n");
+        write(root, "atomos.project.keys/gw/db.key", "private\n");
+        write(root, "atomos.project.brake/gw.ledger/0001", "record\n");
+        write(root, "atomos.project.store/objects/sha512/00/x", "object\n");
+        let project = root.join("atomos.project.yaml");
+        assert_eq!(
+            withheld(&project),
+            [
+                "atomos.project.store",
+                "atomos.project.brake",
+                "atomos.project.vault",
+                "atomos.project.keys"
+            ]
+        );
+        let selection = selection(&project).expect("a selection");
+        let survey = selection.survey(root).expect("surveyed");
+        assert_eq!(survey.outside().collect::<Vec<_>>(), ["/etc/hostname"]);
+        assert_eq!(
+            survey.held().collect::<Vec<_>>(),
+            [
+                "RELEASE",
+                "atomos.project.lock",
+                "atomos.project.yaml",
+                "machines/absolute.txt",
+                "machines/motd",
+                "machines/runner.atomos.yaml",
+                "machines/site",
+                "machines/site/index.html",
+            ]
+        );
+        assert_eq!(
+            survey
+                .unreferenced(root, &[crate::init::AGENTS_FILE])
+                .expect("listed"),
+            ["notes.txt"]
+        );
+    }
+}
