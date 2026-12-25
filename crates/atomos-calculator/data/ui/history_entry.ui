@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- A row of the history pane: the answer as its title, in tabular
-     figures, and the equation under it, dimmed. GNOME Calculator 51.1's
+     figures, marked "≈" where its text is not its value, and the equation
+     under it, dimmed. GNOME Calculator 51.1's
      src/ui/history-entry.blp set the equation and the answer side by side
      on one line of the tape; the pane has the width of a sidebar, so the
      answer, the text the row is used for, comes first and is never cut. -->
@@ -25,19 +26,44 @@
     <property name="margin-top">6</property>
     <property name="margin-bottom">6</property>
     <child>
-      <object class="GtkLabel" id="answer_label">
-        <property name="xalign">0</property>
-        <property name="wrap">true</property>
-        <property name="wrap-mode">word-char</property>
-        <binding name="label">
-          <lookup name="answer" type="AtomosCalculatorHistoryItem">
-            <lookup name="item">AtomosCalculatorHistoryEntry</lookup>
-          </lookup>
-        </binding>
-        <style>
-          <class name="heading"/>
-          <class name="numeric"/>
-        </style>
+      <object class="GtkBox">
+        <property name="spacing">6</property>
+        <child>
+          <!-- The marker of an answer whose text is not its value (new in
+               the port, the owner's decision Q-601). -->
+          <object class="GtkLabel" id="approximate_marker">
+            <property name="label">≈</property>
+            <property name="valign">start</property>
+            <binding name="visible">
+              <lookup name="approximate" type="AtomosCalculatorHistoryItem">
+                <lookup name="item">AtomosCalculatorHistoryEntry</lookup>
+              </lookup>
+            </binding>
+            <accessibility>
+              <property name="description" translatable="yes">Approximately</property>
+            </accessibility>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="answer_label">
+            <property name="xalign">0</property>
+            <property name="hexpand">true</property>
+            <property name="wrap">true</property>
+            <property name="wrap-mode">word-char</property>
+            <binding name="label">
+              <lookup name="answer" type="AtomosCalculatorHistoryItem">
+                <lookup name="item">AtomosCalculatorHistoryEntry</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="heading"/>
+              <class name="numeric"/>
+            </style>
+          </object>
+        </child>
       </object>
     </child>
     <child>
