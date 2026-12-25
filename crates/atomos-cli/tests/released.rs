@@ -704,7 +704,7 @@ fn flags_say(function: &str) -> BTreeSet<String> {
 fn the_effect_stage_builds_the_programs_and_tools_a_machine_s_test_runs_the_table_derives() {
     let programs = atomos_programs::PROGRAMS
         .iter()
-        .filter(|program| program.tested_on_machines)
+        .filter(|program| program.reach == atomos_programs::Reach::TestedOnMachines)
         .map(|program| {
             (
                 program.package,
