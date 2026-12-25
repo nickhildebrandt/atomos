@@ -137,7 +137,13 @@ impl Buffer {
                 file.write_all(request)?;
                 file.sync_all()
             })
-            .and_then(|()| std::fs::rename(&beside, &path));
+            .and_then(|()| {
+                atomos_syscall_process::replacement::moved(
+                    atomos_syscall_process::replacement::Name::path(&beside),
+                    atomos_syscall_process::replacement::Name::path(&path),
+                    atomos_syscall_process::replacement::Existing::Replaced,
+                )
+            });
         if let Err(error) = written {
             // Half written: taken away, as an open would.
             let _ = std::fs::remove_file(&beside);

@@ -676,11 +676,13 @@ mod tests {
             })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(data, "data");
-        fs::rename(share.join("sub"), folder.path().join("moved"))
-            .and_then(|()| {
-                std::os::unix::fs::symlink(folder.path().join("moved"), share.join("sub"))
-            })
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&share.join("sub")),
+            atomos_syscall_process::replacement::Name::path(&folder.path().join("moved")),
+            atomos_syscall_process::replacement::Existing::Refused,
+        )
+        .and_then(|()| std::os::unix::fs::symlink(folder.path().join("moved"), share.join("sub")))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         match source_file(addition, 4) {
             Err(Error::Changed { path }) => assert_eq!(path, share.join("sub/data")),
             other => panic!("not refused: {other:?}"),
