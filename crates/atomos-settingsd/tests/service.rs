@@ -3,8 +3,9 @@
 //! The daemon on the power service itself (decision 0215, the
 //! coordinator's decision 4 of settingsd1's fix round): `atomos-power`'s
 //! own program served on a test's machine -- its supplies a sysfs tree in
-//! the machine's directory -- and the daemon subscribed to it, as on the
-//! target. What the service says reaches the daemon's notices and its
+//! the machine's directory, its socket the test's, bound and handed as
+//! systemd's socket unit hands it -- and the daemon subscribed to it, as on
+//! the target, before the service runs. What the service says reaches the daemon's notices and its
 //! interface: the low battery, the empty one the service powers the
 //! machine off for, and mains plugged in, which calls that off. The test's
 //! machine has supplies and no processor's knobs -- those are the
@@ -30,7 +31,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use common::awaited;
-use common::machine::{Machine, Setup};
+use common::machine::{Machine, Setup, Socket};
 
 /// systemd, as the service tells it it is ready.
 struct Told(mpsc::Sender<String>);
@@ -80,13 +81,24 @@ fn supplies(sysfs: &Path, online: bool, energy: u64) {
     );
 }
 
+/// Requirement: the daemon's subscription made on the socket systemd holds
+/// before the service runs is served once systemd starts the service, and
+/// what the service says reaches the notices and the interface (decision
+/// 0215 as amended 2026-12-24, roadmap M12.50). Technique: scenario, the
+/// service's own program handed the socket the daemon connected to, as
+/// systemd's socket unit hands it. Oracle: systemd.socket(5), a listening
+/// socket queues a connection until it is accepted; GNOME's notices'
+/// words; the published battery.
 #[test]
 fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
+    // The socket bound and listening as systemd holds it from
+    // `sockets.target` on: the daemon subscribes at its start, and its
+    // connection waits in the socket's queue for the service.
     let mut machine = Machine::serving(Setup {
-        power: false,
+        power: Socket::Held,
         ..Setup::laptop()
     });
-    machine.journal.awaited("the power service at ");
+    let socket = OwnedFd::from(machine.held.take().expect("the socket systemd holds"));
     // The service on the machine: at 15 % on battery, the seat the test's.
     let root = machine.directory.path().to_owned();
     let sysfs = root.join("sys");
@@ -96,7 +108,6 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
     std::fs::create_dir_all(root.join("state")).expect("its state's directory");
     let places = Places {
         sysfs: sysfs.clone(),
-        socket: root.join("power"),
         seat: root.join("seat0"),
         remembered: root.join("state/profile"),
         // No systemd manager: the empty battery is held longer than the
@@ -104,6 +115,9 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         manager: "unix:path=/nonexistent/systemd/private".to_owned(),
     };
     let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
+    // systemd's word to stop, never said: the service ends with the
+    // kernel's announcements.
+    let (_stopping, stop) = UnixStream::pair().expect("systemd's word to stop");
     let (sender, told) = mpsc::channel();
     // Looked at again every twentieth of a second on battery, not every
     // minute, so that the test sees the adapter plugged in.
@@ -116,9 +130,16 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
     };
     let service = std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let kernel = Kernel::over(OwnedFd::from(heard))
+        let kernel = Kernel::over(OwnedFd::from(heard), OwnedFd::from(stop))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let code = serve(&places, &mut Told(sender), Ok(kernel), &mut journal, pace);
+        let code = serve(
+            &places,
+            Ok(socket),
+            &mut Told(sender),
+            Ok(kernel),
+            &mut journal,
+            pace,
+        );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
     assert_eq!(

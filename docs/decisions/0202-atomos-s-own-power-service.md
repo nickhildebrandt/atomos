@@ -218,3 +218,41 @@ its QEMU claims, are the session's composition (sessioncompose, M12.50).
 Debian's kernel builds no `test_power`, so a QEMU claim uses a supply
 tree laid over `/sys/class/power_supply`, as M12.50 plans for the low
 battery.
+
+## Amended 2026-12-24: its socket is systemd's (roadmap M12.50)
+
+The owner decided (D-20261223-0720-2) that every makeshift in what atomos
+ships goes. The service bound its own socket, so the Settings and the
+settings daemon waited and asked again while it was not there. Now:
+
+- **The socket is systemd's.** `atomos-power.socket` listens on
+  `/run/atomos-power/de.ts13.atomos.Power` (a stream, Varlink's; 0666) from
+  `sockets.target` on and hands it to the service as its standard input,
+  as the unit module hands every socket it listens on for a service. The
+  program binds nothing and refuses anything but a listening Unix stream
+  socket. A connection made while the service is not running waits in the
+  socket's queue and starts it; no caller waits and asks again.
+- **It still starts at boot** ("When" above), before the desktop's
+  session unit: its row is the boot's, written before the desktop starts,
+  and the empty battery's guard runs whether anyone asks or not.
+- **Its units are the unit module's** (`desktop::power`, `Root::Power`),
+  not a file of the crate's: root without a capability, local sockets and
+  netlink alone, of `/sys` the processors' directory and the platform
+  profile writable, watched, and the first process of a PID namespace of
+  its own. There no signal reaches it that it has no handler for
+  (pid_namespaces(7)), so it reads `SIGTERM` from a signal descriptor in
+  its one `poll(2)` and ends, said, with status 0; a hang is killed by its
+  watchdog with `SIGKILL` (`WatchdogSignal=`), as systemd's `SIGABRT`
+  would fall on nothing. Its runtime directory is gone: systemd removes
+  one at every stop, with the socket in it. Its state directory has
+  systemd's mode, as every unit of the module's: the profile kept there is
+  no secret.
+- **Where it is laid:** on desktop images for now, by the need edges of
+  the table of programs (the Settings and the settings daemon need it).
+  That is not where it belongs: Q-631 decided power management by what the
+  hardware has, never by role, and a laptop with a kiosk image, or any
+  image without a desktop, would otherwise have no empty battery's
+  power-off (M22.73) and no boot row. Laying it on every machine whatever
+  its image is roadmap M12.104, opened with this amendment.
+- **The kept profile** under `/var/lib/atomos-power` is a gap of the
+  state model (decision 0094): lost at a start until a place keeps it.

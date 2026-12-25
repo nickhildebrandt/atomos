@@ -177,3 +177,38 @@ Three facts of atomos shape the port:
   its own: without either it says which is missing where it was started,
   and fails, rather than opening a Date & Time page that cannot keep the
   person's clock format.
+
+## Amended 2026-12-24: no wait before a service is followed again
+
+Every makeshift in what atomos ships goes (the owner's rule of
+2026-12-23 07:20, D-20261223-0720-2), and the power service is now
+socket-activated (roadmap M12.50): systemd holds its socket from
+`sockets.target` on and starts the service for a connection, which waits
+in the socket's queue until the service accepts it. The waits of point 2
+-- "two seconds after the first failure and twice as long after each
+further one, up to once a minute" -- stood in for that, and are gone;
+this replaces that sentence. A page follows its service so:
+
+1. A call that cannot be made -- no socket, or one that refuses the
+   connection -- is said on the page once, and the page follows the
+   service no further. The Network Manager's socket, on an image without
+   it, is said so, and never asked again.
+2. A stream's replies are shown as they come; a stream that asks to be
+   subscribed to anew is called again at once.
+3. A stream that ends -- the service ends the connection, sends its final
+   reply, an error or what the protocol does not allow, or no first reply
+   within ten seconds -- is said where it ended in a failure. Where it
+   ran -- it showed a reply that continues -- it is called again at once,
+   and that connection is what starts a service that ended again. Where
+   it ended before it ran -- the connection ended under it, or its one
+   reply was final -- it is called once more, and a second such in a row
+   ends the follow: a service that ends every stream so, failing or not,
+   is not called as fast as the loop turns. A refusal, a broken reply or
+   no first reply before it ran ends the follow at once. A service that
+   keeps failing is bounded by its unit's restarts: once systemd gives its
+   socket up, the connection fails and rule 1 ends the follow.
+
+The Sound page follows PipeWire's `PulseAudio` server by the same rules:
+its socket is the person's socket unit's, which starts the server for a
+connection. A page that follows its service no further shows what it
+said until its window is opened again.

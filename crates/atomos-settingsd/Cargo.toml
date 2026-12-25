@@ -13,6 +13,7 @@ description = "The settings daemon of the atomos Desktop: a person's session's p
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 carried = false
+needs = ["atomos-power"]
 role = "service"
 
 [dependencies]

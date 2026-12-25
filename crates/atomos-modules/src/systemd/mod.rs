@@ -714,8 +714,9 @@ pub enum User {
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
-/// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
+/// but a local one where its case answers or asks over one, netlink beside
+/// it where its case hears the kernel's announcements, and never the
+/// network (`Root::families`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -733,7 +734,8 @@ pub enum User {
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
 /// running, and say why in their unit (`Root::shares_processes`), which
-/// the build's audit reads.
+/// the build's audit reads; a case that keeps running in a namespace of its
+/// own handles the signal systemd stops it with (`Root::ends_at_its_stop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -832,6 +834,18 @@ pub enum Root {
     /// for them, by them -- held to [`Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// The power service (decision 0202, roadmap M12.50, M22.73), the one
+    /// writer of the power profiles' knobs: the processors' and the
+    /// firmware's settings under `/sys` are root's files, which a user of
+    /// the moment cannot write without `CAP_DAC_OVERRIDE` -- which would
+    /// let it write every file -- and systemd's manager takes the empty
+    /// battery's power-off on its private socket from root alone. It holds
+    /// no capability, answers on its socket, asks systemd's manager on its
+    /// own, and hears the kernel's announcements of a power supply over
+    /// netlink, whose groups a process without privilege may join. It keeps
+    /// running, among no other process but its own: `SIGTERM`, read from a
+    /// descriptor of its own, ends it.
+    Power,
 }
 
 impl Root {
@@ -869,20 +883,49 @@ impl Root {
             | Self::VaultPassphrase
             | Self::Consoles
             | Self::Sizing
-            | Self::ClusterAuthorities => None,
+            | Self::ClusterAuthorities
+            | Self::Power => None,
         }
     }
 
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
-    pub(super) fn local_sockets(self) -> bool {
+    /// The address families it may open a socket in, as
+    /// `RestrictAddressFamilies=` says them: local sockets (`AF_UNIX`) for a
+    /// case that answers or asks over one, and netlink beside them for one
+    /// that hears the kernel's announcements, argued above; `none` for every
+    /// other. Never the network.
+    pub(super) fn families(self) -> &'static str {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent => "AF_UNIX",
+            Self::Power => "AF_UNIX AF_NETLINK",
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => "none",
+        }
+    }
+
+    /// Whether its program ends at `SIGTERM`, which it handles -- the
+    /// signal systemd stops a unit with, and the one a first process of a
+    /// PID namespace is given only where it has a handler for it
+    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace of
+    /// its own.
+    pub(super) fn ends_at_its_stop(self) -> bool {
+        match self {
+            Self::Power => true,
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Vault
+            | Self::EarlyKey
+            | Self::PasswordAgent
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
@@ -955,6 +998,11 @@ impl Root {
             Self::ContainerHost => {
                 "is k3s, which starts every container of the machine's and is root to make \
                  each one's namespaces, mounts and control groups (Q-550)"
+            }
+            Self::Power => {
+                "writes the power profiles to the processors' and the firmware's settings, root's \
+                 files under /sys, and asks systemd's manager, which takes a power-off from root \
+                 alone, to power the machine off at an empty battery"
             }
         }
     }
@@ -1986,6 +2034,13 @@ fn what_it_does(out: &mut String, service: &Service) {
     restarts(out, service);
     if let Some(watchdog) = &service.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+        // The first of a PID namespace is given no signal it has no handler
+        // for (pid_namespaces(7)) but `SIGKILL`: systemd's `SIGABRT` would
+        // fall on nothing, and a hung service would be killed only once
+        // the abort's time had passed as well.
+        if first_of_its_own(service) {
+            let _ = writeln!(out, "WatchdogSignal=SIGKILL");
+        }
     }
     if let Some(kept) = service.kept_descriptors {
         let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
@@ -2027,6 +2082,35 @@ fn what_it_does(out: &mut String, service: &Service) {
         session::console_held(out, console);
     }
 
+    environment(out, service);
+
+    directories(out, service);
+    what_it_sees(out, service);
+    if !service.writable.is_empty() {
+        let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
+    }
+    if !service.readable.is_empty() {
+        let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
+    }
+    if !service.hidden.is_empty() {
+        // Each where it is: one not made yet -- another service's runtime
+        // before its start -- is nothing to hide, where systemd would
+        // otherwise refuse to start the unit at all.
+        let hidden: Vec<String> = service
+            .hidden
+            .iter()
+            .map(|path| format!("-{path}"))
+            .collect();
+        let _ = writeln!(out, "InaccessiblePaths={}", listed(&hidden));
+    }
+
+    limited(out, &service.limits, service.kind);
+}
+
+/// Where the service's processes start and what they are handed there: the
+/// working directory, the environment and its file, the credentials, the
+/// boot's identifier and a person's own runtime.
+fn environment(out: &mut String, service: &Service) {
     if let Some(directory) = &service.working_directory {
         // The rest of the line as it stands, quotes and backslashes included:
         // a specifier is the one thing systemd reads into it.
@@ -2064,28 +2148,16 @@ fn what_it_does(out: &mut String, service: &Service) {
             );
         }
     }
+}
 
-    directories(out, service);
-    what_it_sees(out, service);
-    if !service.writable.is_empty() {
-        let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
+/// Whether each process `service` runs is the first of a PID namespace of
+/// its own (`PrivatePIDs=yes`), as [`who`] writes it.
+fn first_of_its_own(service: &Service) -> bool {
+    match &service.user {
+        User::Dynamic => false,
+        User::Fixed(_) => service.pids == Pids::Own,
+        User::Root(case) => case.shares_processes().is_none(),
     }
-    if !service.readable.is_empty() {
-        let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
-    }
-    if !service.hidden.is_empty() {
-        // Each where it is: one not made yet -- another service's runtime
-        // before its start -- is nothing to hide, where systemd would
-        // otherwise refuse to start the unit at all.
-        let hidden: Vec<String> = service
-            .hidden
-            .iter()
-            .map(|path| format!("-{path}"))
-            .collect();
-        let _ = writeln!(out, "InaccessiblePaths={}", listed(&hidden));
-    }
-
-    limited(out, &service.limits, service.kind);
 }
 
 /// Who `service` runs as, as its unit says it.

@@ -13,6 +13,16 @@
 //! and a stream's first, within the deadline the caller gives. A stream's
 //! later replies come as what they tell changes, and are waited for as
 //! long as the stream is followed.
+//!
+//! A stream is followed with no timer (decision 0217 as amended
+//! 2026-12-24): a service's socket is systemd's, which holds it from
+//! `sockets.target` on and starts the service for a connection, queued
+//! until the service accepts it (systemd.socket(5)), so no wait stands in
+//! for a service not started yet or restarting. A call that cannot be
+//! made -- the socket missing, or refusing -- is said once, and the follow
+//! ends; a stream that ends after it took a reply is called again at
+//! once, and that connection is what starts its service again; one that
+//! ends before it took any is said, and the follow ends ([`follow`]).
 
 use std::path::Path;
 
@@ -180,74 +190,91 @@ pub async fn call(
         .map_err(|_| Error::Silent(deadline))?
 }
 
-/// What a follower does next.
+/// What a follower does after a reply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
-    /// After a reply, reads the next; after a failure, calls again once
-    /// the wait after a failure is over.
+    /// Reads the stream's next reply.
     Continue,
-    /// Calls again on a new connection: at once where the stream had
-    /// taken a reply in -- a stream that asks to be subscribed to anew --,
-    /// after the wait where it had not, so that a stream that never takes
-    /// is not called again and again.
+    /// Ends the stream and calls again at once, on a new connection: a
+    /// stream that asks to be subscribed to anew.
     Again,
 }
 
-/// How long a follower first waits before it calls again after a failure:
-/// the service restarting, or not started yet.
-pub const RETRY: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// The longest wait after failures in a row, each wait twice the one
-/// before: a service that stays away, or refuses, is asked once a minute.
-pub const RETRY_LIMIT: std::time::Duration = std::time::Duration::from_mins(1);
-
 /// Follows `call`, a call with `more`, on the socket at `path`, its first
-/// reply within `deadline`: each reply -- or the failure that ended the
-/// stream -- handed to `each`, which says what comes next ([`Flow`]). The
-/// wait after a failure starts at [`RETRY`] and doubles up to
-/// [`RETRY_LIMIT`] while the failures follow one another; a reply taken in
-/// starts it again. A reply that says no more follow (`continues` false)
-/// ends the stream, which is called again after the first wait.
+/// reply within `deadline`: each reply, and the failure that ends a
+/// stream, handed to `each`, which says after a reply what comes next
+/// ([`Flow`]); what it says after a failure is not read, as the failure
+/// ended the stream. A call that cannot be made -- the connection or the
+/// call's sending fails -- is handed on once, and the follow ends.
+///
+/// A stream's end is the event it is called again on, at once: the service
+/// stopped or started again, and the connection made again is what
+/// systemd starts it again for. A stream that ran -- it took a reply that
+/// continues, or was asked for anew -- is called again whatever ended it.
+/// One that ended before it ran -- the connection ended or failed under
+/// it, or its one reply was final -- is called once more, and a second
+/// such in a row ends the follow: a service that ends every stream so,
+/// failing or not, is not called again as fast as the loop turns. An
+/// answer that refuses the call -- an error answered, a reply that breaks
+/// the protocol, no first reply within `deadline` -- ends a stream that
+/// has not run, and the follow with it. A service that keeps failing is
+/// bounded by its unit's restarts: once systemd gives its socket up, the
+/// connection fails and the follow ends.
 pub async fn follow(
     path: std::path::PathBuf,
     call: Call,
     deadline: std::time::Duration,
     mut each: impl FnMut(Result<Reply, Error>) -> Flow,
 ) {
-    let mut wait = RETRY;
+    // Whether the stream before this one ended before it ran.
+    let mut unran = false;
     loop {
-        let mut taken = false;
-        let flow = match sent(&path, &call).await {
-            Ok(mut connection) => loop {
-                let reply = if taken {
-                    connection.receive().await
-                } else {
-                    glib::future_with_timeout(deadline, connection.receive())
-                        .await
-                        .unwrap_or(Err(Error::Silent(deadline)))
-                };
-                match reply.map(|reply| (reply.continues, each(Ok(reply)))) {
-                    Ok((true, Flow::Continue)) => taken = true,
-                    // The service's final reply ends the stream, though
-                    // it may keep the connection open: called again after
-                    // the first wait, as after a stream that ended.
-                    Ok((false, Flow::Continue)) => {
-                        taken = true;
-                        break Flow::Continue;
-                    }
-                    Ok((_, Flow::Again)) => break Flow::Again,
-                    Err(error) => break each(Err(error)),
-                }
-            },
-            Err(error) => each(Err(error)),
+        let mut connection = match sent(&path, &call).await {
+            Ok(connection) => connection,
+            Err(error) => {
+                each(Err(error));
+                return;
+            }
         };
-        if taken {
-            wait = RETRY;
+        let mut taken = false;
+        let mut ran = false;
+        loop {
+            let reply = if taken {
+                connection.receive().await
+            } else {
+                glib::future_with_timeout(deadline, connection.receive())
+                    .await
+                    .unwrap_or(Err(Error::Silent(deadline)))
+            };
+            match reply {
+                Ok(reply) => {
+                    let continues = reply.continues;
+                    taken = true;
+                    if each(Ok(reply)) == Flow::Again {
+                        ran = true;
+                        break;
+                    }
+                    // The service's final reply ends the stream, though it
+                    // may keep the connection open.
+                    if !continues {
+                        break;
+                    }
+                    ran = true;
+                }
+                Err(error) => {
+                    let ended = matches!(error, Error::Ended | Error::Socket(_));
+                    each(Err(error));
+                    if !taken && !ended {
+                        return;
+                    }
+                    break;
+                }
+            }
         }
-        if !(taken && flow == Flow::Again) {
-            glib::timeout_future(wait).await;
-            wait = (wait * 2).min(RETRY_LIMIT);
+        if !ran && unran {
+            return;
         }
+        unran = !ran;
     }
 }
 
@@ -255,14 +282,10 @@ pub async fn follow(
 mod tests {
     use std::io::{BufRead, Write};
     use std::os::unix::net::UnixListener;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{
-        CHUNK, Call, Connection, Error, Flow, LIMIT, PERMISSION_DENIED, Reply, call, follow,
-    };
+    use super::{CHUNK, Call, Connection, Error, LIMIT, PERMISSION_DENIED, Reply, call};
 
     /// A directory for a test's socket: a shallow one, as the code under
     /// test connects to it by its path (§5d rule 31).
@@ -375,85 +398,6 @@ mod tests {
     }
 
     #[test]
-    fn a_stream_s_final_reply_ends_it_and_it_is_followed_again() {
-        let directory = shallow();
-        let path = directory.path().join("socket");
-        let listener = UnixListener::bind(&path)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let (done, finished) = std::sync::mpsc::channel::<()>();
-        let service = std::thread::spawn(move || {
-            // Each call answered with one final reply, its connection then
-            // kept open, as Varlink lets a service keep it.
-            let mut held = Vec::new();
-            for _ in 0..2 {
-                let (stream, _) = listener
-                    .accept()
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                let mut call = Vec::new();
-                std::io::BufReader::new(&stream)
-                    .read_until(0, &mut call)
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                (&stream)
-                    .write_all(b"{\"parameters\": {}}\0")
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                held.push(stream);
-            }
-            let _ = finished.recv();
-        });
-        let context = glib::MainContext::new();
-        let taken = std::rc::Rc::new(std::cell::Cell::new(0));
-        context
-            .with_thread_default(|| {
-                let counted = taken.clone();
-                let following = glib::spawn_future_local(follow(
-                    path,
-                    Call {
-                        method: String::from("de.ts13.atomos.Test.Follow"),
-                        more: true,
-                        ..Call::default()
-                    },
-                    Timeout::Answer.duration(),
-                    move |reply| {
-                        assert!(reply.is_ok(), "{:?}", reply.map(|_| ()));
-                        counted.set(counted.get() + 1);
-                        Flow::Continue
-                    },
-                ));
-                // Each turn blocks in the context's own poll, woken by the dispatch
-                // that counts a reply -- or by the bound's timeout source, which
-                // marks it passed.
-                let passed = Arc::new(AtomicBool::new(false));
-                let bound = glib::timeout_source_new(
-                    Timeout::Answer.duration(),
-                    None,
-                    glib::Priority::DEFAULT,
-                    {
-                        let passed = Arc::clone(&passed);
-                        move || {
-                            passed.store(true, Ordering::SeqCst);
-                            glib::ControlFlow::Break
-                        }
-                    },
-                );
-                bound.attach(Some(&context));
-                while taken.get() < 2 {
-                    assert!(
-                        !passed.load(Ordering::SeqCst),
-                        "the stream was not followed again after its final reply"
-                    );
-                    context.iteration(true);
-                }
-                bound.destroy();
-                following.abort();
-            })
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let _ = done.send(());
-        service
-            .join()
-            .unwrap_or_else(|_| panic!("the test's service panicked"));
-    }
-
-    #[test]
     fn a_reply_longer_than_the_limit_ends_the_call() {
         let reply = answered(vec![b' '; LIMIT + CHUNK]);
         assert!(matches!(reply, Err(Error::TooLong)), "{reply:?}");
@@ -464,5 +408,404 @@ mod tests {
         let reply = answered(b"{\"parameters\":".to_vec());
         assert!(matches!(reply, Err(Error::Ended)), "{reply:?}");
         assert!(!Error::Ended.is(PERMISSION_DENIED));
+    }
+
+    /// A stream followed with no timer (decision 0217 as amended
+    /// 2026-12-24): its call answered once the service accepts the
+    /// connection its socket queued, made again at once after a stream
+    /// that took a reply, and the follow ended where a call cannot be made
+    /// or a stream took no reply.
+    mod following {
+        use std::cell::RefCell;
+        use std::io::{BufRead, ErrorKind, Write};
+        use std::os::unix::net::{UnixListener, UnixStream};
+        use std::path::{Path, PathBuf};
+        use std::rc::Rc;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        use atomos_testkit::timeout::Timeout;
+
+        use super::shallow;
+        use crate::varlink::{Call, Error, Flow, Reply, follow};
+
+        /// A reply after which more follow.
+        const MORE: &[u8] = b"{\"parameters\": {}, \"continues\": true}\0";
+
+        /// A stream's final reply.
+        const FINAL: &[u8] = b"{\"parameters\": {}}\0";
+
+        /// A call that asks for more replies, as a page follows a service.
+        fn subscription() -> Call {
+            Call {
+                method: String::from("de.ts13.atomos.Test.Follow"),
+                more: true,
+                ..Call::default()
+            }
+        }
+
+        /// A socket listening at `path`, as systemd's socket unit holds one
+        /// for its service.
+        fn listening(path: &Path) -> UnixListener {
+            UnixListener::bind(path)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        }
+
+        /// The next connection `listener` queued.
+        fn accepted(listener: &UnixListener) -> UnixStream {
+            listener.accept().map_or_else(
+                |error| panic!("{}", atomos_error::said(&error)),
+                |(stream, _)| stream,
+            )
+        }
+
+        /// The call on `stream` read whole, up to its NUL byte.
+        fn read_call(stream: &UnixStream) {
+            let mut call = Vec::new();
+            std::io::BufReader::new(stream)
+                .read_until(0, &mut call)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+
+        /// The call on `stream` read, and answered with `reply`.
+        fn answer(stream: &UnixStream, reply: &[u8]) {
+            read_call(stream);
+            let mut writer = stream;
+            writer
+                .write_all(reply)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+
+        /// The class of what a follower was handed: a reply, the end of its
+        /// connection, a socket's failure, or another failure as it is said.
+        fn class(handed: &Result<Reply, Error>) -> String {
+            match handed {
+                Ok(_) => String::from("reply"),
+                Err(Error::Ended) => String::from("ended"),
+                Err(Error::Socket(_)) => String::from("socket"),
+                Err(other) => other.to_string(),
+            }
+        }
+
+        /// The classes of what a follower was handed, in order ([`class`]).
+        type Handed = Rc<RefCell<Vec<String>>>;
+
+        /// A follower's `each` that records the class of what it is handed
+        /// ([`class`]) and says after a reply what `after` says of the
+        /// replies handed so far; and the record.
+        fn recorded(
+            after: impl Fn(usize) -> Flow + 'static,
+        ) -> (Handed, impl FnMut(Result<Reply, Error>) -> Flow + 'static) {
+            let handed: Handed = Rc::default();
+            let record = Rc::clone(&handed);
+            let each = move |result: Result<Reply, Error>| {
+                record.borrow_mut().push(class(&result));
+                after(
+                    record
+                        .borrow()
+                        .iter()
+                        .filter(|kind| kind.as_str() == "reply")
+                        .count(),
+                )
+            };
+            (handed, each)
+        }
+
+        /// The subscription followed on the socket at `path` until the
+        /// follow ends, within an answer's bound.
+        fn followed_to_its_end(path: PathBuf, each: impl FnMut(Result<Reply, Error>) -> Flow) {
+            let ended = glib::MainContext::new().block_on(glib::future_with_timeout(
+                Timeout::Answer.duration(),
+                follow(path, subscription(), Timeout::Answer.duration(), each),
+            ));
+            assert!(ended.is_ok(), "the follow went on past an answer's bound");
+        }
+
+        /// Turns `context` until `done` holds. Each turn blocks in the
+        /// context's own poll, woken by the dispatch that changes what
+        /// `done` reads -- or by an answer's bound, whose timeout source
+        /// marks it passed, which fails the test saying `what`.
+        fn turned_until(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
+            let passed = Arc::new(AtomicBool::new(false));
+            let bound = glib::timeout_source_new(
+                Timeout::Answer.duration(),
+                None,
+                glib::Priority::DEFAULT,
+                {
+                    let passed = Arc::clone(&passed);
+                    move || {
+                        passed.store(true, Ordering::SeqCst);
+                        glib::ControlFlow::Break
+                    }
+                },
+            );
+            bound.attach(Some(context));
+            while !done() {
+                assert!(
+                    !passed.load(Ordering::SeqCst),
+                    "{what}: not within an answer's bound"
+                );
+                context.iteration(true);
+            }
+            bound.destroy();
+        }
+
+        /// Requirement: a call to a service systemd has not started yet is
+        /// answered once the service runs, on the one connection it was
+        /// made on. Technique: state transition -- the socket listening and
+        /// its service not accepting, then the service accepting. Oracle:
+        /// systemd.socket(5) and listen(2) (a listening socket queues a
+        /// connection until it is accepted).
+        #[test]
+        fn a_call_waits_in_the_socket_s_queue_until_its_service_accepts_it() {
+            let directory = shallow();
+            let path = directory.path().join("socket");
+            let listener = listening(&path);
+            listener
+                .set_nonblocking(true)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let (handed, each) = recorded(|_| Flow::Continue);
+            let (done, finished) = std::sync::mpsc::channel::<()>();
+            let context = glib::MainContext::new();
+            context
+                .with_thread_default(|| {
+                    let following = glib::spawn_future_local(follow(
+                        path,
+                        subscription(),
+                        Timeout::Answer.duration(),
+                        each,
+                    ));
+                    // The service starts only once the call waits in the
+                    // socket's queue, as systemd starts it for a connection.
+                    let waiting: RefCell<Option<UnixStream>> = RefCell::default();
+                    turned_until(&context, "the call waits in the socket's queue", || {
+                        match listener.accept() {
+                            Ok((stream, _)) => {
+                                *waiting.borrow_mut() = Some(stream);
+                                true
+                            }
+                            Err(error) if error.kind() == ErrorKind::WouldBlock => false,
+                            Err(error) => panic!("{}", atomos_error::said(&error)),
+                        }
+                    });
+                    let stream = waiting
+                        .take()
+                        .unwrap_or_else(|| panic!("no call waited in the queue"));
+                    stream
+                        .set_nonblocking(false)
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                    let service = std::thread::spawn(move || {
+                        answer(&stream, MORE);
+                        let _ = finished.recv();
+                    });
+                    turned_until(&context, "the reply is handed on", || {
+                        !handed.borrow().is_empty()
+                    });
+                    assert_eq!(*handed.borrow(), ["reply"]);
+                    // The connection answered was the one call made: the
+                    // socket's queue holds none besides.
+                    assert!(
+                        matches!(listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
+                        "the socket's queue holds a second call"
+                    );
+                    following.abort();
+                    let _ = done.send(());
+                    service
+                        .join()
+                        .unwrap_or_else(|_| panic!("the test's service panicked"));
+                })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+
+        /// Requirement: a stream that ended after it took a reply is called
+        /// again at once, and a call that cannot be made is said once and
+        /// ends the follow. Technique: equivalence partitioning of a
+        /// stream's end, a case of each class in one sequence -- the
+        /// service ends the connection after a reply (called again, and
+        /// answered by the service accepting next), then ends it once its
+        /// socket is gone (the call cannot be made: the follow ends).
+        /// Oracle: systemd.socket(5) (a connection made again is what
+        /// starts a service again), connect(2) (no socket at the path, no
+        /// connection), the Varlink specification (a connection ended ends
+        /// its call).
+        #[test]
+        fn a_stream_ended_after_a_reply_is_called_again_until_its_socket_is_gone() {
+            let directory = shallow();
+            let path = directory.path().join("socket");
+            let listener = listening(&path);
+            let socket = path.clone();
+            let service = std::thread::spawn(move || {
+                // The first connection ended after its reply.
+                answer(&accepted(&listener), MORE);
+                // The second's reply; its socket then gone while the stream
+                // is held, and the stream ended.
+                let held = accepted(&listener);
+                answer(&held, MORE);
+                drop(listener);
+                std::fs::remove_file(&socket)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                drop(held);
+            });
+            let (handed, each) = recorded(|_| Flow::Continue);
+            followed_to_its_end(path, each);
+            assert_eq!(
+                *handed.borrow(),
+                ["reply", "ended", "reply", "ended", "socket"]
+            );
+            service
+                .join()
+                .unwrap_or_else(|_| panic!("the test's service panicked"));
+        }
+
+        /// Requirement: a service whose socket is not there -- the Network
+        /// Manager's on an image without it -- is said once, and the follow
+        /// ends. Technique: equivalence partitioning, the class of a call
+        /// that cannot be made on its first connection. Oracle: connect(2)
+        /// (no socket at the path, no connection).
+        #[test]
+        fn a_socket_that_is_not_there_is_said_once_and_the_follow_ends() {
+            let directory = shallow();
+            let (handed, each) = recorded(|_| Flow::Continue);
+            followed_to_its_end(directory.path().join("socket"), each);
+            assert_eq!(*handed.borrow(), ["socket"]);
+        }
+
+        /// Requirement: a stream that ends before it took a reply -- the
+        /// service stopped under the call -- is called once more, and a
+        /// second that ends so ends the follow, each end said. Technique:
+        /// equivalence partitioning, the class of a stream's end with no
+        /// reply taken, twice in a row. Oracle: the Varlink specification
+        /// (a connection ended before the reply ends the call), listen(2)
+        /// (a connection made waits in the socket's queue until it is
+        /// accepted).
+        #[test]
+        fn a_stream_ended_before_any_reply_is_called_once_more_and_a_second_ends_the_follow() {
+            let directory = shallow();
+            let path = directory.path().join("socket");
+            let listener = listening(&path);
+            let service = std::thread::spawn(move || {
+                // Each call read whole, and its connection ended unanswered.
+                read_call(&accepted(&listener));
+                read_call(&accepted(&listener));
+                listener
+            });
+            let (handed, each) = recorded(|_| Flow::Continue);
+            followed_to_its_end(path, each);
+            assert_eq!(*handed.borrow(), ["ended", "ended"]);
+            let listener = service
+                .join()
+                .unwrap_or_else(|_| panic!("the test's service panicked"));
+            listener
+                .set_nonblocking(true)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert!(
+                matches!(listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
+                "the socket's queue holds a second call"
+            );
+        }
+
+        /// What a follower was handed by the time a service of the test's
+        /// own -- each of two calls answered with `reply`, its connection
+        /// then held open, as Varlink lets a service hold it -- answered
+        /// the second, the follower saying after each reply what `after`
+        /// says.
+        fn called_twice(
+            reply: &'static [u8],
+            after: impl Fn(usize) -> Flow + 'static,
+        ) -> Vec<String> {
+            let directory = shallow();
+            let path = directory.path().join("socket");
+            let listener = listening(&path);
+            let (done, finished) = std::sync::mpsc::channel::<()>();
+            let service = std::thread::spawn(move || {
+                let held: Vec<UnixStream> = (0..2)
+                    .map(|_| {
+                        let stream = accepted(&listener);
+                        answer(&stream, reply);
+                        stream
+                    })
+                    .collect();
+                let _ = finished.recv();
+                drop(held);
+            });
+            let (handed, each) = recorded(after);
+            let context = glib::MainContext::new();
+            context
+                .with_thread_default(|| {
+                    let following = glib::spawn_future_local(follow(
+                        path,
+                        subscription(),
+                        Timeout::Answer.duration(),
+                        each,
+                    ));
+                    turned_until(&context, "the second call is answered", || {
+                        handed.borrow().len() == 2
+                    });
+                    following.abort();
+                })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let _ = done.send(());
+            service
+                .join()
+                .unwrap_or_else(|_| panic!("the test's service panicked"));
+            handed.borrow().clone()
+        }
+
+        /// Requirement: a stream whose one reply is final ends with it, on
+        /// a connection the service keeps open, and is called once more; a
+        /// second such ends the follow, no third call made. Technique:
+        /// state transition, a final reply twice in a row. Oracle: the
+        /// Varlink specification (a reply without `continues` is the call's
+        /// last), listen(2) (a call made waits in the socket's queue).
+        #[test]
+        fn a_stream_s_final_reply_is_called_once_more_and_a_second_ends_the_follow() {
+            let directory = shallow();
+            let path = directory.path().join("socket");
+            let listener = listening(&path);
+            let (done, finished) = std::sync::mpsc::channel::<()>();
+            let service = std::thread::spawn(move || {
+                let held: Vec<UnixStream> = (0..2)
+                    .map(|_| {
+                        let stream = accepted(&listener);
+                        answer(&stream, FINAL);
+                        stream
+                    })
+                    .collect();
+                let _ = finished.recv();
+                drop(held);
+                listener
+            });
+            let (handed, each) = recorded(|_| Flow::Continue);
+            followed_to_its_end(path, each);
+            let _ = done.send(());
+            assert_eq!(*handed.borrow(), ["reply", "reply"]);
+            let listener = service
+                .join()
+                .unwrap_or_else(|_| panic!("the test's service panicked"));
+            listener
+                .set_nonblocking(true)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert!(
+                matches!(listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
+                "the socket's queue holds a third call"
+            );
+        }
+
+        /// Requirement: a stream its follower asks for anew after a reply
+        /// is called again at once. Technique: state transition, the first
+        /// reply answered with [`Flow::Again`] on a connection the service
+        /// holds open. Oracle: decision 0217, point 4 (a stream that asks
+        /// to be subscribed to anew is subscribed to again).
+        #[test]
+        fn a_stream_asked_for_anew_is_called_again_at_once() {
+            assert_eq!(
+                called_twice(MORE, |taken| if taken == 1 {
+                    Flow::Again
+                } else {
+                    Flow::Continue
+                }),
+                ["reply", "reply"]
+            );
+        }
     }
 }
