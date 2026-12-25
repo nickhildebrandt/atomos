@@ -375,7 +375,8 @@ impl Update {
 
 /// A stand-in for the administrator's command, on the push's far side: the
 /// files it hands over by name, in pieces as the command hands them
-/// ([`Pieces`]), and what it was asked, in order -- each question with what
+/// ([`Pieces`]), and what it was asked, in order -- each question as the
+/// writer's line says it, a part past its start with its byte, with what
 /// `seen` saw of the machine when it came. A file it does not have it hands
 /// nothing of, not even the last piece, as a command that went before it
 /// answered; one it is to cut short, its first bytes and no last piece, as
@@ -442,10 +443,14 @@ impl Source for Handing<'_> {
         if self.gone_after.is_some_and(|after| asked.len() >= after) {
             return Err(std::io::ErrorKind::ConnectionRefused.into());
         }
-        asked.push((name.clone(), (self.seen)()));
+        asked.push((request.line(), (self.seen)()));
         drop(asked);
         let mut handed = Vec::new();
-        if let Some(bytes) = self.files.get(&name) {
+        let from = match request {
+            Request::Part { from, .. } => usize::try_from(*from).expect("small"),
+            Request::Manifest | Request::Approval { .. } => 0,
+        };
+        if let Some(bytes) = self.files.get(&name).map(|bytes| &bytes[from..]) {
             let mut pieces = Pieces::onto(&mut handed);
             match &self.cut {
                 Some((cut, after)) if *cut == name => {

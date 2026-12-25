@@ -44,9 +44,10 @@ partition table is never written: each slot keeps the name and identifiers
 it was laid out with. A failure once writing began clears both partitions'
 first and last mebibyte, so that nothing takes the slot for a system, and a
 version whose bytes were not the manifest's is noted on the ESP and not
-taken again. The writer says how its pass ended on the connection --
-`written`, `refused` or `failed` -- and the administrator's command waits
-for the machine's report.
+taken again -- but a connection cut while the system is written keeps what
+was written of it, which the next push takes up (below). The writer says
+how its pass ended on the connection -- `written`, `refused` or `failed` --
+and the administrator's command waits for the machine's report.
 
 **What a publish does to the machine's trust is counted first** ([decision
 0097](../decisions/0097-the-velocity-brake.md), [the velocity
@@ -366,10 +367,26 @@ what holds it, a part that is not the manifest's as it is written, a UKI
 whose command line names another root hash -- each is refused. The running
 slot's partitions are neither allowed nor opened, and dm-verity holds them,
 so that an exclusive open of them is refused besides. What is written is
-synced and read back past the cache. A connection that ends before a part
-is whole, or says nothing for two minutes, is the way failing, not the version: the
-slot is cleared, the pass fails, and the administrator's command, run
-again, pushes the version whole.
+written and read back past the page cache (`O_DIRECT`, as the installer
+writes a device), synced, and none of it stays in the cache, so that an
+update does not push a small machine's services out of memory
+([measurement 0371](../measurements/0371-the-update-s-slot-in-the-page-cache.md)).
+A connection that ends before a part is whole, or says nothing for two
+minutes, is the way failing, not the version: nothing starts the slot, and
+the administrator's command, run again, pushes the version again. Where
+the connection ended while the system was written, more of it come than
+the pass took up and not all of it, what came of it stays in the slot,
+synced, the verity partition cleared, and the ESP notes it (`EFI/atomos/update-prefix`: the
+slot, the system's size and SHA-256, and how many bytes are written and
+their SHA-256). The next push of the same system into the same slot reads
+those bytes back from the disk, holds them to the note, and asks for the
+rest alone -- `atomos publish` says how much the machine holds and how
+much is left -- and the whole is held to the manifest as always: a rest
+that does not complete it, or of which not a byte comes, is refused and
+never stitched, the slot cleared
+and the next push writing the system whole. A note that does not read, or
+a beginning the disk does not hold as noted, is said, and the system is
+written from its start; every other failure clears the slot as before.
 
 What the packages' scripts enable and this module does not want stays off
 (Q-398): `systemd-boot-update.service`, which would put the package's

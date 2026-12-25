@@ -33,12 +33,18 @@
 //!    power cut from here on finds neither a UKI nor a slot to start.
 //! 4. **The system, then its verity partition**, each streamed into its
 //!    partition, its size and SHA-256 held to the manifest as it comes, and
-//!    read back from the disk once synced, past the kernel's cache. The
+//!    read back from the disk once synced, past the kernel's cache, which
+//!    keeps none of it afterwards. The
 //!    verity partition last: a slot is known by its top block
 //!    (`atomos-init`), which so is there only once the system beneath it
 //!    is. A failure from here on leaves both partitions' first and last
 //!    mebibyte zeroed -- no superblock, no top block -- and a version whose
-//!    bytes were not the manifest's noted on the ESP, not taken again.
+//!    bytes were not the manifest's noted on the ESP, not taken again;
+//!    but a connection cut while the system is written leaves what was
+//!    written of it, synced and noted on the ESP, and the verity partition
+//!    alone cleared, so that the next push takes the system up where it
+//!    was cut ([`crate::prefix`]) -- read back from the disk and held to
+//!    the note first, and the whole held to the manifest as before.
 //! 5. **The UKI** written onto the ESP under a name nothing starts, held to
 //!    the manifest, read back past the cache, and its signed command line
 //!    held to the root hash the manifest names.
@@ -64,9 +70,11 @@
 //! by dm-verity, so that the free slot's are opened exclusively.
 
 use std::io::Seek as _;
-use std::os::unix::fs::{FileExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{FileTypeExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
+use atomos_init::direct::{Alignment, Direct};
+use atomos_init::esp::medium::Medium;
 use atomos_vault::administrator::Day;
 
 use crate::braked::{self, Blocked, Passed, Publish, Trusting};
@@ -74,6 +82,7 @@ use crate::esp::{Esp, Unheld, hash_held, streamed};
 use crate::judged::{Refusal, Running, Verdict, judged};
 use crate::machine::{self, Machine, SlotName};
 use crate::manifest::{self, LARGEST, Manifest, Part};
+use crate::prefix::{Begun, Prefix, hashed_from_the_disk};
 use crate::source::{Request, Source, bounded};
 use crate::verifier::Ed25519;
 
@@ -191,6 +200,21 @@ pub struct Written {
     /// What the velocity brake decided of it, as it passed (decision
     /// 0097): nothing to say of a write finished that passed before.
     pub braked: Passed,
+    /// Where its system was taken up ([`crate::prefix`]).
+    pub taken_up: TakenUp,
+}
+
+/// Where a pass took its system up ([`crate::prefix`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum TakenUp {
+    /// At its start: nothing noted for it.
+    #[default]
+    Start,
+    /// At this byte: what a push cut short left, read back as it was
+    /// written.
+    At(u64),
+    /// At its start, a note there for it that did not hold: why.
+    Unheld(String),
 }
 
 /// Why nothing was written.
@@ -218,6 +242,41 @@ pub enum Error {
         /// What the way to it said.
         #[source]
         source: std::io::Error,
+    },
+    /// The source stopped answering while the system was written: what
+    /// was written of it is kept for the next push ([`crate::prefix`]).
+    #[error(
+        "asking for the {asked}, cut after {} of its {} bytes: those are kept in the free \
+         slot for the next push to take up, and nothing starts the slot",
+        written.bytes,
+        system.bytes
+    )]
+    Cut {
+        /// What was asked for.
+        asked: String,
+        /// The system, as the manifest holds it.
+        system: manifest::Held,
+        /// What of it is written and synced, and their SHA-256.
+        written: manifest::Held,
+        /// What the way to it said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A part taken up past what a push cut short left, whose rest does not
+    /// complete it as the manifest says: refused, never stitched.
+    #[error(
+        "the {part} taken up at byte {from}, past what a push cut short left, does not \
+         complete it as the manifest says: it is not taken, the slot is left cleared, and the \
+         next push writes it whole"
+    )]
+    Resumed {
+        /// Which part.
+        part: &'static str,
+        /// Where it was taken up.
+        from: u64,
+        /// What its whole was, or what stopped it before a byte more came.
+        #[source]
+        source: Box<Error>,
     },
     /// The manifest does not read.
     #[error("the manifest handed over, and nothing is written")]
@@ -307,6 +366,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A partition the kernel takes no I/O past its page cache on.
+    #[error(transparent)]
+    PastTheCache(#[from] atomos_init::direct::Error),
     /// What came is not what the manifest says.
     #[error(transparent)]
     Unheld(#[from] Unheld),
@@ -500,58 +562,64 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     }
 }
 
-/// A device the writer writes and reads back: a disk's or a partition's,
-/// or what a test stands in for one.
-pub trait Device {
-    /// `bytes` written at byte `at`.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error>;
-
-    /// `bytes` filled from byte `at`.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error>;
-
-    /// What was written on the disk, and what the kernel keeps of it in its
-    /// cache dropped, so that what is read next is the disk's.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn settled(&self) -> Result<(), std::io::Error>;
-
-    /// How many bytes it holds.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn length(&self) -> Result<u64, std::io::Error>;
+/// A slot's partition as the writer writes it: opened exclusively -- what
+/// something else holds, the running slot's under dm-verity among them, the
+/// kernel refuses -- and past the kernel's page cache, as the installer
+/// opens a device ([`atomos_init::direct`]): nothing written into it or read
+/// back from it stays in the cache to push a small machine's services out
+/// of memory (measurement 0371), and what is read back is the disk's. A
+/// file that stands for a partition, as in a test, is written through the
+/// cache, as the installer writes one.
+#[derive(Debug)]
+pub struct Partition {
+    file: std::fs::File,
+    alignment: Alignment,
+    length: u64,
 }
 
-impl Device for std::fs::File {
-    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
-        self.write_all_at(bytes, at)
-    }
-
-    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
-        self.read_exact_at(bytes, at)
-    }
-
-    fn settled(&self) -> Result<(), std::io::Error> {
-        self.sync_all()?;
-        atomos_syscall::fs::fadvise(self, 0, None, atomos_syscall::fs::Advice::DontNeed)
-            .map_err(Into::into)
-    }
-
-    fn length(&self) -> Result<u64, std::io::Error> {
+impl Partition {
+    /// The partition at `path`, opened to be read and written.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Device`] where it cannot be opened or measured, and
+    /// [`Error::PastTheCache`] for a device the kernel takes no I/O past its
+    /// cache on.
+    pub fn opened(path: &Path) -> Result<Self, Error> {
+        let flags = atomos_syscall::fs::OFlags::EXCL;
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(flags.bits().cast_signed())
+            .open(path)
+            .map_err(device_failed("opening", path))?;
+        let device = file
+            .metadata()
+            .map_err(device_failed("asking the kind of", path))?
+            .file_type()
+            .is_block_device();
+        let alignment = atomos_init::direct::device_past_the_cache(&file, device, path)?;
         // A block device's metadata says no length; its end does.
-        let mut file = self;
-        file.seek(std::io::SeekFrom::End(0))
+        let length = file
+            .seek(std::io::SeekFrom::End(0))
+            .map_err(device_failed("asking the size of", path))?;
+        Ok(Self {
+            file,
+            alignment,
+            length,
+        })
+    }
+
+    /// How many bytes it holds.
+    #[must_use]
+    pub const fn length(&self) -> u64 {
+        self.length
+    }
+
+    /// It, read and written in whole blocks as its alignment asks.
+    #[must_use]
+    pub fn medium(&self) -> Direct<'_> {
+        Direct::new(&self.file, self.alignment)
     }
 }
 
@@ -660,22 +728,32 @@ fn write_newer(
     // Exclusively: a partition something holds -- the running slot's,
     // which dm-verity holds -- is refused by the kernel, whatever this was
     // told.
-    let devices = [opened(&paths[0])?, opened(&paths[1])?];
+    let partitions = [Partition::opened(&paths[0])?, Partition::opened(&paths[1])?];
+    let devices = [partitions[0].medium(), partitions[1].medium()];
+    let lengths = partitions.each_ref().map(Partition::length);
     let parts = [Part::System, Part::Verity];
-    held_by(&manifest, (&devices, &paths))?;
+    held_by(&manifest, (lengths, &paths))?;
     let esp = Esp::at(&machine.path(machine::ESP));
     clear_of_a_cut_rename(&esp, &manifest.version)?;
     let kept = [running.as_str(), running.as_str()];
     esp.has_room(manifest.uki.bytes, kept)?;
     let mut untidy = said(esp.tidied(kept));
+    // What a push cut short left of this system in this slot, read back
+    // before anything is written.
+    let (begun, taken_up) = taken_up(&esp, slot, &manifest, (&devices[0], &paths[0]))?;
     // What was taken away on the disk, and the free slot's top block gone,
     // before a byte of the system is written: a power cut from here on
     // leaves no UKI that starts the free slot, nor a slot atomos-init finds.
     esp.settled()?;
-    cleared(&devices[1]).map_err(device_failed("clearing", &paths[1]))?;
-    let undone = |error: &Error| refused(&esp, &manifest, &devices, error);
-    for ((part, device), path) in parts.into_iter().zip(&devices).zip(&paths) {
-        part_written((device, path), &manifest, part, source).inspect_err(undone)?;
+    cleared(&devices[1], lengths[1]).map_err(device_failed("clearing", &paths[1]))?;
+    let undone = |error: &Error| refused(&esp, (slot, &manifest), (&devices, lengths), error);
+    for (((part, device), path), begun) in parts
+        .into_iter()
+        .zip(&devices)
+        .zip(&paths)
+        .zip([begun, Begun::default()])
+    {
+        part_written((device, path), &manifest, part, source, begun).inspect_err(undone)?;
     }
     let uki = uki_staged(&esp, source, &manifest).inspect_err(undone)?;
     starts_its_system(&uki, &manifest).inspect_err(|error| {
@@ -716,6 +794,65 @@ fn write_newer(
         uki: placed,
         untidy,
         braked: Passed::default(),
+        taken_up,
+    })
+}
+
+/// Where the system of `manifest` is taken up in `slot`: what the ESP
+/// notes a push cut short left of it there, read back from `device` at
+/// `path` past the cache and held to the note -- the system from its start
+/// where nothing of it is noted, and where what is noted does not hold,
+/// said why. The note is taken away once read, before the disk is: a
+/// beginning is taken up once at most, and one the disk fails to read
+/// back stops this pass alone.
+///
+/// # Errors
+///
+/// [`Error::Esp`] for a note there that cannot be read or taken away,
+/// [`Error::Device`] for a partition that cannot be read back.
+fn taken_up(
+    esp: &Esp,
+    slot: SlotName,
+    manifest: &Manifest,
+    (device, path): (&dyn Medium, &Path),
+) -> Result<(Begun, TakenUp), Error> {
+    let system = manifest.held(Part::System);
+    let noted = esp.prefix()?;
+    esp.forget_prefix()?;
+    let prefix = match noted {
+        Some(Ok(prefix)) if prefix.begins(slot, system) => prefix,
+        Some(Err(unread)) => {
+            return Ok((
+                Begun::default(),
+                TakenUp::Unheld(format!(
+                    "{}: the system is written from its start",
+                    atomos_error::said(&unread)
+                )),
+            ));
+        }
+        // Of another system, or of the other slot: begun by a push before a
+        // newer version was published, or before the machine started the
+        // other slot -- nothing of this one.
+        Some(Ok(_)) | None => return Ok((Begun::default(), TakenUp::Start)),
+    };
+    let held = crate::prefix::taken_up(device, &prefix).map_err(device_failed(
+        "reading back what a push cut short left on",
+        path,
+    ))?;
+    Ok(match held {
+        Some(begun) => {
+            let at = begun.bytes;
+            (begun, TakenUp::At(at))
+        }
+        None => (
+            Begun::default(),
+            TakenUp::Unheld(format!(
+                "the first {} bytes of the system on {}, which a push cut short left, do not read \
+                 back as they were written: the system is written from its start",
+                prefix.written.bytes,
+                path.display()
+            )),
+        ),
     })
 }
 
@@ -751,28 +888,23 @@ fn ranked(
         uki,
         untidy: Vec::new(),
         braked: Passed::default(),
+        taken_up: TakenUp::Start,
     })
 }
 
 /// Whether each part of `manifest` fits the free slot's partition it goes
-/// into, `devices` at `paths`.
+/// into, of `lengths`, at `paths`.
 ///
 /// # Errors
 ///
 /// [`Error::TooLarge`], and [`Error::Device`] where a size is not said.
-fn held_by(
-    manifest: &Manifest,
-    (devices, paths): (&[std::fs::File; 2], &[PathBuf; 2]),
-) -> Result<(), Error> {
-    for ((part, device), path) in [Part::System, Part::Verity]
+fn held_by(manifest: &Manifest, (lengths, paths): ([u64; 2], &[PathBuf; 2])) -> Result<(), Error> {
+    for ((part, holds), path) in [Part::System, Part::Verity]
         .into_iter()
-        .zip(devices)
+        .zip(lengths)
         .zip(paths)
     {
         let bytes = manifest.held(part).bytes;
-        let holds = device
-            .length()
-            .map_err(device_failed("asking the size of", path))?;
         if bytes > holds {
             return Err(Error::TooLarge {
                 part: part.word(),
@@ -809,10 +941,36 @@ pub const CLEARED: u64 = 1 << 20;
 /// none is left -- and a version whose bytes were not what it was signed as
 /// noted, not to be taken again. A disk that reads back otherwise, or a
 /// connection cut, is no fault of the version's: it is taken again when it
-/// is pushed again.
-fn refused(esp: &Esp, manifest: &Manifest, devices: &[std::fs::File; 2], error: &Error) {
-    for device in devices {
-        let _ = cleared(device);
+/// is pushed again -- where the connection was cut in the system, from
+/// what was written of it, the verity partition alone cleared and the
+/// system's beginning noted ([`crate::prefix`]); where that cannot be
+/// noted, from its start. A part taken up whose whole is not the
+/// manifest's may be one source's beginning and another's rest: cleared,
+/// and the version not noted.
+fn refused(
+    esp: &Esp,
+    (slot, manifest): (SlotName, &Manifest),
+    (devices, lengths): (&[Direct<'_>; 2], [u64; 2]),
+    error: &Error,
+) {
+    if let Error::Cut {
+        system, written, ..
+    } = error
+    {
+        let prefix = Prefix {
+            slot,
+            system: *system,
+            written: *written,
+        };
+        if cleared(&devices[1], lengths[1]).is_ok() && esp.keep_prefix(&prefix).is_ok() {
+            return;
+        }
+        // Not noted, or written and not settled: none left to name bytes
+        // the slot no longer holds.
+        let _ = esp.forget_prefix();
+    }
+    for (device, length) in devices.iter().zip(lengths) {
+        let _ = cleared(device, length);
     }
     if let Error::Unheld(_) | Error::RootHash { .. } | Error::Esp(crate::esp::Error::Unheld(_)) =
         error
@@ -832,30 +990,17 @@ fn device_failed(what: &'static str, path: &Path) -> impl Fn(std::io::Error) -> 
     }
 }
 
-/// The first and the last [`CLEARED`] bytes of `device` zeroed, and
-/// settled.
+/// The first and the last [`CLEARED`] bytes of `device`, of `length`,
+/// zeroed, and settled.
 ///
 /// # Errors
 ///
 /// What the device said.
-pub fn cleared(device: &dyn Device) -> Result<(), std::io::Error> {
-    let length = device.length()?;
+pub fn cleared(device: &dyn Medium, length: u64) -> Result<(), std::io::Error> {
     let zeros = vec![0u8; usize::try_from(CLEARED.min(length)).unwrap_or(0)];
     device.store(&zeros, 0)?;
     device.store(&zeros, length.saturating_sub(CLEARED))?;
     device.settled()
-}
-
-/// The partition at `path`, opened to be read and written, exclusively:
-/// where something else holds it, the kernel refuses.
-fn opened(path: &Path) -> Result<std::fs::File, Error> {
-    let flags = atomos_syscall::fs::OFlags::EXCL;
-    std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(flags.bits().cast_signed())
-        .open(path)
-        .map_err(device_failed("opening", path))
 }
 
 /// The UKI of `manifest`, asked of `source` and staged on `esp` beside
@@ -866,78 +1011,109 @@ fn opened(path: &Path) -> Result<std::fs::File, Error> {
 /// [`Error::Asked`] for a UKI `source` could not give, [`Error::Esp`] for
 /// one that does not hold or could not be staged.
 fn uki_staged(esp: &Esp, source: &dyn Source, manifest: &Manifest) -> Result<Vec<u8>, Error> {
-    asked(source, manifest, Part::Uki).and_then(|mut reader| {
-        esp.stage(&manifest.version, manifest.uki, &mut *reader)
-            .map_err(|error| match error {
-                crate::esp::Error::Asked(source) => Error::Asked {
-                    asked: Part::Uki.file(&manifest.version),
-                    source,
-                },
-                error => Error::Esp(error),
-            })
-    })
-}
-
-/// What `source` hands over for `part` of `manifest`.
-fn asked(
-    source: &dyn Source,
-    manifest: &Manifest,
-    part: Part,
-) -> Result<Box<dyn std::io::Read>, Error> {
     let request = Request::Part {
         version: manifest.version.clone(),
-        part,
+        part: Part::Uki,
+        from: 0,
     };
-    source.open(&request).map_err(|source| Error::Asked {
+    let unasked = |source| Error::Asked {
         asked: request.file(),
         source,
-    })
+    };
+    source
+        .open(&request)
+        .map_err(unasked)
+        .and_then(|mut reader| {
+            esp.stage(&manifest.version, manifest.uki, &mut *reader)
+                .map_err(|error| match error {
+                    crate::esp::Error::Asked(source) => unasked(source),
+                    error => Error::Esp(error),
+                })
+        })
 }
 
-/// `part` of `manifest`, asked of `source`, written onto the partition
-/// `device` at `path` from its start, held to the manifest as it comes and
-/// again as the disk reads it back.
+/// `part` of `manifest`, asked of `source` from where `begun` ends --
+/// its start, or past what a push cut short left, read back already --
+/// written onto the partition `device` at `path`, held to the manifest as
+/// it comes and again as the disk reads it back, its beginning among it;
+/// and nothing of it left in the kernel's cache.
 ///
 /// # Errors
 ///
-/// [`Error::Asked`], [`Error::Unheld`], [`Error::Device`] and
+/// [`Error::Asked`], [`Error::Cut`] for the system cut short with some of
+/// it written, [`Error::Unheld`], [`Error::Resumed`] for a part taken up
+/// whose whole is not the manifest's, [`Error::Device`] and
 /// [`Error::ReadBack`].
 pub fn part_written(
-    (device, path): (&dyn Device, &Path),
+    (device, path): (&dyn Medium, &Path),
     manifest: &Manifest,
     part: Part,
     source: &dyn Source,
+    begun: Begun,
 ) -> Result<(), Error> {
     let held = manifest.held(part);
     let request = Request::Part {
         version: manifest.version.clone(),
         part,
+        from: begun.bytes,
     };
     let failed = |what| device_failed(what, path);
-    streamed(
-        part.word(),
-        held,
-        &mut *asked(source, manifest, part)?,
-        |bytes, at| device.store(bytes, at).map_err(failed("writing")),
-        |source| Error::Asked {
-            asked: request.file(),
-            source,
-        },
-    )?;
-    device.settled().map_err(failed("settling"))?;
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    let mut at = 0u64;
-    while at < held.bytes {
-        let length = buffer
-            .len()
-            .min(usize::try_from(held.bytes - at).unwrap_or(usize::MAX));
-        device
-            .load(&mut buffer[..length], at)
-            .map_err(failed("reading back"))?;
-        hasher.update(&buffer[..length]);
-        at += length as u64;
+    let unasked = |source| Error::Asked {
+        asked: request.file(),
+        source,
+    };
+    let before = begun.clone();
+    let mut streaming = begun;
+    let came = source
+        .open(&request)
+        .map_err(unasked)
+        .and_then(|mut reader| {
+            streamed(
+                (part.word(), held),
+                &mut streaming,
+                &mut *reader,
+                |bytes, at| device.store(bytes, at).map_err(failed("writing")),
+                unasked,
+            )
+        });
+    match came {
+        Ok(()) => {}
+        // Cut with more of the system written than it began with and some
+        // still to come: a system that all came, cut before its end was
+        // said, is no beginning, and is cleared with the slot.
+        Err(Error::Asked { asked, source })
+            if part == Part::System
+                && streaming.bytes > before.bytes
+                && streaming.bytes < held.bytes =>
+        {
+            device.settled().map_err(failed("settling"))?;
+            return Err(Error::Cut {
+                asked,
+                system: held,
+                written: manifest::Held {
+                    bytes: streaming.bytes,
+                    sha256: streaming.hasher.finish(),
+                },
+                source,
+            });
+        }
+        // Taken up, and a whole that is not the manifest's, or not a byte
+        // further: never stitched, nor noted again to be taken up at the
+        // next push as it was at this one.
+        Err(error @ (Error::Unheld(_) | Error::Asked { .. })) if before.bytes > 0 => {
+            return Err(Error::Resumed {
+                part: part.word(),
+                from: before.bytes,
+                source: Box::new(error),
+            });
+        }
+        Err(error) => return Err(error),
     }
+    device.settled().map_err(failed("settling"))?;
+    // The beginning taken up was read from the disk already: the rest
+    // alone is read back, its hash fed on from that one's.
+    let hasher = hashed_from_the_disk(device, (before.bytes, held.bytes), before.hasher)
+        .map_err(failed("reading back"))?;
     hash_held(part.word(), held, hasher.finish()).map_err(|_| Error::ReadBack {
         what: part.word(),
         path: path.to_path_buf(),

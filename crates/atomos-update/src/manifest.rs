@@ -630,7 +630,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
 /// A part's size and SHA-256, `<bytes> <64 hexadecimal digits>`: a size
 /// written without a leading nought, of at least one byte and at most
 /// `largest`.
-fn sized(value: &str, largest: u64) -> Option<Held> {
+pub(crate) fn sized(value: &str, largest: u64) -> Option<Held> {
     let (bytes, digest) = value.split_once(' ')?;
     let counted: u64 = bytes.parse().ok()?;
     let canonical = counted.to_string() == bytes && counted > 0 && counted <= largest;

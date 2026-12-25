@@ -6,9 +6,10 @@
 //! them is the machine's receiver, over mutual TLS ([`super::receiver`]);
 //! the tests stand a machine of their own behind this seam.
 
-use std::io::Read;
+use std::io::{Read, Seek as _};
 
 use anyhow::{Context as _, Error};
+use atomos_output::Output;
 use atomos_update::manifest::Part;
 use atomos_update::push::{Files, Verdict};
 
@@ -42,6 +43,10 @@ pub(crate) struct Kept<'a> {
     pub(crate) version: &'a str,
     /// Its manifest, as signed.
     pub(crate) signed: Vec<u8>,
+    /// The machine it is pushed to.
+    pub(crate) machine: &'a str,
+    /// Where the administrator is told what is handed over.
+    pub(crate) output: &'a Output,
 }
 
 impl Files for Kept<'_> {
@@ -53,8 +58,28 @@ impl Files for Kept<'_> {
         &self.signed
     }
 
-    fn part(&self, part: Part) -> Result<Box<dyn Read>, std::io::Error> {
-        let file = std::fs::File::open(self.store.part(self.version, part))?;
+    /// The part's file from `from`: past its start where the machine holds
+    /// its beginning already, which a push cut short left
+    /// (`atomos_update::prefix`) -- said, with how much of it is left.
+    fn part(&self, part: Part, from: u64) -> Result<Box<dyn Read>, std::io::Error> {
+        let mut file = std::fs::File::open(self.store.part(self.version, part))?;
+        let length = file.metadata()?.len();
+        if from > length {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("asked from byte {from}, past its end at {length}"),
+            ));
+        }
+        if from > 0 {
+            file.seek(std::io::SeekFrom::Start(from))?;
+            self.output.note(&format!(
+                "{} holds the first {from} of the {length} bytes of {}: the {} left alone are \
+                 handed over",
+                self.machine,
+                part.file(self.version),
+                length - from
+            ));
+        }
         Ok(Box::new(file))
     }
 
@@ -75,4 +100,57 @@ impl Files for Kept<'_> {
 pub(crate) fn reported(link: &dyn Link) -> Result<atomos_update::report::Report, Error> {
     let said = link.report()?;
     atomos_update::report::read(&said).context("reading the machine's report")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read as _;
+
+    use atomos_update::manifest::Part;
+    use atomos_update::push::Files as _;
+
+    use super::Kept;
+    use crate::publish::store::Store;
+
+    /// Verifies: REQ-UPDATE-219. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_part_is_handed_from_where_the_machine_asks_and_never_past_its_end() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let store = Store::at(
+            directory.path().join("published"),
+            std::time::Duration::ZERO,
+        )
+        .expect("the store");
+        let version = "20240101T0000Z";
+        let path = store.part(version, Part::System);
+        std::fs::create_dir_all(path.parent().expect("its version's")).expect("made");
+        std::fs::write(&path, b"the system").expect("written");
+        let output = atomos_output::Output::new(false);
+        let kept = Kept {
+            store: &store,
+            version,
+            signed: Vec::new(),
+            machine: "gw",
+            output: &output,
+        };
+        let read = |from| {
+            let mut read = Vec::new();
+            kept.part(Part::System, from)
+                .and_then(|mut reader| reader.read_to_end(&mut read))
+                .map(|_| read)
+        };
+        assert_eq!(read(0).expect("whole"), b"the system");
+        // Where the machine holds its beginning: the rest alone, to its end
+        // and to nothing past it.
+        assert_eq!(read(4).expect("the rest"), b"system");
+        assert_eq!(read(10).expect("nothing left"), b"");
+        let past = read(11).expect_err("past its end");
+        assert_eq!(past.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(past.to_string(), "asked from byte 11, past its end at 10");
+        // A part the store does not hold.
+        assert_eq!(
+            kept.part(Part::Uki, 0).err().map(|error| error.kind()),
+            Some(std::io::ErrorKind::NotFound)
+        );
+    }
 }
