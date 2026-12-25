@@ -66,6 +66,10 @@ fn accounts_tree(image: &(Vec<String>, Vec<String>)) -> Rootfs {
 }
 
 /// A tree holding `passwd`, `group` and dpkg's status `status`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn installing((passwd, group): &(Vec<String>, Vec<String>), status: &str) -> Rootfs {
     let mut entries = BTreeMap::new();
     for directory in ["etc", "var", "var/lib", "var/lib/dpkg"] {
@@ -117,6 +121,10 @@ fn an_image_that_holds_what_its_composition_derives_is_fit() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn an_image_with_nothing_in_it_and_nothing_installed_is_fit() {
     let empty = Rootfs::seeded(BTreeMap::new()).expect("a tree the image can hold");
     let config = config("");
