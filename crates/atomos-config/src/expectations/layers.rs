@@ -229,18 +229,37 @@ pub(super) fn derive() -> Vec<Expectation> {
     ]
 }
 
+/// The shell function `workload_units`: every service of the workload's slice and
+/// the slices beneath it that runs, starts or waits for its restart, a name
+/// a line, as systemd says it -- each a unit of a file, which a start finds
+/// again. What [`lower_layers_serve`] starts again once it stopped the
+/// workload: a unit waiting for its restart as the claim began has no
+/// cgroup of its own then, and is started all the same (the cluster's QEMU
+/// run of 2026-12-25, k3s killed by `k3s:below_the_base` and stopped with
+/// the workload before its restart came).
+const WORKLOAD_UNITS: &str = "workload_units() { systemctl list-units --all --type=service --no-legend \
+     --plain | awk '{ print $1 }' | xargs -r systemctl show \
+     --property=Id,Slice,ActiveState,SubState,Transient | awk -v RS= -F '\\n' '{ split(\"\", p); \
+     for (i = 1; i <= NF; i++) { at = index($i, \"=\"); p[substr($i, 1, at - 1)] = substr($i, at + \
+     1) } } (p[\"Slice\"] == \"workload.slice\" || p[\"Slice\"] ~ /^workload-.*\\.slice$/) && \
+     (p[\"ActiveState\"] ~ /^(active|reloading|activating|refreshing)$/ || p[\"SubState\"] ~ \
+     /^auto-restart/) && p[\"Transient\"] != \"yes\" { print p[\"Id\"] }'; }; ";
+
 /// `layers:lower_layers_serve`: the upper layer frozen, killed and stopped,
 /// and started again, and the base kept serving throughout -- the same runs
 /// of its services, a process started in it each time, its stall within
 /// its budget -- and what it set of the network the same after: the
-/// ruleset, the rules and routes, and the links' states. The workload's
-/// services are started again however the claim ends, each seen leaving
-/// its inactive state within ten seconds and not waited for to be up:
+/// ruleset, the rules and routes, and the links' states. Each service of
+/// the workload that ran, started or waited for its restart as the claim
+/// began ([`WORKLOAD_UNITS`]) is started again however the claim ends, each seen
+/// leaving its inactive state within ten seconds and not waited for to be
+/// up -- the attack round waits for that before its next attack:
 /// k3s's start ends once its cluster answers, past the claim's time (the
 /// cluster's QEMU run of 2026-12-23). Broken by its sentinel made part of
 /// the workload, which stops it with the workload. It kills a person's
-/// session where one runs, and runs only where `atomos-testd` answers
-/// claims, which is in no image built to ship: a build is handed it for a
+/// session where one runs -- an attack, asked only in the attack round
+/// (decision 0152) -- and runs only where `atomos-testd` answers claims,
+/// which is in no image built to ship: a build is handed it for a
 /// test alone (atomos-cli's `testable`), refuses it as a shipped program
 /// (`program::tests::a_program_the_table_does_not_have_is_refused_naming_it`)
 /// and lists it in no image
@@ -251,8 +270,8 @@ fn lower_layers_serve() -> Expectation {
          route show table all; ip -o link show | awk '{{ print $2, $9 }}'; }} 2>&1 | sed -E \
          's/ expires [0-9]+sec//'; }}; \
          {MEASURED}\
-         upper=$(find \"$work\" -name '*.service' -type d -printf '%f\\n' | grep -vx {UPPER} | \
-         sort -u); \
+         {WORKLOAD_UNITS}\
+         upper=$(workload_units | grep -vx {UPPER} | sort -u); \
          restarted() {{ systemctl thaw workload.slice >/dev/null 2>&1; for unit in $upper; do \
          systemctl start --no-block \"$unit\" >/dev/null 2>&1; done; }}; trap restarted EXIT; \
          was=$(state); \
