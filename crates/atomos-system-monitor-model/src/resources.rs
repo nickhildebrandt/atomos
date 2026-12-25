@@ -46,7 +46,7 @@ pub struct Series {
 impl Series {
     /// A line of no points that keeps at most `capacity`.
     #[must_use]
-    pub fn new(capacity: usize) -> Self {
+    pub(crate) fn new(capacity: usize) -> Self {
         Self {
             points: VecDeque::with_capacity(capacity),
             capacity,
