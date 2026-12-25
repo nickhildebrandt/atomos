@@ -5,6 +5,8 @@
 //! drop-in over it in the order systemd reads them, as the audit of the
 //! image reads them ([`crate::audit`]).
 
+pub(crate) mod reader;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
