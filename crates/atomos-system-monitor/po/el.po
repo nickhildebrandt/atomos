@@ -143,7 +143,7 @@ msgstr "_Χάρτες μνήμης"
 msgid "_Open Files"
 msgstr "Ά_νοιγμα αρχείων"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Παύση…"
 
 msgid "_Resume"
@@ -385,8 +385,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Συντομεύσεις πληκτρολογίου"
 
 msgid "translator-credits"
 msgstr ""
@@ -404,111 +405,140 @@ msgstr ""
 msgid "_Preferences"
 msgstr "_Προτιμήσεις"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "Συντομεύσεις _πληκτρολογίου"
+msgstr "_Συντομεύσεις πληκτρολογίου"
 
 msgid "_Help"
 msgstr "_Βοήθεια"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Μέρος του atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Αυτό το πρόγραμμα παρέχεται χωρίς καμία απολύτως εγγύηση. Μπορείτε να το διαμοιραστείτε και να το τροποποιήσετε σύμφωνα με τους όρους της <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Διατίθεται υπό τους όρους της <a href=\"%1$s\">%2$s</a>. Το atomos Desktop το τροποποίησε το %3$s και η τροποποιημένη έκδοση διατίθεται υπό τους όρους της <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Οι άδειες και οι συγγραφείς της αναφέρονται στο <a href=\"%s\">αρχείο πνευματικών δικαιωμάτων</a> της."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Συγγραφείς του %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια βιβλιοθήκης GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 2.1 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Άδεια Apache, Έκδοση 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Το εγχειρίδιο δεν είναι εγκατεστημένο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Αδυναμία ανοίγματος του εγχειριδίου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Εργασίες"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Ακύρωση"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Ολοκληρώθηκε"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Ακυρώθηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ολοκληρώθηκε %d εργασία"
+msgstr[1] "Ολοκληρώθηκαν %d εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Εκτελούνται εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Η εργασία εκτελείται ακόμα"
+msgstr[1] "Οι εργασίες εκτελούνται ακόμα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Μπορεί να συνεχίσει να εκτελείται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθεί."
+msgstr[1] "Μπορούν να συνεχίσουν να εκτελούνται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθούν."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Συνέχιση εκτέλεσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Ακύρωση εργασίας"
+msgstr[1] "_Ακύρωση εργασιών"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Πίσω"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Τοποθεσία"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Εμφάνιση επιλογών"
 
 msgid "View current processes and monitor system state"
 msgstr "Προβολή τρεχουσών διεργασιών και παρακολούθηση κατάστασης συστήματος"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_About System Monitor"
-msgstr "_Περί Παρακολούθησης συστήματος"
+msgstr "Π_ερί Παρακολούθησης συστήματος"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
 
 msgid "Show the Processes tab"
 msgstr "Εμφάνιση της καρτέλας των διεργασιών"
@@ -526,12 +556,14 @@ msgstr "Πεδία πληροφορίας"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Η διεργασία τερματίστηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Δεν είναι δυνατή η ανάγνωση της διεργασίας: %s"
 
 msgid "Memory Maps"
 msgstr "Χάρτες μνήμης"
@@ -602,9 +634,10 @@ msgstr "Λανθάνουσα μνήμη %s"
 msgid "not available"
 msgstr "μη διαθέσιμη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) από %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -616,23 +649,29 @@ msgstr "_Κλείσιμο"
 msgid "_Cancel"
 msgstr "_Ακύρωση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η ανάγνωση της κατάστασης του συστήματος"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Δεν εμφανίζονται όλες οι διεργασίες: εκτελούνται περισσότερες από όσες χωράει η λίστα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "Ιστορικό CPU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Ιστορικό μνήμης και swap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Ιστορικό δικτύου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Ιστορικό δίσκου"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -747,8 +786,9 @@ msgstr "Προβολή και διαχείριση πόρων συστήματο
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Η Παρακολούθηση συστήματος είναι ένας προβολέας διεργασιών και παρακολούθησης συστήματος με ελκυστική, εύχρηστη διεπαφή."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Η Παρακολούθηση συστήματος μπορεί να σας βοηθήσει να βρείτε ποιες εφαρμογές χρησιμοποιούν τον επεξεργαστή ή τη μνήμη του υπολογιστή σας, να διαχειριστείτε τις εφαρμογές που εκτελούνται, να εξαναγκάσετε σε διακοπή διεργασίες που δεν αποκρίνονται και να αλλάξετε την κατάσταση υπαρχουσών διεργασιών."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Το γράφημα πόρων σας δείχνει μια γρήγορη επισκόπηση του τι συμβαίνει στον υπολογιστή σας, εμφανίζοντας την πρόσφατη χρήση δικτύου, μνήμης και επεξεργαστή."
@@ -756,20 +796,23 @@ msgstr "Το γράφημα πόρων σας δείχνει μια γρήγορ
 msgid "Saves the currently viewed tab"
 msgstr "Αποθηκεύει την τρέχουσα προβαλλόμενη καρτέλα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Η σελίδα που εμφανίζει το παράθυρο όταν ανοίγει: resources (πόροι), processes (διεργασίες) ή disks (συστήματα αρχείων). Μια σελίδα που ζητείται από τη γραμμή εντολών εμφανίζεται χωρίς να αποθηκεύεται εδώ."
 
 msgid "Determines which processes to show."
 msgstr "Καθορίζει ποιες διεργασίες να εμφανίζονται."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Κάθε διεργασία (all), οι διεργασίες του χρήστη (user) ή όσες εκτελέστηκαν από την τελευταία ενημέρωση (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Εμφάνιση εξαρτήσεων διεργασιών σε μορφή δέντρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Αν οι διεργασίες εμφανίζονται ως δέντρο, η καθεμία κάτω από τη διεργασία που την ξεκίνησε, αντί για επίπεδη λίστα."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Λειτουργία Solaris για το ποσοστό της CPU"
@@ -780,44 +823,51 @@ msgstr "Αν αληθές, τότε η παρακολούθηση συστήμα
 msgid "Show memory in IEC"
 msgstr "Εμφάνιση μνήμης σε IEC"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Αν η μνήμη των διεργασιών εμφανίζεται σε δυαδικές μονάδες (KiB, MiB, GiB) αντί για δεκαδικές (kB, MB, GB)."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Ενεργοποίηση/Απενεργοποίηση ομαλής ανανέωσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Αν το διάστημα ανανέωσης των διεργασιών μεγαλώνει, έως το διπλάσιο του ορισμένου, όσο η ανανέωσή τους απαιτεί από την Παρακολούθηση συστήματος περισσότερο από το ένα πέμπτο ενός επεξεργαστή, και μικραίνει ξανά μόλις αυτό πάψει να ισχύει."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Εμφάνιση διαλόγου προειδοποίησης κατά τoν βίαιο τερματισμό διεργασιών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Αν ο τερματισμός ή ο εξαναγκασμός διακοπής διεργασιών ζητά πρώτα επιβεβαίωση."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Χρόνος σε χιλιοστά δευτερολέπτου ανάμεσα στις ενημερώσεις της προβολής διεργασιών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Πόσο συχνά διαβάζεται ξανά η λίστα διεργασιών, σε χιλιοστά του δευτερολέπτου."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Χρόνος σε χιλιοστά δευτερολέπτου ανάμεσα στις ενημερώσεις γραφημάτων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Πόσο συχνά τα γραφήματα λαμβάνουν ένα σημείο, σε χιλιοστά του δευτερολέπτου."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Χρόνος σε χιλιοστά δευτερολέπτου ανάμεσα στις ενημερώσεις λίστας συσκευών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Πόσο συχνά διαβάζεται ξανά η λίστα των συστημάτων αρχείων, σε χιλιοστά του δευτερολέπτου."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Χρονική ποσότητα σημείων δεδομένων στα γραφήματα πόρων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Πόσα σημεία περιέχει κάθε γράφημα: το πλάτος του σε ανανεώσεις."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Αν θα προβάλλονται πληροφορίες για όλα τα συστήματα αρχείων"
@@ -840,125 +890,150 @@ msgstr "Αν αληθές, η παρακολούθηση του συστήματ
 msgid "Show memory and swap in IEC"
 msgstr "Εμφάνιση μνήμης και swap σε IEC"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Αν η σελίδα Πόροι εμφανίζει τη μνήμη και το swap σε δυαδικές μονάδες (KiB, MiB, GiB) αντί για δεκαδικές (kB, MB, GB)."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Εμφάνιση μνήμης σε λογαριθμική κλίμακα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Αν το γράφημα μνήμης και swap σχεδιάζεται σε λογαριθμική κλίμακα, ώστε μια μικρή χρήση να φαίνεται δίπλα σε ένα μεγάλο σύνολο."
 
 msgid "Show network traffic in bits"
 msgstr "Εμφάνιση της κίνησης του δικτύου σε bits"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Αν οι ταχύτητες του δικτύου εμφανίζονται σε bits ανά δευτερόλεπτο αντί για bytes."
 
 msgid "Show network totals in bits"
 msgstr "Εμφάνιση των συνόλων του δικτύου σε bits"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Αν τα σύνολα λήψης και αποστολής του δικτύου εμφανίζονται σε bits αντί για bytes."
 
 msgid "CPU colors"
 msgstr "Χρώματα CPU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Το χρώμα της γραμμής κάθε επεξεργαστή, με τη σειρά των επεξεργαστών, όπως γράφεται ένα χρώμα στη CSS· ένας επεξεργαστής πέρα από τη λίστα σχεδιάζεται με το χρώμα της παλέτας για αυτόν."
 
 msgid "Default graph memory color"
 msgstr "Προεπιλεγμένο χρώμα γραφήματος μνήμης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Το χρώμα της γραμμής της μνήμης, όπως γράφεται ένα χρώμα στη CSS."
 
 msgid "Default graph swap color"
 msgstr "Προεπιλεγμένο χρώμα γραφήματος swap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Το χρώμα της γραμμής του swap, όπως γράφεται ένα χρώμα στη CSS."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Προεπιλεγμένο χρώμα γραφήματος εισερχομένων δικτύου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Το χρώμα της γραμμής των δεδομένων που έλαβε το δίκτυο, όπως γράφεται ένα χρώμα στη CSS."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Προεπιλεγμένο χρώμα γραφήματος εξερχομένων δικτύου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Το χρώμα της γραμμής των δεδομένων που έστειλε το δίκτυο, όπως γράφεται ένα χρώμα στη CSS."
 
 msgid "Default graph disk read color"
 msgstr "Προεπιλεγμένο χρώμα διαγράμματος ανάγνωσης δίσκου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Το χρώμα της γραμμής των δεδομένων που διάβασαν οι δίσκοι, όπως γράφεται ένα χρώμα στη CSS."
 
 msgid "Default graph disk write color"
 msgstr "Προεπιλεγμένο χρώμα διαγράμματος εγγραφής δίσκου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Το χρώμα της γραμμής των δεδομένων που έγραψαν οι δίσκοι, όπως γράφεται ένα χρώμα στη CSS."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Πλάτος παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Το πλάτος του κύριου παραθύρου όταν έκλεισε την τελευταία φορά, χωρίς μεγιστοποίηση· -1 αν δεν έχει κλείσει ποτέ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ύψος παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Το ύψος του κύριου παραθύρου όταν έκλεισε την τελευταία φορά, χωρίς μεγιστοποίηση· -1 αν δεν έχει κλείσει ποτέ."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Μεγιστοποιημένο παράθυρο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Αν το κύριο παράθυρο ήταν μεγιστοποιημένο όταν έκλεισε την τελευταία φορά."
 
 msgid "Process view columns order"
 msgstr "Σειρά στηλών προβολής διεργασιών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Οι στήλες που εμφανίζει η λίστα διεργασιών, με τη σειρά εμφάνισης, η καθεμία με τη λέξη της: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Τα πλάτη των στηλών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Το πλάτος σε pixel κάθε στήλης της οποίας το μέγεθος άλλαξε ο χρήστης, με τη λέξη της, που εγγράφεται όταν κλείνει το παράθυρο· μια στήλη που δεν αναφέρεται παίρνει το πλάτος που απαιτεί το περιεχόμενό της."
 
 msgid "Process view sort column"
 msgstr "Στήλη ταξινόμησης προβολής διεργασιών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Η στήλη με την οποία ταξινομείται η λίστα διεργασιών, με τη λέξη της."
 
 msgid "Process view sort order"
 msgstr "Σειρά ταξινόμησης προβολής διεργασιών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Αν η λίστα διεργασιών ταξινομείται από τη μεγαλύτερη τιμή προς τη μικρότερη."
 
 msgid "Disk view columns order"
 msgstr "Σειρά στηλών προβολής δίσκου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Οι στήλες που εμφανίζει η λίστα συστημάτων αρχείων, με τη σειρά εμφάνισης, η καθεμία με τη λέξη της: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Στήλη ταξινόμησης προβολής δίσκου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Η στήλη με την οποία ταξινομείται η λίστα συστημάτων αρχείων, με τη λέξη της."
 
 msgid "Disk view sort order"
 msgstr "Σειρά ταξινόμησης προβολής δίσκου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Αν η λίστα συστημάτων αρχείων ταξινομείται από τη μεγαλύτερη τιμή προς τη μικρότερη."

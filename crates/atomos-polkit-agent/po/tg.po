@@ -32,11 +32,14 @@ msgstr "Парол"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Мутаассифона, ин амал иҷро нашуд. Лутфан, амалро такрор кунед."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Санҷиши ҳаққоният дастрас нест: ба хизматрасонии санҷиши ҳаққоният пайваст шудан ғайриимкон аст."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Ин ҷавобро додан ғайриимкон аст: он хеле дароз аст ё гузариш ба сатри навро дар бар мегирад."
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Identity"
-msgstr ""
+msgstr "Шахсият"

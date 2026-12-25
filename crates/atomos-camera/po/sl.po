@@ -19,29 +19,36 @@ msgstr "_Zvok zaklopa"
 msgid "_Composition Guidelines"
 msgstr "Vodila za _kompozicijo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "Z_rcali iskalo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "Slike in videi se shranijo tako, kot jih vidi kamera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_Ločljivost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_Hitrost sličic"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Slike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "Za_pis slike"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "Snemanje videa"
@@ -49,8 +56,9 @@ msgstr "Snemanje videa"
 msgid "_Record Audio"
 msgstr "_Snemaj zvok"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_Mikrofon"
 
 msgid "Camera"
 msgstr "Kamera"
@@ -61,11 +69,13 @@ msgstr "Odštevalnik"
 msgid "Main Menu"
 msgstr "Glavni meni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Ni portala za kamero"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "Sistem nima storitve, ki bi programom omogočala dostop do kamer"
 
 msgid "Missing Camera Permission"
 msgstr "Manjkajoče dovoljenje za kamero"
@@ -82,8 +92,9 @@ msgstr "Poveži kamero"
 msgid "Could not play camera stream"
 msgstr "Predvajanje toka kamere ni bilo mogoče"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Iskalo"
 
 msgid "Code Detected"
 msgstr "Zaznana koda"
@@ -106,11 +117,12 @@ msgstr "Način snemanja"
 msgid "QR Code Scanning Mode"
 msgstr "Način optičnega branja QR-kode"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Odpri zadnji posnetek"
 
 msgid "Take Picture"
 msgstr "Naredi sliko"
@@ -142,8 +154,9 @@ msgstr "Fotografija, narejena {date}"
 msgid "Recording from {date}"
 msgstr "Posnetek, narejen {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tipkovne bližnjice"
 
 msgid "translator-credits"
 msgstr "Martin Srebotnjak"
@@ -154,110 +167,138 @@ msgstr "_Možnosti"
 msgid "_Keyboard Shortcuts"
 msgstr "_Tipkovne bližnjice‫"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "Pomo_č"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Del namizja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Program je na voljo brez kakršnekoli garancije. Smete ga deliti in spreminjati v skladu z dovoljenjem: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Izvirnik je izdan pod dovoljenjem: <a href=\"%1$s\">%2$s</a>. Namizje atomos ga je spremenilo leta %3$s, spremenjena različica pa je izdana pod dovoljenjem: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Dovoljenja in avtorji so navedeni v <a href=\"%s\">datoteki avtorskih pravic</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Avtorji programa %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Splošno Javno dovoljenje GNU, različice 2 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Splošno Javno dovoljenje GNU, različice 3 ali kasnejše"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Knjižnično Splošno Javno dovoljenje GNU, različice 2 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Manj Splošno Javno dovoljenje GNU, različice 2.1 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Manj Splošno Javno dovoljenje GNU, različice 3 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Dovoljenje Apache, različica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priročnik ni nameščen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priročnika ni mogoče odpreti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Opravila"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Prekliči"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Končano"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Preklicano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Končanih je %d opravil"
+msgstr[1] "Končano je %d opravilo"
+msgstr[2] "Končani sta %d opravili"
+msgstr[3] "Končana so %d opravila"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Opravila so v teku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Opravila so še v teku"
+msgstr[1] "Opravilo je še v teku"
+msgstr[2] "Opravili sta še v teku"
+msgstr[3] "Opravila so še v teku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Opravila se lahko izvajajo tudi po zaprtju okna, obvestilo pa sporoči, ko se končajo."
+msgstr[1] "Opravilo se lahko izvaja tudi po zaprtju okna, obvestilo pa sporoči, ko se konča."
+msgstr[2] "Opravili se lahko izvajata tudi po zaprtju okna, obvestilo pa sporoči, ko se končata."
+msgstr[3] "Opravila se lahko izvajajo tudi po zaprtju okna, obvestilo pa sporoči, ko se končajo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nadaljuj izvajanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "_Prekliči opravila"
+msgstr[1] "_Prekliči opravilo"
+msgstr[2] "_Prekliči opravili"
+msgstr[3] "_Prekliči opravila"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Nazaj"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Search"
-msgstr ""
+msgstr "Iskanje"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Mesto"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Možnosti pogleda"
 
 msgid "Take pictures and videos"
 msgstr "Fotografiranje in snemanje videoposnetkov"
@@ -271,45 +312,55 @@ msgstr "Začni snemati"
 msgid "Stop Recording"
 msgstr "Ustavi snemanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Prekliči odštevanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Zadnjega posnetka ni mogoče odpreti"
 
 msgid "Copied to clipboard"
 msgstr "Kopirano na odložišče"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Povezave ni mogoče odpreti"
 
 #. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
 msgid "Part %1$s of %2$s"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "Kamera je prikazana"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Poteka snemanje videa"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Samodejno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Privzeti mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s sličic/s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (ni priklopljen)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "»%s« ni priklopljen: snemanje poteka s privzetim mikrofonom"
 
 msgid "Could not take picture"
 msgstr "Slike ni mogoče zajeti"
@@ -317,14 +368,17 @@ msgstr "Slike ni mogoče zajeti"
 msgid "Could not record video"
 msgstr "Videa ni mogoče posneti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "Portal za kamero je odpovedal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "Portala za kamero ni mogoče doseči: ni vodila seje"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Izpiši podatke o različici in končaj"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -342,9 +396,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "Odpre nastavitve"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Pokaže pomoč"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -378,9 +433,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Galerija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Odpre zadnji posnetek"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -419,11 +475,13 @@ msgstr "Pokaži vodila za kompozicijo"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Ali naj bodo vidna vodila za kompozicijo pri uporabi kamere"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Zrcali iskalo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "Ali naj bo slika kamere, obrnjene proti osebi, prikazana zrcalno. Slike in videi se shranijo tako, kot jih vidi kamera."
 
 msgid "Enable audio recording"
 msgstr "Omogoči snemanje zvoka"
@@ -431,11 +489,13 @@ msgstr "Omogoči snemanje zvoka"
 msgid "Whether to record audio when recording video"
 msgstr "Ali želite snemati zvok pri snemanju videa"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Ime vira zvočnega strežnika, s katerega se snema zvok videa, in njegov opis, ki ga nastavitve prikažejo, kadar vir ni priklopljen; prazno ime pomeni privzeti mikrofon sistema."
 
 msgid "Picture format"
 msgstr "Zapis slike"
@@ -443,20 +503,26 @@ msgstr "Zapis slike"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Ali naj se slike shranijo v zapisu png ali jpeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Širina okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Širina glavnega okna ob zadnjem zaprtju, ko ni bilo razpeto; -1, če okno še ni bilo zaprto."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Višina okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Višina glavnega okna ob zadnjem zaprtju, ko ni bilo razpeto; -1, če okno še ni bilo zaprto."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Razpeto okno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ali je bilo glavno okno ob zadnjem zaprtju razpeto."

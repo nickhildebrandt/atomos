@@ -144,8 +144,9 @@ msgstr "메모리 맵(_M)"
 msgid "_Open Files"
 msgstr "열린 파일(_O)"
 
-msgid "_Pause…"
-msgstr "일시 정지(_P)…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_ause…"
+msgstr "일시 정지(_A)…"
 
 msgid "_Resume"
 msgstr "재개(_R)"
@@ -383,8 +384,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "키보드 바로 가기 키"
 
 msgid "translator-credits"
 msgstr ""
@@ -403,92 +405,118 @@ msgstr "키보드 바로 가기(_K)"
 msgid "_Help"
 msgstr "도움말(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 데스크톱의 일부입니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "이 프로그램에는 어떠한 보증도 없습니다. <a href=\"%1$s\">%2$s</a> 조건에 따라 공유하고 수정할 수 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a>에 따라 사용을 허가합니다. atomos 데스크톱이 %3$s년에 이를 수정했으며, 수정한 버전은 <a href=\"%4$s\">%5$s</a>에 따라 사용을 허가합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "라이선스와 저작자는 <a href=\"%s\">저작권 파일</a>에 나와 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 저작자"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 3 또는 이후 버전"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 2.1 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 3 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 버전 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "설명서가 설치되어 있지 않습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "설명서를 열 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "작업"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "취소"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "완료"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "취소함"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "작업 %d개가 끝났습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "작업이 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "작업이 아직 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "창을 닫은 뒤에도 계속 실행할 수 있으며, 끝나면 알림으로 알려 줍니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "계속 실행(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "작업 취소(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "뒤로(_B)"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "위치"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "뷰 옵션"
 
 msgid "View current processes and monitor system state"
 msgstr "현재 프로세스와 시스템 상태를 봅니다"
@@ -496,8 +524,9 @@ msgstr "현재 프로세스와 시스템 상태를 봅니다"
 msgid "_About System Monitor"
 msgstr "시스템 감시 정보(_A)"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "버전 정보를 표시하고 끝납니다"
 
 msgid "Show the Processes tab"
 msgstr "프로세스 탭을 표시합니다"
@@ -515,12 +544,14 @@ msgstr "정보란"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "프로세스가 끝났습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "프로세스를 읽을 수 없습니다: %s"
 
 msgid "Memory Maps"
 msgstr "메모리 맵"
@@ -591,9 +622,10 @@ msgstr "캐시 %s"
 msgid "not available"
 msgstr "사용 불가능"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%3$s 중 %1$s (%2$s%%)"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -605,23 +637,29 @@ msgstr "닫기(_C)"
 msgid "_Cancel"
 msgstr "취소(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "시스템 상태를 읽을 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "모든 프로세스를 표시하지 않았습니다: 실행 중인 프로세스가 목록에 담을 수 있는 수보다 많습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "CPU 기록"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "메모리 및 스왑 기록"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "네트워크 기록"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "디스크 기록"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -736,8 +774,9 @@ msgstr "시스템 자원을 보고 관리합니다"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "시스템 정보 프로그램은 실행 중인 프로세스를 보고 시스템 정보를 보는 프로그램으로 보기 좋고 사용하기 쉽습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "시스템 정보 프로그램은 컴퓨터의 프로세서나 메모리를 사용하는 프로그램을 찾고, 실행 중인 프로그램을 관리하고, 응답하지 않는 프로세스를 강제 중지하고, 기존 프로세스의 상태를 바꿀 수 있게 도와줍니다."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "자원 그래프 기능을 사용하면 컴퓨터에 무슨 일이 발생하고 있는지 빠르게 파악할 수 있습니다. 여기서 최근 네트워크, 메모리, 프로세서 사용량을 표시합니다."
@@ -745,20 +784,23 @@ msgstr "자원 그래프 기능을 사용하면 컴퓨터에 무슨 일이 발�
 msgid "Saves the currently viewed tab"
 msgstr "현재 표시하는 탭을 저장합니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "창을 열 때 표시할 페이지: 자원(resources), 프로세스(processes), 디스크(disks, 파일 시스템). 명령행에서 요청한 페이지는 여기에 저장하지 않고 표시합니다."
 
 msgid "Determines which processes to show."
 msgstr "어느 프로세스를 표시할지 결정합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "모든 프로세스(all), 사용자 자신의 프로세스(user), 마지막 업데이트 이후 실행된 프로세스(active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "프로세스 의존성을 트리 모양으로 표시"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "프로세스를 단순 목록 대신 트리 모양으로, 각 프로세스를 시작한 프로세스 아래에 표시할지 여부."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "CPU 사용량 백분율을 솔라리스 모드로 보기"
@@ -769,44 +811,51 @@ msgstr "참이면 시스템 감시 프로그램은 “솔라리스 모드”로 
 msgid "Show memory in IEC"
 msgstr "IEC 방식 메모리 정보 표시"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "프로세스 메모리를 10진 단위(kB, MB, GB) 대신 2진 단위(KiB, MiB, GiB)로 표시할지 여부."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "부드럽게 재생하기 켜기/끄기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "프로세스 업데이트에 시스템 정보 프로그램이 프로세서 하나의 5분의 1 이상을 쓰는 동안 프로세스 업데이트 간격을 설정한 값의 최대 두 배까지 늘리고, 그렇지 않게 되면 다시 줄일지 여부."
 
 msgid "Show warning dialog when killing processes"
 msgstr "프로세스를 죽일 때 경고 대화상자 보기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "프로세스를 끝내거나 강제 중지하기 전에 물어볼지 여부."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "프로세스 보기 업데이트 간격(천분의 일초 단위)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "프로세스 목록을 다시 읽는 간격(밀리초 단위)."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "그래프 업데이트 간격(천분의 일초 단위)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "그래프에 점을 하나씩 찍는 간격(밀리초 단위)."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "장치 목록 업데이트 간격(천분의 일초 단위)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "파일 시스템 목록을 다시 읽는 간격(밀리초 단위)."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "자원 그래프의 데이터 포인트 시간 양"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "각 그래프에 담는 점의 수: 업데이트 횟수로 나타낸 그래프 너비."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "모든 파일 시스템에 대한 정보를 표시할지 여부"
@@ -829,125 +878,150 @@ msgstr "참이면 시스템 보기에서 CPU 차트를 선 차트가 아닌 누�
 msgid "Show memory and swap in IEC"
 msgstr "IEC 방식 메모리 및 스왑 정보 표시"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "자원 페이지에서 메모리와 스왑을 10진 단위(kB, MB, GB) 대신 2진 단위(KiB, MiB, GiB)로 표시할지 여부."
 
 msgid "Show memory in logarithmic scale"
 msgstr "로그 스케일로 메모리 정보를 표시합니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "작은 사용량도 큰 전체 옆에서 보이도록 메모리 및 스왑 그래프를 로그 스케일로 그릴지 여부."
 
 msgid "Show network traffic in bits"
 msgstr "네트워크 통신량을 비트 단위로 표시"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "네트워크 속도를 바이트 대신 초당 비트로 표시할지 여부."
 
 msgid "Show network totals in bits"
 msgstr "네트워크 총량을 비트 단위로 표시"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "네트워크에서 받은 총량과 보낸 총량을 바이트 대신 비트로 표시할지 여부."
 
 msgid "CPU colors"
 msgstr "CPU 색"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "프로세서 순서대로 나열한 각 프로세서 선의 색(CSS 색 형식). 목록에 없는 프로세서는 팔레트에서 그 프로세서에 해당하는 색으로 그립니다."
 
 msgid "Default graph memory color"
 msgstr "기본 그래프 메모리 색"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "메모리 선의 색(CSS 색 형식)."
 
 msgid "Default graph swap color"
 msgstr "기본 그래프 스왑 색"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "스왑 선의 색(CSS 색 형식)."
 
 msgid "Default graph incoming network traffic color"
 msgstr "기본 그래프 입력 네트워크 색"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "네트워크에서 받은 양을 나타내는 선의 색(CSS 색 형식)."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "기본 그래프 출력 네트워크 색"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "네트워크로 보낸 양을 나타내는 선의 색(CSS 색 형식)."
 
 msgid "Default graph disk read color"
 msgstr "기본 그래프 디스크 읽기 색상"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "디스크에서 읽은 양을 나타내는 선의 색(CSS 색 형식)."
 
 msgid "Default graph disk write color"
 msgstr "기본 그래프 디스크 쓰기 색상"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "디스크에 쓴 양을 나타내는 선의 색(CSS 색 형식)."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "창 너비"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 최대화하지 않은 주 창의 너비. 한 번도 닫은 적이 없으면 -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "창 높이"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 최대화하지 않은 주 창의 높이. 한 번도 닫은 적이 없으면 -1."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "창 최대화"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 주 창이 최대화되어 있었는지 여부."
 
 msgid "Process view columns order"
 msgstr "프로세스 보기 열 순서"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "프로세스 목록에 표시할 열을 표시 순서대로 각 열의 단어로 나열합니다: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "열 너비"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "사용자가 크기를 조정한 각 열의 너비(픽셀 단위)를 열의 단어별로 나타내며, 창을 닫을 때 저장합니다. 여기에 없는 열은 내용에 맞는 너비를 사용합니다."
 
 msgid "Process view sort column"
 msgstr "프로세스 보기 정렬 열"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "프로세스 목록을 정렬하는 기준 열(열의 단어)."
 
 msgid "Process view sort order"
 msgstr "프로세스 보기 정렬 순서"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "프로세스 목록을 가장 큰 값부터 정렬할지 여부."
 
 msgid "Disk view columns order"
 msgstr "디스크 보기 컬럼 순서"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "파일 시스템 목록에 표시할 열을 표시 순서대로 각 열의 단어로 나열합니다: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "디스크 보기 정렬 열"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "파일 시스템 목록을 정렬하는 기준 열(열의 단어)."
 
 msgid "Disk view sort order"
 msgstr "디스크 보기 정렬 순서"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "파일 시스템 목록을 가장 큰 값부터 정렬할지 여부."

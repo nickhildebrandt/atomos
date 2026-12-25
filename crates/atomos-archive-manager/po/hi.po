@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "Delete"
 msgstr "मिटाएं"
@@ -28,8 +28,9 @@ msgstr "चयनित फाइलें (_S)"
 msgid "_Files:"
 msgstr "फाइलें (_F):"
 
+# Taken from GNOME's gnome-online-accounts catalogue (main, 564d21067d85).
 msgid "Files"
-msgstr ""
+msgstr "फाइलें"
 
 msgctxt "Window title"
 msgid "Extract"
@@ -97,20 +98,25 @@ msgstr "अखंडता जांचे (_T)"
 msgid "_Properties"
 msgstr "गुण (_P)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Name"
-msgstr ""
+msgstr "नाम द्वारा छांटें (_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Size"
-msgstr ""
+msgstr "आकार द्वारा छांटें (_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Type"
-msgstr ""
+msgstr "प्रकार द्वारा छांटें (_T)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Modification Date"
-msgstr ""
+msgstr "संशोधन तिथि द्वारा छांटें (_M)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Reversed Order"
-msgstr ""
+msgstr "उल्टा क्रम (_R)"
 
 msgid "View All _Files"
 msgstr "सभी फाइलें दिखाएं (_F)"
@@ -118,17 +124,21 @@ msgstr "सभी फाइलें दिखाएं (_F)"
 msgid "View as a F_older"
 msgstr "फ़ोल्डर के रूप में देखें (_o)"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "छुपी फाइलें दिखाएं (_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Side_bar"
-msgstr ""
+msgstr "पार्श्वपट्टी दिखाएं (_B)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files…"
-msgstr ""
+msgstr "फाइलें जोड़ें (_F)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders…"
-msgstr ""
+msgstr "फोल्डर जोड़ें (_O)…"
 
 msgctxt "Action"
 msgid "Open"
@@ -137,8 +147,9 @@ msgstr "खोलें"
 msgid "_Open With…"
 msgstr "इससे खोलें (_O)…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open _Item Location"
-msgstr "मद स्थान खोलें (_O)"
+msgstr "मद स्थान खोलें (_P)"
 
 msgid "_Extract…"
 msgstr "निष्कर्षित करें (_E)…"
@@ -158,8 +169,9 @@ msgstr "एक पुरालेख खोलें या नया पुर�
 msgid "New Archive"
 msgstr "नया पुरालेख"
 
+# Taken from GNOME's gnome-disk-utility catalogue (main, 500db77cbe2c).
 msgid "Show Sidebar"
-msgstr ""
+msgstr "पार्श्वपट्टी दिखाएं"
 
 msgid "Back"
 msgstr "पीछे"
@@ -198,14 +210,17 @@ msgctxt "File"
 msgid "Location"
 msgstr "स्थान"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "कोई परिणाम नहीं मिला"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgid "Try a different search."
-msgstr ""
+msgstr "भिन्न खोज का प्रयास करें।"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "कीबोर्ड शॉर्टकट"
 
 msgid "translator-credits"
 msgstr ""
@@ -215,8 +230,9 @@ msgstr ""
 "रविशंकर श्रीवास्तव\n"
 "Scrambled777"
 
+# Taken from GNOME's gnome-software catalogue (main, 9d5367bafe42).
 msgid "_Preferences"
-msgstr ""
+msgstr "प्राथमिकताएं (_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "कीबोर्ड शॉर्टकट (_K)"
@@ -224,96 +240,121 @@ msgstr "कीबोर्ड शॉर्टकट (_K)"
 msgid "_Help"
 msgstr "सहायता (_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos डेस्कटॉप का हिस्सा।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "यह प्रोग्राम बिना किसी भी वारंटी के आता है। आप इसे <a href=\"%1$s\">%2$s</a> की शर्तों के अंतर्गत साझा और परिवर्तित कर सकते हैं।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> के अंतर्गत लाइसेंसीकृत। atomos डेस्कटॉप ने इसे %3$s में परिवर्तित किया, और परिवर्तित संस्करण <a href=\"%4$s\">%5$s</a> के अंतर्गत लाइसेंसीकृत है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "इसके लाइसेंस और लेखक <a href=\"%s\">इसकी कॉपीराइट फाइल</a> में नामित हैं।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s के लेखक"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "जीएनयू जनरल पब्लिक लाइसेंस, संस्करण 2 या बाद का"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "जीएनयू जनरल पब्लिक लाइसेंस, संस्करण 3 या बाद का"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "जीएनयू लाइब्रेरी जनरल पब्लिक लाइसेंस, संस्करण 2 या बाद का"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "जीएनयू लेसर जनरल पब्लिक लाइसेंस, संस्करण 2.1 या बाद का"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "जीएनयू लेसर जनरल पब्लिक लाइसेंस, संस्करण 3 या बाद का"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "अपाचे लाइसेंस, संस्करण 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "सहायता पुस्तिका स्थापित नहीं है"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "सहायता पुस्तिका खोली नहीं जा सकी"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "अभियान"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "रद्द करें"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "समाप्त"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "रद्द"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d अभियान समाप्त हुआ"
+msgstr[1] "%d अभियान समाप्त हुए"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "अभियान चल रहे हैं"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "अभियान अभी भी चल रहा है"
+msgstr[1] "अभियान अभी भी चल रहे हैं"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "खिड़की बंद होने के बाद भी यह चलता रह सकता है, और समाप्त होने पर एक अधिसूचना इसकी सूचना देगी।"
+msgstr[1] "खिड़की बंद होने के बाद भी ये चलते रह सकते हैं, और समाप्त होने पर एक अधिसूचना इसकी सूचना देगी।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "चलने दें (_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "अभियान रद्द करें (_C)"
+msgstr[1] "अभियानों को रद्द करें (_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "पीछे (_B)"
 
 msgid "Search"
 msgstr "खोजें"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "विकल्प देखें"
 
 msgid "Archive Manager"
 msgstr "पुरालेख प्रबंधक"
@@ -321,8 +362,9 @@ msgstr "पुरालेख प्रबंधक"
 msgid "Create and modify an archive"
 msgstr "पुरालेख बनाएं और संशोधित करें"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr ""
+msgstr "पुरालेख प्रबंधक के बारे में (_A)"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "निर्दिष्ट पुरालेख में फाइलें जोड़ें और प्रोग्राम से बाहर निकलें"
@@ -539,8 +581,9 @@ msgstr "गंतव्य फोल्डर नहीं बनाया ज�
 msgid "Test Result"
 msgstr "जांच परिणाम"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No errors were found in the archive."
-msgstr ""
+msgstr "पुरालेख में कोई त्रुटि नहीं मिली।"
 
 msgid "Rename"
 msgstr "नाम बदलें"
@@ -573,77 +616,95 @@ msgstr "फ़ोल्डर"
 msgid "[read only]"
 msgstr "[केवल-पढें]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d entry has a name that leads outside the archive and is left out"
 msgid_plural "%d entries have names that lead outside the archive and are left out"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d प्रविष्टि का नाम पुरालेख से बाहर ले जाता है और उसे छोड़ दिया गया है"
+msgstr[1] "%d प्रविष्टियों के नाम पुरालेख से बाहर ले जाते हैं और उन्हें छोड़ दिया गया है"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d file was not extracted"
 msgid_plural "%d files were not extracted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d फाइल निष्कर्षित नहीं की गई"
+msgstr[1] "%d फाइलें निष्कर्षित नहीं की गईं"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive is damaged."
-msgstr ""
+msgstr "पुरालेख क्षतिग्रस्त है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is encrypted, which is not supported."
-msgstr ""
+msgstr "“%s” कूटबद्ध है, जो समर्थित नहीं है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "The archive holds more than %d entries."
-msgstr ""
+msgstr "पुरालेख में %d से अधिक प्रविष्टियाँ हैं।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written."
-msgstr ""
+msgstr "“%s” लिखा नहीं जा सका।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is full."
-msgstr ""
+msgstr "“%s” लिखा नहीं जा सका: डिस्क भरी हुई है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is read-only."
-msgstr ""
+msgstr "“%s” लिखा नहीं जा सका: डिस्क केवल-पढ़ने योग्य है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be read."
-msgstr ""
+msgstr "“%s” पढ़ा नहीं जा सका।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” changed while it was read."
-msgstr ""
+msgstr "“%s” पढ़े जाते समय बदल गया।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
 msgid "There is not enough free space: %s are needed, %s are free."
-msgstr ""
+msgstr "पर्याप्त खाली स्थान नहीं है: %s आवश्यक है, %s खाली है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This archive type holds exactly one file."
-msgstr ""
+msgstr "इस पुरालेख प्रकार में ठीक एक ही फाइल होती है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is already in the archive."
-msgstr ""
+msgstr "“%s” पहले से ही पुरालेख में है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive holds entries whose names were refused, and is not changed."
-msgstr ""
+msgstr "पुरालेख में ऐसी प्रविष्टियाँ हैं जिनके नाम अस्वीकार किए गए थे, इसलिए इसे बदला नहीं गया है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” cannot be a name in this archive."
-msgstr ""
+msgstr "“%s” इस पुरालेख में नाम नहीं हो सकता।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be opened"
-msgstr ""
+msgstr "फाइल खोली नहीं जा सकी"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is a link; extract it to see where it points."
-msgstr ""
+msgstr "“%s” एक लिंक है; यह कहाँ इंगित करता है यह देखने के लिए इसे निष्कर्षित करें।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is not a file; extract it to see what it is."
-msgstr ""
+msgstr "“%s” फाइल नहीं है; यह क्या है यह देखने के लिए इसे निष्कर्षित करें।"
 
 msgid "Folders"
 msgstr "फोल्डर"
@@ -729,9 +790,10 @@ msgctxt "shortcut window"
 msgid "View the content of an archive as a folder structure"
 msgstr "पुरालेख की सामग्री को फोल्डर संरचना के रूप में देखें"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show or hide hidden files"
-msgstr ""
+msgstr "छिपी हुई फाइलें दिखाएं या छुपाएं"
 
 msgctxt "shortcut window"
 msgid "Refresh"
@@ -774,17 +836,20 @@ msgstr "zip;tar;extract;unpack;"
 msgid "Open, modify and create compressed archive files"
 msgstr "संपीड़ित पुरालेख फाइलें खोलें, संशोधित करें और बनाएं"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
-msgstr ""
+msgstr "पुरालेख प्रबंधक पुरालेख और संपीड़ित पुरालेख फाइलें खोलने, बनाने और संशोधित करने के लिए एक अनुप्रयोग है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager supports a wide range of different archive files, including:"
-msgstr ""
+msgstr "पुरालेख प्रबंधक विभिन्न प्रकार की पुरालेख फाइलों का समर्थन करता है, जिनमें शामिल हैं:"
 
 msgid "gzip archives (.tar.gz, .tgz)"
 msgstr "gzip पुरालेख (.tar.gz, .tgz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "bzip2 archives (.tar.bz2, .tbz2)"
-msgstr ""
+msgstr "bzip2 पुरालेख (.tar.bz2, .tbz2)"
 
 msgid "zip archives (.zip)"
 msgstr "zip पुरालेख (.zip)"
@@ -792,8 +857,9 @@ msgstr "zip पुरालेख (.zip)"
 msgid "xz archives (.tar.xz)"
 msgstr "xz पुरालेख (.tar.xz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "zstd archives (.tar.zst)"
-msgstr ""
+msgstr "zstd पुरालेख (.tar.zst)"
 
 msgid "How to sort files"
 msgstr "फाइलों को कैसे छांटें"
@@ -837,11 +903,13 @@ msgstr "पथ दिखाएं"
 msgid "Display the path column in the main window."
 msgstr "मुख्य खिड़की में पथ कॉलम प्रदर्शित करें।"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "छिपी हुई फाइलें दिखाएं"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether to list the files and folders whose names start with a dot."
-msgstr ""
+msgstr "क्या उन फाइलों और फोल्डरों को सूचीबद्ध करना है जिनके नाम बिंदु से शुरू होते हैं।"
 
 msgid "Name column width"
 msgstr "नाम कॉलम की चौड़ाई"
@@ -849,23 +917,29 @@ msgstr "नाम कॉलम की चौड़ाई"
 msgid "The default width of the name column in the file list."
 msgstr "फाइल सूची में नाम कॉलम की तयशुदा चौड़ाई।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "खिड़की की चौड़ाई"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "पिछली बार बंद होते समय मुख्य खिड़की की चौड़ाई, जब वह अधिकतम नहीं थी; -1 खिड़की को उसकी अपनी चौड़ाई पर छोड़ देता है।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "खिड़की की ऊँचाई"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "पिछली बार बंद होते समय मुख्य खिड़की की ऊँचाई, जब वह अधिकतम नहीं थी; -1 खिड़की को उसकी अपनी ऊँचाई पर छोड़ देता है।"
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Window maximized"
-msgstr ""
+msgstr "विंडो अधिकतमीकृत"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
+msgstr "क्या पिछली बार बंद होते समय मुख्य खिड़की अधिकतम थी।"
 
 msgid "View the sidebar"
 msgstr "पार्श्वपट्टी दिखाएं"

@@ -969,7 +969,7 @@ mod tests {
         assert_eq!(Condition::Fair.message(), (Domain::Weather, text::FAIR));
         assert_eq!(Condition::Fair.text().to_string(), "Fair");
         let borrowed = text::borrowed();
-        let own = text::untranslated();
+        let own = text::new_in_the_port();
         for condition in Condition::ALL {
             let (domain, message) = condition.message();
             let listed = if domain == Domain::Libgweather {
