@@ -40,6 +40,8 @@
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
 //!   outside the image.
+//! - [`SocketKey::overlaps`]: whether two sockets can both be bound, by the
+//!   kernel's own rule and held to it (roadmap M3.163).
 
 #![forbid(unsafe_code)]
 
@@ -80,5 +82,6 @@ pub use path::{NormalPath, TreePath, Unspelled};
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
 pub use socket::{
-    AbstractName, Endpoint, NetworkNamespace, Port, SocketKey, SocketPath, Transport,
+    AbstractName, Endpoint, InetSocket, NetworkNamespace, Port, Sharing, SocketKey, SocketPath,
+    Transport, UnixType,
 };

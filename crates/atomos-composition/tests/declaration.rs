@@ -21,10 +21,10 @@ use atomos_composition::resource::{
 };
 use atomos_composition::{
     Aggregate, Builder, Catalogue, Claim, Core, Declared, Derivation, DeviceName, DropInTarget,
-    Endpoint, Error, Footprint, Frame, Grants, HttpsUrl, Line, Lock, ModuleName, Name,
+    Endpoint, Error, Footprint, Frame, Grants, HttpsUrl, InetSocket, Line, Lock, ModuleName, Name,
     NetworkNamespace, NoCatalogue, Node, NormalPath, Object, ParameterName, Place, Port,
-    ProjectPath, Provenance, Read, Resource, ResourceKind, SectionName, SocketKey, SysctlKey,
-    TreePath, UnitName, Variable, Word,
+    ProjectPath, Provenance, Read, Resource, ResourceKind, SectionName, Sharing, SocketKey,
+    SysctlKey, TreePath, UnitName, Variable, Word,
 };
 use atomos_graph::Relation;
 use proptest::prelude::{
@@ -1422,9 +1422,9 @@ const OBJECTS: [&str; 36] = [
     "cmdline:a-b",
     "alternative:editor",
     "tmpfiles:/run/a",
-    "listen:inet:netns=a:udp/1:[::];v6only;device=lo;reuse=0",
+    "listen:inet:netns=a:udp/1:[::];v6only;device=lo;reuseaddr;reuseport=0",
     "listen:unix:/run/a",
-    "listen:abstract:host:a b",
+    "listen:abstract:host:stream:a b",
     "control:clock",
     "credential:a.service#b",
     "aggregate:accounts",
@@ -1853,23 +1853,30 @@ fn every_variant_of_every_field_reads_back_from_its_text_as_itself() {
 
 /// Verifies: REQ-RESOURCE-1, REQ-RESOURCE-13. Technique: partition over
 /// objects built rather than read -- the root as a path and as a subtree, a
-/// key in a file whose name holds `#`, a socket on every device and reuse
-/// a key may name. Oracle: relation (the text reads back as the object
-/// built; two objects never share a text).
+/// key in a file whose name holds `#`, a socket on every device and every
+/// sharing a key may name. Oracle: relation (the text reads back as the
+/// object built; two objects never share a text).
 #[test]
 fn an_object_built_is_written_in_a_text_that_reads_back_as_it() {
-    let inet = |device: Option<&str>, reuse: Option<u32>| {
-        Object::Listen(SocketKey::Inet {
-            namespace: NetworkNamespace::Named(valid_name("lan")),
-            port: Port::read("udp/53")
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-            endpoint: Endpoint::ipv6(std::net::Ipv6Addr::LOCALHOST, true),
-            device: device.map(|text| {
-                DeviceName::read(text)
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            }),
-            reuse,
-        })
+    let inet = |device: Option<&str>, reuse_port: Option<u32>| {
+        Object::Listen(SocketKey::Inet(
+            InetSocket::new(
+                NetworkNamespace::Named(valid_name("lan")),
+                Port::read("udp/53")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                Endpoint::ipv6(std::net::Ipv6Addr::LOCALHOST, true)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                device.map(|text| {
+                    DeviceName::read(text)
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                }),
+                Sharing {
+                    reuse_address: reuse_port.is_none() && device.is_some(),
+                    reuse_port,
+                },
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ))
     };
     let built = [
         Object::Path(path("/")),

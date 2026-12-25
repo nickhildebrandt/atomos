@@ -6,6 +6,7 @@
 
 use super::{Anchor, Contradiction, Error, Location, location};
 use crate::schema::Config;
+use crate::schema::firewall::Port;
 use crate::schema::networks::{Fixed, Network, mask, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
 
@@ -364,12 +365,15 @@ fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<
 }
 
 /// One port is one access: two on the same port would be one socket asked to
-/// be two servers.
+/// be two servers. Whether they would is the kernel's rule
+/// ([`Port::overlaps`]): an access binds its UDP port on every address of
+/// both families.
 fn one_access_a_port(path: &str, config: &Config) -> Result<(), Error> {
+    let port = |access: &WireGuard| Port::udp(access.port_or_default());
     for (index, access) in config.wireguard.iter().enumerate() {
         let Some(earlier) = config.wireguard[..index]
             .iter()
-            .find(|earlier| earlier.port_or_default() == access.port_or_default())
+            .find(|earlier| port(earlier).overlaps(port(access)))
         else {
             continue;
         };

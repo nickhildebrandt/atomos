@@ -566,8 +566,12 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
  "hex",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -612,6 +616,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-composition",
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
