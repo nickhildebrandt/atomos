@@ -33,7 +33,7 @@ trap 'rm -r "$work"' EXIT
 LIBCLANG_PATH="$LLVM/lib" bindgen bindings.h \
   --rust-edition 2024 --rust-target 1.85 \
   --allowlist-item "^($(grep -v '^#' bindings.list | paste -sd'|'))\$" \
-  --opaque-type conf_method_st --opaque-type v3_ext_ctx \
+  --opaque-type v3_ext_ctx \
   --merge-extern-blocks --no-doc-comments --sort-semantically \
   --default-macro-constant-type signed --disable-header-comment \
   -o "$work/body.rs"

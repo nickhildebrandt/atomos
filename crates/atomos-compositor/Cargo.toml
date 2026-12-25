@@ -44,6 +44,11 @@ atomos-event-loop = { workspace = true }
 # The pixels: EGL, GLES and GBM behind a safe interface, the graphics
 # exception of CONTRIBUTING section 3 (decision 0113).
 atomos-graphics = { workspace = true }
+# A monitor's EDID -- who made it, which one it is, its name, size and
+# preferred timing -- read by the one reader of EDIDs, an Apache leaf the
+# hardware test harness reads a captured panel's with too (CONTRIBUTING
+# section 11: a GPL crate may depend on an Apache one).
+atomos-hardware = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in

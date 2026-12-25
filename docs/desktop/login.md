@@ -349,11 +349,21 @@ greeter's unit is ordered after it.
   That console's `login` asks the daemon too, through `verify` (decision
   0270 §3): where the daemon itself does not run, it lets no password in.
   Then only an administrator gets in, by their personal key -- over SSH
-  (Q-178), or at the console by a FIDO2 token or by the key's signature
-  over the console's challenge, made on the administrator's own computer
-  and carried on a stick (the coordinator, 2026-12-23), both to be built by
-  M6.32 -- and there is no second, weaker way (the owner, 2026-12-22
-  ~20:47, Q-645). Until M6.32 is built, a machine whose administrators'
+  (Q-178), or at the console by the key's signature over the console's
+  challenge, made on the administrator's own computer and carried on a
+  stick (the coordinator, 2026-12-23), to be built by M6.32 -- and there
+  is no second, weaker way (the owner, 2026-12-22 ~20:47, Q-645). The
+  console reads exactly one named file of the stick, the signature, and
+  nothing else of it; the stick's file system is opened by the kernel
+  (D-20261223-0640-5). *Amended 2026-12-24 (lane foldfleft): the FIDO2
+  token this paragraph named as a second form at the console is gone --
+  second factors and passkeys belong to atomos Identity alone
+  (D-20261223-0733-2; decision 0270's second amendment). Whether the
+  console's stick is an exception to the rule that, locked, new hardware
+  gets no driver (D-20261223-0624) is open with the owner, and so is
+  whether the recovery key (decision 0060) may also be typed there: for
+  now not, for 0270 point 3's reason.* Until M6.32
+  is built, a machine whose administrators'
   shell is off (Q-473) has no way in at the console while the daemon is
   down: a gap stated, not accepted.
 - **The kiosk** logs in automatically, with no password: its session unit

@@ -97,7 +97,7 @@ impl PrivateKey {
 
 #[cfg(test)]
 mod tests {
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{Id, PKey};
 
@@ -209,8 +209,7 @@ mod tests {
     fn a_key_of_another_kind_has_no_x25519_counterpart() {
         let x25519 = PKey::generate_x25519().expect("a key");
         let p384 = EcGroup::from_curve_name(Nid::SECP384R1)
-            .and_then(|group| EcKey::generate(&group))
-            .and_then(PKey::from_ec_key)
+            .and_then(|group| PKey::generate_ec(&group))
             .expect("a P-384 key");
         assert!(matches!(
             PrivateKey {

@@ -19,7 +19,7 @@
 //! | host name | the kernel's, `/etc/hostname`, `/etc/machine-info`'s pretty name |
 //! | people | `/etc/passwd`'s and userdb's people (UID 1000 to 60513, decision 0122): user name, real name and its words; `/home`'s directories |
 //! | Wi-Fi | `wpa_supplicant`'s networks and every access point its scans found (SSID and BSSID), over the system bus |
-//! | batteries, USB, displays, input | `power_supply/*/serial_number`, `/sys/bus/usb/devices/*/serial`, each connector's EDID ([`super::edid`]), `input/*/uniq` |
+//! | batteries, USB, displays, input | `power_supply/*/serial_number`, `/sys/bus/usb/devices/*/serial`, each connector's EDID ([`atomos_hardware::edid`]), `input/*/uniq` |
 //! | global IPv6 addresses | `/proc/net/if_inet6`, scope global |
 //!
 //! A source that is not there holds nothing. One that is there and cannot
@@ -34,9 +34,10 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value as BusValue;
+use atomos_hardware::edid;
 
 use super::privacy::{Identifier, Kind, Value};
-use super::{edid, tpm};
+use super::tpm;
 use crate::machine::Machine;
 
 /// The system bus's socket.
@@ -804,7 +805,9 @@ fn devices(machine: &Machine, gathered: &mut Gathered) {
         }
         match edid::read(&bytes) {
             Ok(edid) => {
-                gathered.found(Kind::DisplaySerial, Value::Number(edid.serial().into()));
+                if let Some(serial) = edid.serial() {
+                    gathered.found(Kind::DisplaySerial, Value::Number(serial.into()));
+                }
                 for serial in edid.serial_texts() {
                     gathered.found(Kind::DisplaySerial, text(&serial));
                 }
@@ -1228,14 +1231,34 @@ mod tests {
             .any(|identifier| identifier.value() == &Value::Text(text.to_owned()))
     }
 
-    #[test]
-    fn devices_and_addresses_are_known_by_what_identifies_them() {
-        let directory = tempfile::tempdir().expect("a directory");
+    /// A panel's EDID with its serial number and its serial as text, and a
+    /// monitor's that says its serial as text alone, its number nought: no
+    /// number is found for it.
+    fn edids() -> (Vec<u8>, Vec<u8>) {
         let mut edid = vec![0_u8; 128];
         edid[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);
         edid[12..16].copy_from_slice(&0x1234_5678_u32.to_le_bytes());
         edid[54..59].copy_from_slice(&[0, 0, 0, 0xff, 0]);
         edid[59..72].copy_from_slice(b"CN0ABC1234\n  ");
+        // Its checksum, without which it is no EDID.
+        let summed = |edid: &mut Vec<u8>| {
+            let total = edid[..127]
+                .iter()
+                .fold(0_u8, |total, &byte| total.wrapping_add(byte));
+            edid[127] = 0_u8.wrapping_sub(total);
+        };
+        summed(&mut edid);
+        let mut texted = edid.clone();
+        texted[12..16].fill(0);
+        texted[59..72].copy_from_slice(b"HD0TEXT0001\n ");
+        summed(&mut texted);
+        (edid, texted)
+    }
+
+    #[test]
+    fn devices_and_addresses_are_known_by_what_identifies_them() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (edid, texted) = edids();
         let machine = laid_out(
             directory.path(),
             &[
@@ -1264,6 +1287,7 @@ mod tests {
                 ("/sys/bus/usb/devices/2-1/serial", b"0123456789ABCDEF0123\n"),
                 ("/sys/bus/usb/devices/usb2/serial", b"0000:00:14.0\n"),
                 ("/sys/class/drm/card1-eDP-1/edid", &edid),
+                ("/sys/class/drm/card1-HDMI-A-1/edid", &texted),
                 ("/sys/class/drm/version", b"drm 1.1.0 20060810\n"),
                 ("/sys/class/drm/card1-DP-1/edid", b""),
                 ("/sys/class/drm/card1-DP-2/edid", b"short"),
@@ -1317,6 +1341,22 @@ mod tests {
             Kind::DisplaySerial,
             Value::Text("CN0ABC1234".to_owned())
         ));
+        assert!(has_value(
+            Kind::DisplaySerial,
+            Value::Text("HD0TEXT0001".to_owned())
+        ));
+        assert_eq!(
+            found
+                .identifiers
+                .iter()
+                .filter(|identifier| {
+                    identifier.kind() == Kind::DisplaySerial
+                        && matches!(identifier.value(), Value::Number(_))
+                })
+                .count(),
+            1,
+            "the one monitor with a serial number"
+        );
         assert!(has_value(Kind::InputUniq, identifier("a1:b2:c3:d4:e5:f6")));
         assert_eq!(found.unread.len(), 1, "{:?}", found.unread);
         assert_eq!(found.unread[0].source, "/sys/class/drm/card1-DP-2/edid");

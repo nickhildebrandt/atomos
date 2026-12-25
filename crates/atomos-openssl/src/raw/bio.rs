@@ -12,7 +12,7 @@ use std::marker::PhantomData;
 use std::ptr;
 
 use crate::cvt_p;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 use crate::util;
 
@@ -49,9 +49,9 @@ impl<'a> MemBioSlice<'a> {
     pub(crate) fn new(bytes: &'a [u8]) -> Result<MemBioSlice<'a>, ErrorStack> {
         ffi::init();
         let Ok(length) = c_int::try_from(bytes.len()) else {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::TooLong(
                 "more bytes than a memory BIO counts in a C int",
-            ));
+            )));
         };
         // SAFETY: OS-2: initialised above. OS-6: the BIO reads `length`
         // bytes, all the slice's, in place; OS-3: the lifetime `'a` keeps

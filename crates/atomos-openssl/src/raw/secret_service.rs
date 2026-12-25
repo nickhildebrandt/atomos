@@ -160,7 +160,7 @@ impl Exchange {
 
     /// Writes the secret agreed with the peer whose public value is `peer`
     /// into `shared`, as the group's 128 bytes, leading zeros kept
-    /// (`EVP_PKEY_CTX_set_dh_pad`), and answers whether it was agreed: not
+    /// (the exchange's parameter `pad`), and answers whether it was agreed: not
     /// for a value longer than the group's prime or outside `2..=p-2` --
     /// 0, 1 and `p-1` put the secret in a group of at most two elements,
     /// which anybody watching knows.

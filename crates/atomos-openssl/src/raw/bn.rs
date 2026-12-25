@@ -20,9 +20,10 @@
 //! fn main() -> Result<(), ErrorStack> {
 //!     let a = BigNum::from_u32(6)?;
 //!     let b = BigNum::from_dec_str("7")?;
+//!     let m = BigNum::from_u32(100)?;
 //!     let mut context = BigNumContext::new()?;
 //!     let mut product = BigNum::new()?;
-//!     product.checked_mul(&a, &b, &mut context)?;
+//!     product.mod_mul(&a, &b, &m, &mut context)?;
 //!     assert_eq!(product.to_vec(), [42]);
 //!     Ok(())
 //! }
@@ -36,20 +37,31 @@ use std::ptr;
 use libc::c_int;
 
 use crate::asn1::Asn1Integer;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::string::OpensslString;
-use crate::{LenType, cvt, cvt_n, cvt_p};
+use crate::{LenType, cvt, cvt_p};
 
 /// What a random number's most significant bit is (`BN_rand`'s `top`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct MsbOption(c_int);
 
 impl MsbOption {
     /// The most significant bit may be 0: the number is uniform below
     /// `2^bits`.
     pub const MAYBE_ZERO: MsbOption = MsbOption(-1);
+}
+
+impl fmt::Debug for MsbOption {
+    /// The name the crate gives the value (`MsbOption::MAYBE_ZERO`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::MAYBE_ZERO => f.write_str("MsbOption::MAYBE_ZERO"),
+            Self(other) => f.debug_tuple("MsbOption").field(&other).finish(),
+        }
+    }
 }
 
 foreign_type_and_impl_send_sync! {
@@ -123,18 +135,6 @@ impl BigNumRef {
         Ok(())
     }
 
-    /// Sets the number to `a + b` (`BN_add`).
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot allocate the result.
-    pub fn checked_add(&mut self, a: &BigNumRef, b: &BigNumRef) -> Result<(), ErrorStack> {
-        // SAFETY: OS-3: the three numbers are live for the call, the result
-        // reached through `&mut`; OpenSSL allows it to be an operand too.
-        cvt(unsafe { ffi::BN_add(self.as_ptr(), a.as_ptr(), b.as_ptr()) })?;
-        Ok(())
-    }
-
     /// Sets the number to `a - b` (`BN_sub`).
     ///
     /// # Errors
@@ -171,7 +171,7 @@ impl BigNumRef {
 
     /// The number of bytes of the number's absolute value; 0 for zero.
     #[must_use]
-    pub fn num_bytes(&self) -> i32 {
+    pub(crate) fn num_bytes(&self) -> i32 {
         (self.num_bits() + 7) / 8
     }
 
@@ -185,23 +185,6 @@ impl BigNumRef {
     pub fn rand(&mut self, bits: i32, msb: MsbOption, odd: bool) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the number is live and reached through `&mut`.
         cvt(unsafe { ffi::BN_rand(self.as_ptr(), bits, msb.0, c_int::from(odd)) })?;
-        Ok(())
-    }
-
-    /// Sets the number to `a * b` (`BN_mul`), computing in `ctx`.
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot allocate the result.
-    pub fn checked_mul(
-        &mut self,
-        a: &BigNumRef,
-        b: &BigNumRef,
-        ctx: &mut BigNumContextRef,
-    ) -> Result<(), ErrorStack> {
-        // SAFETY: OS-3: the numbers and the scratch space are live for the
-        // call, the result and the scratch space reached through `&mut`.
-        cvt(unsafe { ffi::BN_mul(self.as_ptr(), a.as_ptr(), b.as_ptr(), ctx.as_ptr()) })?;
         Ok(())
     }
 
@@ -306,7 +289,7 @@ impl BigNumRef {
     /// # Errors
     ///
     /// If `m` is zero.
-    pub fn mod_exp(
+    pub(crate) fn mod_exp(
         &mut self,
         a: &BigNumRef,
         p: &BigNumRef,
@@ -346,35 +329,6 @@ impl BigNumRef {
         Ok(())
     }
 
-    /// Whether the number is prime, with an error probability below
-    /// `0.25^checks`, after trial division by small primes if
-    /// `do_trial_division` (`BN_is_prime_fasttest_ex`); `checks` 0 lets
-    /// OpenSSL choose the rounds for the number's size.
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot compute the test.
-    pub fn is_prime_fasttest(
-        &self,
-        checks: i32,
-        ctx: &mut BigNumContextRef,
-        do_trial_division: bool,
-    ) -> Result<bool, ErrorStack> {
-        // SAFETY: OS-3: the number and the scratch space are live for the
-        // call, the scratch space reached through `&mut`; a null callback
-        // reports no progress.
-        let prime = cvt_n(unsafe {
-            ffi::BN_is_prime_fasttest_ex(
-                self.as_ptr(),
-                checks,
-                ctx.as_ptr(),
-                c_int::from(do_trial_division),
-                ptr::null_mut(),
-            )
-        })?;
-        Ok(prime != 0)
-    }
-
     /// The number's absolute value as big-endian bytes, without leading
     /// zero bytes (`BN_bn2bin`); [`BigNum::from_slice`] reads it back.
     #[must_use]
@@ -394,16 +348,17 @@ impl BigNumRef {
     ///
     /// If `pad_to` is negative or shorter than the number.
     pub fn to_vec_padded(&self, pad_to: i32) -> Result<Vec<u8>, ErrorStack> {
-        let length = usize::try_from(pad_to)
-            .map_err(|_| ErrorStack::internal_error("a negative length to pad a number to"))?;
+        let length = usize::try_from(pad_to).map_err(|_| {
+            ErrorStack::refused(Refusal::OutOfRange("a negative length to pad a number to"))
+        })?;
         let mut bytes = vec![0; length];
         // SAFETY: OS-3: the number is live for the call. OS-6: the buffer is
         // `pad_to` bytes, the length OpenSSL is given, and it writes no more.
         let written = unsafe { ffi::BN_bn2binpad(self.as_ptr(), bytes.as_mut_ptr(), pad_to) };
         if written < 0 {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "a number longer than the length to pad it to",
-            ));
+            )));
         }
         Ok(bytes)
     }
@@ -413,7 +368,7 @@ impl BigNumRef {
     /// # Errors
     ///
     /// If OpenSSL cannot allocate the string.
-    pub fn to_dec_str(&self) -> Result<OpensslString, ErrorStack> {
+    pub(crate) fn to_dec_str(&self) -> Result<OpensslString, ErrorStack> {
         // SAFETY: OS-3: the number is live for the call. OS-4: the pointer
         // is checked for null, and OpenSSL hands the string over. OS-7: the
         // string ends in its NUL, as `BN_bn2dec` documents.
@@ -428,7 +383,7 @@ impl BigNumRef {
     /// # Errors
     ///
     /// If OpenSSL cannot allocate the string.
-    pub fn to_hex_str(&self) -> Result<OpensslString, ErrorStack> {
+    pub(crate) fn to_hex_str(&self) -> Result<OpensslString, ErrorStack> {
         // SAFETY: OS-3: the number is live for the call. OS-4: the pointer
         // is checked for null, and OpenSSL hands the string over. OS-7: the
         // string ends in its NUL, as `BN_bn2hex` documents.
@@ -460,9 +415,11 @@ impl BigNumRef {
         unsafe { ffi::BN_set_flags(self.as_ptr(), ffi::BN_FLG_CONSTTIME) };
     }
 
-    /// Whether the number is set to constant-time computation.
+    /// Whether the number is set to constant-time computation: the one
+    /// observer of [`BigNumRef::set_const_time`], which its test reads.
+    #[cfg(test)]
     #[must_use]
-    pub fn is_const_time(&self) -> bool {
+    fn is_const_time(&self) -> bool {
         // SAFETY: OS-3: the number is live for the call.
         let flags = unsafe { ffi::BN_get_flags(self.as_ptr(), ffi::BN_FLG_CONSTTIME) };
         flags == ffi::BN_FLG_CONSTTIME
@@ -540,8 +497,9 @@ impl BigNum {
         parse: unsafe extern "C" fn(*mut *mut ffi::BIGNUM, *const libc::c_char) -> c_int,
     ) -> Result<BigNum, ErrorStack> {
         crate::init();
-        let text = CString::new(text)
-            .map_err(|_| ErrorStack::internal_error("a number's text that holds a NUL"))?;
+        let text = CString::new(text).map_err(|_| {
+            ErrorStack::refused(Refusal::InteriorNul("a number's text that holds a NUL"))
+        })?;
         let mut number = ptr::null_mut();
         // SAFETY: OS-2: initialised above. OS-7: the text is a C string,
         // ending in its only NUL; OpenSSL writes the number it made to
@@ -554,9 +512,9 @@ impl BigNum {
         // over; it is checked for null.
         let number = unsafe { BigNum::from_ptr(cvt_p(number)?) };
         if read.unsigned_abs() as usize != text.as_bytes().len() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Malformed(
                 "a number's text followed by what is no digit",
-            ));
+            )));
         }
         Ok(number)
     }
@@ -601,8 +559,11 @@ impl BigNum {
 
 /// The length of `bytes` as the C `int` `BN_bin2bn` takes.
 fn slice_length(bytes: &[u8]) -> Result<LenType, ErrorStack> {
-    LenType::try_from(bytes.len())
-        .map_err(|_| ErrorStack::internal_error("a number's bytes longer than OpenSSL counts"))
+    LenType::try_from(bytes.len()).map_err(|_| {
+        ErrorStack::refused(Refusal::TooLong(
+            "a number's bytes longer than OpenSSL counts",
+        ))
+    })
 }
 
 impl fmt::Debug for BigNumRef {
@@ -643,6 +604,9 @@ impl Ord for BigNumRef {
 mod tests {
     use std::cmp::Ordering;
 
+    use proptest::collection::vec;
+    use proptest::prelude::{any, prop_assert_eq, proptest};
+
     use super::{BigNum, BigNumContext, MsbOption};
 
     /// The number `value`.
@@ -652,8 +616,8 @@ mod tests {
 
     #[test]
     fn sums_and_differences_are_computed_and_signs_kept() {
-        let mut sum = BigNum::new().expect("zero");
-        sum.checked_add(&number(40), &number(2)).expect("a sum");
+        let mut sum = number(40);
+        sum.add_word(2).expect("a sum");
         assert_eq!(sum.to_vec(), [42]);
         sum.add_word(258).expect("a sum");
         assert_eq!(sum.to_vec(), [1, 44]);
@@ -674,10 +638,6 @@ mod tests {
     fn products_residues_powers_and_inverses_are_computed_modulo() {
         let mut context = BigNumContext::new().expect("a context");
         let mut result = BigNum::new().expect("zero");
-        result
-            .checked_mul(&number(6), &number(7), &mut context)
-            .expect("a product");
-        assert_eq!(*result, *number(42));
         let mut negative = BigNum::new().expect("zero");
         negative.checked_sub(&number(0), &number(8)).expect("-8");
         result
@@ -736,21 +696,6 @@ mod tests {
             result
                 .mod_inverse(&number(2), &number(4), &mut context)
                 .is_err()
-        );
-    }
-
-    #[test]
-    fn primes_are_told_from_composites() {
-        let mut context = BigNumContext::new().expect("a context");
-        assert!(
-            number(65537)
-                .is_prime_fasttest(0, &mut context, true)
-                .expect("tested")
-        );
-        assert!(
-            !number(65535)
-                .is_prime_fasttest(20, &mut context, false)
-                .expect("tested")
         );
     }
 
@@ -845,5 +790,27 @@ mod tests {
         assert_eq!(format!("{:?}", number(12_345_678)), "BigNum { .. }");
         let context = BigNumContext::new().expect("a context");
         assert_eq!(format!("{context:?}"), "BigNumContext { .. }");
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        #[test]
+        fn a_number_written_in_decimal_reads_back_as_itself(bytes in vec(any::<u8>(), 0..64)) {
+            let number = BigNum::from_slice(&bytes).expect("a number");
+            let decimal = number.to_dec_str().expect("decimal");
+            prop_assert_eq!(&*BigNum::from_dec_str(&decimal).expect("read"), &*number);
+            let hexadecimal = number.to_hex_str().expect("hexadecimal");
+            prop_assert_eq!(&*BigNum::from_hex_str(&hexadecimal).expect("read"), &*number);
+        }
+    }
+
+    #[test]
+    fn a_bit_option_shows_its_name() {
+        assert_eq!(
+            format!("{:?}", MsbOption::MAYBE_ZERO),
+            "MsbOption::MAYBE_ZERO"
+        );
+        assert_eq!(format!("{:?}", MsbOption(1)), "MsbOption(1)");
     }
 }

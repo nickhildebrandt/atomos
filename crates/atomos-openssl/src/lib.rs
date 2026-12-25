@@ -34,8 +34,7 @@ use raw::{bio, ossl_param, util};
 pub use raw::init;
 pub use raw::{
     asn1, base64, bn, cipher, cipher_ctx, derive, ec, error, ex_data, hash, kdf, md, memcmp, nid,
-    pkcs5, pkey, pkey_ctx, rand, rsa, secret_service, sha, sign, ssl, stack, string, symm, version,
-    x509,
+    pkcs5, pkey, pkey_ctx, rand, rsa, secret_service, sha, sign, ssl, stack, string, symm, x509,
 };
 
 /// The C type OpenSSL counts a buffer's length in, where a call takes one
@@ -75,6 +74,10 @@ fn cvt_n(r: c_int) -> Result<c_int, ErrorStack> {
 mod tests {
     use super::{cvt, cvt_n, cvt_p};
 
+    /// A pointer OpenSSL answers is checked for null before anything wraps
+    /// it: null is OpenSSL's error, any other pointer is passed on.
+    ///
+    /// Verifies: OS-4
     #[test]
     fn a_null_pointer_is_refused_and_any_other_passed_on() {
         let mut object = 0_u8;

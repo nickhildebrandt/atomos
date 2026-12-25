@@ -101,7 +101,7 @@ impl CipherRef {
     /// The length of the cipher's keys in bytes
     /// (`EVP_CIPHER_get_key_length`).
     #[must_use]
-    pub fn key_length(&self) -> usize {
+    pub(crate) fn key_length(&self) -> usize {
         // SAFETY: OS-3: the borrowed cipher is live for the call.
         let length = unsafe { ffi::EVP_CIPHER_key_length(self.as_ptr()) };
         // A key's length is never negative; were it, it is none.
@@ -111,7 +111,7 @@ impl CipherRef {
     /// The length of the cipher's IV in bytes, 0 where it takes none
     /// (`EVP_CIPHER_get_iv_length`).
     #[must_use]
-    pub fn iv_length(&self) -> usize {
+    pub(crate) fn iv_length(&self) -> usize {
         // SAFETY: OS-3: the borrowed cipher is live for the call.
         let length = unsafe { ffi::EVP_CIPHER_iv_length(self.as_ptr()) };
         // An IV's length is never negative; were it, it is none.

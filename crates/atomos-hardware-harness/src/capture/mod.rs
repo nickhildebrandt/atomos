@@ -22,7 +22,6 @@
 
 pub mod archive;
 pub mod display;
-pub mod edid;
 pub mod firmware;
 pub mod frames;
 pub mod identifiers;
@@ -614,6 +613,11 @@ mod tests {
         let mut edid = vec![0_u8; 128];
         edid[..8].copy_from_slice(&[0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]);
         edid[12..16].copy_from_slice(&0x1234_5678_u32.to_le_bytes());
+        // Its checksum, without which it is no EDID.
+        let total = edid[..127]
+            .iter()
+            .fold(0_u8, |total, &byte| total.wrapping_add(byte));
+        edid[127] = 0_u8.wrapping_sub(total);
         refused(
             &[("/sys/class/drm/card1-eDP-1/edid", &edid)],
             &[0x78, 0x56, 0x34, 0x12],

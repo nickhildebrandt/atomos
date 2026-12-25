@@ -1053,6 +1053,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
+| crates/atomos-hardware/src/edid.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md); M22.9; R22.41 | a display's EDID, the one reader the compositor and the hardware test harness's capture use -- input from outside the trust boundary; a fault is a monitor named, sized or shown in a mode wrongly, or a capture refused |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |

@@ -169,6 +169,55 @@ listed for its tests, a dependency's kind widened, a crate known by its
 category alone, a transitive pull, a new row, the policy's own API handing
 an OpenSSL type on, and an end that is none.
 
+*Proposed 2026-12-24 (lane foldfleft) -- a **proposal awaiting the
+owner**, not decided; nothing of it is in force:* **the kernel's SHA-256
+stays the one digest of the programs that link the C library alone.**
+The lane's brief asked that the `AF_ALG` SHA-256 in `atomos-syscall`
+(`atomos_syscall::net::alg::sha256`) go, its callers hashing through
+`atomos-openssl` or the workspace's one hash, unless a caller may not link
+it. Neither of its two callers may:
+
+- `atomos-init`, PID 1, hashes the verity partition's top block with its
+  salt against the root hash (`machine_id.rs`). It runs from the
+  initramfs, which carries only what its `DT_NEEDED` names, and needs the
+  C library alone ([0039](0039-linked-against-debian.md)); this record's
+  own consequences keep PID 1 free of OpenSSL.
+- `atomos-hardware-harness` names a firmware file by its digest in its
+  record (`capture/firmware.rs`). It is one file that runs on any Debian
+  13 machine, linking the C library's own parts alone at run time, which
+  its tests hold ([0263](0263-the-hardware-test-harness.md), which moved
+  the kernel's SHA-256 from PID 1 into `atomos-syscall` for both).
+- Only `atomos-cryptography` may link `atomos-openssl`
+  ([0261](0261-atomos-openssl-the-one-openssl-boundary.md)), and it
+  brings OpenSSL's library with it, so neither program can ask it either.
+- The workspace has no other hash to offer: `atomos_cryptography::digest`
+  is OpenSSL's, no SHA-256 is written in atomos's own code, and the one
+  SHA-256 in Rust the lock resolves, `sha2`, is mdBook's, pulled by
+  `atomos-manual-build` for the manual's cache names, never shipped, and
+  admitted as `non-security` in `ci/cryptography-crates.tsv`.
+
+So the brief's condition holds, and the lane proposes rather than
+changes. The reasons for the kernel's digest: it is the implementation
+the kernel already runs on every atomos machine to hold the system to
+dm-verity, so it adds none to the machine; it writes no SHA-256 in
+atomos's own code and links no second library beside OpenSSL (§4, "never
+our own"); and it chooses no algorithm -- SHA-256 is the one the formats
+it serves fix (dm-verity's root hash; the harness's record), EX-9's case,
+and `atomos_syscall::net::alg` offers no other. Accepting it would make
+it a standing exception of this record and of §4's rule that every hash
+goes through OpenSSL: the kernel's crypto API, SHA-256 alone, for PID 1 and
+the hardware harness alone -- written as a row of `policy`'s standing
+exceptions or of `ci/cryptography-dependents.tsv`, whichever the owner
+prefers. Either row needs the `contract` stage's check taught to see it:
+it reads cryptography packages, and a call into the kernel through
+`atomos-syscall` names none. The alternative is a SHA-256 crate in Rust
+(`sha2`, say) compiled into both programs: it links nothing at run time,
+but it is a second implementation of SHA-256 in what atomos ships, beside
+OpenSSL's, which §4 rules out ("no second implementation sits beside
+it"); OpenSSL linked statically into both would keep the one
+implementation but break 0261's one boundary and leave a copy that
+OpenSSL's security updates do not reach.
+
 ## Alternatives
 
 - **A module of `atomos-vault`**: the vault is a format and the machine's

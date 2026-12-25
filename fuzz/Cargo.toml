@@ -136,8 +136,10 @@ atomos-composition = { path = "../crates/atomos-composition" }
 # says it (`read_journal_entries`, §5d rule 39).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
-# (`read_hardware`), what an image needs of it (`read_requirements`), and
-# the parts it is made of (`read_hardware_parts`).
+# (`read_hardware`), what an image needs of it (`read_requirements`), the
+# parts it is made of (`read_hardware_parts`), and a display's EDID, read
+# as the compositor reads a monitor's and scrubbed of its serials as the
+# hardware harness's capture scrubs a panel's (`read_edid`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
@@ -336,8 +338,7 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
-# (`read_sound_cards`); and what its captures read: a display's EDID,
-# scrubbed of its serial (`scrub_edid`), and a TPM's public area
+# (`read_sound_cards`); and what its captures read: a TPM's public area
 # (`read_tpm_public`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
@@ -442,11 +443,10 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # feature).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
-# pointer image, a monitor's EDID, udev's events and the firmware's logo,
-# as the compositor reads them (`read_keyboard_layout`,
-# `read_key_capabilities`, `read_cursor`, `read_edid`, `read_udev_event`,
-# `decode_firmware_logo`); and the compositor's desktop, driven by a
-# client's requests (`drive_compositor`).
+# pointer image, udev's events and the firmware's logo, as the compositor
+# reads them (`read_keyboard_layout`, `read_key_capabilities`,
+# `read_cursor`, `read_udev_event`, `decode_firmware_logo`); and the
+# compositor's desktop, driven by a client's requests (`drive_compositor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
@@ -1910,10 +1910,6 @@ path = "targets/decode_key.rs"
 [[bin]]
 name = "decode_base64"
 path = "targets/decode_base64.rs"
-
-[[bin]]
-name = "scrub_edid"
-path = "targets/scrub_edid.rs"
 
 [[bin]]
 name = "read_tpm_public"
