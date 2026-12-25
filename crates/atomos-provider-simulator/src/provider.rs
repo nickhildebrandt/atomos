@@ -3,8 +3,8 @@
 //! The provider's side of its sessions, frame by frame: discovery, LCP, PAP
 //! or CHAP, and IPCP until a session is up, and then the IP it carries -- and
 //! the ugly cases a real one has (Q-157): it hangs up, and every session after
-//! the first is a new one, with a new address. It reads and writes what it
-//! exchanges with the crate's one codec, as the client does.
+//! one that came up is a new one, with a new address. It reads and writes
+//! what it exchanges with the crate's one codec, as the client does.
 
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
@@ -67,6 +67,11 @@ pub(crate) struct Provider {
     challenge: Option<(u8, [u8; 16])>,
     /// Whether IPCP is up: the session carries IP.
     up: bool,
+    /// The address this session hands the machine: [`MACHINE`] until a
+    /// session was handed one, and after each that was the next.
+    address: Ipv4Addr,
+    /// The address the last session that came up was handed, once one did.
+    handed: Option<Ipv4Addr>,
     /// The identifier of the next request of ours.
     next: u8,
 }
@@ -96,6 +101,8 @@ impl Provider {
             theirs: false,
             challenge: None,
             up: false,
+            address: MACHINE,
+            handed: None,
             next: 1,
         }
     }
@@ -107,12 +114,13 @@ impl Provider {
             .push(what);
     }
 
-    /// The address the session hands the machine: the first session's is
-    /// [`MACHINE`], and each after it the next, as a provider hands a new one
-    /// when a line is dialled again.
+    /// The address the session hands the machine: the first session's that
+    /// comes up is [`MACHINE`], and each after it the next, as a provider
+    /// hands a new one when a line is dialled again. A session refused before
+    /// IPCP was handed none, as a provider's pool hands an address to a line
+    /// that proved who it is alone: the session after it hands the same.
     pub(crate) fn address(&self) -> Ipv4Addr {
-        let after = self.session.map_or(0, |session| session - SESSION);
-        Ipv4Addr::from(u32::from(MACHINE) + u32::from(after))
+        self.address
     }
 
     /// The machine's address while a session carries IP.
@@ -224,6 +232,9 @@ impl Provider {
                     .session
                     .map_or(SESSION, |last| last.wrapping_add(1).max(SESSION));
                 self.saw(format!("PADR: session {session}"));
+                self.address = self.handed.map_or(MACHINE, |last| {
+                    Ipv4Addr::from(u32::from(last).saturating_add(1))
+                });
                 self.machine = Some(source);
                 self.session = Some(session);
                 self.taken = false;
@@ -557,6 +568,7 @@ impl Provider {
         }
         self.saw(format!("IPCP up, the machine at {}", self.address()));
         self.up = true;
+        self.handed = Some(self.address);
         self.control(source, protocol::IPCP, code::CONFIGURE_ACK, id, data)
     }
 
@@ -1223,6 +1235,55 @@ mod tests {
         assert!(seen.contains(&"hung up session 1".to_owned()), "{seen:?}");
         assert!(
             seen.contains(&"IPCP up, the machine at 203.0.113.3".to_owned()),
+            "{seen:?}"
+        );
+    }
+
+    #[test]
+    fn a_session_refused_before_ipcp_is_handed_no_address_and_moves_none() {
+        // A machine that dials before it knows its password -- its secret
+        // not yet given to the dialler -- is refused session after session;
+        // the first that proves who it is and comes up is handed the first
+        // address, as the world beyond expects it there.
+        let mut provider = provider(Proof::Pap);
+        for session in SESSION..SESSION + 3 {
+            let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+            let refused = controls_in(
+                session,
+                &to_machine(provider.answer(&ppp_in(
+                    session,
+                    PAP,
+                    1,
+                    3,
+                    &[&[6][..], b"atomos", &[0]].concat(),
+                ))),
+            );
+            assert_eq!((refused[0].0, refused[0].1), (PAP, 3), "refused");
+            let _ = provider.answer(&from_machine(DISCOVERY, PADT, session, &[]));
+        }
+        let fourth = SESSION + 3;
+        let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+        let mut pap = vec![6];
+        pap.extend(b"atomos");
+        pap.push(18);
+        pap.extend(b"the ISP's password");
+        let _ = provider.answer(&ppp_in(fourth, PAP, 1, 3, &pap));
+        let taken = controls_in(
+            fourth,
+            &to_machine(provider.answer(&ppp_in(
+                fourth,
+                IPCP,
+                CONFIGURE_REQUEST,
+                4,
+                &asked_for(MACHINE),
+            ))),
+        );
+        assert_eq!(taken[0], (IPCP, CONFIGURE_ACK, 4, asked_for(MACHINE)));
+        assert_eq!(provider.carrying(), Some(MACHINE));
+        let seen = seen(&provider);
+        assert!(seen.contains(&"PADR: session 4".to_owned()), "{seen:?}");
+        assert!(
+            seen.contains(&"IPCP up, the machine at 203.0.113.2".to_owned()),
             "{seen:?}"
         );
     }
