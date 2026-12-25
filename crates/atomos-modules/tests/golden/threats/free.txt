@@ -95,18 +95,19 @@ feed feodo
 needed 9.9.9.9 a resolver the machine asks upstream
 needed 149.112.112.112 a resolver the machine asks upstream
 passed api.met.no
+passed bevtime1.metrologie.at
+passed bevtime2.metrologie.at
 passed chromiumdash.appspot.com
 passed deb.debian.org
 passed digicert.com
 passed dns.quad9.net
 passed epss.empiricalsecurity.com
 passed feodotracker.abuse.ch
+passed gbg1.nts.netnod.se
 passed github.com
 passed globalsign.com
 passed lencr.org
 passed letsencrypt.org
-passed ntppool3.time.nl
-passed ntppool4.time.nl
 passed nvd.nist.gov
 passed objects.githubusercontent.com
 passed office.example.com
@@ -120,7 +121,7 @@ passed security-tracker.debian.org
 passed snapshot.debian.org
 passed static.crates.io
 passed sth1.nts.netnod.se
-passed sth2.nts.netnod.se
+passed time.cloudflare.com
 passed usertrust.com
 passed www.cisa.gov
 passed www.ecb.europa.eu
@@ -398,18 +399,19 @@ $TTL 300
 ; Written by atomos; changes here are replaced on the next build: change the configuration instead.
 ; The names never refused, which the build derives (decision 0089):
 ; api.met.no: MET Norway's forecasts, which atomos-forecasts asks for
+; bevtime1.metrologie.at: a server the clock is kept from
+; bevtime2.metrologie.at: a server the clock is kept from
 ; chromiumdash.appspot.com: the software-advisory step's feeds, which atomos scan asks for
 ; deb.debian.org: Debian's archive, which atomos builds from
 ; digicert.com: DigiCert's revocation lists and OCSP
 ; dns.quad9.net: the name the resolvers prove over TLS
 ; epss.empiricalsecurity.com: the software-advisory step's feeds, which atomos scan asks for
 ; feodotracker.abuse.ch: where abuse.ch Feodo Tracker is fetched from
+; gbg1.nts.netnod.se: a server the clock is kept from
 ; github.com: where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs
 ; globalsign.com: GlobalSign's revocation lists and OCSP
 ; lencr.org: Let's Encrypt's revocation lists and OCSP
 ; letsencrypt.org: Let's Encrypt, the ACME certificate authority, its issuance
-; ntppool3.time.nl: a server the clock is kept from
-; ntppool4.time.nl: a server the clock is kept from
 ; nvd.nist.gov: the software-advisory step's feeds, which atomos scan asks for
 ; objects.githubusercontent.com: where GitHub serves a release's files
 ; office.example.com: the instance's domain
@@ -423,14 +425,18 @@ $TTL 300
 ; snapshot.debian.org: Debian's archive as it was, which a lock list pins
 ; static.crates.io: crates.io's crates, which the image programs are compiled from
 ; sth1.nts.netnod.se: a server the clock is kept from
-; sth2.nts.netnod.se: a server the clock is kept from
+; time.cloudflare.com: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: the software-advisory step's feeds, which atomos scan asks for
 ; www.ecb.europa.eu: the European Central Bank's reference rates, which atomos-exchange-rates asks for
-@ SOA localhost. nobody.invalid. 951779120 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 2011164338 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
+bevtime1.metrologie.at CNAME rpz-passthru.
+*.bevtime1.metrologie.at CNAME rpz-passthru.
+bevtime2.metrologie.at CNAME rpz-passthru.
+*.bevtime2.metrologie.at CNAME rpz-passthru.
 chromiumdash.appspot.com CNAME rpz-passthru.
 *.chromiumdash.appspot.com CNAME rpz-passthru.
 deb.debian.org CNAME rpz-passthru.
@@ -443,6 +449,8 @@ epss.empiricalsecurity.com CNAME rpz-passthru.
 *.epss.empiricalsecurity.com CNAME rpz-passthru.
 feodotracker.abuse.ch CNAME rpz-passthru.
 *.feodotracker.abuse.ch CNAME rpz-passthru.
+gbg1.nts.netnod.se CNAME rpz-passthru.
+*.gbg1.nts.netnod.se CNAME rpz-passthru.
 github.com CNAME rpz-passthru.
 *.github.com CNAME rpz-passthru.
 globalsign.com CNAME rpz-passthru.
@@ -451,10 +459,6 @@ lencr.org CNAME rpz-passthru.
 *.lencr.org CNAME rpz-passthru.
 letsencrypt.org CNAME rpz-passthru.
 *.letsencrypt.org CNAME rpz-passthru.
-ntppool3.time.nl CNAME rpz-passthru.
-*.ntppool3.time.nl CNAME rpz-passthru.
-ntppool4.time.nl CNAME rpz-passthru.
-*.ntppool4.time.nl CNAME rpz-passthru.
 nvd.nist.gov CNAME rpz-passthru.
 *.nvd.nist.gov CNAME rpz-passthru.
 objects.githubusercontent.com CNAME rpz-passthru.
@@ -481,8 +485,8 @@ static.crates.io CNAME rpz-passthru.
 *.static.crates.io CNAME rpz-passthru.
 sth1.nts.netnod.se CNAME rpz-passthru.
 *.sth1.nts.netnod.se CNAME rpz-passthru.
-sth2.nts.netnod.se CNAME rpz-passthru.
-*.sth2.nts.netnod.se CNAME rpz-passthru.
+time.cloudflare.com CNAME rpz-passthru.
+*.time.cloudflare.com CNAME rpz-passthru.
 usertrust.com CNAME rpz-passthru.
 *.usertrust.com CNAME rpz-passthru.
 www.cisa.gov CNAME rpz-passthru.
