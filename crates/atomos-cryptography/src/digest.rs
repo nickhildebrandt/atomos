@@ -157,6 +157,11 @@ pub enum SignatureFormat {
     /// strength -- SHA-256 on P-256, SHA-384 on P-384 -- which a key inside
     /// a TPM names as its scheme.
     Ecdsa,
+    /// RFC 5652, sections 5.4 and 11.2: what a CMS `SignerInfo` written
+    /// here carries and signs -- the content's digest in its
+    /// `message-digest` attribute, and the digest of its signed attributes
+    /// -- under the digest algorithm it names (decision 0368).
+    Cms,
 }
 
 /// A program outside the workspace that names something by a SHA-256 of

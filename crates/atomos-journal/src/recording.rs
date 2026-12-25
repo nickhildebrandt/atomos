@@ -26,9 +26,8 @@ pub struct Recorded {
     pub text: String,
     /// Its fields of its own, each a name and its value.
     pub fields: Vec<(String, String)>,
-    /// The line of the source that said it, where the entry names one; an
-    /// entry's place names its line ([`Entry::location`]), so a recording
-    /// keeps one for every entry said.
+    /// The line of the source that said it, where its place names one: a
+    /// library's may not ([`crate::entry::Place`]).
     pub line: Option<u32>,
 }
 
@@ -46,7 +45,7 @@ impl From<&Entry<'_>> for Recorded {
                 .iter()
                 .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
                 .collect(),
-            line: Some(entry.location.line()),
+            line: entry.place.line(),
         }
     }
 }
@@ -108,7 +107,8 @@ mod tests {
     use super::{Recorded, Recording, Sending};
     use crate::Priority;
     use crate::entry::{Entry, FieldName};
-    use crate::message::{ENTRIES_LEFT_OUT, HARDWARE_CLAIM};
+    use crate::message::hardware_harness::HARDWARE_CLAIM;
+    use crate::message::journal::ENTRIES_LEFT_OUT;
     use crate::system::Journal;
 
     /// Requirement: a test reads what a program said by the messages'
@@ -116,19 +116,19 @@ mod tests {
     /// line kept whole. Technique: equivalence -- an entry of a message,
     /// one of another and one of none.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an entry of no message, as a program not yet converted says one (ci/journal-unidentified.tsv)"
+    )]
     fn a_recording_keeps_each_entry_and_names_its_message() {
         const UNIT: FieldName = FieldName::new("UNIT");
         let mut recording = Recording::default();
         let own = [(UNIT, "a.service")];
-        recording.record(
-            &Entry::new(Priority::Warning, "3")
-                .of(&ENTRIES_LEFT_OUT)
-                .with(&own),
-        );
-        let first = line!() - 4;
-        recording.record(&Entry::new(Priority::Info, "held").of(&HARDWARE_CLAIM));
-        recording.record(&Entry::new(Priority::Error, "free"));
-        recording.record(&Entry::new(Priority::Notice, "4").of(&ENTRIES_LEFT_OUT));
+        recording.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "3").with(&own));
+        let first = line!() - 1;
+        recording.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "held"));
+        recording.record(&Entry::unidentified(Priority::Error, "free"));
+        recording.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "4"));
         assert_eq!(
             recording.said(),
             [
@@ -177,7 +177,7 @@ mod tests {
         let (sender, heard) = mpsc::channel::<Heard>();
         let mut journal = Sending(sender);
         let (mut journal, line) = std::thread::spawn(move || {
-            journal.record(&Entry::new(Priority::Notice, "5").of(&ENTRIES_LEFT_OUT));
+            journal.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "5"));
             (journal, line!() - 1)
         })
         .join()
@@ -194,9 +194,9 @@ mod tests {
         );
         drop(heard);
         // Said with nobody to hear it: the program goes on.
-        journal.record(&Entry::new(Priority::Info, "unheard"));
+        journal.record(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "unheard"));
         let (sender, entries) = mpsc::channel::<Recorded>();
-        Sending(sender).record(&Entry::new(Priority::Info, "plain"));
+        Sending(sender).record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "plain"));
         assert_eq!(
             entries.try_recv().map(|entry| entry.text).as_deref(),
             Ok("plain")
