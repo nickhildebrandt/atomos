@@ -14,31 +14,36 @@
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{reported_at, tail};
 use crate::acceptance::slots::{
-    Braking, CO_SIGNER, Started, SystemBuilt, Updated, after_the_last, co_signer_key,
-    held_with_the_updater, until_said, updated_braked, writes_said,
+    Braking, CO_SIGNER, Started, SystemBuilt, Updated, co_signer_key, held_with_the_updater,
+    updated_braked, writes_said,
 };
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 
-/// What `machine` said until the newest version started, where it is
-/// `update.after`, and once its boot after was reported.
-fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
+/// What `machine` said on its serial line until the newest version started,
+/// where it is `update.after`, and once its start was reported; and what
+/// its daemon answered of that start ([`started_into`]).
+fn started_into_the_update(machine: &Machine, update: &Updated) -> (String, String) {
     started_into(machine, &update.after)
 }
 
-/// What `machine` said until `version` started, and once its boot after
-/// was reported.
-fn started_into(machine: &Machine, version: &str) -> String {
+/// What `machine` said on its serial line until `version` started, and once
+/// its start was reported; and what its daemon answered of that start --
+/// its second, the first the one the machine was started as
+/// ([`first_reported`]), nothing started between.
+fn started_into(machine: &Machine, version: &str) -> (String, String) {
     let started = format!("atomos-init: the version is {version}");
-    let said = machine.waiting_for(
-        &format!("TESTD summary after the last {started:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let said = plain(&said);
+    let answered = reported_at(machine, 1, Timeout::Scenario.duration());
+    let said = plain(&machine.said());
     assert!(said.contains(&started), "{}", tail(&said));
-    said
+    (said, answered)
+}
+
+/// What the daemon of `machine` answered of its first start, once it was
+/// reported.
+fn first_reported(machine: &Machine) -> String {
+    reported_at(machine, 0, Timeout::Boot.duration())
 }
 
 /// `update` pushed to `machine` behind `port` and blocked by its velocity
@@ -88,8 +93,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    held_with_the_updater(&said, &["updates:slot"]);
+    held_with_the_updater(&first_reported(&machine), &["updates:slot"]);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -121,7 +125,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // it: four eyes are a second administrator's, and waiting is no
     // release.
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let again = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
         again.contains("stays blocked until approved"),
@@ -140,7 +144,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let second = update.approved(&at, &co_signer_key(&at));
     assert!(second.contains("Approved"), "{second}");
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} passes the velocity brake approved by tester and {CO_SIGNER}",
@@ -170,7 +174,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -191,7 +195,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{said}"
     );
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, answered) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} passes the velocity brake approved by tester and {CO_SIGNER}",
@@ -205,13 +209,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{}",
         tail(&said)
     );
-    held_with_the_updater(
-        after_the_last(
-            &said,
-            &format!("atomos-init: the version is {}", update.after),
-        ),
-        &["updates:slot", "updates:blessed"],
-    );
+    held_with_the_updater(&answered, &["updates:slot", "updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
@@ -242,9 +240,9 @@ fn a_restart_with_the_wall_clock_set_forward_keeps_the_count_and_an_owner_past_i
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} reaches half a limit of the velocity brake",
@@ -274,7 +272,7 @@ fn a_restart_with_the_wall_clock_set_forward_keeps_the_count_and_an_owner_past_i
     .parse::<atomos_qemu::machine::Moment>()
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let publishing = update.publishing_of(&image, port);
     let past = plain(&machine.until(
         &["passes the velocity brake past a limit"],

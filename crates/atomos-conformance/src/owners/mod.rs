@@ -1173,14 +1173,14 @@ const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv:
 /// A table that grants the tester's machine `Command::new` -- no
 /// `pidfd_spawn`, as QEMU's machine starts QEMU -- the launcher and the
 /// supervisor `pidfd_spawn`, and no file `libc::system`.
-const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
 const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the machine's programs\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// The tester's machine (\u{a7}15.9).
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu.rs";
+const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
 
 /// The helpers' launcher.
 const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";

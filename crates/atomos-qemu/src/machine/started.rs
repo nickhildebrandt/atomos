@@ -37,10 +37,11 @@
 //! it -- [`crate::serial::Log::until`], `atomos_syscall::process::pidfd_ended_by`
 //! -- blocks for.
 //!
-//! ## Its serial line's log made empty
+//! ## Its logs made empty
 //!
-//! QEMU is told to append to the log ([`Machine::arguments`]), and the log
-//! is made empty here before QEMU starts: what follows the log
+//! QEMU is told to append to its serial line's log and to each port's
+//! ([`super::Port::log`], [`Machine::arguments`]), and each is made empty
+//! here before QEMU starts: what follows a log
 //! ([`crate::serial`]) opens the file QEMU writes, and reads on from where
 //! it was, which no truncation by QEMU moves under it.
 
@@ -159,8 +160,8 @@ type Starter =
     fn(&CStr, &[&CStr], &[&CStr], &[Descriptor<'_>], Option<&CStr>) -> Result<OwnedFd, Errno>;
 
 impl Machine {
-    /// QEMU started on this machine, as the module says: its serial line's
-    /// log made empty, every socket it serves made and listening, and QEMU
+    /// QEMU started on this machine, as the module says: its logs made
+    /// empty, every socket it serves made and listening, and QEMU
     /// started in the machine's directory with `environment`, told what
     /// [`Self::arguments`] says, `/dev/null` its standard input and output
     /// and `errors` its standard error, with exactly the descriptors those
@@ -202,7 +203,11 @@ impl Machine {
         let log = match &self.serial {
             Serial::Logged { log } | Serial::Socket { log, .. } => log,
         };
-        File::create(log).map_err(file(log))?;
+        for log in
+            std::iter::once(log).chain(self.ports.iter().filter_map(|port| port.log.as_ref()))
+        {
+            File::create(log).map_err(file(log))?;
+        }
         let mut sockets = Sockets {
             directory,
             made: Vec::with_capacity(served.len()),
@@ -575,6 +580,7 @@ pub(crate) mod tests {
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
                 socket: at.join("asked.sock"),
+                log: None,
             }],
             ..crate::machine::tests::bare()
         }

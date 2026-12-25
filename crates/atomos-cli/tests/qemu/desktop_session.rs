@@ -32,7 +32,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_answer_the_summary_counts, every_claim_it_makes_about_itself, it_handed_over,
+    nothing_failed_to_start, reported, reported_at, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
@@ -114,21 +115,46 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
+/// What `machine`'s console said, once every answer its summary counts was
+/// read whole from the daemon's line, `answered` -- the run that lost six
+/// on the serial console (00-testgpu, 2026-12-24) -- and, beside it,
+/// printed: what the console carried of them, and whether a getty reset
+/// the console meanwhile.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_console_beside_the_daemon_s_line(machine: &Machine, answered: &str) -> String {
+    let counted = every_answer_the_summary_counts(answered);
+    let console = machine.said();
+    println!(
+        "the summary counts {counted} answers, all read from the daemon's line; the console \
+         carried {} of the daemon's answer lines whole, and {} terminal reset(s)",
+        plain(&console)
+            .lines()
+            .filter_map(|line| line.find("TESTD ").map(|at| &line[at..]))
+            .filter(|line| atomos_test_world::answer::Answer::read(line).is_some())
+            .count(),
+        console.matches("\u{1b}[!p").count()
+    );
+    console
+}
+
 /// That `machine` claimed no virtual console on its screen
-/// (`desktop:screen/console`), read from its claims' summary: anywhere in
-/// a line, as the serial line runs together what two writers said at once
-/// -- the claim's answer after another's and the terminal's queries.
+/// (`desktop:screen/console`), read from what its daemon answered on its
+/// own line once it said its summary: a whole line, as nothing else
+/// writes there.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_screen_s_console_claimed(machine: &Machine) {
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    let claim = "TESTD ok desktop:screen/console";
-    let console = said
-        .lines()
-        .find_map(|line| line.find(claim).map(|at| &line[at..]))
-        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+    let answered = reported_at(machine, 0, Timeout::Boot.duration());
+    let claim = "TESTD ok desktop:screen/console ";
+    let console = reported(&answered)
+        .into_iter()
+        .find(|line| line.starts_with(claim))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&answered)));
     println!("{console}");
 }
 
@@ -319,7 +345,8 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
 
     let at = workspace();
     let (machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
@@ -415,8 +442,8 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said()));
     for claim in [
         "memory:logins/each",
         "memory:logins/bounded",
@@ -428,19 +455,20 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         "memory:desktop/ada",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     let root = at.join("keys/ssh-root");
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
@@ -503,7 +531,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&the_console_beside_the_daemon_s_line(&machine, &answered));
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
@@ -521,13 +550,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     it_handed_over(&said);
     // A machine with a session for people never carries the kiosk's login
     // (M22.15): its unit is no unit systemd knows, held by the machine itself.
-    let no_kiosk = reported(&said)
+    let no_kiosk = reported(&answered)
         .into_iter()
         .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
-        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
+        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&answered)));
     println!("{no_kiosk}");
-    the_manual_and_its_browser_answered(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    the_manual_and_its_browser_answered(&answered);
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     nothing_failed_to_start(&said);
     acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
         port,

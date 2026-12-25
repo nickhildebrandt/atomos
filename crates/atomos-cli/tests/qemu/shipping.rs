@@ -10,12 +10,13 @@
 
 use atomos_node::records::UID;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, asked, booted_from, credential, described, plain, workspace};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported,
+    reported_at, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, started_from};
 use crate::acceptance::kept::with_ssh_forwarded;
@@ -63,6 +64,8 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![shipped_card(network)],
                 credentials: vec![credential("atomos.vault", &built.own)],
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&at)],
                 ..described(&at)
             },
         )
@@ -102,8 +105,9 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     );
     let admitted_at = std::time::SystemTime::now();
 
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     let booted_after = booting.elapsed();
@@ -114,14 +118,14 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
         "hardening:running/atomos-node-journal.service",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
 
     // Taken: the journal from its first entry, and the shipper's notice
     // that the receiver takes it again -- after the warning it wrote while

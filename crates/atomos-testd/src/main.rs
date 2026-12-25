@@ -81,6 +81,7 @@ mod probe;
 mod provider;
 mod radios;
 mod read_cost;
+mod said;
 mod scanners;
 mod settling;
 mod shares;
@@ -126,10 +127,42 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 /// Where the kernel says how full its connection table is, and how large.
 const TRACKED: &str = "/proc/sys/net/netfilter";
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// Where the kernel says the ID of the boot it runs, a new one each boot
+/// (`proc_sys_kernel(5)`).
+const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
+
+/// The daemon's first line each time it starts
+/// ([`atomos_test_world::answer::BOOTED`]): the ID of the boot it runs in,
+/// as the kernel says it at `boot_id` -- or, where it cannot be read, a
+/// word that is no ID and why, which two boots both say alike.
+fn booted(boot_id: &std::path::Path) -> String {
+    let booted = atomos_test_world::answer::BOOTED;
+    match std::fs::read_to_string(boot_id) {
+        Ok(id) => format!("{booted}{}", id.trim()),
+        Err(error) => format!("{booted}unread\t{}", atomos_error::said(&error)),
+    }
+}
+
+/// The daemon begun with `arguments`: before anything else it says, each
+/// time it starts, the boot it runs in, read at `boot_id` ([`booted`]),
+/// which a reader parts what it said by (docs/boot/testd.md, "Said on its
+/// line"); and the claims it answers, read from the file its first argument
+/// names or else [`CLAIMS`] -- none where that cannot be read, which it
+/// says: not a failed claim, as a machine with no claims on it is a machine
+/// nobody asked anything about, and saying that clearly is the answer.
+fn begun(arguments: &[String], boot_id: &std::path::Path) -> Option<String> {
+    said::line(&booted(boot_id));
+    let path = arguments
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| CLAIMS.to_owned());
+    let contents = std::fs::read_to_string(&path).ok();
+    if contents.is_none() {
+        said::line(&format!("TESTD nothing {path} could not be read"));
+    }
+    contents
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
@@ -142,15 +175,7 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
-    let path = arguments
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| CLAIMS.to_owned());
-
-    let Ok(contents) = std::fs::read_to_string(&path) else {
-        // Not a failed claim: a machine with no claims on it is a machine
-        // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
+    let Some(contents) = begun(&arguments, std::path::Path::new(BOOT_ID)) else {
         return ExitCode::FAILURE;
     };
 
@@ -182,7 +207,7 @@ fn main() -> ExitCode {
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = handed.is_none_or(|handed| probe::run_handed(&handed));
+    let probed = handed.is_none_or(|handed| probe::run_handed(&handed, said::port()));
 
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
@@ -190,10 +215,10 @@ fn main() -> ExitCode {
     // prober asks it.
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
+    asked::serve(said::port(), |command| match command {
         asked::Command::Round => {
             rounds += 1;
-            println!("TESTD round {rounds}");
+            said::line(&format!("TESTD round {rounds}"));
             let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
@@ -212,11 +237,11 @@ fn main() -> ExitCode {
         // on the way up as at the first boot. Said first, as nothing is
         // after.
         asked::Command::Reboot => {
-            println!("TESTD rebooting");
+            said::line("TESTD rebooting");
             match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
                 Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
+                Ok(ran) => said::line(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
+                Err(why) => said::line(&format!("TESTD rebooting failed\t{why}")),
             }
         }
         // Its access points, on a machine that joins a WLAN: off the air,
@@ -228,7 +253,7 @@ fn main() -> ExitCode {
         asked::Command::Way(address) => way::tell(address),
         // How full the connection table is, around a flood (measurement
         // 0097).
-        asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
+        asked::Command::Tracked => said::line(&tracked::said(tracked::read(TRACKED))),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
@@ -447,18 +472,14 @@ fn say(priority: atomos_journal::Priority, line: &str) {
 }
 
 /// What came of breaking or mending the claim `id`, answered on the
-/// daemon's line ([`said`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// daemon's line ([`came_of`]).
 fn reply(word: &str, id: &str, came: Result<(), String>) {
-    println!("{}", said(word, id, came));
+    said::line(&came_of(word, id, came));
 }
 
 /// What came of breaking or mending the claim `id`, as the daemon says it:
 /// `TESTD <word> <id>`, and after a tab why nothing was, where nothing was.
-fn said(word: &str, id: &str, came: Result<(), String>) -> String {
+fn came_of(word: &str, id: &str, came: Result<(), String>) -> String {
     match came {
         Ok(()) => format!("TESTD {word} {id}"),
         Err(why) => format!("TESTD {word} {id}\t{why}"),
@@ -473,10 +494,6 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// end. The machine is asked by `ask` and settles by `clock`: its own
 /// [`answer::about`] and [`Monotonic`], a test's in tests. Which
 /// claims held, and how many failed.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn round(
     claims: &[claim::Claim],
     (unreadable, failing): (&[claim::Unreadable], &str),
@@ -484,7 +501,7 @@ fn round(
     ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
     for bad in unreadable {
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+        said::line(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
     }
 
     // What a file says does not change while the machine settles; what the
@@ -570,21 +587,17 @@ fn round(
             .count()
     };
     let failed = count("failed") + unreadable.len();
-    println!(
+    said::line(&format!(
         "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
         count("ok"),
         count("elsewhere"),
         count("unbuilt")
-    );
+    ));
     evidence::said("the round");
     (held, failed)
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => {
@@ -592,26 +605,19 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
             let answer = fixtures::ask(claim);
             tell(claim, &answer, started.elapsed());
         }
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => said::line(&format!("TESTD failed {id} [-]\tnot asked: no such claim")),
     }
 }
 
 /// One claim's answer, said as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
+    said::line(&answer.line(
+        atomos_test_world::answer::Speaker::Machine,
+        claim,
+        (None, took),
+    ));
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -1041,11 +1047,63 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (the booted line: `TESTD booted <boot id>`).
+    /// The kernel's boot ID read, its line feed gone, and the line it says
+    /// parted by as a boot of its own; a boot ID that cannot be read is
+    /// said with why.
+    #[test]
+    fn the_daemon_says_first_the_boot_it_runs_in() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let boot_id = directory.path().join("boot_id");
+        std::fs::write(&boot_id, "0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d\n").expect("written");
+        let line = super::booted(&boot_id);
+        assert_eq!(line, "TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d");
+        assert_eq!(
+            atomos_test_world::answer::boots(&format!("TESTD ok a [b:1]\n{line}\n")),
+            [format!("{line}\n")]
+        );
+        assert_eq!(atomos_test_world::answer::Answer::read(&line), None);
+        let unread = super::booted(&directory.path().join("absent"));
+        assert!(unread.starts_with("TESTD booted unread\t"), "{unread}");
+        // The machine's own, as the kernel says it: an ID.
+        let own = super::booted(std::path::Path::new(super::BOOT_ID));
+        assert_eq!(own.len(), "TESTD booted ".len() + 36, "{own}");
+    }
+
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (the claims' file, named or the build's, read or not).
+    /// Begun, it says its boot and reads the claims its first argument
+    /// names, or the build's where none does -- none where they cannot be
+    /// read.
+    #[test]
+    fn the_daemon_begun_reads_the_claims_named_or_the_build_s() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let boot_id = directory.path().join("boot_id");
+        std::fs::write(&boot_id, "0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d\n").expect("written");
+        let claims = directory.path().join("claims");
+        std::fs::write(&claims, "a claim\n").expect("written");
+        let named: Vec<String> = ["atomos-testd".to_owned(), claims.display().to_string()].into();
+        assert_eq!(super::begun(&named, &boot_id).as_deref(), Some("a claim\n"));
+        let absent: Vec<String> = [
+            "atomos-testd".to_owned(),
+            directory.path().join("absent").display().to_string(),
+        ]
+        .into();
+        assert_eq!(super::begun(&absent, &boot_id), None);
+        // None named: the build's, which no test machine here carries.
+        assert_eq!(
+            super::begun(&named[..1], &boot_id),
+            std::fs::read_to_string(super::CLAIMS).ok()
+        );
+    }
+
     #[test]
     fn what_came_of_a_break_is_said_with_why_nothing_was() {
-        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
         assert_eq!(
-            super::said("mended", "dns:x", Err("no such claim".to_owned())),
+            super::came_of("broke", "dns:x", Ok(())),
+            "TESTD broke dns:x"
+        );
+        assert_eq!(
+            super::came_of("mended", "dns:x", Err("no such claim".to_owned())),
             "TESTD mended dns:x\tno such claim"
         );
         // And answered so on the daemon's line, its standard output.

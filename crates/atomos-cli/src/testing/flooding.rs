@@ -49,8 +49,7 @@ pub(crate) fn flooded(claims: &str) -> Vec<String> {
 /// line -- or why it is none.
 fn tracked(line: &str) -> Result<(u64, u64), Error> {
     let said = line
-        .find("TESTD tracked ")
-        .map(|at| line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
+        .strip_prefix(TRACKED)
         .ok_or_else(|| anyhow::anyhow!("the machine said {line:?}, not how full its table is"))?;
     match said.split_whitespace().collect::<Vec<_>>()[..] {
         [count, most] => match (count.parse(), most.parse()) {
@@ -89,7 +88,7 @@ pub(crate) fn counted(
         if super::report::answered(&asked, Speaker::Prober)
             .is_some_and(|claim| claim.answer != super::report::Answer::Held)
         {
-            out.push_str(asked.trim_end_matches('\r'));
+            out.push_str(&asked);
             out.push('\n');
         } else if let Some(why) = overfilled(before, after) {
             let answer = Answer {
@@ -103,9 +102,12 @@ pub(crate) fn counted(
     Ok(out)
 }
 
+/// How the daemon's answer to `tracked` begins.
+const TRACKED: &str = "TESTD tracked ";
+
 /// Whether `line` is the daemon's answer to `tracked`.
 fn said_tracked(line: &str) -> bool {
-    line.contains("TESTD tracked ")
+    line.starts_with(TRACKED)
 }
 
 /// Why a flood that took the table from `before` to `after` -- each its
@@ -215,10 +217,7 @@ mod tests {
 
     #[test]
     fn a_flood_the_table_held_says_nothing_more() {
-        let image = Scripted::new(&[
-            "[ 30.1] atomos-testd[1]: TESTD tracked 212 167772\r",
-            "TESTD tracked 1200 167772",
-        ]);
+        let image = Scripted::new(&["TESTD tracked 212 167772", "TESTD tracked 1200 167772"]);
         let prober =
             Scripted::new(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"]);
         let said = asked(&image, &prober, &held(&["firewall:synproxy/fibre/22"])).expect("asked");
@@ -246,7 +245,7 @@ mod tests {
     fn a_flood_the_prober_no_longer_holds_is_said_as_it_said_it() {
         let image = Scripted::new(&["TESTD tracked 212 167772", "TESTD tracked 300 167772"]);
         let prober = Scripted::new(&[
-            "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK\r",
+            "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK",
         ]);
         let said = asked(&image, &prober, &held(&["firewall:synproxy/lte/22"])).expect("asked");
         assert_eq!(
@@ -275,12 +274,13 @@ mod tests {
             let said = atomos_error::said(tracked(line).expect_err("no count").as_ref());
             assert!(said.contains("no count of its table"), "{said}");
         }
-        let said = atomos_error::said(
-            tracked("TESTD way 9.9.9.9 lte")
-                .expect_err("another line")
-                .as_ref(),
-        );
-        assert!(said.contains("not how full"), "{said}");
+        for line in [
+            "TESTD way 9.9.9.9 lte",
+            "[ 30.1] atomos-testd[1]: TESTD tracked 212 167772",
+        ] {
+            let said = atomos_error::said(tracked(line).expect_err("another line").as_ref());
+            assert!(said.contains("not how full"), "{said}");
+        }
     }
 
     #[test]

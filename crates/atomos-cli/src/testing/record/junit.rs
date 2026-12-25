@@ -326,7 +326,8 @@ mod tests {
         );
         assert!(
             xml.contains(&format!(
-                "<system-out>[[ATTACHMENT|{}]]</system-out>",
+                "<system-out>[[ATTACHMENT|{}]]&#10;[[ATTACHMENT|{}]]</system-out>",
+                run.path().join("image.testd.log").display(),
                 run.path().join("image.serial.log").display()
             )),
             "{xml}"

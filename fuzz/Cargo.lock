@@ -1917,6 +1917,7 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "thiserror",
 ]
 
@@ -1982,6 +1983,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-version",
  "flate2",
  "hex",

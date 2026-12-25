@@ -37,11 +37,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
+use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
 use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::building::{
     Starting, around, build_for_with_its_compositor, enrolled_firmware, output, say_what_was_built,
 };
@@ -168,6 +168,8 @@ pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
                 disks: vec![booted_from(&disk)],
                 cards: vec![card(NETWORK_CARD, None, network)],
                 display: Display::Vga,
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(at)],
                 ..described(at)
             },
         )
@@ -770,11 +772,8 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
-    let said = plain(
-        &kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
+    let answered = reported_at(&kiosk.machine, 0, Timeout::Boot.duration());
+    let said = plain(&kiosk.machine.said());
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()
@@ -784,7 +783,7 @@ pub(crate) fn it_came_up(kiosk: &OneProgram) {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     for claim in [
         "kiosk:display",
         "kiosk:apart",
@@ -794,9 +793,9 @@ pub(crate) fn it_came_up(kiosk: &OneProgram) {
         "kiosk:devices",
     ] {
         assert!(
-            said.contains(&format!("TESTD ok {claim} ")),
+            answered.contains(&format!("TESTD ok {claim} ")),
             "{claim} was not held:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
 }

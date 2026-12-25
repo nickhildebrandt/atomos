@@ -20,15 +20,55 @@ use std::net::TcpStream;
 
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{reported_at, starts_answered, tail};
 use crate::acceptance::slots::{
     Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
-    until_said, updated_breaking, writes_said,
+    updated_breaking, writes_said,
 };
+
+/// What `machine`, booted to break what it claims (Q-230), said of its
+/// start `start` (`reported_at`): its serial line once that start was
+/// reported -- before anything was broken -- and all that start's daemon
+/// answered once it was told to break each claim that held, and ended that
+/// run.
+fn broken_at(machine: &mut Machine, start: usize) -> (String, String) {
+    reported_at(machine, start, Timeout::Scenario.duration());
+    let said = plain(&machine.said());
+    machine.broken(Timeout::Scenario.duration());
+    let answered = machine.answered();
+    let at_start = atomos_test_world::answer::boots(&answered)
+        .get(start)
+        .copied()
+        .unwrap_or_default()
+        .to_owned();
+    (said, at_start)
+}
+
+/// The start of `machine` its serial line shows `atomos-init` saying
+/// `started` at, within `patience`: how many starts its daemon said it
+/// began at as that line is said ([`starts_answered`]). That is the
+/// start's first stage -- its daemon begins only once it has come up --
+/// and the start before it ended with the machine's reset: however many
+/// starts went before, which depends on where a push was cut off and
+/// whether a start's daemon began before the next push restarted it, the
+/// count is theirs whatever either daemon said when.
+fn starting_at(machine: &Machine, started: &str, patience: std::time::Duration) -> usize {
+    let start = std::cell::Cell::new(None);
+    let said = machine.waiting_for(&format!("{started:?}"), patience, |said| {
+        let begun = plain(said).contains(started);
+        if begun && start.get().is_none() {
+            start.set(Some(starts_answered(machine)));
+        }
+        begun
+    });
+    start
+        .get()
+        .unwrap_or_else(|| panic!("never said {started:?}:\n{}", tail(&plain(&said))))
+}
 
 /// What a machine pushed to the version asked for holds besides the
 /// updater's own claims: its slot and its mark of good, and that no process
@@ -50,15 +90,13 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     // marked good, and only then the version asked for.
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
-    let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let Started { mut machine, port } = update.started(&at);
+    reported_at(&machine, 0, Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD broken summary after the last {ended:?}"),
-        Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
-    ));
+    // The version asked for, at the start of its daemon's it began at.
+    let start = starting_at(&machine, &ended, Timeout::Scenario.duration() * 2);
+    let (said, answered) = broken_at(&mut machine, start);
     let at_each = [&update.before, &barrier, &update.after].map(|version| {
         said.find(&starting(version))
             .unwrap_or_else(|| panic!("{version} never started:\n{}", tail(&said)))
@@ -70,8 +108,8 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     );
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &UPDATED);
-    broke_as_it_should(booted, &[]);
+    held_with_the_updater(&answered, &UPDATED);
+    broke_as_it_should(booted, &answered, &[]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let (first, then) = (
@@ -90,8 +128,8 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     // needs, and ends on the version asked for.
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
-    let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let Started { mut machine, port } = update.started(&at);
+    reported_at(&machine, 0, Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let pushing = format!("Push {barrier} to flipped");
     let until = std::time::Instant::now() + Timeout::Scenario.duration();
@@ -111,18 +149,16 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     assert!(!cut.contains("proven and marked good\n"), "{cut}");
     let again = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD broken summary after the last {ended:?}"),
-        Timeout::Scenario.duration() * 2,
-        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
-    ));
+    // The version asked for, at the start of its daemon's it began at.
+    let start = starting_at(&machine, &ended, Timeout::Scenario.duration() * 2);
+    let (said, answered) = broken_at(&mut machine, start);
     // The barrier written once -- by the run cut off, where it had all of
     // it, or by the run again -- and the version after it once.
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     assert!(said.contains(&starting(&barrier)), "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
-    held_with_the_updater(booted, &UPDATED);
-    broke_as_it_should(booted, &[]);
+    held_with_the_updater(&answered, &UPDATED);
+    broke_as_it_should(booted, &answered, &[]);
     let (published, publication) = again.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
@@ -148,12 +184,8 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     // holding, each breaker broke it.
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
-    let Started { machine, port } = update.started(&at);
-    let said = until_said(
-        &machine,
-        "TESTD broken summary",
-        Timeout::Scenario.duration(),
-    );
+    let Started { mut machine, port } = update.started(&at);
+    let (said, answered) = broken_at(&mut machine, 0);
     let (published, publication) = update.publishing_elsewhere(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -190,8 +222,8 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     );
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
     assert_eq!(later.matches(&again).count(), 1);
-    held_with_the_updater(&said, &["updates:slot"]);
-    broke_as_it_should(&said, &[]);
+    held_with_the_updater(&answered, &["updates:slot"]);
+    broke_as_it_should(&said, &answered, &[]);
 }
 
 /// Seconds since 1970, now.
@@ -232,12 +264,8 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     // breaker broke it.
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
-    let Started { machine, port } = update.started(&at);
-    let said = until_said(
-        &machine,
-        "TESTD broken summary",
-        Timeout::Scenario.duration(),
-    );
+    let Started { mut machine, port } = update.started(&at);
+    let (said, answered) = broken_at(&mut machine, 0);
     // No handshake: at most a TLS alert record (content type 21), never a
     // line of the writer's.
     let answer = answered_plainly(port, b"manifest\n");
@@ -292,6 +320,6 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     );
     assert!(!later.contains("pushes a version"), "{}", tail(&later));
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
-    held_with_the_updater(&said, &["updates:slot"]);
-    broke_as_it_should(&said, &[]);
+    held_with_the_updater(&answered, &["updates:slot"]);
+    broke_as_it_should(&said, &answered, &[]);
 }

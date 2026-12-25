@@ -15,10 +15,10 @@
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{reported_at, tail};
 use crate::acceptance::slots::{
     Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
-    the_firmware, writes_said,
+    the_firmware, until_said, writes_said,
 };
 
 /// What `atomos-init` says of a full seal it hands on.
@@ -63,15 +63,13 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // before sysinit.target, nothing asked and no credential the keyring
     // opens it by, sealed again in full -- into the directory Setup made,
     // which the unit that makes one leaves -- and the TPM's mark left.
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after {STAGED_BY_THE_STAND_IN:?}"),
-        Timeout::Boot.duration() * 2,
-        |said| {
-            let said = plain(said);
-            said.contains(STAGED_BY_THE_STAND_IN)
-                && after_the_last(&said, STAGED_BY_THE_STAND_IN).contains("TESTD summary")
-        },
-    ));
+    until_said(&machine, STAGED_BY_THE_STAND_IN, Timeout::Boot.duration());
+    // Staged, and started again: the start after is its daemon's first, by
+    // index -- the stand-in runs before `sysinit.target` and its success
+    // starts the reboot, which ends every start queued behind it, the
+    // daemon's among them, so the staged start's daemon never begins.
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
     assert!(said.contains(&starting(&sealed.first)), "{}", tail(&said));
     let first = after_the_last(&said, STAGED_BY_THE_STAND_IN);
     for line in [
@@ -95,17 +93,15 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         "a vault the TPM opens asks for nothing:\n{}",
         tail(&said)
     );
-    held_with_the_updater(first, &OPENED);
+    held_with_the_updater(&answered, &OPENED);
 
     // The second version, pushed: started, the vault opened by the full seal
-    // alone, nothing sealed again, and marked good.
+    // alone, nothing sealed again, and marked good: its daemon's second
+    // start.
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {second:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &second).contains("TESTD summary"),
-    ));
+    let answered = reported_at(&machine, 1, Timeout::Scenario.duration());
+    let said = plain(&machine.said());
     let booted = after_the_last(&said, &second);
     for line in [HANDED_IN_FULL, "Finished atomos-vault-open.service"] {
         assert!(booted.contains(line), "{line}:\n{}", tail(booted));
@@ -118,26 +114,31 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     ] {
         assert!(!booted.contains(line), "{line}:\n{}", tail(booted));
     }
-    held_with_the_updater(booted, &OPENED);
+    held_with_the_updater(&answered, &OPENED);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 
     // The third, spoiled past its parity: each try fails, and after three
-    // the second starts again and opens the vault as before.
+    // the second starts again and opens the vault as before: its daemon's
+    // third start, as no try of the third, spoiled past its parity, gets
+    // past its first stage to begin one.
     let publishing = Sealed::publishing(&sealed.third, port);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after a third {ON_TRIAL:?}"),
-        Timeout::Scenario.duration() * 4,
+    let tried = plain(&machine.waiting_for(
+        &format!("a third {ON_TRIAL:?}, then a restart"),
+        Timeout::Scenario.duration() * 3,
         |said| {
             let said = plain(said);
             said.matches(ON_TRIAL).count() >= 3
-                && after_the_last(&said, ON_TRIAL).contains("TESTD summary")
+                && after_the_last(&said, ON_TRIAL).contains("reboot: Restarting system")
         },
     ));
+    assert!(tried.matches(ON_TRIAL).count() >= 3, "{}", tail(&tried));
+    let answered = reported_at(&machine, 2, Timeout::Scenario.duration());
+    let said = plain(&machine.said());
     let back = after_the_last(&said, ON_TRIAL);
     assert!(back.contains(&second), "{}", tail(back));
     assert!(back.contains(HANDED_IN_FULL), "{}", tail(back));
-    held_with_the_updater(back, &OPENED);
+    held_with_the_updater(&answered, &OPENED);
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -149,11 +150,15 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         .power_off(Timeout::Boot.duration())
         .expect("the machine shut down");
     drop(machine);
+    opened_by_nothing_under_another_secure_boot_state(&sealed, &at);
+}
 
-    // Another Secure Boot state: the seal is handed on -- its headers hold
-    // -- and opens nothing; the keyring opens nothing either, asks for
-    // nothing, says how the vault is recovered, and the machine stops.
-    let Started { machine, .. } = sealed.started(&at, &the_firmware(&at, true));
+/// Another Secure Boot state for the machine of `sealed` in `at`: the seal
+/// is handed on -- its headers hold -- and opens nothing; the keyring opens
+/// nothing either, asks for nothing, says how the vault is recovered, and
+/// the machine stops before its daemon starts.
+fn opened_by_nothing_under_another_secure_boot_state(sealed: &Sealed, at: &std::path::Path) {
+    let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
     let refused = plain(&machine.waiting_for(
         "reboot: System halted",
         Timeout::Boot.duration(),
@@ -167,7 +172,11 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     ] {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
-    for line in ["TESTD summary", "atomos-ask-password-serial"] {
-        assert!(!refused.contains(line), "{line}:\n{}", tail(&refused));
-    }
+    assert!(
+        !refused.contains("atomos-ask-password-serial"),
+        "asked for a passphrase:\n{}",
+        tail(&refused)
+    );
+    // Stopped before its daemon started: it answered nothing.
+    assert_eq!(machine.answered(), "", "{}", tail(&refused));
 }

@@ -606,7 +606,7 @@ itself.
 
 ## What it says
 
-One line per claim on standard output — the answer, the claim, where in the
+One line per claim on its line ([below](#said-on-its-line)) — the answer, the claim, where in the
 configuration it came from in brackets, and after a tab what there is to say
 about it, then the values the answer has, how long asking took among them on
 every line the daemon writes — and a summary:
@@ -647,16 +647,6 @@ no other name, a key twice or out of its order, or a `took` that is not a
 whole number of digits is no answer; a reader that meets one says the claim
 was not answered, never that it held.
 
-**A line another writer broke into.** A serial console prints what the
-kernel and systemd say where it comes, in the middle of a daemon's line as
-well: `[  116.571905] loop0: detected capacity change ...` right after an
-answer's origin, its values on a later line (the project's acceptance test,
-2026-12-22). Such a line begins with `[`. Where it follows the origin, or
-stands in a field that is no field of the answer's, the answer is what came
-before it -- its verdict, its claim and what values it had said -- and the
-rest is the other writer's. The daemon writes each answer as one line; the
-console is what splits it.
-
 The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |
@@ -688,6 +678,89 @@ A line of the claims file it cannot read is a failure of its own,
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is
 not a failure here and is not a pass anywhere: the harness that *can* answer it
 is the one that has to.
+
+### Said on its line
+
+Every line the daemon says -- each answer, each summary, a round's, a
+breaking run's and the prober's lines, what came of what it was asked, and
+[what its pools hold](#what-its-pools-hold) -- goes to its unit's journal,
+for people, and, where whoever runs the machine gave it a line (the port
+it is [asked on](#asked-on-its-line), `de.ts13.atomos.testd`), as one record on
+that line, for the harness. Never on the serial console: the kernel,
+journald's forwarding and systemd write there where they please, and a line
+read back from it was found cut by another's words (`[  116.571905] loop0:
+detected capacity change ...` after an answer's origin, 2026-12-22), or gone
+-- six answers lost (the desktop's tests, 2026-12-24) while the daemon's
+own summary said each was answered. Seen in both captures: the lines went
+as `serial-getty@ttyS0.service` began, five seconds after it was queued
+(`Type=idle`), its terminal reset written onto the line (`ESC[!p ESC]104
+BEL ESC[?7h`, then a size query); and a line that ended in the middle of a
+path, its rest never shown. Documented (systemd.exec(5), systemd 257): the
+unit resets the terminal before it runs (`TTYReset=`) and disconnects
+every client that opened it (`TTYVHangup=`), journald's descriptor among
+them, whose next write is refused. Inferred, not read in systemd's source:
+that the reset also flushes the line (`tcflush(TCIOFLUSH)`), throwing away
+what journald had written and the line had not yet sent. The unit stays as
+Debian ships it, with no setting beside it: the console is a person's, and
+the daemon's line is the one way the harness hears it. The console still
+shows the daemon's lines, as journald forwards them on a test image's
+command line; nothing reads them there.
+
+The first line the daemon says each time it starts is `TESTD booted
+<boot ID>` (the kernel's, `/proc/sys/kernel/random/boot_id`), so that the
+answers of a machine started more than once are told apart by what the
+daemon said, never by when the console showed a start: a boot's answers
+run from its `booted` line to the next one with another ID
+(`atomos_test_world::answer::boots`).
+
+A record (`atomos_test_world::record`, one definition for the daemon that
+writes it and for `atomos test` and the test kit that read it):
+
+```text
+record   = RS length SP checksum SP payload LF
+RS       = %x1E            ; ASCII's record separator
+length   = 1*7DIGIT        ; the payload's octets, decimal, no leading zero
+checksum = 8HEXDIG         ; CRC-32 (IEEE 802.3) of the payload, lower case
+payload  = *OCTET          ; the line, UTF-8, as the daemon says it
+```
+
+A payload is at most a mebibyte. The length says where the line ends; the
+separator says where a record begins, so that a reader finds the next
+record after anything that is none; the checksum says the line is the one
+written. A line holds no line break: one in what the daemon says -- a
+command's complaint -- is folded into `; `, as a failed command's lines
+are. The daemon holds the port's writer while it writes a record: no two
+of its threads write into each other's records. The port is opened as the
+daemon says its first line; one that has not opened within a minute of
+that is said in its journal, and the daemon answers without it. The
+journal's line is written and let go before the record waits for the
+port: a record held by a harness not yet on the line keeps no other line
+of the daemon's from the journal.
+
+The harness connects to the port as the machine starts and reads it for the
+machine's life: Linux's `virtio_console` holds the daemon's write while
+nobody is on the other end, so a record waits rather than being lost, and a
+daemon whose line nobody reads stops at its first word. QEMU logs every
+octet the daemon writes there (`logfile=`), beside the serial line's own
+log: `testd.log` in a test's workspace, `<machine>.testd.log` in a run's
+directory, which a failed run keeps. A reader takes the log's whole records
+in order; octets that are no record -- a separator with no header, a
+checksum that refuses its payload, a record cut short and followed by
+another -- are never read as a line, and fail the reading, naming the log,
+where the octets are and why: the daemon is the line's one writer, so
+octets that are no record are a defect or a reset, and a line lost so may
+be just the one whose absence a test asserts. A reset the test causes
+itself -- the test kit's `Machine::reset`, a power cut, a disturbance of
+`atomos test` -- is declared as it is caused, and excuses one stretch: the
+record that reset cut, the first damage after the last whole record before
+it, and only where it ends before the next boot's `booted` line and is
+what a record cut short comes to (cut short, or the next record's octets
+read as its header, its end or its checked payload). A reset that cut
+nothing excuses nothing later; octets with no separator, a length no
+record has and a payload of no text are never excused. One reckoning,
+`atomos_test_world::lost`, serves both readers. A record not yet whole at
+the end is waited for while the machine runs; once its QEMU has ended, it
+is damage like any other.
 
 ### Breaking what it asked
 
@@ -1469,7 +1542,7 @@ a hub that renamed an older snapshot would.
 ### What its pools hold
 
 After each summary -- of a round, and of the breaking run -- a machine with
-ZFS says on its console what its pools hold, a line each: `ZFS after <the
+ZFS says on its line what its pools hold, a line each: `ZFS after <the
 round or the breaking run>`, then `ZFS list` and every dataset, snapshot and
 bookmark by its name, GUID, the transaction group it was made in and how
 many holds it has (`zfs list -H -p -t all -o name,guid,createtxg,userrefs`),
@@ -1481,7 +1554,7 @@ said with why. The
 daemon's own tests look for a device no machine has, so that they never list
 the pools of the host they run on. Nothing parses these lines: they are
 evidence. A
-run that failed keeps each machine's serial line, its journal on it, so
+run that failed keeps the log of each machine's line, and its serial line, so
 that what a backup was -- which generation a hub received, which snapshot
 held it, which GUID a rename carried -- is read from the run itself, of
 both machines, rather than guessed (Q-454). A machine without ZFS says

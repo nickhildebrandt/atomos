@@ -241,11 +241,14 @@ fn booted_with_the_signer() -> String {
                 memory: machine::mebibytes(1024),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
+                // Its daemon's line, which its summary comes back on.
+                ports: vec![atomos_testkit::qemu::asked(&at)],
                 ..described(&at)
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    acceptance::booted::reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

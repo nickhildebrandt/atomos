@@ -11,7 +11,7 @@ use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_test_world::answer::Speaker;
 
-use super::booting::{refusals, starting_the_prober};
+use super::booting::{refusals, standing_on_its_wires, starting_the_prober};
 use super::record::Listening;
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{
@@ -19,7 +19,7 @@ use super::telling::{
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED,
-    PROBER_STARTED, PROBING, STANDING, qemu, report,
+    PROBER_STARTED, PROBING, qemu, report,
 };
 
 /// The step the prober breaks what it asks in.
@@ -57,7 +57,9 @@ pub(super) fn broken_by(
     route.plan();
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || standing_on_its_wires(prober, run))?),
+        (Some(step), Some(prober)) => {
+            Some(route.run(step, || standing_on_its_wires(prober.start(run, run)?))?)
+        }
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run, run))?;
@@ -112,6 +114,7 @@ pub(super) fn broken_by(
             )
         })?;
     }
+    let console = running.console()?.len();
     let said = route.run(breaking, || {
         let from = running.said()?.len();
         running.tell("break")?;
@@ -135,44 +138,53 @@ pub(super) fn broken_by(
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
     none_refused(&refusals(&mut running, carried)?, display)?;
-    Ok(told_while_broken(output, display, said) + &asked_from_the_networks)
+    told_while_broken(
+        output,
+        display,
+        running.console()?.get(console..).unwrap_or_default(),
+    );
+    Ok(said + &asked_from_the_networks)
 }
 
-/// `said`, the breaking run's console, once [`while_broken`]'s lines are
-/// said for each claim of it that held while broken or was not mended: what
-/// `display` did while it was broken -- who started or stopped what, and
-/// when -- relayed as the console said it.
-fn told_while_broken(output: &Output, display: &str, said: String) -> String {
-    for (id, lines) in while_broken(&said) {
+/// [`while_broken`]'s lines of `console`, what the breaking run's console
+/// said while the image broke its claims, said for each claim that held
+/// while broken or was not mended: what `display` did while it was broken
+/// -- who started or stopped what, and when -- relayed as the console said
+/// it.
+fn told_while_broken(output: &Output, display: &str, console: &str) {
+    for (id, lines) in while_broken(console) {
         output.note(&format!(
             "what {display}'s console said while {id} was broken, its last {} lines:",
             lines.len()
         ));
         output.relayed(&lines.join("\n"));
     }
-    said
 }
 
 /// How many of the console's lines a claim that held while broken, or was
 /// not mended, is said with at most: the last, nearest its outcome.
 const CONSOLE_WHILE_BROKEN: usize = 40;
 
-/// For each claim of the breaking run's console `said` that held while
-/// broken or was not mended, the console's lines between the daemon's line
-/// before its outcome and its outcome, the daemon's own lines left out: the
-/// journal's lines -- the console carries them -- of the unit it broke and
-/// of every unit beside it, the last [`CONSOLE_WHILE_BROKEN`] of them. A breaker
-/// that went wrong is said with what started, stopped or asked for what
-/// while it ran, so that what went wrong is read rather than guessed.
-fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
+/// For each claim of the breaking run's `console` that held while broken or
+/// was not mended, the console's lines between the daemon's line before its
+/// outcome and its outcome, the daemon's own lines left out: the journal's
+/// lines -- the console carries them, the daemon's among them, as the
+/// journal forwards them -- of the unit it broke and of every unit beside
+/// it, the last [`CONSOLE_WHILE_BROKEN`] of them. A breaker that went wrong
+/// is said with what started, stopped or asked for what while it ran, so
+/// that what went wrong is read rather than guessed. The console is no
+/// answer: a daemon's line the console cut only moves where these lines
+/// begin.
+fn while_broken(console: &str) -> Vec<(String, Vec<&str>)> {
     let mut found = Vec::new();
     let mut since: Vec<&str> = Vec::new();
-    for line in said.lines() {
-        if !line.contains("TESTD ") {
+    for line in console.lines() {
+        // The daemon's line as the journal forwards it, after its stamp.
+        let Some(at) = line.find("TESTD ") else {
             since.push(line);
             continue;
-        }
-        if let Some(claim) = report::broken(line) {
+        };
+        if let Some(claim) = report::broken(&line[at..]) {
             if matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)) {
                 let from = since.len().saturating_sub(CONSOLE_WHILE_BROKEN);
                 found.push((claim.id, since.split_off(from)));
@@ -227,21 +239,6 @@ fn each_from_a_network(
         lines.push('\n');
     }
     Ok(lines)
-}
-
-/// The prober started from `run` for the breaking boot, and standing on
-/// every wire once it says so.
-fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running, Error> {
-    let mut running = prober.start(run, run)?;
-    last_said(
-        &mut running,
-        "the prober",
-        "standing on its wires",
-        STANDING,
-        "TESTD probed ",
-        |said| said.contains("TESTD probing"),
-    )?;
-    Ok(running)
 }
 
 /// What the prober breaks from the networks, where it does: what held as
@@ -564,11 +561,8 @@ mod tests {
             while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\n"),
             []
         );
-        // Said, and the console handed on whole.
-        assert_eq!(
-            told_while_broken(&Output::new(false), "gw.efi", said.to_owned()),
-            said
-        );
+        // Said, a note and the lines for each.
+        told_while_broken(&Output::new(false), "gw.efi", said);
     }
 
     #[test]

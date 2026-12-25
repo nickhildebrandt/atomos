@@ -17,7 +17,8 @@
 //! field had drifted the same way, apart on what a backslash before any other
 //! character is. No crate both sides may reach held either (§5d rule 28), so
 //! this one holds both: each kind of line, by its word and the number of its
-//! fields, and how a field is escaped. It depends on nothing of this project.
+//! fields, and how a field is escaped. It depends on nothing of this project
+//! but the one CRC-32 its records are checked with (`atomos-crc`).
 //!
 //! ## The line
 //!
@@ -46,7 +47,12 @@
 //!
 //! What the test daemon says of each claim, inside the machine and as the
 //! prober, is a line `atomos test` reads its record of the run from; that
-//! line is held here too ([`answer`]).
+//! line is held here too ([`answer`]). Each line the daemon says travels to
+//! the harness as a record on its own port, never on the serial console
+//! other writers share ([`record`]): the daemon writes it, `atomos test`
+//! and the test kit read it, by one definition. What of a daemon's log is
+//! lost -- what is no record, but the one stretch a reset the test declared
+//! may cut -- is reckoned once for both readers too ([`lost`]).
 //!
 //! ## The claims a test selects
 //!
@@ -70,6 +76,8 @@
 
 pub mod answer;
 pub mod clock;
+pub mod lost;
+pub mod record;
 pub mod selection;
 
 /// A kind of line the world holds.

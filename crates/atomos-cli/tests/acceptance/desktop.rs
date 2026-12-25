@@ -1483,12 +1483,8 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     // The image's claims answered first: one of them kills the workload and
     // starts it again (`layers:lower_layers_serve`), the person's session
     // among it, which a screen read meanwhile would see go.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("TESTD summary"),
-        "the image's claims were not all answered:\n{}",
-        tail(&said)
-    );
+    // That its summary was said is asserted there.
+    crate::acceptance::booted::reported_at(machine, 0, Timeout::Boot.duration());
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come

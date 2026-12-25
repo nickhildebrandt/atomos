@@ -13,11 +13,11 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
-use atomos_testkit::qemu::{Machine, booted_from, described, failing, plain};
+use atomos_testkit::qemu::{Machine, asked, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should_on;
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::building::{
     Starting, around, built, created_on_its_member, enrolled_firmware, installer_written,
     listed_on, output, shipped, signed_as_built, signing_keys,
@@ -272,7 +272,7 @@ pub(crate) fn broken_again(
         &listed_on(file),
         Starting::Disk(file),
     );
-    let machine = Machine::start(
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), at),
         at,
         &machine::Machine {
@@ -285,15 +285,19 @@ pub(crate) fn broken_again(
                     &untrue.iter().map(|(claim, _)| *claim).collect::<Vec<_>>(),
                 ))
                 .collect(),
+            // Its daemon's line: what it answers comes back on it, and it
+            // breaks what it claims once told to there.
+            ports: vec![asked(at)],
             ..like
         },
     );
-    // As its holding boot is held: every claim, every unit.
-    broke_as_it_should_on(
-        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
-        untrue,
-        unbreakable,
-    );
+    // As its holding boot is held: every claim, every unit -- what the
+    // console said until its daemon's first summary, before anything was
+    // broken.
+    reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
+    let _ = machine.broken(Timeout::Scenario.duration());
+    broke_as_it_should_on(&said, &machine.answered(), untrue, unbreakable);
 }
 
 /// Wait until root logs in to `machine` at `port` by `key`: once sshd
@@ -490,16 +494,20 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
                 block: sector.block(),
                 ..booted_from(&started_from)
             }],
+            ports: vec![asked(&place)],
             ..described(&place)
         },
     );
+    // Its one start's, every answer its summary counts read; systemd reached
+    // its target before the daemon, which starts after it, answered.
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     created_on_its_member(&said, "data", &disk, "/dev/vda");
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));

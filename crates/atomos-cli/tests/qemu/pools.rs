@@ -14,11 +14,13 @@
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
+use atomos_testkit::qemu::{
+    Machine, asked, booted_from, card, credential, described, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
 };
 use crate::acceptance::building::{
     built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys,
@@ -80,13 +82,16 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                     credentials: vec![credential("atomos.vault", &own)],
+                    // Its daemon's line, which its answers come back on.
+                    ports: vec![asked(&workspace)],
                     ..described(&workspace)
                 },
             )
         });
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+        let said = plain(&machine.said());
         it_handed_over(&said);
-        let answers = reported(&said);
+        let answers = reported(&answered);
         for claim in [
             "storage:early_encrypted/data",
             "storage:early_key_sealed/data",
@@ -105,10 +110,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     .iter()
                     .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
                 "{claim} was not answered on the {name} boot:\n{}",
-                tail(&said)
+                tail(&answered)
             );
         }
-        every_claim_it_makes_about_itself(&said, &[], 20);
+        every_claim_it_makes_about_itself(&answered, &[], 20);
         let key = at.join("keys/ssh-root");
         root_logs_in(&machine, port, &key);
         let (read, sealed) = logged_in_as(

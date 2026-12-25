@@ -228,13 +228,15 @@ fn seen(
 
 /// The warning that the prober of the run in `run` doubts itself: its
 /// claims about itself did not all hold, so what it answered may be wrong
-/// too, and its serial log says what it said.
+/// too, and its daemon's line says what it said, its console what the
+/// machine did meanwhile.
 fn doubting(run: &Path) -> Warning {
     Warning::new(
         &warnings::PROBER_DOUBTS_ITSELF,
         format!(
             "the prober's claims about itself did not all hold, so what it answered may be wrong \
-             too: what it said is in {}",
+             too: what it said is in {}, and its console in {}",
+            run.join("prober.testd.log").display(),
             run.join("prober.serial.log").display()
         ),
     )
@@ -450,10 +452,36 @@ mod tests {
         frame
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (docs/cli.md's disturbances: the run fails, naming where both machines' lines are kept).
+    #[test]
+    fn a_machine_that_did_not_come_back_whole_from_what_was_done_to_it_fails_the_run() {
+        // Partition: nothing done, all of it come back from, and some of it
+        // not. Oracle: docs/cli.md's disturbances -- a machine that does not
+        // come back whole fails, saying how many and where both machines'
+        // words are kept.
+        use super::super::disturbing::Disturbance;
+        use super::super::disturbing::tests::disturbed;
+        let output = Output::new(false);
+        let run = std::path::Path::new("/run/gw");
+        super::came_back(&output, "gw.efi", &[], run).expect("nothing done");
+        let whole = [disturbed(Disturbance::Reset, &[])];
+        super::came_back(&output, "gw.efi", &whole, run).expect("come back whole");
+        let lost = [
+            disturbed(Disturbance::Reset, &[]),
+            disturbed(Disturbance::Reboot, &[("a:one", "a.one:1")]),
+        ];
+        let refused = super::came_back(&output, "gw.efi", &lost, run).expect_err("not whole");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "gw.efi did not hold through, or come back whole from, 1 of what was done to it; \
+             what both machines said is kept in /run/gw"
+        );
+    }
+
     #[test]
     fn a_prober_that_doubts_itself_is_warned_of_with_where_it_said_so() {
         // Oracle: docs/warnings, prober-doubts-itself -- the warning names
-        // the prober's serial log in the run's directory.
+        // the prober's daemon's line and its console in the run's directory.
         let warning = super::doubting(std::path::Path::new("/run/gw"));
         assert_eq!(
             warning.entry,
@@ -462,7 +490,8 @@ mod tests {
         assert_eq!(
             warning.text,
             "the prober's claims about itself did not all hold, so what it answered may be wrong \
-             too: what it said is in /run/gw/prober.serial.log"
+             too: what it said is in /run/gw/prober.testd.log, and its console in \
+             /run/gw/prober.serial.log"
         );
     }
 

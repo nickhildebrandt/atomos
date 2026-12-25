@@ -19,18 +19,18 @@ crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/program.rs	48
 crates/atomos-cli/src/reading.rs	8
-crates/atomos-cli/src/testing/booting.rs	366
-crates/atomos-cli/src/testing/breaking.rs	174
+crates/atomos-cli/src/testing/booting.rs	354
+crates/atomos-cli/src/testing/breaking.rs	168
 crates/atomos-cli/src/testing/building.rs	44
 crates/atomos-cli/src/testing/disturbing.rs	185
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	121
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu.rs	45
+crates/atomos-cli/src/testing/qemu/mod.rs	29
 crates/atomos-cli/src/testing/report.rs	2
-crates/atomos-cli/src/testing/running.rs	151
+crates/atomos-cli/src/testing/running.rs	133
 crates/atomos-cli/src/testing/switch.rs	8
-crates/atomos-cli/src/testing/telling.rs	47
+crates/atomos-cli/src/testing/telling.rs	32
 crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault/mod.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
@@ -101,12 +101,12 @@ crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, whi
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
 crates/atomos-testd/src/answer/mod.rs	60
 crates/atomos-testd/src/answer/running.rs	1
-crates/atomos-testd/src/asked.rs	27
+crates/atomos-testd/src/asked.rs	22
 crates/atomos-testd/src/breaking.rs	29
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
-crates/atomos-testd/src/full.rs	11
-crates/atomos-testd/src/main.rs	28	open: M0.101, the daemon in a booted test image only: the breaking run after the round (165-166) breaks the units of the machine it runs on; the arms of the line from the host (181-226) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (230) ends the image's round; ask-time's answer (628) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
+crates/atomos-testd/src/full.rs	10
+crates/atomos-testd/src/main.rs	23	open: M0.101, the daemon in a booted test image only: the breaking run after the round (165-166) breaks the units of the machine it runs on; the arms of the line from the host (181-226) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (230) ends the image's round; ask-time's answer (628) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133
@@ -127,7 +127,7 @@ crates/atomos-testd/src/radios.rs	129
 crates/atomos-testd/src/tls.rs	14
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	46
+crates/atomos-testkit/src/qemu/mod.rs	36
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29

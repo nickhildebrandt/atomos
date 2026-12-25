@@ -228,8 +228,12 @@ impl Machine {
                 told.extend([
                     "-chardev".to_owned(),
                     format!(
-                        "socket,id=port{index},fd={},server=on,wait=off",
-                        serving.served(&self.directory, &port.socket)?
+                        "socket,id=port{index},fd={},server=on,wait=off{}",
+                        serving.served(&self.directory, &port.socket)?,
+                        match &port.log {
+                            Some(log) => format!(",logfile={},logappend=on", quoted(log)?),
+                            None => String::new(),
+                        }
                     ),
                     "-device".to_owned(),
                     format!(

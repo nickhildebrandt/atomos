@@ -182,8 +182,12 @@ pub(crate) struct Evidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kept {
-    /// A machine's serial console: the daemon's lines, the kernel's and the
-    /// journal's.
+    /// What a machine's test daemon said on its own line, a record each
+    /// (docs/boot/testd.md, "Said on its line"): the answers as they were
+    /// read.
+    DaemonLog,
+    /// A machine's serial console: the kernel's lines and the journal's,
+    /// the daemon's among them as the journal forwards them.
     SerialLog,
     /// Every frame of a card of the machine's, as pcap.
     Capture,
@@ -196,7 +200,7 @@ impl Kept {
     /// Its media type, as an attachment names it.
     pub(crate) const fn media_type(self) -> &'static str {
         match self {
-            Self::SerialLog | Self::ProviderLog => "text/plain",
+            Self::DaemonLog | Self::SerialLog | Self::ProviderLog => "text/plain",
             Self::Capture => "application/vnd.tcpdump.pcap",
         }
     }
@@ -405,10 +409,10 @@ impl Subject {
     }
 
     /// The files kept of `asker`'s answers in `phase` that are there now:
-    /// the daemon's console where a daemon answered, and every card's
-    /// frames and every provider's log where the answer is about what
-    /// crossed the wires -- the prober's or the run's. None where nobody
-    /// answered.
+    /// the daemon's line and the machine's console where a daemon answered,
+    /// and every card's frames and every provider's log where the answer is
+    /// about what crossed the wires -- the prober's or the run's. None where
+    /// nobody answered.
     fn evidence(&self, phase: Phase, asker: Option<Asker>) -> Vec<Evidence> {
         let at = match phase {
             Phase::Breaking => self.run.join("broken"),
@@ -416,20 +420,25 @@ impl Subject {
         };
         // The breaking run's both: the prober breaks what it asks while it
         // asks, and the machine says how each came out.
-        let consoles: &[&str] = match (phase, asker) {
-            (Phase::Breaking, _) => &["image.serial.log", "prober.serial.log"],
-            (_, Some(Asker::Machine)) => &["image.serial.log"],
-            (_, Some(Asker::Prober)) => &["prober.serial.log"],
+        let machines: &[&str] = match (phase, asker) {
+            (Phase::Breaking, _) => &["image", "prober"],
+            (_, Some(Asker::Machine)) => &["image"],
+            (_, Some(Asker::Prober)) => &["prober"],
             (_, Some(Asker::Run) | None) => &[],
         };
-        let mut kept: Vec<Evidence> = consoles
+        let mut kept: Vec<Evidence> = machines
             .iter()
-            .map(|console| at.join(console))
-            .filter(|path| path.is_file())
-            .map(|path| Evidence {
-                what: Kept::SerialLog,
-                path,
+            .flat_map(|machine| {
+                [
+                    (Kept::DaemonLog, format!("{machine}.testd.log")),
+                    (Kept::SerialLog, format!("{machine}.serial.log")),
+                ]
             })
+            .map(|(what, file)| Evidence {
+                what,
+                path: at.join(file),
+            })
+            .filter(|kept| kept.path.is_file())
             .collect();
         // Each card's and each provider's, from the first, up to the first
         // a run kept none of.
@@ -1154,13 +1163,11 @@ mod tests {
         tests:left\t4\ttests.left:30:7\tpath-is\t/x\tfile\n\
         wires:crossed/lan\t4\tnetworks.lan:9\tframes-crossed\tlan\n";
 
-    /// What the machine's daemon said of them, as `docs/boot/testd.md`
-    /// writes its lines, with what a console puts around them: the kernel's
-    /// time, the journal's prefix, a carriage return.
-    const IMAGE: &str = "[    3.1] Welcome to gw!\n\
-        TESTD failed tests:forwarding-off [tests.forwarding-off:14:7]\t/proc/sys/net/ipv4/ip_forward holds \"1\"\ttook=3\texpected=0\tfound=1\n\
-        TESTD ok system:hostname/live [hostname:4]\t\ttook=1\r\n\
-        [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing answered\ttook=2004\texpected=an address\n\
+    /// What the machine's daemon said of them on its line, as
+    /// `docs/boot/testd.md` writes its lines.
+    const IMAGE: &str = "TESTD failed tests:forwarding-off [tests.forwarding-off:14:7]\t/proc/sys/net/ipv4/ip_forward holds \"1\"\ttook=3\texpected=0\tfound=1\n\
+        TESTD ok system:hostname/live [hostname:4]\t\ttook=1\n\
+        TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing answered\ttook=2004\texpected=an address\n\
         TESTD elsewhere tests:portal [tests.portal:20:7]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\ttook=0\n\
@@ -1202,8 +1209,9 @@ mod tests {
         report::answers(CLAIMS, (IMAGE, PROBER), (&left, &here))
     }
 
-    /// A run's directory, with what a failed run keeps: both consoles and
-    /// two cards' frames, and the breaking run's console beside them.
+    /// A run's directory, with what a failed run keeps: both daemons' lines
+    /// and consoles and two cards' frames, and the breaking run's beside
+    /// them -- the breaking prober's daemon's line not kept.
     pub(super) fn kept_run() -> tempfile::TempDir {
         let run = tempfile::Builder::new()
             .prefix("atomos-record-")
@@ -1211,11 +1219,14 @@ mod tests {
             .expect("a directory of the test's own");
         std::fs::create_dir(run.path().join("broken")).expect("made");
         for kept in [
+            "image.testd.log",
             "image.serial.log",
+            "prober.testd.log",
             "prober.serial.log",
             "card0.pcap",
             "card1.pcap",
             "provider0.log",
+            "broken/image.testd.log",
             "broken/image.serial.log",
             "broken/prober.serial.log",
         ] {
@@ -1477,7 +1488,10 @@ mod tests {
             };
             assert_eq!(
                 evidence("tests:forwarding-off"),
-                [(Kept::SerialLog, "image.serial.log".to_owned())]
+                [
+                    (Kept::DaemonLog, "image.testd.log".to_owned()),
+                    (Kept::SerialLog, "image.serial.log".to_owned())
+                ]
             );
             assert_eq!(
                 evidence("wires:crossed/lan"),
@@ -1525,7 +1539,7 @@ mod tests {
                 ),
             ];
             // As the breaking daemon says them, each read back as the run
-            // reads its console.
+            // reads its line.
             let said: String = came
                 .iter()
                 .map(|(id, origin, broken)| report::broken_line(id, origin, broken) + "\n")
@@ -1578,6 +1592,7 @@ mod tests {
                     Outcome::HeldWhileBroken | Outcome::Failed => assert_eq!(
                         kept,
                         [
+                            &run.path().join("broken/image.testd.log"),
                             &run.path().join("broken/image.serial.log"),
                             &run.path().join("broken/prober.serial.log")
                         ],
@@ -1689,7 +1704,7 @@ mod tests {
                     .iter()
                     .map(|kept| kept.what)
                     .collect::<Vec<_>>(),
-                [Kept::SerialLog]
+                [Kept::DaemonLog, Kept::SerialLog]
             );
             // The prober's line of the first round is kept as it was, and
             // its evidence is the prober's.
@@ -1700,6 +1715,7 @@ mod tests {
                     .map(|kept| kept.what)
                     .collect::<Vec<_>>(),
                 [
+                    Kept::DaemonLog,
                     Kept::SerialLog,
                     Kept::Capture,
                     Kept::Capture,
@@ -2002,7 +2018,7 @@ mod tests {
                 phase: Phase::First,
                 kinds: &kinds,
             };
-            for line in IMAGE.lines().take(3) {
+            for line in IMAGE.lines().take(2) {
                 listening.heard(line);
             }
             let streamed = |events: &[Value], said: &str| -> Vec<String> {
@@ -2368,7 +2384,12 @@ mod tests {
             ),
             collection::vec(
                 (
-                    sample::select(vec![Kept::SerialLog, Kept::Capture, Kept::ProviderLog]),
+                    sample::select(vec![
+                        Kept::DaemonLog,
+                        Kept::SerialLog,
+                        Kept::Capture,
+                        Kept::ProviderLog,
+                    ]),
                     "/run/[a-z]{1,6}/[a-z0-9.]{1,10}",
                 ),
                 0..3,

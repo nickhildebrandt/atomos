@@ -2470,7 +2470,7 @@ it, as its summary says. Each entry holds:
 | `reason` | Why, as the daemon said it |
 | `expected`, `found` | The value the claim expects and the one found, where its kind has them and the claim did not hold -- a latency's always: a file's contents, a page's status, a name's addresses, a latency, the room on a disk or in memory -- never a file's text a `contains` test looked for, which may hold a secret beside it ([the daemon's line](boot/testd.md#what-it-says)) |
 | `asked_by`, `from`, `duration_ms` | Who answered it -- `machine`, its daemon; `prober`, from the network `from` names; `run`, what crossed the wires or what the build wrote -- and how long asking took, where it was measured |
-| `evidence` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: the daemon's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both consoles of the breaking run. A run's directory is kept only when something failed. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
+| `evidence` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: what the daemon said on its line (`<machine>.testd.log`, docs/boot/testd.md, "Said on its line") and the machine's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both daemons' lines and both consoles of the breaking run. A run's directory is kept only when something failed. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'`. A claim cannot be asked alone yet: that waits for the selection of [filtersets](planning/roadmap.md) (M0.76), and no flag stands in for it |
 | `verifies` | The requirements it verifies, by their ids, where it names any; none names one yet |
 
@@ -2723,8 +2723,9 @@ crosses between two networks — the prober asks.
 
 **When a claim fails**, it is listed with the declaration it came from — the
 field and the line of the configuration the image was built from — and what was
-found, and the command exits with 1, saying where what both machines said on
-their serial lines is kept: under `test/` in the cache. When nothing fails,
+found, and the command exits with 1, saying where what both machines said is
+kept -- their daemons' lines and their serial lines (docs/boot/testd.md, "Said
+on its line"): under `test/` in the cache. When nothing fails,
 that is removed.
 
 | Option | |

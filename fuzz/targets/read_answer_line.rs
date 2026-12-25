@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A line of a test daemon's console read as an answer (`docs/boot/testd.md`,
-//! "What it says"), as `atomos test` reads the machine's daemon and the
-//! prober off their serial consoles (§7: every parser boundary): a verdict,
+//! A line of a test daemon's read as an answer (`docs/boot/testd.md`, "What
+//! it says"), as `atomos test` reads each one the machine's daemon and the
+//! prober say on their lines (§7: every parser boundary): a verdict,
 //! a claim and its origin, the reason and the values expected and found --
 //! or no answer, never a panic; each read written back on one line and read
 //! again as itself.
 
 use atomos_test_world::answer::Answer;
 
-/// One run: the bytes read as a line of a console, and what is read written
+/// One run: the bytes read as a daemon's line, and what is read written
 /// back and read again.
 fn exercise(data: &[u8]) {
     let line = String::from_utf8_lossy(data);

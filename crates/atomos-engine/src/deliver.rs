@@ -2005,10 +2005,12 @@ fn test_layer(
          # Apart from every unit of the machine's, as the test's own: what a\n\
          # claim about the machine's processes passes over.\n\
          Slice={TEST_SLICE}\n\
-         # On the console as well as in the journal: the harness reads a\n\
-         # serial line and cannot log in to ask.\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
+         # In the journal, which a test image forwards to the console for\n\
+         # people: the harness reads what it says on its own line\n\
+         # (docs/boot/testd.md, \"Said on its line\"), never on the console,\n\
+         # which the kernel and systemd write into.\n\
+         StandardOutput=journal\n\
+         StandardError=journal\n\
          ExecStart={DAEMON} {CLAIMS}\n\
          {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
          against them\n\

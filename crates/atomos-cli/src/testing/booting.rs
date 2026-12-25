@@ -519,9 +519,9 @@ impl Boot<'_> {
 }
 
 /// The directory in the run's `at` the project's other machines keep their
-/// files in -- disks, firmware variables, TPMs, serial lines -- only this
-/// user's, as the run's is: a machine of the project may be called what the
-/// image or the prober is, and none of its files is theirs.
+/// files in -- disks, firmware variables, TPMs, serial and daemons' lines --
+/// only this user's, as the run's is: a machine of the project may be called
+/// what the image or the prober is, and none of its files is theirs.
 ///
 /// # Errors
 ///
@@ -865,9 +865,13 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
         && !failed(prober_said, Speaker::Prober)
 }
 
-/// The prober started, once it says it stands on its wires.
-fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
-    let mut running = prober.start(run, run)?;
+/// `running`, the prober just started, once it says it stands on its wires:
+/// at the first boot and the breaking run's alike.
+///
+/// # Errors
+///
+/// It said it could ask nothing, or as [`Running::until`].
+pub(super) fn standing_on_its_wires(mut running: Running) -> Result<Running, Error> {
     last_said(
         &mut running,
         "the prober",
@@ -925,7 +929,9 @@ pub(super) fn asked_by_both(
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
+        (Some(step), Some(prober)) => {
+            Some(route.run(step, || standing_on_its_wires(prober.start(run, run)?))?)
+        }
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run, run))?;
@@ -1049,7 +1055,40 @@ mod tests {
     use atomos_secret::SecretBox;
     use atomos_test_world::answer::Speaker;
 
+    use super::super::daemon_line::tests::say;
+    use super::super::qemu::tests::heard_on_a_stand_in;
     use super::super::tests::{wire, wired};
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (docs/boot/testd.md's `probing` and `probed nothing` lines, read on the daemon's line).
+    #[test]
+    fn the_prober_stands_once_it_says_so_and_one_that_can_ask_nothing_is_an_error() {
+        // Partition: the prober standing on its wires, and one that could
+        // stand on none. Oracle: docs/boot/testd.md's `probing` and
+        // `probed nothing` lines, read on its daemon's line.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        say(&at.join("testd.log"), &["TESTD probing: on every wire"]);
+        let mut standing =
+            super::standing_on_its_wires(heard_on_a_stand_in(at, &at.join("serial.log")))
+                .expect("standing");
+        assert_eq!(
+            standing.said().expect("read whole"),
+            "TESTD probing: on every wire\n"
+        );
+        drop(standing);
+        let other = tempfile::tempdir().expect("a directory of the test's own");
+        let at = other.path();
+        say(
+            &at.join("testd.log"),
+            &["TESTD probed nothing\tprivate: no card has the address 52:54:00:a1:00:01"],
+        );
+        let refused = super::standing_on_its_wires(heard_on_a_stand_in(at, &at.join("serial.log")))
+            .expect_err("it can ask nothing");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "the prober could ask nothing: private: no card has the address 52:54:00:a1:00:01"
+        );
+    }
 
     #[test]
     fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_nothing_handed() {

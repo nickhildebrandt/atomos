@@ -47,7 +47,7 @@ use atomos_qemu::machine::{Credential, Moment};
 use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported_at, tail};
 use crate::acceptance::pooled::{as_root, pooled_built, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 
@@ -261,9 +261,10 @@ fn started_at_its_clock(
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
     // The writer's units' claim waits out its two minutes for chrony, and
     // the time's claims theirs.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration() * 4);
+    let said = plain(&machine.said());
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
-    every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
+    every_claim_it_makes_about_itself(&answered, &UNSTARTED, 20);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root)
