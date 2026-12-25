@@ -1201,6 +1201,7 @@ entered by the block that adds it.
 | M3.180 | - | in force | owed: CONFIG |
 | M3.183 | - | in force | owed: CONFIG, CLI |
 | M3.136 | - | in force | REQ-RESOURCE-15, REQ-RESOURCE-18; owed: MODULE, BUILD |
+| M3.163 | - | in force | REQ-RESOURCE-1, REQ-RESOURCE-20, REQ-RESOURCE-21, REQ-RESOURCE-22 |
 | M3.175 | - | in force | owed: TEST |
 | M3.186 | - | in force | owed: CRYPTO, TEST |
 | M3.187 | - | in force | owed: TEST |

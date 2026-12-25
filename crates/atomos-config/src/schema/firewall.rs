@@ -55,6 +55,9 @@
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
 //! outside — there is no field for it.
 
+use std::num::NonZeroU16;
+
+use atomos_composition::{Port as SocketPort, SocketKey, Transport};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -318,6 +321,32 @@ impl Port {
     pub fn written(self) -> String {
         format!("{}/{}", self.protocol.word(), self.number)
     }
+
+    /// Whether a program answering on `self` and one answering on `other`
+    /// cannot both bind, each on every address the machine has, both
+    /// families, as a port declared alone is bound (the services, the
+    /// accesses and atomos's own openings say a port and nothing more): by
+    /// the kernel's own rule, [`SocketKey::overlaps`] (roadmap M3.163).
+    /// Port 0, which asks the kernel for any port, names no socket and
+    /// overlaps none.
+    #[must_use]
+    pub fn overlaps(self, other: Self) -> bool {
+        match (self.socket(), other.socket()) {
+            (Some(socket), Some(another)) => socket.overlaps(&another),
+            _ => false,
+        }
+    }
+
+    /// The socket a program answering on the port on every address the
+    /// machine has binds, where the port names one.
+    fn socket(self) -> Option<SocketKey> {
+        let transport = match self.protocol {
+            Protocol::Tcp => Transport::Tcp,
+            Protocol::Udp => Transport::Udp,
+        };
+        NonZeroU16::new(self.number)
+            .map(|number| SocketKey::opened(SocketPort { transport, number }))
+    }
 }
 
 /// `tcp/443`.
@@ -564,4 +593,36 @@ fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Er
         .at());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Port, Protocol};
+
+    /// Verifies: REQ-RESOURCE-22, the port rules' premise (`a_port_is_one_thing_s`,
+    /// `one_access_a_port`; roadmap M3.163, "with unchanged verdicts"): a
+    /// port declared alone is bound on every address of both families, so
+    /// two of them are refused together exactly where their protocols and
+    /// numbers are one. Technique: exhaustive over a boundary set of ports
+    /// of both protocols, port 0 among them. Oracle: specification (the
+    /// premise; and bind(2): port 0 asks the kernel for any free port, so
+    /// that it takes none another holds).
+    #[test]
+    fn two_ports_declared_alone_overlap_exactly_where_they_are_one_port() {
+        let ports: Vec<Port> = [Protocol::Tcp, Protocol::Udp]
+            .into_iter()
+            .flat_map(|protocol| [0, 1, 53, 51820, 65535].map(|number| Port { protocol, number }))
+            .collect();
+        for one in &ports {
+            for another in &ports {
+                assert_eq!(
+                    one.overlaps(*another),
+                    one == another && one.number != 0,
+                    "{} and {}",
+                    one.written(),
+                    another.written()
+                );
+            }
+        }
+    }
 }

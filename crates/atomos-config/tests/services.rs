@@ -380,6 +380,11 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
 /// The line `releases`' protocol is written on in `at_home(RELEASES)`.
 const PORT_LINE: u64 = 9;
 
+/// Verifies: REQ-RESOURCE-22 (a port the machine's for one service, as the
+/// overlap model judges two ports declared alone). Technique: scenario,
+/// the same protocol moved and the same number over another transport
+/// among its alternatives. Oracle: specification (a service binds its port
+/// on every address of both families).
 #[test]
 fn a_port_is_the_machine_s_for_one_service_alone() {
     let second = format!(
@@ -407,6 +412,10 @@ fn a_port_is_the_machine_s_for_one_service_alone() {
     }
 }
 
+/// Verifies: REQ-RESOURCE-22 (a service's port against atomos's own
+/// openings: SSH, a served network's resolver, a `WireGuard` access).
+/// Technique: scenario. Oracle: specification (one program binds a port on
+/// every address the machine has).
 #[test]
 fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     // SSH, on another network than the service: one program binds a port on
@@ -459,6 +468,9 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-22 (a service's port against a site link's).
+/// Technique: scenario. Oracle: specification (one program binds a port on
+/// every address the machine has).
 #[test]
 fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
     // A link is the project's: no line of the machine's file to name.

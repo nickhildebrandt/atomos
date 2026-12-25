@@ -21,12 +21,21 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# The overlap model held to the kernel (tests/overlap.rs, roadmap M3.163):
+# both sockets of each pair made, given their options and bound by the one
+# system-call crate, its errors as that crate's.
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# That test run again in namespaces of its own (`unshare`, `ip`) within a
+# deadline, and the configuration every property test runs by, its failing
+# cases kept beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # The record held to its canonical form over any composition (§7, §5d
 # rule 41).
 proptest = { workspace = true }
+# The overlap test's directory, where its Unix sockets are bound (§5d rule
+# 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -1174,7 +1174,7 @@ mod tests {
             "a/b",
             "a:b",
             "a b",
-            "x;reuse=1",
+            "x;reuseport=1",
             "a=b",
             "a\"b",
             "\u{e9}",
