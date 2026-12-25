@@ -206,6 +206,8 @@ crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(1)	a publication's pa
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
+crates/atomos-ingress/src/joined.rs	Duration::from_millis(50)	the deadline the wait for a bond's cards is given, its running out the test's subject: nothing announced, the look after it judged
+crates/atomos-ingress/tests/bond.rs	Duration::from_millis(200)	the deadline the wait for a bond's cards is given, its running out the test's subject: a card never enslaved, named once it ran out
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-network-manager/tests/common/supplicant.rs	Duration::from_millis(10)	the simulated supplicant's turn: how long it listens on the bus before it looks at its orders again; its end fails nothing
@@ -226,7 +228,6 @@ crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(3)	the ti
 crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(25)	the model's clock moved on past an expiry, a refresh waiting behind a barrier
 crates/atomos-varlink/tests/client.rs	Duration::from_millis(50)	the time a call is given, the subject: its end is the error the test expects
 crates/atomos-unbound-control/tests/exchange.rs	Duration::from_millis(200)	the time the client is given, its running out the test's subject: no answer, records not taken in
-crates/atomos-ingress/src/program.rs	Duration::from_millis(50)	how long a network on a bond waits for its cards in the test, which it must wait out
 crates/atomos-testd/src/ingress/units.rs	Duration::from_millis(50)	how long the stand-in's watch of a held network lasts, so that it looks more than once
 crates/atomos-oci/tests/fetch.rs	Duration::from_millis(10)	the pause before a transfer is asked again, the setting under test, shortened so that a test's retries take no seconds
 crates/atomos-oci/tests/fetch.rs	Duration::from_millis(100)	the least time a body is given, the setting under test: a transfer that stalls past it is asked again

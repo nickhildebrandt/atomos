@@ -5,16 +5,16 @@
 //! 0086), where the object lies in the image, the program's name, and its
 //! maps -- and where the program, its maps and its links are pinned, which
 //! the units that load and attach it and the service that writes its
-//! clients share. `tests/object.rs` holds them to the object the compiler
+//! clients share. atomos-ingress's `tests/object.rs` holds them to the object the compiler
 //! makes of the sources.
 
-use super::budgets::BUDGETS;
+use crate::budgets::BUDGETS;
 
 /// The program's sources, by the names the compiler is given them under:
 /// what the build compiles, as they are in this crate's `data/xdp`.
 pub const SOURCES: &[(&str, &[u8])] = &[
-    ("atomos.h", include_bytes!("../../data/xdp/atomos.h")),
-    ("ingress.c", include_bytes!("../../data/xdp/ingress.c")),
+    ("atomos.h", include_bytes!("../data/xdp/atomos.h")),
+    ("ingress.c", include_bytes!("../data/xdp/ingress.c")),
 ];
 
 /// The source the object is compiled from.
@@ -28,7 +28,7 @@ pub const OBJECT: &str = "/usr/lib/atomos/xdp/ingress.o";
 /// [`SOURCES`] with [`COMPILER_ARGUMENTS`], pinned, so that the object an
 /// image ships is the one its sources were reviewed as. The build refuses
 /// an object of any other (atomos-modules' `ingress`), the claim
-/// `ingress:attached` holds the image's to it, and `tests/object.rs` holds
+/// `ingress:attached` holds the image's to it, and atomos-ingress's `tests/object.rs` holds
 /// a compile of the sources to it; a change to the sources or to the
 /// compiler is a change to this, made by hand.
 pub const OBJECT_SHA256: &str = "898234656c9ab4a87d90c5490cb44f686ef91a75ad9b22382d9615677714392d";
@@ -217,7 +217,7 @@ pub const MAPS: [Map; 9] = [
 /// of more VLAN tags than the program reads behind, an IPv4 header the
 /// stack refuses, then one for each budget, at the budget's index after
 /// them (`DROPPED_*` in `ingress.c`). Only their number is the loader's:
-/// it sizes [`DROPPED`], which `tests/object.rs` holds to the object.
+/// it sizes [`DROPPED`], which atomos-ingress's `tests/object.rs` holds to the object.
 pub const REASONS: u32 = 6 + BUDGETS;
 
 #[cfg(test)]

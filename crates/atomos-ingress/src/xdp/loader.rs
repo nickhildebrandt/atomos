@@ -1,75 +1,120 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ingress program over aya (decision 0086): loaded and pinned, its
-//! tables written, its links made and pinned -- the one file of atomos that
-//! asks the kernel to load or attach a BPF program.
+//! The ingress program loaded and pinned, its tables written, its links
+//! made and pinned (decision 0086, roadmap M5.159) -- the one file of
+//! atomos that asks the kernel to load or attach a BPF program, through
+//! `atomos-syscall`'s bpf(2) and the object's own reader ([`super::object`]).
 //!
 //! [`Loaded`] is an instance of the program with maps of its own, made from
 //! the object: the one `atomos-ingress load` pins, and the one the test
 //! daemon runs frames through. [`Pinned`] is the program, its maps and its
 //! links as they are pinned in the ingress program's BPF filesystem
-//! ([`super::layout::PINS`]): what `atomos-ingress attach` and `detach`
-//! write, holding `CAP_BPF` and `CAP_NET_ADMIN` for as long as each runs,
-//! and what `atomos-ingress clients` writes the clients into, holding
-//! neither -- a pinned map is opened by its file's permissions alone,
-//! whatever `kernel.unprivileged_bpf_disabled` says (Linux 6.5's
-//! `bpf: move unprivileged checks into map_create() and bpf_prog_load()`).
+//! ([`PINS`](atomos_ingress_definition::layout::PINS)): what `atomos-ingress
+//! attach` and `detach` write, holding `CAP_BPF` and `CAP_NET_ADMIN` for as
+//! long as each runs, and what `atomos-ingress clients` writes the clients
+//! into, holding neither -- a pinned map is opened by its file's
+//! permissions alone, whatever `kernel.unprivileged_bpf_disabled` says
+//! (Linux 6.5's `bpf: move unprivileged checks into map_create() and
+//! bpf_prog_load()`).
 //!
-//! Every call here acts on the kernel of the machine it runs on, and the
-//! build machine's kernel loads no program for an unprivileged user; so no
-//! test outside a machine reaches it, and the file is on
+//! **What is loaded is what the layout says.** The object is read whole
+//! first, and loaded only where every map it defines is the one the
+//! program's layout defines (`layout::MAPS`), by name, kind and sizes, and
+//! the program is the layout's: an object the build did not compile from
+//! the program's sources is refused before the kernel is asked anything
+//! ([`prepared`]). Each map is made, the budgets written, each map reference
+//! of the program made the map's descriptor, and the program loaded -- the
+//! kernel's verifier its judge; where it refuses, the program is loaded
+//! again with the verifier's log asked for, and the log's last lines are
+//! said with the refusal.
+//!
+//! Every call to the kernel here acts on the kernel of the machine it runs
+//! on, and the build machine's kernel loads no program for an unprivileged
+//! user; so no test outside a machine reaches those, and the file is on
 //! `ci/coverage-machines.tsv`, measured in the gateway's machine of an
-//! acceptance test (M0.101). It decides nothing: what is written where
-//! is `program`'s and `clients`', each covered whole with a stand-in; the
-//! acceptance tests hold its effect -- the tag of what the kernel runs, the
-//! frames it drops -- on a booted machine.
+//! acceptance test (M0.101). What it decides before the kernel is asked --
+//! the object held to the layout -- is covered here with built objects;
+//! what is written where is `program`'s and `clients`', each covered whole
+//! with a stand-in; the acceptance tests hold its effect -- the tag of what
+//! the kernel runs, the frames it drops -- on a booted machine.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::CString;
+use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use aya::Ebpf;
-use aya::maps::{Array, HashMap, Map, MapData};
-use aya::programs::links::{FdLink, PinnedLink};
-use aya::programs::{TestRun, TestRunOptions, Xdp, XdpMode};
-use aya_obj::programs::XdpAttachType;
-
-use super::budgets::{self, Class};
-use super::layout::{
+use atomos_ingress_definition::budgets::{self, Class};
+use atomos_ingress_definition::layout::{
     BROADCASTERS, CLIENTS, INTERFACES, LIMITS, LINKS, MAPS, MULTICASTERS, NEWCOMERS, PINNED,
     PROGRAM,
 };
-use super::leases::Hardware;
+use atomos_ingress_definition::leases::Hardware;
+use atomos_syscall::bpf::{
+    ATTACH_TYPE_XDP, Link, Map, MapDefinition, PROG_TYPE_XDP, Program, ProgramDefinition, Update,
+    XdpMode,
+};
+use atomos_syscall_process::Errno;
+
+use super::Mode;
+use super::object::{self, Object};
 use super::runs::{self, Run, context, uninterrupted};
-use super::{Mode, links};
+
+/// The section an XDP program's object holds it in.
+const SECTION: &str = "xdp";
+
+/// The bytes of the verifier's log the program is loaded again with where
+/// the kernel refused it: the kernel keeps the log's end where it is
+/// longer (Linux 6.4), and the reason is in its last lines.
+const LOG: usize = 1 << 22;
+
+/// How many of the log's last lines are said with a refusal.
+const SAID: usize = 12;
 
 /// What the kernel would not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The object was not loaded: unreadable, or refused by the kernel.
-    #[error("the ingress program was not loaded")]
-    Loaded(#[source] aya::EbpfError),
-    /// The object has no program or map of the name the loader asks for.
-    #[error("the object has no {0}")]
-    Absent(&'static str),
-    /// A program the kernel would not take or attach.
-    #[error("the kernel refused the program")]
-    Program(#[source] aya::programs::ProgramError),
+    /// The object is none the loader loads.
+    #[error("the ingress program's object is not loaded")]
+    Object(#[source] object::Error),
+    /// The object is not the program's layout.
+    #[error(
+        "the ingress program's object is not the program its layout defines: {0}; only the \
+         object the build compiles from the program's sources is loaded"
+    )]
+    Layout(String),
+    /// A map the kernel would not make, open or write.
+    #[error("the kernel refused the map `{0}`")]
+    Map(&'static str, #[source] Errno),
+    /// The program the kernel would not load, and the verifier's last
+    /// lines.
+    #[error("the kernel refused the program{}", said_log(.1))]
+    Loaded(#[source] Errno, String),
+    /// The program the kernel would not open or say anything of.
+    #[error("the kernel refused the pinned program")]
+    Program(#[source] Errno),
     /// A run of the program the kernel did not make to its end.
     #[error(transparent)]
     Run(runs::Error),
-    /// A link the kernel says nothing of.
-    #[error("the kernel says nothing of the program's link")]
-    Link(#[source] aya::programs::links::LinkError),
-    /// A map the kernel would not open or write.
-    #[error("the kernel refused the map `{0}`")]
-    Map(&'static str, #[source] aya::maps::MapError),
+    /// A link the kernel would not make, open or say anything of.
+    #[error("the kernel refused the program's link on the interface {0}")]
+    Link(u32, #[source] Errno),
     /// What was not pinned.
     #[error("{0} was not pinned")]
-    Pin(String, #[source] aya::pin::PinError),
+    Pin(String, #[source] Errno),
     /// A pin, or the directory of the links, that the filesystem refused.
     #[error("{0}")]
     Pins(String, #[source] std::io::Error),
+}
+
+/// The verifier's last lines, as a refusal says them: none where it said
+/// nothing.
+fn said_log(log: &str) -> String {
+    if log.is_empty() {
+        String::new()
+    } else {
+        format!(", its verifier saying: {log}")
+    }
 }
 
 /// A source as the program keys it: the network's number, the hardware
@@ -82,10 +127,66 @@ pub fn source(network: u32, hardware: Hardware) -> [u8; 12] {
     key
 }
 
+/// The object `object`, held to the program's layout: the program
+/// [`PROGRAM`] of the section `xdp`, the one program, and every map
+/// the layout's, by name, kind and sizes, and no other.
+///
+/// # Errors
+///
+/// [`Error::Object`] where it is no object, [`Error::Layout`] where it is
+/// not the layout's.
+pub fn prepared(object: &[u8]) -> Result<Object, Error> {
+    let read = object::read(object).map_err(Error::Object)?;
+    match read.programs.as_slice() {
+        [program] if program.name == PROGRAM && program.section == SECTION => {}
+        _ => {
+            let found: Vec<String> = read
+                .programs
+                .iter()
+                .map(|program| format!("{} in `{}`", program.name, program.section))
+                .collect();
+            return Err(Error::Layout(format!(
+                "its programs are [{}], and the layout's is {PROGRAM} in `{SECTION}`",
+                found.join(", ")
+            )));
+        }
+    }
+    let defined: BTreeMap<&str, (u32, u32, u32, u32, u32)> = read
+        .maps
+        .iter()
+        .map(|map| {
+            (
+                map.name.as_str(),
+                (map.kind, map.key, map.value, map.entries, map.flags),
+            )
+        })
+        .collect();
+    let laid: BTreeMap<&str, (u32, u32, u32, u32, u32)> = MAPS
+        .iter()
+        .map(|map| (map.name, (map.kind, map.key, map.value, map.entries, 0)))
+        .collect();
+    if defined != laid {
+        let differing: Vec<&str> = laid
+            .keys()
+            .chain(defined.keys())
+            .filter(|name| laid.get(*name) != defined.get(*name))
+            .copied()
+            .collect::<BTreeSet<&str>>()
+            .into_iter()
+            .collect();
+        return Err(Error::Layout(format!(
+            "its maps {} differ from the layout's",
+            differing.join(", ")
+        )));
+    }
+    Ok(read)
+}
+
 /// The program, loaded with maps of its own.
 #[derive(Debug)]
 pub struct Loaded {
-    ebpf: Ebpf,
+    program: Program,
+    maps: BTreeMap<&'static str, Map>,
 }
 
 impl Loaded {
@@ -94,24 +195,78 @@ impl Loaded {
     ///
     /// # Errors
     ///
-    /// [`Error`] where the kernel takes the object, its program or a
-    /// budget not.
+    /// [`Error`] where the object is not the layout's, or the kernel takes
+    /// a map, a budget or the program not.
     pub fn new(object: &[u8]) -> Result<Self, Error> {
-        let mut ebpf = Ebpf::load(object).map_err(Error::Loaded)?;
+        let object = prepared(object)?;
+        let mut maps = BTreeMap::new();
+        for map in MAPS {
+            let made = Map::create(
+                map.name,
+                &MapDefinition {
+                    kind: map.kind,
+                    key: map.key,
+                    value: map.value,
+                    entries: map.entries,
+                    flags: 0,
+                },
+            )
+            .map_err(|error| Error::Map(map.name, error))?;
+            maps.insert(map.name, made);
+        }
+        let loaded = Self::of(&object, maps)?;
         {
-            let map = ebpf
-                .map_mut(LIMITS.name)
-                .ok_or(Error::Absent("map `limits`"))?;
-            let mut limits: Array<_, [u64; 2]> =
-                Array::try_from(map).map_err(|error| Error::Map(LIMITS.name, error))?;
+            let limits = loaded.map(LIMITS.name)?;
             for (index, limit) in (0_u32..).zip(budgets::limits()) {
+                let value: Vec<u8> = limit.iter().flat_map(|half| half.to_ne_bytes()).collect();
                 limits
-                    .set(index, &limit, 0)
+                    .update(&index.to_ne_bytes(), &value, Update::Any)
                     .map_err(|error| Error::Map(LIMITS.name, error))?;
             }
         }
-        program(&mut ebpf)?.load().map_err(Error::Program)?;
-        Ok(Self { ebpf })
+        Ok(loaded)
+    }
+
+    /// The program of `object` loaded on `maps`, each map reference made
+    /// its map's descriptor; where the kernel refuses it, loaded again for
+    /// the verifier's log.
+    fn of(object: &Object, maps: BTreeMap<&'static str, Map>) -> Result<Self, Error> {
+        let [read] = object.programs.as_slice() else {
+            return Err(Error::Layout("it holds no one program".to_owned()));
+        };
+        let instructions = read
+            .relocated(|name| {
+                maps.get(name)
+                    .map(|map| map.as_fd().as_raw_fd().cast_unsigned())
+            })
+            .map_err(|unresolved| Error::Layout(atomos_error::said(&unresolved)))?;
+        let licence = CString::new(object.licence.as_str())
+            .map_err(|_| Error::Layout("its licence holds a NUL".to_owned()))?;
+        let definition = ProgramDefinition {
+            kind: PROG_TYPE_XDP,
+            name: PROGRAM,
+            attach: ATTACH_TYPE_XDP,
+            license: &licence,
+        };
+        let program = match Program::load(&definition, &instructions, (&mut [], 0)) {
+            Ok(program) => program,
+            Err(Errno::PERM) => return Err(Error::Loaded(Errno::PERM, String::new())),
+            Err(_) => {
+                let mut log = vec![0_u8; LOG];
+                let refused = Program::load(&definition, &instructions, (&mut log, 1));
+                let error = match refused {
+                    Ok(program) => return Ok(Self { program, maps }),
+                    Err(error) => error,
+                };
+                return Err(Error::Loaded(error, last_lines(&log)));
+            }
+        };
+        Ok(Self { program, maps })
+    }
+
+    /// The map `name` of the instance.
+    fn map(&self, name: &'static str) -> Result<&Map, Error> {
+        self.maps.get(name).ok_or(Error::Map(name, Errno::NOENT))
     }
 
     /// The program and every map pinned under `directory`, by their names,
@@ -123,11 +278,8 @@ impl Loaded {
     /// [`Error`] where the kernel or the filesystem pins one not.
     pub fn pin(&mut self, directory: &Path) -> Result<(), Error> {
         for map in MAPS {
-            let path = directory.join(map.name);
-            self.ebpf
-                .map(map.name)
-                .ok_or(Error::Absent("map"))?
-                .pin(&path)
+            self.map(map.name)?
+                .pin(directory.join(map.name))
                 .map_err(|error| Error::Pin(format!("the map `{}`", map.name), error))?;
         }
         let clients = directory.join(CLIENTS.name);
@@ -142,7 +294,7 @@ impl Loaded {
                 )
             },
         )?;
-        program(&mut self.ebpf)?
+        self.program
             .pin(directory.join(PINNED))
             .map_err(|error| Error::Pin("the program".to_owned(), error))?;
         let links = directory.join(LINKS);
@@ -159,10 +311,7 @@ impl Loaded {
     ///
     /// [`Error`] where the kernel does not write it.
     pub fn enter(&mut self, at: [u32; 2], network: [u32; 2]) -> Result<(), Error> {
-        let mut interfaces = hash::<[u32; 2], [u32; 2]>(&mut self.ebpf, INTERFACES.name)?;
-        interfaces
-            .insert(&at, &network, 0)
-            .map_err(|error| Error::Map(INTERFACES.name, error))
+        written(self.map(INTERFACES.name)?, at, network)
     }
 
     /// The clients that hold a lease, each by its network and hardware
@@ -172,10 +321,10 @@ impl Loaded {
     ///
     /// [`Error`] where the kernel does not write one.
     pub fn know(&mut self, known: &BTreeSet<[u8; 12]>) -> Result<(), Error> {
-        let mut clients = hash::<[u8; 12], u64>(&mut self.ebpf, CLIENTS.name)?;
+        let clients = self.map(CLIENTS.name)?;
         for key in known {
             clients
-                .insert(key, &0, 1)
+                .update(key, &0_u64.to_ne_bytes(), Update::Made)
                 .map_err(|error| Error::Map(CLIENTS.name, error))?;
         }
         Ok(())
@@ -187,16 +336,10 @@ impl Loaded {
     ///
     /// # Errors
     ///
-    /// [`Error`] where the object has no such table.
+    /// [`Error`] where the kernel does not say them.
     pub fn records(&mut self, class: Class) -> Result<BTreeSet<[u8; 12]>, Error> {
-        let name = match class {
-            Class::Dhcp => CLIENTS.name,
-            Class::Newcomer => NEWCOMERS.name,
-            Class::Broadcast => BROADCASTERS.name,
-            Class::Multicast => MULTICASTERS.name,
-        };
-        let records = hash::<[u8; 12], u64>(&mut self.ebpf, name)?;
-        Ok(records.keys().filter_map(Result::ok).collect())
+        let name = records_of(class);
+        sources(self.map(name)?, name)
     }
 
     /// The kernel's verdict on `frame`, arriving on the interface
@@ -217,18 +360,10 @@ impl Loaded {
         repeat: u32,
     ) -> Result<Run<(u32, std::time::Duration)>, Error> {
         let context = context(frame, ifindex);
-        let xdp = program(&mut self.ebpf)?;
-        let run = uninterrupted(|| {
-            xdp.test_run(TestRunOptions {
-                data_in: Some(frame),
-                ctx_in: Some(&context),
-                repeat,
-                ..TestRunOptions::new()
-            })
-        })
-        .map_err(Error::Run)?;
+        let run =
+            uninterrupted(|| self.program.test_run(frame, &context, repeat)).map_err(Error::Run)?;
         Ok(Run {
-            ran: (run.ran.return_value, run.ran.duration),
+            ran: (run.ran.verdict, run.ran.duration),
             interruptions: run.interruptions,
         })
     }
@@ -241,26 +376,61 @@ impl Loaded {
     ///
     /// [`Error`] where the kernel does not say it.
     pub fn tag(&mut self) -> Result<u64, Error> {
-        let info = program(&mut self.ebpf)?.info().map_err(Error::Program)?;
-        Ok(info.tag())
+        self.program.tag().map_err(Error::Program)
     }
 }
 
-/// The object's hash map `name`, of keys `K` and values `V`.
-fn hash<'a, K: aya::Pod, V: aya::Pod>(
-    ebpf: &'a mut Ebpf,
-    name: &'static str,
-) -> Result<HashMap<&'a mut MapData, K, V>, Error> {
-    let map = ebpf.map_mut(name).ok_or(Error::Absent("a map"))?;
-    HashMap::try_from(map).map_err(|error| Error::Map(name, error))
+/// The last [`SAID`] lines of the verifier's log `log`, up to its NUL,
+/// joined by ` | `.
+fn last_lines(log: &[u8]) -> String {
+    let end = log.iter().position(|byte| *byte == 0).unwrap_or(log.len());
+    let text = String::from_utf8_lossy(&log[..end]);
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    lines[lines.len().saturating_sub(SAID)..].join(" | ")
 }
 
-/// The object's ingress program.
-fn program(ebpf: &mut Ebpf) -> Result<&mut Xdp, Error> {
-    ebpf.program_mut(PROGRAM)
-        .ok_or(Error::Absent("program `atomos_ingress`"))?
-        .try_into()
-        .map_err(Error::Program)
+/// The table of `class`'s records.
+const fn records_of(class: Class) -> &'static str {
+    match class {
+        Class::Dhcp => CLIENTS.name,
+        Class::Newcomer => NEWCOMERS.name,
+        Class::Broadcast => BROADCASTERS.name,
+        Class::Multicast => MULTICASTERS.name,
+    }
+}
+
+/// The keys of the table `map`, named `name`, each a source.
+fn sources(map: &Map, name: &'static str) -> Result<BTreeSet<[u8; 12]>, Error> {
+    Ok(map
+        .keys()
+        .map_err(|error| Error::Map(name, error))?
+        .into_iter()
+        .filter_map(|key| key.try_into().ok())
+        .collect())
+}
+
+/// The table of networks `map` written at `at` with `network`.
+fn written(map: &Map, at: [u32; 2], network: [u32; 2]) -> Result<(), Error> {
+    map.update(&words(at), &words(network), Update::Any)
+        .map_err(|error| Error::Map(INTERFACES.name, error))
+}
+
+/// Two words in the machine's order, as the program's tables key them.
+fn words(pair: [u32; 2]) -> [u8; 8] {
+    let mut bytes = [0_u8; 8];
+    bytes[..4].copy_from_slice(&pair[0].to_ne_bytes());
+    bytes[4..].copy_from_slice(&pair[1].to_ne_bytes());
+    bytes
+}
+
+/// The pair of words `bytes` holds, as [`words`] writes them.
+fn pair(bytes: &[u8]) -> Option<[u32; 2]> {
+    let first = u32::from_ne_bytes(bytes.get(..4)?.try_into().ok()?);
+    let second = u32::from_ne_bytes(bytes.get(4..8)?.try_into().ok()?);
+    Some([first, second])
 }
 
 /// The program, its maps and its links as they are pinned under a
@@ -279,14 +449,14 @@ impl Pinned {
         }
     }
 
-    /// The pinned hash map `name`, of keys `K` and values `V`.
-    fn table<K: aya::Pod, V: aya::Pod>(
-        &self,
-        name: &'static str,
-    ) -> Result<HashMap<MapData, K, V>, Error> {
-        let data = MapData::from_pin(self.directory.join(name))
-            .map_err(|error| Error::Map(name, error))?;
-        HashMap::try_from(Map::HashMap(data)).map_err(|error| Error::Map(name, error))
+    /// The pinned map `name`.
+    fn table(&self, name: &'static str) -> Result<Map, Error> {
+        Map::open(self.directory.join(name)).map_err(|error| Error::Map(name, error))
+    }
+
+    /// The pinned program.
+    fn program(&self) -> Result<Program, Error> {
+        Program::open(self.directory.join(PINNED)).map_err(Error::Program)
     }
 
     /// Where the link of the port `port` is pinned.
@@ -305,20 +475,11 @@ impl Pinned {
     /// run it.
     pub fn tried(&self, frame: &[u8], ifindex: u32) -> Result<u32, Error> {
         let context = context(frame, ifindex);
-        let xdp = Xdp::from_pin(self.directory.join(PINNED), XdpAttachType::Interface)
-            .map_err(Error::Program)?;
+        let program = self.program()?;
         // A run of one, which the kernel never cuts short (`runs`):
         // through the one way every run is made all the same.
-        let run = uninterrupted(|| {
-            xdp.test_run(TestRunOptions {
-                data_in: Some(frame),
-                ctx_in: Some(&context),
-                repeat: 1,
-                ..TestRunOptions::new()
-            })
-        })
-        .map_err(Error::Run)?;
-        Ok(run.ran.return_value)
+        let run = uninterrupted(|| program.test_run(frame, &context, 1)).map_err(Error::Run)?;
+        Ok(run.ran.verdict)
     }
 
     /// The pinned table of `class`'s records, by their keys, as
@@ -328,14 +489,8 @@ impl Pinned {
     ///
     /// [`Error`] where the table is not pinned.
     pub fn records(&self, class: Class) -> Result<BTreeSet<[u8; 12]>, Error> {
-        let name = match class {
-            Class::Dhcp => CLIENTS.name,
-            Class::Newcomer => NEWCOMERS.name,
-            Class::Broadcast => BROADCASTERS.name,
-            Class::Multicast => MULTICASTERS.name,
-        };
-        let records = self.table::<[u8; 12], u64>(name)?;
-        Ok(records.keys().filter_map(Result::ok).collect())
+        let name = records_of(class);
+        sources(&self.table(name)?, name)
     }
 
     /// Every pin taken away -- each link with its pin detached by the
@@ -390,23 +545,33 @@ impl crate::program::Kernel for Pinned {
     }
 
     fn entries(&mut self) -> Result<BTreeMap<[u32; 2], [u32; 2]>, Error> {
-        let interfaces = self.table::<[u32; 2], [u32; 2]>(INTERFACES.name)?;
-        Ok(interfaces.iter().filter_map(Result::ok).collect())
+        let interfaces = self.table(INTERFACES.name)?;
+        let mut entries = BTreeMap::new();
+        let mut value = [0_u8; 8];
+        for key in interfaces
+            .keys()
+            .map_err(|error| Error::Map(INTERFACES.name, error))?
+        {
+            // An entry taken away between the keys and its value: gone.
+            let found = interfaces
+                .lookup(&key, &mut value)
+                .map_err(|error| Error::Map(INTERFACES.name, error))?;
+            if let (true, Some(at), Some(network)) = (found, pair(&key), pair(&value)) {
+                entries.insert(at, network);
+            }
+        }
+        Ok(entries)
     }
 
     fn enter(&mut self, at: [u32; 2], network: [u32; 2]) -> Result<(), Error> {
-        let mut interfaces = self.table::<[u32; 2], [u32; 2]>(INTERFACES.name)?;
-        interfaces
-            .insert(&at, &network, 0)
-            .map_err(|error| Error::Map(INTERFACES.name, error))
+        written(&self.table(INTERFACES.name)?, at, network)
     }
 
     fn remove(&mut self, at: [u32; 2]) -> Result<(), Error> {
-        let mut interfaces = self.table::<[u32; 2], [u32; 2]>(INTERFACES.name)?;
-        match interfaces.remove(&at) {
-            Err(aya::maps::MapError::KeyNotFound) | Ok(()) => Ok(()),
-            Err(error) => Err(Error::Map(INTERFACES.name, error)),
-        }
+        self.table(INTERFACES.name)?
+            .delete(&words(at))
+            .map(drop)
+            .map_err(|error| Error::Map(INTERFACES.name, error))
     }
 
     fn linked(&mut self) -> Result<BTreeMap<u32, u32>, Error> {
@@ -417,9 +582,11 @@ impl crate::program::Kernel for Pinned {
                 error,
             )
         })?;
-        // Each pinned link opened -- its descriptor held while the kernel
-        // is asked of all of them -- by the port its pin is named for.
-        let mut opened = Vec::new();
+        // Each pinned link asked of the kernel, by the port its pin is
+        // named for: the interface it runs on -- nought once another
+        // process with `CAP_NET_ADMIN` detached it, or its interface went
+        // (`bpf_xdp_link_fill_link_info`).
+        let mut linked = BTreeMap::new();
         for entry in entries.filter_map(Result::ok) {
             let Some(port) = entry
                 .file_name()
@@ -428,29 +595,25 @@ impl crate::program::Kernel for Pinned {
             else {
                 continue;
             };
-            let link = FdLink::from(PinnedLink::from_pin(entry.path()).map_err(Error::Link)?);
-            let id = link.info().map_err(Error::Link)?.id();
-            opened.push((port, id, link));
+            let information = Link::open(entry.path())
+                .and_then(|link| link.information())
+                .map_err(|error| Error::Link(port, error))?;
+            linked.insert(port, information.ifindex.unwrap_or(0));
         }
-        let running = links::held(Path::new(links::DESCRIPTORS));
-        Ok(opened
-            .iter()
-            .map(|(port, id, _)| (*port, running.get(id).copied().unwrap_or(0)))
-            .collect())
+        Ok(linked)
     }
 
     fn link(&mut self, port: u32) -> Result<Mode, Error> {
-        let mut xdp = Xdp::from_pin(self.directory.join(PINNED), XdpAttachType::Interface)
-            .map_err(Error::Program)?;
-        let (id, mode) = match xdp.attach(port, XdpMode::Driver).ok() {
-            Some(id) => (id, Mode::Native),
-            None => (
-                xdp.attach(port, XdpMode::Skb).map_err(Error::Program)?,
+        let program = self.program()?;
+        let (link, mode) = match program.link_xdp(port, XdpMode::Driver) {
+            Ok(link) => (link, Mode::Native),
+            Err(_) => (
+                program
+                    .link_xdp(port, XdpMode::Generic)
+                    .map_err(|error| Error::Link(port, error))?,
                 Mode::Generic,
             ),
         };
-        let taken = xdp.take_link(id).map_err(Error::Program)?;
-        let link = FdLink::try_from(taken).map_err(Error::Link)?;
         let path = self.link_pin(port);
         link.pin(&path)
             .map_err(|error| Error::Pin(format!("the link at {}", path.display()), error))?;
@@ -473,29 +636,120 @@ impl crate::clients::Table for Pinned {
     type Error = Error;
 
     fn keys(&mut self) -> Result<BTreeSet<[u8; 12]>, Error> {
-        let clients = self.table::<[u8; 12], u64>(CLIENTS.name)?;
-        Ok(clients.keys().filter_map(Result::ok).collect())
+        sources(&self.table(CLIENTS.name)?, CLIENTS.name)
     }
 
     fn insert(&mut self, key: [u8; 12]) -> Result<(), Error> {
-        let mut clients = self.table::<[u8; 12], u64>(CLIENTS.name)?;
         // BPF_NOEXIST: a client the program counts already keeps its count.
-        match clients.insert(&key, &0, 1) {
-            Ok(()) => Ok(()),
-            Err(aya::maps::MapError::SyscallError(failed))
-                if failed.io_error.kind() == std::io::ErrorKind::AlreadyExists =>
-            {
-                Ok(())
-            }
+        match self
+            .table(CLIENTS.name)?
+            .update(&key, &0_u64.to_ne_bytes(), Update::Made)
+        {
+            Ok(()) | Err(Errno::EXIST) => Ok(()),
             Err(error) => Err(Error::Map(CLIENTS.name, error)),
         }
     }
 
     fn remove(&mut self, key: [u8; 12]) -> Result<(), Error> {
-        let mut clients = self.table::<[u8; 12], u64>(CLIENTS.name)?;
-        match clients.remove(&key) {
-            Err(aya::maps::MapError::KeyNotFound) | Ok(()) => Ok(()),
-            Err(error) => Err(Error::Map(CLIENTS.name, error)),
+        self.table(CLIENTS.name)?
+            .delete(&key)
+            .map(drop)
+            .map_err(|error| Error::Map(CLIENTS.name, error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_ingress_definition::layout::{MAPS, PROGRAM};
+    use atomos_syscall_process::Errno;
+
+    use super::{Error, last_lines, pair, prepared, words};
+    use crate::xdp::object::tests::Built;
+
+    /// The layout's maps, each by its name and its definition's five words.
+    fn laid() -> Vec<(&'static str, [u32; 5])> {
+        MAPS.iter()
+            .map(|map| (map.name, [map.kind, map.key, map.value, map.entries, 0]))
+            .collect()
+    }
+
+    #[test]
+    fn an_object_of_the_layout_s_maps_and_program_is_prepared() {
+        let object = prepared(&Built::of(PROGRAM, "xdp", &laid()).bytes()).expect("the layout's");
+        assert_eq!(object.programs[0].name, PROGRAM);
+        assert_eq!(object.maps.len(), MAPS.len());
+    }
+
+    #[test]
+    fn an_object_that_is_not_the_layout_s_is_refused_before_the_kernel_is_asked() {
+        let said = |bytes: &[u8]| atomos_error::said(&prepared(bytes).expect_err("refused"));
+        assert!(
+            said(b"no object").starts_with("the ingress program's object is not loaded: "),
+            "{}",
+            said(b"no object")
+        );
+        assert_eq!(
+            said(&Built::of("other", "xdp", &laid()).bytes()),
+            "the ingress program's object is not the program its layout defines: its programs \
+             are [other in `xdp`], and the layout's is atomos_ingress in `xdp`; only the object \
+             the build compiles from the program's sources is loaded"
+        );
+        assert!(
+            said(&Built::of(PROGRAM, "tc", &laid()).bytes()).contains("[atomos_ingress in `tc`]")
+        );
+        // A map of other sizes, one missing, one more.
+        let mut other = laid();
+        other[1].1[2] = 8;
+        assert!(
+            said(&Built::of(PROGRAM, "xdp", &other).bytes())
+                .contains("its maps limits differ from the layout's"),
+            "{}",
+            said(&Built::of(PROGRAM, "xdp", &other).bytes())
+        );
+        let mut fewer = laid();
+        fewer.pop();
+        assert!(
+            said(&Built::of(PROGRAM, "xdp", &fewer).bytes()).contains("its maps dropped differ")
+        );
+        let mut more = laid();
+        more.push(("extra", [1, 4, 4, 1, 0]));
+        assert!(said(&Built::of(PROGRAM, "xdp", &more).bytes()).contains("its maps extra differ"));
+        // Flags the layout does not give a map.
+        let mut flagged = laid();
+        flagged[0].1[4] = 1;
+        assert!(
+            said(&Built::of(PROGRAM, "xdp", &flagged).bytes())
+                .contains("its maps interfaces differ")
+        );
+    }
+
+    #[test]
+    fn a_refusal_says_the_verifier_s_last_lines() {
+        let mut log = Vec::new();
+        for line in 0..20 {
+            log.extend_from_slice(format!("{line}: r0 = 1\n\n").as_bytes());
         }
+        log.extend_from_slice(b"\0what the kernel left behind");
+        let last = last_lines(&log);
+        assert!(last.starts_with("8: r0 = 1 | 9: r0 = 1"), "{last}");
+        assert!(last.ends_with("19: r0 = 1"), "{last}");
+        assert_eq!(last.matches(" | ").count(), 11);
+        assert_eq!(last_lines(b"one line"), "one line");
+        assert_eq!(
+            Error::Loaded(Errno::ACCESS, last_lines(b"R1 invalid mem access\n")).to_string(),
+            "the kernel refused the program, its verifier saying: R1 invalid mem access"
+        );
+        assert_eq!(
+            Error::Loaded(Errno::PERM, String::new()).to_string(),
+            "the kernel refused the program"
+        );
+    }
+
+    #[test]
+    fn a_table_s_pair_of_words_is_written_and_read_in_the_machine_s_order() {
+        let written = words([3, 30]);
+        assert_eq!(written[..4], 3_u32.to_ne_bytes());
+        assert_eq!(pair(&written), Some([3, 30]));
+        assert_eq!(pair(&written[..7]), None);
     }
 }

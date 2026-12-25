@@ -13,10 +13,10 @@ fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    if let Ok(attachment) = atomos_ingress::xdp::read(text) {
+    if let Ok(attachment) = atomos_ingress_definition::attachment::read(text) {
         let written = attachment.to_string();
         assert_eq!(
-            atomos_ingress::xdp::read(&written).ok(),
+            atomos_ingress_definition::attachment::read(&written).ok(),
             Some(attachment),
             "{written:?} is not read back as it was written"
         );

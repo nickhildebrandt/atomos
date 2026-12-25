@@ -101,10 +101,10 @@ pub(crate) fn laid(
         files,
         lists,
     )];
-    let object = atomos_ingress::xdp::layout::OBJECT;
+    let object = atomos_ingress_definition::layout::OBJECT;
     if let Some(file) = held(rootfs, object.to_owned()) {
         laid.push(data(
-            atomos_ingress::xdp::layout::PROGRAM,
+            atomos_ingress_definition::layout::PROGRAM,
             Kind::Object,
             vec![file],
         ));
@@ -258,7 +258,10 @@ mod tests {
                 &b"\x7fELF keyring"[..],
             ),
             (CONSOLES_PROGRAM, &b"init"[..]),
-            (atomos_ingress::xdp::layout::OBJECT, &b"\x7fELF object"[..]),
+            (
+                atomos_ingress_definition::layout::OBJECT,
+                &b"\x7fELF object"[..],
+            ),
         ] {
             rootfs.write(place, bytes, 0o755).expect("written");
         }

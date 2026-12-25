@@ -16,23 +16,31 @@ role = "service"
 
 [dependencies]
 atomos-error = { workspace = true }
+# What the build, the units and the test daemon share of the program -- its
+# attachments, budgets, layout, Kea's leases, each network's statement --
+# read here as they read it (decision 0086).
+atomos-ingress-definition = { workspace = true }
 atomos-journal = { workspace = true }
-# atomos's own programs, each where its role puts it, from the one
-# table derived from the workspace's manifests (decision 0264).
-atomos-programs = { workspace = true }
+# The kernel's links dumped and their answers read, for the wait for a
+# bond's cards (src/joined.rs): the requests numbered and a dump the kernel
+# changed under it asked again, as every rtnetlink client of atomos's.
+atomos-netlink = { workspace = true }
 # Kea's state directory watched by inotify(7), and the wait for it: the
-# clients' table is told as Kea writes, never by a round of its own.
+# clients' table is told as Kea writes, never by a round of its own. Its
+# `bpf` calls are the loader's: maps made, the program loaded, pinned,
+# opened and linked to an interface, with no library of BPF's (decision
+# 0086); and its route netlink socket the one the bond's cards are heard
+# on.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# The loader of the ingress program: pure Rust over the bpf(2) system call,
-# no libbpf and no external command (decision 0086).
-aya = { workspace = true }
-# aya's own description of an object, which aya builds on and does not
-# re-export the one name of it a pinned XDP program is opened by
-# (`XdpAttachType`): no code beyond aya's own.
-aya-obj = { workspace = true }
+# The header of a netlink message and its dump flag (`NLM_F_DUMP`), which
+# the request for the kernel's links carries.
+netlink-packet-core = { workspace = true }
+# What the kernel says of a link: its master, and the address a bond holds
+# a card by (`IFLA_BOND_SLAVE_PERM_HWADDR`).
+netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -43,9 +51,8 @@ atomos-cryptography = { workspace = true }
 atomos-testkit = { workspace = true }
 # The digest written as the pin writes it (tests/object.rs).
 hex = { workspace = true }
-# The readers of an attachment, of a statement and of Kea's leases held to
-# any input (§7); the afl targets are fuzz/targets/read_xdp_attachment.rs,
-# read_protection.rs and read_kea_leases.rs.
+# The reader of an object held to any input (§7); the afl target is
+# fuzz/targets/read_xdp_object.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

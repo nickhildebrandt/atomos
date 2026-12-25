@@ -56,9 +56,7 @@
 //! other failure of the call is the kernel's refusal, its error said as its
 //! cause.
 
-use std::io::ErrorKind;
-
-use aya::programs::ProgramError;
+use atomos_syscall_process::Errno;
 
 /// How often a run is made in all, at most, while the kernel cuts it
 /// short.
@@ -72,13 +70,10 @@ pub enum Error {
         "the kernel cut its run of the program short {} times in a row",
         ATTEMPTS
     )]
-    Interrupted(#[source] ProgramError),
+    Interrupted(#[source] Errno),
     /// A run the kernel refused.
     #[error("the kernel refused to run the program")]
-    Refused(#[source] ProgramError),
-    /// A program not there to run.
-    #[error("the program was not there to run")]
-    Program(#[source] ProgramError),
+    Refused(#[source] Errno),
 }
 
 /// A run the kernel made to its end: what it came to, and how often it was
@@ -109,43 +104,32 @@ pub fn context(frame: &[u8], ifindex: u32) -> Vec<u8> {
 ///
 /// # Errors
 ///
-/// [`Error::Interrupted`] where the kernel cut every attempt short,
-/// [`Error::Refused`] where it refused the run, and [`Error::Program`]
-/// where the program was not there to run.
-pub fn uninterrupted<T>(mut run: impl FnMut() -> Result<T, ProgramError>) -> Result<Run<T>, Error> {
+/// [`Error::Interrupted`] where the kernel cut every attempt short, and
+/// [`Error::Refused`] where it refused the run.
+pub fn uninterrupted<T>(mut run: impl FnMut() -> Result<T, Errno>) -> Result<Run<T>, Error> {
     let mut interruptions = 0;
     loop {
         match run() {
             Ok(ran) => return Ok(Run { ran, interruptions }),
-            Err(ProgramError::SyscallError(error)) => {
-                if error.io_error.kind() != ErrorKind::Interrupted {
-                    return Err(Error::Refused(ProgramError::SyscallError(error)));
-                }
-                if interruptions + 1 == ATTEMPTS {
-                    return Err(Error::Interrupted(ProgramError::SyscallError(error)));
-                }
-                interruptions += 1;
+            Err(Errno::INTR) if interruptions + 1 == ATTEMPTS => {
+                return Err(Error::Interrupted(Errno::INTR));
             }
-            Err(error) => return Err(Error::Program(error)),
+            Err(Errno::INTR) => interruptions += 1,
+            Err(error) => return Err(Error::Refused(error)),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-
-    use aya::programs::ProgramError;
-    use aya::sys::SyscallError;
+    use atomos_syscall_process::Errno;
 
     use super::{ATTEMPTS, Error, Run, context, uninterrupted};
 
-    /// The kernel's failure of a run, numbered `code`, as aya hands it on.
-    fn failed(code: i32) -> ProgramError {
-        ProgramError::SyscallError(SyscallError {
-            call: "bpf_prog_test_run",
-            io_error: io::Error::from_raw_os_error(code),
-        })
+    /// The kernel's failure of a run, numbered `code`, as atomos-syscall
+    /// hands it on.
+    fn failed(code: i32) -> Errno {
+        Errno::from_raw_os_error(code)
     }
 
     /// A kernel that cuts the first `interruptions` runs short (`EINTR`)
@@ -198,7 +182,7 @@ mod tests {
         assert_eq!(
             atomos_error::said(&error),
             "the kernel cut its run of the program short 5 times in a row: \
-             `bpf_prog_test_run` failed: Interrupted system call (os error 4)"
+             Interrupted system call (os error 4)"
         );
     }
 
@@ -232,7 +216,7 @@ mod tests {
             (524, "Unknown error 524 (os error 524)"),
         ] {
             let mut asked = 0;
-            let error = uninterrupted(|| -> Result<u32, ProgramError> {
+            let error = uninterrupted(|| -> Result<u32, Errno> {
                 asked += 1;
                 Err(failed(code))
             })
@@ -245,24 +229,9 @@ mod tests {
             );
             assert_eq!(
                 atomos_error::said(&error),
-                format!("the kernel refused to run the program: `bpf_prog_test_run` failed: {why}")
+                format!("the kernel refused to run the program: {why}")
             );
         }
-    }
-
-    #[test]
-    fn a_program_not_loaded_is_no_refusal_of_a_run() {
-        let mut asked = 0;
-        let error = uninterrupted(|| -> Result<u32, ProgramError> {
-            asked += 1;
-            Err(ProgramError::NotLoaded)
-        })
-        .expect_err("not loaded");
-        assert_eq!(asked, 1);
-        assert_eq!(
-            atomos_error::said(&error),
-            "the program was not there to run: the program is not loaded"
-        );
     }
 
     #[test]

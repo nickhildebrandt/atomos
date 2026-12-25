@@ -31,7 +31,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_dhcp::message::Kind;
-use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
+use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
 use super::dhcp::{self, Runner};
