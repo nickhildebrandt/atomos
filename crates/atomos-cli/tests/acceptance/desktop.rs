@@ -56,7 +56,24 @@ pub(crate) fn a_desktop_machine_showing(
     display: machine::Display,
 ) -> (Machine, u16, PathBuf) {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(at, at, display);
+    let (machine, port) = a_desktop_started_showing(at, at, display, None);
+    (machine, port, key)
+}
+
+/// [`a_desktop_machine`], its screen a virtio GPU with `plugged` on its
+/// heads: told it over the bus its D-Bus display joins, a socket in `at`,
+/// before the machine runs ([`machine::Monitors`]).
+pub(crate) fn a_desktop_machine_on(
+    at: &Path,
+    plugged: Vec<machine::Monitor>,
+) -> (Machine, u16, PathBuf) {
+    let key = a_desktop_built(at);
+    let monitors = machine::Monitors {
+        bus: at.join("display.bus"),
+        plugged,
+    };
+    let (machine, port) =
+        a_desktop_started_showing(at, at, machine::Display::VirtioVga, Some(&monitors));
     (machine, port, key)
 }
 
@@ -94,14 +111,16 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// a test's machine. Answers the machine, booted, and the port its SSH is
 /// forwarded to.
 pub(crate) fn a_desktop_started(at: &Path, workspace: &Path) -> (Machine, u16) {
-    a_desktop_started_showing(at, workspace, machine::Display::Vga)
+    a_desktop_started_showing(at, workspace, machine::Display::Vga, None)
 }
 
-/// [`a_desktop_started`], its screen on `display`.
+/// [`a_desktop_started`], its screen on `display`, with `monitors` where
+/// it is told some.
 fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
     display: machine::Display,
+    monitors: Option<&machine::Monitors>,
 ) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
@@ -111,6 +130,7 @@ fn a_desktop_started_showing(
                 disks: vec![booted_from(&started_from(workspace))],
                 ports: vec![asked(workspace)],
                 display,
+                monitors: monitors.cloned(),
                 ..its_hardware(workspace, network)
             },
         )

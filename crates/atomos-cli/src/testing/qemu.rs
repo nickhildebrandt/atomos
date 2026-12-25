@@ -543,6 +543,9 @@ impl Machine<'_> {
             })
             .collect(),
             display: self.display,
+            // Its GPU's one monitor as QEMU makes it up: a configuration
+            // says nothing of a monitor's size.
+            monitors: None,
             measurement: None,
             sound: Sound::None,
         }
@@ -1439,6 +1442,7 @@ mod tests {
                     socket: PathBuf::from("/run/gw.asked.sock")
                 }],
                 display: Display::None,
+                monitors: None,
                 measurement: None,
                 sound: Sound::None,
             }

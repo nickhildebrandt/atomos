@@ -170,9 +170,13 @@ const RUNTIME: &str = "/run/atomos-desktop";
 
 /// Where the compositor finds the person's session bus: its socket, bound
 /// into the runtime directory from the person's own (decision 0219), and
-/// named on the compositor's command line by its address, `unix:path=`
-/// and the path.
+/// named on the compositor's command line by its address ([`BUS_ADDRESS`]).
 const BUS: &str = "/run/atomos-desktop/bus";
+
+/// [`BUS`]'s address, as the compositor is told it: a fixed one, written
+/// out, as the system bus's is (`atomos_dbus::address::SYSTEM_BUS`) -- the
+/// path holds no byte an address escapes.
+const BUS_ADDRESS: &str = "unix:path=/run/atomos-desktop/bus";
 
 /// The compositor's socket: the first name it binds in a runtime directory
 /// that is new at every start, which the apps connect to by its path.
@@ -1143,10 +1147,10 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         at: BUS.to_owned(),
     });
     service.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
-    if let Some(bus) = &bus {
+    if bus.is_some() {
         service
             .start
-            .extend(["--bus".to_owned(), format!("unix:path={}", bus.at)]);
+            .extend(["--bus".to_owned(), BUS_ADDRESS.to_owned()]);
     }
     service.kind = Kind::Simple;
     service.limits.files = Some(COMPOSITOR_FILES);
@@ -1193,7 +1197,7 @@ mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
-    use super::{SOCKET, environment, unit, units};
+    use super::{BUS, BUS_ADDRESS, SOCKET, environment, unit, units};
     use crate::systemd::person::Unit;
 
     #[test]
@@ -1207,6 +1211,14 @@ mod tests {
                 "--bus",
                 "unix:path=/run/atomos-desktop/bus"
             ]
+        );
+        // The address is the socket's: the path the bus is bound at, which
+        // holds no byte an address escapes.
+        assert_eq!(BUS_ADDRESS.strip_prefix("unix:path="), Some(BUS));
+        assert!(
+            BUS.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_/.".contains(&byte)),
+            "{BUS}"
         );
         // As the plan writes it, before the account's id is known: no bus
         // bound, and none told.

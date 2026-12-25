@@ -58,6 +58,13 @@ harness-screen (a kiosk)
 - Its card at 00:03: before, 00:01. Bound by its hardware address,
   `NETWORK_CARD`.
 
+harness-monitors (a desktop on a virtio GPU with two monitors; 2026-12-25)
+- A case of its own, not one of the harness's command lines before: its
+  screen a virtio GPU with a head for each monitor (`max_outputs=2`) at
+  00:01, its display QEMU's D-Bus display on the bus at `display.bus` in
+  its workspace, and held (`-S`) until each monitor is told its head
+  there (`atomos_qemu::machine::Monitors`).
+
 What no test depended on: a card's slot where its machine binds it by its
 address, a disk's slot, and the slots of the ports' controller and the
 watchdog. The acceptance tests that hold the names (`acceptance/vm.rs`,

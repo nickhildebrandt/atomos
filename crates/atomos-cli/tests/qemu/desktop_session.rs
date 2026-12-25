@@ -16,8 +16,10 @@
 //! (M12.1), and its time from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242); and the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289).
+//! session bus reads (decision 0242); the pointer on a virtio GPU's
+//! cursor plane, moved without a frame (decision 0289); and an app on a
+//! monitor whose density asks for a scale of 1.5, drawn at it on the KMS
+//! path and clicked where it is drawn (roadmap M22.9).
 
 use std::path::Path;
 use std::time::Duration;
@@ -32,8 +34,8 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    a_desktop_built, a_desktop_machine, a_desktop_machine_showing, a_desktop_started,
-    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
+    a_desktop_built, a_desktop_machine, a_desktop_machine_on, a_desktop_machine_showing,
+    a_desktop_started, a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
     hostile_clients_end_alone, its_hardware, served, spread, the_compositor_s_cost,
@@ -393,6 +395,34 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
     acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its_clicks() {
+    // Roadmap M22.9 (porting record D-40; scaledscene's review, finding
+    // 2): on a virtio GPU whose monitor QEMU tells the machine as 1920 by
+    // 1200 pixels on 300 by 190 millimetres -- its EDID's, the density a
+    // desk monitor's that asks for 1.5 -- the compositor chooses 1.5 on the
+    // KMS path and says it; the Calculator's window, started alone, is its
+    // logical size and place at 1.5 in the monitor's pixels, its reference
+    // at 1 the oracle of both, and the screen at the monitor's size is held
+    // to its reference at the scale; its 7 key, clicked where it is drawn,
+    // types a 7. The breaker: a monitor of the same mode whose density
+    // asks for 1, plugged into the same head, and the same window is its
+    // logical size in the monitor's pixels -- which the claim refuses.
+    use crate::acceptance::scaled::{
+        DENSE, an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn,
+        the_compositor_chose_the_scale,
+    };
+
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine_on(&at, vec![DENSE]);
+    println!("{}", the_compositor_chose_the_scale(&machine));
+    an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
+    nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

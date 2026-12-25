@@ -67,6 +67,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_dbus::address::Address;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_error::said;
@@ -166,7 +167,7 @@ impl Places {
                 environment("XDG_RUNTIME_DIR")
                     .filter(|directory| directory.starts_with('/'))
                     .map(|directory| {
-                        format!("unix:path={}", address_value(&format!("{directory}/bus")))
+                        Address::of_socket(&Path::new(&directory).join("bus")).to_string()
                     })
             })
             .ok_or(Error::NoSessionBus)?;
@@ -197,21 +198,6 @@ impl Places {
             uid,
         })
     }
-}
-
-/// `text` as the value of a D-Bus address's key: each byte but those the
-/// D-Bus Specification lets stand (`[-0-9A-Za-z_/.\*]`) as `%` and two hex
-/// digits.
-fn address_value(text: &str) -> String {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-_/.\\*".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02x}")
-            }
-        })
-        .collect()
 }
 
 /// Why the daemon ended.

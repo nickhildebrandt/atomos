@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::random;
+use atomos_dbus::address::Address;
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::{self, MatchRule};
@@ -234,7 +235,7 @@ impl Places {
                 .ok_or(Unplaced("home (HOME)"))?,
         };
         let bus = variable("DBUS_SESSION_BUS_ADDRESS")
-            .unwrap_or_else(|| format!("unix:path={}", runtime.join("bus").display()));
+            .unwrap_or_else(|| Address::of_socket(&runtime.join("bus")).to_string());
         Ok(Self {
             data: data.join(DIRECTORY),
             runtime: runtime.join(DIRECTORY),
