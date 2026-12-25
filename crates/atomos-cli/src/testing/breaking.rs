@@ -489,6 +489,7 @@ mod tests {
             id: id.to_owned(),
             origin: format!("{id}:1"),
             broken,
+            at: None,
         }
     }
 
