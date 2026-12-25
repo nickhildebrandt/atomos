@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The engine's confinement: the layers of decision 0139 every program of
+//! atomos's that reads untrusted input lays on itself -- its limits, no new
+//! privileges, a Landlock domain with no path and a seccomp allow-list --,
+//! by `atomos-confinement`, the one mechanism, with the allow-list keyed by
+//! the engine's slots (roadmap M21.6).
+//!
+//! **What a packet socket is kept from.** The kernel binds a packet socket
+//! to its card for what it hears, never for what it sends: `sendto(2)` and
+//! `sendmsg(2)` with an address send by the card the address names, and
+//! `bind(2)` binds it to another, neither needing a capability once the
+//! socket is made (`packet_snd` in `net/packet/af_packet.c`; measured by
+//! this crate's `tests/engine.rs`). A compromised engine holding one could
+//! put frames onto any link of the machine, past the firewall. Its filter
+//! therefore lets it make no `bind`, `connect`, `sendto`, `sendmmsg`,
+//! `setsockopt` or `ioctl` at all, `sendmsg` on its connection alone and
+//! `write` on its journal alone -- the numbers of [`super::slot`]: the
+//! connection and the journal where systemd hands them, the slots where the
+//! engine placed them, each holding one descriptor for the engine's whole
+//! life, as `fcntl` is allowed only to ask a descriptor's flags and no call
+//! copies one --, so that the sockets of its slots are only read from. The
+//! reconciler hands descriptors beside its one call alone, and takes none
+//! from an engine: a compromised engine that closed its journal would
+//! otherwise find a later descriptor at that number.
+//!
+//! The list is `data/engine-system-calls`, compiled in, every call on it a
+//! margin with its reason until the engine's trace is taken by
+//! `atomos_confinement::trace`.
+
+use atomos_confinement::layers::Limits;
+use atomos_confinement::system_calls::{AllowList, Condition, Restricted, Restriction};
+use atomos_syscall::seccomp::{Argument, SystemCall};
+
+use super::slot::{CONNECTION, JOURNAL};
+
+/// The engine's limits: its address space 64 MiB -- the program's own
+/// mappings, the reconciler's whole binary among them, and above them the
+/// most the engine holds: a full table of neighbours each told by the
+/// fullest frame (three texts of 255 octets, or the most management
+/// addresses a frame holds), a turn's frames, and its replies queued up to
+/// [`super::serve::UNSENT`]. `tests/engine.rs` measures that worst case,
+/// 8.5 to 8.7 MiB in six runs of the test's own program on 2026-12-25,
+/// and holds it below half the limit --; no file grown; the standard streams, the connection
+/// and its slots, below 32 descriptors; and a day of processor time, a
+/// backstop the link's traffic never reaches.
+pub const LIMITS: Limits = Limits {
+    address_space: 64 << 20,
+    file_size: 0,
+    descriptors: 32,
+    processor_seconds: 24 * 60 * 60,
+};
+
+/// The engine's list of system calls, compiled in.
+pub const SYSTEM_CALLS: &str = include_str!("../../data/engine-system-calls");
+
+/// Why the engine's list could not be made.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The list did not read.
+    #[error("the engine's list of system calls does not read")]
+    List(#[source] atomos_confinement::system_calls::Error),
+    /// A call it restricts is not one Linux 6.12 knows.
+    #[error("the engine's list restricts a call Linux 6.12 does not know")]
+    Unknown(#[source] atomos_syscall::seccomp::Unknown),
+    /// Its restrictions were refused.
+    #[error("the engine's restrictions were refused")]
+    Restricted(#[source] Restricted),
+}
+
+/// A descriptor's number, or a command's -- each a constant of nought or
+/// above --, as a filter reads the argument.
+fn descriptor(number: i32) -> u64 {
+    u64::from(number.unsigned_abs())
+}
+
+/// The calls the engine makes restricted by their arguments: `sendmsg` on
+/// its connection alone, `write` on its journal alone, and `fcntl` only to
+/// ask a descriptor's flags (`F_GETFD`) -- which the standard library does
+/// before it closes one in a build with debug assertions --, never to copy
+/// one to another number.
+///
+/// # Errors
+///
+/// [`Error::Unknown`], which the tests rule out.
+pub fn restrictions() -> Result<Vec<Restriction>, Error> {
+    let on = |name: &str, argument: Argument, value: u64| -> Result<Restriction, Error> {
+        Ok(Restriction {
+            call: name.parse::<SystemCall>().map_err(Error::Unknown)?,
+            conditions: vec![Condition {
+                argument,
+                values: [value].into(),
+            }],
+        })
+    };
+    Ok(vec![
+        on("sendmsg", Argument::First, descriptor(CONNECTION))?,
+        on("write", Argument::First, descriptor(JOURNAL))?,
+        on(
+            "fcntl",
+            Argument::Second,
+            descriptor(atomos_syscall::io::F_GETFD),
+        )?,
+    ])
+}
+
+/// The engine's list, [`SYSTEM_CALLS`] read and [`restrictions`] laid on it.
+///
+/// # Errors
+///
+/// [`Error`]; the tests read the list, so that none that fails ships.
+pub fn allow_list() -> Result<AllowList, Error> {
+    AllowList::read(SYSTEM_CALLS)
+        .map_err(Error::List)?
+        .restricted(restrictions()?)
+        .map_err(Error::Restricted)
+}

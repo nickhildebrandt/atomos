@@ -1248,7 +1248,7 @@ can test.
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
-| `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
+| `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
@@ -1350,7 +1350,7 @@ can test.
 | `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the shell over Varlink |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
-| `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
+| `atomos-confinement` | The confinement of the atomos Desktop's helpers and of the Network Manager's engines: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
@@ -1818,9 +1818,11 @@ inherited from the workspace, each by the crate it is:
   each network (decision 0137), and on `hex`, the SSID and the file name
   of a person's profile in hexadecimal (decision 0245); and on
   `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290). It runs on the target, the one writer of
-  a machine's links, their addresses, routes and rules, and nothing from the
-  build side reaches it.
+  are granted to (decision 0290); and on `atomos-confinement`, by which a
+  link's engine confines itself, its list restricted by arguments to its
+  slots, starting no helper (decision 0139 as amended 2026-12-24, roadmap
+  M21.6). It runs on the target, the one writer of a machine's links, their
+  addresses, routes and rules, and nothing from the build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
   `de.ts13.atomos.Location`, on `atomos-peer`, by which it judges a caller
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
@@ -2173,8 +2175,9 @@ inherited from the workspace, each by the crate it is:
   A program of the atomos Desktop that starts a helper
   depends on it, and so does the helper, which confines itself by it --
   the archive reader first (roadmap M12.26), every app's confinement after
-  it (M22.3) -- and it reaches into neither: the mechanism cannot inherit
-  what it confines ([decision
+  it (M22.3) --, and so does the Network Manager, whose link's engine
+  confines itself by it (M21.6) -- and it reaches into none: the mechanism
+  cannot inherit what it confines ([decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)).
 - `atomos-graph` depends on nothing of this project. It decides and does
   nothing -- no process, no file, no clock -- and holds no vocabulary of

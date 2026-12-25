@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use atomos_netlink::route::Observed;
 use atomos_network_manager::control::{ElementRequest, Fact};
-use atomos_network_manager::intended::{Hardware, Lease, Served};
+use atomos_network_manager::intended::{Facts, Hardware, Lease, Served, awaited};
 use atomos_network_manager::kernel::{Action, Kernel};
 use atomos_network_manager::model::{CauseKind, Delta, Kind, Model, enforcement_key};
 use atomos_network_manager::netlink::Error;
@@ -886,6 +886,95 @@ fn a_restart_brings_nothing_up_before_the_firewall_s_writer_holds_what_it_took_u
     let advanced = bench.advance(Some(generation), None);
     assert!(bench.holds("203.0.113.10/24"));
     assert_eq!(advanced.answered.len(), 2);
+}
+
+/// The gateway restarted on `fake`, the kernel the last run left, having
+/// taken up `taken` -- what was kept, or nothing --, its learnt networks
+/// awaited as the program awaits them at its start.
+fn restarted(fake: Fake, mut taken: Layers) -> Bench {
+    taken.facts.awaited = awaited(&gateway(), &taken.facts);
+    let mut bench = Bench {
+        transactions: Transactions::new(gateway(), false, taken),
+        model: Model {
+            lineage: lineage(2),
+            ..Model::default()
+        },
+        fake,
+        started: Instant::now(),
+        passed: Duration::ZERO,
+    };
+    bench.advance(None, Some(CauseKind::Start));
+    bench
+}
+
+/// Verifies: REQ-NET-12. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_restart_keeps_the_last_lease_until_the_engine_tells_it_and_then_follows_it() {
+    for (told, kept) in [(lease_gone(), false), (lease(1), true)] {
+        let mut bench = Bench::new();
+        bench
+            .transactions
+            .admit(asked(1, Asking::Facts(vec![lease(0)])))
+            .expect("admitted");
+        bench.advance(None, None);
+        assert!(bench.holds("203.0.113.10/24"));
+        // A restart that kept nothing: the first converged pass keeps the
+        // lease's address.
+        let mut bench = restarted(bench.fake, Layers::default());
+        assert!(bench.holds("203.0.113.10/24"), "held after the restart");
+        bench
+            .transactions
+            .admit(asked(2, Asking::Facts(vec![told.clone()])))
+            .expect("admitted");
+        bench.advance(None, None);
+        assert!(!bench.holds("203.0.113.10/24"), "{told:?}");
+        assert_eq!(bench.holds("203.0.113.11/24"), kept, "{told:?}");
+    }
+}
+
+/// Verifies: REQ-NET-12. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_second_restart_while_the_lease_is_awaited_keeps_awaiting_it() {
+    let mut bench = Bench::new();
+    bench
+        .transactions
+        .admit(asked(1, Asking::Facts(vec![lease(0)])))
+        .expect("admitted");
+    bench.advance(None, None);
+    let mut bench = restarted(bench.fake, Layers::default());
+    // Something else is kept while the lease is awaited.
+    bench
+        .transactions
+        .admit(asked(2, Asking::Elements(vec![element(0, false, None)])))
+        .expect("admitted");
+    bench.advance(None, None);
+    bench.advance(Some(bench.model.generation), None);
+    let kept = snapshot::read(&Kept::of(&bench.model).json()).expect("kept");
+    let taken = layers(&kept.model).expect("its layers");
+    assert_eq!(taken.facts.leases.len(), 0, "the kept model holds no lease");
+    let bench = restarted(bench.fake, taken);
+    assert!(
+        bench.holds("203.0.113.10/24"),
+        "held after the second restart"
+    );
+}
+
+/// Verifies: REQ-NET-12. Technique: partition. Oracle: specification.
+#[test]
+fn a_network_whose_lease_was_taken_up_is_not_awaited() {
+    let plan = gateway();
+    assert_eq!(
+        awaited(&plan, &Facts::default()),
+        [name("uplink")].into_iter().collect()
+    );
+    let Fact::Lease { network, lease } = lease(0) else {
+        panic!("a lease");
+    };
+    let facts = Facts {
+        leases: [(network, lease)].into_iter().collect(),
+        ..Facts::default()
+    };
+    assert_eq!(awaited(&plan, &facts), BTreeSet::new());
 }
 
 /// The tests' kernel, unreadable for its next `looks`.

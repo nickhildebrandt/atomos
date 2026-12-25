@@ -1652,10 +1652,14 @@ fn varlinkctl(arguments: &[&str]) -> String {
 
 #[test]
 #[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
-fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.NetworkManager.varlink");
-    varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
+fn systemd_s_varlinkctl_finds_the_interfaces_descriptions_valid() {
+    for description in [
+        "data/de.ts13.atomos.NetworkManager.varlink",
+        "data/de.ts13.atomos.NetworkManager.Engine.varlink",
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(description);
+        varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
+    }
 }
 
 #[test]

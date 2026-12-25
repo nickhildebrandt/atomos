@@ -211,7 +211,13 @@ crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the wat
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-network-manager/tests/common/supplicant.rs	Duration::from_millis(10)	the simulated supplicant's turn: how long it listens on the bus before it looks at its orders again; its end fails nothing
+crates/atomos-network-manager/tests/engine.rs	Duration::from_secs(1)	a neighbour's time to live, before which the engine is not to tell it gone
 crates/atomos-network-manager/tests/kernel.rs	Duration::from_millis(20)	the watchdog's time handed to the service, which tells systemd it is alive at its half
+crates/atomos-network-manager/tests/neighbours.rs	Duration::from_secs(10)	a neighbour's time to live, which the table counts from its frame
+crates/atomos-network-manager/tests/neighbours.rs	Duration::from_secs(5)	the moment a neighbour's frame comes again, within its time to live
+crates/atomos-network-manager/tests/neighbours.rs	Duration::from_nanos(1)	the moment just before a neighbour's time to live passes
+crates/atomos-network-manager/tests/neighbours.rs	Duration::from_secs(120)	the moment the neighbours' time to live of 120 s passes, when the table hands over all it holds
+crates/atomos-network-manager/tests/neighbours.rs	Duration::from_secs(3600)	a moment past every time to live the property's frames tell, when the table hands over all it holds
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(10)	the watchdog's time handed to the loop, whose half it must wait no longer than
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(5)	the half of the watchdog's time, the longest the loop may wait
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(6)	the watchdog's time handed to the loop, whose half cuts the retry short

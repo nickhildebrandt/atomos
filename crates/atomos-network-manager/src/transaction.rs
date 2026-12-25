@@ -259,9 +259,11 @@ fn served_lease_key(network: &InterfaceName, address: Ipv4Addr) -> FactKey {
 fn applied(facts: &mut Facts, fact: &Fact) {
     match fact {
         Fact::Lease { network, lease } => {
+            facts.awaited.remove(network);
             facts.leases.insert(network.clone(), lease.clone());
         }
         Fact::LeaseGone { network } => {
+            facts.awaited.remove(network);
             facts.leases.remove(network);
         }
         Fact::ServedLease {

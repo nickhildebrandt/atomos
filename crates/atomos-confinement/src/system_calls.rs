@@ -34,12 +34,24 @@
 //! (decision 0139, as amended for the decode helper by decision 0247).
 //! Its answer for any other call depends on nothing but the call's number,
 //! so the kernel decides each allowed call once and caches it.
+//!
+//! **A call restricted by its arguments** (roadmap M21.6). A program may
+//! narrow a call of its list further, in its code, never in the list's
+//! file: a [`Restriction`] names the call and, for some of its arguments,
+//! the values each may have, and the call runs only where every one of
+//! those arguments has one of its values; any other making of it ends the
+//! process as an unlisted call does. A link's engine of the Network Manager
+//! keys its calls so -- `sendmsg` and `write` by the descriptor they are
+//! made on, their first argument, and `fcntl` by its command, its second
+//! --, so that the packet sockets handed to it are only read from. A
+//! restriction reads a 64-bit argument whole, both its halves.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_syscall::seccomp::{
-    AUDIT_ARCH_X86_64, Action, Instruction, SystemCall, Unknown, X32_SYSTEM_CALL_BIT,
+    AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, Unknown,
+    X32_SYSTEM_CALL_BIT,
 };
 
 /// A list that does not read.
@@ -219,10 +231,66 @@ pub struct Entry {
 }
 
 /// A helper's list of the system calls it may make, each once, in the
-/// order of their names.
+/// order of their names, and the arguments some of them are restricted to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AllowList {
     entries: Vec<Entry>,
+    restrictions: BTreeMap<SystemCall, Vec<Condition>>,
+}
+
+/// One argument of a call held to a set of values.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Condition {
+    /// The argument.
+    pub argument: Argument,
+    /// The values it may have, each read as the kernel hands the argument
+    /// to the filter: 64 bits wide.
+    pub values: BTreeSet<u64>,
+}
+
+/// A call of the list that runs only where every one of its conditions
+/// holds.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Restriction {
+    /// The call.
+    pub call: SystemCall,
+    /// What its arguments must be: each argument once.
+    pub conditions: Vec<Condition>,
+}
+
+/// Why restrictions were not laid on a list.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Restricted {
+    /// A restriction of a call the list does not hold, which would allow
+    /// what the list does not.
+    #[error("{0} is restricted, and the list does not hold it")]
+    Unlisted(SystemCall),
+    /// A call restricted twice.
+    #[error("{0} is restricted twice")]
+    Twice(SystemCall),
+    /// A restriction with no condition, or a condition with no value: the
+    /// first allows the call as the list does, the second never.
+    #[error("{0} is restricted by a condition that holds always or never")]
+    Empty(SystemCall),
+    /// An argument held to values twice in one restriction.
+    #[error("{call} holds its {argument:?} argument to values twice")]
+    ArgumentTwice {
+        /// The call.
+        call: SystemCall,
+        /// The argument.
+        argument: Argument,
+    },
+    /// `clone`, which the list itself lets run only as a thread is made.
+    #[error("clone is restricted by the list itself, to a thread's flags")]
+    Clone,
+    /// `restart_syscall`, which every filter lets run before it reads a
+    /// restriction.
+    #[error("restart_syscall runs in every filter, before any restriction is read")]
+    Always,
+    /// A restriction whose instructions are more than a jump past them
+    /// reaches, 255.
+    #[error("{0}'s restriction holds more values than one filter's jump passes")]
+    TooLong(SystemCall),
 }
 
 /// What a trace says of a list: the calls it showed that the list does not
@@ -266,6 +334,54 @@ const THREAD: u32 = 0x0005_0f00;
 /// `CLONE_SETTLS | CLONE_PARENT_SETTID | CLONE_CHILD_CLEARTID`.
 const THREAD_ADDRESSES: u32 = 0x0038_0000;
 
+/// How many instructions a restriction of `conditions` takes:
+/// [`restricted_program`]'s length.
+fn restriction_length(conditions: &[Condition]) -> usize {
+    conditions
+        .iter()
+        .map(|condition| 4 * condition.values.len() + 1)
+        .sum::<usize>()
+        + 1
+}
+
+/// The instructions of a restricted call, the call's number loaded before
+/// them and matched: for each condition, each value's halves compared with
+/// the argument's in turn -- the high first, the low only where it is
+/// equal --, the next condition reached on the first value that matches
+/// whole and the process ended where none does; the call allowed once all
+/// hold. Each condition replaces what was loaded, so the block ends in an
+/// answer and never falls through to the list's next call.
+fn restricted_program(conditions: &[Condition]) -> Vec<Instruction> {
+    let mut program = Vec::with_capacity(restriction_length(conditions));
+    for condition in conditions {
+        let count = condition.values.len();
+        for (index, value) in condition.values.iter().enumerate() {
+            // Within one condition's block of `4 * count + 1`: on a match,
+            // past this value's and every later value's four and the end.
+            let past = 4 * (count - index - 1) + 1;
+            let (high, low) = halves(*value);
+            program.extend([
+                Instruction::load_argument(condition.argument, Half::High),
+                Instruction::jump_if_equal(high, 0, 2),
+                Instruction::load_argument(condition.argument, Half::Low),
+                Instruction::jump_if_equal(low, u8::try_from(past).unwrap_or(u8::MAX), 0),
+            ]);
+        }
+        program.push(Instruction::give(Action::KillProcess));
+    }
+    program.push(Instruction::give(Action::Allow));
+    program
+}
+
+/// A 64-bit argument's high and low words.
+fn halves(value: u64) -> (u32, u32) {
+    let bytes = value.to_be_bytes();
+    (
+        u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+        u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+    )
+}
+
 /// Whether a call a trace shows belongs on a list: every one but
 /// `restart_syscall`, which every filter lets run already.
 fn listable(call: SystemCall) -> bool {
@@ -284,7 +400,62 @@ impl AllowList {
         entries.reverse();
         entries.sort_by(|one, other| one.call.word().cmp(other.call.word()));
         entries.dedup_by_key(|entry| entry.call);
-        Self { entries }
+        Self {
+            entries,
+            restrictions: BTreeMap::new(),
+        }
+    }
+
+    /// The list with `restrictions` laid on its calls: each call it names
+    /// runs from then on only where its conditions hold. They are the
+    /// program's, laid in its code: the list's file never holds them, so a
+    /// list read, written or made again from a trace holds none.
+    ///
+    /// # Errors
+    ///
+    /// [`Restricted`]: a call the list does not hold, one restricted twice
+    /// or `clone`, a condition that holds always or never, an argument
+    /// held twice, or more values than a filter's jump passes.
+    pub fn restricted(
+        mut self,
+        restrictions: impl IntoIterator<Item = Restriction>,
+    ) -> Result<Self, Restricted> {
+        for Restriction { call, conditions } in restrictions {
+            if call.number() == CLONE {
+                return Err(Restricted::Clone);
+            }
+            if call.number() == RESTART_SYSCALL {
+                return Err(Restricted::Always);
+            }
+            if !self.entries.iter().any(|entry| entry.call == call) {
+                return Err(Restricted::Unlisted(call));
+            }
+            if conditions.is_empty() || conditions.iter().any(|held| held.values.is_empty()) {
+                return Err(Restricted::Empty(call));
+            }
+            let mut arguments = BTreeSet::new();
+            for condition in &conditions {
+                if !arguments.insert(condition.argument) {
+                    return Err(Restricted::ArgumentTwice {
+                        call,
+                        argument: condition.argument,
+                    });
+                }
+            }
+            if u8::try_from(restriction_length(&conditions)).is_err() {
+                return Err(Restricted::TooLong(call));
+            }
+            if self.restrictions.insert(call, conditions).is_some() {
+                return Err(Restricted::Twice(call));
+            }
+        }
+        Ok(self)
+    }
+
+    /// The conditions `call` runs under, where it is restricted.
+    #[must_use]
+    pub fn restriction(&self, call: SystemCall) -> Option<&[Condition]> {
+        self.restrictions.get(&call).map(Vec::as_slice)
     }
 
     /// A list as its file says it.
@@ -350,7 +521,9 @@ impl AllowList {
     /// word -- and any other `clone`, a process's or one in namespaces of
     /// its own, ends the process; `clone3`, whose flags lie in memory no
     /// filter reads, is answered as unsupported, so that the C library
-    /// makes its thread by `clone`.
+    /// makes its thread by `clone`. A restricted call runs only where each
+    /// of its conditions holds, and any other making of it ends the
+    /// process.
     #[must_use]
     pub fn filter(&self) -> Vec<Instruction> {
         let mut numbers: Vec<u32> = self
@@ -376,9 +549,9 @@ impl AllowList {
                 Instruction::jump_if_equal(CLONE3, 0, 1),
                 Instruction::give(Action::Unsupported),
                 Instruction::jump_if_equal(CLONE, 0, 7),
-                Instruction::load_first_argument_high(),
+                Instruction::load_argument(Argument::First, Half::High),
                 Instruction::jump_if_equal(0, 0, 4),
-                Instruction::load_first_argument_low(),
+                Instruction::load_argument(Argument::First, Half::Low),
                 Instruction::and(!THREAD_ADDRESSES),
                 Instruction::jump_if_equal(THREAD, 0, 1),
                 Instruction::give(Action::Allow),
@@ -386,8 +559,24 @@ impl AllowList {
             ]);
         }
         for number in numbers {
-            program.push(Instruction::jump_if_equal(number, 0, 1));
-            program.push(Instruction::give(Action::Allow));
+            let restriction = self
+                .restrictions
+                .iter()
+                .find(|(call, _)| call.number() == number);
+            match restriction {
+                None => {
+                    program.push(Instruction::jump_if_equal(number, 0, 1));
+                    program.push(Instruction::give(Action::Allow));
+                }
+                Some((_, conditions)) => {
+                    let checked = restricted_program(conditions);
+                    // `restricted` refused every restriction longer than a
+                    // jump passes.
+                    let past = u8::try_from(checked.len()).unwrap_or(u8::MAX);
+                    program.push(Instruction::jump_if_equal(number, 0, past));
+                    program.extend(checked);
+                }
+            }
         }
         program.push(Instruction::give(Action::KillProcess));
         program
@@ -449,10 +638,12 @@ impl fmt::Display for AllowList {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall::seccomp::SystemCall;
+    use atomos_syscall::seccomp::{
+        AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, X32_SYSTEM_CALL_BIT,
+    };
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{AllowList, Comparison, Entry, Error};
+    use super::{AllowList, Comparison, Condition, Entry, Error, Restricted, Restriction};
 
     /// The call of a name the kernel knows.
     fn call(name: &str) -> SystemCall {
@@ -634,9 +825,6 @@ io_uring_setup  # a faster read
 
     #[test]
     fn a_list_with_clone_lets_only_a_thread_s_clone_run_and_answers_clone3_unsupported() {
-        use atomos_syscall::seccomp::{
-            AUDIT_ARCH_X86_64, Action, Instruction, X32_SYSTEM_CALL_BIT,
-        };
         // The numbers are x86-64's, and the flags glibc's `create_thread`.
         assert_eq!(call("clone").number(), super::CLONE);
         assert_eq!(call("clone3").number(), super::CLONE3);
@@ -667,9 +855,9 @@ io_uring_setup  # a faster read
                 Instruction::give(Action::Unsupported),
                 // clone runs with a thread's flags, and only with them.
                 Instruction::jump_if_equal(56, 0, 7),
-                Instruction::load_first_argument_high(),
+                Instruction::load_argument(Argument::First, Half::High),
                 Instruction::jump_if_equal(0, 0, 4),
-                Instruction::load_first_argument_low(),
+                Instruction::load_argument(Argument::First, Half::Low),
                 Instruction::and(!0x0038_0000),
                 Instruction::jump_if_equal(0x0005_0f00, 0, 1),
                 Instruction::give(Action::Allow),
@@ -698,6 +886,249 @@ io_uring_setup  # a faster read
             });
             let list = AllowList::of(entries);
             proptest::prop_assert_eq!(AllowList::read(&list.to_string()), Ok(list));
+        }
+    }
+
+    /// The filter's program run as the kernel runs a classic BPF program
+    /// over `seccomp_data` (`net/core/filter.c`'s interpreter, for the
+    /// instructions a filter of atomos's is made of: word loads, a mask,
+    /// jumps on constants, returns), its instructions read back by their
+    /// parts: the test's oracle for what a filter answers. The data is the
+    /// kernel's layout, little-endian: the number, the architecture, the
+    /// instruction pointer, then the six arguments.
+    fn answered(program: &[Instruction], number: u32, arguments: [u64; 6]) -> u32 {
+        let code = |instruction: Instruction| instruction.parts().0;
+        let load = code(Instruction::load_system_call());
+        let and = code(Instruction::and(0));
+        let equal = code(Instruction::jump_if_equal(0, 0, 0));
+        let at_least = code(Instruction::jump_if_at_least(0, 0, 0));
+        let answer = code(Instruction::give(Action::Allow));
+        let mut data = Vec::with_capacity(64);
+        data.extend_from_slice(&number.to_le_bytes());
+        data.extend_from_slice(&AUDIT_ARCH_X86_64.to_le_bytes());
+        data.extend_from_slice(&0_u64.to_le_bytes());
+        for argument in arguments {
+            data.extend_from_slice(&argument.to_le_bytes());
+        }
+        let mut accumulator = 0_u32;
+        let mut at = 0_usize;
+        loop {
+            let (kind, if_true, if_false, constant) = program[at].parts();
+            let next = at + 1;
+            at = if kind == answer {
+                return constant;
+            } else if kind == load {
+                let offset = usize::try_from(constant).expect("small");
+                accumulator =
+                    u32::from_le_bytes(data[offset..offset + 4].try_into().expect("four bytes"));
+                next
+            } else if kind == and {
+                accumulator &= constant;
+                next
+            } else {
+                let taken = if kind == equal {
+                    accumulator == constant
+                } else {
+                    assert_eq!(kind, at_least, "an instruction atomos's filters hold");
+                    accumulator >= constant
+                };
+                next + usize::from(if taken { if_true } else { if_false })
+            };
+        }
+    }
+
+    /// What the filter returns for `action`.
+    fn returned(action: Action) -> u32 {
+        Instruction::give(action).parts().3
+    }
+
+    /// A restriction's conditions.
+    fn condition(argument: Argument, values: &[u64]) -> Condition {
+        Condition {
+            argument,
+            values: values.iter().copied().collect(),
+        }
+    }
+
+    /// Verifies: REQ-PERM-186. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A restricted call runs only where each of its arguments is one of
+    /// its values -- the descriptor it is made on and the address it names
+    /// --, and is otherwise answered as an unlisted call is: the process
+    /// ended; either half of a word off is another value. An unrestricted
+    /// call of the list runs whatever its arguments. The answers are
+    /// seccomp(2)'s, the program run by the interpreter above.
+    #[test]
+    fn a_restricted_call_runs_only_where_every_condition_holds() {
+        let list = AllowList::read("sendto\nsendmsg\nread\n")
+            .expect("a list")
+            .restricted([
+                Restriction {
+                    call: call("sendto"),
+                    conditions: vec![
+                        condition(Argument::First, &[4, 5]),
+                        condition(Argument::Fifth, &[0]),
+                        condition(Argument::Sixth, &[0]),
+                    ],
+                },
+                Restriction {
+                    call: call("sendmsg"),
+                    conditions: vec![condition(Argument::First, &[3])],
+                },
+            ])
+            .expect("restricted");
+        let program = list.filter();
+        let allow = returned(Action::Allow);
+        let kill = returned(Action::KillProcess);
+        let sendto = call("sendto").number();
+        let sendmsg = call("sendmsg").number();
+        let read = call("read").number();
+        for (number, arguments, answer) in [
+            (sendto, [4, 1, 60, 0, 0, 0], allow),
+            (sendto, [5, 1, 60, 0, 0, 0], allow),
+            (sendto, [3, 1, 60, 0, 0, 0], kill),
+            (sendto, [6, 1, 60, 0, 0, 0], kill),
+            // The same low word, another high one: another descriptor.
+            (sendto, [(1 << 32) | 4, 1, 60, 0, 0, 0], kill),
+            // An address named, or a length without one.
+            (sendto, [4, 1, 60, 0, 0x7fff_0000_1000, 20], kill),
+            (sendto, [4, 1, 60, 0, 0, 20], kill),
+            (sendto, [4, 1, 60, 0, 1 << 32, 0], kill),
+            (sendmsg, [3, 9, 0, 0, 0, 0], allow),
+            (sendmsg, [4, 9, 0, 0, 0, 0], kill),
+            (read, [77, 1, 2, 3, 4, 5], allow),
+            (call("bind").number(), [4, 0, 0, 0, 0, 0], kill),
+        ] {
+            assert_eq!(
+                answered(&program, number, arguments),
+                answer,
+                "{number} {arguments:?}"
+            );
+        }
+        assert_eq!(
+            list.restriction(call("sendmsg")),
+            Some(&[condition(Argument::First, &[3])][..])
+        );
+        assert_eq!(list.restriction(call("read")), None);
+    }
+
+    /// Verifies: REQ-PERM-186. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// The restrictions a list refuses, each by why: the longest a jump of
+    /// classic BPF's eight bits passes, and one value more.
+    #[test]
+    fn a_restriction_that_would_allow_more_or_nothing_is_refused() {
+        let list = AllowList::read("sendto\nclone\n").expect("a list");
+        let on = |call_name: &str, conditions: Vec<Condition>| Restriction {
+            call: call(call_name),
+            conditions,
+        };
+        let first = |values: &[u64]| condition(Argument::First, values);
+        for (restrictions, refused) in [
+            (
+                vec![on("bind", vec![first(&[3])])],
+                Restricted::Unlisted(call("bind")),
+            ),
+            (
+                vec![
+                    on("sendto", vec![first(&[3])]),
+                    on("sendto", vec![first(&[4])]),
+                ],
+                Restricted::Twice(call("sendto")),
+            ),
+            (
+                vec![on("sendto", vec![])],
+                Restricted::Empty(call("sendto")),
+            ),
+            (
+                vec![on("sendto", vec![first(&[])])],
+                Restricted::Empty(call("sendto")),
+            ),
+            (
+                vec![on("sendto", vec![first(&[3]), first(&[4])])],
+                Restricted::ArgumentTwice {
+                    call: call("sendto"),
+                    argument: Argument::First,
+                },
+            ),
+            (vec![on("clone", vec![first(&[0])])], Restricted::Clone),
+            (
+                vec![on("restart_syscall", vec![first(&[0])])],
+                Restricted::Always,
+            ),
+        ] {
+            assert_eq!(list.clone().restricted(restrictions), Err(refused));
+        }
+        // One condition of 63 values takes 4 * 63 + 2 = 254 instructions,
+        // which a jump passes; 64 take 258, which none does.
+        let values = |count: u64| (0..count).collect::<Vec<_>>();
+        assert!(
+            list.clone()
+                .restricted([on("sendto", vec![first(&values(63))])])
+                .is_ok()
+        );
+        assert_eq!(
+            list.restricted([on("sendto", vec![first(&values(64))])]),
+            Err(Restricted::TooLong(call("sendto")))
+        );
+        assert_eq!(
+            Restricted::Unlisted(call("bind")).to_string(),
+            "bind is restricted, and the list does not hold it"
+        );
+    }
+
+    /// Verifies: REQ-PERM-186. Technique: state-transition. Oracle: specification.
+    ///
+    /// A restriction is the program's: the list written holds none, and the
+    /// list read back from it none.
+    #[test]
+    fn a_restricted_list_is_written_as_its_calls_alone() {
+        let plain = AllowList::read("sendmsg\n").expect("a list");
+        let restricted = plain
+            .clone()
+            .restricted([Restriction {
+                call: call("sendmsg"),
+                conditions: vec![condition(Argument::First, &[3])],
+            }])
+            .expect("restricted");
+        assert_eq!(restricted.to_string(), plain.to_string());
+        assert_eq!(AllowList::read(&restricted.to_string()), Ok(plain));
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERM-186. Technique: property. Oracle: specification.
+        ///
+        /// Whatever the restrictions and the arguments, the filter answers
+        /// as the specification says: a restricted call runs exactly where
+        /// every condition holds, a listed one always, an unlisted one never.
+        #[test]
+        fn the_filter_answers_as_its_restrictions_say(
+            held in prop::collection::btree_map(0..6_usize, prop::collection::btree_set(prop::sample::select(vec![0_u64, 1, 3, 4, 0xffff_ffff, 1 << 32, u64::MAX]), 1..4), 1..4),
+            arguments in prop::array::uniform6(prop::sample::select(vec![0_u64, 1, 3, 4, 0xffff_ffff, 1 << 32, (1 << 32) | 4, u64::MAX])),
+            which in 0..3_usize,
+        ) {
+            let conditions: Vec<Condition> = held
+                .iter()
+                .map(|(&index, values)| Condition { argument: Argument::ALL[index], values: values.clone() })
+                .collect();
+            let list = AllowList::read("sendto\nread\n")
+                .expect("a list")
+                .restricted([Restriction { call: call("sendto"), conditions: conditions.clone() }])
+                .expect("restricted");
+            let program = list.filter();
+            let (number, expected) = match which {
+                0 => (
+                    call("sendto").number(),
+                    conditions.iter().all(|held| {
+                        held.values.contains(&arguments[Argument::ALL.iter().position(|&argument| argument == held.argument).expect("one of six")])
+                    }),
+                ),
+                1 => (call("read").number(), true),
+                _ => (call("connect").number(), false),
+            };
+            let answer = returned(if expected { Action::Allow } else { Action::KillProcess });
+            proptest::prop_assert_eq!(answered(&program, number, arguments), answer);
         }
     }
 }

@@ -103,7 +103,7 @@ entered by the block that adds it.
 | [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272; owed: CONFIG |
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | owed: CLUSTER, BACKUP, CONFIG |
-| [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151; owed: NET, IDENTITY |
+| [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11; owed: NET, IDENTITY |
 | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-16 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | owed: SEC, DOCS |
@@ -151,7 +151,7 @@ entered by the block that adds it.
 | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
-| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md) | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: SEC, SYSCALL, DESKTOP |
+| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-SYSCALL-8, REQ-NET-10; owed: SEC, SYSCALL, DESKTOP |
 | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) | amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | in force | owed: DESKTOP |
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
@@ -2084,7 +2084,7 @@ entered by the block that adds it.
 | M21.3 | amended 2026-12-20 | in force | owed: NET |
 | M21.4 | amended 2026-12-20 | in force | owed: NET, BUS |
 | M21.5 | amended 2026-12-20 | in force | REQ-FIREWALL-194; owed: NET |
-| M21.6 | amended 2026-12-20 | in force | REQ-SYSCALL-2, REQ-SYSCALL-3; owed: NET, SEC |
+| M21.6 | amended 2026-12-24 | in force | REQ-SYSCALL-2, REQ-SYSCALL-3, REQ-SYSCALL-8, REQ-PERM-186, REQ-NET-10, REQ-NET-11, REQ-NET-12; owed: NET, SEC |
 | M21.7 | amended 2026-12-20 | in force | REQ-SYSCALL-1, REQ-SYSCALL-2, REQ-SYSCALL-3, REQ-SYSCALL-4; owed: NET |
 | M21.8 | amended 2026-12-20 | in force | owed: NET |
 | M21.9 | amended 2026-12-22 | in force | REQ-SYSCALL-4; owed: NET, CRYPTO |
@@ -2392,7 +2392,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12a | - | in force | owed: MODULE, BUILD |
 | CONTRIBUTING §12a "Neutralise, never delete" | amended 2026-12-20 | in force | owed: MODULE, BUILD |
 | CONTRIBUTING §12a "The package tooling is not part of a finished image" | - | in force | owed: BUILD, SEC |
-| CONTRIBUTING §12b | amended 2026-12-14 | in force | REQ-PERM-1, REQ-PERM-4, REQ-PERM-6, REQ-PERM-12, REQ-PERM-16, REQ-PERM-17, REQ-PERM-20, REQ-PERM-21, REQ-PERM-22, REQ-PERM-23, REQ-PERM-24, REQ-PERM-25, REQ-PERM-26, REQ-PERM-27, REQ-PERM-28, REQ-UPDATE-7, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256 |
+| CONTRIBUTING §12b | amended 2026-12-14 | in force | REQ-PERM-1, REQ-PERM-4, REQ-PERM-6, REQ-PERM-12, REQ-PERM-16, REQ-PERM-17, REQ-PERM-20, REQ-PERM-21, REQ-PERM-22, REQ-PERM-23, REQ-PERM-24, REQ-PERM-25, REQ-PERM-26, REQ-PERM-27, REQ-PERM-28, REQ-UPDATE-7, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-NET-10 |
 | CONTRIBUTING §12c | amended 2026-12-20 | in force | owed: BUILD, DEP |
 | CONTRIBUTING §12c "Where software comes from" | - | in force | REQ-SIGN-31, REQ-SIGN-33, REQ-SIGN-37; owed: DEP, BUILD |
 | CONTRIBUTING §12c "One atomos, one Debian" | - | in force | owed: BUILD, CONFIG |

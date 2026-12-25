@@ -21,6 +21,9 @@
 //!   key, a generation per transaction -- and why each is as it is.
 //! - [`control`]: the interface `de.ts13.atomos.NetworkManager`, and the one
 //!   reader of what reaches the service on it.
+//! - [`engine`]: a link's engine -- the unprivileged process that parses
+//!   the link's protocols on the sockets the reconciler hands it, each at
+//!   its slot, confined so that none of them sends by another card.
 //! - [`scope`]: who may do what on it, by the peer's uid.
 //! - [`server`]: its socket -- calls answered, subscribers sent each
 //!   generation's changes.
@@ -43,12 +46,13 @@
 //! The program itself is `src/main.rs`; what is here is what its tests and
 //! the fuzz targets `read_plan`, `read_control_messages`,
 //! `read_model_snapshot`, `read_bss_ies`, `read_supplicant_properties`,
-//! `read_rfkill_event` and `read_profile` reach.
+//! `read_rfkill_event`, `read_profile` and `read_lldp_frame` reach.
 
 #![forbid(unsafe_code)]
 
 pub mod control;
 pub mod departure;
+pub mod engine;
 pub mod intended;
 pub mod kernel;
 pub mod model;

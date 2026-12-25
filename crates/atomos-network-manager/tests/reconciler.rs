@@ -720,6 +720,84 @@ fn a_virtual_wire_s_end_is_a_card_only_in_a_container() {
     assert!(pass.converged, "{pass:?}");
 }
 
+/// Verifies: REQ-NET-12. Technique: state-transition. Oracle: specification.
+///
+/// A reconciler started anew with no model kept, its learnt network's
+/// lease awaited from the network's engine: its first converged pass
+/// adopts and prunes, but keeps the address and the default route the last
+/// lease made; once the engine tells that the lease is gone, the next pass
+/// takes them away, and where it tells the lease, nothing is written.
+#[test]
+fn a_restart_that_kept_nothing_keeps_a_lease_s_objects_until_its_engine_tells_it() {
+    let (mut fake, _) = converged();
+    let awaited = Facts {
+        awaited: [name("uplink")].into_iter().collect(),
+        ..Facts::default()
+    };
+    let waiting = intended(&gateway(), &awaited);
+    assert_eq!(waiting.held.len(), 1, "{:?}", waiting.held);
+    assert_eq!(waiting.held[0].link, name("uplink"));
+    let mut restarted = Reconciler::new();
+    let pass = restarted.pass(&mut fake, &waiting).expect("a pass");
+    assert!(pass.converged, "{pass:?}");
+    assert!(restarted.adopted(), "the first full pass adopted");
+    assert_eq!(
+        pass.applied,
+        Vec::new(),
+        "nothing of the last lease's taken"
+    );
+    let held_address = |fake: &common::Fake| {
+        fake.held
+            .addresses
+            .iter()
+            .any(|address| address.local == prefix("203.0.113.10/24"))
+    };
+    let held_default = |fake: &common::Fake| {
+        fake.held
+            .routes
+            .iter()
+            .any(|route| route.destination == prefix("0.0.0.0/0") && route.table == 1001)
+    };
+    assert!(held_address(&fake) && held_default(&fake));
+    // The engine tells the lease: it is intended, and nothing is written.
+    let told = restarted
+        .pass(&mut fake, &intended(&gateway(), &leased()))
+        .expect("a pass");
+    assert_eq!(told.applied, Vec::new());
+    // The engine tells there is none: the last lease's objects go.
+    let gone = restarted
+        .pass(&mut fake, &intended(&gateway(), &Facts::default()))
+        .expect("a pass");
+    let mut words = gone
+        .applied
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    words.sort();
+    assert_eq!(
+        words,
+        [
+            "taking away the route to 0.0.0.0/0 in table 1001",
+            "taking the address 203.0.113.10/24 away from uplink"
+        ]
+    );
+    assert!(!held_address(&fake) && !held_default(&fake));
+}
+
+/// Verifies: REQ-NET-12. Technique: partition. Oracle: specification.
+///
+/// A network is held only while its lease is awaited and unknown: a lease
+/// known, or a network not awaited, holds nothing.
+#[test]
+fn only_an_awaited_network_without_a_lease_holds_its_last_lease() {
+    let awaited = Facts {
+        awaited: [name("uplink")].into_iter().collect(),
+        ..leased()
+    };
+    assert_eq!(intended(&gateway(), &awaited).held, Vec::new());
+    assert_eq!(intended(&gateway(), &Facts::default()).held, Vec::new());
+}
+
 #[test]
 fn a_lost_lease_takes_its_address_and_route_once_adopted() {
     let (mut fake, mut reconciler) = converged();

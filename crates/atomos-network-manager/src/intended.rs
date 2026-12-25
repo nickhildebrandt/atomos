@@ -38,6 +38,12 @@ pub struct Facts {
     /// Whether the machine runs in a container, where a wired card is the
     /// end of a virtual wire pair (`veth`) the container's host made.
     pub contained: bool,
+    /// The learnt networks whose lease is not known since the service
+    /// started ([`awaited`]): what was kept across the restart, if anything
+    /// was, held none, and its engine has not told it yet -- neither a lease
+    /// nor that there is none. What the kernel holds of such a network's
+    /// last lease is kept until it is known ([`Intended::held`]).
+    pub awaited: BTreeSet<InterfaceName>,
 }
 
 /// A lease a learnt network's engine holds (RFC 2131), as the intended
@@ -152,6 +158,24 @@ pub struct Intended {
     /// Whether a wired card may be the end of a virtual wire pair: on a
     /// machine that runs in a container, and there alone.
     pub contained: bool,
+    /// What a learnt network's last lease made in the kernel, kept until the
+    /// lease is known again (roadmap M21.6): after a restart, the first pass
+    /// that converges would otherwise take away the address and the routes
+    /// of a lease the network's engine still holds, before the engine has
+    /// told it.
+    pub held: Vec<Held>,
+}
+
+/// What a learnt network whose lease is not yet known keeps of its last
+/// lease: atomos's addresses on its link, atomos's routes by its link in
+/// its table, and atomos's rules that ask the table -- never pruned while
+/// the lease is awaited, never made either.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// The network's link.
+    pub link: InterfaceName,
+    /// The table its lease's routes are in.
+    pub table: u32,
 }
 
 /// A link to be.
@@ -249,6 +273,15 @@ pub fn intended(plan: &OrderedPlan, facts: &Facts) -> Intended {
     let mut intended = Intended {
         links: links(plan),
         contained: facts.contained,
+        held: learnt_networks(plan)
+            .filter(|(network, _)| {
+                facts.awaited.contains(&network.name) && !facts.leases.contains_key(&network.name)
+            })
+            .map(|(network, table)| Held {
+                link: network.link.clone(),
+                table,
+            })
+            .collect(),
         addresses: plan
             .addresses
             .iter()
@@ -384,17 +417,34 @@ fn overlap(one: Prefix, other: Prefix) -> bool {
     one.contains(other.address()) || other.contains(one.address())
 }
 
+/// The learnt networks of `plan` whose lease `facts` -- what a start took
+/// up, if anything -- do not hold: what the service awaits from their
+/// engines when it starts ([`Facts::awaited`]).
+#[must_use]
+pub fn awaited(plan: &Plan, facts: &Facts) -> BTreeSet<InterfaceName> {
+    learnt_networks(plan)
+        .filter(|(network, _)| !facts.leases.contains_key(&network.name))
+        .map(|(network, _)| network.name.clone())
+        .collect()
+}
+
 /// The table each learnt network of `plan` keeps its lease's routes in, by
 /// the network's name: its way out's place's, or one of its own counted
 /// from [`LEARNT_TABLES`] in the plan's order of learnt networks.
 #[must_use]
 pub fn learnt_tables(plan: &Plan) -> Vec<(InterfaceName, u32)> {
+    learnt_networks(plan)
+        .map(|(network, table)| (network.name.clone(), table))
+        .collect()
+}
+
+/// Each learnt network of `plan`, in its order, with its table.
+fn learnt_networks(plan: &Plan) -> impl Iterator<Item = (&Network, u32)> {
     plan.networks
         .iter()
         .filter(|network| network.addressing == Addressing::Learnt)
         .enumerate()
-        .map(|(index, network)| (network.name.clone(), learnt_table(network, index)))
-        .collect()
+        .map(|(index, network)| (network, learnt_table(network, index)))
 }
 
 /// The table of `network`, `index` among the plan's learnt networks.

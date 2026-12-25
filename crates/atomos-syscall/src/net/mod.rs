@@ -138,6 +138,9 @@ pub mod eth {
     pub const PPP_DISC: Protocol = network_order(libc::ETH_P_PPP_DISC);
     /// `ETH_P_PPP_SES`: PPPoE's session frames (RFC 2516).
     pub const PPP_SES: Protocol = network_order(libc::ETH_P_PPP_SES);
+    /// `ETH_P_LLDP`: LLDP's frames (IEEE 802.1AB), a link's neighbours
+    /// announcing themselves.
+    pub const LLDP: Protocol = network_order(libc::ETH_P_LLDP);
 
     /// An `ETH_P_*`, a 16-bit number, in the network's order.
     #[expect(
@@ -1281,6 +1284,7 @@ mod tests {
             (eth::ALL, ether::ETH_P_ALL),
             (eth::PPP_DISC, ether::ETH_P_PPP_DISC),
             (eth::PPP_SES, ether::ETH_P_PPP_SES),
+            (eth::LLDP, ether::ETH_P_LLDP),
         ] {
             assert_eq!(
                 ours.as_raw(),

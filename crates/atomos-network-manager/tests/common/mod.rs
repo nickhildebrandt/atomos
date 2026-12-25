@@ -572,6 +572,34 @@ pub(crate) fn ours(method: &str, parameters: Value) -> Call {
     call(&format!("{INTERFACE}.{method}"), parameters)
 }
 
+/// `ip` with `arguments`, which has to succeed; what it wrote.
+pub(crate) fn ip(arguments: &[&str]) -> String {
+    let out = atomos_testkit::run::command("ip")
+        .args(arguments)
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .output()
+        .expect("ip is installed");
+    assert!(
+        out.status.success(),
+        "ip {arguments:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// An LLDP TLV of type `kind` holding `information`, its header as IEEE
+/// 802.1AB-2016 clause 8.4 lays it out: seven bits of type, nine of
+/// length.
+pub(crate) fn tlv(kind: u8, information: &[u8]) -> Vec<u8> {
+    let length = information.len();
+    let mut bytes = vec![
+        (kind << 1) | u8::try_from(length >> 8).expect("a length of nine bits"),
+        u8::try_from(length & 0xff).expect("a byte"),
+    ];
+    bytes.extend_from_slice(information);
+    bytes
+}
+
 /// A link's name.
 pub(crate) fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
@@ -752,6 +780,7 @@ pub(crate) fn leased() -> Facts {
         )]
         .into_iter()
         .collect(),
+        ..Facts::default()
     }
 }
 
