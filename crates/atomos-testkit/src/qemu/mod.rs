@@ -607,6 +607,24 @@ impl Machine {
         self.told("full", filled_in, patience)
     }
 
+    /// What `unit`'s processes were woken for over `span` of the machine's
+    /// own time, by its daemon (docs/boot/testd.md, "Asked on its line"):
+    /// its line, `TESTD woken <unit> <span> <voluntary> <involuntary>
+    /// <processor> <processes>`, or `TESTD woken failed` and why after a
+    /// tab.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or the
+    /// daemon did not answer within `span` and `patience` after it.
+    pub fn woken(&mut self, unit: &str, span: Duration, patience: Duration) -> String {
+        self.told(
+            &format!("woken {unit} {}", span.as_secs()),
+            woken_in,
+            span + patience,
+        )
+    }
+
     /// `line` told the daemon on its line (docs/boot/testd.md, "Asked on its
     /// line"), and what the machine said from then that `answered` finds the
     /// whole answer in -- once it does, within `patience`: what each part of
@@ -1460,6 +1478,13 @@ pub type Answered = fn(&str) -> Option<&str>;
 /// `TESTD full ` line to its `TESTD full done` line, once that has ended.
 fn filled_in(said: &str) -> Option<&str> {
     between(said, "TESTD full ", "TESTD full done")
+}
+
+/// The daemon's answer to `woken` in `said`, its line whole.
+fn woken_in(said: &str) -> Option<&str> {
+    let from = said.find("TESTD woken ")?;
+    let to = from + said[from..].find('\n')? + 1;
+    Some(&said[from..to])
 }
 
 /// The first round of answers in `said` that has ended: from the line that

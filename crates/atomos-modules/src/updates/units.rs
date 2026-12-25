@@ -116,7 +116,7 @@ fn of_root(name: &str, description: &str) -> ProgramManifest {
 /// is skipped by its condition where none is.
 fn deciding_a_restart(mut program: ProgramManifest) -> Service {
     program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
     service
@@ -140,7 +140,7 @@ fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramMan
     program.devices = vec![Device::Tpm];
     program.groups = vec!["tss".to_owned()];
     program.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program
 }
 
@@ -175,7 +175,7 @@ fn receiver() -> Service {
         needed: true,
     }]);
     program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.limits.time = Some(A_PUSH.to_owned());
     program.limits.memory = Some(RECEIVER_MEMORY.to_owned());
     program.limits.tasks = Some(RECEIVER_TASKS);
@@ -441,7 +441,7 @@ fn asking_etcd(unit: &str, description: &str, mode: &str, stands: Option<&str>) 
                 .trim_start_matches("/run/")
                 .to_owned(),
         ];
-        program.directories.runtime_preserved = true;
+        program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     }
     // One start of k3s waited for, and the questions after its last look.
     program.limits.time = Some(ADMISSION_TIME.to_owned());
@@ -739,7 +739,7 @@ fn hardware() -> Service {
     .running(&[PROGRAM, "hardware"])
     .reaching(Network::Interfaces);
     program.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     let mut service = Service::declared(program)
         .in_layer(Layer::Agent)
         .wanted_by("multi-user.target");

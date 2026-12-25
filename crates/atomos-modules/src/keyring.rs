@@ -654,7 +654,7 @@ fn opening() -> Service {
     ]);
     program.directories.runtime = vec![OPENED_DIRECTORY.trim_start_matches("/run/").to_owned()];
     // The keyring reads it after this unit ended.
-    program.directories.runtime_preserved = true;
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.start_before = vec![vec![
         "/bin/sh".to_owned(),
         "-c".to_owned(),

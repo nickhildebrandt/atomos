@@ -28,7 +28,9 @@ atomos-backup-moment = { workspace = true }
 atomos-brake = { workspace = true }
 # The shape of the catalogue's entries and the one severity (decision
 # 0154, roadmap M3.114): the entries are raised here, as that leaf's type,
-# which `atomos-output` says them as.
+# which `atomos-output` says them as. And the words the health watch tells
+# systemd its verdict in, which the claims of a test image read back: one
+# text the watch writes and the claims read (roadmap M7.16).
 atomos-catalogue = { workspace = true }
 # The socket a port is bound as and whether two can both be bound, by the
 # kernel's own rule held to the kernel (roadmap M3.163, the draft decision

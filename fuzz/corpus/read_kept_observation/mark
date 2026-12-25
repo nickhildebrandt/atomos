@@ -1,0 +1,2 @@
+monitor hwmon0
+mark hwmon0 temp1_input crit temp1_crit 95000 90000 k10temp

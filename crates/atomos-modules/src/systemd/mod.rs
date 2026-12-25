@@ -68,8 +68,8 @@ use atomos_modulekit::rootfs::Rootfs;
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
     AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits, Output,
-    Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice, Stopped,
-    Succeeding, User, facts,
+    Patience, Pids, Preserved, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice,
+    Stopped, Succeeding, User, facts,
 };
 
 use crate::systemfile::{self, SystemFile};
@@ -428,8 +428,14 @@ fn directories(out: &mut String, service: &Service) {
             let _ = writeln!(out, "{directive}={}", listed(paths));
         }
     }
-    if service.program.directories.runtime_preserved {
-        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+    match service.program.directories.runtime_preserved {
+        Preserved::No => {}
+        Preserved::Restart => {
+            let _ = writeln!(out, "RuntimeDirectoryPreserve=restart");
+        }
+        Preserved::Yes => {
+            let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+        }
     }
     if service.program.directories.private_runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");

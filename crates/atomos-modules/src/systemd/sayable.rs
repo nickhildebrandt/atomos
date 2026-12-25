@@ -657,7 +657,7 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
     if service.program.user != User::Dynamic {
         return None;
     }
-    if service.program.directories.runtime_preserved {
+    if service.program.directories.runtime_preserved == super::Preserved::Yes {
         return Some(
             "a user of the moment keeps its runtime directory past its run, and what is in it \
              would belong to the uid the next service is given: it runs as an account that owns \

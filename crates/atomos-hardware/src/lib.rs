@@ -16,6 +16,13 @@
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
 //! - [`judged`]: the one comparison of the two;
+//! - [`hwmon`] and [`edac`]: what the machine's own sensors and memory
+//!   controllers say of its health -- the hardware monitors' alarms and
+//!   temperatures against their critical marks, the controllers' counts of
+//!   corrected and uncorrected errors -- which the health watch
+//!   (`atomos-node-health`, roadmap M7.16) reads, and [`uevent`], the
+//!   kernel's announcement of a device that tells it a monitor came, went
+//!   or changed;
 //! - [`parts`]: what each part of a machine is -- maker, model, serial,
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
@@ -40,6 +47,8 @@
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod edac;
+pub mod hwmon;
 pub mod inventory;
 pub mod judged;
 pub mod level;
@@ -50,3 +59,4 @@ pub mod signatures;
 pub mod smbios;
 pub mod sysfs;
 pub mod transport;
+pub mod uevent;

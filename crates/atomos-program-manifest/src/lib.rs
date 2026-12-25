@@ -55,7 +55,7 @@ pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
     Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
 };
-pub use paths::{DevSeen, Directories, GroupAccess, Shown};
+pub use paths::{DevSeen, Directories, GroupAccess, Preserved, Shown};
 pub use resources::Limits;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
