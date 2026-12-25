@@ -9,9 +9,9 @@ mod common;
 
 use std::cell::Cell;
 
+use atomos_hardware_admission_interface::bus::Bus;
 use atomos_hotplug::service::Service;
 use atomos_init::peripherals::State;
-use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -885,4 +885,42 @@ proptest::proptest! {
             }
         }
     }
+}
+
+/// Verifies: REQ-PERIPHERAL-14, decision 0310 ("What opens the gates"). Technique:
+/// state-transition -- every gate from held to open by a confined process, and by one the kernel
+/// would not confine. Oracle: the decision: every device admitted, said as critical; a confinement
+/// refused said, the gates opened all the same.
+#[test]
+fn opening_confined_admits_every_device_and_unconfined_says_so_first() {
+    let machine = Machine::new();
+    machine.plug("1-2", STICK, false);
+    let (sys, runtime) = (machine.sys(), machine.runtime());
+    // No runtime directory: `open` only reads it, and confines itself all the same.
+    let (opened, said) = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        let opened = atomos_hotplug::opening::opened(&sys, &runtime, &mut journal);
+        (opened, String::from_utf8(journal).expect("text"))
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(opened);
+    assert!(said.starts_with("<2>"), "{said}");
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "1");
+    std::fs::remove_file(machine.sys().join("bus/usb/drivers_probe")).expect("no probe");
+    let (sys, runtime) = (machine.sys(), machine.runtime());
+    let said = std::thread::spawn(move || {
+        let mut journal = Vec::new();
+        atomos_hotplug::opening::opened(&sys, &runtime, &mut journal);
+        String::from_utf8(journal).expect("text")
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(
+        said.starts_with(
+            "<3>atomos-hotplug: it runs unconfined, its writes bounded by its unit alone: "
+        ),
+        "{said}"
+    );
+    assert!(said.contains("\n<2>atomos-hotplug: "), "{said}");
 }

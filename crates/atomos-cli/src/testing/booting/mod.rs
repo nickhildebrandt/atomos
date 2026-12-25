@@ -404,6 +404,9 @@ impl Boot<'_> {
                 // The long run's: on the virtual clock, its periods short
                 // (Q-266).
                 short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
+                // The kernel holds new USB devices where its image's line
+                // says so, never by `atomos test`'s fitting (decision 0310).
+                usb: atomos_test_image::fitting::Usb::AsShipped,
                 aired: &aired,
                 ..self.testd.booted(breaking).fitting().stood_in(stand_ins)
             },
@@ -498,7 +501,11 @@ impl Boot<'_> {
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
-        let credentials = credentials(at, self.keys.left_out, begun.held.is_some())?;
+        let credentials = credentials(
+            at,
+            (self.keys.left_out, self.keys.unbroken),
+            begun.held.is_some(),
+        )?;
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
@@ -551,41 +558,46 @@ impl Boot<'_> {
     }
 }
 
-/// The system credentials the image's daemon is handed, each a file of its
-/// own in `at`: the attack round asked, which a run makes of every attack it
-/// does not leave out (decision 0152) -- an ordinary start of a test machine
-/// makes none --; the claims `left_out`, where there are any, which the
-/// daemon reads before it asks anything; and on a boot the main world's
-/// record holds, `held`, the round left unasked: the daemon says it asked
-/// nothing, and answers on its line (docs/boot/testd.md).
+/// The system credentials the image is handed, each a file in `at` QEMU
+/// gives it as SMBIOS's: the attack round asked, `atomos.attacks`, which a
+/// run makes of every attack it does not leave out (decision 0152); the ids
+/// of the claims `left_out` leaves out, `atomos.left-out`, and of those
+/// `unbroken` leaves unbroken, `atomos.unbroken` (measurement 0073), a line
+/// each -- where either names any -- which its daemon reads from
+/// `/run/credentials/@system` before it asks or breaks anything; and on a
+/// boot the main world's record holds, `held`, the round left unasked,
+/// `atomos.unasked`: the daemon says it asked nothing, and answers on its
+/// line (docs/boot/testd.md).
 ///
 /// # Errors
 ///
 /// Where a credential's file cannot be written.
-fn credentials(at: &Path, left_out: Option<&str>, held: bool) -> Result<Vec<PathBuf>, Error> {
-    let credential = |name: &str, value: &str| {
+fn credentials(
+    at: &Path,
+    (left_out, unbroken): (Option<&str>, Option<&str>),
+    held: bool,
+) -> Result<Vec<PathBuf>, Error> {
+    [
+        ("attacks", Some("asked")),
+        ("left-out", left_out),
+        ("unbroken", unbroken),
+        ("unasked", held.then_some("main")),
+    ]
+    .into_iter()
+    .filter_map(|(name, ids)| ids.map(|ids| (name, ids)))
+    .map(|(name, ids)| {
         let file = at.join(format!("{name}.credential"));
-        std::fs::write(
-            &file,
-            format!("io.systemd.credential:atomos.{name}={value}"),
-        )
-        .with_context(|| format!("writing {}", file.display()))
-        .map(|()| file)
-    };
-    let mut credentials = vec![credential("attacks", "asked")?];
-    if let Some(left) = left_out {
-        credentials.push(credential("left-out", left)?);
-    }
-    if held {
-        credentials.push(credential("unasked", "main")?);
-    }
-    Ok(credentials)
+        std::fs::write(&file, format!("io.systemd.credential:atomos.{name}={ids}"))
+            .with_context(|| format!("writing {}", file.display()))
+            .map(|()| file)
+    })
+    .collect()
 }
 
 /// The directory in the run's `at` the project's other machines keep their
-/// files in -- disks, firmware variables, TPMs, serial lines -- only this
-/// user's, as the run's is: a machine of the project may be called what the
-/// image or the prober is, and none of its files is theirs.
+/// files in -- disks, firmware variables, TPMs, serial and daemons' lines --
+/// only this user's, as the run's is: a machine of the project may be called
+/// what the image or the prober is, and none of its files is theirs.
 ///
 /// # Errors
 ///
@@ -1141,7 +1153,9 @@ impl Again {
         run: &Path,
     ) -> Result<Started<S::Running>, Error> {
         let mut prober_running = match (self.standing, prober) {
-            (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
+            (Some(step), Some(prober)) => {
+                Some(route.run(step, || standing_on_its_wires(prober.started(run)?))?)
+            }
             _ => None,
         };
         let mut running = route.run(self.starting, || image.started(run))?;
@@ -1258,9 +1272,13 @@ impl super::steps::Boots for Boot<'_> {
     }
 }
 
-/// The prober started, once it says it stands on its wires.
-fn standing_prober<S: Starts>(prober: &S, run: &Path) -> Result<S::Running, Error> {
-    let mut running = prober.started(run)?;
+/// `running`, the prober just started, once it says it stands on its wires:
+/// at the first boot, the breaking run's and a test's world's alike.
+///
+/// # Errors
+///
+/// It said it could ask nothing, or as [`Running::until`].
+pub(super) fn standing_on_its_wires<A: Asked>(mut running: A) -> Result<A, Error> {
     last_said(
         &mut running,
         "the prober",
@@ -1397,7 +1415,9 @@ pub(super) fn asked_by_both(
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
+        (Some(step), Some(prober)) => {
+            Some(route.run(step, || standing_on_its_wires(prober.start(run, run)?))?)
+        }
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run, run))?;
