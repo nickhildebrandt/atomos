@@ -26,6 +26,7 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::lock_record::Record;
 use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Screen, Seat, Session};
+use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -526,6 +527,30 @@ impl<S: Screen> World<S> {
     /// panics after the harness's patience, naming `what`.
     pub(crate) fn until(&mut self, done: impl Fn(&Told) -> bool, what: &str) {
         self.pumped_until(|world| done(&world.told), what);
+    }
+
+    /// The lines the session said, pumping and resting until one of them
+    /// is `wanted`; panics after the harness's patience, naming `what`.
+    pub(crate) fn said_until(
+        &mut self,
+        wanted: impl Fn(&str) -> bool,
+        what: &str,
+    ) -> Vec<(Priority, String)> {
+        let mut said = Vec::new();
+        let started = Instant::now();
+        while !said
+            .iter()
+            .any(|(_, line): &(Priority, String)| wanted(line))
+        {
+            self.pump();
+            said.extend(self.session.take_said());
+            assert!(
+                started.elapsed() < Timeout::Answer.duration(),
+                "never said {what}: {said:?}"
+            );
+            self.rest();
+        }
+        said
     }
 
     /// Pumps until `done` holds of the session, as [`World::until`] waits.

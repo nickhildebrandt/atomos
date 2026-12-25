@@ -195,6 +195,7 @@ impl Screen for Pair {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         if self.crowded == Crowded::AtNextFrame && self.seen.plugged {
             self.seen.plugged = false;
@@ -208,7 +209,9 @@ impl Screen for Pair {
         self.areas.push(view.area());
         self.progress[head] = desktop.overview_progress();
         self.times[head].push(desktop.frame_time_us());
-        let rendered = self.inner.render(0, desktop, view, interval_us)?;
+        let rendered = self
+            .inner
+            .render(0, desktop, view, interval_us, presentation_us)?;
         // The two monitors share one framebuffer here, whose scene compares
         // a frame with the other monitor's: a frame of the second held for
         // its flip is one drawn, as on buffers of its own.
@@ -219,9 +222,14 @@ impl Screen for Pair {
             Rendered::Shown(_) if self.held => Rendered::Flipping,
             Rendered::Shown(_) => {
                 let done_us = self.inner.now_us()?;
-                let shown_us =
-                    extrapolate_next_interval_boundary(self.epoch_us, done_us + 1, interval_us)
-                        .max(self.last_shown[head] + interval_us);
+                // Never before the blank it was drawn for, as the session's
+                // screens show a frame.
+                let shown_us = extrapolate_next_interval_boundary(
+                    self.epoch_us,
+                    (done_us + 1).max(presentation_us.unwrap_or(i64::MIN)),
+                    interval_us,
+                )
+                .max(self.last_shown[head] + interval_us);
                 self.last_shown[head] = shown_us;
                 Rendered::Shown(shown_us)
             }

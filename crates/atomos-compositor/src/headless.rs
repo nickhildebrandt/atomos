@@ -18,7 +18,10 @@
 //! Its vertical blanks fall on the [`Clock`] it is given: a session's on
 //! [`crate::time::Monotonic`], as a monitor's do, a test's on a clock the
 //! test moves, so that the blank a frame is shown at depends on what the
-//! session did and never on how long the machine took to do it.
+//! session did and never on how long the machine took to do it. A frame
+//! is shown at the first of them after its drawing ended, and never before
+//! the one its frame clock drew it for, as a monitor's frame is committed
+//! no earlier than that blank's refresh ([`crate::kms`], roadmap M22.358).
 
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
 use atomos_wayland::output::Scale;
@@ -153,14 +156,15 @@ impl Screen for Headless {
 
     /// Draws what of `desktop` changed on `view` and waits until the GPU
     /// is done, so that the time this takes is the frame's whole cost; it
-    /// is shown at the first vertical blank after, and never two frames at
-    /// one.
+    /// is shown at the first vertical blank after, never before the blank
+    /// `presentation_us` it was drawn for, and never two frames at one.
     fn render(
         &mut self,
         _head: usize,
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, session::Error> {
         if !self
             .composer
@@ -172,7 +176,9 @@ impl Screen for Headless {
         let done_us = self.clock.now_us()?;
         let shown = extrapolate_next_interval_boundary(
             self.epoch_us,
-            done_us.saturating_add(1),
+            done_us
+                .saturating_add(1)
+                .max(presentation_us.unwrap_or(i64::MIN)),
             interval_us,
         )
         .max(self.last_shown_us.saturating_add(interval_us));

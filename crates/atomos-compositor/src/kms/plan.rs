@@ -426,6 +426,101 @@ pub fn flip(head: usize, primary: usize) -> Vec<Assignment> {
     }]
 }
 
+/// When a frame drawn for the vertical blank whose first pixel goes out at
+/// `presentation_us` is committed, on a head refreshing every
+/// `interval_us` with blanks of `vblank_us`, in microseconds of
+/// `CLOCK_MONOTONIC`, where it is held: half a refresh before that blank's
+/// latch, its start. The device takes a commit at the next latch; one
+/// made after the latch before is taken at the frame's own, so that it is
+/// never shown a refresh or more before the time it was drawn for, and
+/// half a refresh on either side holds a wake-up of the session's loop
+/// late or early by less (roadmap M22.358).
+#[must_use]
+pub const fn commit_point(presentation_us: i64, interval_us: i64, vblank_us: i64) -> i64 {
+    presentation_us
+        .saturating_sub(vblank_us)
+        .saturating_sub(interval_us / 2)
+}
+
+/// Where a frame drawn by `now_us` for the blank at `presentation_us`, on a
+/// head refreshing every `interval_us` with blanks of `vblank_us`, is held
+/// until: its [`commit_point`] where the latch before that blank's is
+/// still to come -- committed now, it would be taken there, a refresh or
+/// more early --; none where it has come ([`goes_next`]), and the frame is
+/// committed at once, taken at its own blank's latch or, drawn too late for that, at
+/// the next. Mutter's KMS thread defers an update likewise only where its
+/// target is after the blank its deadline expects
+/// (`meta_kms_crtc_target_is_after_expected`).
+#[must_use]
+pub const fn hold_point(
+    presentation_us: i64,
+    now_us: i64,
+    interval_us: i64,
+    vblank_us: i64,
+) -> Option<i64> {
+    if goes_next(
+        presentation_us.saturating_sub(vblank_us),
+        now_us,
+        interval_us,
+    ) {
+        None
+    } else {
+        Some(commit_point(presentation_us, interval_us, vblank_us))
+    }
+}
+
+/// Whether a commit made at `now_us` on a head refreshing every
+/// `interval_us` is taken at the latch at `latch_us`: once the latch
+/// before it has come, it is the next -- one made at that latch's very
+/// time is late for it. A frame held for the blank of
+/// that latch goes there then, and a move of its head's cursor plane goes
+/// with it rather than alone, the CRTC taking one commit a blank.
+#[must_use]
+pub const fn goes_next(latch_us: i64, now_us: i64, interval_us: i64) -> bool {
+    now_us >= latch_us.saturating_sub(interval_us)
+}
+
+/// The vertical blank nearest `presentation_us` of a head whose last
+/// blank's first pixel went out at `blank_us`, refreshing every
+/// `interval_us`: the blank a frame drawn for `presentation_us` is shown
+/// at. Its frame clock foretells that time from the last flip, which may
+/// lie minutes back after an idle while, the display's crystal drifting
+/// from the system's clock meanwhile; the CRTC's own last blank
+/// (`DRM_IOCTL_CRTC_GET_SEQUENCE`) puts it back on the display's grid, as
+/// Mutter reads the last blank again where its own is older than a
+/// refresh (`meta_kms_crtc_determine_deadline`) and finds the nearest
+/// boundary to a target (`meta_kms_crtc_target_is_after_expected`).
+#[must_use]
+pub const fn blank_nearest(presentation_us: i64, blank_us: i64, interval_us: i64) -> i64 {
+    let interval_us = if interval_us > 0 { interval_us } else { 1 };
+    let refreshes = presentation_us
+        .saturating_sub(blank_us)
+        .saturating_add(interval_us / 2)
+        .div_euclid(interval_us);
+    blank_us.saturating_add(refreshes.saturating_mul(interval_us))
+}
+
+/// The head's own last vertical blank, its last flip's time `last_us`,
+/// where that is at most a refresh of `interval_us` before `now_us`: a
+/// grid fresh enough to put a frame's blank on without asking the kernel.
+/// None where it is older, or no frame was shown.
+#[must_use]
+pub const fn recent_blank(last_us: Option<i64>, now_us: i64, interval_us: i64) -> Option<i64> {
+    match last_us {
+        Some(last_us) if now_us.saturating_sub(last_us) <= interval_us => Some(last_us),
+        _ => None,
+    }
+}
+
+/// Whether a frame held for its blank, to be committed at `at_us`, is
+/// committed at `now_us`: once its point has come, and not while its
+/// head's cursor plane waits for its own commit's flip -- the CRTC takes
+/// one commit at a blank --, after which it is.
+#[must_use]
+pub const fn held_due(at_us: i64, now_us: i64, plane_flipping: bool) -> bool {
+    at_us <= now_us && !plane_flipping
+}
+
 /// The number a framebuffer is known by in the commits: its ID.
 pub type FramebufferNumber = u64;
 
@@ -606,15 +701,200 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_wayland::output::Scale;
-    use proptest::prelude::{any, prop, proptest};
+    use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
         Assignment, Carried, Connector, Crtc, Inventory, Object, Plane, PlaneKind, Unshown, Value,
-        can, carry, describe, fit, flip, flipped, introduction, link_failed, match_crtcs, modeset,
-        plan, resolve, size_millimetres, unchanged,
+        blank_nearest, can, carry, commit_point, describe, fit, flip, flipped, goes_next, held_due,
+        hold_point, introduction, link_failed, match_crtcs, modeset, plan, recent_blank, resolve,
+        size_millimetres, unchanged,
     };
+    use crate::frame_clock::interval_of;
+    use crate::kms::cursor::plan::latch_after;
     use crate::monitor::Candidate;
     use crate::monitor::edid::Edid;
+
+    #[test]
+    fn a_frame_is_committed_half_a_refresh_before_its_blank_s_latch() {
+        // The test laptop's panel: 60.038 Hz, a blank of 0.67 ms.
+        let interval = interval_of(60_038);
+        assert_eq!(
+            commit_point(1_000_000, interval, 670),
+            1_000_000 - 670 - 8328
+        );
+        // A head that says no blank: half a refresh before the blank.
+        assert_eq!(commit_point(1_000_000, 16_667, 0), 1_000_000 - 8333);
+    }
+
+    #[test]
+    fn a_frame_s_blank_is_the_display_s_blank_nearest_the_time_it_was_drawn_for() {
+        // Technique: boundary values around half a refresh either side,
+        // a grid foretold after or before the display's, and a blank long
+        // back; oracle: the boundary of the display's grid nearest.
+        let interval = 16_667;
+        let blank = 1_000_000;
+        for (presentation, nearest) in [
+            (blank + 10 * interval, blank + 10 * interval),
+            (blank + 10 * interval + 3000, blank + 10 * interval),
+            (blank + 10 * interval - 3000, blank + 10 * interval),
+            (
+                blank + 10 * interval + interval / 2 - 1,
+                blank + 10 * interval,
+            ),
+            (
+                blank + 10 * interval + interval / 2 + 1,
+                blank + 11 * interval,
+            ),
+            (blank + 10 * interval - interval / 2, blank + 10 * interval),
+            (
+                blank + 10 * interval - interval / 2 - 1,
+                blank + 9 * interval,
+            ),
+            (blank - 2 * interval + 5, blank - 2 * interval),
+            (blank + 3_600 * interval + 4000, blank + 3_600 * interval),
+        ] {
+            assert_eq!(
+                blank_nearest(presentation, blank, interval),
+                nearest,
+                "{presentation}"
+            );
+        }
+        // A rate of nought is no division by it.
+        assert_eq!(blank_nearest(7, 3, 0), 7);
+    }
+
+    #[test]
+    fn a_frame_held_waits_for_its_point_and_for_the_plane_s_flip() {
+        // Technique: decision table over the point and the cursor plane's
+        // commit.
+        for (now, plane_flipping, due) in [
+            (999, false, false),
+            (1000, false, true),
+            (1500, false, true),
+            (1500, true, false),
+            (999, true, false),
+        ] {
+            assert_eq!(
+                held_due(1000, now, plane_flipping),
+                due,
+                "at {now}, plane flipping {plane_flipping}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_head_s_own_blank_is_taken_where_it_is_a_refresh_old_at_most() {
+        // Technique: boundary values of the last flip's age, at 60 Hz.
+        let (interval, now) = (16_667, 1_000_000);
+        for (last, taken) in [
+            (None, None),
+            (Some(now), Some(now)),
+            (Some(now - interval), Some(now - interval)),
+            (Some(now - interval - 1), None),
+            (Some(now - 60 * interval), None),
+        ] {
+            assert_eq!(recent_blank(last, now, interval), taken, "{last:?}");
+        }
+    }
+
+    #[test]
+    fn a_frame_is_held_only_where_the_latch_before_its_blank_s_is_to_come() {
+        // Technique: boundary values around the latch before the frame's
+        // blank's, at 60 Hz with a blank of 500 us.
+        let (interval, vblank, presentation) = (16_667, 500, 1_000_000);
+        let latch_before = presentation - vblank - interval;
+        let point = commit_point(presentation, interval, vblank);
+        for (now, held) in [
+            (latch_before - 2 * interval, Some(point)),
+            (latch_before - 1, Some(point)),
+            (latch_before, None),
+            (latch_before + 1, None),
+            (point, None),
+            (presentation - vblank, None),
+            (presentation + interval, None),
+        ] {
+            assert_eq!(
+                hold_point(presentation, now, interval, vblank),
+                held,
+                "{now}"
+            );
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// A frame drawn at any time before or after its blank, committed
+        /// at once or at the point it is held until, is taken at its own
+        /// blank's latch or a later one -- never before it -- and, drawn
+        /// before its own blank's latch, at that one.
+        #[test]
+        fn a_frame_held_or_committed_at_once_is_never_taken_before_its_blank(
+            rate in prop::sample::select(vec![50_000_u32, 60_000, 60_038, 120_000, 144_000, 240_000]),
+            blank in 0_i64..1_000_000_000_000,
+            ahead in 1_i64..6,
+            vblank_share in 0_i64..400,
+            drawn_share in 0_i64..7000,
+        ) {
+            let interval = interval_of(rate);
+            let vblank = interval * vblank_share / 1000;
+            let presentation = blank + ahead * interval;
+            let now = blank + interval * drawn_share / 1000;
+            let committed = hold_point(presentation, now, interval, vblank).unwrap_or(now);
+            let taken = latch_after(committed, blank, interval, vblank);
+            prop_assert!(taken >= presentation - vblank);
+            if now < presentation - vblank {
+                prop_assert_eq!(taken, presentation - vblank);
+            }
+        }
+
+        /// A commit made before a latch is taken there exactly where the
+        /// latch before it has passed ([`goes_next`]), as the cursor
+        /// plane reckons the latch ([`latch_after`]): a frame held for
+        /// that latch's blank and a move of its plane go at the same one.
+        #[test]
+        fn a_commit_goes_at_a_latch_once_the_one_before_has_passed(
+            rate in prop::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000, 165_000, 240_000]),
+            blank in 0_i64..1_000_000_000_000,
+            ahead in 1_i64..6,
+            vblank_share in 0_i64..400,
+            now_share in 0_i64..6000,
+        ) {
+            let interval = interval_of(rate);
+            let vblank = interval * vblank_share / 1000;
+            let latch = blank + ahead * interval - vblank;
+            let now = (blank + interval * now_share / 1000).min(latch - 1);
+            prop_assert_eq!(
+                goes_next(latch, now, interval),
+                latch_after(now, blank, interval, vblank) == latch,
+                "{} {} {}", latch, now, interval
+            );
+        }
+
+        /// A frame committed at its point -- or a wake-up of the loop up
+        /// to half a refresh early or late -- is taken at the latch of the
+        /// blank it was drawn for, however many refreshes ahead that is:
+        /// never at one before, never at one after (roadmap M22.358). The
+        /// latch is the cursor plane's own reckoning of it
+        /// ([`latch_after`]): one rule for both commits.
+        #[test]
+        fn a_frame_committed_near_its_point_is_latched_at_its_blank(
+            rate in prop::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000, 165_000, 240_000]),
+            blank in 0_i64..1_000_000_000_000,
+            ahead in 1_i64..6,
+            vblank_share in 0_i64..400,
+            off_share in -999_i64..1000,
+        ) {
+            let interval = interval_of(rate);
+            let vblank = interval * vblank_share / 1000;
+            let presentation = blank + ahead * interval;
+            let point = commit_point(presentation, interval, vblank);
+            let off = (interval / 2 - 1) * off_share / 1000;
+            prop_assert_eq!(
+                latch_after(point + off, blank, interval, vblank),
+                presentation - vblank
+            );
+        }
+    }
 
     fn mode(width: u16, height: u16, preferred: bool) -> Candidate {
         Candidate {

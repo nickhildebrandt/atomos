@@ -133,9 +133,11 @@ impl Screen for Planes {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         self.drawn += 1;
-        self.inner.render(head, desktop, view, interval_us)
+        self.inner
+            .render(head, desktop, view, interval_us, presentation_us)
     }
 
     fn set_active(&mut self, active: bool) {
@@ -181,7 +183,7 @@ impl Screen for Planes {
         vec![self.takes && !self.given_up; views.len()]
     }
 
-    fn cursor_deadline(&self) -> Option<i64> {
+    fn commit_deadline(&self) -> Option<i64> {
         self.due
     }
 
