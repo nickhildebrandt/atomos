@@ -1219,97 +1219,10 @@ fn a_pppoe_session_is_judged_dialled_with_its_password_by_networkmanager_s_own_o
     // the run (audit, policy, device), and pppd(8)'s refusal lines.
     let script = dial_claim_script();
     let script = script.as_str();
-    let update = UPDATE;
-    let other = update.replace("name=\"external\"", "name=\"external2\"");
-    let failed = update.replace("result=\"success\"", "result=\"fail\"");
-    let (auto, starting, up) = (AUTO, STARTING, UP);
-    let chap = "CHAP authentication succeeded";
-    let refused = "CHAP authentication failed";
-    let no_agent = "<warn>  [1798221634.5000] ppp-manager: No agents were available for this \
-                    request.";
-    let said = "atomos-keyring: NetworkManager dials external now: its password is there";
-    for (partition, keyring, lines, holds, why) in [
-        (
-            "held",
-            said,
-            vec![update, auto, starting, chap, up],
-            true,
-            "",
-        ),
-        (
-            "held, the keyring's line said after the session was up",
-            said,
-            vec![update, auto, starting, up],
-            true,
-            "",
-        ),
-        (
-            "refused, after it came up too",
-            said,
-            vec![update, auto, starting, up, refused],
-            false,
-            "1 refusals in this boot, the first: CHAP authentication failed",
-        ),
-        (
-            "an agent asked in vain",
-            said,
-            vec![no_agent, update, auto, starting, up],
-            false,
-            "1 refusals in this boot",
-        ),
-        (
-            "dialled before it was let",
-            said,
-            vec![starting, update, auto, up],
-            false,
-            "external was dialled before NetworkManager was let dial it",
-        ),
-        (
-            "never let",
-            said,
-            vec![auto, up],
-            false,
-            "NetworkManager never took the keyring's update that lets external dial",
-        ),
-        (
-            "another network let",
-            said,
-            vec![&other, auto, up],
-            false,
-            "NetworkManager never took the keyring's update",
-        ),
-        (
-            "the update refused",
-            said,
-            vec![&failed, auto, up],
-            false,
-            "NetworkManager never took the keyring's update",
-        ),
-        (
-            "let and never dialled by it",
-            said,
-            vec![auto, update, up],
-            false,
-            "NetworkManager did not dial external once it was let",
-        ),
-        (
-            "dialled and never up",
-            said,
-            vec![update, auto, starting],
-            false,
-            "external never came up once it was dialled",
-        ),
-        (
-            "the keyring never said it",
-            "atomos-keyring: NetworkManager dials external2 now: its password is there",
-            vec![update, auto, starting, up],
-            false,
-            "",
-        ),
-    ] {
-        let (held, printed) = dialled_on(script, keyring, &lines);
-        assert_eq!(held, holds, "{partition}: {printed}");
-        assert!(printed.contains(why), "{partition}: {printed}");
+    for (partition, keyring, lines, holds, why) in DIAL_PARTITIONS {
+        let (held, printed) = dialled_on(script, keyring, lines);
+        assert_eq!(held, *holds, "{partition}: {printed}");
+        assert!(printed.contains(*why), "{partition}: {printed}");
     }
 }
 
@@ -1329,7 +1242,7 @@ fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
     atomos_testkit::executable::write(
         at.join("atomos-testd"),
         format!(
-            "#!/bin/sh\nat='{at}'\ncase \"$*\" in\n  'journal-says --within 0 --contains \
+            "#!/bin/sh\nat='{at}'\ncase \"$*\" in\n  'journal-says --within 30 --contains \
              NetworkManager dials external now: its password is there -- --boot \
              --output=cat --unit=atomos-keyring.service') grep -qF \"$5\" \
              \"$at/keyring\" ;;\n  'read-journal --boot \
@@ -1380,3 +1293,118 @@ fn dial_claim_script() -> String {
     assert_eq!((shell.as_str(), flag.as_str()), ("sh", "-c"));
     script.clone()
 }
+
+/// The keyring's line once it let `external` dial.
+const SAID: &str = "atomos-keyring: NetworkManager dials external now: its password is there";
+
+/// NetworkManager's audit of an update that let another network dial.
+const OTHER: &str = "<info>  [1798221642.4505] audit: op=\"connection-update\" \
+                     uuid=\"048adba1-0797-8acb-bf75-795bc4fd29d9\" name=\"external2\" \
+                     args=\"connection.autoconnect\" pid=570 uid=0 result=\"success\"";
+
+/// NetworkManager's audit of the keyring's update, refused.
+const FAILED: &str = "<info>  [1798221642.4505] audit: op=\"connection-update\" \
+                      uuid=\"048adba1-0797-8acb-bf75-795bc4fd29d9\" name=\"external\" \
+                      args=\"connection.autoconnect\" pid=570 uid=0 result=\"fail\"";
+
+/// pppd's word that the provider took CHAP.
+const CHAP: &str = "CHAP authentication succeeded";
+
+/// pppd's word that the provider refused CHAP.
+const REFUSED: &str = "CHAP authentication failed";
+
+/// NetworkManager's PPP manager, asking with no agent there.
+const NO_AGENT: &str = "<warn>  [1798221634.5000] ppp-manager: No agents were available for this \
+                        request.";
+
+/// The partitions of the PPPoE dial claim of
+/// [`a_pppoe_session_is_judged_dialled_with_its_password_by_networkmanager_s_own_order`]:
+/// each one's name, the keyring's line, NetworkManager's unit's lines,
+/// whether the claim holds, and what it says where it does not.
+const DIAL_PARTITIONS: &[(&str, &str, &[&str], bool, &str)] = &[
+    ("held", SAID, &[UPDATE, AUTO, STARTING, CHAP, UP], true, ""),
+    (
+        "held, the keyring's line said after the session was up",
+        SAID,
+        &[UPDATE, AUTO, STARTING, UP],
+        true,
+        "",
+    ),
+    (
+        "refused, after it came up too",
+        SAID,
+        &[UPDATE, AUTO, STARTING, UP, REFUSED],
+        false,
+        "1 refusals in this boot, the first: CHAP authentication failed",
+    ),
+    (
+        "an agent asked in vain",
+        SAID,
+        &[NO_AGENT, UPDATE, AUTO, STARTING, UP],
+        false,
+        "1 refusals in this boot",
+    ),
+    (
+        "dialled before it was let",
+        SAID,
+        &[STARTING, UPDATE, AUTO, UP],
+        false,
+        "external was dialled before NetworkManager was let dial it",
+    ),
+    (
+        "never let",
+        SAID,
+        &[AUTO, UP],
+        false,
+        "NetworkManager never took the keyring's update that lets external dial",
+    ),
+    (
+        "another network let",
+        SAID,
+        &[OTHER, AUTO, UP],
+        false,
+        "NetworkManager never took the keyring's update",
+    ),
+    (
+        "the update refused",
+        SAID,
+        &[FAILED, AUTO, UP],
+        false,
+        "NetworkManager never took the keyring's update",
+    ),
+    (
+        "let and never dialled by it",
+        SAID,
+        &[AUTO, UPDATE, UP],
+        false,
+        "NetworkManager did not dial external once it was let",
+    ),
+    (
+        "refused by PAP",
+        SAID,
+        &[UPDATE, AUTO, STARTING, "PAP authentication failed", UP],
+        false,
+        "1 refusals in this boot, the first: PAP authentication failed",
+    ),
+    (
+        "up before NetworkManager dialled it",
+        SAID,
+        &[UPDATE, UP, AUTO],
+        false,
+        "external never came up once it was dialled",
+    ),
+    (
+        "dialled and never up",
+        SAID,
+        &[UPDATE, AUTO, STARTING],
+        false,
+        "external never came up once it was dialled",
+    ),
+    (
+        "the keyring never said it",
+        "atomos-keyring: NetworkManager dials external2 now: its password is there",
+        &[UPDATE, AUTO, STARTING, UP],
+        false,
+        "",
+    ),
+];

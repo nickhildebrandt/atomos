@@ -272,7 +272,7 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
     let keyring_said = super::reading::says(
         "--boot --output=cat --unit=atomos-keyring.service",
         &[&super::quoted(&let_dial(name))],
-        0,
+        super::reading::LATE,
     );
     let [update, named, autoconnect, succeeded] =
         let_dial_by_networkmanager(name).map(|part| super::quoted(&part));

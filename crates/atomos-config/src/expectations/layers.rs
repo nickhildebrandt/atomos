@@ -58,25 +58,32 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   `kept` names those of a list `held` gave that are not the same run,
 ///   ended well -- but for one made to end by itself, `ended_itself`: one
 ///   that has no `Restart=` of its own, is started by the bus or a timer,
-///   whose newest run has not failed, whose held run -- `$2`, by its
-///   invocation -- ended well by systemd's own record of it, and which was
-///   asked to stop by nobody. The record is systemd's structured message
-///   of that invocation, `SD_MESSAGE_UNIT_SUCCESS`
-///   (`7ad2d189f7e94e70a38c781354912448`, "Deactivated successfully"),
-///   waited for five seconds at most, since PID 1's line may reach the
-///   journal after the unit's state changed; and no
-///   `SD_MESSAGE_UNIT_STOPPING` (`de5b426a63be47a7b6ac3eaac82e2f6f`) of
-///   the unit since `$cursor`, which a stop asked of it writes whatever its
-///   result. Both are read by the test daemon (`expectations::reading`),
-///   whole, a read that fails excusing nothing. So the base's own run is
-///   named by what systemd recorded of it, whether the bus started the
-///   unit again since or not (the router's QEMU runs of 2026-12-25:
-///   NetworkManager's dispatcher, started by the bus at each renewal of a
-///   lease and ending ten seconds later, once ended and once ended and
-///   started again within the attack). A run killed or failed records no
-///   success, so it is lost, whether or not the bus started it again; one
-///   with a `Restart=` that is gone, or one stopped, is lost, whatever its
-///   result;
+///   whose newest run has not failed, none of whose runs since `$cursor`
+///   failed or was asked to stop, and whose held run -- `$2`, by its
+///   invocation -- ended well by systemd's own record of it. The records
+///   are systemd's structured messages: no `SD_MESSAGE_UNIT_STOPPING`
+///   (`de5b426a63be47a7b6ac3eaac82e2f6f`), which a stop asked of a unit
+///   writes whatever its result, and no `SD_MESSAGE_UNIT_FAILURE_RESULT`
+///   (`d9b373ed55a64feb8242e02dbe79a49c`, "Failed with result"), which
+///   every failed run writes -- killed, by the kernel's OOM killer too, or
+///   ended badly -- of the unit since `$cursor`, so that a run the bus
+///   started after the held one and that failed is not hidden by a third
+///   run whose result reads `success` again; and the held run's
+///   `SD_MESSAGE_UNIT_SUCCESS` (`7ad2d189f7e94e70a38c781354912448`,
+///   "Deactivated successfully"), waited for five seconds at most, since
+///   PID 1's line may reach the journal after the unit's state changed,
+///   and asked last, so that a unit lost by a record waits for nothing;
+///   what that wait read where it never held goes to standard error, beside
+///   the claim's own words. All are read by the test daemon
+///   (`expectations::reading`), whole, a read that fails excusing nothing.
+///   So the base's own run is named by what systemd recorded of it,
+///   whether the bus started the unit again since or not (the router's QEMU
+///   runs of 2026-12-25: NetworkManager's dispatcher, started by the bus at
+///   each renewal of a lease and ending ten seconds later, once ended and
+///   once ended and started again within the attack). A run killed or
+///   failed records no success and a failure, so it is lost, whether or not
+///   the bus started it again; one with a `Restart=` that is gone, or one
+///   stopped, is lost, whatever its result;
 /// - `stalled` and `refaulted` say the base's stall for memory and its pages
 ///   read back;
 /// - `spawns` starts a process in the base, `sentinel` the unit that stands
@@ -110,12 +117,12 @@ pub(super) const PRELUDE: &str = "set -u; \
     ended_itself() { [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
     \"$1\")\" = no ] && [ \"$(systemctl show -P Result \"$1\")\" = success ] && { [ -n \
     \"$(systemctl show -P TriggeredBy \"$1\")\" ] || [ -n \"$(systemctl show -P BusName \
-    \"$1\")\" ]; } && /usr/lib/atomos/atomos-testd journal-says --within 5 --line \
+    \"$1\")\" ]; } && ended=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet \
+    -o cat --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
+    MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c) && \
+    [ -z \"$ended\" ] && /usr/lib/atomos/atomos-testd journal-says --within 5 --line \
     7ad2d189f7e94e70a38c781354912448 -- --after-cursor=\"$cursor\" -o cat --output-fields=MESSAGE_ID \
-    INVOCATION_ID=\"$2\" MESSAGE_ID=7ad2d189f7e94e70a38c781354912448 >/dev/null 2>&1 && \
-    stops=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet -o cat \
-    --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
-    MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f) && [ -z \"$stops\" ]; }; \
+    INVOCATION_ID=\"$2\" MESSAGE_ID=7ad2d189f7e94e70a38c781354912448 >&2; }; \
     kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
     now=$(systemctl show -P InvocationID \"$unit\"); result=$(systemctl show -P Result \
     \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \

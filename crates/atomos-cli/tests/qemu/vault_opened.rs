@@ -225,13 +225,13 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // typed before it began, as a person would see by waiting for it.
     // Waited for by the agent's own prompt, which it writes after its
     // `Starting password query` line, as the second question is below: read
-    // at that line, the prompt was not there yet (landmends' QEMU run of
-    // 2026-12-25 on build16, the prompt on the serial line's next line).
+    // at that line, the prompt was not there yet (the QEMU run of 2026-12-25
+    // on build16 of a60c5cd08c, the prompt on the serial line's next line).
     let said = said_times(&machine, question, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its `Starting password query` line and before a line is typed; the event it should wait on instead: the agent's own prompt for the passphrase, which it writes on the serial line once it reads, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its prompt for the passphrase and before a line is typed: that it keeps what is typed from the moment its prompt is on the serial line is not proven; the event it should wait on instead: the agent's read itself, once its prompt is proven to follow it, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line("not the passphrase");
@@ -247,7 +247,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     );
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its `Starting password query` line and before a line is typed; the event it should wait on instead: the agent's own prompt for the passphrase, which it writes on the serial line once it reads, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its prompt for the passphrase and before a line is typed: that it keeps what is typed from the moment its prompt is on the serial line is not proven; the event it should wait on instead: the agent's read itself, once its prompt is proven to follow it, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);

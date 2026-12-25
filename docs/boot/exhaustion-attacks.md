@@ -36,8 +36,9 @@ kill claim asks it (`layers:lower_layers_serve`):
   `base.slice` before the attack has the same invocation after it, and ended
   nothing badly -- but for one made to end by itself, which has no
   `Restart=` of its own, is started by the bus or a timer, and was asked to
-  stop by nobody, its journal since the claim began holding no stop of
-  systemd's (`SD_MESSAGE_UNIT_STOPPING`), and whose run held before the
+  stop by nobody and failed in no run, its journal since the claim began
+  holding no stop of systemd's (`SD_MESSAGE_UNIT_STOPPING`) and no failed
+  result (`SD_MESSAGE_UNIT_FAILURE_RESULT`), and whose run held before the
   attack ended well by systemd's own record of that run: PID 1's
   "Deactivated successfully" (`SD_MESSAGE_UNIT_SUCCESS`) with that run's
   invocation. Whether the bus has started it again since does not count,

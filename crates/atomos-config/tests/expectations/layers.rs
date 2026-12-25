@@ -402,19 +402,63 @@ fn a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_i
     // 133.11 s). Requirement (the coordinator's rulings of that day): only a
     // service made to end by itself -- no Restart= of its own, started by
     // the bus or a timer, its held run ended well by systemd's record of
-    // that run, its newest run not failed, asked to stop by nobody -- is
-    // kept, whether or not it runs again; one killed or failed (no success
-    // recorded of its held run, even where the bus started it again), one
-    // whose newest run failed, one with a Restart= that is gone, one
-    // stopped by hand during the attack and one started by neither are
-    // lost. Technique: the claim's own functions run with systemd and the
-    // test daemon stood in for, one service of each partition. Oracle:
+    // that run, no run of it since the claim began failed or asked to
+    // stop, its newest run not failed -- is kept, whether or not it runs
+    // again; one killed or failed (even where the bus started it again, and
+    // a third run reads `success`), one whose held run recorded no success,
+    // one whose newest run failed, one with a Restart= that is gone, one
+    // stopped by hand during the attack, one started by neither, and every
+    // one where the claim has no cursor are lost. Technique: the claim's own
+    // functions run with systemd and the test daemon stood in for, one
+    // service of each partition -- each one lost but for the one condition
+    // it breaks, so that each condition is seen to decide (MC/DC). Oracle:
     // systemd.service(5)'s Restart=, systemd.unit(5)'s TriggeredBy= and
-    // BusName=, and sd-messages.h's SD_MESSAGE_UNIT_SUCCESS and
-    // SD_MESSAGE_UNIT_STOPPING, which PID 1 writes with the unit's
-    // INVOCATION_ID= and UNIT=.
+    // BusName=, and sd-messages.h's SD_MESSAGE_UNIT_SUCCESS,
+    // SD_MESSAGE_UNIT_STOPPING and SD_MESSAGE_UNIT_FAILURE_RESULT, which
+    // PID 1 writes with the unit's INVOCATION_ID= and UNIT=.
+    let held = "web.service run-web
+dispatcher.service run-d
+again.service run-again
+trim.service run-t
+scrub.service run-s
+                agent.service run-a
+lonely.service run-l
+moved.service run-moved
+killed.service run-killed
+unrecorded.service run-u
+later.service run-later
+newest.service run-newest";
+    assert_eq!(
+        kept_by_the_claim("s=claim", held),
+        "scrub.service (run run-s, now none, success)\n\
+         agent.service (run run-a, now none, success)\n\
+         lonely.service (run run-l, now none, success)\n\
+         moved.service (run run-moved, now run-moved-again, success)\n\
+         killed.service (run run-killed, now run-killed-2, success)\n\
+         unrecorded.service (run run-u, now none, success)\n\
+         later.service (run run-later, now run-later-3, success)\n\
+         newest.service (run run-newest, now none, exit-code)\n"
+    );
+    // No cursor, no record read: only the same run is kept.
+    assert_eq!(
+        kept_by_the_claim("", "web.service run-web\ndispatcher.service run-d"),
+        "dispatcher.service (run run-d, now none, success)\n"
+    );
+}
+
+/// What `kept` of the claims' prelude says of `held`, the claim's cursor
+/// `cursor`, with systemd and the test daemon stood in for: the services
+/// of [`a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_is_lost`],
+/// each as systemd shows it, and systemd's record since the cursor
+/// `s=claim` as the test daemon reads it -- every held run but the killed
+/// and the unrecorded one ended well, the scrub was asked to stop, and the
+/// killed service, and a run of the later one after its held run, failed.
+/// A read from anywhere else, or of another record, says nothing ended
+/// well and every unit was stopped.
+fn kept_by_the_claim(cursor: &str, held: &str) -> String {
     const SUCCEEDED: &str = "7ad2d189f7e94e70a38c781354912448";
     const STOPPING: &str = "de5b426a63be47a7b6ac3eaac82e2f6f";
+    const FAILED: &str = "d9b373ed55a64feb8242e02dbe79a49c";
     let claims = layered("");
     let script = script_in(&claims, "exhaustion:memory_bomb");
     let functions = script
@@ -432,6 +476,7 @@ fn a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_i
             web.service:InvocationID) echo run-web ;;
             again.service:InvocationID) echo run-again-2 ;;
             killed.service:InvocationID) echo run-killed-2 ;;
+            later.service:InvocationID) echo run-later-3 ;;
             moved.service:InvocationID) echo run-moved-again ;;
             *:InvocationID) echo ;;
             newest.service:Result) echo exit-code ;;
@@ -439,37 +484,39 @@ fn a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_i
             agent.service:Restart) echo on-failure ;;
             *:Restart) echo no ;;
             dispatcher.service:BusName|again.service:BusName|killed.service:BusName) echo org.example.bus ;;
+            unrecorded.service:BusName|later.service:BusName) echo org.example.bus ;;
             newest.service:BusName|agent.service:BusName) echo org.example.bus ;;
             scrub.service:TriggeredBy) echo scrub.timer ;;
+            trim.service:TriggeredBy) echo trim.timer ;;
             *) echo ;;
             esac
         "#},
         0o755,
     );
-    // systemd's record since the claim's cursor, as the test daemon reads
-    // it: every held run but the killed one ended well, and the scrub was
-    // asked to stop. A read from anywhere else, or of another record, says
-    // nothing ended well and every unit was stopped.
     atomos_testkit::executable::write(
         at.join("atomos-testd"),
         formatdoc! {r#"
                 #!/bin/sh
                 asked="$*"
+                ended="read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT="
                 case "$asked" in
                 "journal-says --within 5 --line {succeeded} -- --after-cursor=s=claim -o cat --output-fields=MESSAGE_ID INVOCATION_ID="*" MESSAGE_ID={succeeded}")
                     run=${{asked#*INVOCATION_ID=}}; run=${{run%% *}}
                     case "$run" in
-                    run-d|run-again|run-s|run-newest) exit 0 ;;
+                    run-d|run-again|run-t|run-s|run-a|run-l|run-moved|run-later|run-newest) exit 0 ;;
                     esac
                     echo "never said"; exit 1 ;;
-                "read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT=scrub.service MESSAGE_ID={stopping}")
+                "${{ended}}scrub.service MESSAGE_ID={stopping} MESSAGE_ID={failed}")
                     echo {stopping} ;;
-                "read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT="*" MESSAGE_ID={stopping}") ;;
+                "${{ended}}killed.service MESSAGE_ID={stopping} MESSAGE_ID={failed}"|"${{ended}}later.service MESSAGE_ID={stopping} MESSAGE_ID={failed}")
+                    echo {failed} ;;
+                "${{ended}}"*" MESSAGE_ID={stopping} MESSAGE_ID={failed}") ;;
                 *) echo {stopping}; echo "asked: $asked" >&2; exit 1 ;;
                 esac
             "#,
             succeeded = SUCCEEDED,
             stopping = STOPPING,
+            failed = FAILED,
         },
         0o755,
     );
@@ -482,19 +529,10 @@ fn a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_i
         at.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let held = "web.service run-web
-dispatcher.service run-d
-again.service run-again
-scrub.service run-s
-                agent.service run-a
-lonely.service run-l
-moved.service run-moved
-killed.service run-killed
-newest.service run-newest";
     let ran = atomos_testkit::run::command("bash")
         .args([
             "-c",
-            &format!("cursor=s=claim; {functions}kept \"$1\""),
+            &format!("cursor={cursor}; {functions}kept \"$1\""),
             "kept",
             held,
         ])
@@ -506,15 +544,7 @@ newest.service run-newest";
         "{}",
         String::from_utf8_lossy(&ran.stderr)
     );
-    assert_eq!(
-        String::from_utf8_lossy(&ran.stdout),
-        "scrub.service (run run-s, now none, success)\n\
-         agent.service (run run-a, now none, success)\n\
-         lonely.service (run run-l, now none, success)\n\
-         moved.service (run run-moved, now run-moved-again, success)\n\
-         killed.service (run run-killed, now run-killed-2, success)\n\
-         newest.service (run run-newest, now none, exit-code)\n"
-    );
+    String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
 /// The script of the claim `id` of `claims`.
