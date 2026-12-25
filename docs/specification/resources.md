@@ -3,7 +3,8 @@
 The requirements of the resource vocabulary -- the closed set of what a
 module declares, the objects each declaration claims, and the canonical
 text a machine's declarations are kept in (decision 0275 points 1, 2, 4, 5,
-7, 8 and 10; roadmap M3.136; crate `atomos-composition`) -- each once, with
+7, 8 and 10; roadmap M3.136; crates `atomos-composition` and, for the
+objects and the words they are spelled in, `atomos-objects`) -- each once, with
 a stable identifier that is never reused (decision 0259, proposed: a page
 per area). A test names the requirement it verifies in the first line of
 its doc comment, as `Verifies: REQ-RESOURCE-<n>`. Two spellings of one
@@ -55,4 +56,5 @@ requirement.
 | REQ-RESOURCE-34 | Every conflict the judgement finds shall be a finding naming its subjects, acknowledged only as the catalogue's kind allows, and recorded in the build's record. | M3.169; [0154](../decisions/0154-one-taxonomy-of-findings.md), amended 2026-12-23 | in force; not met until M3.169 | security.accountability | major | test: decision-table, partition |
 | REQ-RESOURCE-35 | The conflict judgement shall judge the claims whose scope is a network across every machine of a project on that network, never one machine alone. | M3.172 | in force; not met until M3.172 | functional.correctness | major | test: decision-table, scenario |
 
-Tests without a file are unit tests of `atomos-composition`.
+Tests without a file are unit tests of `atomos-composition` or of
+`atomos-objects`.
