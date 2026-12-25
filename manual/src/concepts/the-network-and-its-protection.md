@@ -15,3 +15,4 @@ How a machine keeps its links, addresses and routes, and how it protects the net
 | [XDP before the network stack](xdp-before-the-stack.md) | the small program that meets every frame first |
 | [DNS threat protection](dns-threat-protection.md) | how the resolver refuses names that serve an attack |
 | [IP reputation and countries](ip-reputation-and-countries.md) | which addresses a gateway refuses, and from where the lists come |
+| [A protection stays on while the machine runs](protections-stay-on.md) | why nobody switches a protection off on a running machine, and what root can still do |
