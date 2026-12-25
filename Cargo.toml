@@ -54,6 +54,8 @@ members = [
     "crates/atomos-version",
     "crates/atomos-motion",
     "crates/atomos-namespace",
+    "crates/atomos-openapi",
+    "crates/atomos-ecmascript-pattern",
     "crates/atomos-palette",
     "crates/atomos-label-colour",
     "crates/atomos-xtask",
@@ -68,7 +70,7 @@ members = [
     "crates/atomos-node",
     "crates/atomos-ntp",
     "crates/atomos-time",
-    "crates/atomos-time-record",
+    "crates/atomos-time-interface",
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-ledger",
@@ -128,6 +130,7 @@ members = [
     "crates/atomos-migrate",
     "crates/atomos-migrate-simulator",
     "crates/atomos-composition",
+    "crates/atomos-objects",
     "crates/atomos-kernel-modules",
     "crates/atomos-programs",
     "crates/atomos-location",
@@ -149,6 +152,7 @@ members = [
     "crates/atomos-usb",
     "crates/atomos-device-simulator",
     "crates/atomos-escl-simulator",
+    "crates/atomos-ipp-simulator",
     "crates/atomos-scand",
     "crates/atomos-files-model",
     "crates/atomos-files",
@@ -162,6 +166,7 @@ members = [
     "crates/atomos-picture-loader",
     "crates/atomos-colour",
     "crates/atomos-crc",
+    "crates/atomos-erasure",
     "crates/atomos-png",
     "crates/atomos-accounts",
     "crates/atomos-access",
@@ -176,6 +181,7 @@ members = [
     "crates/atomos-search",
     "crates/atomos-search-feed",
     "crates/atomos-portal",
+    "crates/atomos-document-store",
     "crates/atomos-shell-model",
     "crates/atomos-shell-interface",
     "crates/atomos-shell",
@@ -201,6 +207,7 @@ members = [
     "crates/atomos-login-client",
     "crates/atomos-jsonpath",
     "crates/atomos-openssl",
+    "crates/atomos-pki",
     "crates/atomos-realtime",
     "crates/atomos-toolchain-file",
     "crates/atomos-metrics",
@@ -227,6 +234,10 @@ members = [
     "crates/atomos-pam",
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
+    "crates/atomos-git-configuration",
+    "crates/atomos-suite-report",
+    "crates/atomos-operations",
+    "crates/atomos-user-database",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -530,6 +541,7 @@ atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0"
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
+atomos-erasure = { path = "crates/atomos-erasure", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-program-manifest = { path = "crates/atomos-program-manifest", version = "0.1.0" }
@@ -542,8 +554,10 @@ atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
+atomos-ipp-simulator = { path = "crates/atomos-ipp-simulator", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
+atomos-hotplug = { path = "crates/atomos-hotplug", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
@@ -580,7 +594,9 @@ atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
+atomos-objects = { path = "crates/atomos-objects", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
+atomos-operations = { path = "crates/atomos-operations", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
 atomos-tpm = { path = "crates/atomos-tpm", version = "0.1.0" }
@@ -597,11 +613,14 @@ atomos-realtime = { path = "crates/atomos-realtime", version = "0.1.0" }
 atomos-toolchain-file = { path = "crates/atomos-toolchain-file", version = "0.1.0" }
 atomos-attestation = { path = "crates/atomos-attestation", version = "0.1.0" }
 atomos-intake = { path = "crates/atomos-intake", version = "0.1.0" }
+atomos-git-configuration = { path = "crates/atomos-git-configuration", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-report-oracles = { path = "crates/atomos-report-oracles", version = "0.1.0" }
+atomos-suite-report = { path = "crates/atomos-suite-report", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
+atomos-printd = { path = "crates/atomos-printd", version = "0.1.0" }
 atomos-secret = { path = "crates/atomos-secret", version = "0.1.0" }
 atomos-secret-patterns = { path = "crates/atomos-secret-patterns", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
@@ -618,7 +637,7 @@ atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
-atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
+atomos-time-interface = { path = "crates/atomos-time-interface", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
 atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model", version = "0.1.0" }
@@ -637,6 +656,8 @@ atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
 atomos-label-colour = { path = "crates/atomos-label-colour", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
+atomos-openapi = { path = "crates/atomos-openapi", version = "0.1.0" }
+atomos-ecmascript-pattern = { path = "crates/atomos-ecmascript-pattern", version = "0.1.0" }
 atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
@@ -649,6 +670,8 @@ atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 atomos-pam = { path = "crates/atomos-pam", version = "0.1.0" }
+atomos-pki = { path = "crates/atomos-pki", version = "0.1.0" }
+atomos-user-database = { path = "crates/atomos-user-database", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
@@ -666,7 +689,9 @@ missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 # `cargo llvm-cov` builds with `--cfg=coverage`: what only a build that
 # measures itself does, like the sandbox keeping its inner process's record.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+# `cargo kani` builds with `--cfg=kani`: the proof harnesses Kani alone
+# compiles, on the router's VM and in no stage (decision 0259, M0.140).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)", "cfg(kani)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
@@ -728,6 +753,13 @@ opt-level = 3
 # 0173): a test build takes 118 ms where a shipped one takes 82, and
 # unoptimised decoders would make the budget a measure of the build.
 [profile.dev.package.atomos-picture-loader]
+opt-level = 3
+
+# The erasure codec optimised in the tests, so that its budgets of
+# processor time (roadmap M23.9, measurement 0379) judge the codec as it
+# ships: unoptimised, its packets' exclusive ors are not vectorised, and a
+# budget would measure the build. Its overflow checks stay on.
+[profile.dev.package.atomos-erasure]
 opt-level = 3
 
 # The helper's resize, since it moved into the one resampler (M22.191):

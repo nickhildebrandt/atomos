@@ -48,6 +48,7 @@ use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
 use super::{Error, Stream, unmade, unmet};
+use crate::certificate::Certificate;
 use crate::policy;
 
 /// The key a machine's receiver answers with: what its project makes for it
@@ -165,18 +166,19 @@ impl fmt::Debug for Receiver {
 }
 
 impl Receiver {
-    /// A receiver for the machine `name`, under `key` -- a P-384 key in
-    /// PEM, as [`Identity::generated`] writes it -- admitting `admitted`
-    /// for `principals`. Its certificate is made here, over the key, valid
-    /// for a day, and signed by it: a client takes the key, not the
-    /// certificate.
+    /// A receiver showing `certificate`, under `key` -- a P-384 key in
+    /// PEM, as [`Identity::generated`] writes it, the certificate's --
+    /// admitting `admitted` for `principals`. The certificate is the one
+    /// `atomos-pki`'s pinned profile makes over the key (decision 0346): a
+    /// client takes the key, not the certificate.
     ///
     /// # Errors
     ///
     /// [`Error::Unkeyed`] where `key` is no P-384 key, [`Error::Unmade`]
-    /// where OpenSSL cannot read it or make the server.
+    /// where OpenSSL cannot read it, the certificate is not the key's, or
+    /// the server cannot be made.
     pub fn new(
-        name: &str,
+        certificate: &Certificate,
         key: &SecretString,
         admitted: Vec<Admitted>,
         principals: Vec<String>,
@@ -185,10 +187,9 @@ impl Receiver {
             PKey::private_key_from_pem(key.expose_secret().as_bytes()).map_err(unmade)?;
         let pin = Pin::of(&key)?;
         let made = (|| {
-            let certificate = super::server::certified(name, &key)?;
             // No session resumed, as every server of the policy's: one
             // shows no certificate again.
-            let mut acceptor = super::server::acceptor(&certificate, &key)?;
+            let mut acceptor = super::server::acceptor(&certificate.x509, &key)?;
             // No authority is trusted: what a client shows is judged by
             // the administrators' keys alone.
             acceptor.set_cert_store(X509StoreBuilder::new()?.build());
@@ -375,9 +376,12 @@ mod tests {
     use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
 
-    use super::super::admission::{self, Admission, Admitted, Asked, Credential, Refusal};
+    use super::super::admission::tests::issued;
+    use super::super::admission::{Admission, Admitted, Asked, Credential, Refusal};
     use super::super::{Error, Uninterrupted};
     use super::{Identity, Pin, Pinned, Receiver, now};
+    use crate::certificate::Certificate;
+    use crate::key::PrivateKey;
 
     /// The administrator `seed`'s key, as a seed, and its public half.
     fn administrator(seed: u8) -> (SecretBox<[u8; 32]>, [u8; 32]) {
@@ -398,7 +402,7 @@ mod tests {
     /// five minutes back and ten ahead.
     fn credential(seed: u8, principal: &str) -> Credential {
         let now = now();
-        admission::issued(
+        issued(
             &administrator(seed).0,
             &Asked {
                 administrator: "ada",
@@ -415,7 +419,7 @@ mod tests {
     fn receiver() -> (Receiver, SecretString, String) {
         let (key, public) = Identity::generated().expect("a key");
         let receiver = Receiver::new(
-            "gw",
+            &pinned("gw", &key),
             &key,
             vec![Admitted {
                 name: "ada".to_owned(),
@@ -541,7 +545,7 @@ mod tests {
         // the handshake, and the client told so on its first read --
         // nothing it said after its certificate read.
         let now = now();
-        let ran_out = admission::issued(
+        let ran_out = issued(
             &administrator(1).0,
             &Asked {
                 administrator: "ada",
@@ -748,7 +752,12 @@ mod tests {
         let private = SecretString::from(
             String::from_utf8(ed25519.private_key_to_pem_pkcs8().expect("pem")).expect("text"),
         );
-        let refused = Receiver::new("gw", &private, Vec::new(), Vec::new())
+        let carrier = super::super::server::certified(
+            "gw",
+            &PrivateKey::read_pem(private.expose_secret().as_bytes()).expect("a key"),
+        )
+        .expect("a certificate");
+        let refused = Receiver::new(&carrier, &private, Vec::new(), Vec::new())
             .map(|_| ())
             .expect_err("refused");
         assert!(matches!(refused, Error::Unkeyed), "{refused:?}");
@@ -756,18 +765,32 @@ mod tests {
         let public = String::from_utf8(ed25519.public_key_to_pem().expect("pem")).expect("text");
         assert!(matches!(Pin::read(&public), Err(Error::Unkeyed)));
         assert!(matches!(Pin::read("no key"), Err(Error::Unmade { .. })));
-        let unread = Receiver::new("gw", &SecretString::from("no key"), Vec::new(), Vec::new())
-            .map(|_| ())
-            .expect_err("refused");
+        let unread = Receiver::new(
+            &carrier,
+            &SecretString::from("no key"),
+            Vec::new(),
+            Vec::new(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(matches!(unread, Error::Unmade { .. }), "{unread:?}");
         let (receiver, key, _) = receiver();
         let said = format!("{receiver:?}");
         assert!(said.starts_with("Receiver { pin: Pin(SHA256:"), "{said}");
         assert!(!said.contains(&key.expose_secret()[30..60]));
-        // A machine's name no certificate can hold makes no receiver.
-        let long = Receiver::new(&"a".repeat(65), &key, Vec::new(), Vec::new())
+        // A certificate of another key than the receiver's makes none.
+        let (other, _) = Identity::generated().expect("a key");
+        let mismatched = Receiver::new(&pinned("gw", &other), &key, Vec::new(), Vec::new())
             .map(|_| ())
             .expect_err("refused");
-        assert!(matches!(long, Error::Unmade { .. }), "{long:?}");
+        assert!(matches!(mismatched, Error::Unmade { .. }), "{mismatched:?}");
+    }
+
+    /// The receiver `name`'s certificate over `key`, signed by it: what
+    /// `atomos-pki`'s pinned profile makes, as the test world's server's
+    /// certificate is made.
+    fn pinned(name: &str, key: &SecretString) -> Certificate {
+        let key = PrivateKey::read_pem(key.expose_secret().as_bytes()).expect("a key");
+        super::super::server::certified(name, &key).expect("a certificate")
     }
 }
