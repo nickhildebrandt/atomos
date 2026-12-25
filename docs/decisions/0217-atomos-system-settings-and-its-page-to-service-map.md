@@ -16,6 +16,16 @@ M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.
 (Q-417): the interfaces the pages read, now `de.ts13.atomos.NetworkManager` and `de.ts13.atomos.Power` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+**Amended 2026-12-25** (lane ntpswitch; [decision 0207](0207-the-time-service.md)
+as amended 2026-12-24, D-20261224-1329-4): the Date & Time page hears the
+clock's synchronisation from the time service itself, over its interface
+`de.ts13.atomos.Time` -- `Watch`, which answers at once and again at each
+change -- in place of timedated's `NTPSynchronized`, which says no change
+and was asked each minute. The owner decided that programs learn the
+clock's state through the time service's interface, never a file; the
+page asks nothing on a timer, and draws only its clock again at each
+minute's start. The row below says so.
+
 ## Context
 
 The atomos Desktop needs the Settings a laptop is used with daily: its
@@ -67,7 +77,7 @@ Three facts of atomos shape the port:
    | Sound | PipeWire, through its own `PulseAudio` server (decision 0241) | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory, a client of atomos's own | shows the output and input devices and their volumes, live as devices come and go; sets the default device, the volume and the muting |
    | Power | the atomos power service | `de.ts13.atomos.Power`: `Subscribe`, `SetProfile` | shows the battery and the power modes, and sets the mode chosen |
    | Keyboard | the system configuration, as localed reports it | `org.freedesktop.locale1`, read; XKB's `evdev.lst` for the names, translated by xkeyboard-config's catalogues (decision 0241) | shows the layouts in the person's language; keeps them while localed, idle, has left the bus, and reads them again as it comes back |
-   | Date & Time | the system configuration, as the C library reads it; the clock format the person's; the clock's synchronisation the time service's, as the kernel says it | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format`; `org.freedesktop.timedate1`'s `NTPSynchronized` | shows the date, the time and the zone; sets the person's clock format; shows whether the clock is synchronised, timedated's `NTPSynchronized`, asked each minute (decision 0241) |
+   | Date & Time | the system configuration, as the C library reads it; the clock format the person's; the clock's synchronisation the time service's (decision 0207) | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format`; `de.ts13.atomos.Time`'s `Watch` (amended 2026-12-25, D-20261224-1329-4) | shows the date, the time and the zone; sets the person's clock format; shows whether the clock is synchronised, or that nothing the machine reaches can set it, as the time service says it, heard as it changes (decision 0241, amended 2026-12-25) |
    | Users | accountsservice (decision 0241) | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` | shows the person's picture and name, read only |
    | About | the machine's own statement | `/etc/os-release`'s `PRETTY_NAME` and `IMAGE_VERSION`, as upstream reads it | shows the system's name and its image's version, not the Settings' own build, which an update of the desktop alone would change |
 

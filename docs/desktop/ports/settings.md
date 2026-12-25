@@ -55,7 +55,7 @@ every reader a `read` with a fuzz target):
 | `panels/system/datetime/cc-datetime-page.c` | date and time, time zone, time format | `datetime` | the zone read-only; no manual time |
 | `panels/keyboard/cc-input-list-box.c` | the input sources by XKB's names | `keyboard` | read-only; XKB's `evdev.lst` read with a bound of 20 000 lines |
 | `panels/system/cc-system-panel.c`, `about/cc-about-page.c` | System's rows; About's software information | `system` | |
-| `panels/system/datetime/cc-datetime-page.c` (`network_time_switch`) | Automatic Date & Time | `datetime::Synchronisation` | second slice; read only, timedated's `NTPSynchronized` |
+| `panels/system/datetime/cc-datetime-page.c` (`network_time_switch`) | Automatic Date & Time | `datetime::Synchronisation` | second slice; read only, the time service's `de.ts13.atomos.Time` `Watch`, heard as it changes (amended 2026-12-25, D-20261224-1329-4) |
 | `panels/keyboard/` through libgnome-desktop's `gnome-xkb-info.c` | the layouts' names in the person's language | `keyboard::DOMAIN`, `keyboard::view` | second slice; xkeyboard-config's catalogues |
 | `panels/sound/cc-sound-panel.c`, `cc-device-combo-row.c`, `cc-volume-slider.c` | the Sound page: output and input, each its device and volume | `sound` | second slice |
 | `panels/system/users/cc-user-page.c` | the person's name and picture | `users` | second slice; read only, the person's own account |
@@ -77,7 +77,7 @@ Program crate `atomos-system-settings`:
 | `shell/cc-application.c`, `main.c` | the application, its command line | `application`, `main` | the kit's program; `--list`, `--search`, a panel's name |
 | `shell/cc-window.c`, `cc-window.blp` | the window, sidebar, search, navigation, narrow layout | `window`, `data/ui/window.ui` | the kit's sidebar |
 | the panels' `CcPanel` subclasses | one widget each | `page`, `row_item`, `data/ui/page.ui` | one page widget for every view |
-| libnm, the D-Bus proxies of the panels | the services | `varlink`, `feeds`, `sources` | Varlink over GIO on the main loop; GDBus for localed, timedated and accountsservice; the C library's zone and `os-release` through GLib |
+| libnm, the D-Bus proxies of the panels | the services | `varlink`, `feeds`, `sources` | Varlink over GIO on the main loop; GDBus for localed and accountsservice; the C library's zone and `os-release` through GLib |
 | `libgvc`'s connection to the server | the `PulseAudio` socket: one queue, one writer, a volume not yet written replaced by the next, every request answered within the deadline | `pulse` | second slice; GIO's socket client on the main loop |
 | `shell/org.gnome.Settings.gschema.xml` | `last-panel`, `window-state` | `settings`, `data/de.ts13.atomos.SystemSettings.gschema.xml` | the kit's window keys in place of `window-state` |
 | `shell/shortcuts-dialog.blp` | the shortcuts | `keys` | the kit's dialog, upstream's messages |
@@ -171,7 +171,7 @@ exits 1. Upstream's `--verbose` is the journal's levels here.
 
 - The protocol crate `atomos-pulseaudio`: 14 unit and property tests,
   any payload read without a panic among them.
-- The model: 66 unit and property tests across `panel`, `power`,
+- The model: 73 unit and property tests across `panel`, `power`,
   `network`, `datetime`, `keyboard`, `system`, `waiting`, `view`, `text`,
   `sound` and `users`, and the search's table test
   (`tests/search.rs`, ten rows); one fuzz target with seven seeds, its
@@ -182,14 +182,18 @@ exits 1. Upstream's `--verbose` is the journal's levels here.
   does not have refused, a device that comes and goes said in an event,
   a halted server taking a request and answering it once it goes on, and
   a server that goes away ending the connection and answering once back.
-- The program: 19 unit tests (the sound server's writer, Varlink's
+- The program: 22 unit tests (the sound server's writer, Varlink's
   replies, refusals, calls where a reply belongs, a reply of the limit and one a byte longer, an ended
   connection, a call written to a closed one and a stream's final reply
   that ends it; the journal's
-  lines of a setting or resource that failed; the machine's sources); the window tests
+  lines of a setting or resource that failed; the machine's sources; each
+  standing of the clock as the row says it, a watch of the time service
+  that ends after it answered watched again once until a change comes, and
+  a final answer, a refusal and an answer that cannot be read); the window tests
   (`tests/window.rs`, harness = false, on a headless display and a
-  private bus): 57 tests -- each page fed by a fake service on a Varlink
-  socket, a fake localed, timedated or accountsservice on the bus, or
+  private bus): 66 tests -- each page fed by a fake service on a Varlink
+  socket, the time service's own server, a fake localed or
+  accountsservice on the bus, or
   PipeWire's server on a socket of the test's -- localed leaving the bus,
   idle, and coming back -- the power mode set,
   refused and left unanswered, a service that does not answer and one
@@ -198,7 +202,10 @@ exits 1. Upstream's `--verbose` is the journal's levels here.
   its next minute, a closed window untouched by a later change of the
   clock format, an XKB list absent, malformed or overlong, the layouts
   named from a German catalogue of xkb-data's domain, the clock
-  synchronised and not and timedated refusing, the Sound page's devices
+  synchronised, not, in holdover and unsettable as the time service says
+  it, heard with no minute passing, the service stopped and started again,
+  a watch cut off and watched again and nothing asked after it, and the service refusing, the Sound
+  page's devices
   coming and going,
   chosen, set and muted, a change refused, a server without devices,
   absent, going and coming back, refusing, silent, falling silent once
@@ -228,7 +235,7 @@ desktop entry, the metainfo and the schema. The catalogues are upstream's
 message `po/untranslated.tsv` does not list, and `po/LINGUAS` names them.
 The second slice's upstream messages -- Sound's, "Automatic _Date &amp;
 Time", "Unknown", "_Name" -- took upstream's translations; its four new
-sentences are listed. The list names 49 messages: the kit's own (about dialog, licences, help,
+sentences are listed. The list names 54 messages: the kit's own (about dialog, licences, help,
 operations), the schema's window keys, and the port's new sentences --
 the read-only notes, the pages that wait, a service that does not answer
 or refuses the account, a refused change, an unknown panel, "Configure
@@ -487,12 +494,18 @@ comments were not reachable without an account. Line numbers are
   `a_picture_that_cannot_be_read_leaves_the_initials`,
   `a_person_said_changed_is_read_again_their_picture_too`).
 - **D13** Upstream's "Automatic Date & Time" switch is a row that says
-  whether the clock is synchronised, "Unknown" where timedated does not
-  answer or refuses this account, its line then saying which in the
-  sentence every page says it in; the time service owns the clock
-  (decision 0217). *Done*
-  (`datetime::Synchronisation`; the window test
-  `the_clock_s_synchronisation_is_asked_of_timedated_each_minute`).
+  whether the clock is synchronised, "Unknown" where the time service does
+  not answer or refuses this account, its line then saying which in the
+  sentence every page says it in -- the time service's server refuses
+  no call, and a connection over its account's share, ended unanswered,
+  is said as no answer; the time service owns the clock
+  (decision 0217) and says its state over its interface, `Watch`
+  answering at each change, so the page asks nothing on a timer
+  (amended 2026-12-25, D-20261224-1329-4). *Done*
+  (`datetime::Synchronisation`, `feeds::time_fed`; the window tests
+  `the_clock_s_synchronisation_is_heard_from_the_time_service_as_it_changes`,
+  `a_watch_the_time_service_cuts_off_is_watched_again_with_nothing_said_meanwhile`,
+  `a_time_service_that_refuses_the_account_or_says_nothing_readable_is_said_so`).
 - **F22** Layout names in the person's language, from xkeyboard-config's
   own catalogues, as libgnome-desktop names them; a name the catalogue
   does not hold stays English, a layout XKB does not know stays its

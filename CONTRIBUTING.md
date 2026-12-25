@@ -1743,7 +1743,8 @@ inherited from the workspace, each by the crate it is:
   interface's name and its socket's (decision 0319). It is the time service's interface's one
   definition -- its types, their wire form and printed form, its one
   client and its one server -- which the synchronising process serves,
-  `atomos-time wait`, `status` and `serve` ask, and `atomos-testd` serves
+  `atomos-time wait`, `status` and `serve` ask, the Settings' Date & Time
+  page follows, and `atomos-testd` serves
   for the world's time servers (decision 0132) and asks for a claim of a
   source's part in the clock: two programs serve it and
   more ask it, so it is a crate of its own, and whoever serves or asks the
@@ -5299,10 +5300,9 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   The headless display (`atomos-desktop-testkit`) has such a bus as its
   session bus, and a window target whose app is a system service's client
   asks its harness for a system one as well (`Harness::system_bus`: the
-  polkit agent's polkitd, the Settings' localed, timedated and
-  accountsservice): each stand-in on the bus the machine has its service
-  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests
-  alone.
+  polkit agent's polkitd, the Settings' localed and accountsservice):
+  each stand-in on the bus the machine has its service on. `dbus-daemon`
+  is the oracle of `atomos-bus`'s differential tests alone.
 - **What stands on that bus is the testkit's**: a service the test
   stands in for is one `atomos_testkit::bus::Service` -- a connection that
   owns the service's names, waiting its turn in the bus's queue where the

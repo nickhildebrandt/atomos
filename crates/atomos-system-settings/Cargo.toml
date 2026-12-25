@@ -65,9 +65,14 @@ atomos-syscall-process = { workspace = true }
 # The model: the panels, their search and what each page shows, without a
 # screen.
 atomos-system-settings-model = { workspace = true }
-# A Varlink message read and written (decision 0136): the power service's
-# and the Network Manager's interfaces, spoken over GIO's sockets on the
-# main loop (the rulebook, R12.1).
+# The time service's interface (decision 0207): its socket, its `Watch`
+# and the one reader of what it says, which the Date & Time page follows
+# (D-20261224-1329-4: the clock's state learnt through the time service's
+# interface, never a file).
+atomos-time-interface = { workspace = true }
+# A Varlink message read and written (decision 0136): the power service's,
+# the Network Manager's and the time service's interfaces, spoken over
+# GIO's sockets on the main loop (the rulebook, R12.1).
 atomos-varlink = { workspace = true }
 # The version and commit `--version` prints and About shows (decision
 # 0068).
