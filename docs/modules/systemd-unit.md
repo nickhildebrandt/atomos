@@ -312,7 +312,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-kiosk-program.service` | the machine's | kiosk | when another unit or a program asks for it |  |
 | `atomos-kiosk.service` | the machine's | kiosk | at every boot, `multi-user.target` | the kiosk's screen is shown from the start |
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
-| `atomos-memory-errors.service` | the machine's | health | by its timer |  |
+| `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
 | `atomos-pool-create-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-create-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
@@ -333,7 +333,6 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-scrub-data.service` | the machine's | storage | by its timer |  |
 | `atomos-scrub-system.service` | the machine's | storage | by its timer |  |
 | `atomos-search-feed@.service` | the machine's | desktop | by its socket, an instance for each connection |  |
-| `atomos-sensors.service` | the machine's | health | at every boot, `multi-user.target` | a temperature or a fan past its limit is said as it happens, which nothing asks for |
 | `atomos-session-manager.service` | the machine's | desktop | with `atomos-desktop.service` | the session's apps ask for its name as they start up |
 | `atomos-setup-restart.service` | the machine's | setup | when another unit or a program asks for it |  |
 | `atomos-setup.service` | the machine's | setup | with `atomos-setup.target` | a machine started from atomos Setup's medium is installed as it reaches its setup |
