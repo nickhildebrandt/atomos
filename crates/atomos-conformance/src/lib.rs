@@ -74,6 +74,7 @@ mod records;
 mod rustdoc;
 pub mod secret_scan;
 mod secrets;
+mod settings;
 pub mod specification;
 mod starters;
 mod surfaces;
@@ -308,8 +309,9 @@ pub enum Set {
     /// the modules' and items' docs, the names of §5d rules 14 to 19, the
     /// helpers written once, the hardening of the units atomos writes, and
     /// the rules of the licence headers, the processor level, the language,
-    /// the data's places and the desktop's apps, a float drawn in a property
-    /// test the one way, and a window test's waits through the kit.
+    /// the data's places, the desktop's apps and its settings within GNOME's
+    /// bound, a float drawn in a property test the one way, and a window
+    /// test's waits through the kit.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -403,6 +405,7 @@ pub const RULES: &[Rule] = &[
     data_places::RULE,
     desktop::CONFORMANCE_RULE,
     desktop::SHIPPED_RULE,
+    settings::RULE,
     module_contract::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
@@ -573,6 +576,7 @@ mod tests {
                 "\u{a7}5d rule 7",
                 "R23",
                 "R9.5",
+                "R1.8",
                 "Q-230 contract",
                 "C-TEST-44",
                 "C-CODE-44",
