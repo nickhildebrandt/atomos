@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desktop session: its pages of the manual, and the application a page
+//! A desktop session: its pages of the manual, the application a page
 //! handed to the desktop opens in -- Chromium, the image's browser, or the
-//! one a project's own list of defaults names (Q-528).
+//! one a project's own list of defaults names (Q-528) -- and its session
+//! and each app it carries, running.
 
 use atomos_config::expectations::{Breaker, Check};
 
@@ -212,4 +213,119 @@ fn the_scan_service_is_claimed_where_the_machine_runs_it_and_nowhere_else() {
     assert_eq!(named(&claims(&desktop)), runs);
     assert!(!runs, "not carried until its reach is held (M22.130)");
     assert!(!named(&claims("")));
+}
+
+/// The applications `source` claims run, by their names, with the field
+/// each claim names its origin by.
+fn apps_claimed_running(source: &str) -> Vec<(String, String)> {
+    claims(source)
+        .into_iter()
+        .filter_map(|claim| {
+            let app = claim.id.strip_prefix("desktop:app/")?.to_owned();
+            Some((app, claim.origin.field))
+        })
+        .collect()
+}
+
+#[test]
+fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
+    // Requirement: the session's unit is active and each app the image
+    // carries runs in the person's service manager -- the Settings and the
+    // applications chosen, each claimed at the line that chose it -- and an
+    // application not chosen is claimed by nothing (19-sessioncompose's
+    // claims, roadmap M22.298). Technique: equivalence classes of the
+    // choice. Oracle: the table's applications, and systemd's manual for
+    // reaching a person's manager as root (`--user --machine=<user>@.host`).
+    let every: Vec<(String, String)> = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .map(|program| {
+            (
+                atomos_config::schema::desktop::name(program),
+                "desktop".to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(apps_claimed_running(&a_desktop_with("")), every);
+    assert_eq!(
+        apps_claimed_running(&a_desktop_with("  applications: []\n")),
+        [("system_settings".to_owned(), "desktop".to_owned())]
+    );
+    assert_eq!(
+        apps_claimed_running(&a_desktop_with("  applications: [clocks]\n")),
+        [
+            ("clocks".to_owned(), "desktop.applications".to_owned()),
+            ("system_settings".to_owned(), "desktop".to_owned()),
+        ]
+    );
+    let but_the_clocks: Vec<(String, String)> = every
+        .iter()
+        .filter(|(app, _)| app != "clocks")
+        .map(|(app, _)| {
+            let field = if app == "system_settings" {
+                "desktop"
+            } else {
+                "desktop.without"
+            };
+            (app.clone(), field.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        apps_claimed_running(&a_desktop_with("  without: [clocks]\n")),
+        but_the_clocks
+    );
+
+    let all = claims(&a_desktop_with("  applications: [files]\n"));
+    let files = all
+        .iter()
+        .find(|claim| claim.id == "desktop:app/files")
+        .expect("Files claimed");
+    let Check::CommandOutputContains { argv, needle } = &files.check else {
+        panic!("a command's output: {:?}", files.check);
+    };
+    assert_eq!(
+        argv,
+        &[
+            "systemctl",
+            "--user",
+            "--machine=ada@.host",
+            "show",
+            "--property=ActiveState",
+            "app-de.ts13.atomos.Files.service",
+        ]
+    );
+    assert_eq!(needle, "ActiveState=active");
+    assert!(
+        matches!(&files.breaker, Breaker::Commands { breaks, mends }
+            if breaks == "systemctl --user --machine=ada@.host mask --runtime --now \
+                          app-de.ts13.atomos.Files.service"
+                && mends.starts_with("systemctl --user --machine=ada@.host unmask --runtime \
+                                      app-de.ts13.atomos.Files.service && ")),
+        "{:?}",
+        files.breaker
+    );
+    let session = all
+        .iter()
+        .find(|claim| claim.id == "desktop:session")
+        .expect("the session claimed");
+    let Check::CommandOutputContains { argv, needle } = &session.check else {
+        panic!("a command's output: {:?}", session.check);
+    };
+    assert_eq!(
+        argv,
+        &[
+            "systemctl",
+            "show",
+            "--property=ActiveState",
+            "atomos-desktop.service"
+        ]
+    );
+    assert_eq!(needle, "ActiveState=active");
+    assert!(
+        matches!(&session.breaker, Breaker::Commands { breaks, mends }
+            if breaks == "systemctl stop atomos-desktop.service"
+                && mends == "systemctl start atomos-desktop.service"),
+        "{:?}",
+        session.breaker
+    );
 }

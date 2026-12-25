@@ -15,7 +15,10 @@ description = "The Text Editor of the atomos Desktop: GNOME Text Editor ported t
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/text-editor"
 identifier = "de.ts13.atomos.TextEditor"
+# Its editor widget, GtkSourceView.
+packages = ["libgtksourceview-5-0"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

@@ -530,8 +530,8 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         );
     }
     // What a step needs past its first input: identity's target after its
-    // name and release, wireguard's wires after its tunnels, and the
-    // journal's days as a number.
+    // name and release, wireguard's wires after its tunnels, the journal's
+    // days as a number, and the desktop's programs after its person.
     let partly = |id: &'static str| {
         Step::new(
             atomos_modulekit::module::ModuleId::new(id),
@@ -560,6 +560,11 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
                 .with("keeper", "steered"),
             "no number of days kept",
         ),
+        (
+            &atomos_modules::desktop::Desktop,
+            partly("desktop").with("person", "ada"),
+            "no programs",
+        ),
     ] {
         let Err(error) = run_alone(module, &step, workspace.rootfs()) else {
             panic!("a step with {missing} taken");
@@ -584,6 +589,31 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         error
             .to_string()
             .contains("is not one the build read from beside the project"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+#[test]
+fn a_desktop_step_naming_a_program_atomos_does_not_have_is_refused() {
+    // Requirement: a desktop step naming a program the table does not have
+    // is refused before anything is laid (roadmap M22.298). Technique: error
+    // guessing. Oracle: the table of programs.
+    let mut workspace = Tree::new();
+    let step = atomos_modulekit::step::Step::new(
+        atomos_modulekit::module::ModuleId::new("desktop"),
+        "do the thing",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("person", "ada")
+    .with("programs", "atomos-system-settings atomos-solitaire");
+    let Err(error) = run_alone(&atomos_modules::desktop::Desktop, &step, workspace.rootfs()) else {
+        panic!("a program the table does not have taken");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("a step naming atomos-solitaire, no program of atomos's"),
         "{}",
         atomos_error::said(&error)
     );

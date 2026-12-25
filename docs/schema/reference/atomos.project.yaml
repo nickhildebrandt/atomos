@@ -278,6 +278,9 @@ machines:
   - name: node
     site: berlin
     instances: one
+  - name: lab
+    site: berlin
+    instances: many
 
 # The single machine (`instances: one`) the project's atomos Management
 # Plane runs on, whole: written in a managed project -- a machine of it
