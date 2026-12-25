@@ -221,6 +221,14 @@ fn fields_carried() {
     let face = window.timer();
     act(&window, "win.new", None);
     let opened: TimerSetupDialog = dialog(&window);
+    // Typed into once it is drawn, as a person types into it: a spin
+    // button realized writes its value over its text (GtkSpinButton's
+    // `realize` emits `output`), and a dialog drawn only after the fields
+    // were typed into -- at the next frame, late on a loaded machine --
+    // put the 30 seconds set below back over the field emptied
+    // (2026-12-24/25, six lanes' coverage stages).
+    atomos_desktop_testkit::picture::presented(&window)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let setup = opened.setup();
     let start: gtk::Button = part(&opened, "start_button");
     let hours: gtk::SpinButton = part(&setup, "h_spinbutton");
