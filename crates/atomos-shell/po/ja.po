@@ -86,6 +86,21 @@ msgstr "電源オフ…"
 msgid "Log Out…"
 msgstr "ログアウト…"
 
+msgid "Volume"
+msgstr "音量"
+
+msgid "Open menu"
+msgstr "メニューを開く"
+
+msgid "Sound Output"
+msgstr "音声出力"
+
+msgid "Microphone"
+msgstr "マイク"
+
+msgid "Sound Input"
+msgstr "音声入力"
+
 msgid "Brightness"
 msgstr "明るさ"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s”の応答がありません"
+
+msgid "Mute"
+msgstr "ミュート"
+
+msgid "Unmute"
+msgstr "ミュート解除"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

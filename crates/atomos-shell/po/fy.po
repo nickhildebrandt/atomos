@@ -86,6 +86,21 @@ msgstr "Útskeakelje…"
 msgid "Log Out…"
 msgstr "Útlogge…"
 
+msgid "Volume"
+msgstr "Stasjon"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "Mikrofoan"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "Helderheid"
 
@@ -276,6 +291,12 @@ msgstr ""
 
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
 msgstr ""
 
 msgid "Keep awake turned on in the quick settings"

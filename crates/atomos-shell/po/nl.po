@@ -86,6 +86,21 @@ msgstr "Uitschakelen…"
 msgid "Log Out…"
 msgstr "Afmelden…"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Open menu"
+msgstr "Menu openen"
+
+msgid "Sound Output"
+msgstr "Geluidsuitvoer"
+
+msgid "Microphone"
+msgstr "Microfoon"
+
+msgid "Sound Input"
+msgstr "Geluidsinvoer"
+
 msgid "Brightness"
 msgstr "Helderheid"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "‘%s’ reageert niet"
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Unmute"
+msgstr "Dempen opheffen"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
