@@ -7,6 +7,18 @@ rule of 2026-12-18 on whose network is whose; numbered for QA to renumber)
 `research/atomos-network-manager.md` sections 4.4, 6.4, 6.5, 7.1 and 11.1
 row 21.8, and `research/strands/protocols.md` sections 2, 3 and 10
 
+> **Amended 2026-12-25** (M0.129 fix round 1, the review's pair 13): the
+> "stationary" grounds of Q-539 (the coordinator, 2026-12-20, answering
+> the block dhcp) are superseded by the owner's word of 2026-12-23 08:28,
+> recorded on roadmap M21.8 and M0.138: whether a device is a server or a
+> desktop, stationary or mobile, cannot be known, and nothing is built on
+> that distinction -- an owner's decision over the coordinator's. What
+> remains is the owner's rule of 2026-12-18: a network is the project's
+> own only by a cryptographic proof (802.1X), on every machine; the plan's
+> declaration of a wired network makes it the machine's own on none.
+> Where this record says otherwise (Context, point 2, Consequences), this
+> note holds.
+
 ## Context
 
 The atomos Network Manager replaces NetworkManager on every image (A-1).
@@ -31,6 +43,8 @@ coordinator's answer to Q-539 (2026-12-20), as amended 2026-12-23: a
 wired network the plan declares counts as the project's own where the plan
 places this machine on it (its address there is the plan's), on every
 machine alike; every other network is the project's own by 802.1X alone.
+*(Amended 2026-12-25: superseded -- own only with 802.1X on every machine;
+see the note at the top.)*
 
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
 machine cannot be known and nothing is built on it): the answer to Q-539
@@ -73,7 +87,8 @@ arm removed and nothing else.
    SHA-256 of the 802.1X server's certificate the supplicant verified
    (M21.13), on any machine and link, or the plan's declaration of a wired
    network on which it places this machine, its address there the plan's
-   (Q-539) -- and the machine's identity there; `Foreign` otherwise: a
+   (Q-539; *amended 2026-12-25: no longer, see the note at the top*) --
+   and the machine's identity there; `Foreign` otherwise: a
    cable to a network the plan does not place this machine on, any
    machine over the air without 802.1X, whatever the network says. On a
    foreign network RFC 7844's anonymity profile: the card's address
@@ -280,7 +295,9 @@ arm removed and nothing else.
   machine on is its own: the machine's host name and DUID, and Kea's
   lease named after it (decision 0076). A cable to any other network
   without 802.1X is foreign: no host name, a random MAC (Q-539, amended
-  2026-12-23).
+  2026-12-23). *(Amended 2026-12-25: superseded -- nothing is built on
+  whether a machine is stationary; a wired network is the machine's own
+  only with 802.1X; see the note at the top.)*
 - `publicsuffix` is a package of every image that learns an address.
 - Fuzzed: `read_dhcp4_message`, `read_dhcp4_datagram`, `read_arp_packet`,
   `read_domain_search`, `read_public_suffix_list` and the sequence target

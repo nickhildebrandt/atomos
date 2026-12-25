@@ -24,7 +24,7 @@ crates/atomos-config/tests/common/schema.rs	1	repetition: the deserializer's val
 crates/atomos-conformance/src/documents/standards.rs	1	repetition: the head of a standard's rule table, which concat! joins into each case's page and takes from a macro alone
 crates/atomos-conformance/src/quarantine/cases.rs	7	repetition: the cases' rows of the quarantine and its ledger, their headers and the firewall's traced test, which concat! joins into each case's static files and takes from a macro alone
 crates/atomos-conformance/src/specification/levels.rs	1	repetition: case! writes each case's tree, the same files around the one table of levels it varies, whose text concat! joins at compile time into the rule's constant cases
-crates/atomos-conformance/src/specification/pages.rs	4	repetition: case!, areas!, page! and sound! write the rule's constant cases -- the same tree around the one page or table of areas each varies, a page's header and a sound row -- whose text concat! joins at compile time
+crates/atomos-conformance/src/specification/pages.rs	6	repetition: case!, areas!, rules!, page!, sound! and record! write the rule's constant cases -- the same tree around the one page, table of areas or desktop rulebook each varies, a page's header, a sound row and a rule with its record -- whose text concat! joins at compile time
 crates/atomos-conformance/src/specification/sources.rs	1	repetition: case! writes each case's tree, the same book around the one inventory it varies, whose text concat! joins at compile time into the rule's constant cases
 crates/atomos-cryptography/src/tls/uninterrupted.rs	1	repetition: Socket for each of the standard library's sockets
 crates/atomos-dbus/src/names.rs	1	repetition: the kinds of bus name, one checked type each

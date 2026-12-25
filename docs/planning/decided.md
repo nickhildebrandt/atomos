@@ -1442,6 +1442,13 @@ foundation, roadmap M21.1 to M21.3 --
   members' `.link` files by `PermanentMACAddress=`; `options bonding
   max_bonds=0`, so that loading the module makes no `bond0`. Adoption that
   waits for kept facts is written into M21.6.
+  *Changed* (M0.129 fix round 1, the review's pair 19, 2026-12-25): the
+  plan's IPv6 addresses without duplicate address detection (the builder's
+  foundation, 2026-12-20, which the owner may overturn) are superseded by
+  [Q-570](../QUESTIONS.md#settled) (the owner, voice, 2026-12-15 ~20:35:
+  IPv4 only, inside and outside; Q-330's IPv6 code removed), an owner's
+  decision over a lane's. The Network Manager's IPv6 address path is dead
+  code under §5c and goes with roadmap M21.2's next round.
 
 **Left:** the image -- the plan written into it behind the preview feature
 `network-manager-preview`, which release builds refuse, and the units, with
@@ -1818,6 +1825,14 @@ reason:
   `cert`, issued by the internal CA from the vault (`atomos vault postgres`).
   **The general rule**: what goes over the network goes encrypted and with a
   certificate only. Without a client entry PostgreSQL listens on no network.
+  *Changed* (M0.129 fix round 1, the review's pair 4, 2026-12-25): for the
+  database's outside access this answer of 2026-10-25 is superseded by
+  [Q-581](../QUESTIONS.md#settled) (the owner, voice, 2026-12-18 night) and
+  roadmap M5.106 as the owner amended it 2026-12-21 (about 02:20), his
+  later word: an outside system uses a client certificate by default, and
+  SCRAM inside TLS through the pooler only with an acknowledgement. That
+  acknowledged SCRAM is the general rule's one exception; the general rule
+  stands for every other service.
 - **Q-265** — c: the writable layer, every pool **and each bounded service
   area on its own**, to prove a full service does not disturb the others —
   in the nightly run if need be.

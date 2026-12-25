@@ -1,6 +1,7 @@
 # 0312 -- Netlink framed and read once: `atomos-netlink`
 
-**Date:** 2026-12-23 · **Status:** proposed 2026-12-23 by the netlinkonce
+**Date:** 2026-12-23 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed 2026-12-23 by the netlinkonce
 block (architecture review r4, R4-7; review r25, R25-4), for the
 coordinator's review · **Paragraphs:** §4, §5, §5d rules 11 and 17, §7 ·
 **Cites:** [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
