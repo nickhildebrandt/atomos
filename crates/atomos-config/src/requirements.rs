@@ -244,9 +244,10 @@ pub fn floor(config: &Config) -> Level {
 pub struct Measured {
     /// What it is, as the measurement names it.
     pub name: &'static str,
-    /// The units it runs as, by systemd's names -- a service, or the slice
-    /// systemd keeps every instance of a template in -- or, ending in `-`,
-    /// every unit whose name begins so: one for each pool.
+    /// The units it runs as, by systemd's names -- a service -- or, ending
+    /// in `-`, every unit whose name begins so: one for each pool; ending in
+    /// `@`, every instance of the template. An instance runs in its layer's
+    /// slice, as every unit a manifest makes, and is counted by itself.
     pub units: &'static [&'static str],
     /// What they held at most in the runs that measured it, in bytes: the
     /// sum of each one's peak, as if all held it at once -- the largest,
@@ -334,17 +335,84 @@ impl Measured {
 /// what it has available (`MemAvailable`) and less what the parts that peak
 /// while it runs hold at that moment (measurement 0240). It counts for every
 /// machine in place of the gibibyte (Q-289) measured before any part counted
-/// its own, which held the parts a second time.
+/// its own, which held the parts a second time. This is its part that does
+/// not grow with the memory; [`the_rest`] counts it for a machine of a size.
 pub const THE_REST: Measured = Measured {
     name: "the rest of the machine",
     units: &[],
-    // The gateway's, the most of the four machines the runs read.
-    held: 650_407_576,
+    // The gateway's, the most of the four machines the runs read, on 2 GiB,
+    // less what grows with those 2 GiB ([`THE_REST_GROWS`]): 650,407,576
+    // less 55,063,684 bytes.
+    held: 595_343_892,
     counted: Counted::Once,
     exact: 0,
     uki: false,
     peaks: Peaks::Running,
 };
+
+/// What the rest of a machine holds of each byte of its memory: a 39th of
+/// it, 26.3 MiB a gibibyte, kept whatever runs (measurement 0240, amended
+/// 2026-12-25). The kernel's own account of 2, 4 and 16 GiB names it: its
+/// page structures of the memory (`struct page`, 64 bytes a 4 KiB page, 16
+/// MiB a gibibyte) and its hash tables sized by it (the dentries' and the
+/// inodes', 1.5 MiB), both of it before `MemTotal`; the reserve each lower
+/// zone keeps against the zone above it (`lowmem_reserve_ratio`, a 256th: 4
+/// MiB), which `MemAvailable` leaves out; zram's table of a swap half the
+/// memory (24 bytes a 4 KiB page: 3 MiB) and the connection tracker's hash
+/// table (1.2 MiB). 25.7 MiB a gibibyte, of which a 39th is the next whole
+/// part.
+pub const THE_REST_GROWS: Kept = Kept {
+    parts: NonZeroU64::MIN.saturating_add(38),
+    least: 0,
+};
+
+/// The most memory a machine has all of below 4 GiB: 2 GiB. The firmware
+/// keeps the addresses below 4 GiB for its devices from as low as 2 GiB
+/// (QEMU's `q35` from 2 GiB where it has 2.75 GiB or more, a board's
+/// firmware where it maps its devices so), and puts the memory above them.
+pub const BELOW_FOUR_GIB: u64 = 2 << 30;
+
+/// What the rest of a machine with memory above 4 GiB holds besides
+/// (measurement 0240, amended 2026-12-25): the kernel's bounce buffers for
+/// devices that reach only the lower 4 GiB (`swiotlb`, 64 MiB), the
+/// watermarks of the third zone that memory makes (a page block of 2 MiB
+/// for each of 11 kinds of each zone, `min_free_kbytes` under transparent
+/// huge pages, kept at its high mark, 1.5 times: 33 MiB, and left out of
+/// what is available to its low mark, 1.25 times: 27.5 MiB) and its pages
+/// on each processor's lists (15 MiB): 139.5 MiB, of the 141.6 MiB the
+/// runs on 2 and 16 GiB showed, which it counts, whole mebibytes.
+pub const ABOVE_FOUR_GIB: u64 = 142 << 20;
+
+/// What the rest of a machine of `memory` bytes is counted by: the share of
+/// [`THE_REST`], what of the memory [`THE_REST_GROWS`] keeps, and where it
+/// has more than [`BELOW_FOUR_GIB`], [`ABOVE_FOUR_GIB`].
+#[must_use]
+pub fn the_rest(memory: u64) -> u64 {
+    let above = if memory > BELOW_FOUR_GIB {
+        ABOVE_FOUR_GIB
+    } else {
+        0
+    };
+    THE_REST
+        .share(1)
+        .saturating_add(THE_REST_GROWS.of(memory))
+        .saturating_add(above)
+}
+
+/// The whole memory that leaves `rest` bytes once every share of `kept` is
+/// kept of it ([`whole`]) -- with the rest of the machine's growth among
+/// them -- and where that whole has more than [`BELOW_FOUR_GIB`], the rest
+/// [`ABOVE_FOUR_GIB`] holds besides: the least whole of the two cases that
+/// holds itself, in closed form over [`whole`].
+#[must_use]
+pub fn held_whole(kept: &[Kept], rest: u64) -> u64 {
+    let below = whole(kept, rest);
+    if below <= BELOW_FOUR_GIB {
+        below
+    } else {
+        whole(kept, rest.saturating_add(ABOVE_FOUR_GIB))
+    }
+}
 
 /// Unbound, the resolver of a machine that forwards or serves names.
 pub const UNBOUND: Measured = Measured {
@@ -360,7 +428,7 @@ pub const UNBOUND: Measured = Measured {
 /// Kea, one for each network the machine hands addresses out on.
 pub const KEA: Measured = Measured {
     name: "Kea",
-    units: &["system-atomos\\x2dkea.slice"],
+    units: &["atomos-kea@"],
     held: 17_543_168,
     counted: Counted::Each {
         unit: "atomos-kea@",
@@ -414,7 +482,7 @@ pub const INGRESS: Measured = Measured {
 /// to.
 pub const INGRESS_ATTACHED: Measured = Measured {
     name: "the ingress program's attachments",
-    units: &["system-atomos\\x2dingress.slice"],
+    units: &["atomos-ingress@"],
     held: 2_465_792,
     counted: Counted::Each {
         unit: "atomos-ingress@",
@@ -509,15 +577,14 @@ pub const UPDATER: Measured = Measured {
 
 /// What a machine administrators push versions to runs for a push beside
 /// the writer: a version received, the clocks read, the machine rebooted
-/// into it and the push reported -- a template's instances by the slice
-/// systemd keeps them in.
+/// into it and the push reported -- a template's by its instances.
 pub const PUSHES: Measured = Measured {
     name: "a push",
     units: &[
-        "system-atomos\\x2dupdate\\x2dreceive.slice",
+        "atomos-update-receive@",
         update::BRAKE_CLOCK,
-        "system-atomos\\x2dupdate\\x2dreboot.slice",
-        "system-atomos\\x2dupdate\\x2dreport.slice",
+        update::REBOOT,
+        "atomos-update-report@",
     ],
     held: 3_460_301 + 2_097_152,
     counted: Counted::Once,
@@ -531,10 +598,7 @@ pub const PUSHES: Measured = Measured {
 /// part at a time, beside the UKI it stages, which it holds whole.
 pub const SLOT_WRITTEN: Measured = Measured {
     name: "a slot written",
-    units: &[
-        "system-atomos\\x2dupdate\\x2dpush\\x2da.slice",
-        "system-atomos\\x2dupdate\\x2dpush\\x2db.slice",
-    ],
+    units: &["atomos-update-push-a@", "atomos-update-push-b@"],
     // Its peak in the pushed run, less the UKI of 23,877,992 bytes it held.
     held: 36_909_876 - 23_877_992,
     counted: Counted::InTurn,
@@ -589,8 +653,11 @@ pub static CONTRIBUTORS: &[Contributor] = &[
                 and the rest of the machine beside the parts below -- the kernel and what it \
                 keeps for itself, systemd and every unit no part below counts -- measured in \
                 the acceptance runs as the memory given less what is available and what those \
-                parts held (measurement 0240); in quarters of a gibibyte, with every part \
-                below. One processor, measured for the configurations `atomos test` boots. x86-64-v3, which everything \
+                parts held (measurement 0240), and what it holds of the memory -- a 39th of \
+                it, and 142 MiB more for memory above 4 GiB, counted from 2 GiB on because a \
+                machine's firmware may put memory above 4 GiB from there, not from QEMU's \
+                2.75 GiB alone, which the kernel keeps for it (measurement 0240, amended \
+                2026-12-25); in quarters of a gibibyte, with every part below. One processor, measured for the configurations `atomos test` boots. x86-64-v3, which everything \
                 atomos compiles assumes (CONTRIBUTING §5); AES-NI with PCLMULQDQ, as a \
                 table-driven AES -- the kernel's `aes-generic`, OpenZFS's own -- leaks its key \
                 through the cache's timing, and every x86-64-v3 processor known has both; TPM \
@@ -805,8 +872,9 @@ fn needed(config: &Config, image: &Image) -> (Level, Level) {
         }
     }
     let phase = phases.into_values().max().unwrap_or_default();
-    // What a part keeps of the whole, the whole needs beside the rest.
-    minimum.memory = whole(&kept, minimum.memory.saturating_add(phase));
+    // What a part keeps of the whole, the rest of the machine's growth
+    // among it, the whole needs beside the rest.
+    minimum.memory = held_whole(&kept, minimum.memory.saturating_add(phase));
     (minimum, recommended)
 }
 
@@ -815,12 +883,15 @@ fn needed(config: &Config, image: &Image) -> (Level, Level) {
 /// in where no build's record asks for more.
 #[must_use]
 pub fn memory(uki: u64) -> u64 {
-    run(uki).div_ceil(MEMORY_STEP).saturating_mul(MEMORY_STEP)
+    held_whole(&[THE_REST_GROWS], run(uki))
+        .div_ceil(MEMORY_STEP)
+        .saturating_mul(MEMORY_STEP)
 }
 
 /// What a machine whose UKI is `uki` bytes boots and runs in, as the
 /// system contributes it before the memory is asked for in quarters of a
-/// gibibyte: the boot image three times and what [`THE_REST`] counts.
+/// gibibyte and before what the rest holds of the memory: the boot image
+/// three times and what [`THE_REST`] counts.
 fn run(uki: u64) -> u64 {
     uki.saturating_mul(3).saturating_add(THE_REST.share(1))
 }
@@ -976,7 +1047,7 @@ fn system(_: &Config, image: &Image) -> Contribution {
             ..Level::default()
         },
         recommended: Level::default(),
-        kept: None,
+        kept: Some(THE_REST_GROWS),
         phases: BTreeMap::new(),
     }
 }
@@ -1244,6 +1315,13 @@ mod tests {
         300 * MIB + super::THE_REST.share(1) + super::JOURNAL.share(1) + super::NFTABLES.share(1)
     }
 
+    /// The whole memory a machine needs whose parts but those that keep a
+    /// share of the whole add up to `rest`: what the rest of the machine
+    /// holds of the memory among it ([`super::held_whole`]).
+    fn grown(rest: u64) -> u64 {
+        super::held_whole(&[super::THE_REST_GROWS], rest)
+    }
+
     #[test]
     fn a_bare_machine_needs_what_every_image_needs() {
         let bare = derived(&config(""), &image());
@@ -1251,10 +1329,10 @@ mod tests {
         // machine and the two parts every machine runs, in quarters of a
         // gibibyte; nothing counted twice.
         assert_eq!(bare.minimum.boot, 300 * MIB);
-        assert_eq!(needs(&config("")), every_machine());
+        assert_eq!(needs(&config("")), grown(every_machine()));
         assert_eq!(
             bare.minimum.memory,
-            every_machine().div_ceil(256 * MIB) * (256 * MIB)
+            grown(every_machine()).div_ceil(256 * MIB) * (256 * MIB)
         );
         assert_eq!(bare.minimum.cores, 1);
         assert_eq!(
@@ -1309,15 +1387,17 @@ mod tests {
         assert!(gateway.published.is_none());
         assert_eq!(
             needs(&gateway),
-            every_machine()
-                + super::UNBOUND.share(1)
-                + super::KEA.share(2)
-                + super::LEASE_NAMES.share(1)
-                + super::INGRESS.share(1)
-                + super::INGRESS_ATTACHED.share(4)
-                + super::INGRESS_CLIENTS.share(1)
-                + super::FEEDS.share(1)
-                + super::KEYRING.share(1)
+            grown(
+                every_machine()
+                    + super::UNBOUND.share(1)
+                    + super::KEA.share(2)
+                    + super::LEASE_NAMES.share(1)
+                    + super::INGRESS.share(1)
+                    + super::INGRESS_ATTACHED.share(4)
+                    + super::INGRESS_CLIENTS.share(1)
+                    + super::FEEDS.share(1)
+                    + super::KEYRING.share(1)
+            )
         );
         // Networks it hands no address out on, nor serves: attached to
         // each, no DHCP limited, no feed fetched, no resolver of its own.
@@ -1331,7 +1411,7 @@ mod tests {
         assert!(crate::threats::fetched(&quiet).is_none());
         assert_eq!(
             needs(&quiet),
-            every_machine() + super::INGRESS.share(1) + super::INGRESS_ATTACHED.share(2)
+            grown(every_machine() + super::INGRESS.share(1) + super::INGRESS_ATTACHED.share(2))
         );
     }
 
@@ -1381,7 +1461,10 @@ mod tests {
         // daemon and each pool's among it, and the ARC's floor of it.
         assert_eq!(
             needs(&pooled),
-            super::whole(&arc, vaulted() + super::ZED.share(1) + super::POOL.share(2))
+            super::held_whole(
+                &[super::THE_REST_GROWS, super::ARC_FLOOR],
+                vaulted() + super::ZED.share(1) + super::POOL.share(2)
+            )
         );
     }
 
@@ -1403,17 +1486,19 @@ mod tests {
         // Technique: partition over the vault, a project publishing and
         // administrators pushing; oracle: measurement 0240's numbers, the
         // key derivation's cost, and the phases a part peaks in alone.
-        let arc = [super::ARC_FLOOR];
         let pools = super::ZED.share(1) + super::POOL.share(2);
         let mut unvaulted = pooled();
         unvaulted.vault = None;
         unvaulted.pools.clear();
-        assert_eq!(needs(&unvaulted), every_machine());
+        assert_eq!(needs(&unvaulted), grown(every_machine()));
         let published = vaulted_and_published();
         assert!(!published.receives_pushes());
         assert_eq!(
             needs(&published),
-            super::whole(&arc, vaulted() + pools + super::UPDATER.share(1))
+            super::held_whole(
+                &[super::THE_REST_GROWS, super::ARC_FLOOR],
+                vaulted() + pools + super::UPDATER.share(1)
+            )
         );
         // Pushed to: a push and the writer of a slot, which peak after the
         // start, never while the keyring derives its key -- the more of the
@@ -1428,8 +1513,8 @@ mod tests {
         let push = super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1) + image().uki;
         assert_eq!(
             needs(&pushed),
-            super::whole(
-                &arc,
+            super::held_whole(
+                &[super::THE_REST_GROWS, super::ARC_FLOOR],
                 every_machine()
                     + pools
                     + super::UPDATER.share(1)
@@ -2044,5 +2129,73 @@ mod tests {
             "{}",
             system.basis
         );
+    }
+
+    #[test]
+    fn the_rest_of_a_machine_grows_with_its_memory_as_the_kernel_keeps_it() {
+        // Requirement: measurement 0240, amended 2026-12-25 -- the rest of
+        // a machine is counted by its memory. Technique: boundary values at
+        // 2 GiB, the most a machine has all below 4 GiB, and a byte above;
+        // oracle: the rest the vaulted machine held on 2, 4 and 16 GiB, the
+        // most of three runs each, within what is counted for it.
+        assert_eq!(
+            super::the_rest(2 * GIB),
+            super::THE_REST.share(1) + (2 * GIB).div_ceil(39)
+        );
+        assert_eq!(
+            super::the_rest(2 * GIB + 1) - super::the_rest(2 * GIB),
+            super::ABOVE_FOUR_GIB
+        );
+        assert_eq!(super::the_rest(0), super::THE_REST.share(1));
+        for (given, held) in [
+            (2 * GIB, 606_798_272),
+            (4 * GIB, 813_170_120),
+            (16 * GIB, 1_138_967_080),
+        ] {
+            assert!(held <= super::the_rest(given), "{held} of {given}");
+        }
+        // Its fixed part is the gateway's rest on 2 GiB, less what grows
+        // with those 2 GiB.
+        assert_eq!(
+            super::THE_REST.held + super::THE_REST_GROWS.of(2 * GIB),
+            650_407_576
+        );
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn the_memory_required_holds_its_own_rest(
+            rest in 0..=64 * GIB,
+            pooled in proptest::bool::ANY,
+        ) {
+            // Requirement: what the rest holds of the memory grows with the
+            // memory required; the whole counted holds it, at every size to
+            // 64 GiB, four times the most a floor states. Technique:
+            // property; oracle: the definitions of the shares, summed.
+            let kept: &[super::Kept] = if pooled {
+                &[super::THE_REST_GROWS, super::ARC_FLOOR]
+            } else {
+                &[super::THE_REST_GROWS]
+            };
+            let whole = super::held_whole(kept, rest);
+            let above = if whole > super::BELOW_FOUR_GIB {
+                super::ABOVE_FOUR_GIB
+            } else {
+                0
+            };
+            let needed = kept
+                .iter()
+                .map(|share| share.of(whole))
+                .fold(rest + above, |sum, share| sum + share);
+            proptest::prop_assert!(needed <= whole, "{needed} > {whole}");
+            // Below 4 GiB it is the least such whole.
+            if whole <= super::BELOW_FOUR_GIB && whole > rest {
+                let less = kept
+                    .iter()
+                    .map(|share| share.of(whole - 1))
+                    .fold(rest, |sum, share| sum + share);
+                proptest::prop_assert!(less > whole - 1);
+            }
+        }
     }
 }

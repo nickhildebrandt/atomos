@@ -107,18 +107,11 @@ pub(crate) fn held_as_its_units_stopped(said: &str, name: &str) -> MemoryHeld {
 
 /// `numbers` with each unit's peak systemd said on the console `said` as
 /// the unit stopped ([`consumed`]), the larger standing where a readout
-/// said one too -- an instance of a template's standing for the slice
-/// systemd keeps the template's instances in as well, which a readout
-/// names, and which systemd may have unloaded with its last instance.
+/// said one too.
 fn as_they_stopped(numbers: &mut BTreeMap<(String, String), u64>, said: &str, name: &str) {
     for (unit, peak) in consumed(said, name) {
-        let slice = unit
-            .split_once('@')
-            .map(|(template, _)| format!("system-{}.slice", template.replace('-', "\\x2d")));
-        for unit in std::iter::once(unit).chain(slice) {
-            let kept = numbers.entry(("unit".to_owned(), unit)).or_insert(peak);
-            *kept = (*kept).max(peak);
-        }
+        let kept = numbers.entry(("unit".to_owned(), unit)).or_insert(peak);
+        *kept = (*kept).max(peak);
     }
 }
 
@@ -206,9 +199,8 @@ pub(crate) fn every_part_within_its_share(
     println!("{READ} {name}: its UKI {uki}");
     let mut over = Vec::new();
     let mut judged = Vec::new();
-    if let Some(rest) = the_rest(held, name) {
+    if let Some((rest, share)) = the_rest(held, name) {
         judged.push(THE_REST.name);
-        let share = THE_REST.share(1);
         if rest > share {
             over.push(format!(
                 "the rest of the machine held {rest} bytes, more than the {share} the \
@@ -263,12 +255,13 @@ pub(crate) fn every_part_within_its_share(
 }
 
 /// Each number of `kind` `held` says of a unit of `part`: by its name, or,
-/// where the part names one ending in `-`, by its name's beginning.
+/// where the part names one ending in `-` -- or in `@`, a template whose
+/// instances it names --, by its name's beginning.
 fn of_its_units<'a>(held: &'a MemoryHeld, kind: &str, part: &Measured) -> Vec<(&'a str, u64)> {
     held.of(kind)
         .filter(|(unit, _)| {
             part.units.iter().any(|named| {
-                if named.ends_with('-') {
+                if named.ends_with(['-', '@']) {
                     unit.starts_with(named)
                 } else {
                     unit == named
@@ -285,9 +278,10 @@ fn of_its_units<'a>(held: &'a MemoryHeld, kind: &str, part: &Measured) -> Vec<(&
 /// and shared memory and the kernel's for it, not its cache -- and less as
 /// much of the test's own daemon, which no machine atomos ships runs. A
 /// part that peaks in a phase of its own stays in it: what it holds after
-/// its peak counts while the machine runs. Nothing where the machine said
-/// no readout of the kernel's.
-fn the_rest(held: &MemoryHeld, name: &str) -> Option<u64> {
+/// its peak counts while the machine runs. Beside it, its share on a machine
+/// of the memory it was given ([`atomos_config::requirements::the_rest`]).
+/// Nothing where the machine said no readout of the kernel's.
+fn the_rest(held: &MemoryHeld, name: &str) -> Option<(u64, u64)> {
     let given = held.of("machine").find(|(of, _)| *of == "given")?.1;
     let available = held.of("meminfo").find(|(of, _)| *of == "MemAvailable")?.1;
     let parts: u64 = MEASURED
@@ -304,13 +298,13 @@ fn the_rest(held: &MemoryHeld, name: &str) -> Option<u64> {
         .saturating_sub(available)
         .saturating_sub(parts)
         .saturating_sub(test);
+    let share = atomos_config::requirements::the_rest(given);
     println!(
-        "{READ} {name}: part {} held {rest} of its share {}: given {given}, available \
+        "{READ} {name}: part {} held {rest} of its share {share}: given {given}, available \
          {available}, the parts while it runs {parts}, the test's own {test}",
         THE_REST.name,
-        THE_REST.share(1)
     );
-    Some(rest)
+    Some((rest, share))
 }
 
 /// The slice the test's own daemon runs in, which no machine atomos ships
