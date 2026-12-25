@@ -57,7 +57,7 @@
 
 use std::num::NonZeroU16;
 
-use atomos_composition::{Port as SocketPort, SocketKey, Transport};
+use atomos_objects::{Port as SocketPort, SocketKey, Transport};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
