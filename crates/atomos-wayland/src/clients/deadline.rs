@@ -104,6 +104,11 @@ struct Bound {
 struct Shared {
     slot: Mutex<Slot>,
     changed: Condvar,
+    /// Told each time the thread goes to sleep without a time
+    /// ([`Slot::asleep`]), the slot's lock held: the event a waiter for
+    /// that sleep -- the sleep's own test -- waits on. Told in every build,
+    /// so that the thread's one way to sleep is the one its test holds.
+    slept: Condvar,
     /// Where what the machine took is read.
     machine: Arc<Machine>,
 }
@@ -188,6 +193,7 @@ impl Deadline {
         let shared = Arc::new(Shared {
             slot: Mutex::default(),
             changed: Condvar::new(),
+            slept: Condvar::new(),
             machine,
         });
         let keeping = Arc::clone(&shared);
@@ -406,10 +412,13 @@ fn keep(shared: &Shared, bound: Bound, read: ProcessorClock) {
                     .unwrap_or_else(PoisonError::into_inner)
                     .0
             }
-            Next::Wait(None) => shared
-                .changed
-                .wait(slot)
-                .unwrap_or_else(PoisonError::into_inner),
+            Next::Wait(None) => {
+                shared.slept.notify_all();
+                shared
+                    .changed
+                    .wait(slot)
+                    .unwrap_or_else(PoisonError::into_inner)
+            }
         };
     }
 }
@@ -419,7 +428,7 @@ mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::os::unix::net::UnixStream;
     use std::path::Path;
-    use std::sync::Arc;
+    use std::sync::{Arc, PoisonError};
     use std::time::{Duration, Instant};
 
     use atomos_syscall::time::ClockId;
@@ -763,19 +772,19 @@ mod tests {
         let dispatch = deadline.arm(Arc::new(ours)).expect("armed");
         assert_eq!(deadline.disarm(&dispatch).shut, None);
         // Awake for the budget less its judged part after the dispatch,
-        // then asleep: a dispatch must wake it, and does.
-        let asleep = Instant::now();
-        while !locked(&deadline.shared.slot).asleep {
-            assert!(
-                asleep.elapsed() < Timeout::Answer.duration(),
-                "the thread never slept"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the deadline thread asleep, its slot looked at every budget; the event it should wait on instead: a condition variable the thread signals as it goes to sleep, waited on within the bound"
-            )]
-            std::thread::sleep(budget);
-        }
+        // then asleep, which the thread tells as it goes to sleep: a
+        // dispatch must wake it, and does.
+        let (slot, waited) = deadline
+            .shared
+            .slept
+            .wait_timeout_while(
+                locked(&deadline.shared.slot),
+                Timeout::Answer.duration(),
+                |slot| !slot.asleep,
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!waited.timed_out(), "the thread never slept");
+        drop(slot);
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = deadline.arm(Arc::new(ours)).expect("armed");
         assert!(!locked(&deadline.shared.slot).asleep);

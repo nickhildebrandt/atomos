@@ -898,40 +898,47 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let real = directory.path().canonicalize().expect("real");
         let pointed = real.join("target").display().to_string();
-        let mut child = atomos_testkit::run::command("sleep")
-            .args(["30", "1"])
+        let running = real.join("running");
+        atomos_testkit::told::pipe(&running);
+        // A program that reads the named pipe its argument names: it opens
+        // it once it runs, after the kernel has set its command line and
+        // environment -- which the end of the close-on-exec pipe the
+        // standard library's spawn waits for does not say, as the kernel
+        // closes it before it sets them (`execve(2)`). The test's open for
+        // writing returns as the reader opens (`fifo(7)`): that is its word.
+        // Where it never opens, the opener stays blocked as `told::told`'s
+        // reader does and the test fails at its bound.
+        let mut child = atomos_testkit::run::command("/bin/cat")
+            .arg(&running)
+            .arg("-")
             .env("CARGO_TARGET_DIR", &pointed)
             .current_dir(&real)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
             .spawn()
             .expect("started");
-        // Until the child has executed its program, /proc shows ours: asked
-        // every 20 ms, for ten seconds at most.
-        let row = std::iter::repeat_with(|| {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the child's exec looked for in /proc every 20 ms; the event it should wait on instead: the exec itself, which the end of a close-on-exec pipe the child holds says as its write end closes"
-            )]
-            std::thread::sleep(Duration::from_millis(20));
-            processes().into_iter().find(|each| {
-                each.id == child.id() && each.named.first().is_some_and(|word| word == "30")
-            })
-        })
-        .take(500)
-        .flatten()
-        .next();
-        let _ = child.kill();
-        let _ = child.wait();
+        let (opened, open) = std::sync::mpsc::channel();
+        let writing = running.clone();
+        std::thread::spawn(move || {
+            let _ = opened.send(std::fs::OpenOptions::new().write(true).open(writing));
+        });
+        let held = open
+            .recv_timeout(atomos_testkit::timeout::Timeout::Start.duration())
+            .expect("the program's open of the pipe, its word that it runs")
+            .expect("the pipe opened for writing");
+        let row = processes().into_iter().find(|each| each.id == child.id());
+        // The pipe's end: the program reads it out and ends.
+        drop(held);
+        let ended = child.wait().expect("the program ended");
+        assert!(ended.success(), "{ended}");
         let row = row.expect("the child is seen as it is");
-        let sleep = std::fs::canonicalize(
-            std::env::split_paths(&std::env::var_os("PATH").expect("a PATH"))
-                .map(|place| place.join("sleep"))
-                .find(|path| path.exists())
-                .expect("sleep is installed"),
-        )
-        .expect("real");
-        assert_eq!(row.program, sleep.display().to_string());
+        let program = std::fs::canonicalize("/bin/cat").expect("real");
+        assert_eq!(row.program, program.display().to_string());
         assert_eq!(row.directory, real.display().to_string());
-        assert_eq!(row.named[row.named.len() - 2..], ["1".to_owned(), pointed]);
+        assert_eq!(
+            row.named,
+            [running.display().to_string(), "-".to_owned(), pointed]
+        );
     }
 
     /// Verifies: REQ-CI-36. Technique: partition. Oracle: specification.

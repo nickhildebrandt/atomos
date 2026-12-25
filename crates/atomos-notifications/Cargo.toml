@@ -53,6 +53,9 @@ thiserror = { workspace = true }
 # The operations service's notification, taken as the service sends it
 # (decision 0335): an Apache crate, which this GPL one may use.
 atomos-operations = { workspace = true }
+# The changes of the record's directory a test waits on, by inotify's own
+# names of them (tests/program.rs, CONTRIBUTING.md §5d rule 44).
+atomos-syscall = { workspace = true }
 # The program run, and a session bus of the test's own.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

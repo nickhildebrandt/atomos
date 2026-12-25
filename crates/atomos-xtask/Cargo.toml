@@ -35,8 +35,14 @@ atomos-error = { workspace = true }
 # given, written as the kernel writes them, and the compositor's records
 # (decision 0225).
 atomos-frametrace = { workspace = true }
+# What a test waits on as the kernel says it: a lock opened by the driver,
+# a job's log closed, as inotify tells them (§5d rule 44).
+atomos-syscall = { workspace = true }
 # A lock a test holds on the history of the test programs' times, and a
-# signal it sends the runner (decision 0144).
+# signal it sends the runner (decision 0144); the lock a test holds itself,
+# as a build or a sweep holds it: flock(2)'s, let go by name when it is
+# dropped (§5d rule 42); and the kernel's answer that nothing is left to
+# read of a watch (EAGAIN).
 atomos-syscall-process = { workspace = true }
 # The driver run end to end on repositories of the tests' own, its
 # programs written by a process of their own (§5d rule 36), each run to a
