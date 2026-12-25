@@ -114,7 +114,7 @@ pub fn migrations() -> Migrations {
     ];
     Migrations::new()
         .component(
-            Component::new(COMPONENT, Compatibility::OWN)
+            Component::own(COMPONENT, Compatibility::OWN)
                 .migration(widen)
                 .migration(narrow)
                 .migration(checkpoint)
