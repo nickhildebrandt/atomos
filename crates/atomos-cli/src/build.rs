@@ -2059,7 +2059,6 @@ mod tests {
     #[test]
     fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
         use atomos_engine::accounting::{Cost, Unmeasured};
-
         use atomos_engine::miss::{Miss, Outcome};
 
         let step = |from_cache: bool, cost: Cost| manifest::Step {
