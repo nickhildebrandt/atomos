@@ -9,7 +9,9 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 use atomos_system_monitor::graph;
 use atomos_system_monitor::resources_page::ResourcesPage;
 use atomos_system_monitor::settings::keys;
@@ -113,7 +115,7 @@ fn one_processor() {
 }
 
 /// A machine that cannot be read is said once in a toast, however often
-/// it is read.
+/// it is read, and warned of in the journal.
 fn unreadable() {
     let window = window(Some(Box::new(Scripted::unreadable())));
     read(&window);
@@ -123,6 +125,8 @@ fn unreadable() {
         .filter(|label| label.label() == "The system's state could not be read")
         .count();
     assert_eq!(toasts, 1);
+    let failure = journal::awaited(Sought::Failure("the system could not be read"));
+    assert_eq!(failure.priority(), Priority::Warning);
     assert_eq!(window.processes_page().rows().len(), 0);
     window.destroy();
 }

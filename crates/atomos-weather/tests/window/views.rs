@@ -12,7 +12,9 @@ use adw::prelude::*;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
+use atomos_journal::Priority;
 use atomos_weather::application::{self, PROGRAM};
 use atomos_weather::day_row::DayRow;
 use atomos_weather::hourly_graph::HourlyGraph;
@@ -326,7 +328,8 @@ fn popover() {
 }
 
 /// The service's failure is said in the banner, over a page of em dashes
-/// where no forecast was shown, and with its Refresh button.
+/// where no forecast was shown, and with its Refresh button, and in the
+/// journal.
 fn failure() {
     fake().answer(
         Answer::Error("Unavailable", json!({ "cause": "network" })),
@@ -338,6 +341,8 @@ fn failure() {
         window.banner(),
         "No forecast could be fetched. Check the network connection."
     );
+    let failure = journal::awaited(Sought::Failure("no forecast came"));
+    assert_eq!(failure.priority(), Priority::Warning);
     let report = window.report().unwrap_or_else(|| panic!("no report"));
     assert_eq!(report.temperature(), "\u{2014}");
     assert_eq!(report.updated(), "");

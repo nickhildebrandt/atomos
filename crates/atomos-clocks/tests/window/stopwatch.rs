@@ -33,8 +33,10 @@ use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 use atomos_label_colour::Colour;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
@@ -1427,8 +1429,9 @@ fn chooser_answered(response: gtk::ResponseType, folder: Option<&Path>) {
 }
 
 /// Export Laps asks GTK's file chooser where to write: cancelled, or
-/// failing, nothing is written; accepted, the laps are written in the
-/// folder chosen, under the name offered.
+/// failing, nothing is written, a failure said in the journal as a
+/// warning; accepted, the laps are written in the folder chosen, under the
+/// name offered.
 fn exported_by_chooser() {
     let (window, clock) = stopwatch_window();
     let page = first_page(&window);
@@ -1446,6 +1449,10 @@ fn exported_by_chooser() {
     chooser_answered(gtk::ResponseType::Cancel, Some(directory.path()));
     act(&page, "stopwatch.export-laps", None);
     chooser_answered(gtk::ResponseType::Close, Some(directory.path()));
+    // GTK answers a chooser closed by its application as cancelled, which
+    // is no dismissal by the person.
+    let failure = journal::awaited(Sought::Failure("no file to export to"));
+    assert_eq!(failure.priority(), Priority::Warning);
     settled();
     assert_eq!(listed(), 0, "nothing exported unless a file is chosen");
     act(&page, "stopwatch.export-laps", None);

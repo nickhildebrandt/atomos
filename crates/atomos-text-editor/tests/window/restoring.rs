@@ -12,6 +12,9 @@
 //! Each test keeps a session of its own under a scratch directory, joined to
 //! the application, so that the process's own session is left as it was.
 
+#[path = "restoring/session_file.rs"]
+mod session_file;
+
 use std::cell::Cell;
 use std::future::Future;
 use std::io::Write as _;
@@ -23,8 +26,10 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::until_unsettled;
 use atomos_desktop_testkit::picture;
+use atomos_journal::Priority;
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -34,11 +39,15 @@ use atomos_text_editor::session::{REFUSED_FILE_NAME, Session, WRITE_PAUSE};
 use atomos_text_editor::settings::{SCHEMA, keys};
 use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{
-    self as model, Draft, DraftId, Encoding, Language, LanguageId, Position, Selection, Size,
-    State, Title, Uri,
+    self as model, Draft, Encoding, Language, LanguageId, Size, State, Title, Uri,
 };
 use sourceview5::prelude::*;
 
+use self::session_file::{
+    BROKEN, FILE_DRAFT, FIRST_DRAFT, LISTED_DRAFT, MISSING_DRAFT, NOTHING_DRAFT, ORPHAN_DRAFT,
+    OTHER_DRAFT, PAGE_DRAFT, SECOND_DRAFT, UNUSED_DRAFT, draft, kept_page, kept_window,
+    position_at, read_state, uri, write_state, written_file,
+};
 use super::{
     activate, fresh_settings, half_read, of_type, read_begun, registered, respond,
     revealed_banners, said, scratch, settled, text_of, until,
@@ -194,30 +203,6 @@ fn reading_tests() -> Vec<Test> {
     ]
 }
 
-/// The draft of the restored page with a file.
-const FIRST_DRAFT: &str = "11111111-1111-4111-8111-111111111111";
-/// The draft of the restored page without a file.
-const PAGE_DRAFT: &str = "22222222-2222-4222-8222-222222222222";
-/// The draft the session lists for the open popover.
-const LISTED_DRAFT: &str = "33333333-3333-4333-8333-333333333333";
-/// A draft no page and no list names.
-const UNUSED_DRAFT: &str = "44444444-4444-4444-8444-444444444444";
-/// The draft of a page whose file is gone.
-const MISSING_DRAFT: &str = "55555555-5555-4555-8555-555555555555";
-/// The draft of a page without a file whose draft is gone.
-const NOTHING_DRAFT: &str = "66666666-6666-4666-8666-666666666666";
-/// The draft of the only page of a window whose file is gone.
-const OTHER_DRAFT: &str = "77777777-7777-4777-8777-777777777777";
-/// The draft of the restored page of the window in front.
-const SECOND_DRAFT: &str = "88888888-8888-4888-8888-888888888888";
-/// A draft found beside a session file that cannot be read.
-const ORPHAN_DRAFT: &str = "99999999-9999-4999-8999-999999999999";
-/// A draft of a file, listed by the session.
-const FILE_DRAFT: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-
-/// What a session file that is no JSON holds.
-const BROKEN: &[u8] = b"{ broken";
-
 /// Every window of the application destroyed, its documents marked saved
 /// first: the window a session picks is then one of its own.
 fn cleared() {
@@ -262,72 +247,6 @@ fn quick_drafts() {
     fresh_settings()
         .set_uint(keys::AUTO_SAVE_DELAY, 1)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-}
-
-/// Writes `contents` to `path`, its directory made first.
-fn written_file(path: &Path, contents: &[u8]) {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    std::fs::write(path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
-}
-
-/// The address of `path` as the session keeps it.
-fn uri(path: &Path) -> Uri {
-    Uri::from_str(&gio::File::for_path(path).uri())
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
-/// The draft identifier `word`.
-fn draft(word: &str) -> DraftId {
-    DraftId::from_str(word).unwrap_or_else(|error| panic!("{}", said(&error)))
-}
-
-/// The position at `line` and `column`, from zero.
-const fn position_at(line: u32, column: u32) -> Position {
-    Position { line, column }
-}
-
-/// A page of a session file: its file, its draft, its cursor, and whether
-/// it is the one its window shows.
-fn kept_page(file: Option<&Path>, draft_id: &str, cursor: Position, active: bool) -> model::Page {
-    model::Page {
-        uri: file.map(uri),
-        draft: draft(draft_id),
-        encoding: None,
-        language: None,
-        selection: Selection {
-            insert: cursor,
-            bound: cursor,
-        },
-        active,
-    }
-}
-
-/// A window of a session file of `pages`.
-fn kept_window(size: Option<Size>, active: bool, pages: Vec<model::Page>) -> model::Window {
-    model::Window {
-        size,
-        maximised: false,
-        active,
-        folder: None,
-        pages,
-    }
-}
-
-/// Writes `state` as the session file under `directory`.
-fn write_state(directory: &Path, state: &State) {
-    let json = state
-        .json()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    written_file(&directory.join(model::FILE_NAME), &json);
-}
-
-/// The session file under `directory`, where it is there and read.
-fn read_state(directory: &Path) -> Option<State> {
-    std::fs::read(directory.join(model::FILE_NAME))
-        .ok()
-        .and_then(|bytes| model::read(&bytes).ok())
 }
 
 /// The pages of every window of `windows`.
@@ -426,6 +345,21 @@ fn session_alert(window: &Window) -> (adw::AlertDialog, String, String) {
     let heading = dialog.heading().unwrap_or_default().to_string();
     let body = dialog.body().to_string();
     (dialog, heading, body)
+}
+
+/// Waits for the journal's entry of a quit's session write that failed:
+/// the quit says it as an error, and the session's writes while it runs as
+/// warnings, so that the next error said is the quit's, however many of
+/// those came before or after it.
+#[track_caller]
+fn unwritten_at_quit() {
+    let error = Priority::Error.level().to_string();
+    let unwritten = journal::awaited(Sought::Field("PRIORITY", &error));
+    assert!(
+        unwritten.message().starts_with("writing the session: "),
+        "{}",
+        unwritten.message()
+    );
 }
 
 /// Writes the files, the drafts and the session file [`restored`] reads:
@@ -1810,9 +1744,11 @@ fn opened_in_encoding() {
     session_ended(&windows);
 }
 
-/// A draft the session's full list cannot take keeps its page: quitting
-/// says so, translated, and the program stays. A session file refused beside more
-/// drafts than a list takes offers the most it takes, and deletes none.
+/// A draft the session's full list cannot take keeps its page: the journal
+/// says it as a warning once it is written, quitting says so, translated,
+/// and the program stays. A session file refused beside more drafts than a
+/// list takes offers the most it takes, deletes none, and the journal says
+/// the file refused and the one draft not listed, as warnings.
 fn full_draft_list() {
     quick_drafts();
     let scratch = scratch();
@@ -1842,6 +1778,8 @@ fn full_draft_list() {
     document.insert_at_cursor("unlisted");
     let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
     until("the draft written", || written.exists());
+    let unlisted = journal::awaited(Sought::Failure("listing a draft"));
+    assert_eq!(unlisted.priority(), Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
@@ -1867,6 +1805,12 @@ fn full_draft_list() {
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     assert_eq!(listed_recents(&windows).len(), model::MOST_DRAFTS);
+    let unread = journal::awaited(Sought::Failure("reading the session"));
+    assert_eq!(unread.priority(), Priority::Warning);
+    let unoffered = journal::awaited(Sought::Failure(
+        "offering the drafts of a refused session, 1 not listed",
+    ));
+    assert_eq!(unoffered.priority(), Priority::Warning);
     assert_eq!(
         std::fs::read_dir(&drafts)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -2604,10 +2548,12 @@ fn still_reading() {
 }
 
 /// A draft that cannot be written is said in a banner over its page until
-/// it is discarded. Quitting a session whose directory cannot be made, or
-/// whose file cannot be written, says so in an alert, translated, with
-/// why, after each draft that cannot be written either; the window stays,
-/// and its closing tries once more; without a window, nothing is shown.
+/// it is discarded, and in the journal. Quitting a session whose directory
+/// cannot be made, or whose file cannot be written, says so in an alert,
+/// translated, with why, after each draft that cannot be written either,
+/// and in the journal as an error; the window stays, and its closing tries
+/// once more; without a window, nothing is shown, and the journal alone
+/// says it.
 fn unsaved_at_quit() {
     quick_drafts();
     let scratch = scratch();
@@ -2629,9 +2575,12 @@ fn unsaved_at_quit() {
     until("the banner", || {
         banner().is_some_and(|banner| banner.is_revealed() && banner.title().starts_with(&unkept))
     });
+    let undrafted = journal::awaited(Sought::Failure("writing a draft"));
+    assert_eq!(undrafted.priority(), Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
+    unwritten_at_quit();
     let (drafted, directory) = body
         .split_once("\n\n")
         .unwrap_or_else(|| panic!("the draft and the session are not both said: {body}"));
@@ -2658,6 +2607,7 @@ fn unsaved_at_quit() {
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
+    unwritten_at_quit();
     // The system's own words for the replacement the session tried.
     let refusal = atomos_syscall_process::replacement::replace(
         &kept.join(model::FILE_NAME),
@@ -2680,6 +2630,7 @@ fn unsaved_at_quit() {
     // Without a window, a quit that cannot write says it to the journal
     // alone, and opens none.
     windows.quit();
+    unwritten_at_quit();
     waited(WRITE_PAUSE * 3 / 10);
     assert!(registered().windows().is_empty(), "a quit opened a window");
     assert!(kept.join(model::FILE_NAME).join("inside").exists());
