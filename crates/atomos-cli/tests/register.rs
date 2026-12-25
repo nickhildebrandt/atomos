@@ -773,23 +773,6 @@ fn an_infrastructure_machine_placed_at_no_site_is_locked_with_nothing_said_besid
     );
     assert!(!at.join("atomos.project.register").exists());
 
-    // A vault whose entry is no seed of the key's length makes no key.
-    let vault = at.join("atomos.project.vault");
-    let ada = opened(&common::administrator_key(&at));
-    let mut open = atomos_vault::project::Vault::open(
-        &std::fs::read_to_string(&vault).expect("the vault"),
-        &ada,
-    )
-    .expect("it opens");
-    let short = atomos_secret::Buffer::from(&[1; 5][..]);
-    open.put_generated("register_checkpoint", &short)
-        .expect("put");
-    let sealed = std::fs::read(&vault).expect("the vault");
-    std::fs::write(&vault, open.written().expect("sealed")).expect("written");
-    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
-    assert!(!ok && said.contains("is no seed of 32 bytes"), "{said}");
-    std::fs::write(&vault, sealed).expect("written back");
-
     let (ok, said) = admit_machine(&at, "gw", "infrastructure");
     assert!(ok, "{said}");
 

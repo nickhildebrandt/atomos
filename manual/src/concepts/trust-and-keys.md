@@ -182,6 +182,20 @@ machine that is installed anew, and keeps nothing, starts over with `atomos
 vault delete <project> machines/<machine>`, confirmed by typing the
 machine's name; the next build then makes a new vault.
 
+Every command that writes the project's vault writes it under one lock,
+`vault.lock` in the project's keys directory: the `atomos vault` verbs that
+write, a build that makes a machine's passphrase or a derived key, `atomos
+init`, and every `atomos key` and `atomos admin` verb that writes the vault.
+Each reads the vault once it holds the lock, changes it and writes it, so
+two commands at once -- two machines' builds, a build and a `delete` --
+each keep what the other wrote; the second waits for the first, and a lock
+held longer than two minutes is said, naming its file. A vault changed
+meanwhile by anything that takes no lock -- a checkout, an edit by hand --
+is refused, never written over. `atomos init` holds the lock through its
+whole founding, and where the founding cannot finish it takes back the
+vault it made, under the same lock, with the lock's file and the keys
+directory it made: a vault changed meanwhile is kept, and said.
+
 Where a person types the key that opens a vault, atomos stretches it with
 Argon2id (RFC 9106) at 128 MiB of memory and three passes, so that every guess
 costs an attacker the same.
