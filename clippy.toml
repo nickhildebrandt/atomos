@@ -143,6 +143,13 @@ disallowed-methods = [
     # kits' and the tests' logs and fixtures, a measurement's report -- or a
     # process's own record, each a lift with its reason.
     { path = "std::fs::OpenOptions::append", reason = "a program's state is appended in rule 52's append form alone, atomos-append's -- length and CRC-32C framed records, each synced before its step counts, a torn tail cut at read (§5d rule 52); what appends no state, or none the next start needs whole, is a lift with its reason" },
+    # A project's vault is sealed only under its lock (REQ-VAULT-287): by
+    # atomos-cli's vault::Guard, which every command that writes the vault takes
+    # before it reads it, so that two commands at once -- two machines' builds
+    # -- each keep what the other wrote. The format's own tests seal a vault to
+    # read it back, and the CLI's tests lay down a vault by hand that a command
+    # is then held to.
+    { path = "atomos_vault::project::Vault::written", reason = "a project's vault is sealed for writing only through atomos-cli's vault::Guard, under the vault's lock (REQ-VAULT-287)", allow-invalid = true },
     # §6b, the command line speaks one way: a handle to standard output or
     # standard error is taken only where a reason is written -- the output
     # crates, a daemon inside an image answering its unit, a channel handed
