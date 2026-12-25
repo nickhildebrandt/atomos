@@ -1,6 +1,7 @@
 # 0284 -- mDNS and SSDP reflected one way, along what the firewall allows: `atomos-reflect`
 
-**Date:** 2026-12-22 · **Status:** proposed 2026-12-22 by the reflect
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed 2026-12-22 by the reflect
 block (roadmap M5.68), for the coordinator's review; amended
 2026-12-22 after its review (the coordinator's rulings on findings 1-3:
 names claimed, records tied to their sender, questions within a network

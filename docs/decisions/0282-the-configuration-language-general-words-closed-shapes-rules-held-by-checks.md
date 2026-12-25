@@ -303,8 +303,14 @@ change in the same slice as each word.
 ### 9. Held for the owner
 
 - **F1.** Where the choices every machine repeats have their home:
-  keyboard and locale on the site; the journal's days in 0160's
+  locale on the site; the journal's days in 0160's
   `retention` block; `sleep` only where a person sits at the machine.
+  **Amended 2026-12-25** (M0.129 fix round 1, the review's pair 12): F1
+  first put the keyboard on the site too (this research round, proposed
+  2026-12-22, held for the owner). The owner answered by voice on
+  2026-12-22 at 20:23 (recorded on roadmap M3.177 and M3.180): the layout
+  is written once in the project, and a build-specific layout in the image
+  file. His word supersedes the proposal; the site keeps `locale` alone.
 - **F2.** `wifi` or `wlan`: the built word against the owner's written
   answer to Q-337 c.
 

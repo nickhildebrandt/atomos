@@ -17,17 +17,19 @@
 //! - **Status**: `in force`, or `superseded` and the records that
 //!   superseded it, perhaps in part, every record it names held;
 //! - **Yields**: `none:` and why, for a source of process alone; or the
-//!   requirements it yields, each defined on a page, and `owed:` with the
-//!   codes of the areas whose rows are not written yet, separated by `; `.
-//!   A requirement whose Source cell names a decision, a measurement, a
+//!   requirements it yields, separated by `, `: a page's `REQ-` ids and the
+//!   desktop rulebook's R-ids, each defined in the book. The yields of a
+//!   row are exactly the requirements whose Source names its record -- the
+//!   converse of the book's Sources (§7a rule 2): every
+//!   requirement whose Source cell names a decision, a measurement, a
 //!   question, an entry of decided.md, a roadmap row or an escape is among
-//!   the yields of that record's row.
+//!   the yields of that record's row, and every requirement a row yields
+//!   names the row's record, or for a paragraph of CONTRIBUTING its
+//!   section, in its Source.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{
-    Index, PLACES, Reference, Requirement, SOURCES, areas, is_requirement, references, tables, text,
-};
+use super::{Index, PLACES, Reference, Requirement, SOURCES, is_id, references, tables, text};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
@@ -36,39 +38,24 @@ const ID: &str = "C-SPEC-2";
 /// The inventory's header.
 pub(crate) const HEADER: [&str; 4] = ["Source", "Newest amendment", "Status", "Yields"];
 
-/// Why the `yields` of a row are none, or nothing where they are a
-/// requirement's or an owed area's.
-fn yields(yields: &str, codes: &BTreeSet<String>, index: &Index<'_>) -> Option<String> {
+/// Why the `yields` of a row are none, or nothing where they are the ids of
+/// requirements the book defines.
+fn yields(yields: &str, index: &Index<'_>) -> Option<String> {
     if let Some(why) = yields.strip_prefix("none:") {
         return why
             .trim()
             .is_empty()
             .then(|| "says it yields none without why".to_owned());
     }
-    for clause in yields.split("; ") {
-        if let Some(owed) = clause.strip_prefix("owed: ") {
-            let unknown: Vec<&str> = owed
-                .split(", ")
-                .filter(|code| !codes.contains(*code))
-                .collect();
-            if !unknown.is_empty() {
-                return Some(format!(
-                    "owes rows to {}, which the README registers as no area",
-                    unknown.join(", ")
-                ));
-            }
-            continue;
+    for id in yields.split(", ") {
+        if !is_id(id) {
+            return Some(format!(
+                "'{id}' is no yield: `none: <why>`, or the ids of the requirements whose Source \
+                 names the row, separated by `, `"
+            ));
         }
-        for id in clause.split(", ") {
-            if !is_requirement(id) {
-                return Some(format!(
-                    "'{clause}' is no yield: `none: <why>`, or requirements' ids and `owed: <CODE>, ...` \
-                     separated by `; `"
-                ));
-            }
-            if !index.resolves(&Reference::Requirement(id.to_owned())) {
-                return Some(format!("yields {id}, which no page defines"));
-            }
+        if !index.resolves(&Reference::Requirement(id.to_owned())) {
+            return Some(format!("yields {id}, which the book does not define"));
         }
     }
     None
@@ -76,11 +63,7 @@ fn yields(yields: &str, codes: &BTreeSet<String>, index: &Index<'_>) -> Option<S
 
 /// The ids among the `yields` of a row.
 fn yielded(yields: &str) -> BTreeSet<&str> {
-    yields
-        .split("; ")
-        .flat_map(|clause| clause.split(", "))
-        .filter(|id| is_requirement(id))
-        .collect()
+    yields.split(", ").filter(|id| is_id(id)).collect()
 }
 
 /// Whether a requirement's Source cell naming `reference` names one row of
@@ -97,13 +80,24 @@ fn is_one_row(reference: &Reference) -> bool {
     )
 }
 
+/// Whether the references of a requirement's Source cell, `named`, name the
+/// row of `record`: the record itself, or for a paragraph of CONTRIBUTING
+/// its section, with whichever subsection.
+fn names(named: &[Reference], record: &Reference) -> bool {
+    named.iter().any(|reference| match (reference, record) {
+        (
+            Reference::Section { section, .. },
+            Reference::Section {
+                section: wanted, ..
+            },
+        ) => section == wanted,
+        _ => reference == record,
+    })
+}
+
 /// What is wrong with the row `cells` at `line`: each finding's column and
 /// message.
-fn row(
-    cells: &[super::Cell<'_>],
-    codes: &BTreeSet<String>,
-    index: &Index<'_>,
-) -> Vec<(usize, String)> {
+fn row(cells: &[super::Cell<'_>], index: &Index<'_>) -> Vec<(usize, String)> {
     let mut wrong = Vec::new();
     let [source, amendment, status, yielded] = cells else {
         let column = cells.first().map_or(1, |cell| cell.column);
@@ -152,23 +146,26 @@ fn row(
             ));
         }
     }
-    if let Some(said) = yields(yielded.text, codes, index) {
+    if let Some(said) = yields(yielded.text, index) {
         wrong.push((yielded.column, format!("the row {said}")));
     }
     wrong
 }
 
-/// Every requirement whose Source cell names the record of a row of
-/// `rows`, which that row's yields leave out: the row's line and what it
-/// leaves out.
-fn left_out(
+/// Where the inventory's `rows` are not the converse of the `book`'s
+/// Sources: a row's line and the requirement whose Source names its record
+/// that it does not yield, or the requirement it yields whose Source does
+/// not name it.
+fn unmatched(
     rows: &BTreeMap<Reference, (usize, BTreeSet<&str>)>,
     book: &[Requirement],
 ) -> Vec<(usize, String)> {
     let mut wrong = Vec::new();
+    let mut named: BTreeMap<&str, (&Requirement, Vec<Reference>)> = BTreeMap::new();
     for requirement in book {
-        for reference in references(&requirement.source) {
-            let Some((line, ids)) = rows.get(&reference).filter(|_| is_one_row(&reference)) else {
+        let references = references(&requirement.source);
+        for reference in references.iter().filter(|reference| is_one_row(reference)) {
+            let Some((line, ids)) = rows.get(reference) else {
                 continue;
             };
             if !ids.contains(requirement.id.as_str()) {
@@ -177,6 +174,25 @@ fn left_out(
                     format!(
                         "yields no {}, whose source it is ({}:{})",
                         requirement.id, requirement.path, requirement.line
+                    ),
+                ));
+            }
+        }
+        named.insert(requirement.id.as_str(), (requirement, references));
+    }
+    for (record, (line, ids)) in rows {
+        for id in ids {
+            let Some((requirement, references)) = named.get(id) else {
+                continue;
+            };
+            if !names(references, record) {
+                wrong.push((
+                    *line,
+                    format!(
+                        "yields {id}, whose Source does not name {} ({}:{})",
+                        record.said(),
+                        requirement.path,
+                        requirement.line
                     ),
                 ));
             }
@@ -203,8 +219,6 @@ fn check(tree: &Tree) -> Vec<Finding> {
             .into_iter()
             .collect();
     };
-    let (areas, _) = areas(tree, ID);
-    let codes: BTreeSet<String> = areas.into_keys().collect();
     let book = super::requirements(tree);
     let ids = book.iter().map(|found| found.id.clone()).collect();
     let index = Index::new(tree, ids);
@@ -232,7 +246,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         for line in &table.rows {
-            for (column, message) in row(&line.cells, &codes, &index) {
+            for (column, message) in row(&line.cells, &index) {
                 findings.push(found(line.line, column, message));
             }
             let source = line.cells.first().map_or("", |cell| cell.text).to_owned();
@@ -248,7 +262,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
-    for (line, message) in left_out(&rows, &book) {
+    for (line, message) in unmatched(&rows, &book) {
         findings.push(found(line, 4, message));
     }
     if all.is_empty() {
@@ -261,8 +275,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// The cases' tree: a README of two areas, a page of one requirement, and
-/// the records the inventory names.
+/// The cases' tree: a README of two areas, a page of one requirement, a
+/// rulebook of one rule, and the records the inventory names.
 macro_rules! case {
     ($name:expr, $rows:expr) => {
         Case {
@@ -274,7 +288,7 @@ macro_rules! case {
                     "docs/specification/vault.md",
                     "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
                      | --- | --- | --- | --- | --- | --- | --- |\n\
-                     | REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | critical | test: partition |\n",
+                     | REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115; [0019](../decisions/0019-the-vault-sealed-whole.md); CONTRIBUTING §7a | in force | security | critical | test: partition |\n",
                 ),
                 (
                     "docs/specification/sources.md",
@@ -289,7 +303,12 @@ macro_rules! case {
                 ("docs/QUESTIONS.md", "## Settled\n\n| Q-115 | the vault at boot |\n"),
                 ("docs/planning/decided.md", "## Round 14 -- answered 2026-10-18\n"),
                 ("docs/planning/roadmap.md", "| M4.12 | the vault | 1 | 0 | x |\n"),
-                ("docs/desktop/rules.md", ""),
+                (
+                    "docs/desktop/rules.md",
+                    "## 1. Apps\n\n- **R1.1** Every app is one crate.\n\n\
+                     | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n\
+                     | M4.12; decided.md \"Round 14\" | in force | maintainability | minor | analysis: the lint stage |\n",
+                ),
                 ("crates/atomos-vault/src/lib.rs", ""),
                 ("crates/atomos-init/src/lib.rs", ""),
                 ("crates/atomos-shell/src/lib.rs", ""),
@@ -314,11 +333,11 @@ pub(crate) const RULE: Rule = Rule {
     breakers: &[
         case!(
             "a source the repository does not hold",
-            "| Q-999 | - | in force | owed: VAULT |\n"
+            "| Q-999 | - | in force | none: a study |\n"
         ),
         case!(
             "a source of two records",
-            "| Q-115 and M4.12 | - | in force | owed: VAULT |\n"
+            "| Q-115 and M4.12 | - | in force | none: a study |\n"
         ),
         case!(
             "a source of no record",
@@ -350,23 +369,35 @@ pub(crate) const RULE: Rule = Rule {
         ),
         case!(
             "a yield of none without why",
-            "| M4.12 | - | in force | none: |\n"
+            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | none: |\n"
         ),
         case!(
             "a yield of a requirement no page defines",
             "| Q-115 | - | in force | REQ-VAULT-1, REQ-VAULT-7 |\n"
         ),
         case!(
-            "a yield of no form",
-            "| Q-115 | - | in force | REQ-VAULT-1; some rows |\n"
+            "a yield of a rule the rulebook does not define",
+            "| M4.12 | - | in force | R1.1, R9.9 |\n"
         ),
         case!(
-            "rows owed to an unregistered area",
-            "| Q-115 | - | in force | REQ-VAULT-1; owed: KEYS |\n"
+            "a yield of no form",
+            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | some rows |\n"
         ),
         case!(
             "a source whose yields leave out a requirement that names it",
-            "| Q-115 | - | in force | owed: BOOT |\n"
+            "| Q-115 | - | in force | none: a study |\n"
+        ),
+        case!(
+            "a source whose yields leave out a rule whose record names it",
+            "| M4.12 | - | in force | none: a study |\n"
+        ),
+        case!(
+            "a source that yields a requirement whose Source does not name it",
+            "| M4.12 | - | in force | R1.1, REQ-VAULT-1 |\n"
+        ),
+        case!(
+            "a rule of CONTRIBUTING that yields a requirement naming its section alone",
+            "| CONTRIBUTING §7a.1 | - | in force | REQ-VAULT-1 |\n"
         ),
         case!("a row of three cells", "| Q-115 | - | REQ-VAULT-1 |\n"),
         case!(
@@ -385,13 +416,15 @@ pub(crate) const RULE: Rule = Rule {
         },
     ],
     passers: &[case!(
-        "a source of each kind, each status, and each kind of yield",
+        "a source of each kind, each status, and each kind of yield, the book's every requirement \
+         yielded by every row its Source names",
         concat!(
-            "| [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0030](../decisions/0030-a-later-vault.md) | in force | REQ-VAULT-1; owed: BOOT |\n",
+            "| [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0030](../decisions/0030-a-later-vault.md) | in force | REQ-VAULT-1 |\n",
             "| Q-115 | - | superseded by [0030](../decisions/0030-a-later-vault.md) | REQ-VAULT-1 |\n",
-            "| decided.md \"Round 14\" | amended 2026-12-20 | in force in part; superseded in part by Q-115 | owed: BOOT |\n",
-            "| M4.12 | - | in force | none: a study with no product outcome |\n",
+            "| decided.md \"Round 14\" | amended 2026-12-20 | in force in part; superseded in part by Q-115 | R1.1 |\n",
+            "| M4.12 | - | in force | R1.1 |\n",
             "| CONTRIBUTING §7a \"Kinds\" | - | in force | REQ-VAULT-1 |\n",
+            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | none: a study with no product outcome |\n",
             "| [CONTRIBUTING, the test strategy](../../CONTRIBUTING.md) | - | in force | none: the paragraph a section's rows name |\n",
         )
     )],
