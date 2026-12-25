@@ -6331,7 +6331,7 @@ What to do: The image lays the schemas with the app, so the image is damaged or 
 Subject: A service a page of Settings shows could not be reached
 Defined-By: atomos
 
-Each page of Settings shows and changes what a service holds: the network manager, Bluetooth, the power service, the sound server, timedated, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
+Each page of Settings shows and changes what a service holds: the network manager, Bluetooth, the power service, the sound server, the time service, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
 
 What to do: Where the service refuses the account, nothing: the setting is not the person's to change. Otherwise see whether the service the entry names runs, and read its entries.
 
