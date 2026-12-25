@@ -62,8 +62,8 @@ assets = [
     ["target/release/manual/**/*", "usr/share/atomos/manual/", "644"],
     { dest = "usr/share/doc/atomos/html", link_name = "../../atomos/manual" },
     { dest = "usr/lib/atomos/manual", link_name = "../../share/atomos/manual" },
-    # The atomos Desktop, gathered beside the programs by the release step
-    # (ci/release-flags.sh's release_desktop): a tree rooted as an image is,
+    # The atomos Desktop, gathered beside the programs by the release's one
+    # build of them (`cargo xtask release programs`): a tree rooted as an image is,
     # its compositor and apps with their entries, catalogues, icons and
     # schemas, which `atomos` lays into every image with a desktop session
     # (M12.1). In /usr/lib, beside the programs, where `atomos` looks for
