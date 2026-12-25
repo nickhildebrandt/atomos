@@ -118,6 +118,11 @@ mod stick;
 #[path = "qemu/pcr7.rs"]
 mod pcr7;
 
+// The kernel's simulated radios read over nl80211 as the Network Manager
+// reads them, held to the pinned `iw` (decision 0360): a seam of its own.
+#[path = "qemu/radios.rs"]
+mod radios;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -186,9 +191,10 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// writes and reads the firmware's variables; minix, a module every image
 /// blocks and none ships, which the guest that asks the kernel to load it
 /// is refused ([`blocked`]); PPP's, for the guest that drives it
-/// ([`ppp::FOR_PPP`]); and a USB stick's drivers, from its xHCI
-/// controller's to SCSI disks', as an image's are.
-const MODULES: [&str; 38] = [
+/// ([`ppp::FOR_PPP`]); a USB stick's drivers, from its xHCI controller's
+/// to SCSI disks', as an image's are; and the simulated radios' with what
+/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]).
+const MODULES: [&str; 43] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -227,6 +233,11 @@ const MODULES: [&str; 38] = [
     "drivers/scsi/scsi_mod.ko.xz",
     "drivers/usb/storage/usb-storage.ko.xz",
     "drivers/scsi/sd_mod.ko.xz",
+    "net/rfkill/rfkill.ko.xz",
+    "net/wireless/cfg80211.ko.xz",
+    "lib/crypto/libarc4.ko.xz",
+    "net/mac80211/mac80211.ko.xz",
+    "drivers/net/wireless/virtual/mac80211_hwsim.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index

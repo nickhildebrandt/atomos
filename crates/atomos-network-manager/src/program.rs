@@ -75,6 +75,7 @@ use crate::control::REFUSED;
 use crate::intended::awaited;
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
+use crate::netlink::netfilter::protection;
 use crate::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket};
 use crate::profile;
 use crate::profile::layer::{Layer, Retained, Stored};
@@ -922,10 +923,13 @@ fn started(
 /// plan at `places` is read and the first pass made, so that none is
 /// missed; the model's socket bound; the model a restart kept, of
 /// `inherited` -- the descriptors systemd handed in, by their names --
-/// taken up where it reads, a new lineage begun where none is;
-/// and [`run`] on the kernel, udev's coldplug waited for as [`Coldplug`]
-/// says. 1 where the kernel cannot be reached, the plan read, the socket
-/// bound or a lineage drawn.
+/// taken up where it reads, a new lineage begun where none is; the
+/// firewall's policy table found loaded before the first write
+/// ([`protection`], said at `crit` where it is not), the proof the
+/// kernel's writer is made by; and [`run`] on the kernel,
+/// udev's coldplug waited for as [`Coldplug`] says. 1 where the
+/// kernel cannot be reached, the plan read, the socket bound, a lineage
+/// drawn, or the policy table is not loaded.
 pub fn serve(
     places: Places<'_>,
     (supervisor, keeper): (&mut dyn Supervisor, &mut dyn Keeper),
@@ -934,8 +938,8 @@ pub fn serve(
     rounds: Option<u64>,
 ) -> u8 {
     let sockets = Socket::announcements(GROUPS)
-        .and_then(|announcements| Ok((announcements, Rtnetlink::new(places.devices)?)));
-    let (mut announcements, mut kernel) = match sockets {
+        .and_then(|announcements| Ok((announcements, Socket::requests()?)));
+    let (mut announcements, requests) = match sockets {
         Ok(sockets) => sockets,
         Err(error) => {
             say(
@@ -987,6 +991,16 @@ pub fn serve(
     layers.facts.awaited = awaited(&plan, &layers.facts);
     let store = places.profiles.map(Profiles::new);
     layers.profiles = profiles_at(store.as_ref(), &retained, &plan, journal);
+    // Last before the first pass, which is the first write: the one
+    // writer of links is made by the proof alone.
+    let protected = match protection() {
+        Ok(protected) => protected,
+        Err(unprotected) => {
+            say(journal, Priority::Critical, said(&unprotected));
+            return 1;
+        }
+    };
+    let mut kernel = Rtnetlink::new(requests, protected, places.devices);
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
     transactions.number_checkpoints_from(retained.checkpoints);
     run(

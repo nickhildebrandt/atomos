@@ -628,7 +628,7 @@ mod tests {
         let refused = deleted(&mut answer(), &failed(1)).expect_err("EPERM");
         assert_eq!(
             refused.to_string(),
-            atomos_netlink::Error::Refused(std::io::Error::from_raw_os_error(1)).to_string()
+            atomos_netlink::Error::refused(1).to_string()
         );
         let ended = deleted(&mut answer(), &done()).expect_err("no acknowledgement");
         assert_eq!(

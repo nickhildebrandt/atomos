@@ -17,11 +17,26 @@
 //! - [`redumped`]: a dump the kernel changed under it asked again, at most
 //!   [`DUMPS`] times.
 //! - [`route`]: the route family's links, addresses, routes, rules and
-//!   neighbours, as the kernel says them.
+//!   neighbours, as the kernel says them, and bridge ports' flags and
+//!   VLANs.
+//! - [`generic`]: the generic families, each by the number its controller
+//!   says ([`generic::controller::Families`]); of them [`ethtool`] -- a
+//!   card's features, link modes, link state, channels and rings -- and
+//!   [`nl80211`]'s subset -- a radio's interface types, combinations and
+//!   protections, its interfaces and the regulatory domain.
+//! - [`nftables`]: the tables `nf_tables` holds, read only.
+//! - [`attributes`]: netlink's attributes, read and written for the
+//!   families whose messages are atomos's own.
+//!
+//! **A refusal says why where the socket asked** (`NETLINK_EXT_ACK`, set
+//! by the caller through `atomos-syscall`): the kernel's words and the
+//! attribute it refused come with the errno ([`Explanation`]).
 //!
 //! **The messages are `netlink-packet-core`'s** (decision 0121), each
 //! family's payload its own crate's or, for a family no maintained crate
-//! has, its reader's own type: anything that is
+//! has at the workspace's `netlink-packet-core` -- the controller,
+//! ethtool, nl80211, `nf_tables` (decision 0360) -- its reader's own type:
+//! anything that is
 //! [`netlink_packet_core::NetlinkDeserializable`] is read here, and anything
 //! that is [`netlink_packet_core::NetlinkSerializable`] framed.
 //!
@@ -65,12 +80,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attributes;
+pub mod ethtool;
+pub mod generic;
+pub mod nftables;
+pub mod nl80211;
 pub mod route;
 
-use std::io;
+use std::{fmt, io};
 
 use netlink_packet_core::{
-    NLM_F_DUMP_INTR, NLM_F_REQUEST, NetlinkBuffer, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_DUMP_INTR, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR,
+    NLMSG_NOOP, NLMSG_OVERRUN, NetlinkBuffer, NetlinkHeader, NetlinkMessage, NetlinkPayload,
 };
 
 // The payload of a request and of an answer is `netlink-packet-core`'s
@@ -113,9 +134,16 @@ pub enum Error {
     #[error("the kernel's answer cannot be read as netlink messages of its family")]
     Undecodable,
     /// The kernel refused the request, or ended its dump early: the errno
-    /// it said.
-    #[error("the kernel refused the request")]
-    Refused(#[source] io::Error),
+    /// it said, and why, where the socket asked it to say
+    /// (`NETLINK_EXT_ACK`).
+    #[error("the kernel refused the request{explanation}")]
+    Refused {
+        /// The errno.
+        #[source]
+        errno: io::Error,
+        /// What the kernel said beside it.
+        explanation: Explanation,
+    },
 }
 
 impl Error {
@@ -123,10 +151,95 @@ impl Error {
     #[must_use]
     pub fn errno(&self) -> Option<i32> {
         match self {
-            Self::Refused(source) => source.raw_os_error(),
+            Self::Refused { errno, .. } => errno.raw_os_error(),
             Self::Undecodable => None,
         }
     }
+
+    /// The kernel's refusal with `errno`, and nothing said beside it.
+    #[must_use]
+    pub fn refused(errno: i32) -> Self {
+        Self::Refused {
+            errno: io::Error::from_raw_os_error(errno),
+            explanation: Explanation::default(),
+        }
+    }
+}
+
+/// What the kernel says of a refusal beyond its errno, on a socket that
+/// asked it to (`NETLINK_EXT_ACK`, the extended acknowledgement of
+/// netlink(7)): each part where it said it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Explanation {
+    /// Its words (`NLMSGERR_ATTR_MSG`).
+    pub message: Option<String>,
+    /// Where the attribute it refused begins in the request, in bytes from
+    /// the start of the request's netlink header (`NLMSGERR_ATTR_OFFS`).
+    pub offset: Option<u32>,
+    /// The type of an attribute the request lacks
+    /// (`NLMSGERR_ATTR_MISS_TYPE`).
+    pub missing: Option<u32>,
+}
+
+/// The kernel's words, as said after what it refused -- "the kernel refused
+/// the request, saying ..." --: nothing where it said none, its text
+/// quoted and escaped otherwise, as the kernel's bytes are no text of
+/// atomos's.
+impl fmt::Display for Explanation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.message {
+            Some(message) => write!(formatter, ", saying {message:?}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// `NLMSGERR_ATTR_MSG`, `NLMSGERR_ATTR_OFFS` and `NLMSGERR_ATTR_MISS_TYPE`
+/// (`linux/netlink.h`): the attributes of an extended acknowledgement read.
+const EXPLAINED_MESSAGE: u16 = 1;
+const EXPLAINED_OFFSET: u16 = 2;
+const EXPLAINED_MISSING: u16 = 5;
+
+/// The size of a netlink message's header (`struct nlmsghdr`).
+const HEADER: usize = 16;
+
+/// What an extended acknowledgement's attributes, `tlvs`, say.
+fn explained(tlvs: &[u8]) -> Result<Explanation, Error> {
+    let mut explanation = Explanation::default();
+    for attribute in attributes::read(tlvs).map_err(|_| Error::Undecodable)? {
+        let undecodable = |_| Error::Undecodable;
+        match attribute.kind {
+            EXPLAINED_MESSAGE => {
+                explanation.message = Some(attribute.string().map_err(undecodable)?);
+            }
+            EXPLAINED_OFFSET => explanation.offset = Some(attribute.u32().map_err(undecodable)?),
+            EXPLAINED_MISSING => explanation.missing = Some(attribute.u32().map_err(undecodable)?),
+            // A cookie, the policy refused by and the nest missed in: no
+            // part of what is said.
+            _ => {}
+        }
+    }
+    Ok(explanation)
+}
+
+/// What an error message carrying `code` says beside it: after the code,
+/// the request it answers -- its header alone where the kernel capped it
+/// (`NLM_F_CAPPED`), else whole -- then, where `flags` say there are some
+/// (`NLM_F_ACK_TLVS`), the attributes of the extended acknowledgement.
+fn error_explained(flags: u16, after_code: &[u8]) -> Result<Explanation, Error> {
+    if flags & NLM_F_ACK_TLVS == 0 {
+        return Ok(Explanation::default());
+    }
+    let echoed = if flags & NLM_F_CAPPED == 0 {
+        let length = after_code.get(..4).ok_or(Error::Undecodable)?;
+        u32::from_ne_bytes([length[0], length[1], length[2], length[3]]) as usize
+    } else {
+        HEADER
+    };
+    let tlvs = after_code
+        .get(echoed.max(HEADER).next_multiple_of(4)..)
+        .ok_or(Error::Undecodable)?;
+    explained(tlvs)
 }
 
 /// A dump the kernel changed while it was read, during every one of
@@ -250,7 +363,8 @@ impl Answer {
             }
             let message =
                 NetlinkMessage::<T>::deserialize(message).map_err(|_| Error::Undecodable)?;
-            self.interrupted |= message.header.flags & NLM_F_DUMP_INTR != 0;
+            let flags = message.header.flags;
+            self.interrupted |= flags & NLM_F_DUMP_INTR != 0;
             match message.payload {
                 NetlinkPayload::InnerMessage(inner) => each(inner),
                 // A dump the kernel ended early says why in its last
@@ -258,13 +372,25 @@ impl Answer {
                 NetlinkPayload::Done(done) => {
                     return match done.code {
                         0 => Ok(Heard::Dumped),
-                        code => Err(refusal(code)),
+                        // The end of a dump carries the extended
+                        // acknowledgement's attributes right after its
+                        // code.
+                        code => Err(refusal(
+                            code,
+                            if flags & NLM_F_ACK_TLVS == 0 {
+                                Explanation::default()
+                            } else {
+                                explained(&done.extended_ack)?
+                            },
+                        )),
                     };
                 }
                 NetlinkPayload::Error(error) => {
                     return match error.code {
                         None => Ok(Heard::Acknowledged),
-                        Some(code) => Err(refusal(code.get())),
+                        Some(code) => {
+                            Err(refusal(code.get(), error_explained(flags, &error.header)?))
+                        }
                     };
                 }
                 // `NLMSG_NOOP`, and `NLMSG_OVERRUN`, which the kernel does
@@ -284,14 +410,82 @@ impl Answer {
     }
 }
 
-/// The refusal a code says: an errno negated, or no answer at all where it
-/// is none (the least `i32`, whose negation overflows, a positive one).
-fn refusal(code: i32) -> Error {
+/// The refusal a code says, with what the kernel said beside it: an errno
+/// negated, or no answer at all where it is none (the least `i32`, whose
+/// negation overflows, a positive one).
+fn refusal(code: i32, explanation: Explanation) -> Error {
     if (-MOST_ERRNO..0).contains(&code) {
-        Error::Refused(io::Error::from_raw_os_error(-code))
+        Error::Refused {
+            errno: io::Error::from_raw_os_error(-code),
+            explanation,
+        }
     } else {
         Error::Undecodable
     }
+}
+
+/// Whether a socket's announcements were all read, or some were lost to
+/// an overrun of its queue (`ENOBUFS`): a reader that keeps what they say
+/// asks the kernel again after one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overrun {
+    /// Every announcement made was read.
+    None,
+    /// Some were lost.
+    Lost,
+}
+
+/// What an announcement is read as. An announcement says only that
+/// something changed -- a reason to look again --, so a message of a kind
+/// its reader does not read at all, which a group carries beside those it
+/// does (ethtool's Wake-on-LAN and coalescing, nl80211's beacon hints), is
+/// passed over by [`announced`]; one of a kind it reads is read whole or
+/// refused. An answer is never passed over: it is read whole or refused.
+pub trait Announcement: NetlinkDeserializable {
+    /// Whether a message of `message_type`, carrying `payload`, is of a
+    /// kind the reader reads.
+    fn reads(message_type: u16, payload: &[u8]) -> bool;
+}
+
+impl Announcement for RouteNetlinkMessage {
+    /// Every one: the groups atomos hears of the route family -- links,
+    /// addresses, routes, rules -- announce no kind its reader does not
+    /// read.
+    fn reads(_: u16, _: &[u8]) -> bool {
+        true
+    }
+}
+
+/// Every message of the kernel's announcements in `datagram`, read as
+/// `T`'s and handed to `each` in order: an announcement carries no
+/// request's sequence, and is no part of an answer. A control message --
+/// `NLMSG_NOOP`, an error, the end of a dump -- says nothing announced,
+/// and a message of a kind `T` does not read is passed over
+/// ([`Announcement`]).
+///
+/// # Errors
+///
+/// [`Error::Undecodable`] for bytes that are no netlink message and a
+/// message of a kind `T` reads that is no `T`.
+pub fn announced<T: Announcement>(datagram: &[u8], mut each: impl FnMut(T)) -> Result<(), Error> {
+    let mut rest = datagram;
+    while !rest.is_empty() {
+        let buffer = NetlinkBuffer::new_checked(rest).map_err(|_| Error::Undecodable)?;
+        let length = buffer.length() as usize;
+        let kind = buffer.message_type();
+        let control = matches!(kind, NLMSG_NOOP | NLMSG_ERROR | NLMSG_DONE | NLMSG_OVERRUN);
+        let read = control || T::reads(kind, buffer.payload());
+        let message = &rest[..length];
+        rest = rest.get(length.next_multiple_of(4)..).unwrap_or_default();
+        if !read {
+            continue;
+        }
+        let message = NetlinkMessage::<T>::deserialize(message).map_err(|_| Error::Undecodable)?;
+        if let NetlinkPayload::InnerMessage(inner) = message.payload {
+            each(inner);
+        }
+    }
+    Ok(())
 }
 
 /// What `dump` answers -- its objects, and the [`Answer`] they were read
@@ -317,19 +511,31 @@ pub fn redumped<T, E: From<Interrupted>>(
     Err(Interrupted.into())
 }
 
+/// The seed `name` of the fuzz target `target`: a datagram of the kernel's
+/// answer, which the tests of each family read as what it stands for.
+#[cfg(test)]
+fn seed(target: &str, name: &str) -> Vec<u8> {
+    std::fs::read(format!(
+        "{}/../../fuzz/corpus/{target}/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("a seed")
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroI32;
 
     use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NLM_F_ACK, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_MULTIPART,
-        NLM_F_REQUEST, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+        DoneMessage, ErrorMessage, NLM_F_ACK, NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_DUMP,
+        NLM_F_DUMP_INTR, NLM_F_MULTIPART, NLM_F_REQUEST, NetlinkHeader, NetlinkMessage,
+        NetlinkPayload,
     };
     use netlink_packet_route::RouteNetlinkMessage;
     use netlink_packet_route::link::{LinkAttribute, LinkMessage};
     use proptest::prelude::{any, proptest};
 
-    use super::{DUMPS, Error, Heard, Interrupted, Requests, redumped};
+    use super::{DUMPS, Error, Explanation, Heard, Interrupted, Requests, redumped};
 
     /// One message of `sequence` with `flags`, as the kernel writes it,
     /// padded to the next multiple of four as the next message starts.
@@ -531,6 +737,189 @@ mod tests {
         let (outcome, names, _) = heard(&datagram);
         assert_eq!(outcome.expect("read"), Heard::Continues);
         assert_eq!(names, ["eth0"]);
+    }
+
+    /// An error message of request 7 carrying `code`, the request echoed as
+    /// the kernel echoes it -- its header alone where `capped`, else whole
+    /// -- and, where `tlvs` are some, the extended acknowledgement's
+    /// attributes after it (`netlink_ack`).
+    fn acknowledged(code: i32, capped: bool, tlvs: Option<Vec<u8>>) -> Vec<u8> {
+        let request = Requests { last: 6 }.framed(named("asked"), NLM_F_ACK);
+        let echoed = if capped {
+            request.bytes()[..16].to_vec()
+        } else {
+            request.bytes().to_vec()
+        };
+        let mut flags = 0;
+        if capped {
+            flags |= NLM_F_CAPPED;
+        }
+        let mut after_code = echoed;
+        if let Some(tlvs) = tlvs {
+            flags |= NLM_F_ACK_TLVS;
+            after_code.resize(after_code.len().next_multiple_of(4), 0);
+            after_code.extend(tlvs);
+        }
+        let mut message = ErrorMessage::default();
+        message.code = NonZeroI32::new(code);
+        message.header = after_code;
+        bytes(7, flags, NetlinkPayload::Error(message))
+    }
+
+    /// The extended acknowledgement's attributes: the kernel's words, the
+    /// offset of the attribute it refused, the type it missed, and a
+    /// cookie, which says nothing read.
+    fn explaining() -> Vec<u8> {
+        let mut writer = crate::attributes::Writer::new();
+        writer
+            .string(1, "no device matches name")
+            .u32(2, 24)
+            .u32(5, 2)
+            .put(3, &[1, 2, 3, 4]);
+        writer.bytes().expect("written")
+    }
+
+    /// Verifies: REQ-NETLINK-27, REQ-NETLINK-3. Technique: partition. Oracle: specification.
+    /// netlink(7)'s extended acknowledgement: the kernel's words, the
+    /// refused attribute's offset and the missing type are read after the
+    /// echoed request, whole or capped; without `NLM_F_ACK_TLVS` nothing
+    /// is said beside the errno.
+    #[test]
+    fn a_refusal_says_the_kernel_s_words_and_the_attribute_it_refused() {
+        for capped in [true, false] {
+            let (outcome, _, _) = heard(&acknowledged(-19, capped, Some(explaining())));
+            let refused = outcome.expect_err("ENODEV");
+            assert_eq!(refused.errno(), Some(19));
+            let Error::Refused { explanation, .. } = &refused else {
+                panic!("a refusal");
+            };
+            assert_eq!(
+                explanation,
+                &Explanation {
+                    message: Some("no device matches name".to_owned()),
+                    offset: Some(24),
+                    missing: Some(2),
+                },
+                "capped: {capped}"
+            );
+            assert_eq!(
+                refused.to_string(),
+                "the kernel refused the request, saying \"no device matches name\""
+            );
+            assert_eq!(
+                atomos_error::said(&refused),
+                "the kernel refused the request, saying \"no device matches name\": No such \
+                 device (os error 19)"
+            );
+        }
+        let (outcome, _, _) = heard(&acknowledged(-19, false, None));
+        let Err(Error::Refused { explanation, .. }) = outcome else {
+            panic!("a refusal");
+        };
+        assert_eq!(explanation, Explanation::default());
+        // The acknowledgement of a request done may carry a warning: it is
+        // done all the same.
+        let (outcome, _, _) = heard(&acknowledged(0, true, Some(explaining())));
+        assert_eq!(outcome.expect("done"), Heard::Acknowledged);
+    }
+
+    /// Verifies: REQ-NETLINK-27, REQ-NETLINK-4. Technique: boundary. Oracle: specification.
+    /// An extended acknowledgement that does not hold together -- an echoed
+    /// request longer than the message, attributes that overrun, words
+    /// without their NUL, an offset of the wrong size -- refuses the
+    /// answer as undecodable.
+    #[test]
+    fn an_explanation_that_does_not_hold_together_is_undecodable() {
+        let mut overrun = acknowledged(-22, false, Some(explaining()));
+        // The echoed request's length (after the header and the code) says
+        // more than the message holds.
+        overrun[20..24].copy_from_slice(&4096_u32.to_ne_bytes());
+        assert!(matches!(heard(&overrun).0, Err(Error::Undecodable)));
+        let mut short = acknowledged(-22, false, None);
+        short.truncate(20);
+        short[..4].copy_from_slice(&20_u32.to_ne_bytes());
+        short[6..8].copy_from_slice(&NLM_F_ACK_TLVS.to_ne_bytes());
+        assert!(
+            matches!(heard(&short).0, Err(Error::Undecodable)),
+            "no echo"
+        );
+        for tlvs in [
+            vec![9, 0, 1, 0, b'x'],
+            vec![5, 0, 1, 0, b'x', 0, 0, 0],
+            vec![5, 0, 2, 0, 1, 0, 0, 0],
+        ] {
+            let (outcome, _, _) = heard(&acknowledged(-22, true, Some(tlvs.clone())));
+            assert!(matches!(outcome, Err(Error::Undecodable)), "{tlvs:?}");
+        }
+        let mut missing = crate::attributes::Writer::new();
+        missing.u8(5, 1);
+        let missing = missing.bytes().expect("written");
+        let (outcome, _, _) = heard(&acknowledged(-22, true, Some(missing)));
+        assert!(matches!(outcome, Err(Error::Undecodable)));
+    }
+
+    /// Verifies: REQ-NETLINK-27, REQ-NETLINK-3. Technique: partition. Oracle: specification.
+    /// A dump the kernel ended with an errno says why right after its code.
+    #[test]
+    fn a_dump_ended_with_an_errno_says_why_after_its_code() {
+        let mut done = DoneMessage::default();
+        done.code = -22;
+        done.extended_ack = explaining();
+        let (outcome, _, _) = heard(&bytes(
+            7,
+            NLM_F_MULTIPART | NLM_F_ACK_TLVS,
+            NetlinkPayload::Done(done.clone()),
+        ));
+        let Err(Error::Refused { explanation, .. }) = outcome else {
+            panic!("a refusal");
+        };
+        assert_eq!(explanation.offset, Some(24));
+        let (outcome, _, _) = heard(&bytes(7, NLM_F_MULTIPART, NetlinkPayload::Done(done)));
+        let Err(Error::Refused { explanation, .. }) = outcome else {
+            panic!("a refusal");
+        };
+        assert_eq!(explanation, Explanation::default(), "no NLM_F_ACK_TLVS");
+        let mut broken = DoneMessage::default();
+        broken.code = -22;
+        broken.extended_ack = vec![9, 0, 1, 0];
+        let (outcome, _, _) = heard(&bytes(7, NLM_F_ACK_TLVS, NetlinkPayload::Done(broken)));
+        assert!(matches!(outcome, Err(Error::Undecodable)));
+        assert_eq!(Error::refused(1).errno(), Some(1));
+    }
+
+    /// Verifies: REQ-NETLINK-2, REQ-NETLINK-4. Technique: partition. Oracle: specification.
+    /// Announcements are read whatever their sequence, each message in
+    /// order, control messages passed over; bytes that are no message, or
+    /// a message of another family, refuse them.
+    #[test]
+    fn announcements_are_read_in_order_whatever_their_sequence() {
+        let mut datagram = bytes(0, 0, link("eth0"));
+        datagram.extend(bytes(0, 0, NetlinkPayload::Noop));
+        datagram.extend(bytes(9, 0, link("eth1")));
+        datagram.extend(bytes(0, 0, done(0)));
+        let mut names = Vec::new();
+        super::announced(&datagram, |message: RouteNetlinkMessage| {
+            if let RouteNetlinkMessage::NewLink(link) = message {
+                for attribute in link.attributes {
+                    if let LinkAttribute::IfName(name) = attribute {
+                        names.push(name);
+                    }
+                }
+            }
+        })
+        .expect("read");
+        assert_eq!(names, ["eth0", "eth1"]);
+        assert!(matches!(
+            super::announced(&[1, 2, 3], |_: RouteNetlinkMessage| {}),
+            Err(Error::Undecodable)
+        ));
+        let mut unknown = bytes(0, 0, link("lo"));
+        unknown[4] = 0xff;
+        unknown[5] = 0xff;
+        assert!(matches!(
+            super::announced(&unknown, |_: RouteNetlinkMessage| {}),
+            Err(Error::Undecodable)
+        ));
     }
 
     /// The answer to request 7, read from one datagram that ends its dump,

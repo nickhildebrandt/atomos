@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them"
+description = "Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's and nl80211's messages of them, and nf_tables' tables"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -34,6 +34,12 @@ atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The numbers of the controller's and nf_tables' messages and families
+# held to the kernel's as the C library's headers say them.
+libc = { workspace = true }
+# nl80211's commands, attributes, interface types and extended features
+# held to the kernel's own header (`linux/nl80211.h`).
+linux-raw-sys = { workspace = true }
 # Frames written and read back, and any bytes read without a panic (§7).
 proptest = { workspace = true }
 

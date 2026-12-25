@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Generic netlink (genetlink): the families the kernel registers under a
+//! name -- ethtool, nl80211, `wireguard` and every other -- each a number of
+//! the kernel's choosing that its controller says, framed and read on this
+//! crate's one framing (decision 0312; the record of this block).
+//!
+//! A generic message is a netlink message whose type is the family's number,
+//! then `struct genlmsghdr` -- the command, the family's version and two
+//! bytes reserved -- then the command's attributes. So:
+//!
+//! - [`Family`]: a family's messages as atomos reads them, by its name and
+//!   version, read from the command and its attributes.
+//! - [`Command`]: a request of a family, its number not yet known; given
+//!   it, a [`Generic`] request the framer frames ([`crate::Requests`]).
+//! - [`Generic`]: an answer's message of a family, as [`crate::Answer`]
+//!   reads it: the family's number it came with, and the family's message.
+//! - [`controller`]: the controller (`nlctrl`), whose number is fixed, the
+//!   one family that names the others: a family's number, version and
+//!   multicast groups by its name ([`controller::Families`]).
+//!
+//! A message that is not the family's -- a command it does not read, an
+//! attribute of the wrong size -- refuses the answer whole, as every reader
+//! of this crate does (REQ-NETLINK-4).
+
+pub mod controller;
+
+use netlink_packet_core::{NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
+
+use crate::attributes::{Malformed, Overlong, Writer};
+
+/// The size of `struct genlmsghdr`: the command, the version, two bytes
+/// reserved.
+const HEADER: usize = 4;
+
+/// A generic family's messages, as atomos reads them.
+pub trait Family: Sized {
+    /// The name the family is registered under, which the controller
+    /// resolves to its number.
+    const NAME: &'static str;
+
+    /// The version of the family's messages atomos writes
+    /// (`genlmsghdr.version`).
+    const VERSION: u8;
+
+    /// The reader of the family's messages of `command`, from their
+    /// attributes; none for a command the reader does not read. The one
+    /// list of the commands read: an answer of another is refused
+    /// ([`Family::read`]), an announcement of another passed over
+    /// ([`crate::Announcement`]).
+    fn reader(command: u8) -> Option<Reader<Self>>;
+
+    /// The family's message of `command`, read from its attributes.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`] for a command the reader does not read, and for
+    /// attributes it cannot.
+    fn read(command: u8, attributes: &[u8]) -> Result<Self, Malformed> {
+        Self::reader(command).ok_or(Malformed)?(attributes)
+    }
+}
+
+/// What reads a family's message of one command from its attributes.
+pub type Reader<F> = fn(&[u8]) -> Result<F, Malformed>;
+
+/// A request of a family, its number not yet known: the command, and its
+/// attributes written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    code: u8,
+    version: u8,
+    attributes: Vec<u8>,
+}
+
+impl Command {
+    /// `command` of the family `F`, with the attributes `written` writes.
+    ///
+    /// # Errors
+    ///
+    /// [`Overlong`] where an attribute was longer than its length can say.
+    pub fn of<F: Family>(command: u8, written: impl FnOnce(&mut Writer)) -> Result<Self, Overlong> {
+        let mut writer = Writer::new();
+        written(&mut writer);
+        Ok(Self {
+            code: command,
+            version: F::VERSION,
+            attributes: writer.bytes()?,
+        })
+    }
+
+    /// Its command.
+    #[must_use]
+    pub fn command(&self) -> u8 {
+        self.code
+    }
+
+    /// Its attributes, written.
+    #[must_use]
+    pub fn attributes(&self) -> &[u8] {
+        &self.attributes
+    }
+
+    /// The request, to the family of number `family`.
+    #[must_use]
+    pub fn to(self, family: u16) -> Generic<Self> {
+        Generic {
+            family,
+            message: self,
+        }
+    }
+}
+
+/// A message of a generic family: the family's number, which is the
+/// netlink message's type, and the family's message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Generic<M> {
+    /// The family's number.
+    pub family: u16,
+    /// The family's message.
+    pub message: M,
+}
+
+impl NetlinkSerializable for Generic<Command> {
+    fn message_type(&self) -> u16 {
+        self.family
+    }
+
+    fn buffer_len(&self) -> usize {
+        HEADER + self.message.attributes.len()
+    }
+
+    fn serialize(&self, buffer: &mut [u8]) {
+        let (header, attributes) = buffer.split_at_mut(HEADER);
+        header.copy_from_slice(&[self.message.code, self.message.version, 0, 0]);
+        attributes.copy_from_slice(&self.message.attributes);
+    }
+}
+
+impl<F: Family> NetlinkDeserializable for Generic<F> {
+    type Error = Malformed;
+
+    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, Malformed> {
+        let (genl, attributes) = payload.split_at_checked(HEADER).ok_or(Malformed)?;
+        Ok(Self {
+            family: header.message_type,
+            message: F::read(genl[0], attributes)?,
+        })
+    }
+}
+
+impl<F: Family> crate::Announcement for Generic<F> {
+    /// A message of a command `F` reads; one too short to say its command
+    /// is read, and refused.
+    fn reads(_: u16, payload: &[u8]) -> bool {
+        payload
+            .first()
+            .is_none_or(|command| F::reader(*command).is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use netlink_packet_core::{
+        NLM_F_DUMP, NLM_F_MULTIPART, NetlinkDeserializable, NetlinkHeader, NetlinkMessage,
+        NetlinkPayload,
+    };
+
+    use super::{Command, Family, Generic, Reader};
+    use crate::attributes::{Malformed, Overlong, Writer, read};
+    use crate::{Heard, Requests};
+
+    /// A family of the tests' own: command 1 carries one number.
+    #[derive(Debug, PartialEq, Eq)]
+    struct Counted(u32);
+
+    impl Family for Counted {
+        const NAME: &'static str = "counted";
+        const VERSION: u8 = 2;
+
+        fn reader(command: u8) -> Option<Reader<Self>> {
+            let reader: Reader<Self> = match command {
+                1 => |attributes| match read(attributes)?.as_slice() {
+                    [one] => Ok(Self(one.u32()?)),
+                    _ => Err(Malformed),
+                },
+                _ => return None,
+            };
+            Some(reader)
+        }
+    }
+
+    /// Verifies: REQ-NETLINK-21. Technique: partition. Oracle: specification.
+    /// `genetlink.h`: the family's number as the message's type, then the
+    /// command, the version and two bytes reserved, then the attributes.
+    #[test]
+    fn a_command_is_framed_to_its_family_s_number() {
+        let command = Command::of::<Counted>(1, |writer| {
+            writer.u32(1, 7);
+        })
+        .expect("written");
+        assert_eq!(command.command(), 1);
+        assert_eq!(command.attributes(), [8, 0, 1, 0, 7, 0, 0, 0]);
+        let request = Requests::default().framed(command.to(0x1d), NLM_F_DUMP);
+        let bytes = request.bytes();
+        assert_eq!(u16::from_ne_bytes([bytes[4], bytes[5]]), 0x1d);
+        assert_eq!(&bytes[16..20], [1, 2, 0, 0]);
+        assert_eq!(&bytes[20..], [8, 0, 1, 0, 7, 0, 0, 0]);
+        assert_eq!(
+            Command::of::<Counted>(1, |writer| {
+                writer.put(1, &vec![0; 70_000]);
+            }),
+            Err(Overlong)
+        );
+    }
+
+    /// Verifies: REQ-NETLINK-21, REQ-NETLINK-2. Technique: partition. Oracle: specification.
+    /// An answer's message is read as the family's, with the number it
+    /// came by; a command the family does not read, or a message shorter
+    /// than the generic header, refuses the answer.
+    #[test]
+    fn an_answer_s_message_is_read_as_its_family_s() {
+        let mut requests = Requests::default();
+        let asked = requests.framed(
+            Command::of::<Counted>(1, |_| {}).expect("written").to(0x1d),
+            NLM_F_DUMP,
+        );
+        let message = |command: u8, attributes: Vec<u8>| {
+            let mut header = NetlinkHeader::default();
+            header.flags = NLM_F_MULTIPART;
+            header.sequence_number = asked.sequence();
+            let reply = Generic {
+                family: 0x1d,
+                message: Command {
+                    code: command,
+                    version: 2,
+                    attributes,
+                },
+            };
+            let mut message = NetlinkMessage::new(header, NetlinkPayload::InnerMessage(reply));
+            message.finalize();
+            let mut bytes = vec![0; message.buffer_len()];
+            message.serialize(&mut bytes);
+            bytes
+        };
+        let mut writer = Writer::new();
+        writer.u32(1, 9);
+        let attributes = writer.bytes().expect("written");
+        let mut answer = asked.answer();
+        let mut read = Vec::new();
+        let heard = answer.read(
+            &message(1, attributes.clone()),
+            |message: Generic<Counted>| {
+                read.push(message);
+            },
+        );
+        assert_eq!(heard.expect("read"), Heard::Continues);
+        assert_eq!(
+            read,
+            [Generic {
+                family: 0x1d,
+                message: Counted(9)
+            }]
+        );
+        let mut answer = asked.answer();
+        let refused = answer.read(&message(2, attributes), |_: Generic<Counted>| {});
+        assert!(matches!(refused, Err(crate::Error::Undecodable)));
+        let short = Generic::<Counted>::deserialize(&NetlinkHeader::default(), &[1, 2, 0]);
+        assert_eq!(short, Err(Malformed));
+    }
+}
