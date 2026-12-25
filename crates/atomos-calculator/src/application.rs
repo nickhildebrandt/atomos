@@ -28,7 +28,7 @@ use std::ops::ControlFlow;
 use adw::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 
 use crate::command_line;
 use crate::keys;
@@ -63,7 +63,6 @@ pub static PROGRAM: Program = Program {
         // which are LGPL-3.0-or-later (`COPYING`, and its about dialog).
         licence: Licence::Gpl3OrLater,
     },
-    libraries: &LIBRARIES,
     sources: &[],
     manual: "desktop/calculator",
     preferences: Some(preferences),
@@ -72,28 +71,6 @@ pub static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
     window_state: WindowState::Session,
 };
-
-/// The libraries the Calculator links beyond the toolkit, as its program's
-/// dynamic section names them: the numbers' (GMP, MPFR, MPC) and the
-/// display's (GtkSourceView).
-pub const LIBRARIES: [Library; 4] = [
-    Library {
-        name: "GMP",
-        package: "libgmp10",
-    },
-    Library {
-        name: "MPFR",
-        package: "libmpfr6",
-    },
-    Library {
-        name: "MPC",
-        package: "libmpc3",
-    },
-    Library {
-        name: "GtkSourceView",
-        package: "libgtksourceview-5-0",
-    },
-];
 
 /// Shows the preferences over `window`, where it is a Calculator's.
 pub fn preferences(window: &gtk::Window) {
