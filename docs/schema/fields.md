@@ -81,7 +81,7 @@ row of each.
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.digest` | fact | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
-| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD |
+| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD. Refused absent, or later than a year from today, where the warning is a declared cryptographic exception, `tls-1-2-alone` (Q-412) |
 | `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `bonds` | list | none |
@@ -274,7 +274,7 @@ row of each.
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.digest` | fact | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
-| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD |
+| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD. Refused absent, or later than a year from today, where the warning is a declared cryptographic exception, `tls-1-2-alone` (Q-412) |
 | `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `administrators` | record | none |

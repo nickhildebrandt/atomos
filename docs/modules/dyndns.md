@@ -9,11 +9,16 @@ outbound requests and answers nothing
 ([decision 0038](../decisions/0038-the-dyndns-program.md)). Two protocols:
 
 - **dyndns2** — the `nic/update` request of DynDNS and the providers that took
-  it up: HTTPS, an account and its password. Until a project can declare
-  such a provider (roadmap M4.23), updates to No-IP, DuckDNS, OVH DynHost
-  and selfhost.de fail at the handshake, because they speak TLS 1.2 alone
-  and every client of atomos TLS 1.3 alone (measured 2026-12-24,
-  [decision 0066](../decisions/0066-post-quantum-key-exchange.md)).
+  it up: HTTPS, an account and its password, in TLS 1.3 as every client of
+  atomos's speaks it. A provider atomos measured speaking TLS 1.2 alone --
+  No-IP's `dynupdate.no-ip.com`, DuckDNS and selfhost.de's
+  `carol.selfhost.de` (measured 2026-12-25,
+  [decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- holds
+  the build with [`tls-1-2-alone`](../warnings/tls-1-2-alone.md) until the
+  project acknowledges it for that host, with a review day at most a year
+  ahead (Q-412): then that one connection takes TLS 1.2 by ECDHE with
+  AES-256-GCM, its certificate checked as every other is, and every other
+  connection of the machine stays TLS 1.3's (D-20261222-2056-2).
 - **RFC 2136** — a DNS UPDATE to the zone's primary server, signed with the key
   the two share (TSIG, HMAC-SHA256, RFC 8945), over DNS over TLS (RFC 7858,
   port 853 where the block names none): the server is asked by the name the
@@ -37,8 +42,9 @@ blocks a name that has too many.
 What the build writes for it:
 
 - **Its settings**, `/etc/atomos/dyndns`: the protocol, the server, the account
-  or the key's name, the domain, and where the address comes from. Names only,
-  never a secret.
+  or the key's name, the domain, the one provider it speaks TLS 1.2 with
+  where the project acknowledges one (`tls_1_2`), and where the address
+  comes from. Names only, never a secret.
 - **Its unit**, `atomos-dyndns.service`, through [`systemd-unit`](systemd-unit.md)
   and so under the baseline every unit carries -- started once there is a way
   out, once the provider's name can be asked (`nss-lookup.target`, which the
@@ -94,6 +100,13 @@ Decided here and not offered:
   says wait (`dnserr`, `911`, or HTTP 429) is waited for, thirty minutes.
 - **HTTPS is checked against the machine's own certificates**, with no
   exception for a provider and no switch to turn it off.
+- **TLS 1.3 to every provider, and TLS 1.2 to none but one acknowledged.**
+  The table of providers of TLS 1.2 alone is atomos's, each measured with
+  its day (`atomos_cryptography::policy::TLS_1_2_ALONE`); no field names a
+  provider into it, and an acknowledgement of a provider that speaks TLS 1.3
+  is refused as needless. The client that speaks TLS 1.2 is made for that
+  provider's host alone and asks no other: `address_from` is asked in TLS 1.3
+  however its host speaks.
 
 ## Prerequisites
 
@@ -158,7 +171,13 @@ nsupdate refuses refused too — what it says first to a primary a TLS
 handshake, for the zone's question and the update alike, a primary whose
 certificate proves another name or comes from an authority not trusted told
 nothing and said with what the server needs, the
-dyndns2 request and every return code against a server on the loopback, the
+dyndns2 request and every return code against a server on the loopback, a
+provider of TLS 1.2 alone (`openssl s_server -tls1_2`) updated where the
+settings name it and refused at its handshake where they do not, the
+same server asked by its address refused by the keeper's agent of TLS 1.2
+before a handshake (it speaks with the named host alone) and by the
+program's agent of TLS 1.3 at its handshake, the `tls_1_2` line
+read for the update URL's own host alone (a property test), the
 kernel asked for the loopback's address, property tests and an afl target over
 what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md));
 and the program itself in a network namespace of its own: two changes and a
@@ -171,6 +190,7 @@ as the address they ended with, when the minute is over
 | Assertion | Why it is there |
 | --- | --- |
 | The settings the build writes are read by the program's own reader, and every claim of what the program read is in what it says it read — and none of another configuration's | What the build writes is what the program does, and a claim that held whatever it read would prove nothing |
+| The provider of TLS 1.2 alone the project acknowledges is written as `tls_1_2`, read by the program as that provider's alone, and claimed in the words it says; a provider of TLS 1.3 has neither | The one exception is the build's to grant and the program's to say, and nothing else has it |
 | The claim of the address learned asks the journal for the line the program says it with | Two halves of one sentence, held together |
 | The unit runs the program, is given the secret from the keyring's socket, reaches the internet, and netlink only where it watches the interface | What it needs, and only where it needs it |
 | The keyring's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
@@ -195,6 +215,7 @@ the one asked from.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `dyndns:reads/protocol`, `dyndns:reads/server`, `dyndns:reads/username` or `dyndns:reads/key_name` | L3 | What the program says it read as it starts, in its journal: the domain and the protocol, the server, the account or the key's name — as `sshd -T` is asked for SSH's |
+| `dyndns:reads/tls_1_2` | L3 | Where the project acknowledges a provider of TLS 1.2 alone: the program says it speaks TLS 1.2 with that host alone |
 | `dyndns:reads/interface` | L3 | The address is the exposed network's own, as the kernel announces it |
 | `dyndns:learns/<network>` | L3 | And what the program learned there is the address the interface has — what `ip` answers, a PPPoE session's included — said once each time it changes |
 | `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every five minutes |
@@ -235,6 +256,14 @@ with a provider that takes updates over TLS; the check says so where it
 refuses a primary written by its address. Whether a primary without TLS may
 be allowed in the clear is the owner's open question; until it is answered,
 there is no such setting.
+
+**OVH's DynHost is not kept.** OVH asks for `system=dyndns` in the update's
+query, which the update URL may not carry (no query is taken) and the
+program does not add: both of its hosts answer such an update with 400
+(measured 2026-12-25). Its API host `dns.eu.ovhapis.com` speaks TLS 1.3, so
+no TLS exception is needed for it once the program sends the parameter with
+every DynDNS v2 update, which is planned (roadmap M21.53); the update URL
+stays without a query.
 
 **A stopped provider stays stopped** until the service starts anew: change the
 password in the vault or the account at the provider, rebuild, and the service
