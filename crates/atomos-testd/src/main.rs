@@ -75,6 +75,7 @@ mod hardware;
 mod held;
 mod horizon;
 mod ingress;
+mod isolation;
 mod journal;
 mod measured;
 mod memory;
