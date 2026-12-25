@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the libraries a program links say through GLib's logging -- GLib's
+//! own, GIO's, GTK's and libadwaita's warnings and criticals, and the
+//! failed checks (`g_return_if_fail`) every library says through GLib --
+//! said in the program's journal as every entry of atomos's is (decision
+//! 0256): one writer for the process, [`install`]ed first in `main` (the
+//! desktop's rulebook, R13.4). GStreamer's own debug log does not go
+//! through GLib's, and is not said here.
+//!
+//! GLib's own writer sends to journald by itself where the program's
+//! standard error is journald's stream, but as GLib does: no line of the
+//! library is held to a share, and the program's name is whatever GLib was
+//! told of it, nothing on a process that has not told it yet. Through the
+//! program's journal each message is an entry of 0256's:
+//!
+//! - **its priority** the one GLib's own journald writer gives its level
+//!   (`gmessages.c`, `log_level_to_priority`): an error `err`, a critical
+//!   and a warning `warning` -- a critical is a check a library made of its
+//!   caller, which the program survives --, a message `notice`, an info
+//!   `info`, a debug message `debug`;
+//! - **its place** the library's own -- `CODE_FILE`, `CODE_LINE` and
+//!   `CODE_FUNC` as the library's build gave them --, so that each line of
+//!   the library's is held to its share ([`atomos_journal::limit`]), and the
+//!   program's line that hands it on is no line of its;
+//! - **its fields** every other field the library named -- its domain,
+//!   `GLIB_DOMAIN`, as GLib's own writer names it, among them -- where its
+//!   name is one a client may write and its value is text;
+//! - **what GLib drops** dropped alike: a debug or info message of a domain
+//!   `G_MESSAGES_DEBUG` does not name ([`glib::log_writer_default_would_drop`]),
+//!   so that nothing debugs by default (decision 0256 §4);
+//! - **what GLib ends the process for** ended for alike, once it is said:
+//!   an error, which GLib ends the process for itself once the writer
+//!   returns; and a level `G_DEBUG` makes fatal (`fatal-warnings`,
+//!   `fatal-criticals`, read through `g_log_set_always_fatal` as GLib set
+//!   it while it loaded), which for a structured message only the writer
+//!   ends the process for -- GLib's own writer does, and so does this one.
+//!   A message of GLib's older interface (`g_log`) GLib ends the process
+//!   for itself.
+
+use std::borrow::Cow;
+use std::sync::{Mutex, PoisonError};
+
+use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
+use atomos_journal::{Journal, Priority};
+use glib::{LogField, LogLevel, LogLevels, LogWriterOutput};
+
+/// The field GLib names a message's domain by: the library, or the part of
+/// it, that logged it -- `Gtk`, `GLib-GIO`, `Adwaita`.
+pub const DOMAIN: &str = "GLIB_DOMAIN";
+
+/// The field GLib marks a message of its older interface with, `g_log`'s,
+/// whose fatality GLib judges itself.
+const OLDER_INTERFACE: &str = "GLIB_OLD_LOG_API";
+
+/// The fields an entry says itself: its message, its priority, its place
+/// and the program's name, never taken from the library's.
+const SAID_BY_THE_ENTRY: [&str; 6] = [
+    "MESSAGE",
+    "PRIORITY",
+    "CODE_FILE",
+    "CODE_LINE",
+    "CODE_FUNC",
+    "SYSLOG_IDENTIFIER",
+];
+
+/// Makes `journal` the writer of every message the process logs through
+/// GLib, from now on. Called first in a program's `main` with the process's
+/// journal, [`atomos_journal::Process`], before GTK starts: GLib takes one
+/// writer a process, and a second call is the program's mistake, which
+/// panics (a test's harness installs its own, `atomos-desktop-testkit`'s).
+pub fn install(journal: impl Journal + Send + 'static) {
+    // The levels `G_DEBUG` made fatal, which GLib read as it loaded: asked
+    // by setting them, and set back as they were.
+    let fatal = glib::log_set_always_fatal(LogLevels::empty());
+    let _ = glib::log_set_always_fatal(fatal);
+    let journal = Mutex::new(journal);
+    glib::log_set_writer_func(move |level, fields| {
+        let ends = ends_the_process(fatal, level, fields);
+        let written = write(
+            &mut *journal.lock().unwrap_or_else(PoisonError::into_inner),
+            level,
+            fields,
+            ends,
+        );
+        if ends {
+            std::process::abort();
+        }
+        written
+    });
+}
+
+/// Whether a message GLib logged at `level` with `fields` ends the process
+/// once it is said, where GLib makes `fatal` fatal: a structured message at
+/// one of them, but an error, which GLib ends the process for itself, as it
+/// does for every message of its older interface.
+#[must_use]
+pub fn ends_the_process(fatal: LogLevels, level: LogLevel, fields: &[LogField<'_>]) -> bool {
+    let flag = match level {
+        LogLevel::Error => return false,
+        LogLevel::Critical => LogLevels::LEVEL_CRITICAL,
+        LogLevel::Warning => LogLevels::LEVEL_WARNING,
+        LogLevel::Message => LogLevels::LEVEL_MESSAGE,
+        LogLevel::Info => LogLevels::LEVEL_INFO,
+        LogLevel::Debug => LogLevels::LEVEL_DEBUG,
+    };
+    fatal.contains(flag) && !fields.iter().any(|field| field.key() == OLDER_INTERFACE)
+}
+
+/// Says the message GLib logged at `level` with `fields` in `journal`, as
+/// the module says; or nothing where GLib's own writer would drop it, unless
+/// it is `fatal`: a message that ends the process is never dropped. Handled
+/// either way: no other writer is asked.
+pub fn write(
+    journal: &mut dyn Journal,
+    level: LogLevel,
+    fields: &[LogField<'_>],
+    fatal: bool,
+) -> LogWriterOutput {
+    let text = |key: &str| {
+        fields
+            .iter()
+            .find(|field| field.key() == key)
+            .and_then(LogField::value_str)
+    };
+    if !fatal && glib::log_writer_default_would_drop(level, text(DOMAIN)) {
+        return LogWriterOutput::Handled;
+    }
+    let place = LibraryPlace {
+        file: text("CODE_FILE"),
+        line: text("CODE_LINE").and_then(|line| line.parse().ok()),
+        function: text("CODE_FUNC"),
+    };
+    let own: Vec<(FieldName, &str)> = fields
+        .iter()
+        .filter(|field| !SAID_BY_THE_ENTRY.contains(&field.key()))
+        .filter_map(|field| Some((FieldName::checked(field.key())?, field.value_str()?)))
+        .collect();
+    let message = fields
+        .iter()
+        .find(|field| field.key() == "MESSAGE")
+        .and_then(LogField::value_bytes)
+        .map_or(Cow::Borrowed(""), String::from_utf8_lossy);
+    journal.record(&Entry::library(priority(level), &message, place).with(&own));
+    LogWriterOutput::Handled
+}
+
+/// The journal's priority of GLib's `level`, as GLib's own journald writer
+/// gives it.
+#[must_use]
+pub const fn priority(level: LogLevel) -> Priority {
+    match level {
+        LogLevel::Error => Priority::Error,
+        LogLevel::Critical | LogLevel::Warning => Priority::Warning,
+        LogLevel::Message => Priority::Notice,
+        LogLevel::Info => Priority::Info,
+        LogLevel::Debug => Priority::Debug,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixDatagram;
+
+    use atomos_journal::{Priority, System};
+    use glib::{GStr, LogField, LogLevel, LogLevels, LogWriterOutput};
+
+    use super::{ends_the_process, priority, write};
+
+    /// A socket that takes datagrams, as journald's does, and a journal
+    /// that sends to it.
+    fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, System) {
+        let path = directory.path().join("socket");
+        let socket = UnixDatagram::bind(&path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        socket
+            .set_nonblocking(true)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (socket, journal)
+    }
+
+    /// Every datagram `socket` holds, as text.
+    fn received(socket: &UnixDatagram) -> Vec<String> {
+        let mut datagrams = Vec::new();
+        let mut buffer = vec![0; 65_536];
+        while let Ok(length) = socket.recv(&mut buffer) {
+            datagrams.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
+        }
+        datagrams
+    }
+
+    fn temporary() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// `name`, which ends in a zero, as GLib's field key.
+    fn key(name: &'static [u8]) -> &'static GStr {
+        GStr::from_utf8_with_nul(name)
+            .unwrap_or_else(|error| panic!("a log field's key: {}", atomos_error::said(&error)))
+    }
+
+    fn field<'a>(key: &'a GStr, value: &'a [u8]) -> LogField<'a> {
+        LogField::new(key, value)
+    }
+
+    /// A warning of GTK's as GTK logs it, structured, said at GTK's place
+    /// with its domain and the program's name, once: GLib's own priority
+    /// field is not said beside the entry's (oracle: decision 0256's fields,
+    /// `systemd.journal-fields(7)`).
+    #[test]
+    fn a_warning_of_gtk_s_is_an_entry_at_gtk_s_place_with_its_domain() {
+        let directory = temporary();
+        let (socket, mut journal) = journald(&directory);
+        let fields = [
+            field(key(b"GLIB_DOMAIN\0"), b"Gtk"),
+            field(key(b"PRIORITY\0"), b"4"),
+            field(key(b"CODE_FILE\0"), b"../gtk/gtkwidget.c"),
+            field(key(b"CODE_LINE\0"), b"4021"),
+            field(key(b"CODE_FUNC\0"), b"gtk_widget_measure"),
+            field(
+                key(b"MESSAGE\0"),
+                b"Trying to measure GtkBox for width of -1",
+            ),
+        ];
+        assert_eq!(
+            write(&mut journal, LogLevel::Warning, &fields, false),
+            LogWriterOutput::Handled
+        );
+        assert_eq!(
+            received(&socket),
+            ["PRIORITY=4\nSYSLOG_IDENTIFIER=atomos-test\n\
+                 CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n\
+                 GLIB_DOMAIN=Gtk\nMESSAGE=Trying to measure GtkBox for width of -1\n"]
+        );
+    }
+
+    /// A message of GLib's older interface names no place and no domain
+    /// field of its own but the one GLib adds: said without a place
+    /// (partition: no `CODE_*` at all; a field the journal refuses by name,
+    /// one whose value is no text, and one a library named of its own).
+    #[test]
+    fn a_message_without_a_place_is_said_with_the_fields_the_journal_takes() {
+        let directory = temporary();
+        let (socket, mut journal) = journald(&directory);
+        let fields = [
+            field(key(b"GLIB_DOMAIN\0"), b"GLib-GIO"),
+            field(key(b"GLIB_OLD_LOG_API\0"), b"1"),
+            field(key(b"lower-case\0"), b"refused"),
+            field(key(b"BINARY\0"), b"\xff\xfe"),
+            field(key(b"MESSAGE\0"), b"not \xffall text"),
+        ];
+        let _ = write(&mut journal, LogLevel::Critical, &fields, false);
+        let said = received(&socket);
+        assert_eq!(
+            said,
+            [format!(
+                "PRIORITY=4\nSYSLOG_IDENTIFIER=atomos-test\nGLIB_DOMAIN=GLib-GIO\n\
+                 GLIB_OLD_LOG_API=1\nMESSAGE=not {}all text\n",
+                char::REPLACEMENT_CHARACTER
+            )]
+        );
+        // A message with no text at all is said empty.
+        let _ = write(&mut journal, LogLevel::Message, &[], false);
+        assert_eq!(
+            received(&socket),
+            ["PRIORITY=5\nSYSLOG_IDENTIFIER=atomos-test\nMESSAGE=\n"]
+        );
+    }
+
+    /// A debug message GLib's own writer drops -- of a domain
+    /// `G_MESSAGES_DEBUG` does not name, which a test's run does not set --
+    /// is dropped alike: nothing debugs by default (decision 0256 §4).
+    #[test]
+    fn a_debug_message_glib_would_drop_is_not_said() {
+        let directory = temporary();
+        let (socket, mut journal) = journald(&directory);
+        assert!(glib::log_writer_default_would_drop(
+            LogLevel::Debug,
+            Some("Gtk")
+        ));
+        let fields = [
+            field(key(b"GLIB_DOMAIN\0"), b"Gtk"),
+            field(key(b"MESSAGE\0"), b"a frame clock tick"),
+        ];
+        assert_eq!(
+            write(&mut journal, LogLevel::Debug, &fields, false),
+            LogWriterOutput::Handled
+        );
+        assert_eq!(received(&socket), Vec::<String>::new());
+        // The same message where it ends the process is said all the same.
+        let _ = write(&mut journal, LogLevel::Debug, &fields, true);
+        assert_eq!(
+            received(&socket),
+            [
+                "PRIORITY=7\nSYSLOG_IDENTIFIER=atomos-test\nGLIB_DOMAIN=Gtk\n\
+              MESSAGE=a frame clock tick\n"
+            ]
+        );
+    }
+
+    /// Which messages end the process once said (decision table: each
+    /// level, in the fatal levels or not; a structured message or one of
+    /// GLib's older interface; oracle: `gmessages.c`, `g_log_writer_default`
+    /// and `g_log_structured_array`).
+    #[test]
+    fn a_structured_message_at_a_fatal_level_ends_the_process_but_an_error() {
+        let structured = [field(key(b"MESSAGE\0"), b"m")];
+        let older = [
+            field(key(b"GLIB_OLD_LOG_API\0"), b"1"),
+            field(key(b"MESSAGE\0"), b"m"),
+        ];
+        let every = LogLevels::all();
+        for level in [
+            LogLevel::Critical,
+            LogLevel::Warning,
+            LogLevel::Message,
+            LogLevel::Info,
+            LogLevel::Debug,
+        ] {
+            assert!(ends_the_process(every, level, &structured), "{level:?}");
+            assert!(!ends_the_process(every, level, &older), "{level:?}");
+            assert!(
+                !ends_the_process(LogLevels::empty(), level, &structured),
+                "{level:?}"
+            );
+        }
+        // GLib ends the process for an error itself, after its writer.
+        assert!(!ends_the_process(every, LogLevel::Error, &structured));
+        // `fatal-warnings` makes warnings and criticals fatal, and no other.
+        let warnings = LogLevels::LEVEL_WARNING | LogLevels::LEVEL_CRITICAL;
+        assert!(ends_the_process(warnings, LogLevel::Critical, &structured));
+        assert!(!ends_the_process(warnings, LogLevel::Message, &structured));
+    }
+
+    /// Every level of GLib's at the priority GLib's own journald writer
+    /// gives it (decision table; oracle: `gmessages.c`'s
+    /// `log_level_to_priority`).
+    #[test]
+    fn each_level_of_glib_s_is_the_priority_glib_gives_it() {
+        for (level, wanted) in [
+            (LogLevel::Error, Priority::Error),
+            (LogLevel::Critical, Priority::Warning),
+            (LogLevel::Warning, Priority::Warning),
+            (LogLevel::Message, Priority::Notice),
+            (LogLevel::Info, Priority::Info),
+            (LogLevel::Debug, Priority::Debug),
+        ] {
+            assert_eq!(priority(level), wanted, "{level:?}");
+        }
+    }
+}
