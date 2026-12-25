@@ -57,12 +57,12 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use atomos_output::Output;
+use atomos_release_record::statement::{Made, Statement};
+use atomos_release_record::sums::{Digest, Malformed, Sums, valid_name};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::machine::{self, Told};
 use crate::process::{self, Program, Waited};
-use crate::release::provenance::{Made, Statement};
-use crate::release::sums::{Digest, Malformed, Sums, valid_name};
 use crate::repository;
 
 /// The builds a builder keeps: a week of nightlies, as the release page

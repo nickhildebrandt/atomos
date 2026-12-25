@@ -47,6 +47,10 @@ atomos-secret-patterns = { workspace = true }
 # (decision 0279 section 4): a pure leaf, so that the driver still builds
 # while the product does not.
 atomos-synthetic = { workspace = true }
+# A release's list of sums, its builders' statements and CHECKS.txt, each
+# written and read in its one form by the leaf the program that verifies a
+# published release reads them with too (decision 0115).
+atomos-release-record = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath

@@ -14,16 +14,17 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_ci::release::build::WITHIN;
-use atomos_ci::release::checks::CHECKS;
 use atomos_ci::release::compare::{Disagreement, Side};
 use atomos_ci::release::evidence;
 use atomos_ci::release::held::{FEATURES, Held, MAKESHIFTS};
-use atomos_ci::release::provenance::{Made, Statement, Unattested};
+use atomos_ci::release::provenance::Unattested;
 use atomos_ci::release::sign::{
     ANSWER, ANSWER_WITHIN, Answer, Asked, COMMIT, FIRST, HALVES, LONGEST_FILE, Outcome, REFUSED,
-    REQUEST, Refusal, SECOND, SUMS, request, sign,
+    REQUEST, Refusal, SECOND, request, sign,
 };
-use atomos_ci::release::sums::{Digest, Entry};
+use atomos_release_record::checks::{CHECKS, SUMS};
+use atomos_release_record::statement::{Made, Statement};
+use atomos_release_record::sums::{Digest, Entry};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;

@@ -301,7 +301,9 @@ and the programs compiled where they are not built yet, is what
 ci/release-package.sh --compile <directory> [<version>]
 ```
 
-A package made so is the release's in all but what a release adds to it:
+It writes the package's bill of materials and its guide, `INSTALL.txt`,
+beside it, as a release's build does (`cargo xtask release describe`). A
+package made so is the release's in all but what a release adds to it:
 the stages that tested its programs, and the release key's signatures
 ([releases](releases.md)).
 
