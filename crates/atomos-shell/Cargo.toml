@@ -97,12 +97,12 @@ wayland-client = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# The label colours a provider's live item is given in the tests
-# (decision 0267).
-atomos-label-colour = { workspace = true }
 # The notification daemon's names, which the quick settings' own are
 # checked against: its interface, its object and the shell's name.
 atomos-notifications = { workspace = true }
+# The label colours a provider's live item is given in the tests
+# (decision 0267).
+atomos-palette = { workspace = true }
 # The settings daemon's names and introspection (decision 0215), which the
 # quick settings' own are checked against and its fake is served from.
 atomos-settingsd = { workspace = true }

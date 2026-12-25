@@ -357,7 +357,7 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-places",
  "jiff",
  "thiserror",
@@ -1202,10 +1202,6 @@ version = "0.1.0"
 dependencies = [
  "thiserror",
 ]
-
-[[package]]
-name = "atomos-label-colour"
-version = "0.1.0"
 
 [[package]]
 name = "atomos-ledger"
@@ -2106,7 +2102,7 @@ name = "atomos-shell-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-palette",
  "jiff",
  "thiserror",
 ]
