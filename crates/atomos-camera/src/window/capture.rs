@@ -9,9 +9,10 @@
 //! [`Command::Count`]): the seconds still to go are shown over the
 //! viewfinder, the shutter pressed again cancels it, and once it elapsed
 //! the command the mode gives is given. A picture is taken in the format
-//! the person chose, a video by the first encoder of the model's table the
-//! machine has and plays ([`profile::encoder`]), said in the journal as it
-//! starts, with the chosen microphone's sound where the person records
+//! the person chose at the quality step they chose, a video by the first
+//! row of the catalogue of encodings' table the machine has and plays --
+//! the codec the person chose first ([`recording::encoders`]) -- at the
+//! steps they chose, said in the journal as it starts, with the chosen microphone's sound where the person records
 //! sound.
 
 use std::path::{Path, PathBuf};
@@ -23,8 +24,10 @@ use adw::subclass::prelude::*;
 use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::countdown::{self, Countdown};
 use atomos_camera_model::naming::{self, Kind, Moment};
-use atomos_camera_model::profile::{self, PictureFormat};
 use atomos_desktop_kit::journal;
+use atomos_encoding::codec::SoundCodec;
+use atomos_encoding::recording::{self, Chosen, Recording};
+use atomos_encoding::step;
 use atomos_journal::Priority;
 
 use super::Window;
@@ -225,12 +228,14 @@ impl Window {
 
     /// Takes a picture.
     fn photograph(&self, pipeline: &Rc<Pipeline>) {
-        let format = PictureFormat::of(&self.settings().string(keys::PICTURE_FORMAT));
+        let settings = self.settings();
+        let format = settings::picture_format(&settings);
+        let step = settings::step(&settings, step::Kind::Picture);
         let taken = self.captured(
             Kind::Picture,
             format.extension(),
             messages::PICTURE_FAILED,
-            |path| pipeline.photograph(path, format.profile()),
+            |path| pipeline.photograph(path, format, step),
         );
         if taken {
             self.happen(Event::Command(Command::TakePicture));
@@ -309,25 +314,26 @@ impl Window {
         }
     }
 
-    /// Starts a video by the first encoder of the model's table the
+    /// Starts a video by the first encoder of the catalogue's table the
     /// machine has and plays, the others kept to be tried in turn
-    /// ([`profile::encoders`]).
+    /// ([`recording::encoders`]), the codec the person chose first.
     fn record(&self, pipeline: &Rc<Pipeline>) {
         // The graphics processor's rows need its post-processor to turn a
         // turned camera's frames; where it cannot, they are passed over.
         let turns = pipeline::turns_on_card(pipeline.orientation());
-        let present = |element: &str| {
-            gstreamer::ElementFactory::find(element).is_some()
-                && (turns || element != profile::POST_PROCESSOR)
-        };
-        self.record_with(pipeline, profile::encoders(present, pipeline::plays));
+        let present = |element: &str| pipeline::recordable(element, turns);
+        let wanted = settings::video_codec(&self.settings());
+        self.record_with(
+            pipeline,
+            recording::encoders(present, pipeline::plays, wanted),
+        );
     }
 
     /// Starts a video with `pipeline` by the first of `encoders`, the rest
     /// tried in turn where one fails before anything reached its file
     /// ([`Happened::Unstarted`]); where `encoders` is empty, the machine has
     /// no encoder, and the person is told.
-    pub fn record_with(&self, pipeline: &Rc<Pipeline>, encoders: Vec<profile::Chosen>) {
+    pub fn record_with(&self, pipeline: &Rc<Pipeline>, encoders: Vec<Chosen>) {
         let imp = self.imp();
         if self.started_by(pipeline, encoders) {
             self.happen(Event::Command(Command::StartRecording));
@@ -352,7 +358,7 @@ impl Window {
     /// Starts the video's branch by the first of `encoders`, all of them
     /// kept for a failure before its first frame: whether it started.
     /// Where it did not, the person is told.
-    fn started_by(&self, pipeline: &Rc<Pipeline>, encoders: Vec<profile::Chosen>) -> bool {
+    fn started_by(&self, pipeline: &Rc<Pipeline>, encoders: Vec<Chosen>) -> bool {
         let imp = self.imp();
         let Some(&chosen) = encoders.first() else {
             let error = pipeline::Error::NoEncoder;
@@ -363,9 +369,11 @@ impl Window {
         let processors = std::thread::available_parallelism().map_or(1, |processors| {
             u32::try_from(processors.get()).unwrap_or(u32::MAX)
         });
-        let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
-        let sound_codec = chosen.encoder.container.sound(present);
-        let sound = self.settings().boolean(keys::RECORD_SOUND);
+        let sound_codec = chosen
+            .row
+            .sound(gstreamer::ElementFactory::find(SoundCodec::Aac.encoder()).is_some());
+        let settings = self.settings();
+        let sound = settings.boolean(keys::RECORD_SOUND);
         journal::say(
             if chosen.plays {
                 Priority::Info
@@ -374,7 +382,12 @@ impl Window {
             },
             &chosen.said(sound.then_some(sound_codec)),
         );
-        let video = profile::video(chosen.encoder, sound_codec, pipeline.choice(), processors);
+        let steps = (
+            settings::step(&settings, step::Kind::Video),
+            settings::step(&settings, step::Kind::Sound),
+        );
+        let frames = pipeline.choice().frames();
+        let video = Recording::new(chosen.row, sound_codec, steps, &frames, processors);
         let devices = self.devices();
         // The chosen microphone where it is connected, else the default,
         // said in a toast: a video is never lost to a microphone unplugged
@@ -387,7 +400,7 @@ impl Window {
         let device = captured.device.as_deref();
         self.captured(
             Kind::Video,
-            video.container().extension(),
+            video.row.format().extension(),
             messages::VIDEO_FAILED,
             |path| {
                 let microphone = if sound {
