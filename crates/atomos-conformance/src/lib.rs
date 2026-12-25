@@ -119,6 +119,7 @@ mod test_code;
 mod testing;
 mod transient;
 mod unsafety;
+mod version_option;
 mod window_waits;
 mod workspace;
 mod yaml_corpus;
