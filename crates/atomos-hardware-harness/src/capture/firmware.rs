@@ -12,9 +12,8 @@
 //! - each disk's model and firmware revision, from sysfs alone;
 //! - the kernel log's lines about firmware, and every firmware file they
 //!   name -- the graphics' `GuC`, `HuC` and DMC, SOF and its topology,
-//!   iwlwifi, Bluetooth -- by
-//!   its name, size and SHA-256, the kernel's own digest
-//!   (`atomos_syscall::net::alg`): its bytes are never captured.
+//!   iwlwifi, Bluetooth -- by its name, size and SHA-256 (OpenSSL's,
+//!   `atomos_cryptography::digest`): its bytes are never captured.
 
 use std::io::Read as _;
 
@@ -254,10 +253,6 @@ pub const IWLWIFI: &str = "iwlwifi-";
 /// the kernel finds it under the release `release` -- as named, or with
 /// [`IWLWIFI`] before it --, its size and its SHA-256 in hexadecimal; `-`
 /// for each where it is not found or not read.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the harness links the C library alone: the kernel's SHA-256 (decision 0263, CONTRIBUTING.md §13)"
-)]
 fn file_line(machine: &Machine, release: &str, name: &str) -> String {
     for directory in FIRMWARE_PATHS {
         let directory = directory.replace("{release}", release);
@@ -269,8 +264,7 @@ fn file_line(machine: &Machine, release: &str, name: &str) -> String {
             let Ok(bytes) = std::fs::read(machine.path(&path)) else {
                 continue;
             };
-            let digest = atomos_syscall::net::alg::sha256(&bytes)
-                .map_or_else(|_| "-".to_owned(), hex::encode);
+            let digest = hex::encode(atomos_cryptography::digest::content(&bytes));
             return format!("{name}\t{path}\t{}\t{digest}\n", bytes.len());
         }
     }
