@@ -322,14 +322,14 @@ fn no_compile_line_names_libstdcxx() {
     let mut plans: Vec<_> = atomos_base_line::recipes()
         .expect("the line's recipes")
         .iter()
-        .map(|recipe| plan(recipe, &atomos_base_line::BASE))
+        .map(|recipe| plan(recipe, &atomos_recipe::BASE))
         .collect();
     plans.extend(
         atomos_base_line::toolchain()
             .expect("the line's toolchain")
             .plan(
                 &atomos_base_line::toolchain_recipes().expect("its recipes"),
-                &atomos_base_line::BASE,
+                &atomos_recipe::BASE,
             )
             .expect("planned")
             .into_iter()

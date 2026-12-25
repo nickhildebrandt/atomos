@@ -9,7 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use atomos_base_line::{BASE, PROOFS};
+use atomos_base_line::PROOFS;
+use atomos_recipe::BASE;
 use atomos_recipe::key::{Digest, Environment};
 use atomos_recipe::plan::Step;
 use atomos_recipe::proof::{Given, Language, Program, Proof, Unkeyed};

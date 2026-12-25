@@ -20,8 +20,8 @@ use atomos_recipe::list::{self, Disposition, ModuleRecipe};
 /// One run.
 fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<ModuleRecipe>)) {
     let text = String::from_utf8_lossy(data);
-    let first = list::read(&text, recipes, modules, &atomos_base_line::BASE.layout);
-    let again = list::read(&text, recipes, modules, &atomos_base_line::BASE.layout);
+    let first = list::read(&text, recipes, modules, &atomos_recipe::BASE.layout);
+    let again = list::read(&text, recipes, modules, &atomos_recipe::BASE.layout);
     assert_eq!(
         first.as_ref().map_err(|error| atomos_error::said(error)),
         again.as_ref().map_err(|error| atomos_error::said(error)),
