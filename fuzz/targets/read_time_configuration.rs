@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-TIME-176. Technique: fuzz. Oracle: relation.
+//!
 //! The file the build writes for the time service, `/etc/atomos/time.yaml`,
 //! as the service reads it (decision 0207).
 //!
