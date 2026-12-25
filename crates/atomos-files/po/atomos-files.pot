@@ -1024,3 +1024,6 @@ msgstr ""
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr ""
+
+msgid "_Unstar"
+msgstr ""

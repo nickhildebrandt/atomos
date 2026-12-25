@@ -82,10 +82,10 @@ Window AtomosDocumentScannerWindow [named]
                       Generic GtkViewport
                         Generic GtkBox
                           Generic AdwGizmo
-                            Label GtkLabel "Confirm the Scanner" [named]
-                          Label GtkLabel "Compare these fingerprints with the ones \u{201c}Office Scanner\u{201d} shows on its panel or its own web page. Confirm only if one of them is the same.\n\nCertificate (SHA-256): 01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF\n\nPublic key (SHA-256): AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89" [named]
+                            Label GtkLabel "Scanner best\u{e4}tigen" [named]
+                          Label GtkLabel "Vergleichen Sie diese Fingerabdr\u{fc}cke mit denen, die \u{bb}Office Scanner\u{ab} auf seinem Bedienfeld oder seiner eigenen Webseite anzeigt. Best\u{e4}tigen Sie nur, wenn einer davon \u{fc}bereinstimmt.\n\nZertifikat (SHA-256): 01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF\n\n\u{d6}ffentlicher Schl\u{fc}ssel (SHA-256): AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89" [named]
                     Generic AdwGizmo
                       Button GtkButton "Abbre_chen" [named]
                         Label GtkLabel "Abbre_chen" [named]
-                      Button GtkButton "C_onfirm" [named]
-                        Label GtkLabel "C_onfirm" [named]
+                      Button GtkButton "Be_st\u{e4}tigen" [named]
+                        Label GtkLabel "Be_st\u{e4}tigen" [named]
