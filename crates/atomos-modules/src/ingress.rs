@@ -41,12 +41,13 @@
 //!     the program for it and states that it does: the same account and
 //!     capabilities, in the machine's network namespace with no address
 //!     family, bound to its interface's device -- started once it is there,
-//!     stopped whenever it goes -- and started again whenever the
-//!     interface, or a card of the bond it is on, appears anew
-//!     ([`FOLLOWING`]). Its stop takes the network's entries and statement
-//!     away. On a bond it attaches to the bond's cards, natively where the
-//!     card's driver can: the kernel hands the bond a frame its card has
-//!     taken in, its VLAN tag taken off already.
+//!     stopped whenever it goes -- started again whenever the interface
+//!     appears anew, and reloaded, attached anew in place, whenever a card
+//!     of the bond it is on does ([`FOLLOWING`]). Its stop takes the
+//!     network's entries and statement away. On a bond it attaches to the
+//!     bond's cards, natively where the card's driver can: the kernel hands
+//!     the bond a frame its card has taken in, its VLAN tag taken off
+//!     already.
 //!   - `atomos-ingress-assessment.service` assesses the boot, once every
 //!     network's unit and Kea had their start: as the account, with no
 //!     capability, reading what the kernel runs. A network whose interface
@@ -63,6 +64,15 @@
 //!     holds nothing that loads or attaches. It tells systemd it is ready
 //!     once it told the program the first time, and that it is alive at
 //!     every turn after: one that hangs is started again.
+//!
+//!   The loader, the pins' file system and each network's unit hold the
+//!   program on its ports ([`atomos_config::ingress::held`]): each is kept
+//!   on while the machine runs ([`systemd::kept_on`]; decision 0086 as
+//!   amended 2026-12-24) -- a stop by hand refused, root's too, and an
+//!   isolation leaving it running. systemd refuses a restart asked from
+//!   outside as it does a stop, so the rule that answers a bond's card
+//!   plugged in again asks a network's unit to reload, which attaches it
+//!   again in place.
 //!
 //!   Once the oneshots are done, no process of atomos holds `CAP_BPF`. Each
 //!   network's Kea is bound to the network's unit ([`crate::kea`]): it
@@ -132,13 +142,14 @@ const VLAN_OFFLOAD_TEXT: &str = "\
 ReceiveVLANCTAGHardwareAcceleration=false
 ";
 
-/// The rule that starts a network's unit again whenever its interface
-/// appears: one made again -- a VLAN or a bond NetworkManager takes down
-/// and makes anew, a card plugged in again -- is another interface, with
-/// another index, and the program is attached to it anew, and the
-/// network's Kea, bound to the unit, started again on it. On a bond, a card
-/// of it plugged in again restarts every network on the bond, which the
-/// program judges on its cards.
+/// The rule that reloads a network's unit whenever a card of its bond
+/// appears anew while the bond is there: the program, judging the bond's
+/// networks on its cards, is attached to the card in place, and the
+/// network's Kea serves on. An interface made again -- a VLAN or a bond
+/// NetworkManager takes down and makes anew, a card plugged in again -- is
+/// another interface, with another index, which its device answers
+/// ([`systemd::upheld`]): the unit started again on it, and the network's
+/// Kea, bound to the unit, after it.
 pub const FOLLOWING: &str = atomos_ingress::program::RULES;
 
 /// How long the clients' teller may go without a sign of life before
@@ -236,6 +247,11 @@ impl Module for Ingress {
                     .iter()
                     .map(|attachment| systemd::upholding(&device(&attachment.interface))),
             )
+            .chain(
+                atomos_config::ingress::held(&attachments)
+                    .iter()
+                    .map(|held| systemd::keeping(&held.unit)),
+            )
             .fold(step, Step::writes)
             .writes(Place::path(OBJECT))
             .writes(Place::path(VLAN_OFFLOADS[0]))
@@ -329,6 +345,12 @@ impl Ingress {
         let failed = systemd::Failed::declared(step)?;
         for check in [UNIT, ASSESSMENT] {
             systemd::boot_critical(build.image, ID, check, failed)?;
+        }
+        // Nobody takes the program off a port while the machine runs: each
+        // unit whose stop would is kept on (decision 0086 as amended
+        // 2026-12-24).
+        for held in atomos_config::ingress::held(&attachments) {
+            systemd::kept_on(build.image, &held.unit)?;
         }
         systemfile::install(
             build.image,
@@ -497,13 +519,20 @@ fn loader(wanted: Vec<String>) -> Service {
 /// network's interface is there -- bound to its device, stopped whenever
 /// it goes; its statement in a runtime directory of its own, which systemd
 /// takes away with the unit. Stopped and started again with the program's
-/// loader.
+/// loader. Its reload attaches the network again in place -- the program
+/// takes away the entries of interfaces its frames no longer arrive on and
+/// links the ones they now do (`reattach`) -- with no moment between a
+/// detach and an attach where the network goes unprotected. A reload that
+/// fails stops nothing, its Kea serving on; the program says so at the
+/// journal's error level, where a failed start fails the unit and leaves
+/// its Kea unstarted.
 fn attaching(attachment: &Attachment) -> Service {
     let said = attachment.to_string();
     let interface = &attachment.interface;
     let name = instance(interface);
     let mut service = pinned(ProgramManifest {
         stop_after: vec![vec![PROGRAM.to_owned(), "detach".to_owned(), said.clone()]],
+        reload: vec![PROGRAM.to_owned(), "reattach".to_owned(), said.clone()],
         directories: atomos_program_manifest::Directories {
             runtime: vec![format!(
                 "{}/{interface}",
@@ -616,16 +645,20 @@ fn clients(served: &[&Attachment]) -> Service {
     service
 }
 
-/// The rule that starts a network's unit again whenever a card it arrives
-/// on appears while the network's interface is there and is not the card
+/// The rule that reloads a network's unit whenever a card it arrives on
+/// appears while the network's interface is there and is not the card
 /// itself -- by the identity the machine's binding gives the card: its
 /// hardware address, or its PCI slot, an ancestor's. A bond's card plugged
 /// in again is no new interface of the bond's, which stays and keeps the
 /// unit up, and the program, judging the bond's networks on its cards, is
-/// attached to the card anew. The interface's own appearance is its
-/// device's to answer ([`systemd::upheld`]): a `systemctl` run from a rule
-/// runs while udev still handles the event, before systemd has the device,
-/// and a start then fails its binding (the router's boot, 2026-12-16).
+/// attached to the card anew by the unit's reload, which attaches the
+/// network again in place ([`attaching`]): the unit is kept on while the
+/// machine runs, and systemd refuses it a restart asked from outside as it
+/// refuses a stop ([`systemd::kept_on`]). The interface's own appearance is
+/// its device's to answer ([`systemd::upheld`]): a `systemctl` run from a
+/// rule runs while udev still handles the event, before systemd has the
+/// device, and a start then fails its binding (the router's boot,
+/// 2026-12-16).
 fn following(attachments: &[Attachment]) -> String {
     let mut out = String::new();
     for attachment in attachments {
@@ -640,7 +673,7 @@ fn following(attachments: &[Attachment]) -> String {
                 out,
                 "ACTION==\"add\", SUBSYSTEM==\"net\", {card}, NAME!=\"{interface}\", \
                  TEST==\"/sys/class/net/{interface}\", \
-                 RUN+=\"/usr/bin/systemctl --no-block restart {unit}\""
+                 RUN+=\"/usr/bin/systemctl --no-block reload {unit}\""
             );
         }
     }
@@ -1042,6 +1075,58 @@ mod tests {
         atomos_error::said(&result.expect_err("refused"))
     }
 
+    /// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197. Technique: partition
+    /// of the program's units into those whose stop takes it off a port
+    /// and the rest. Oracle: specification (decision 0086 as amended
+    /// 2026-12-24).
+    #[test]
+    fn each_unit_whose_stop_takes_the_program_off_a_port_is_kept_on_and_no_other() {
+        let workshop = Workshop::default();
+        let (done, image) = ran(
+            Some(&workshop),
+            &step(Some(
+                "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
+                 2:voice/30+52:54:00:00:00:07=early",
+            )),
+        );
+        done.expect("the step runs");
+        // The loader, the pins' file system and each network's -- and
+        // neither the clients' teller nor the assessment.
+        for unit in [
+            "atomos-ingress.service",
+            "run-atomos\\x2dingress-bpf.mount",
+            "atomos-ingress@lan.service",
+            "atomos-ingress@voice.service",
+        ] {
+            let path = format!("/etc/systemd/system/{unit}.d/10-atomos-kept-on.conf");
+            let kept =
+                String::from_utf8_lossy(image.read(&path).unwrap_or_else(|| panic!("{path}")))
+                    .into_owned();
+            assert!(
+                kept.starts_with(&format!(
+                    "# Written by atomos: {unit} holds a protection of the running machine, \
+                     kept on while it runs (decision 0086)"
+                )) && kept.ends_with(
+                    "\n[Unit]\nDocumentation=file:///etc/systemd/system/%n.d/\
+                     10-atomos-kept-on.conf\nRefuseManualStop=yes\nIgnoreOnIsolate=yes\n"
+                ),
+                "{kept}"
+            );
+        }
+        for unit in [
+            "atomos-ingress-clients.service",
+            "atomos-ingress-assessment.service",
+        ] {
+            assert_eq!(
+                image.read(&format!(
+                    "/etc/systemd/system/{unit}.d/10-atomos-kept-on.conf"
+                )),
+                None,
+                "{unit}"
+            );
+        }
+    }
+
     #[test]
     fn the_object_is_compiled_once_kept_and_laid_where_the_loader_reads_it() {
         let workshop = Workshop::default();
@@ -1076,10 +1161,12 @@ mod tests {
         }
         // Each network's: attached for it, after the program and its
         // interface, bound to the interface, stopped and started again with
-        // the program.
+        // the program, and attached again in place by a reload.
         let attaching = text("/etc/systemd/system/atomos-ingress@voice.service");
         for line in [
             "\nExecStart=/usr/lib/atomos/atomos-ingress attach \
+             2:voice/30+52:54:00:00:00:07=early\n",
+            "\nExecReload=/usr/lib/atomos/atomos-ingress reattach \
              2:voice/30+52:54:00:00:00:07=early\n",
             "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach \
              2:voice/30+52:54:00:00:00:07=early\n",
@@ -1092,8 +1179,12 @@ mod tests {
             assert!(attaching.contains(line), "{line:?} in:\n{attaching}");
         }
         assert!(!attaching.contains("PrivateNetwork=yes"), "{attaching}");
-        // The pins' file system, the account's.
-        let mount = text("/etc/systemd/system/run-atomos\\x2dingress-bpf.mount");
+        // The pins' file system, the account's, under the name the derivation
+        // of what holds the program keeps on.
+        let mount = text(&format!(
+            "/etc/systemd/system/{}",
+            atomos_ingress::xdp::layout::PINS_MOUNT
+        ));
         assert!(mount.contains("\nType=bpf\n"), "{mount}");
         assert!(
             text("/etc/passwd")
@@ -1116,14 +1207,15 @@ mod tests {
                 "{upholding}"
             );
         }
-        // A card a network arrives on, by its slot or its address: started
-        // again where the network's interface is there and is not the card.
+        // A card a network arrives on, by its slot or its address: the unit
+        // reloaded -- attached again in place, a restart being refused it --
+        // where the network's interface is there and is not the card.
         for line in [
             "KERNELS==\"0000:00:03.0\", NAME!=\"lan\", TEST==\"/sys/class/net/lan\", \
-             RUN+=\"/usr/bin/systemctl --no-block restart atomos-ingress@lan.service\"",
+             RUN+=\"/usr/bin/systemctl --no-block reload atomos-ingress@lan.service\"",
             "ATTR{address}==\"52:54:00:00:00:07\", NAME!=\"voice\", \
              TEST==\"/sys/class/net/voice\", \
-             RUN+=\"/usr/bin/systemctl --no-block restart atomos-ingress@voice.service\"",
+             RUN+=\"/usr/bin/systemctl --no-block reload atomos-ingress@voice.service\"",
         ] {
             assert!(rule.contains(line), "{line:?} in:\n{rule}");
         }
@@ -1537,5 +1629,56 @@ mod tests {
                 COMPILER.path
             )
         );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-FIREWALL-196. Technique: property over the
+        /// attachments. Oracle: the units' own stop commands.
+        ///
+        /// What holds the program (`atomos_config::ingress::held`) is,
+        /// for any networks it is attached for, every unit of the module's
+        /// whose stop runs what takes the program off a port -- the
+        /// loader's unload, each network's detach -- and the file system
+        /// the pins are in, whose unmount takes every pin; no other unit,
+        /// and none twice.
+        #[test]
+        fn what_holds_the_program_is_every_unit_whose_stop_takes_it_away(
+            interfaces in proptest::collection::btree_set("[a-z][a-z0-9]{0,8}", 1..6),
+            served in proptest::collection::vec(proptest::bool::ANY, 6),
+        ) {
+            let attachments: Vec<atomos_ingress::xdp::Attachment> = interfaces
+                .iter()
+                .zip(1_u32..)
+                .zip(&served)
+                .map(|((interface, number), served)| {
+                    let dhcp = if *served {
+                        format!(",dhcp@192.168.{number}.0")
+                    } else {
+                        String::new()
+                    };
+                    atomos_ingress::xdp::read(&format!("{number}:{interface}=early{dhcp}"))
+                        .expect("an attachment")
+                })
+                .collect();
+            let held: Vec<String> = atomos_config::ingress::held(&attachments)
+                .into_iter()
+                .map(|held| held.unit)
+                .collect();
+            let mut unique = held.clone();
+            unique.sort();
+            unique.dedup();
+            proptest::prop_assert_eq!(unique.len(), held.len());
+            let mut taking: Vec<String> = super::units(&attachments)
+                .into_iter()
+                .filter(|service| !service.program.stop_after.is_empty())
+                .map(|service| format!("{}.service", service.program.name))
+                .collect();
+            taking.push(atomos_ingress::xdp::layout::PINS_MOUNT.to_owned());
+            taking.sort();
+            proptest::prop_assert_eq!(unique, taking);
+            // Where it is attached nowhere, nothing of it runs to hold.
+            proptest::prop_assert!(atomos_config::ingress::held(&[]).is_empty());
+        }
     }
 }

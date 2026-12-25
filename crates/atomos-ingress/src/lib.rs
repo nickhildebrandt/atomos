@@ -18,7 +18,7 @@
 //!   budgets, the program's layout -- every name and number the C program
 //!   and its loader share, and where they are pinned -- Kea's leases, and
 //!   the loader.
-//! - [`program`]: `load`, `unload`, `attach` and `detach`.
+//! - [`program`]: `load`, `unload`, `attach`, `reattach` and `detach`.
 //! - [`clients`]: `clients`, the clients that hold a lease written into the
 //!   program's table.
 //! - [`protected`]: what each network's unit states.

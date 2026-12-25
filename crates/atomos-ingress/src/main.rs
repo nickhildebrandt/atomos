@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-ingress`: the XDP ingress program's own, which its units start
-//! as `load` and `unload`, `attach` and `detach` ([`atomos_ingress::program`]),
-//! `clients` ([`atomos_ingress::clients`]), and `assess`
-//! ([`atomos_ingress::assessment`]).
+//! as `load` and `unload`, `attach`, `reattach` and `detach`
+//! ([`atomos_ingress::program`]), `clients` ([`atomos_ingress::clients`]),
+//! and `assess` ([`atomos_ingress::assessment`]).
 
 #![forbid(unsafe_code)]
 
