@@ -33,6 +33,36 @@ the former name read nowhere (decision 0082).
 > (roadmap M22.254). The open point on who may follow the networks stays
 > open.
 
+**Amended 2026-12-25** (roadmap M21.35, linkcarrier; the coordinator's
+ruling of 2026-12-25 on its review): the Network Manager's link model
+carries the link's carrier (`carrier`, the kernel's `IFF_LOWER_UP`, read
+at every look; the coordinator's ruling of 2026-12-25 on joining train C:
+one carrier for every reader, the flag the kernel sets only for a running
+link with its carrier, and never `IFLA_CARRIER`, which says a carrier of a
+link that is down too), beside `up`, which is the administrative state as the
+kernel says it (`IFF_UP`), and a VLAN device's or macvlan link's `parent`.
+The kernel says the carrier of every link it has, on where a driver tracks
+none; `null` is a link the kernel does not have. The Network page says
+"Cable unplugged" for a link held up without a carrier that carries a
+cable -- a card; a bond or a bridge where a member or port that carries
+one names it as master; a VLAN device or a macvlan link on a link that
+carries one -- before "Connected": upstream's
+`panel_device_status_to_localized_string` says it of an Ethernet device
+without a carrier in any managed state, since the addresses stay on a card
+whose cable is out. A bridge without such a port (one for guests, say), a
+link on a wireless card, and a dummy or `WireGuard` link are never said
+unplugged; a wireless link's carrier, its association, is the Wi-Fi page's
+(M22.77). A link held down has no carrier and says "Disabled", never
+"Cable unplugged". The kernel's RFC
+2863 operational state (`IFLA_OPERSTATE`) is not carried by the link model
+-- `atomos-netlink` reads it for when a card transmits (roadmap M0.310),
+and no page reads it -- an omission from
+the brief the coordinator accepted on 2026-12-25, not the owner's word: it
+follows the carrier through the kernel's link watch, later, and says beside
+it `unknown` (a driver that tracks no carrier, which keeps it on), `dormant` (802.1X not yet authorised), `testing`, `notpresent` and
+`lowerlayerdown`, none of which a page shows yet. The table's row below is
+read with this.
+
 ## Context
 
 The atomos Desktop needs the Settings a laptop is used with daily: its

@@ -213,6 +213,9 @@ msgstr "Girêdide..."
 msgid "Disabled"
 msgstr "Neçalak"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

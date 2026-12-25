@@ -209,6 +209,9 @@ msgstr "Tūhono ana"
 msgid "Disabled"
 msgstr "Kua monokia"
 
+msgid "Cable unplugged"
+msgstr "Kua unuhia te taura"
+
 msgid "Status unknown"
 msgstr "Tūnga tē mōhiotia"
 

@@ -209,6 +209,9 @@ msgstr "Свързване"
 msgid "Disabled"
 msgstr "Изключено"
 
+msgid "Cable unplugged"
+msgstr "Кабелът е изваден"
+
 msgid "Status unknown"
 msgstr "Неизвестно състояние"
 

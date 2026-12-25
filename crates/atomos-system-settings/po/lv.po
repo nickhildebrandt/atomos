@@ -209,6 +209,9 @@ msgstr "Savienojas"
 msgid "Disabled"
 msgstr "Izslēgts"
 
+msgid "Cable unplugged"
+msgstr "Vads atvienots"
+
 msgid "Status unknown"
 msgstr "Nezināms statuss"
 
