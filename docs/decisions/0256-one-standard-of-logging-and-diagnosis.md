@@ -365,3 +365,10 @@ catalogue's message or a field, on the main loop, which an entry said on any
 thread wakes. It matches an identity once the app's lines are messages of
 the catalogue (the journalsays block, archreview-r40 R40-3); until then a
 window test seeks a failure by what failed, the text before its cause.
+
+## Amendment (2026-12-27, block projecttests5): `logged_by` is a step's `journal`
+
+The claim `logged_by` named above is gone: a command whose lines a unit's
+journal should hold is a test's steps now, the command and then a `journal`
+check, which reads the lines of no unit too and begins where the step's act
+did (decision 0277 §2).

@@ -462,10 +462,13 @@ impl Subject {
     /// frames and every provider's log where the answer is about what
     /// crossed the wires -- the prober's or the run's. None where nobody
     /// answered.
-    fn evidence(&self, phase: Phase, asker: Option<Asker>) -> Vec<Evidence> {
-        let at = match phase {
-            Phase::Breaking => self.run.join("broken"),
-            Phase::First | Phase::After(_) => self.run.clone(),
+    fn evidence(&self, phase: Phase, asker: Option<Asker>, id: &str) -> Vec<Evidence> {
+        // A test of steps' -- and each step's -- in the test's own world,
+        // where it was asked, and its last check broken (decision 0277 §3).
+        let at = match (self.world_of(id), phase) {
+            (Some(world), _) => world,
+            (None, Phase::Breaking) => self.run.join("broken"),
+            (None, Phase::First | Phase::After(_)) => self.run.clone(),
         };
         // The breaking run's both: the prober breaks what it asks while it
         // asks, and the machine says how each came out.
@@ -552,6 +555,15 @@ impl Subject {
         }
     }
 
+    /// The world of its own the test of steps `id` names -- the test's, or
+    /// one of its steps' -- was taken in, where the run took one.
+    fn world_of(&self, id: &str) -> Option<PathBuf> {
+        let named = id.strip_prefix(atomos_config::expectations::OPERATORS_TEST)?;
+        let name = named.split_once('/').map_or(named, |(test, _)| test);
+        let world = self.run.join(super::steps::WORLDS).join(name);
+        world.is_dir().then_some(world)
+    }
+
     /// The evidence of `entry`, where it failed -- a run is kept only then,
     /// and a file of one taken away would be named for nothing.
     fn evidenced(&self, entry: Entry) -> Entry {
@@ -559,7 +571,7 @@ impl Subject {
             return entry;
         }
         Entry {
-            evidence: self.evidence(entry.phase, entry.asked_by),
+            evidence: self.evidence(entry.phase, entry.asked_by, &entry.id),
             ..entry
         }
     }

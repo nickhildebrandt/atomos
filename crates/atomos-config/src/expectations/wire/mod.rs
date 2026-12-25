@@ -526,7 +526,11 @@ pub fn world(config: &Config) -> String {
             world_line(&mut out, Kind::Member, &[&member.name]);
         }
     }
-    for test in &config.tests {
+    for test in config
+        .tests
+        .iter()
+        .flat_map(crate::schema::operator_tests::Test::checks)
+    {
         if let Some(name) = &test.resolves {
             let address = test
                 .address
@@ -690,12 +694,16 @@ fn pulled_by(out: &mut String, config: &Config) {
     }
 }
 
-/// The files `config`'s tests place (roadmap M3.151), a `fixture` line
-/// each: its test's claim, where it goes, its mode in four octal digits or
+/// The files `config`'s tests place (roadmap M3.151), and the checks among
+/// their steps, a `fixture` line each: its test's or its step's claim, where it goes, its mode in four octal digits or
 /// `-` where it declares none, and its owner -- never its source or its
 /// contents, which are no part of what ships (Q-146).
 fn placed_by_tests(out: &mut String, config: &Config) {
-    for test in &config.tests {
+    for test in config
+        .tests
+        .iter()
+        .flat_map(crate::schema::operator_tests::Test::checks)
+    {
         let claim = format!("tests:{}", test.name.value);
         for file in &test.files {
             let mode = file
@@ -1015,6 +1023,22 @@ fn check(check: &Check) -> Vec<String> {
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),
         Check::Logged(asked) => logged(asked),
+        Check::Steps(roles) => std::iter::once(atomos_test_world::steps::STEPS)
+            .chain(roles.iter().map(|role| role.word()))
+            .map(str::to_owned)
+            .collect(),
+        Check::Act(super::Action::Restart(unit)) => {
+            vec![atomos_test_world::steps::RESTART.to_owned(), unit.clone()]
+        }
+        Check::Act(super::Action::Disturb(word)) => {
+            vec![atomos_test_world::steps::DISTURB.to_owned(), word.clone()]
+        }
+        Check::Act(super::Action::Upgrade(machine)) => {
+            vec![
+                atomos_test_world::steps::UPGRADE.to_owned(),
+                machine.clone(),
+            ]
+        }
         Check::Clocked {
             network,
             on,

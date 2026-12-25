@@ -2127,6 +2127,42 @@ mod tests {
         );
     }
 
+    /// Verifies: docs/boot/testd.md ("How each claim is broken"): a
+    /// `timezone` claim of Chatham's is broken to Kathmandu's, every other
+    /// to Chatham's; and a path that is not there is neither moved aside,
+    /// its mode flipped nor reowned, each said with what and where.
+    /// Technique: partition of the kinds' breakings; fault-injection by a
+    /// path that is not there. Oracle: the specification's table, and the
+    /// failure each says.
+    #[test]
+    fn a_zone_is_broken_to_another_s_offset_and_a_path_not_there_is_not_broken() {
+        let elsewhere =
+            |zone: &str| ByItsKind::Relinked(PathBuf::from("/etc/localtime"), PathBuf::from(zone));
+        assert_eq!(
+            by_its_kind("timezone", &["Pacific/Chatham"]),
+            Ok(elsewhere("/usr/share/zoneinfo/Asia/Kathmandu"))
+        );
+        assert_eq!(
+            by_its_kind("timezone", &["Europe/Berlin"]),
+            Ok(elsewhere("/usr/share/zoneinfo/Pacific/Chatham"))
+        );
+        let temporary = scratch("not-there");
+        let missing = temporary.path().join("not-there");
+        for (planned, what) in [
+            (ByItsKind::MovedAside(missing.clone()), "moving"),
+            (ByItsKind::Flipped(missing.clone()), "reading"),
+            (ByItsKind::Reowned(missing.clone()), "reading"),
+        ] {
+            let why = super::applied(planned).err();
+            assert!(
+                why.as_deref()
+                    .is_some_and(|why| why.starts_with(&format!("{what} {}: ", missing.display()))),
+                "{why:?}"
+            );
+        }
+        assert!(!missing.exists(), "nothing was made");
+    }
+
     #[test]
     fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
         use crate::answer::Answer;

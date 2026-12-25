@@ -20,7 +20,7 @@ use crate::claim::Claim;
 use running::{dated, output_of};
 
 pub(crate) use atomos_test_world::answer::Said;
-pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
+pub(crate) use atomos_test_world::patience::PATIENCE;
 pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
@@ -816,7 +816,25 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "what a client meets reaching the machine is the path its packets take, asked from \
              the network as the client asks, and not of the machine",
         ),
-        _ => return beside_the_build(kind),
+        _ => return of_the_run(kind).or_else(|| beside_the_build(kind)),
+    })
+}
+
+/// What a test's steps are, which the run does and asks one after the other
+/// (decision 0277 §3), never the machine.
+fn of_the_run(kind: &str) -> Option<Answer> {
+    use atomos_test_world::steps::{DISTURB, RESTART, STEPS, UPGRADE};
+
+    Some(match kind {
+        STEPS => Answer::Elsewhere(
+            "a test's steps are done and asked one after the other by the run, in a world of the \
+             test's own, which only the run can start again",
+        ),
+        RESTART | DISTURB | UPGRADE => Answer::Elsewhere(
+            "an act among a test's steps is done by the run, as a person does it to the machine, \
+             and the machine then settles before the next step is asked",
+        ),
+        _ => return None,
     })
 }
 

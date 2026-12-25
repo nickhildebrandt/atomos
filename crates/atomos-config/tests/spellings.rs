@@ -340,6 +340,39 @@ fn a_near_miss_of_a_removed_key_hears_why_it_went() {
 }
 
 #[test]
+fn logged_by_is_no_key_and_steps_are_said() {
+    // A command and a unit's line after it are a test's steps (decision
+    // 0277 §3): `logged_by` refused, on a test and on a step, in a machine's
+    // file and in a project's, naming the decision and the steps that say
+    // it; nothing translated (decision 0082).
+    let test = "  - name: refused\n    command: [/usr/bin/dig, listed.example]\n    logged_by: \
+                unbound.service\n    contains: rpz\n";
+    let step = "  - name: refused\n    steps:\n      - command: [/usr/bin/dig, listed.example]\n        \
+                logged_by: unbound.service\n";
+    for (source, line) in [(test, 4), (step, 5)] {
+        let (message, at) = refused_as_read(&format!("tests:\n{source}"));
+        for part in [
+            "logged_by is no key any more",
+            "0277",
+            "0082",
+            "steps:",
+            "journal:",
+        ] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+        assert_eq!(at, line, "{source}: {message}");
+        let (message, _) = project_refused_as_read(&format!(
+            "name: office\nmachines:\n  - name: gw\n    instances: one\ntests:\n{}",
+            source.replace("  - name: refused\n", "  - name: refused\n    on: gw\n")
+        ));
+        assert!(
+            message.contains("logged_by is no key any more"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
 fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // A removal's word is left out of the keys the blocks that refuse it
     // offer, and every path it is refused at is a row of kind `removed`:
@@ -374,7 +407,8 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
     // ends in the key a file writes there: a path elsewhere would refuse
     // another word.
     use atomos_config::schema::removed::{
-        DyndnsEvery, FeedsKey, Journal, Postgres, ProjectFirewall, REMOVALS, Refusal, UseOfFeeds,
+        DyndnsEvery, FeedsKey, Journal, LoggedBy, Postgres, ProjectFirewall, REMOVALS, Refusal,
+        UseOfFeeds,
     };
     for one in [
         Refusal::of::<Postgres>(),
@@ -383,6 +417,7 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
         Refusal::of::<UseOfFeeds>(),
         Refusal::of::<FeedsKey>(),
         Refusal::of::<ProjectFirewall>(),
+        Refusal::of::<LoggedBy>(),
     ] {
         assert_eq!(
             REMOVALS.iter().filter(|listed| **listed == one).count(),
