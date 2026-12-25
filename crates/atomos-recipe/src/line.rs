@@ -35,9 +35,10 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 14] = [
+const RECIPES: [(&str, &str); 15] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
+    ("k3s", include_str!("../data/recipes/k3s.yaml")),
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
     ("libgcrypt", include_str!("../data/recipes/libgcrypt.yaml")),
     ("libpsl", include_str!("../data/recipes/libpsl.yaml")),

@@ -30,6 +30,7 @@
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
 //! | `cmake` | `CMakeCache.txt` | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
+//! | `go` | what `go version -m` prints of each program built: Go's own record of its build, which the go command embeds in it | `CGO_ENABLED`, a build tag, a string its link sets (`-X`), and the module whose version or replacement such a string is |
 //!
 //! Where a record holds no form of a switch it is said so where the switch
 //! is planned ([`crate::system::Switch::held`]): OpenSSL's names features,
@@ -72,6 +73,10 @@ pub enum Format {
     /// What `cargo tree --prefix none --format '{p}\t{f}'` prints: every
     /// crate the build compiles with its features, the root first.
     Cargo,
+    /// What `go version -m` prints of each program a Go build made: the
+    /// record the go command embeds in every program it links -- its Go,
+    /// its modules, and every setting it was built with.
+    Go,
 }
 
 impl Format {
@@ -88,6 +93,7 @@ impl Format {
             Build::Make(_) => Some(Self::Openssl),
             Build::Cmake(_) => Some(Self::Cmake),
             Build::Cargo(_) => Some(Self::Cargo),
+            Build::Go(_) => Some(Self::Go),
         }
     }
 }
@@ -101,6 +107,7 @@ impl fmt::Display for Format {
             Self::Openssl => "OpenSSL's configdata.pm --options",
             Self::Cmake => "CMake's CMakeCache.txt",
             Self::Cargo => "cargo tree's features",
+            Self::Go => "Go's build information",
         })
     }
 }
@@ -159,6 +166,7 @@ impl Format {
             Self::Openssl => openssl(text, refused)?,
             Self::Cmake => cmake(text, refused)?,
             Self::Cargo => cargo(text, refused)?,
+            Self::Go => go(text, refused)?,
         };
         Ok(Effective { entries })
     }
@@ -179,7 +187,7 @@ fn insert(
 
 /// Whether `name` is a name a C preprocessor, a shell, Kconfig and `CMake`
 /// take: ASCII letters, digits and underscores, not beginning with a digit.
-fn identifier(name: &str) -> bool {
+pub(crate) fn identifier(name: &str) -> bool {
     name.bytes()
         .next()
         .is_some_and(|first| !first.is_ascii_digit())
@@ -619,6 +627,312 @@ fn cargo(
     Ok(entries)
 }
 
+/// What `go version -m` prints of each program a Go build made, in Go's
+/// own form (`cmd/go/internal/version`, `runtime/debug.BuildInfo.String`):
+/// a line `<file>: <its Go>`, then the program's record, each line after a
+/// tab -- `path`, the main module (`mod`), each module linked (`dep`, and
+/// `=>` where it is replaced), and each setting it was built with, `build
+/// KEY=VALUE`, a key quoted as Go quotes a string where it is empty or
+/// holds a space, a tab, a line's end, a quote, a backquote or `=`, a value
+/// where it holds any of these but `=`.
+///
+/// The entries are each setting by its key, and what the switches are held
+/// to: `go` the Go it was built with; every build tag of `-tags` as `tag
+/// <name>`, `enabled`; every string `-ldflags` has the link set as `-X
+/// <name>`, its value -- the last where one is set twice, as Go's linker
+/// takes it; and every module linked as the build took it: `module <path>`
+/// its version -- the replacement's where `go.mod` replaces it -- and
+/// `replacement <path>` the path of what replaces it. The go command held
+/// each module to the release's `go.sum` as it took it; what a recipe holds
+/// of one is the version a string the link sets names
+/// ([`crate::system::Module`]). Every program of a build is built alike, so
+/// a program whose settings are otherwise than the first's is refused; its
+/// modules are those its packages import, so programs differ in which they
+/// link, never in the version of one -- one main module, one version each.
+fn go(
+    text: &str,
+    refused: impl Fn(usize, &str) -> Unread,
+) -> Result<BTreeMap<String, String>, Unread> {
+    let mut first: Option<BTreeMap<String, String>> = None;
+    let mut current: Option<(usize, BTreeMap<String, String>)> = None;
+    let mut done = |program: Option<(usize, BTreeMap<String, String>)>| {
+        let Some((line, entries)) = program else {
+            return Ok(());
+        };
+        match &first {
+            None => {
+                first = Some(entries);
+                Ok(())
+            }
+            Some(first) if *first == entries => Ok(()),
+            Some(_) => Err(refused(line, "a program built otherwise than the first")),
+        }
+    };
+    let mut modules = Modules::default();
+    let mut replaced = false;
+    for (at, line) in text.lines().enumerate() {
+        let line_number = at + 1;
+        let Some(said) = line.strip_prefix('\t') else {
+            replaced = false;
+            modules.settle(&refused)?;
+            let version = line
+                .rsplit_once(": ")
+                .filter(|(file, version)| !file.is_empty() && go_version(version))
+                .map(|(_, version)| version)
+                .ok_or_else(|| refused(line_number, "a program's line is <file>: <its Go>"))?;
+            done(current.take())?;
+            current = Some((
+                line_number,
+                BTreeMap::from([("go".to_owned(), version.to_owned())]),
+            ));
+            continue;
+        };
+        let Some((_, entries)) = current.as_mut() else {
+            return Err(refused(
+                line_number,
+                "a line of a program's record before its program",
+            ));
+        };
+        let (word, rest) = said.split_once('\t').unwrap_or((said, ""));
+        let follows_replacement = replaced;
+        replaced = word == "=>";
+        let mut fields = rest.split('\t');
+        let (path, version) = (fields.next().unwrap_or(""), fields.next().unwrap_or(""));
+        if word == "=>" && !path.is_empty() {
+            modules.replaced(line_number, path, version, &refused)?;
+            continue;
+        }
+        modules.settle(&refused)?;
+        match word {
+            "path" | "mod" if !rest.is_empty() => {}
+            "dep" if !path.is_empty() && !version.is_empty() => {
+                modules.linked = Some((line_number, path.to_owned(), version.to_owned()));
+            }
+            // Go ends a replaced module's two lines with an empty one.
+            "" if follows_replacement && rest.is_empty() => {}
+            "build" => {
+                let (key, value) = setting(rest).ok_or_else(|| {
+                    refused(
+                        line_number,
+                        "a setting is KEY=VALUE, a key or value quoted as Go quotes a string",
+                    )
+                })?;
+                go_setting(entries, key, value, |what| refused(line_number, what))?;
+            }
+            _ => {
+                return Err(refused(
+                    line_number,
+                    "a line of a program's record is path, mod, dep, => or build, with its fields",
+                ));
+            }
+        }
+    }
+    modules.settle(&refused)?;
+    done(current)?;
+    let mut entries = first.ok_or_else(|| refused(1, "no program: the record names none"))?;
+    entries.extend(modules.entries);
+    Ok(entries)
+}
+
+/// The modules a Go build's programs link, as their records say them: each
+/// once, whichever program links it, since a build's programs share one
+/// main module and so one version of each.
+#[derive(Default)]
+struct Modules {
+    /// `module <path>` and `replacement <path>`, with what the build took.
+    entries: BTreeMap<String, String>,
+    /// The last `dep` line's module -- its line, path and version -- until
+    /// the line after it says whether it is replaced.
+    linked: Option<(usize, String, String)>,
+}
+
+impl Modules {
+    /// The module of the last `dep` line taken as it was linked: the line
+    /// after it does not replace it.
+    fn settle(&mut self, refused: impl Fn(usize, &str) -> Unread) -> Result<(), Unread> {
+        match self.linked.take() {
+            Some((line, path, version)) => {
+                self.entry(line, format!("module {path}"), &version, refused)
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The module of the last `dep` line replaced, at `line`, by `path` at
+    /// `version` -- taken instead: at its version or, a directory, none.
+    fn replaced(
+        &mut self,
+        line: usize,
+        path: &str,
+        version: &str,
+        refused: impl Fn(usize, &str) -> Unread,
+    ) -> Result<(), Unread> {
+        let Some((_, module, _)) = self.linked.take() else {
+            return Err(refused(line, "a replacement after no module it replaces"));
+        };
+        self.entry(line, format!("replacement {module}"), path, &refused)?;
+        if version.is_empty() {
+            return Ok(());
+        }
+        self.entry(line, format!("module {module}"), version, &refused)
+    }
+
+    /// The entry `key`, `value`, at the record's line `line`: once, or
+    /// again as it was.
+    fn entry(
+        &mut self,
+        line: usize,
+        key: String,
+        value: &str,
+        refused: impl Fn(usize, &str) -> Unread,
+    ) -> Result<(), Unread> {
+        match self.entries.insert(key, value.to_owned()) {
+            Some(before) if before != value => Err(refused(
+                line,
+                "a module two programs link otherwise: at two versions, or replaced by two",
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether `version` names a Go release as the go command says it:
+/// `go1.26.12`, `go1.27rc1`, printable ASCII after `go1`.
+fn go_version(version: &str) -> bool {
+    version
+        .strip_prefix("go1")
+        .is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_graphic()))
+}
+
+/// The setting `key`=`value` of a program's record, as its entries: each
+/// build tag apart, each string the link sets apart, every other setting by
+/// its key.
+fn go_setting(
+    entries: &mut BTreeMap<String, String>,
+    key: String,
+    value: String,
+    refused: impl Fn(&str) -> Unread,
+) -> Result<(), Unread> {
+    let twice = || refused("a setting, a tag or a variable said twice");
+    match key.as_str() {
+        "-tags" => {
+            for tag in value.split(',').filter(|tag| !tag.is_empty()) {
+                insert(entries, format!("tag {tag}"), "enabled".to_owned(), twice)?;
+            }
+        }
+        "-ldflags" => {
+            let words = go_words(&value)
+                .ok_or_else(|| refused("-ldflags with a quote that is not closed"))?;
+            let mut words = words.iter();
+            while let Some(word) = words.next() {
+                let set = match word.as_str() {
+                    "-X" | "--X" => words.next().map(String::as_str),
+                    other => other
+                        .strip_prefix("-X=")
+                        .or_else(|| other.strip_prefix("--X=")),
+                };
+                if let Some((name, string)) = set.and_then(|set| set.split_once('=')) {
+                    entries.insert(format!("-X {name}"), string.to_owned());
+                }
+            }
+            insert(entries, key, value, twice)?;
+        }
+        _ => insert(entries, key, value, twice)?,
+    }
+    Ok(())
+}
+
+/// The flags `text` of `-ldflags` as the go command splits them
+/// (`cmd/internal/quoted.Split`): apart by spaces, a word in single or
+/// double quotes taken whole without them; none where a quote is not
+/// closed.
+fn go_words(text: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut rest = text.trim_start_matches([' ', '\t', '\n', '\r']);
+    while !rest.is_empty() {
+        let (word, after) = match rest.chars().next() {
+            Some(quote @ ('\'' | '"')) => {
+                let inner = &rest[1..];
+                let end = inner.find(quote)?;
+                (&inner[..end], &inner[end + 1..])
+            }
+            _ => rest
+                .split_once([' ', '\t', '\n', '\r'])
+                .unwrap_or((rest, "")),
+        };
+        words.push(word.to_owned());
+        rest = after.trim_start_matches([' ', '\t', '\n', '\r']);
+    }
+    Some(words)
+}
+
+/// A `build` line's `KEY=VALUE`, each unquoted where Go quoted it.
+fn setting(text: &str) -> Option<(String, String)> {
+    let (key, rest) = if text.starts_with('"') {
+        let (key, length) = go_unquoted(text)?;
+        (key, text.get(length..)?.strip_prefix('=')?)
+    } else {
+        let (key, rest) = text.split_once('=')?;
+        (key.to_owned(), rest)
+    };
+    let value = if rest.starts_with('"') {
+        let (value, length) = go_unquoted(rest)?;
+        (length == rest.len()).then_some(value)?
+    } else {
+        rest.to_owned()
+    };
+    (!key.is_empty()).then_some((key, value))
+}
+
+/// The Go string quoted at the start of `text` (`strconv.Quote`'s form), and
+/// how many bytes its quotes take: its escapes undone -- `\a \b \f \n \r
+/// \t \v \\ \"`, `\xHH`, `\uHHHH`, `\UHHHHHHHH` -- or none where it is not one,
+/// or holds a byte that is no UTF-8 (`\x80` and above, which Go writes for
+/// such a byte): a request is UTF-8 text, so no value of the record that is
+/// not can be one asked.
+fn go_unquoted(text: &str) -> Option<(String, usize)> {
+    let mut out = String::new();
+    // Each character's place is counted after the opening quote.
+    let mut characters = text.strip_prefix('"')?.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '"' => return Some((out, at + 2)),
+            '\\' => {
+                let (_, escape) = characters.next()?;
+                let digits = match escape {
+                    'x' => 2,
+                    'u' => 4,
+                    'U' => 8,
+                    _ => {
+                        out.push(match escape {
+                            'a' => '\u{7}',
+                            'b' => '\u{8}',
+                            'f' => '\u{c}',
+                            'n' => '\n',
+                            'r' => '\r',
+                            't' => '\t',
+                            'v' => '\u{b}',
+                            '\\' | '"' => escape,
+                            _ => return None,
+                        });
+                        continue;
+                    }
+                };
+                let mut code = 0_u32;
+                for _ in 0..digits {
+                    code = code * 16 + characters.next()?.1.to_digit(16)?;
+                }
+                if escape == 'x' && code >= 0x80 {
+                    return None;
+                }
+                out.push(char::from_u32(code)?);
+            }
+            other => out.push(other),
+        }
+    }
+    None
+}
+
 /// One switch a recipe asks, as its build's record says it: the entry it
 /// is held to and the value it must have there -- none where the record
 /// holds no entry for what is asked (a symbol not set, a definition not
@@ -663,6 +977,8 @@ pub(crate) enum Named {
     Make,
     /// Cargo's features.
     Cargo,
+    /// Go's build information.
+    Go,
 }
 
 /// `on` or off, as a record of two words says it.
@@ -682,6 +998,22 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
         (Named::Meson | Named::Make, _) => Some(chosen(toggle, "enabled", "disabled")),
         (Named::Cmake, _) => Some(chosen(toggle, "ON", "OFF")),
         (Named::Cargo, _) => toggle.turns_on().then(|| "enabled".to_owned()),
+        (Named::Go, toggle) => {
+            let (key, value) = match toggle {
+                Toggle::Set(name, value) => (format!("-X {name}"), value.to_string()),
+                Toggle::Enable(name) | Toggle::Disable(name)
+                    if name.as_str() == super::system::CGO =>
+                {
+                    ("CGO_ENABLED".to_owned(), chosen(toggle, "1", "0"))
+                }
+                other => (format!("tag {}", other.name()), "enabled".to_owned()),
+            };
+            return Ok(Requested {
+                switch: spelled.to_owned(),
+                key,
+                value: Some(value),
+            });
+        }
     };
     Ok(Requested {
         switch: spelled.to_owned(),
@@ -742,8 +1074,10 @@ impl Requested {
     }
 
     /// Every switch of `build` its record holds
-    /// ([`crate::system::Switch::held`]), and what the plan itself asks of
-    /// it: meson's `auto_features=disabled`. A switch the record holds no
+    /// ([`crate::system::Switch::held`]) -- and, of a Go string that is a
+    /// module's version or replacement, that module as the build took it
+    /// ([`crate::system::Switch::module`]) -- and what the plan itself asks
+    /// of it: meson's `auto_features=disabled`. A switch the record holds no
     /// form of, as its recipe says, is passed over.
     #[must_use]
     pub fn all(build: &Build) -> Vec<Self> {
@@ -755,12 +1089,10 @@ impl Requested {
                 value: Some("disabled".to_owned()),
             });
         }
-        requested.extend(
-            build
-                .switches()
-                .iter()
-                .filter_map(|switch| switch.held().ok().cloned()),
-        );
+        for switch in build.switches() {
+            requested.extend(switch.held().ok().cloned());
+            requested.extend(switch.module().cloned());
+        }
         requested
     }
 }
@@ -800,6 +1132,7 @@ fn word(format: Format, key: &str, value: Option<&str>) -> String {
         (Format::Kconfig, None) => format!("# CONFIG_{key} is not set"),
         (Format::Autoconf, None) if key.starts_with("define ") => "not defined".to_owned(),
         (Format::Cargo, None) => "not enabled".to_owned(),
+        (Format::Go, None) if key.starts_with("tag ") => "not enabled".to_owned(),
         (_, None) => format!("absent from {format}"),
     }
 }
@@ -1174,6 +1507,68 @@ mod tests {
         assert_eq!(read(Format::Cargo, "a v1.0.0\t\n"), BTreeMap::new());
     }
 
+    /// Requirement: Go's record is read whole, as `go version -m` prints it
+    /// (brief k3srecipe, item 2). Technique: equivalence partitioning --
+    /// two programs built alike, with each form of line and setting Go
+    /// writes. Oracle: Go's `runtime/debug.BuildInfo.String` and
+    /// `strconv.Quote`, whose output the record is.
+    #[test]
+    fn go_s_record_is_read_whole() {
+        let read = |format: Format, text: &str| -> BTreeMap<String, String> {
+            format.read(text).expect("a record").entries
+        };
+        let pairs = |list: &[(&str, &str)]| -> BTreeMap<String, String> {
+            list.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        // Go's record of two programs built alike: its Go, every setting by
+        // its key, each tag and each string the link sets apart -- the last
+        // of a name set twice, as Go's linker takes it -- a key and a value
+        // quoted as Go quotes a string; each module as the build took it,
+        // the replacement's version where one replaces it, none where a
+        // directory does, and the empty line Go ends a replaced module with
+        // no entry. The second program links a module the first does not.
+        let program = |file: &str, path: &str| {
+            format!(
+                "{file}: go1.26.12\n\tpath\t{path}\n\tmod\tex.com/m\t(devel)\t\n\
+                 \tdep\tex.com/d\tv1.0.0\th1:AA=\n\tdep\tex.com/r\tv1.0.0\n\
+                 \t=>\tex.com/s\tv1.1.0\th1:BB=\n\t\n\tbuild\t-buildmode=pie\n\
+                 \tbuild\t-ldflags=\"-X a.B=1 -X=a.C=2 --X a.B=3 '-X' a.D=4 -s\"\n\
+                 \tbuild\t-tags=x,y\n\tbuild\tCGO_ENABLED=1\n\
+                 \tbuild\tCGO_CFLAGS=\"-O2 -DA=\\\"b\\\" \\x41\\u00e9\\n\"\n\
+                 \tbuild\t\"a=b\"=c\n\tbuild\tGOAMD64=v3\n\
+                 \tbuild\tE=\"\\a\\b\\f\\r\\t\\v\\\\\\U0001F600\"\n"
+            )
+        };
+        let two = program("bin/a", "ex.com/m/a")
+            + &program("bin/b", "ex.com/m/b")
+                .replace("\tpath\tex.com/m/b\n", "\tpath\tex.com/m/b\n\tdep\tex.com/l\tv0.1.0\n\t=>\t../l\t\t\n\t\n\tdep\tex.com/e\tv2.0.0\th1:CC=\n");
+        assert_eq!(
+            read(Format::Go, &two),
+            pairs(&[
+                ("-X a.B", "3"),
+                ("-X a.C", "2"),
+                ("-X a.D", "4"),
+                ("-buildmode", "pie"),
+                ("-ldflags", "-X a.B=1 -X=a.C=2 --X a.B=3 '-X' a.D=4 -s"),
+                ("CGO_CFLAGS", "-O2 -DA=\"b\" A\u{e9}\n"),
+                ("CGO_ENABLED", "1"),
+                ("E", "\u{7}\u{8}\u{c}\r\t\u{b}\\\u{1f600}"),
+                ("GOAMD64", "v3"),
+                ("a=b", "c"),
+                ("go", "go1.26.12"),
+                ("module ex.com/d", "v1.0.0"),
+                ("module ex.com/e", "v2.0.0"),
+                ("module ex.com/r", "v1.1.0"),
+                ("replacement ex.com/l", "../l"),
+                ("replacement ex.com/r", "ex.com/s"),
+                ("tag x", "enabled"),
+                ("tag y", "enabled"),
+            ])
+        );
+    }
+
     /// Requirement: a record that is not one of its format is refused at
     /// the line where it stops being one (brief recipeeffective, item 2).
     /// Technique: equivalence partitioning -- one malformed line of each
@@ -1339,6 +1734,141 @@ mod tests {
                     .to_owned()
             )
         );
+    }
+
+    /// Requirement: as above, for the modules of Go's record: a module is
+    /// linked at a version and replaced right after it alone, and the
+    /// programs of one build link one version of it, replaced by one
+    /// module (k3srecipe review, finding 2). Technique: equivalence
+    /// partitioning and error guessing. Oracle: Go's
+    /// `runtime/debug.BuildInfo.String`, and minimal version selection's
+    /// one version of each module in a build list.
+    #[test]
+    fn go_s_record_links_one_version_of_each_module() {
+        for (text, line, says) in [
+            ("a: go1.26\n\tdep\tm\n", 2, "path, mod, dep"),
+            (
+                "a: go1.26\n\tpath\tp\n\t=>\ta\tv1\n",
+                3,
+                "after no module it replaces",
+            ),
+            (
+                "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\n\t\n\t=>\tb\tv2\n",
+                5,
+                "after no module it replaces",
+            ),
+            (
+                "a: go1.26\n\tdep\tm\tv1\nb: go1.26\n\tdep\tm\tv2\n",
+                4,
+                "two programs link otherwise",
+            ),
+            (
+                "a: go1.26\n\tdep\tm\tv1\n\t=>\tn\tv1\n\t\nb: go1.26\n\tdep\tm\tv1\n\t=>\to\tv1\n",
+                7,
+                "two programs link otherwise",
+            ),
+        ] {
+            let refused = Format::Go.read(text).expect_err(text);
+            let said = atomos_error::said(&refused);
+            assert_eq!(refused.line, line, "{text:?}: {said}");
+            assert!(said.contains(says), "{text:?}: {said}");
+        }
+    }
+
+    /// Requirement: as above, for Go's record: a line that is none of Go's,
+    /// a setting or a tag said twice, a quote not closed and a program
+    /// built otherwise than the first are refused at their line (brief
+    /// k3srecipe, item 2). Technique: equivalence partitioning and error
+    /// guessing. Oracle: Go's `runtime/debug.BuildInfo.String` and
+    /// `strconv.Quote`.
+    #[test]
+    fn go_s_record_is_refused_at_the_line_that_is_not_its_format_s() {
+        for (format, text, line, says) in [
+            (Format::Go, "", 1, "no program"),
+            (Format::Go, "bin/a go1.26\n", 1, "<file>: <its Go>"),
+            (Format::Go, "bin/a: 1.26\n", 1, "<file>: <its Go>"),
+            (Format::Go, ": go1.26\n", 1, "<file>: <its Go>"),
+            (Format::Go, "\tpath\ta\n", 1, "before its program"),
+            (Format::Go, "a: go1.26\n\tpath\n", 2, "path, mod, dep"),
+            (Format::Go, "a: go1.26\n\tbuilt\ta=b\n", 2, "path, mod, dep"),
+            (
+                Format::Go,
+                "a: go1.26\n\tpath\ta\n\t\n",
+                3,
+                "path, mod, dep",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\n\t\tb\n",
+                4,
+                "path, mod, dep",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\nb: go1.26\n\t\n",
+                5,
+                "path, mod, dep",
+            ),
+            (Format::Go, "a: go1.26\n\tbuild\tab\n", 2, "KEY=VALUE"),
+            (Format::Go, "a: go1.26\n\tbuild\t=b\n", 2, "KEY=VALUE"),
+            (Format::Go, "a: go1.26\n\tbuild\t\"a=b\n", 2, "KEY=VALUE"),
+            (Format::Go, "a: go1.26\n\tbuild\t\"a\"b=c\n", 2, "KEY=VALUE"),
+            (Format::Go, "a: go1.26\n\tbuild\ta=\"b\"c\n", 2, "KEY=VALUE"),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\ta=\"\\q\"\n",
+                2,
+                "KEY=VALUE",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\ta=\"\\x4\"\n",
+                2,
+                "KEY=VALUE",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\ta=\"\\x80\"\n",
+                2,
+                "KEY=VALUE",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\ta=\"\\ud800\"\n",
+                2,
+                "KEY=VALUE",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\ta=1\n\tbuild\ta=2\n",
+                3,
+                "twice",
+            ),
+            (Format::Go, "a: go1.26\n\tbuild\t-tags=x,x\n", 2, "twice"),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\t-ldflags=\"-X 'a=b\"\n",
+                2,
+                "not closed",
+            ),
+            (
+                Format::Go,
+                "a: go1.26\n\tbuild\ta=1\nb: go1.26\n\tbuild\ta=2\n",
+                3,
+                "built otherwise",
+            ),
+            (Format::Go, "a: go1.26\nb: go1.27\n", 2, "built otherwise"),
+        ] {
+            let refused = format.read(text).expect_err(text);
+            assert_eq!(
+                (refused.line, refused.format),
+                (line, format),
+                "{text:?}: {}",
+                atomos_error::said(&refused)
+            );
+            let said = atomos_error::said(&refused);
+            assert!(said.contains(says), "{text:?}: {said}");
+        }
     }
 
     /// Requirement: a switch the build took otherwise is refused where its

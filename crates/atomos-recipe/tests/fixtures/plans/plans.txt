@@ -81,6 +81,107 @@ output development directory /usr/lib/cmake/expat-2.11.0
 output development file /usr/share/doc/expat/AUTHORS 0644
 output development file /usr/share/doc/expat/changelog 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== k3s 1.37.4+k3s1 (v1.37.4+k3s1, go build, check: go test ./pkg/..., but github.com/k3s-io/k3s/pkg/agent/loadbalancer "its tests dial servers of their own on 127.0.0.1, and a build has no network: connect: network is unreachable", github.com/k3s-io/k3s/pkg/clientaccess "its tests fetch certificates from a server of their own on 127.0.0.1, and a build has no network: connect: network is unreachable", github.com/k3s-io/k3s/pkg/daemons/control "its server's test detects the node's address by the default route, and a build has no network, so no route: it waits 60 s a time for one, and Test_UnitServer fails after 244 s", github.com/k3s-io/k3s/pkg/etcd "its tests take the host's address from its default route, and a build has no network, so no route: panic: no default routes found in /proc/net/route or /proc/net/ipv6_route", github.com/k3s-io/k3s/pkg/etcd/s3 "its tests dial a server of their own on localhost, and a build has no network: connect: cannot assign requested address", github.com/k3s-io/k3s/pkg/etcd/store "its tests dial an etcd on 127.0.0.1:2379, and a build has no network (network is unreachable), and give their files to a user a build's namespace does not map (chown: invalid argument)", github.com/k3s-io/k3s/pkg/flock "Test_UnitFlock reads its lock back with lsof (pkg/flock/flock_unix_test.go:29), which is no input of this build; on a build VM without lsof it fails on the host's network as well: CheckLock() = false")
+switch CGO_ENABLED=1 -- scripts/build:185@v1.37.4+k3s1 -- upstream scripts/build:185@v1.37.4+k3s1 -- held: CGO_ENABLED 1
+switch ctrd -- scripts/build:90@v1.37.4+k3s1 pkg/containerd/main.go:1@v1.37.4+k3s1 -- upstream scripts/build:90@v1.37.4+k3s1 -- held: tag ctrd enabled
+switch netcgo -- scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:90@v1.37.4+k3s1 -- held: tag netcgo enabled
+switch osusergo -- scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:90@v1.37.4+k3s1 -- held: tag osusergo enabled
+switch urfave_cli_no_docs -- scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:90@v1.37.4+k3s1 -- held: tag urfave_cli_no_docs enabled
+switch sqlite_unlock_notify -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_unlock_notify enabled
+switch sqlite_vtable -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_vtable enabled
+switch sqlite_stat4 -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_stat4 enabled
+switch sqlite_preupdate_hook -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_preupdate_hook enabled
+switch sqlite_math_functions -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_math_functions enabled
+switch sqlite_dbstat -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_dbstat enabled
+switch sqlite_column_metadata -- scripts/build:67@v1.37.4+k3s1 scripts/build:90@v1.37.4+k3s1 -- upstream scripts/build:67@v1.37.4+k3s1 -- held: tag sqlite_column_metadata enabled
+switch no_cri_dockerd -- scripts/build:110@v1.37.4+k3s1 pkg/agent/cridockerd/nocridockerd.go:1-13@v1.37.4+k3s1 -- decision 0300 -- held: tag no_cri_dockerd enabled
+switch -X github.com/k3s-io/k3s/pkg/version.Version=v1.37.4+k3s1 -- scripts/build:24@v1.37.4+k3s1 scripts/version.sh:94@v1.37.4+k3s1 -- upstream scripts/build:24@v1.37.4+k3s1 -- held: -X github.com/k3s-io/k3s/pkg/version.Version v1.37.4+k3s1 -- the release's tag
+switch -X github.com/k3s-io/k3s/pkg/version.GitCommit=75430119 -- scripts/build:25@v1.37.4+k3s1 -- upstream scripts/build:25@v1.37.4+k3s1 -- held: -X github.com/k3s-io/k3s/pkg/version.GitCommit 75430119 -- the first 8 digits of the release's commit
+switch -X k8s.io/client-go/pkg/version.gitVersion=v1.37.4+k3s1 -- scripts/build:27@v1.37.4+k3s1 -- upstream scripts/build:27@v1.37.4+k3s1 -- held: -X k8s.io/client-go/pkg/version.gitVersion v1.37.4+k3s1 -- the release's tag
+switch -X k8s.io/client-go/pkg/version.gitCommit=7543011913203918f19d4049d8cc58ab42d67605 -- scripts/build:28@v1.37.4+k3s1 -- upstream scripts/build:28@v1.37.4+k3s1 -- held: -X k8s.io/client-go/pkg/version.gitCommit 7543011913203918f19d4049d8cc58ab42d67605 -- the release's commit
+switch -X k8s.io/client-go/pkg/version.gitTreeState=clean -- scripts/build:29@v1.37.4+k3s1 scripts/git_version.sh:4@v1.37.4+k3s1 -- upstream scripts/build:29@v1.37.4+k3s1 -- held: -X k8s.io/client-go/pkg/version.gitTreeState clean
+switch -X k8s.io/client-go/pkg/version.buildDate=2026-12-10T20:42:59Z -- scripts/build:21@v1.37.4+k3s1 scripts/build:30@v1.37.4+k3s1 -- decision Q-277 -- held: -X k8s.io/client-go/pkg/version.buildDate 2026-12-10T20:42:59Z -- the release's date
+switch -X k8s.io/component-base/version.gitVersion=v1.37.4+k3s1 -- scripts/build:32@v1.37.4+k3s1 -- upstream scripts/build:32@v1.37.4+k3s1 -- held: -X k8s.io/component-base/version.gitVersion v1.37.4+k3s1 -- the release's tag
+switch -X k8s.io/component-base/version.gitCommit=7543011913203918f19d4049d8cc58ab42d67605 -- scripts/build:33@v1.37.4+k3s1 -- upstream scripts/build:33@v1.37.4+k3s1 -- held: -X k8s.io/component-base/version.gitCommit 7543011913203918f19d4049d8cc58ab42d67605 -- the release's commit
+switch -X k8s.io/component-base/version.gitTreeState=clean -- scripts/build:34@v1.37.4+k3s1 scripts/git_version.sh:4@v1.37.4+k3s1 -- upstream scripts/build:34@v1.37.4+k3s1 -- held: -X k8s.io/component-base/version.gitTreeState clean
+switch -X k8s.io/component-base/version.buildDate=2026-12-10T20:42:59Z -- scripts/build:21@v1.37.4+k3s1 scripts/build:35@v1.37.4+k3s1 -- decision Q-277 -- held: -X k8s.io/component-base/version.buildDate 2026-12-10T20:42:59Z -- the release's date
+switch -X sigs.k8s.io/cri-tools/pkg/version.Version=v1.37.0-k3s1 -- scripts/build:37@v1.37.4+k3s1 scripts/version.sh:27@v1.37.4+k3s1 go.mod:72@v1.37.4+k3s1 -- upstream scripts/build:37@v1.37.4+k3s1 -- held: -X sigs.k8s.io/cri-tools/pkg/version.Version v1.37.0-k3s1; module sigs.k8s.io/cri-tools v1.37.0-k3s1
+switch -X github.com/containerd/containerd/v2/version.Version=v2.3.8-k3s1 -- scripts/build:39@v1.37.4+k3s1 scripts/version.sh:22@v1.37.4+k3s1 go.mod:11@v1.37.4+k3s1 -- upstream scripts/build:39@v1.37.4+k3s1 -- held: -X github.com/containerd/containerd/v2/version.Version v2.3.8-k3s1; module github.com/containerd/containerd/v2 v2.3.8-k3s1
+switch -X github.com/containerd/containerd/v2/version.Package=github.com/k3s-io/containerd/v2 -- scripts/build:40@v1.37.4+k3s1 scripts/version.sh:21@v1.37.4+k3s1 go.mod:11@v1.37.4+k3s1 -- upstream scripts/build:40@v1.37.4+k3s1 -- held: -X github.com/containerd/containerd/v2/version.Package github.com/k3s-io/containerd/v2; replacement github.com/containerd/containerd/v2 github.com/k3s-io/containerd/v2
+switch -X github.com/cloudnativelabs/kube-router/v2/pkg/version.Version=v2.12.1-k3s1 -- scripts/build:48@v1.37.4+k3s1 scripts/version.sh:62@v1.37.4+k3s1 go.mod:9@v1.37.4+k3s1 -- upstream scripts/build:48@v1.37.4+k3s1 -- held: -X github.com/cloudnativelabs/kube-router/v2/pkg/version.Version v2.12.1-k3s1; module github.com/cloudnativelabs/kube-router/v2 v2.12.1-k3s1
+switch -X github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate=2026-12-10T20:42:59Z -- scripts/build:21@v1.37.4+k3s1 scripts/build:49@v1.37.4+k3s1 -- decision Q-277 -- held: -X github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate 2026-12-10T20:42:59Z -- the release's date
+switch -X go.etcd.io/etcd/api/v3/version.GitSHA=HEAD -- scripts/build:55@v1.37.4+k3s1 -- upstream scripts/build:55@v1.37.4+k3s1 -- held: -X go.etcd.io/etcd/api/v3/version.GitSHA HEAD
+switch -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage=rancher/klipper-helm:v0.14.2-build20261207 -- scripts/build:57@v1.37.4+k3s1 scripts/version.sh:87@v1.37.4+k3s1 -- upstream scripts/build:57@v1.37.4+k3s1 -- held: -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage rancher/klipper-helm:v0.14.2-build20261207
+environment SOURCE_DATE_EPOCH=1796935379
+environment CC=clang
+environment CXX=clang++
+environment CGO_ENABLED=1
+environment CGO_CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CGO_CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DISABLE_INTRINSIC -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBPAGE_VTAB -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_MEMORY_MANAGEMENT -DSQLITE_ENABLE_OFFSET_SQL_FUNC -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_RBU -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_STAT4 -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_LIKE_DOESNT_MATCH_BLOBS -DSQLITE_THREADSAFE=1 -DSQLITE_WITHOUT_ZONEMALLOC
+environment CGO_LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment GOOS=linux
+environment GOARCH=amd64
+environment GOAMD64=v3
+environment GOTOOLCHAIN=local
+environment GOENV=off
+environment GOPROXY=file:///modules
+environment GOSUMDB=off
+environment GOPATH=/build/go
+environment GOCACHE=/build/go-cache
+environment GOFLAGS=-modcacherw
+run in /source: cp -R manifests/. pkg/deploy/embed
+run in /source: go build -buildmode=pie -buildvcs=false -tags=ctrd,netcgo,osusergo,urfave_cli_no_docs,sqlite_unlock_notify,sqlite_vtable,sqlite_stat4,sqlite_preupdate_hook,sqlite_math_functions,sqlite_dbstat,sqlite_column_metadata,no_cri_dockerd '-ldflags=-X github.com/k3s-io/k3s/pkg/version.Version=v1.37.4+k3s1 -X github.com/k3s-io/k3s/pkg/version.GitCommit=75430119 -X k8s.io/client-go/pkg/version.gitVersion=v1.37.4+k3s1 -X k8s.io/client-go/pkg/version.gitCommit=7543011913203918f19d4049d8cc58ab42d67605 -X k8s.io/client-go/pkg/version.gitTreeState=clean -X k8s.io/client-go/pkg/version.buildDate=2026-12-10T20:42:59Z -X k8s.io/component-base/version.gitVersion=v1.37.4+k3s1 -X k8s.io/component-base/version.gitCommit=7543011913203918f19d4049d8cc58ab42d67605 -X k8s.io/component-base/version.gitTreeState=clean -X k8s.io/component-base/version.buildDate=2026-12-10T20:42:59Z -X sigs.k8s.io/cri-tools/pkg/version.Version=v1.37.0-k3s1 -X github.com/containerd/containerd/v2/version.Version=v2.3.8-k3s1 -X github.com/containerd/containerd/v2/version.Package=github.com/k3s-io/containerd/v2 -X github.com/cloudnativelabs/kube-router/v2/pkg/version.Version=v2.12.1-k3s1 -X github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate=2026-12-10T20:42:59Z -X go.etcd.io/etcd/api/v3/version.GitSHA=HEAD -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage=rancher/klipper-helm:v0.14.2-build20261207' -o bin/k3s ./cmd/server
+capture in /source: go version -m bin/k3s into /effective/go-build-information
+capture in /source: go tool nm bin/k3s into /effective/go-symbols-k3s
+hold /effective/go-build-information, Go's build information, to the switches asked, and /effective/go-symbols-k3s, the symbols, to every string the link sets naming a variable, and keep what it took as /effective/switches:
+    CGO_ENABLED 1
+    tag ctrd enabled
+    tag netcgo enabled
+    tag osusergo enabled
+    tag urfave_cli_no_docs enabled
+    tag sqlite_unlock_notify enabled
+    tag sqlite_vtable enabled
+    tag sqlite_stat4 enabled
+    tag sqlite_preupdate_hook enabled
+    tag sqlite_math_functions enabled
+    tag sqlite_dbstat enabled
+    tag sqlite_column_metadata enabled
+    tag no_cri_dockerd enabled
+    -X github.com/k3s-io/k3s/pkg/version.Version v1.37.4+k3s1
+    -X github.com/k3s-io/k3s/pkg/version.GitCommit 75430119
+    -X k8s.io/client-go/pkg/version.gitVersion v1.37.4+k3s1
+    -X k8s.io/client-go/pkg/version.gitCommit 7543011913203918f19d4049d8cc58ab42d67605
+    -X k8s.io/client-go/pkg/version.gitTreeState clean
+    -X k8s.io/client-go/pkg/version.buildDate 2026-12-10T20:42:59Z
+    -X k8s.io/component-base/version.gitVersion v1.37.4+k3s1
+    -X k8s.io/component-base/version.gitCommit 7543011913203918f19d4049d8cc58ab42d67605
+    -X k8s.io/component-base/version.gitTreeState clean
+    -X k8s.io/component-base/version.buildDate 2026-12-10T20:42:59Z
+    -X sigs.k8s.io/cri-tools/pkg/version.Version v1.37.0-k3s1
+    module sigs.k8s.io/cri-tools v1.37.0-k3s1
+    -X github.com/containerd/containerd/v2/version.Version v2.3.8-k3s1
+    module github.com/containerd/containerd/v2 v2.3.8-k3s1
+    -X github.com/containerd/containerd/v2/version.Package github.com/k3s-io/containerd/v2
+    replacement github.com/containerd/containerd/v2 github.com/k3s-io/containerd/v2
+    -X github.com/cloudnativelabs/kube-router/v2/pkg/version.Version v2.12.1-k3s1
+    module github.com/cloudnativelabs/kube-router/v2 v2.12.1-k3s1
+    -X github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate 2026-12-10T20:42:59Z
+    -X go.etcd.io/etcd/api/v3/version.GitSHA HEAD
+    -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage rancher/klipper-helm:v0.14.2-build20261207
+test in /source: go test -buildmode=pie -tags=ctrd,netcgo,osusergo,urfave_cli_no_docs,sqlite_unlock_notify,sqlite_vtable,sqlite_stat4,sqlite_preupdate_hook,sqlite_math_functions,sqlite_dbstat,sqlite_column_metadata,no_cri_dockerd with each package go list -tags=ctrd,netcgo,osusergo,urfave_cli_no_docs,sqlite_unlock_notify,sqlite_vtable,sqlite_stat4,sqlite_preupdate_hook,sqlite_math_functions,sqlite_dbstat,sqlite_column_metadata,no_cri_dockerd ./pkg/... prints, held to print each of these, which it leaves out:
+    github.com/k3s-io/k3s/pkg/agent/loadbalancer
+    github.com/k3s-io/k3s/pkg/clientaccess
+    github.com/k3s-io/k3s/pkg/daemons/control
+    github.com/k3s-io/k3s/pkg/etcd
+    github.com/k3s-io/k3s/pkg/etcd/s3
+    github.com/k3s-io/k3s/pkg/etcd/store
+    github.com/k3s-io/k3s/pkg/flock
+install /source/bin/k3s as /destination/usr/bin/k3s 0755
+link /destination/usr/bin/containerd -> k3s
+separate the debug information of every ELF file under /destination
+output runtime file /usr/bin/k3s 0755
+output runtime link /usr/bin/containerd -> k3s
+effective /effective/switches read from /effective/go-build-information, Go's build information
 == libbz2-rs 0.2.8 (v0.2.8, cargo build, check: none: the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
 environment SOURCE_DATE_EPOCH=1797362862
 environment CC=clang

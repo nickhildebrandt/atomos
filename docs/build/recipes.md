@@ -8,7 +8,8 @@ under `crates/atomos-recipe/data/recipes/`, read by the crate
 `atomos-recipe`, which owns the format; `atomos_engine::release` is the one
 verifier of a release. The three that proved the format are OpenSSL 3.5.10,
 util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library; the core
-libraries of roadmap M24.18 followed ("The core libraries", below).
+libraries of roadmap M24.18 followed ("The core libraries", below); k3s
+v1.37.4+k3s1 is the first Go recipe ("Go, and k3s", below).
 
 ```text
 recipe file ──read──▶ Recipe ──plan(line)──▶ Plan ──key(line, inputs)──▶ key
@@ -28,9 +29,9 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70, and `unread`, why its record is not held. |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch) or `go` -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70, and `unread`, why its record is not held. |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
-| `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart`, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
+| `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart`, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). A Go build's may instead be its tests (`go:`): of every package a pattern of its directory names (`packages: ./pkg/...`), as `go list` lists them with the build's tags, but those it excepts, each by its import path with its reason (`except:`) -- so that a package the release adds later is tested by itself, and the build fails where an excepted package is no longer listed. |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
@@ -49,6 +50,7 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` |
 | cargo | feature `x` | `default` only: `--no-default-features` | -- |
 | kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` |
+| go | the build tag `x`; `cgo`: `CGO_ENABLED=1` | `cgo` only: `CGO_ENABLED=0` | `-X x=v`, a string its link sets |
 
 A string option that a project reads as "nothing" -- systemd's
 `dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
@@ -160,6 +162,7 @@ real builds wrote ("What was read back", below).
 | make (OpenSSL) | what `perl configdata.pm --options` prints, captured into `/effective/configdata-options` | its feature, enabled or disabled | -- |
 | cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
+| go | what `go version -m` prints of every program built, captured into `/effective/go-build-information` after the build: the record the go command embeds in each program; and what `go tool nm` prints of each, `/effective/go-symbols-<name>` | `CGO_ENABLED`, each build tag, each string `-ldflags` has the link set (`-X`) -- and the variable each string names, a data symbol of one of the programs: Go's record keeps `-ldflags` as given, and Go's linker ignores a string that names no variable without a word | `CGO_ENABLED` from the recipe's `cgo` switch, which every Go recipe has: Go's own default is whether the host has a C compiler |
 
 Where a record holds no form of a switch the golden says so beside it:
 OpenSSL's names features, not values, so where `--openssldir` points is
@@ -228,7 +231,8 @@ runs one reads.
 Each record and log atomos reads is a parser, with a fuzz target each
 (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
 `read_openssl_options`, `read_cmake_cache`, `read_cargo_tree`,
-`read_meson_log`) seeded from the real records below; cargo tree's answer has one reader,
+`read_go_build_information`, `read_go_symbols`, `read_meson_log`)
+seeded from the real records below; cargo tree's answer has one reader,
 `atomos_cargo::tree`, the CI's resolved features and the recipe alike.
 
 **Who reads them.** The effective switches are read by later steps of the
@@ -393,6 +397,26 @@ address is where the moment is cited, and that moment is cited, not
 verified. The three recipes' moments were read
 with `gpg --list-packets` from each project's own signature on 2026-12-24.
 
+**The commit and the date an archive carries.** A forge's archive of a
+tag, made by `git archive`, names the tag's commit in its pax global
+header (`comment=`, what `git get-tar-commit-id` prints) and gives every
+entry the commit's time. A source of another kind than a signed tag or a
+branch's `commit`, which name their commit themselves, may name both
+(`revision`, `date`), so that a switch takes them from the release
+rather than writing them; `release::verify` holds the archive to both
+whenever it is fetched -- the commit its global header names, every
+member's time -- so that a bump of the pin that leaves either behind is
+refused. By hand, the same:
+
+```text
+zcat <archive> | git get-tar-commit-id
+tar --full-time -tvzf <archive>   # every entry's time, to the second
+```
+
+For k3s v1.37.4+k3s1 the commit is `7543011913203918f19d4049d8cc58ab42d67605`
+and every entry is of `2026-12-10T20:42:59Z` (2026-12-25). A signed tag
+names its commit itself; its source names none beside it.
+
 ## The compiler
 
 Clang builds a recipe's C and C++ by default; GCC only where the project
@@ -433,9 +457,28 @@ flag of its own.
   `-Wl,--as-needed`. No LTO, no PGO.
 - **Rust**: the workspace's own `[profile.release]`, set through cargo's
   `CARGO_PROFILE_RELEASE_*` variables; a test holds the two equal.
+- **Go**: `go build -buildmode=pie`, a position-independent program,
+  which Go's own default for linux/amd64 is not; its debug information is
+  kept and separated as C's is, not stripped by `-ldflags=-s -w`. Where a
+  Go recipe builds with cgo, its C takes the C half through `CGO_CFLAGS`,
+  `CGO_CXXFLAGS` and `CGO_LDFLAGS`, which the program's external link takes
+  too; the definitions the release's build gives its C (`-DNAME`,
+  `-DNAME=VALUE`, nothing else) follow the profile's flags. No
+  `-trimpath`: given it, Go leaves `-ldflags` out of the program's record
+  (measured, "Go, and k3s"), so the strings the link sets could not be
+  held; the plan's fixed places -- and the toolchain's one place, M24.5's
+  -- make every build's paths the same instead. A Go recipe departs only
+  in `-buildmode=`, `-gcflags=` and `-asmflags=`: the flags the plan
+  gives itself, where modules come from (`-mod`) and what the record keeps
+  (`-trimpath`) are no recipe's. Its cgo's C takes the C half unchanged.
+  A program built with cgo is linked by Clang with the profile's
+  `-z relro -z now`; one built without cgo is linked by Go's own linker,
+  which marks it PIE but sets no `BIND_NOW` (measured), and the first such
+  recipe settles that.
 - **The processor's level** is atomos's one baseline, x86-64-v3
   (`atomos_hardware::level::BASELINE`, decision 0301): `-march=x86-64-v3`
-  first on every compile line, `-C target-cpu=x86-64-v3` for Rust. A setting that chooses a processor
+  first on every compile line, `-C target-cpu=x86-64-v3` for Rust,
+  `GOAMD64=v3` for Go. A setting that chooses a processor
   (`-march`, `-mtune`, `-mcpu`, `target-cpu`) or its features (any `-m`
   machine option, `target-feature`) does not parse in a recipe.
   The kernel takes no level: Linux 7.3 has no Kconfig symbol for one, and
@@ -658,6 +701,228 @@ Until images leave Debian's archive (stage B5) an image's date stays the
 Debian release suite's (Q-277; the coordinator's ruling 6 of 2026-12-24);
 the signer's deployment (M2.14), the publication of the notes (M0.88) and
 the lock list's pin of an index wait on their blocks.
+
+## Go, and k3s
+
+The owner's rule (D-20261224-0014): Clang and LLVM and Rust are fetched
+finished, every other project is built. Go is a project like any other, so
+atomos builds it, and k3s with it, from their releases; no finished Go is
+taken, and no exception beside Clang and Rust is needed.
+
+**Go from its source.** Go's toolchain is written in Go; the last release
+whose compiler is written in C is Go 1.4, and each later one needs an
+older Go to build it -- Go 1.N one of 1.M, M being N-2 rounded down to an
+even number, from 1.22 on (go.dev/doc/install/source, "Install Go compiler
+binaries for bootstrap"). So Go is to come by Go's own documented chain,
+each link its official source release -- the chain's recipes wait for the
+toolchain's row, M24.5, which carries them since 2026-12-25; what stands
+today is the chain built by hand on a build VM, by the commands its
+recipes will run ("What was read back", below):
+
+| Link | Built by | How its project vouches for it |
+| --- | --- | --- |
+| `go1.4-bootstrap-20171003` (Go 1.4 with the fixes to build it on newer systems) | the line's Clang, `CGO_ENABLED=0 ./make.bash` | none: no signature is published beside it; atomos's checksum `f4ff5b5e…` |
+| Go 1.17.13 | Go 1.4 | an OpenPGP signature (`.asc`) by Google's release key, `EB4C 1BFD 4F04 2F6D DDCC EC91 7721 F63B D38B 4796` |
+| Go 1.20.14 | Go 1.17.13 | the same key |
+| Go 1.22.12 | Go 1.20.14 | the same key |
+| Go 1.24.13 | Go 1.22.12 | the same key |
+| Go 1.26.12, the Go k3s's `go.mod` names | Go 1.24.13 | the same key |
+
+GCC's `gccgo` was the other way the documentation names: it would add Go's
+front end and its library to every build of the line's GCC (M24.5), whose
+library is a Go 1.18 one, and still need the chain from Go 1.20 on; the
+chain from C needs only the compiler the line has. Since Go 1.21 a Go
+toolchain's bytes do not depend on the Go that built it, which Go's own
+`gorebuild` relies on, and the chain's last link shows it: built with the
+C compiler Go names by default, its archive is Google's signed one byte
+for byte, so no link of the chain, the unsigned first one included,
+reached it ("What was read back", below). The chain's recipes are to be
+the line's toolchain's (M24.5), beside GCC -- a toolchain recipe ships
+nothing into an image, which the format of a recipe here requires -- and
+that row is to build the last link so and hold it to Google's archive: a
+check of the whole chain for one comparison. The plan of every Go recipe
+names its C compiler itself, so the default written into the toolchain
+decides nothing.
+
+**The `go` kind.** A Go recipe names its main module's directory (the
+release's top where it names none), its `programs` -- each main package
+and the file the build makes, in the module's `bin` -- what the release's
+own build lays into the tree a program embeds (`embedded`: k3s's build
+copies its `manifests` into `pkg/deploy/embed`), the C definitions its
+build gives cgo (`definitions`), and its switches: whether it builds with
+cgo, which every Go recipe says, the build tags, and the strings its link
+sets. Every path it names is one inside the release -- relative, no `..`,
+not beginning with `-` -- and a program's package a directory of the main
+module (`.` or `./…`), so that no package is read as an option of `go
+build` or taken from another module, and no copy leaves the module. A string that k3s's own build reads
+from its git checkout takes it from the release instead (`release: tag`,
+`commit` with the `digits` it keeps, or `date`): the recipe's tag, and
+the commit and date its source names -- what the forge's archive of the tag
+carries, its pax header's `comment` and every member's time, to which the
+release's verification holds the archive -- so that a bump of the pin
+(M24.12) changes them all, and one that leaves them behind is refused. A string
+that is a module's version, or the module that replaces it, says which
+(`module: {version: …}` or `{replacement: …}`) and is held to what Go's
+record says the build took of it, so that a bump whose `go.mod` moves the
+module fails where the string stayed behind. The plan:
+
+- builds with the Go of its environment and no other (`GOTOOLCHAIN=local`:
+  a `go.mod` asking a newer Go fails rather than fetching one), reads no
+  person's settings (`GOENV=off`), builds for linux/amd64 at the line's
+  level (`GOAMD64=v3`), and keeps its caches in the build directory, its
+  module cache writable (`GOFLAGS=-modcacherw`) so that the directory can
+  be removed;
+- takes the modules from `/modules` alone, laid as a module proxy's files
+  (`GOPROXY=file:///modules`), with no checksum database, which is the
+  network (`GOSUMDB=off`): the go command itself holds every module it
+  unpacks to its hash in the release's own `go.sum` and fails where one
+  differs or is missing. The source's pin covers `go.sum`, so the recipe
+  pins every module through it, as cargo's lock does a crate's. The
+  facility (M24.4) lays them from the source store, each module's archive
+  fetched once by its path and version as `go.sum` lists them -- what
+  `go mod download` does -- and kept by both; that the archive is the one
+  `go.sum` names, the go command checks as it unpacks it;
+- runs `go build -buildmode=pie -buildvcs=false -tags=… -ldflags='-X …'
+  -o bin/<name> <package>` for each program, then captures `go version -m`
+  of all of them, Go's record of each build, and `go tool nm` of each, and
+  holds the record to the switches and every string the link sets to a
+  variable of a program, looked up by the name the linker gives it
+  (`gopkg.in/yaml%2ev3.X`; `atomos_recipe::symbols`). A tag is held as the
+  go command was given it: whether a file of the build names it, Go's
+  record cannot tell, so a recipe's tags are measured when it is written
+  (k3s's below), and a hold of each tag to the files it chooses -- what
+  `go list -deps` lists with it and without it -- is the kind's next step,
+  still to do (roadmap M24.74);
+- runs its check, where it is Go's tests (`check: go:`), as `go list` of
+  the pattern with the build's tags, holding what it lists to holding
+  each excepted package, then `go test` of every other one, built as the
+  programs are (the profile's `-buildmode=pie`, the build's tags) -- the
+  tests of what was built, a package the release adds included; where no
+  package is left it fails, since `go test` given none would test the
+  directory's own. Only a pattern of every package below a directory
+  (`/...`) may except any;
+- installs nothing itself: as with cargo, each file the recipe ships says
+  where the build left it (`from: bin/k3s`).
+
+**What k3s's build pulls in, and what atomos does with each.** k3s's
+release builds with `scripts/download`, `scripts/build` and
+`scripts/package-cli`, in a container of Alpine's Go (its `Dockerfile`),
+statically against musl:
+
+| Part | In k3s's release | atomos |
+| --- | --- | --- |
+| k3s's one program: server, agent, `kubectl`, `crictl`, `ctr`, containerd in its process (`ctrd`), etcd, flannel, kine, kube-router's network policy, the Helm controller, and Kubernetes 1.37.4 | Go modules its `go.sum` pins, k3s's own forks among them (`k3s-io/kubernetes`, `k3s-io/containerd` v2.3.8-k3s1, `k3s-io/etcd` v3.7.4-k3s1, `k3s-io/kube-router`, `k3s-io/cadvisor`, `k3s-io/cri-tools`) | built from source here, by the recipe `k3s` |
+| cri-dockerd, the CRI of Docker | linked into the program on Linux | left out by k3s's own tag `no_cri_dockerd` (`pkg/agent/cridockerd/nocridockerd.go`), which its Windows build sets: atomos runs no Docker (decision 0300, point 10: unneeded parts out) |
+| SELinux support | the tag `selinux`, which the release's `Dockerfile` sets | not set: atomos confines with AppArmor (0300, point 7), whose support containerd links in without a tag (measured, below) |
+| `containerd-shim-runc-v2` | built from `k3s-io/containerd` v2.3.8-k3s1, cloned, its `go.mod` edited and tidied with the network | to be built here from the same release, unedited (still to do, roadmap M24.74) |
+| runc v1.6.0 | cloned, its `go.mod` edited and tidied, built with cgo and libseccomp | to be built here from runc's signed release with its own vendored modules (still to do, roadmap M24.74); libseccomp is a recipe of the base (corelibs) |
+| The CNI plugins | `rancher/plugins` v1.9.1-k3s1, a fork made one program, with `flannel-io/cni-plugin` v1.9.0-flannel1 renamed into it by `sed` | to be built here from `containernetworking/plugins`' and flannel's own releases, each plugin a program of its own, unedited (still to do, roadmap M24.74): k3s finds them by `PATH` (`pkg/executor/embed/embed.go:173-185`) |
+| k3s-root v0.15.5 | a finished base system its build downloads: BusyBox, GNU coreutils, findutils, iproute2's `ip`, util-linux's `blkid`, `losetup` and `nsenter`, iptables with ebtables and arptables (legacy and nft), `nft`, `ipset`, `conntrack`, `ethtool`, `pigz`, `slirp4netns`, `fuse-overlayfs`, and a shell script that picks iptables' backend | left out, as every finished base is (0300, point 2): what k3s runs of it on a member is the base's -- the commands of 0299 and M24.19 -- or a recipe of the base where none is yet: iptables with the nft backend alone, `ipset` and `conntrack` (still to do, roadmap M24.74); BusyBox, rootless k3s's `slirp4netns` and `fuse-overlayfs`, `pigz`, the legacy backends and the script are not built |
+| The charts of Traefik and the Gateway API | downloaded from k3s.io into the program | left out: atomos turns off Traefik, the Gateway API's definitions and the Helm controller on every member (the cluster's module) |
+| The manifests (CoreDNS, local storage, metrics server, role bindings, the cloud controller's, the runtime classes) | in the release, copied into the program | embedded as k3s's build does; the bundled components are off at run time, the bindings and classes k3s needs are applied |
+| The images k3s pulls at its first start (`k3s-images.txt`): the pause image, klipper-helm, CoreDNS, local-path-provisioner, metrics-server, Traefik, klipper-lb, BusyBox | from Docker Hub | none pulled: the bundled components are off and no registry is asked; the sandbox's pause image remains, which the cluster's images build from Kubernetes's own `build/pause/linux/pause.c` (M5.9) |
+| The self-extracting program of the release (`cmd/k3s`) with its data | what the release ships | not built: the image lays the program and its link `containerd`, which k3s runs by `PATH` (`pkg/agent/containerd/config_linux.go:40`); nothing is unpacked into the member's data, which then holds nothing to run |
+| SQLite, through kine | its amalgamation compiled by cgo with the release's definitions | compiled as k3s compiles it, though a member never stores in it (embedded etcd always, Q-580): the fifth thing decision 0300's point 3 keeps, held by kine through go-sqlite3; once the base has a SQLite of its own (Chromium's NSS needs one), go-sqlite3's own tag `libsqlite3` links that one instead (still to do, roadmap M24.74) |
+
+How a release's build is followed, and where it is not: every tag and
+every string k3s's `scripts/build` gives its program is a switch, cited
+there, but four kinds. The tags `providerless`, `apparmor` and `seccomp`
+(`scripts/build:90, 96`), which no file of a package the program builds
+names (measured): they are no switch of this program. The strings of the
+CNI plugins and of cri-dockerd
+(`scripts/build:42-46, 51-53`): k3s gives every program it builds the same
+strings, and these name variables only its other programs have -- none is
+a symbol of this one (measured) -- so they are no switch of it, and the
+hold refuses a string that names no variable. `-ldflags=-s -w`: the
+profile keeps the debug information and separates it. And the build date,
+which k3s takes from the clock and atomos from the release's commit
+(`2026-12-10T20:42:59Z`; Q-277 as amended: a recipe's epoch is its
+upstream release's date). It links dynamically
+against the base's glibc rather than statically against musl, which the
+owner refused (D-20261224-0200). The release's own `.go` files are not
+edited, and its `go.mod` is not tidied: k3s's build tidies the satellites'
+modules with the network, which atomos's does not.
+
+**What was read back.** On a build VM (atomos-build14, 2026-12-25, a
+loaded machine; Debian's Clang 19.1.7 and GCC 14.2 standing in for the
+line's):
+
+- The chain, each link `./make.bash` of its release with the one before:
+  Go 1.4 in 14 s, 1.17.13 in 76 s, 1.20.14 in 67 s, 1.22.12 in 82 s,
+  1.24.13 in 95 s, 1.26.12 in 158 s. The five signatures are good by
+  Google's key; `go1.4-bootstrap-20171003.tar.gz.asc` does not exist.
+- Go 1.26.12's `./make.bash -distpack`: its source archive is Google's
+  (`7ba849c2…`). Built with the default C compiler, its linux-amd64
+  archive is Google's signed `go1.26.12.linux-amd64.tar.gz` byte for byte
+  (`625e6b3f…`). Built with `CC=clang`, it differs only in the C compiler
+  the build writes in as the default (`zdefaultcc.go`, and so `bin/go` and
+  the `cgo` tool); with `CGO_ENABLED=0`, every tool differs, Google's
+  being built with cgo.
+- k3s v1.37.4+k3s1: the 470 module archives its `go.sum` pins (419 MB),
+  fetched once as a module proxy's files (`go mod download` from
+  `proxy.golang.org`), then the plan's `go build` offline from them -- 1
+  to 8 minutes, by the machine's load. The program
+  is 444 MB with its debug information, needs `libc.so.6` and `libm.so.6`
+  alone, and is PIE with RELRO, `BIND_NOW` and a stack not executable;
+  `k3s --version` says `k3s version v1.37.4+k3s1 (75430119)`.
+- Built twice in one place from empty caches with the recipe's own
+  switches (12 tags, 17 strings; 2026-12-25, after the review), the two
+  programs are identical (`5435c9a6…`), as two built with all of
+  `scripts/build`'s tags and strings were before (`4d93c3d9…`). Built in
+  two directories, they differ: Go writes the path of every source file,
+  the module cache's among them, into the program's line table
+  (`.gopclntab`), which the program keeps when its debug information is
+  separated -- 12,787 such paths in the program without it -- and into the
+  debug information as well. The plan's fixed places (`/source`,
+  `/build/go`) keep them the same; `-trimpath`, which would drop them, is
+  not used (the profile, above).
+- Of `scripts/build`'s 25 strings, 8 -- the CNI plugins' and
+  cri-dockerd's -- name no symbol of the program (`go tool nm`); of its 15
+  tags, `providerless`, `apparmor` and `seccomp` are named by no file of a
+  package `go list -deps` lists for it, and containerd's AppArmor and
+  seccomp support (`contrib/apparmor`, `pkg/seccomp`) is linked without
+  them. The recipe asks neither.
+- Built with the recipe's switches (12 tags, 17 strings), its record
+  (`tests/fixtures/effective/go-build-information`, 433 modules) holds
+  every switch the recipe asks -- the versions of containerd, cri-tools
+  and kube-router its strings give among them, as the modules the build
+  took (`=>` lines: k3s's forks) -- and each string names a data symbol of
+  the program; tests hold the recipe to the record, and the symbols' hold to
+  what `go tool nm` printed of a program built with a string of no
+  variable (`tests/fixtures/effective/go-symbols`). Go ends a replaced
+  module's two lines with an empty one, which the reader takes there and
+  nowhere else. With `GOFLAGS=-modcacherw`, which no record shows, the
+  module cache is writable; without it, removing the build directory
+  failed.
+- k3s's unit tests (2026-12-25, after the review): `go test ./pkg/...`,
+  built offline from the same modules with the recipe's tags, run as a
+  user without root's rights in a user and network namespace of its own
+  (no network, loopback down), as a build runs. Of its 87 packages, 28
+  have tests; 21 pass. Of the 7 that fail, `agent/loadbalancer`,
+  `clientaccess`, `etcd/s3` and `etcd/store` dial servers of their own on
+  the loopback ("network is unreachable", "cannot assign requested
+  address"), `etcd` and `daemons/control` look for a default route --
+  `etcd` panics without one, `daemons/control`'s server waits 60 s a time
+  for one and fails after 244 s -- and `etcd/store` also gives a file to a
+  user the namespace does not map; run again as the build's user on the
+  host's network, these six pass. `flock`'s `Test_UnitFlock` reads its
+  lock back with `lsof` (`pkg/flock/flock_unix_test.go:29`), which is no
+  input of the build and which the build VM lacks: it fails on the host's
+  network too. So the recipe's check (`check: go:`, the coordinator's
+  ruling on M24.74, item 5) tests every package of `./pkg/...` but these
+  seven, each named with its reason: a package k3s adds later is tested by
+  itself, and the build fails where one of the seven is no longer listed.
+  No sandbox with a default route is built for the six. What it costs,
+  measured on the 64 cores of atomos-build14 with the program built first
+  as the recipe builds it (83 s): `go list` 1 s, then `go test` of the 80
+  packages it runs (21 with tests, all passing, built with the profile's
+  `-buildmode=pie` too) 28 s, as the build has compiled most of what they
+  import the same way; run again with
+  `-count=1`, which caches no result, 21 s. Built without
+  `-buildmode=pie`, so compiled anew, the same tests took 99 s.
+- A program built with `-trimpath` has `-trimpath=true` in its record and
+  no `-ldflags` line; one built without cgo is linked by Go's own linker
+  and is PIE without `BIND_NOW`.
 
 ## The source store
 

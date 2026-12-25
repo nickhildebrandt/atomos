@@ -249,7 +249,8 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
 
 /// Requirement: every key the line carries is its recipe's pinned
 /// certificate alone, so that a recipe added with a key file that holds
-/// another is refused here, before any release is verified against it.
+/// another is refused here, before any release is verified against it; a
+/// recipe whose project signs nothing (k3s) carries none.
 /// Technique: exhaustive over the line, each recipe judged by its kind of
 /// authentication with no arm left to a wildcard, so that a new kind must
 /// be judged here before it compiles. Oracle: each recipe's own pin.
@@ -693,4 +694,148 @@ fn a_list_of_checksums_changed_after_its_signature_is_refused() {
         matches!(&refused, Err(Unverified::Signature { url, .. }) if url.ends_with("the signed list of checksums")),
         "{refused:?}"
     );
+}
+
+/// A tar header block of the member `name`, of the type `flag`, `size`
+/// bytes long, of the time `mtime` -- ustar, its checksum summed as POSIX
+/// says.
+fn header(name: &str, flag: u8, size: usize, mtime: i64) -> Vec<u8> {
+    let mut block = vec![0_u8; 512];
+    let mut put =
+        |at: usize, text: &str| block[at..at + text.len()].copy_from_slice(text.as_bytes());
+    put(0, name);
+    put(100, "0000644");
+    put(108, "0000000");
+    put(116, "0000000");
+    put(124, &format!("{size:011o}"));
+    put(136, &format!("{mtime:011o}"));
+    put(148, "        ");
+    put(257, "ustar");
+    put(263, "00");
+    block[156] = flag;
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    block
+}
+
+/// `data` and the zeros that fill its last block.
+fn padded(data: &[u8]) -> Vec<u8> {
+    let mut out = data.to_vec();
+    out.resize(data.len().div_ceil(512) * 512, 0);
+    out
+}
+
+/// A pax global header naming `commit`, of the time `mtime`.
+fn global(commit: &str, mtime: i64) -> Vec<u8> {
+    let record = format!("52 comment={commit}\n");
+    let mut out = header("pax_global_header", b'g', record.len(), mtime);
+    out.extend(padded(record.as_bytes()));
+    out
+}
+
+/// A forge's archive of a tag as `git archive` makes it, gzip'd: a pax
+/// global header naming `commit` (none where it is `None`), then a
+/// directory and a file of the time `mtime`, and of `later` the file --
+/// and between them, where `between` names one, a second global header,
+/// which `git get-tar-commit-id` does not read.
+fn forge_archive(
+    commit: Option<&str>,
+    (mtime, later): (i64, i64),
+    between: Option<&str>,
+) -> Vec<u8> {
+    let mut tar = Vec::new();
+    if let Some(commit) = commit {
+        tar.extend(global(commit, mtime));
+    }
+    tar.extend(header("k3s/", b'5', 0, mtime));
+    if let Some(other) = between {
+        tar.extend(global(other, mtime));
+    }
+    tar.extend(header("k3s/go.mod", b'0', 2, later));
+    tar.extend(padded(b"m\n"));
+    tar.extend([0_u8; 1024]);
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    std::io::Write::write_all(&mut encoder, &tar).expect("written");
+    encoder.finish().expect("compressed")
+}
+
+/// Requirement: a forge's archive of a tag whose source names the tag's
+/// commit and its date is taken only where the archive says both -- its
+/// pax global header the commit, every member the date -- so that a bump of
+/// the pin that leaves either behind is refused (k3srecipe's review,
+/// finding 2: the strings the link sets are taken from them). Technique:
+/// equivalence partitioning with breakers of each. Oracle: `git archive`'s
+/// output, as `git get-tar-commit-id` and `tar --full-time -tv` read
+/// k3s v1.37.4+k3s1's archive (`comment=7543011…`, every member of
+/// 2026-12-10T20:42:59Z).
+#[test]
+fn a_forge_s_archive_is_held_to_the_commit_and_date_its_source_names() {
+    let commit = "7543011913203918f19d4049d8cc58ab42d67605";
+    let date = 1_796_935_379;
+    let named = format!(
+        "revision: {commit}\ndate: 2026-12-10T20:42:59Z\nunsigned:\n  reason: none\n  announced: https://example.org/news\n"
+    );
+    let checked = |file: &[u8], how: &str| {
+        verify(
+            &source_of("k3s.tar.gz", file, how),
+            ("v1", &moment("2026-12-10T20:42:59Z")),
+            file,
+            Evidence::default(),
+            SystemTime::now(),
+        )
+    };
+    let archive = forge_archive(Some(commit), (date, date), None);
+    assert_eq!(
+        checked(&archive, &named).map(|verified| verified.kind),
+        Ok("unsigned")
+    );
+    // The commit is the first global header's, as `git get-tar-commit-id`
+    // reads it.
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    assert!(
+        checked(
+            &forge_archive(Some(commit), (date, date), Some(other)),
+            &named
+        )
+        .is_ok()
+    );
+    // The date alone, or the commit alone, is held alone.
+    assert!(
+        checked(
+            &forge_archive(Some(other), (date, date), None),
+            "date: 2026-12-10T20:42:59Z\nunsigned:\n  reason: none\n  announced: https://example.org/news\n"
+        )
+        .is_ok()
+    );
+    assert!(
+        checked(
+            &forge_archive(Some(commit), (0, 1), None),
+            &format!("revision: {commit}\nunsigned:\n  reason: none\n  announced: https://example.org/news\n")
+        )
+        .is_ok()
+    );
+    disagrees(
+        checked(&forge_archive(Some(other), (date, date), None), &named),
+        &format!("its archive names the commit {other}, and the recipe {commit}"),
+    );
+    disagrees(
+        checked(&forge_archive(None, (date, date), None), &named),
+        &format!("its archive names no commit, and the recipe {commit}"),
+    );
+    // A global header after the first member names no commit of the
+    // archive's: `git get-tar-commit-id` reads the first header alone.
+    disagrees(
+        checked(&forge_archive(None, (date, date), Some(commit)), &named),
+        &format!("its archive names no commit, and the recipe {commit}"),
+    );
+    disagrees(
+        checked(&forge_archive(Some(commit), (date, date + 1), None), &named),
+        "its member k3s/go.mod is of 1796935380 seconds since the epoch, and the recipe's date, \
+         2026-12-10T20:42:59Z, of 1796935379",
+    );
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    std::io::Write::write_all(&mut encoder, &[1_u8; 512]).expect("written");
+    let no_tar = encoder.finish().expect("compressed");
+    disagrees(checked(&no_tar, &named), "it is no tar archive: ");
+    disagrees(checked(b"not compressed", &named), "neither xz nor gzip");
 }

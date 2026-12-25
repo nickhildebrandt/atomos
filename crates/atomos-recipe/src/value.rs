@@ -3,8 +3,8 @@
 //! The value types a recipe is written in, each read from its text and
 //! refused there when it is not one: a recipe's name, an HTTPS address, a
 //! SHA-256, a git object's name, a citation of a release's build file, an
-//! SPDX licence expression, a path of the image, a release's version, and
-//! a moment.
+//! SPDX licence expression, a path of the image, a path inside the
+//! release, a release's version, and a moment.
 //!
 //! Each is a type with its invariant: a value of it has been read, so a
 //! recipe that holds one never holds a malformed one.
@@ -51,6 +51,12 @@ pub enum Malformed {
     /// No [`ImagePath`].
     #[error("{0:?} is no path of the image: absolute, normalised, of printable ASCII")]
     ImagePath(String),
+    /// No [`ReleasePath`].
+    #[error(
+        "{0:?} is no path inside the release: a word, relative, no empty or .. part, not \
+         beginning with -"
+    )]
+    ReleasePath(String),
     /// No [`Word`].
     #[error(
         "{0:?} is no word a build takes: printable ASCII, at most 256 characters, without a \
@@ -582,9 +588,80 @@ impl fmt::Display for Moment {
     }
 }
 
+/// A path inside the release, relative to its top or to the directory a
+/// build names: a [`Word`] whose parts are none empty and none `..`, not
+/// absolute and not beginning with `-` -- so that what a build is given as
+/// a path neither leaves the release (`../../destination`) nor is read as
+/// one of its options (`-toolexec=/x`). `.` names the directory itself, as
+/// `go build` takes `./cmd/server`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct ReleasePath(Word);
+
+impl ReleasePath {
+    /// The path as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl TryFrom<String> for ReleasePath {
+    type Error = Malformed;
+
+    fn try_from(text: String) -> Result<Self, Malformed> {
+        let inside = !text.starts_with(['/', '-'])
+            && text.split('/').all(|part| !part.is_empty() && part != "..");
+        match Word::try_from(text.clone()) {
+            Ok(word) if inside => Ok(Self(word)),
+            _ => Err(Malformed::ReleasePath(text)),
+        }
+    }
+}
+
+impl fmt::Display for ReleasePath {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Citation, GitObject, Https, ImagePath, Licence, Moment, Name, Sha256, Word};
+    use super::{
+        Citation, GitObject, Https, ImagePath, Licence, Moment, Name, ReleasePath, Sha256, Word,
+    };
+
+    /// Requirement: a path a build is given inside the release stays in it
+    /// and is never read as an option (k3srecipe review, finding 4).
+    /// Technique: equivalence partitioning with boundary values. Oracle:
+    /// the type's grammar.
+    #[test]
+    fn a_path_inside_the_release_neither_leaves_it_nor_reads_as_an_option() {
+        let path = |text: &str| ReleasePath::try_from(text.to_owned()).map(|path| path.to_string());
+        for read in [
+            ".",
+            "./cmd/server",
+            "pkg/deploy/embed",
+            "a.b/c-d",
+            "libz-rs-sys-cdylib",
+        ] {
+            assert_eq!(path(read).as_deref(), Ok(read));
+        }
+        for refused in [
+            "-toolexec=/x",
+            "-o",
+            "../../destination",
+            "a/../../b",
+            "..",
+            "/destination",
+            "a//b",
+            "a/",
+            "a b",
+            "",
+        ] {
+            assert!(path(refused).is_err(), "{refused:?}");
+        }
+    }
 
     /// Requirement: a recipe's release moment is RFC 3339 in UTC to the
     /// second, in that one form (M24.7: the recipe's `SOURCE_DATE_EPOCH`).

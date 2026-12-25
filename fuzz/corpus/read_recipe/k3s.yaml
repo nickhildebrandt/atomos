@@ -1,0 +1,229 @@
+# k3s, the cluster of a site (decision 0047), built by atomos from its
+# release rather than taken as its makers' finished file (the owner,
+# D-20261224-0014: Clang and Rust are fetched finished, every other project
+# is built). What is built is k3s's one program -- its server, agent,
+# containerd, flannel, kine, kube-router, the Kubernetes components and its
+# command-line tools, each a module its go.sum pins -- as its own build
+# makes it (scripts/build:184-185), with the tags and strings that build
+# gives it. Not built: the self-extracting wrapper of its release
+# (scripts/package-cli), which carries the finished binaries of k3s-root
+# and the charts it downloads, and unpacks them where the member's data
+# is; the image lays the program and what it runs instead
+# (docs/build/recipes.md, "k3s"). k3s signs neither its tags nor its
+# files: the archive is GitHub's of the tag, pinned by atomos.
+name: k3s
+version: 1.37.4+k3s1
+tag: v1.37.4+k3s1
+# Unsigned: nothing of k3s's dates the release but its tag's commit, whose
+# time every member of GitHub's archive of the tag carries (the source's
+# date, held to the archive whenever it is fetched).
+released: 2026-12-10T20:42:59Z
+licence:
+  expression: Apache-2.0
+  verified_in: [LICENSE:1-177]
+source:
+  url: https://github.com/k3s-io/k3s/archive/refs/tags/v1.37.4+k3s1.tar.gz
+  sha256: 566d09a10498c2e60e395b34918272451fc07b49ddf3dddc2f86f9673c7340ab
+  size: 783303
+  revision: 7543011913203918f19d4049d8cc58ab42d67605
+  date: 2026-12-10T20:42:59Z
+  unsigned:
+    reason: "k3s signs no tag, commit or file of a release: its tag v1.37.4+k3s1 is a lightweight one on an unsigned commit, and the release lists only checksums of its own binaries, beside them"
+    announced: https://github.com/k3s-io/k3s/releases/tag/v1.37.4+k3s1
+watch:
+  github: k3s-io/k3s
+  fixes_in: point
+build:
+  go:
+    programs:
+      - package: ./cmd/server
+        name: k3s
+        verified_in: [scripts/build:184-185]
+    embedded:
+      - from: manifests
+        into: pkg/deploy/embed
+        verified_in: [scripts/build:182]
+    definitions:
+      definitions:
+        - -DSQLITE_DEFAULT_MEMSTATUS=0
+        - -DSQLITE_DISABLE_INTRINSIC
+        - -DSQLITE_ENABLE_COLUMN_METADATA
+        - -DSQLITE_ENABLE_DBPAGE_VTAB
+        - -DSQLITE_ENABLE_DBSTAT_VTAB
+        - -DSQLITE_ENABLE_MATH_FUNCTIONS
+        - -DSQLITE_ENABLE_MEMORY_MANAGEMENT
+        - -DSQLITE_ENABLE_OFFSET_SQL_FUNC
+        - -DSQLITE_ENABLE_PREUPDATE_HOOK
+        - -DSQLITE_ENABLE_RBU
+        - -DSQLITE_ENABLE_RTREE
+        - -DSQLITE_ENABLE_SESSION
+        - -DSQLITE_ENABLE_SNAPSHOT
+        - -DSQLITE_ENABLE_STAT4
+        - -DSQLITE_ENABLE_UNLOCK_NOTIFY
+        - -DSQLITE_LIKE_DOESNT_MATCH_BLOBS
+        - -DSQLITE_THREADSAFE=1
+        - -DSQLITE_WITHOUT_ZONEMALLOC
+      verified_in: [scripts/build:68-87, scripts/build:184]
+    switches:
+      - enable: cgo
+        verified_in: [scripts/build:185]
+        reason: {upstream: [scripts/build:185]}
+      - enable: ctrd
+        verified_in: [scripts/build:90, pkg/containerd/main.go:1]
+        reason: {upstream: [scripts/build:90]}
+      - enable: netcgo
+        verified_in: [scripts/build:90]
+        reason: {upstream: [scripts/build:90]}
+      - enable: osusergo
+        verified_in: [scripts/build:90]
+        reason: {upstream: [scripts/build:90]}
+      # scripts/build:90's providerless is no tag of this program: no file
+      # of a package it builds names it (measured), so it is no switch.
+      - enable: urfave_cli_no_docs
+        verified_in: [scripts/build:90]
+        reason: {upstream: [scripts/build:90]}
+      - enable: sqlite_unlock_notify
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      - enable: sqlite_vtable
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      - enable: sqlite_stat4
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      - enable: sqlite_preupdate_hook
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      - enable: sqlite_math_functions
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      - enable: sqlite_dbstat
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      - enable: sqlite_column_metadata
+        verified_in: [scripts/build:67, scripts/build:90]
+        reason: {upstream: [scripts/build:67]}
+      # Nor are scripts/build:96's apparmor and seccomp: no file of a package
+      # it builds names either, and containerd's support of both is in the
+      # program without them (its contrib/apparmor and pkg/seccomp, measured).
+      - enable: no_cri_dockerd
+        verified_in: [scripts/build:110, pkg/agent/cridockerd/nocridockerd.go:1-13]
+        reason: {decision: "0300"}
+      # scripts/build:42-46 and 51-53 give every program it builds the same
+      # strings; those of the CNI plugins and of cri-dockerd name variables
+      # this program does not have (none is a symbol of it, measured), so
+      # they are no switch of its. What scripts/version.sh reads from git --
+      # the tag, the commit, and in place of the build's own clock the
+      # commit's date (Q-277) -- is the release's (release:), and what it
+      # reads from go.mod is held to the module the build took (module:).
+      - set: github.com/k3s-io/k3s/pkg/version.Version
+        release: tag
+        verified_in: [scripts/build:24, scripts/version.sh:94]
+        reason: {upstream: [scripts/build:24]}
+      - set: github.com/k3s-io/k3s/pkg/version.GitCommit
+        release: commit
+        digits: 8
+        verified_in: [scripts/build:25]
+        reason: {upstream: [scripts/build:25]}
+      - set: k8s.io/client-go/pkg/version.gitVersion
+        release: tag
+        verified_in: [scripts/build:27]
+        reason: {upstream: [scripts/build:27]}
+      - set: k8s.io/client-go/pkg/version.gitCommit
+        release: commit
+        verified_in: [scripts/build:28]
+        reason: {upstream: [scripts/build:28]}
+      - set: k8s.io/client-go/pkg/version.gitTreeState
+        value: clean
+        verified_in: [scripts/build:29, scripts/git_version.sh:4]
+        reason: {upstream: [scripts/build:29]}
+      - set: k8s.io/client-go/pkg/version.buildDate
+        release: date
+        verified_in: [scripts/build:21, scripts/build:30]
+        reason: {decision: Q-277}
+      - set: k8s.io/component-base/version.gitVersion
+        release: tag
+        verified_in: [scripts/build:32]
+        reason: {upstream: [scripts/build:32]}
+      - set: k8s.io/component-base/version.gitCommit
+        release: commit
+        verified_in: [scripts/build:33]
+        reason: {upstream: [scripts/build:33]}
+      - set: k8s.io/component-base/version.gitTreeState
+        value: clean
+        verified_in: [scripts/build:34, scripts/git_version.sh:4]
+        reason: {upstream: [scripts/build:34]}
+      - set: k8s.io/component-base/version.buildDate
+        release: date
+        verified_in: [scripts/build:21, scripts/build:35]
+        reason: {decision: Q-277}
+      - set: sigs.k8s.io/cri-tools/pkg/version.Version
+        value: v1.37.0-k3s1
+        module: {version: sigs.k8s.io/cri-tools}
+        verified_in: [scripts/build:37, scripts/version.sh:27, go.mod:72]
+        reason: {upstream: [scripts/build:37]}
+      - set: github.com/containerd/containerd/v2/version.Version
+        value: v2.3.8-k3s1
+        module: {version: github.com/containerd/containerd/v2}
+        verified_in: [scripts/build:39, scripts/version.sh:22, go.mod:11]
+        reason: {upstream: [scripts/build:39]}
+      - set: github.com/containerd/containerd/v2/version.Package
+        value: github.com/k3s-io/containerd/v2
+        module: {replacement: github.com/containerd/containerd/v2}
+        verified_in: [scripts/build:40, scripts/version.sh:21, go.mod:11]
+        reason: {upstream: [scripts/build:40]}
+      - set: github.com/cloudnativelabs/kube-router/v2/pkg/version.Version
+        value: v2.12.1-k3s1
+        module: {version: github.com/cloudnativelabs/kube-router/v2}
+        verified_in: [scripts/build:48, scripts/version.sh:62, go.mod:9]
+        reason: {upstream: [scripts/build:48]}
+      - set: github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate
+        release: date
+        verified_in: [scripts/build:21, scripts/build:49]
+        reason: {decision: Q-277}
+      - set: go.etcd.io/etcd/api/v3/version.GitSHA
+        value: HEAD
+        verified_in: [scripts/build:55]
+        reason: {upstream: [scripts/build:55]}
+      # Written as the release's own scripts write it, as clean and HEAD
+      # are: klipper-helm's image (scripts/version.sh:87) is no module's
+      # version and no part of the release, and the Helm controller it is
+      # for is off on every member (the cluster's module).
+      - set: github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage
+        value: rancher/klipper-helm:v0.14.2-build20261207
+        verified_in: [scripts/build:57, scripts/version.sh:87]
+        reason: {upstream: [scripts/build:57]}
+# k3s's unit tests, of every package below pkg but seven, each left out
+# for what was measured of it on a build VM on 2026-12-25: built offline
+# from the release's own modules as the program is built, and run as a
+# user without root's rights in a user and network namespace of its own,
+# with no network and its loopback down, as a build runs. The six that
+# need a network pass when run again as the build's user on the host's
+# network. Its integration and end-to-end suites are not run: they start
+# clusters in containers and virtual machines, as root; the cluster's
+# claims test what atomos ships, on a member (M5.1).
+check:
+  go:
+    packages: ./pkg/...
+    except:
+      - package: github.com/k3s-io/k3s/pkg/agent/loadbalancer
+        reason: "its tests dial servers of their own on 127.0.0.1, and a build has no network: connect: network is unreachable"
+      - package: github.com/k3s-io/k3s/pkg/clientaccess
+        reason: "its tests fetch certificates from a server of their own on 127.0.0.1, and a build has no network: connect: network is unreachable"
+      - package: github.com/k3s-io/k3s/pkg/daemons/control
+        reason: "its server's test detects the node's address by the default route, and a build has no network, so no route: it waits 60 s a time for one, and Test_UnitServer fails after 244 s"
+      - package: github.com/k3s-io/k3s/pkg/etcd
+        reason: "its tests take the host's address from its default route, and a build has no network, so no route: panic: no default routes found in /proc/net/route or /proc/net/ipv6_route"
+      - package: github.com/k3s-io/k3s/pkg/etcd/s3
+        reason: "its tests dial a server of their own on localhost, and a build has no network: connect: cannot assign requested address"
+      - package: github.com/k3s-io/k3s/pkg/etcd/store
+        reason: "its tests dial an etcd on 127.0.0.1:2379, and a build has no network (network is unreachable), and give their files to a user a build's namespace does not map (chown: invalid argument)"
+      - package: github.com/k3s-io/k3s/pkg/flock
+        reason: "Test_UnitFlock reads its lock back with lsof (pkg/flock/flock_unix_test.go:29), which is no input of this build; on a build VM without lsof it fails on the host's network as well: CheckLock() = false"
+outputs:
+  runtime:
+    - file: /usr/bin/k3s
+      mode: "0755"
+      from: bin/k3s
+    - link: /usr/bin/containerd
+      target: k3s

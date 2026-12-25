@@ -49,6 +49,21 @@
 //!   release (`announced`): the recipe's `released` moment, which no
 //!   signature vouches for, is cited there and not verified.
 //!
+//! Where the file is a forge's archive of the release's tag, made by `git
+//! archive`, it carries the tag's commit and that commit's date itself:
+//! the commit in its pax global header (`comment=`, what `git
+//! get-tar-commit-id` prints) and the date as every entry's time. A source
+//! may name both (`revision`, `date`), so that a switch takes them from the
+//! release rather than writing them ([`crate::system::Derived`]) -- the
+//! date the release's own (Q-277 as amended 2026-12-23: a recipe's epoch is
+//! its release's date). The engine's `atomos_engine::release::verify` holds
+//! the archive to both whenever it is fetched -- for k3s v1.37.4+k3s1 its
+//! comment is 7543011913203918f19d4049d8cc58ab42d67605 and every one of its
+//! members is of 2026-12-10T20:42:59Z (measured 2026-12-25) -- so a bump of
+//! the pin (M24.12) that leaves either behind is refused. A signed tag and
+//! a branch's commit name their commit themselves, so a source of either
+//! kind names no revision beside it.
+//!
 //! A key is pinned by the SHA-256 of its primary key packet as a version-4
 //! fingerprint frames it -- what atomos trusts, never the fingerprint,
 //! SHA-1, which names a key without vouching for it (the cryptography
@@ -58,7 +73,7 @@
 
 use serde::Deserialize;
 
-use crate::value::{GitObject, Https, Sha256, Word};
+use crate::value::{GitObject, Https, Moment, Sha256, Word};
 
 /// The release's file: where it is, what it is, and how its project says
 /// so.
@@ -71,6 +86,28 @@ pub struct Source {
     pub pin: Pin,
     /// How its project authenticates it.
     pub authentication: Authentication,
+    /// The commit a forge's archive of the tag carries (`revision`, as Go's
+    /// record of a build names a commit), where the recipe names it beside
+    /// a source of another kind than a signed tag or a branch's commit,
+    /// which name their own ([`Tag::commit`], [`Commit::commit`]);
+    /// [`Source::commit`] is the release's, whichever.
+    pub revision: Option<GitObject>,
+    /// The date of the release's commit, which every entry of a forge's
+    /// archive of the tag carries, where the recipe names it.
+    pub date: Option<Moment>,
+}
+
+impl Source {
+    /// The release's commit: a signed tag's, a branch's commit, or the one
+    /// a forge's archive carries, where the recipe names it.
+    #[must_use]
+    pub fn commit(&self) -> Option<&GitObject> {
+        match &self.authentication {
+            Authentication::Tag(tag) => Some(&tag.commit),
+            Authentication::Commit(commit) => Some(&commit.commit),
+            _ => self.revision.as_ref(),
+        }
+    }
 }
 
 /// What a fetched release is held to before anything of it is read.
@@ -217,6 +254,10 @@ struct RawSource {
     #[serde(default)]
     size: Option<u64>,
     #[serde(default)]
+    revision: Option<GitObject>,
+    #[serde(default)]
+    date: Option<Moment>,
+    #[serde(default)]
     signature: Option<RawSignature>,
     #[serde(default)]
     checksums: Option<RawChecksums>,
@@ -282,6 +323,13 @@ pub enum Unsound {
         /// Whether the source is a branch's commit.
         commit: bool,
     },
+    /// A revision beside a signed tag or a branch's commit, which name
+    /// their own.
+    #[error(
+        "a source of a signed tag or of a branch's commit names its commit in its kind alone: \
+         tag.commit, commit.commit, never a revision beside it"
+    )]
+    CommitTwice,
 }
 
 impl TryFrom<RawSource> for Source {
@@ -326,6 +374,14 @@ impl TryFrom<RawSource> for Source {
             .pop()
             .filter(|_| kinds.is_empty())
             .ok_or(Unsound::NotOneWay)?;
+        if raw.revision.is_some()
+            && matches!(
+                authentication,
+                Authentication::Tag(_) | Authentication::Commit(_)
+            )
+        {
+            return Err(Unsound::CommitTwice);
+        }
         let pin = match (content, raw.sha256, raw.size) {
             (Some(content), None, None) => Pin::Content(content),
             (None, Some(sha256), Some(size)) => Pin::File { sha256, size },
@@ -339,6 +395,8 @@ impl TryFrom<RawSource> for Source {
             url: raw.url,
             pin,
             authentication,
+            revision: raw.revision,
+            date: raw.date,
         })
     }
 }
@@ -390,6 +448,73 @@ impl Authentication {
 mod tests {
     use super::Source;
 
+    /// A branch's commit authenticating a source, its reason `reason`.
+    fn branch_commit(reason: &str) -> String {
+        format!(
+            "commit:\n  branch: release/2.44/master\n  commit: {}\n  tree: {}\n  content: {}\n  \
+             reason: {reason}\n",
+            "a".repeat(40),
+            "b".repeat(40),
+            "c".repeat(64)
+        )
+    }
+
+    /// A signed tag authenticating a source, its commit all ones.
+    fn signed_tag() -> String {
+        let zeros = "0".repeat(64);
+        format!(
+            "tag:\n  file: t\n  sha256: {zeros}\n  object: {}\n  commit: {}\n  tree: {}\n  \
+             key:\n    file: k\n    sha256: {zeros}\n",
+            "0".repeat(40),
+            "1".repeat(40),
+            "2".repeat(40)
+        )
+    }
+
+    /// Requirement: a release's commit is a signed tag's own, a branch's
+    /// commit's, or the one an archive carries where its recipe names it as
+    /// its revision, and none where neither is said; a revision beside a
+    /// kind that names its commit is refused. Technique: equivalence
+    /// partitioning. Oracle: the shapes' rules.
+    #[test]
+    fn the_release_s_commit_is_the_one_its_source_names() {
+        let read = |tail: &str| {
+            atomos_yaml::read::<Source>(&format!(
+                "url: https://example.org/a.tar\nsha256: {}\nsize: 1\n{tail}",
+                "0".repeat(64)
+            ))
+        };
+        let release_commit = |tail: &str| read(tail).expect(tail).commit().map(ToString::to_string);
+        assert_eq!(release_commit(&signed_tag()), Some("1".repeat(40)));
+        let unsigned = "unsigned:\n  reason: x\n  announced: https://a.org/news\n";
+        assert_eq!(
+            release_commit(&format!("revision: {}\n{unsigned}", "7".repeat(40))),
+            Some("7".repeat(40))
+        );
+        assert_eq!(release_commit(unsigned), None);
+        let branch = |tail: &str| {
+            atomos_yaml::read::<Source>(&format!("url: https://example.org/a.tar.gz\n{tail}"))
+        };
+        assert_eq!(
+            branch(&branch_commit("x"))
+                .expect("a branch's commit")
+                .commit()
+                .map(ToString::to_string),
+            Some("a".repeat(40))
+        );
+        let refused = branch(&format!(
+            "revision: {}\n{}",
+            "7".repeat(40),
+            branch_commit("x")
+        ))
+        .expect_err("a revision beside a branch's commit");
+        assert!(
+            atomos_error::said(&refused).contains("in its kind alone"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
     /// Requirement: a source is authenticated in exactly one way, and an
     /// unsigned one says why (decision 0282, S3; brief: "a checksum of our own
     /// ... named as such") and cites where its release is announced, its
@@ -405,15 +530,8 @@ mod tests {
             "0".repeat(64)
         );
         let read = |tail: &str| atomos_yaml::read::<Source>(&format!("{head}{tail}"));
-        let commit = |reason: &str| {
-            format!(
-                "commit:\n  branch: release/2.44/master\n  commit: {}\n  tree: {}\n  content: \
-                 {}\n  reason: {reason}\n",
-                "a".repeat(40),
-                "b".repeat(40),
-                "c".repeat(64)
-            )
-        };
+        let commit = branch_commit;
+        let tag = signed_tag();
         for (tail, says) in [
             ("", "exactly one"),
             (
@@ -432,6 +550,11 @@ mod tests {
             (&commit("\" \""), "one of a branch's commit, says why"),
             // A branch's commit pinned by its archive's bytes.
             (&commit("x"), "pinned by its content"),
+            // A signed tag names its commit; a revision beside it is refused.
+            (
+                format!("revision: {}\n{tag}", "7".repeat(40)).as_str(),
+                "in its kind alone",
+            ),
         ] {
             let refused = read(tail).expect_err(tail);
             assert!(

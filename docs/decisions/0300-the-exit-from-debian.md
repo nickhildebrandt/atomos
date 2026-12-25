@@ -92,6 +92,23 @@ commands (0299) are estimated in their own record.
    zones (compiled by the tz release's own `zic`) and IANA's root trust
    anchor. GCC and binutils are needed on the build hosts too (glibc
    requires them) and are built in the facility.
+   **Amended 2026-12-25** (the coordinator's brief k3srecipe, on the
+   owner's D-20261224-0014: Clang and Rust are fetched finished, every
+   other project is built): Go is built from its source as well, by Go's
+   own chain from Go 1.4, the last Go whose compiler is written in C, to
+   the Go a recipe names; no finished Go is taken, so none is an exception
+   ([the recipes](../build/recipes.md), "Go, and k3s"). **What still has
+   to go:** k3s's finished program -- its makers' file, as decision 0047
+   has the cluster's module take it, held to a checksum they list beside
+   it and signed by nobody -- is none of the finished binaries this point
+   allows. It stays only until its recipes stand -- the recipe `k3s`
+   (roadmap M24.74) and the satellites' (runc, containerd's shim, the CNI
+   plugins and flannel's, iptables, ipset, conntrack and the libraries they
+   link, as the row lists them), run by the one build path (M24.4),
+   their outputs laid by the cluster's module in its place -- and goes by
+   **2027-01-15**: the row names each block before it with its days, 43 in
+   series, about nine calendar days of one lane besides the freeze around
+   the repository's move.
 3. **Old and insecure features are left out.** **(owner, 02:06, 02:29)**
    Removed: GTK 2 and 3, CUPS, libsoup, glib-networking and libproxy where
    possible, GnuTLS and nettle (OpenSSL alone), Kerberos, LDAP, NTLM,
@@ -106,6 +123,14 @@ commands (0299) are estimated in their own record.
    NSS's certificate store (Chromium); libtirpc for OpenZFS, built without
    GSS-API; libpulse, which Chromium loads for sound; and NTLM inside
    Chromium, which has no build switch for it and is turned off by policy.
+   **Amended 2026-12-25** (k3srecipe's review): a fifth stays, SQLite
+   compiled into k3s's program, held by kine through its driver
+   go-sqlite3, which every build of k3s with cgo links -- though a member
+   never stores in it (embedded etcd always, Q-580); only a build without
+   cgo removes it, and that one resolves names by Go's own resolver and is
+   linked without `BIND_NOW` (measured). It is the base's own SQLite once
+   the base has one, by go-sqlite3's `libsqlite3` tag (roadmap M24.74), and
+   goes with kine.
    **(plan; the reading of the owner's 02:06)** A feature left out by a
    project's own build switch is **not built**; it is not a removal from
    what a component installs, and no file is deleted afterwards

@@ -10,6 +10,7 @@
 use atomos_recipe::checks::{Log, ran};
 use atomos_recipe::effective::{Format, Refused, held};
 use atomos_recipe::line;
+use atomos_recipe::symbols;
 use atomos_recipe::system::Build;
 
 /// The crate's directory.
@@ -455,6 +456,150 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
     );
 }
 
+/// Requirement: k3s's program was built with every switch its recipe asks
+/// -- cgo on, each build tag, each `-X` value its own build script gives
+/// (brief k3srecipe, point 2) -- and its record says so; a tag the
+/// recipe asks that the build did not take is refused by name. Technique:
+/// integration over the record `go version -m bin/k3s` printed after the
+/// plan's `go build`, k3s v1.37.4+k3s1 with Go 1.26.12 built from source
+/// by the chain, on a build VM. Oracle: Go's own build information.
+#[test]
+fn k3s_s_record_holds_every_switch_its_recipe_asks() {
+    let build = line_build("k3s");
+    let effective = held(&build, &record("go-build-information")).expect("taken as asked");
+    for (entry, value) in [
+        ("go", "go1.26.12"),
+        ("CGO_ENABLED", "1"),
+        ("GOAMD64", "v3"),
+        ("-buildmode", "pie"),
+        ("tag no_cri_dockerd", "enabled"),
+        (
+            "-X github.com/k3s-io/k3s/pkg/version.Version",
+            "v1.37.4+k3s1",
+        ),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    let text = include_str!("../data/recipes/k3s.yaml").replace(
+        "      - enable: no_cri_dockerd\n",
+        "      - enable: selinux\n        verified_in: [scripts/build:105]\n        \
+         reason: {upstream: [scripts/build:105]}\n      - enable: no_cri_dockerd\n",
+    );
+    let with_selinux = atomos_recipe::read("k3s", &text).expect("a recipe");
+    assert_eq!(
+        differences(held(&with_selinux.build, &record("go-build-information"))),
+        ["selinux: requested enabled, effective not enabled"]
+    );
+}
+
+/// Requirement: a string k3s's link sets that is a module's version, or the
+/// module that replaces it, is the module the build took -- so that a bump
+/// of the pin whose `go.mod` moves containerd fails where the recipe's
+/// string was left behind, though the link set it as asked (k3srecipe
+/// review, finding 2). Technique: a breaker of the record -- go.mod's
+/// containerd replaced by the next version and by another fork, the
+/// strings the link set unchanged. Oracle: Go's own build information,
+/// whose `dep` and `=>` lines are what `go.mod` and `go.sum` gave the
+/// build.
+#[test]
+fn a_module_s_version_the_link_sets_is_the_one_the_build_took() {
+    let build = line_build("k3s");
+    let record = record("go-build-information");
+    let effective = held(&build, &record).expect("taken as asked");
+    for (entry, value) in [
+        ("module github.com/containerd/containerd/v2", "v2.3.8-k3s1"),
+        (
+            "replacement github.com/containerd/containerd/v2",
+            "github.com/k3s-io/containerd/v2",
+        ),
+        ("module sigs.k8s.io/cri-tools", "v1.37.0-k3s1"),
+        (
+            "module github.com/cloudnativelabs/kube-router/v2",
+            "v2.12.1-k3s1",
+        ),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    let moved = record
+        .replace(
+            "=>\tgithub.com/k3s-io/containerd/v2\tv2.3.8-k3s1\t",
+            "=>\tgithub.com/k3s-io/containerd/v2\tv2.3.9-k3s1\t",
+        )
+        .replace(
+            "=>\tgithub.com/k3s-io/kube-router/v2\tv2.12.1-k3s1\t",
+            "=>\tgithub.com/rancher/kube-router/v2\tv2.12.1-k3s1\t",
+        );
+    assert_ne!(moved, record, "the breaker changes the record");
+    assert_eq!(
+        differences(held(&build, &moved)),
+        [
+            "-X github.com/containerd/containerd/v2/version.Version=v2.3.8-k3s1, module \
+             github.com/containerd/containerd/v2: requested v2.3.8-k3s1, effective v2.3.9-k3s1"
+        ]
+    );
+    let forked = record.replace(
+        "=>\tgithub.com/k3s-io/containerd/v2\t",
+        "=>\tgithub.com/rancher/containerd/v2\t",
+    );
+    assert_eq!(
+        differences(held(&build, &forked)),
+        [
+            "-X github.com/containerd/containerd/v2/version.Package=github.com/k3s-io/containerd/v2, \
+             replacement github.com/containerd/containerd/v2: requested \
+             github.com/k3s-io/containerd/v2, effective github.com/rancher/containerd/v2"
+        ]
+    );
+}
+
+/// Requirement: every string a Go build's link sets names a variable of
+/// its program, and one that names none -- which Go's linker ignores
+/// without a word, and Go's record still shows as given -- fails the
+/// build naming it (brief k3srecipe, point 2; self-review: eight of k3s's
+/// own build's twenty-five strings name no variable of its program).
+/// Technique: integration over what `go tool nm` printed of a program
+/// built with `-X main.Version=1.0 -X main.Built=2026-12-10
+/// -X main.Missing=x`, with Go 1.26.12 built by the chain on a build VM.
+/// Oracle: `cmd/link`'s `-X`, which sets a variable the program declares
+/// and ignores any other.
+#[test]
+fn a_string_the_link_sets_to_no_variable_is_refused() {
+    let asked = |names: &[&str]| {
+        let mut text = "go:\n  programs:\n    - package: .\n      name: a\n      \
+                        verified_in: [main.go:1]\n  switches:\n    - disable: cgo\n      \
+                        verified_in: [main.go:1]\n      reason: {row: M24.74}\n"
+            .to_owned();
+        for name in names {
+            text.push_str("    - set: ");
+            text.push_str(name);
+            text.push_str(
+                "\n      value: x\n      verified_in: [main.go:1]\n      reason: {row: M24.74}\n",
+            );
+        }
+        build(&text)
+    };
+    let table = record("go-symbols");
+    assert_eq!(
+        symbols::set(&asked(&["main.Version", "main.Built"]), &[&table]),
+        Ok(())
+    );
+    let refused = symbols::set(&asked(&["main.Version", "main.Missing"]), &[&table])
+        .expect_err("a string of no variable");
+    assert_eq!(
+        refused,
+        symbols::Refused::Unset(vec![symbols::Unset {
+            name: "main.Missing".to_owned()
+        }])
+    );
+}
+
 /// Requirement: a kernel symbol the recipe asks that `make olddefconfig`
 /// left unset -- `CONFIG_DEBUG_INFO_BTF=y` without its dependencies, the
 /// case archreview-r29 found by hand -- fails the build naming it, its
@@ -601,6 +746,11 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
         ("read_openssl_options", "openssl-options", Format::Openssl),
         ("read_cmake_cache", "CMakeCache.txt", Format::Cmake),
         ("read_cargo_tree", "cargo-tree", Format::Cargo),
+        (
+            "read_go_build_information",
+            "go-build-information",
+            Format::Go,
+        ),
     ] {
         let text = record(file);
         format
@@ -615,6 +765,19 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
             .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
         assert!(kept == text, "{} is not its fixture", seed.display());
     }
+    // The symbols of a Go program, which the strings its link sets are
+    // held to.
+    let text = record("go-symbols");
+    symbols::read(&text)
+        .unwrap_or_else(|error| panic!("go-symbols: {}", atomos_error::said(&error)));
+    let seed = corpus.join("read_go_symbols/go-symbols");
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        std::fs::create_dir_all(corpus.join("read_go_symbols")).expect("the corpus");
+        std::fs::write(&seed, &text).expect("written");
+    }
+    let kept = std::fs::read_to_string(&seed)
+        .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
+    assert!(kept == text, "{} is not its fixture", seed.display());
     // The run-checks' log of meson, which no record target reads.
     let text = record("runcheck/meson-log.txt");
     Log::Meson
