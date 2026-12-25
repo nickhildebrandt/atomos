@@ -1043,10 +1043,12 @@ fn reply(connection: &mut Connection, call: &Message, answer: Answer) -> Result<
     Ok(())
 }
 
-/// What a new document grants, and to whom, as xdg-document-portal grants
-/// it. A confined caller is granted what its descriptor `proven` --
-/// `read`, `write` -- and `grant-permissions`, and `delete` where the
-/// document is its own alone, not one asked to be `reuse`d; the app an
+/// What a new document grants, and to whom. A confined caller is granted
+/// what its descriptor `proven` -- `read`, `write` -- and
+/// `grant-permissions`, and `delete` where the document is its own alone,
+/// not one asked to be `reuse`d; on a document the table finds to reuse,
+/// it keeps `grant-permissions` and `delete` only where it held them
+/// ([`Documents::add`]). The app an
 /// `AddFull` names is granted what the call asks, which the table bounds
 /// by what the caller grants itself ([`Documents::add`]). The host is
 /// granted nothing: it reaches the file by its own path.

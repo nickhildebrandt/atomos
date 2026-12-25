@@ -47,7 +47,9 @@ pub const INSPECTIONS_PER_CALLER: usize = 4;
 pub enum Seen {
     /// A file of one of the store's views: its node's number.
     Viewed(u64),
-    /// A name in a directory held open, and what the descriptor proves.
+    /// A name in a directory held open, and what the descriptor proves of
+    /// it: of a name in a directory, no more than the person may do with
+    /// the file already there ([`Target::named_proof`]).
     Named(Target, Permissions),
 }
 
@@ -88,11 +90,15 @@ fn seen(file: &OwnedFd, name: Option<&OsStr>, views: &[u64]) -> Result<Seen, doc
     {
         return Ok(Seen::Viewed(unsynced.stx_ino));
     }
-    let target = name.map_or_else(
-        || Target::of_file(file),
-        |name| Target::of_directory(file, name),
-    )?;
-    Ok(Seen::Named(target, documents::proven(file)))
+    let proven = documents::proven(file);
+    Ok(match name {
+        None => Seen::Named(Target::of_file(file)?, proven),
+        Some(name) => {
+            let target = Target::of_directory(file, name)?;
+            let proven = target.named_proof(proven);
+            Seen::Named(target, proven)
+        }
+    })
 }
 
 #[cfg(test)]
