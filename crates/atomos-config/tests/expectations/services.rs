@@ -422,11 +422,12 @@ fn a_debt_row_s_unit() -> Option<String> {
         .map(|row| row.unit.replace('*', "x"))
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition -- one unit of
-/// each class the claim knows, then one of none. Oracle: the classes'
-/// definition (`holding`'s documentation): a unit under a ceiling, one
-/// run as shipped for a written reason, one a debt row names, passes;
-/// any other fails and is named, with its score.
+/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition. Oracle: specification (the
+/// classes' definition, `holding`'s documentation).
+///
+/// One unit of each class the claim knows, then one of none: a unit under a
+/// ceiling, one run as shipped for a written reason, one a debt row names,
+/// passes; any other fails and is named, with its score.
 ///
 /// A router's units: Unbound under its drop-in and ceiling, sshd and the
 /// journal as shipped, the keyring's unit of atomos's own under its
@@ -590,9 +591,11 @@ fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
     );
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition, the same classes
-/// as the machine's, asked of the configuration: what the running
-/// machine's script embeds is what `holding` says.
+/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition. Oracle: specification (the
+/// classes of `holding`).
+///
+/// The same classes as the machine's, asked of the configuration: what the
+/// running machine's script embeds is what `holding` says.
 #[test]
 fn a_unit_s_holding_is_its_ceiling_first_then_its_reason_then_its_debt_row() {
     use atomos_config::expectations::{
@@ -698,11 +701,13 @@ fn a_supplicant_the_bus_would_start_again_is_masked_while_broken() {
     );
 }
 
-/// Verifies: STD-SEC-34. Requirement: every packaged daemon atomos holds
-/// under a ceiling cites its dated research. Technique: every configuration
-/// a module's page shows and every example, every unit under a ceiling that
-/// is not atomos's own unit or an operator's service. Oracle: `RESEARCHED`,
-/// whose rows the crate's own test holds to the module pages.
+/// Verifies: STD-SEC-34. Technique: exhaustive. Oracle: invariant (each such unit a row of
+/// `RESEARCHED`, whose rows the crate's own test holds to the module pages).
+///
+/// Every packaged daemon atomos holds under a ceiling cites its dated
+/// research. Asked of every configuration a module's page shows and every
+/// example, of every unit under a ceiling that is not atomos's own unit or an
+/// operator's service.
 #[test]
 fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
     let configurations = super::common::configurations();
@@ -747,12 +752,14 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
     );
 }
 
-/// Verifies: STD-SEC-38 (the server half: every service a server image
-/// runs unconfined is its own debt row). Technique: every configuration a
-/// module's page shows and every example; every unit `holding` knows --
-/// under a ceiling, run as shipped, a debt row of `UNHELD` -- but those of
-/// a desktop's or a kiosk's session, which the server half does not ask.
-/// Oracle: `unprofiled_on`, what the machine's claim lets through as debt.
+/// Verifies: STD-SEC-38. Technique: exhaustive. Oracle: invariant (each such unit a row of
+/// `unprofiled_on`, what the machine's claim lets through as debt).
+///
+/// The server half of the standard: every service a server image runs
+/// unconfined is its own debt row. Asked of every configuration a module's
+/// page shows and every example, of every unit `holding` knows -- under a
+/// ceiling, run as shipped, a debt row of `UNHELD` -- but those of a
+/// desktop's or a kiosk's session, which the server half does not ask.
 #[test]
 fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
     use atomos_config::expectations::{
@@ -874,7 +881,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
     )
 }
 
-/// Requirement: the resolver runs under atomos's own unit and no other --
+/// The resolver runs under atomos's own unit and no other --
 /// systemd reads it from `/etc`, as the `unbound` account, reloaded through
 /// its control program, nothing run around its start -- and nothing of
 /// Debian's unit, its helper or its System V script is on the machine

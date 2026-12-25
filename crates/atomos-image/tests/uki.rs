@@ -151,6 +151,8 @@ fn payloads<'a>() -> Vec<Payload<'a>> {
     ]
 }
 
+/// Verifies: REQ-BOOT-9. Technique: partition. Oracle: specification (a section table read
+/// here as a loader reads it).
 #[test]
 fn every_payload_comes_back_out_byte_for_byte() {
     let stub = Stub::new(3, 67);
@@ -182,6 +184,8 @@ fn the_sections_the_stub_already_had_are_untouched() {
     );
 }
 
+/// Verifies: REQ-BOOT-14. Technique: partition. Oracle: specification (the PE format's
+/// header fields).
 #[test]
 fn the_header_agrees_with_the_table_it_describes() {
     let stub = Stub::new(3, 67);
@@ -221,6 +225,8 @@ fn the_header_agrees_with_the_table_it_describes() {
     }
 }
 
+/// Verifies: REQ-BOOT-14. Technique: partition. Oracle: specification (the stub's file and
+/// section alignment).
 #[test]
 fn every_section_starts_where_the_alignment_says_it_does() {
     let stub = Stub::new(3, 67);
@@ -232,6 +238,7 @@ fn every_section_starts_where_the_alignment_says_it_does() {
     }
 }
 
+/// Verifies: REQ-BOOT-14. Technique: partition. Oracle: specification (gaps of noughts).
 #[test]
 fn the_padding_between_sections_is_zero_rather_than_whatever_was_there() {
     // What lands in an alignment gap is not cosmetic: it goes into a signed
@@ -255,6 +262,8 @@ fn the_padding_between_sections_is_zero_rather_than_whatever_was_there() {
     );
 }
 
+/// Verifies: REQ-BOOT-14. Technique: metamorphic. Oracle: relation (the same inputs, the
+/// same bytes).
 #[test]
 fn the_same_inputs_give_the_same_bytes() {
     // §13. Two separate runs, because a length, a timestamp or an address
@@ -265,9 +274,11 @@ fn the_same_inputs_give_the_same_bytes() {
     assert_eq!(first, second);
 }
 
+/// Verifies: REQ-BOOT-14. Technique: partition. Oracle: specification (the PE checksum,
+/// written here from the format).
 #[test]
 fn the_checksum_is_the_one_a_signing_tool_would_compute() {
-    // An oracle written from the specification rather than from the
+    // Written from the specification rather than from the
     // implementation: a ones-complement sum over 16-bit words with the field
     // itself read as zero, plus the file length.
     let stub = Stub::new(3, 67);
@@ -296,6 +307,8 @@ fn the_checksum_is_the_one_a_signing_tool_would_compute() {
     );
 }
 
+/// Verifies: REQ-BOOT-14. Technique: boundary. Oracle: specification (the PE checksum, its
+/// carry folded back).
 #[test]
 fn the_checksum_of_a_large_image_is_the_one_a_signing_tool_would_compute() {
     // Megabytes of words near the top of the range, so that the sum carries
@@ -335,6 +348,8 @@ fn the_checksum_of_a_large_image_is_the_one_a_signing_tool_would_compute() {
     );
 }
 
+/// Verifies: REQ-BOOT-14. Technique: metamorphic. Oracle: relation (written in place, the
+/// same bytes as assembled whole).
 #[test]
 fn a_section_written_in_place_is_the_section_assembled_whole() {
     // The initramfs is written into the image where it stays: what comes out
@@ -354,6 +369,7 @@ fn a_section_written_in_place_is_the_section_assembled_whole() {
     assert_eq!(open.close(image).expect("closed"), expected);
 }
 
+/// Verifies: REQ-BOOT-10. Technique: partition. Oracle: specification.
 #[test]
 fn a_section_written_in_place_cannot_be_one_given_already() {
     let stub = Stub::new(3, 67);
@@ -367,6 +383,7 @@ fn a_section_written_in_place_cannot_be_one_given_already() {
 
 // --- what is refused ---------------------------------------------------
 
+/// Verifies: REQ-BOOT-11. Technique: partition. Oracle: specification.
 #[test]
 fn a_stub_whose_headers_are_full_says_so_in_those_terms() {
     // Capacity is decided when the stub is linked, so the message has to say
@@ -389,6 +406,7 @@ fn a_stub_whose_headers_are_full_says_so_in_those_terms() {
     );
 }
 
+/// Verifies: REQ-BOOT-10. Technique: partition. Oracle: specification.
 #[test]
 fn the_same_section_twice_is_refused_rather_than_written_twice() {
     let stub = Stub::new(1, 67);
@@ -413,6 +431,7 @@ fn the_same_section_twice_is_refused_rather_than_written_twice() {
     );
 }
 
+/// Verifies: REQ-BOOT-11. Technique: partition. Oracle: specification.
 #[test]
 fn something_that_is_not_a_pe_binary_says_which_part_was_wrong() {
     let cases: Vec<(Vec<u8>, &str)> = vec![
@@ -478,6 +497,8 @@ fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
     );
 }
 
+/// Verifies: REQ-BOOT-12. Technique: boundary. Oracle: specification (4 GiB, refused once
+/// reached).
 #[test]
 fn the_size_limit_is_the_one_a_pe_image_s_offsets_impose() {
     // Deliberately not exercised by building an oversized image: that would
@@ -489,6 +510,8 @@ fn the_size_limit_is_the_one_a_pe_image_s_offsets_impose() {
     assert_eq!(MAX_IMAGE_SIZE, u64::from(u32::MAX));
 }
 
+/// Verifies: REQ-BOOT-9. Technique: partition. Oracle: specification (the names the
+/// requirement lists).
 #[test]
 fn a_section_name_cannot_be_misspelled() {
     // Not a test of behaviour but of the shape of the interface: the names are
@@ -519,6 +542,7 @@ fn a_section_name_cannot_be_misspelled() {
     }
 }
 
+/// Verifies: REQ-BOOT-11. Technique: partition. Oracle: specification.
 #[test]
 fn what_a_stub_carries_past_its_last_section_is_refused_rather_than_cut_off() {
     // A certificate table sits there in a signed stub, and the first new
@@ -539,6 +563,8 @@ fn what_a_stub_carries_past_its_last_section_is_refused_rather_than_cut_off() {
     assemble(&padded, &payloads()).expect("the padding goes");
 }
 
+/// Verifies: REQ-BOOT-11. Technique: partition, boundary. Oracle: specification (16 MiB and
+/// 2 GiB).
 #[test]
 fn a_stub_no_real_one_resembles_is_refused_rather_than_added_up_past_four_gigabytes() {
     // A section that ends near the top of a u32 was added to and aligned
@@ -577,6 +603,7 @@ fn a_stub_cut_short_after_its_headers_is_refused_rather_than_padded() {
     );
 }
 
+/// Verifies: REQ-BOOT-15. Technique: partition. Oracle: specification.
 #[test]
 fn what_an_image_carries_is_read_back_out_of_it_exactly() {
     // What `atomos test` does with an image it was handed: each section as
@@ -615,6 +642,8 @@ fn what_an_image_carries_is_read_back_out_of_it_exactly() {
     assert_eq!(name, ".world");
 }
 
+/// Verifies: REQ-BOOT-156. Technique: decision-table. Oracle: specification (who owns the
+/// fallback path).
 #[test]
 fn the_fallback_path_is_atomos_s_where_it_holds_a_uki_of_atomos_s_or_atomos_s_loader() {
     // Decision 0061: what `atomos install --beside` writes the fallback path
@@ -645,6 +674,7 @@ fn the_fallback_path_is_atomos_s_where_it_holds_a_uki_of_atomos_s_or_atomos_s_lo
     );
 }
 
+/// Verifies: REQ-BOOT-15. Technique: partition. Oracle: specification.
 #[test]
 fn what_is_not_an_image_or_not_all_of_one_is_refused_rather_than_read() {
     let image = assemble(&Stub::new(3, 67).bytes, &payloads()).expect("assembled");
@@ -750,6 +780,7 @@ fn signable(sections: u16) -> Vec<u8> {
     stub
 }
 
+/// Verifies: REQ-SIGN-53. Technique: partition. Oracle: specification.
 #[test]
 fn a_signature_covers_all_but_the_checksum_and_the_certificate_entry() {
     use atomos_image::authenticode::unsigned;
@@ -780,6 +811,8 @@ fn a_signature_covers_all_but_the_checksum_and_the_certificate_entry() {
     assert!(changed(image.len() - 1), "and a section's byte is");
 }
 
+/// Verifies: REQ-SIGN-53, REQ-SIGN-52. Technique: partition, boundary. Oracle: specification
+/// (zero-padded to eight bytes; `WIN_CERTIFICATE`'s header).
 #[test]
 fn what_follows_the_sections_is_covered_padded_and_the_table_after_it() {
     use atomos_image::authenticode::unsigned;
@@ -813,6 +846,8 @@ fn what_follows_the_sections_is_covered_padded_and_the_table_after_it() {
     ));
 }
 
+/// Verifies: REQ-SIGN-53. Technique: partition. Oracle: relation (signed, then read apart,
+/// the cover as it was signed).
 #[test]
 fn a_signed_image_reads_apart_into_what_was_signed_and_its_signature() {
     use atomos_image::authenticode::{Error as Refused, signed, unsigned};
@@ -934,6 +969,8 @@ fn an_image_whose_headers_do_not_describe_it_is_no_image_to_sign() {
     }
 }
 
+/// Verifies: REQ-SIGN-53, REQ-SIGN-52. Technique: partition. Oracle: specification (the PE32
+/// optional header's layout).
 #[test]
 fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
     use atomos_image::authenticode::{Error as Refused, unsigned};
@@ -1014,6 +1051,8 @@ fn stub_with(sbat: &[u8], loaded: u32) -> Vec<u8> {
     stub_holding(&[(".sdmagic", DEBIAN_MAGIC, 51), (".sbat", sbat, loaded)])
 }
 
+/// Verifies: REQ-BOOT-117, REQ-SIGN-77. Technique: partition. Oracle: specification (the
+/// stub's measurement, extended here from noughts).
 #[test]
 fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them() {
     // The stub's `.sbat` is measured, its `.sdmagic` is not; the UKI's own
@@ -1104,6 +1143,8 @@ fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them
     );
 }
 
+/// Verifies: REQ-BOOT-117. Technique: boundary, metamorphic. Oracle: relation (loaded as
+/// nought, measured as no section; loaded as one byte, measured).
 #[test]
 fn a_section_empty_loaded_is_passed_over_as_the_stub_passes_it_over() {
     // systemd 257's `PE_SECTION_VECTOR_IS_SET` is a size loaded that is not
@@ -1151,6 +1192,7 @@ fn a_section_empty_loaded_is_passed_over_as_the_stub_passes_it_over() {
     );
 }
 
+/// Verifies: REQ-SIGN-78, REQ-BOOT-118. Technique: partition. Oracle: specification.
 #[test]
 fn a_stub_of_another_systemd_or_of_none_is_refused_naming_what_it_is() {
     // Another release measures other sections -- 258 adds `.efifw` -- and a
@@ -1185,6 +1227,7 @@ fn a_stub_of_another_systemd_or_of_none_is_refused_naming_what_it_is() {
     assert!(said.contains("names no systemd-stub"), "{said}");
 }
 
+/// Verifies: REQ-SIGN-79, REQ-BOOT-118. Technique: partition. Oracle: specification.
 #[test]
 fn a_measured_section_larger_loaded_than_stored_is_refused_naming_it() {
     // The stub would measure noughts the file does not hold: no image of
@@ -1213,6 +1256,7 @@ fn a_measured_section_larger_loaded_than_stored_is_refused_naming_it() {
     assert!(said.contains(".sbat") && said.contains("600"), "{said}");
 }
 
+/// Verifies: REQ-BOOT-15. Technique: partition. Oracle: specification.
 #[test]
 fn what_is_no_image_is_not_measured() {
     for bytes in [b"".as_slice(), b"#!/bin/sh\n", b"MZ"] {
@@ -1226,6 +1270,8 @@ fn what_is_no_image_is_not_measured() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-BOOT-15. Technique: property. Oracle: invariant (no panic).
+    ///
     /// Whatever the bytes, what the stub would measure of them is worked
     /// out or refused, never a panic: the section table is read as anyone's.
     #[test]
@@ -1233,6 +1279,8 @@ proptest::proptest! {
         let _ = pcr::policy_of(&bytes);
     }
 
+    /// Verifies: REQ-BOOT-15. Technique: property. Oracle: invariant (no panic).
+    ///
     /// A UKI's section table cut short anywhere is measured or refused.
     #[test]
     fn an_image_cut_short_is_measured_or_refused(cut in 0usize..4096) {
@@ -1317,6 +1365,8 @@ fn system_and_setup() -> [Profile<'static>; 2] {
     ]
 }
 
+/// Verifies: REQ-BOOT-16, REQ-BOOT-15, REQ-SIGN-77. Technique: partition.
+/// Oracle: specification (systemd 257's profile layout).
 #[test]
 fn profiles_follow_the_base_each_its_profile_then_its_own_sections() {
     let stub = stub_with(b"sbat,1,SBAT\n", 12);
@@ -1376,6 +1426,8 @@ fn profiles_follow_the_base_each_its_profile_then_its_own_sections() {
     );
 }
 
+/// Verifies: REQ-BOOT-15. Technique: boundary. Oracle: specification (no profile given, the
+/// base is profile 0).
 #[test]
 fn an_image_without_profiles_is_its_base_alone_profile_nought() {
     let stub = stub_with(b"sbat,1,SBAT\n", 12);
@@ -1395,6 +1447,7 @@ fn an_image_without_profiles_is_its_base_alone_profile_nought() {
     assert!(matches!(profiles(b"MZ"), Err(Error::Unreadable(_))));
 }
 
+/// Verifies: REQ-BOOT-10. Technique: partition. Oracle: specification.
 #[test]
 fn a_profile_is_given_whole_and_each_section_once_within_it() {
     let stub = Stub::new(3, 67);
@@ -1451,6 +1504,7 @@ fn a_profile_is_given_whole_and_each_section_once_within_it() {
     );
 }
 
+/// Verifies: REQ-BOOT-11. Technique: partition. Oracle: specification.
 #[test]
 fn every_profile_s_section_needs_room_in_the_stub_s_headers() {
     // Three entries' room: the stub's three, none left -- and with 67 the
@@ -1464,6 +1518,8 @@ fn every_profile_s_section_needs_room_in_the_stub_s_headers() {
     assert_eq!(wanted, 5 + 4);
 }
 
+/// Verifies: REQ-BOOT-12. Technique: partition. Oracle: specification (the declared
+/// payload lengths, checked before layout).
 #[test]
 fn a_profile_s_bytes_count_against_the_image_s_size() {
     // Declared: a profile's description and its sections are bytes of the
@@ -1502,6 +1558,8 @@ fn a_profiled_image_gives_back_its_stub_and_is_made_again_the_same() {
     );
 }
 
+/// Verifies: REQ-BOOT-117, REQ-BOOT-100, REQ-SIGN-77. Technique: partition.
+/// Oracle: specification (each profile's measurement, extended here from noughts).
 #[test]
 fn each_profile_measures_its_own_pcr_11_the_base_s_others_with_it() {
     // systemd 257's stub, started in a profile: every section it measures
@@ -1551,6 +1609,8 @@ fn each_profile_measures_its_own_pcr_11_the_base_s_others_with_it() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-BOOT-15, REQ-BOOT-100. Technique: property. Oracle: invariant (each
+    /// profile its own line, the base's kernel and a PCR 11 of its own).
     #[test]
     fn a_profile_sees_its_own_line_and_measures_apart_from_any_other(
         lines in proptest::collection::vec("[a-z=._ ]{1,24}", 1..5),

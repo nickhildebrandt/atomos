@@ -510,6 +510,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
     #[test]
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
@@ -553,7 +554,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a pinned source is retained, where a pinned download is
+    /// A pinned source is retained, where a pinned download is
     /// collected (debianexit's addendum, item 3: "a build never needs the
     /// upstream server once a source is pinned"), served to every build,
     /// a fresh one's too, held to its digest on every read (Q-307), and goes

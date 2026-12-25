@@ -802,6 +802,8 @@ mod tests {
             let stop = Arc::clone(&stop);
             std::thread::spawn(move || {
                 let mut opened = 0_u64;
+                // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+                // thread ends and reads nothing the test wrote before setting it.
                 while !stop.load(Ordering::Relaxed) {
                     let held: Vec<(TcpListener, UdpSocket)> = (0..64)
                         .map(|_| {
@@ -847,6 +849,8 @@ mod tests {
                 "round {round}"
             );
         }
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below
+        // synchronises, and the count comes back by it.
         stop.store(true, Ordering::Relaxed);
         let opened = churning.join().expect("the churning thread");
         drop(beside);

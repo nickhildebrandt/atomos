@@ -72,11 +72,11 @@ mod tests {
     /// The root hash of the build's words in `super::super`'s tests.
     const ROOT_HASH: &str = "3f0c7a0b5e6d4c3b2a1908f7e6d5c4b3a29180f7e6d5c4b3a29180f7e6d5c4b3";
 
-    /// Requirement: decision 0078 as amended 2026-12-23 -- the root hash the
+    /// Decision 0078 as amended 2026-12-23 -- the root hash the
     /// running system was verified against is read from the identifier the
     /// kernel shows of the verified root, which `atomos-init` makes it with.
-    /// Technique: example-based, one of each partition, the reason said.
-    /// Oracle: the kernel's `dm_attr_uuid_show` (the identifier and a line's
+    /// Technique: partition, one of each, the reason said.
+    /// Oracle: specification -- the kernel's `dm_attr_uuid_show` (the identifier and a line's
     /// end, measurement 0227) and [`PREFIX`].
     #[test]
     fn the_identifier_the_kernel_shows_gives_the_root_hash_or_is_refused_with_its_reason() {
@@ -127,7 +127,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: decision 0078 as amended 2026-12-23. Technique:
+        /// Decision 0078 as amended 2026-12-23. Technique: property, over the
         /// partitions of what the kernel may show as a mapping's
         /// identifier -- atomos's prefix, the prefix and more, another's or
         /// none; 64 digits, fewer, more, in capitals or not hexadecimal;
@@ -175,8 +175,8 @@ mod tests {
             proptest::prop_assert_eq!(read(&shown), expected, "{:?}", shown);
         }
 
-        /// Requirement: §7 (every parser total). Technique: random text.
-        /// Oracle: no panic -- anything the kernel shows gives a root hash
+        /// §7 (every parser total). Technique: property, over random text.
+        /// Oracle: invariant, no panic -- anything the kernel shows gives a root hash
         /// or a refusal.
         #[test]
         fn any_identifier_is_read_without_a_panic(shown in "\\PC*\n?") {

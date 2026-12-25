@@ -193,6 +193,8 @@ impl Systemd {
             let stop = Arc::clone(&stop);
             let state = Arc::clone(&state);
             move || {
+                // Ordering: Relaxed -- a stop flag that is only polled and publishes no data:
+                // on seeing it the thread only ends; the state is shared under its mutex.
                 while !stop.load(Ordering::Relaxed) {
                     match connection.receive(Duration::from_millis(20)) {
                         Ok(Some(message)) if message.kind() == Kind::MethodCall => {
@@ -224,6 +226,8 @@ impl Systemd {
 
 impl Drop for Systemd {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the thread that polls it
+        // only ends, and `join` below synchronises with it.
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();

@@ -130,6 +130,7 @@ fn a_file_that_is_not_text_survives_being_copied() {
     assert_eq!(image.read("/usr/share/blob").expect("the copy"), bytes);
 }
 
+/// Verifies: REQ-PERM-31, REQ-PERM-35. Technique: partition. Oracle: specification.
 #[test]
 fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // The umask of whoever checked the project out made these modes; an
@@ -440,6 +441,7 @@ files:
 
 // --- a whole tree ------------------------------------------------------
 
+/// Verifies: REQ-PERM-32. Technique: partition. Oracle: specification.
 #[test]
 fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
     // `site` is a link to the directory a release lives in. The tree below it
@@ -499,6 +501,8 @@ fn a_recursive_copy_brings_the_tree_with_its_shape() {
     );
 }
 
+/// Verifies: REQ-PERM-32, REQ-PERM-31. Technique: partition. Oracle: specification
+/// (`chmod X`: a search bit for each read bit).
 #[test]
 fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
     // A tree declared private keeps its file names private too: its
@@ -579,6 +583,7 @@ fn a_tree_belongs_to_whoever_it_was_given_to() {
 
 // --- what is refused ---------------------------------------------------
 
+/// Verifies: REQ-PERM-37. Technique: partition. Oracle: specification.
 #[test]
 fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     // The configuration's own route is closed by coherence, which is where
@@ -629,6 +634,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     );
 }
 
+/// Verifies: REQ-PERM-37, REQ-PERM-5. Technique: partition. Oracle: specification.
 #[test]
 fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
     use atomos_modulekit::module::Module as _;

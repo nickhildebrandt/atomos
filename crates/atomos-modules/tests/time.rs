@@ -848,7 +848,7 @@ const UNREACHED: common::Case<'static> = (
 
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
-    // Requirement: the wait for the clock where anything can set it
+    // The wait for the clock where anything can set it
     // (`atomos_config::schema::time::settable`), and nowhere else: a wait
     // that can only run out holds `time-sync.target` -- and every
     // calendar timer and unit ordered after it -- back for three minutes at

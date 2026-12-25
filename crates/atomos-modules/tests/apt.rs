@@ -1540,6 +1540,8 @@ const NO_CALLER: &[&str] = &[
     "/usr/bin/sg",
 ];
 
+/// Verifies: REQ-LOGIN-141, REQ-PERM-41. Technique: scenario.
+/// Oracle: reference (real dpkg in the sandbox, and Debian's own packages and scripts).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"

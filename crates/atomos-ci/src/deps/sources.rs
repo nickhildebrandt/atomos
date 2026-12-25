@@ -111,6 +111,8 @@ mod tests {
     use super::{allowed, is_configuration, outsiders, refused};
     use crate::deps::metadata::{Metadata, Package, Resolve};
 
+    /// Verifies: REQ-CI-540, REQ-DEP-2. Technique: syntax. Oracle: specification.
+    ///
     /// The fixed cases of `ci/published-or-adopted.py`: a manifest and the
     /// keys it must be refused for, in every spelling TOML allows.
     #[test]
@@ -132,6 +134,7 @@ mod tests {
         assert!(refused("[patch\n")[0].starts_with("no TOML ("));
     }
 
+    /// Verifies: REQ-CI-540, REQ-DEP-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_configuration_is_cargo_s_by_its_place() {
         assert!(is_configuration(".cargo/config.toml"));
@@ -170,6 +173,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-540, REQ-DEP-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_package_from_a_path_is_a_member_under_crates_or_the_fuzz_targets() {
         // The script's fixed cases, under a root no file system holds, so

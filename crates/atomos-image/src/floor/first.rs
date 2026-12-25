@@ -173,6 +173,8 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-UPDATE-108. Technique: partition. Oracle: specification (the record at
+    /// `0x01A70004`).
     #[test]
     fn the_record_is_an_ordinary_index_beside_the_anchor_read_by_its_own_value() {
         assert_eq!(INDEX, crate::floor::LEDGER_ANCHOR.index + 1);
@@ -180,6 +182,7 @@ mod tests {
         assert_ne!(name(true), name(false));
     }
 
+    /// Verifies: REQ-UPDATE-108. Technique: partition. Oracle: specification.
     #[test]
     fn a_record_reads_as_the_count_it_holds_and_unwritten_as_none() {
         assert_eq!(

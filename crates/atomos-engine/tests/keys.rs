@@ -86,6 +86,7 @@ fn openssh_reads_what_this_build_writes() {
     assert!(named.starts_with("256 "), "a 256-bit key: {named}");
 }
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: reference (what ssh-keygen made).
 #[test]
 #[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_key_openssh_made_is_one_this_build_reuses() {

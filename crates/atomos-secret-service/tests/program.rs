@@ -1002,6 +1002,8 @@ fn a_start_that_cannot_be_says_why() {
     assert!(started(&unbound).contains("could not be bound"));
 }
 
+/// Verifies: REQ-PERM-80. Technique: partition. Oracle: specification (the unit `atomos-peer`
+/// places the pidfd's process in, or why it is untold).
 #[test]
 fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let uid = own_uid();

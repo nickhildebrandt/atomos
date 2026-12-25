@@ -892,6 +892,8 @@ mod tests {
                 told.send(crate::thread::gettid().expect("own"))
                     .expect("sent");
                 let mut spun = 0_u64;
+                // Ordering: Relaxed -- a stop flag the worker only polls; what follows
+                // reads nothing the other thread wrote before setting it.
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     spun = std::hint::black_box(spun + 1);
                 }
@@ -903,6 +905,8 @@ mod tests {
             while read(clock).saturating_sub(start) < Duration::from_millis(1) {
                 std::hint::spin_loop();
             }
+            // Ordering: Relaxed -- the flag publishes nothing; `join` orders the
+            // worker's count before it is read.
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             assert!(worker.join().expect("worked") > 0);
             worker_id
@@ -1130,40 +1134,113 @@ mod tests {
         }
     }
 
+    /// A setting that fires once, `value` from its clock's start or from
+    /// now.
+    fn once(value: Timespec) -> Itimerspec {
+        Itimerspec {
+            it_interval: length(0, 0),
+            it_value: value,
+        }
+    }
+
+    /// Verifies: REQ-SYSCALL-86. Technique: partition. Oracle: observation (the
+    /// kernel's count of expiries read from the descriptor, and the clock read
+    /// once it expired).
+    ///
+    /// The partition: a moment far ahead, which has not come; a moment just
+    /// ahead, which comes and expires the timer then, not before; a moment
+    /// passed, which expires it at once. The moments far ahead and passed are
+    /// of the wall clock, where read as lengths from now the same numbers
+    /// would be decades ahead; the moment just ahead is of the monotonic
+    /// clock, which no adjustment of the time steps. The waits are deadlines
+    /// the expiry ends, not pauses.
     #[test]
-    fn a_moment_of_the_clock_is_set_and_nanoseconds_out_of_range_refused() {
-        let timer =
-            super::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::CLOEXEC).expect("made");
-        let past = Itimerspec {
-            it_interval: Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            it_value: Timespec {
-                tv_sec: 1,
-                tv_nsec: 0,
-            },
+    fn a_timer_set_to_a_moment_of_its_clock_expires_then_at_once_where_it_has_passed() {
+        let expired = |timer: &std::os::fd::OwnedFd| {
+            let mut watched = [crate::event::PollFd::new(
+                timer,
+                crate::event::PollFlags::IN,
+            )];
+            let ready = crate::event::poll(&mut watched, Some(&length(60, 0)));
+            let mut expiries = [0_u8; 8];
+            let read = crate::io::read(timer, &mut expiries);
+            (ready, read, u64::from_ne_bytes(expiries))
         };
+        let wall = super::timerfd_create(
+            TimerfdClockId::Realtime,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .expect("made");
+        let now = super::clock_gettime(ClockId::Realtime).expect("read");
+        let mut expiries = [0_u8; 8];
         super::timerfd_settime(
-            &timer,
-            TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET,
-            &past,
+            &wall,
+            TimerfdTimerFlags::ABSTIME,
+            &once(length(now.tv_sec + 3600, 0)),
         )
         .expect("set");
-        let wrong = Itimerspec {
-            it_interval: Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            it_value: Timespec {
-                tv_sec: 0,
-                tv_nsec: 1_000_000_000,
-            },
-        };
         assert_eq!(
-            super::timerfd_settime(&timer, TimerfdTimerFlags::empty(), &wrong),
-            Err(Errno::INVAL)
+            crate::io::read(&wall, &mut expiries),
+            Err(Errno::AGAIN),
+            "an hour ahead has not come"
         );
+        super::timerfd_settime(
+            &wall,
+            TimerfdTimerFlags::ABSTIME,
+            &once(length(now.tv_sec - 1, 0)),
+        )
+        .expect("set");
+        assert_eq!(
+            expired(&wall),
+            (Ok(1), Ok(8), 1),
+            "a moment passed expires it at once"
+        );
+        let steady = super::timerfd_create(
+            TimerfdClockId::Monotonic,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )
+        .expect("made");
+        let now = super::clock_gettime(ClockId::Monotonic).expect("read");
+        let (seconds, nanoseconds) = if now.tv_nsec < 800_000_000 {
+            (now.tv_sec, now.tv_nsec + 200_000_000)
+        } else {
+            (now.tv_sec + 1, now.tv_nsec - 800_000_000)
+        };
+        super::timerfd_settime(
+            &steady,
+            TimerfdTimerFlags::ABSTIME,
+            &once(length(seconds, nanoseconds)),
+        )
+        .expect("set");
+        assert_eq!(
+            expired(&steady),
+            (Ok(1), Ok(8), 1),
+            "a moment just ahead comes"
+        );
+        let then = super::clock_gettime(ClockId::Monotonic).expect("read");
+        assert!(
+            (then.tv_sec, then.tv_nsec) >= (seconds, nanoseconds),
+            "expired at {then:?}, before {seconds} s {nanoseconds} ns"
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-87. Technique: boundary. Oracle: specification
+    /// (`timerfd_settime(2)`: nanoseconds from 0 to 999,999,999).
+    #[test]
+    fn a_setting_whose_nanoseconds_lie_outside_a_second_is_refused() {
+        let timer =
+            super::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC).expect("made");
+        let set = |nanoseconds| {
+            super::timerfd_settime(
+                &timer,
+                TimerfdTimerFlags::empty(),
+                &once(length(3600, nanoseconds)),
+            )
+        };
+        assert_eq!(set(999_999_999), Ok(()), "the last nanosecond of a second");
+        assert_eq!(set(1_000_000_000), Err(Errno::INVAL), "a whole second");
+        assert_eq!(set(0), Ok(()), "the first");
+        assert_eq!(set(-1), Err(Errno::INVAL), "before the first");
     }
 
     #[test]

@@ -870,6 +870,7 @@ mod tests {
         (file, public)
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: partition. Oracle: specification.
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
         let at = directory();
@@ -881,6 +882,7 @@ mod tests {
         assert!(!file.exists() && !public.exists());
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -924,6 +926,7 @@ mod tests {
         assert!(file.exists());
     }
 
+    /// Verifies: REQ-VAULT-58. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_runtime_vault_is_kept_on_its_pool_and_in_memory_without_one() {
         let at = Path::new("/var/lib/atomos/runtime");
@@ -935,6 +938,8 @@ mod tests {
         assert_eq!(place(Some(at), |_| false), Place::Memory);
     }
 
+    /// Verifies: REQ-VAULT-67, REQ-VAULT-74. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
         let at = directory();
@@ -1047,6 +1052,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-81, REQ-VAULT-125. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_tpm_s_passphrase_opens_the_vault_and_a_staged_one_is_sealed_again() {
         // Decision 0258: the full seal opens it and nothing is left to seal;
@@ -1114,6 +1121,7 @@ mod tests {
         opened_by(Some("tpm"), &written, &ways, || panic!("asked"), &status).expect("opened");
     }
 
+    /// Verifies: REQ-VAULT-81. Technique: partition. Oracle: specification.
     #[test]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
         let at = directory();
@@ -1161,6 +1169,8 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-81. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_early_unit_opens_the_sealed_key_the_way_the_vault_opens() {
         let at = directory();
@@ -1297,6 +1307,8 @@ mod tests {
         playing.join().expect("the agent");
     }
 
+    /// Verifies: REQ-VAULT-109, REQ-VAULT-104. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let at = directory();
@@ -1394,6 +1406,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-104. Technique: partition, fault-injection.
+    /// Oracle: relation (the key sealed opens again with the passphrase that opened the vault).
     #[test]
     fn at_the_first_start_the_early_unit_makes_the_key_beside_the_vault_it_opens() {
         // Q-370: the pool is new and keeps no key -- `zfs get` says `-`. A
@@ -1455,6 +1469,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-109. Technique: scenario. Oracle: specification.
     #[test]
     fn the_early_unit_gives_the_key_and_the_passphrase_once_each_and_ends() {
         let at = directory();
@@ -1481,7 +1496,8 @@ mod tests {
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         // Asked once the unit says it is ready, as systemd waits for it: its
         // socket's file is there from bind(2), and a connection before
-        // listen(2) is refused (the flakes3 block, 2026-12-21).
+        // listen(2) is refused (measurement 0170,
+        // docs/measurements/0170-the-third-flake-round.md).
         let notify = at.path().join("notify");
         let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
         let served = {
@@ -1693,6 +1709,8 @@ mod tests {
     /// the abstract name is in.
     fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
         static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        // Ordering: Relaxed -- a sequence that only makes the sockets' abstract names unique;
+        // nothing else is published through it.
         let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let end = atomos_syscall::net::socket(
             atomos_syscall::net::AddressFamily::UNIX,

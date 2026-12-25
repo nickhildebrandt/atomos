@@ -192,6 +192,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-200. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_year_later_is_the_same_date_and_a_leap_day_the_28th() {
         assert_eq!(day("2026-12-12").years_later(1), day("2027-12-12"));
@@ -200,6 +201,7 @@ mod tests {
         assert_eq!(day("2026-01-31").years_later(1), day("2027-01-31"));
     }
 
+    /// Verifies: REQ-VAULT-201. Technique: boundary. Oracle: specification.
     #[test]
     fn days_later_count_over_a_month_s_and_a_year_s_end() {
         assert_eq!(day("2027-12-12").days_later(30), day("2028-01-11"));

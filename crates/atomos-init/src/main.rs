@@ -1097,6 +1097,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-146. Technique: partition. Oracle: specification.
     #[test]
     fn the_first_line_names_this_init_its_version_and_its_commit() {
         let line = identity();
@@ -1113,6 +1114,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-125. Technique: partition. Oracle: specification.
     #[test]
     fn a_test_s_parts_are_laid_over_what_is_there() {
         use std::os::unix::fs::PermissionsExt as _;

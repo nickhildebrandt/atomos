@@ -340,6 +340,8 @@ impl Session {
     /// Cancels the running job: its flag set, its outcome ignored.
     fn cancel(&mut self) {
         if let Some((_, cancelled)) = self.running.take() {
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the job that polls
+            // it (`Budget::check`) only stops, reading nothing written here before it.
             cancelled.store(true, Ordering::Relaxed);
         }
         self.editor.set_solving(false);

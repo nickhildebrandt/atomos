@@ -101,6 +101,7 @@ fn serving(vlan: u16, pool: bool, out: &str, rest: &str) -> Case {
 
 // --- always ------------------------------------------------------------
 
+/// Verifies: REQ-FIREWALL-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_configuration_that_never_mentions_a_firewall_still_gets_one() {
     // There is no field, no switch and no way to ask for none.
@@ -109,6 +110,7 @@ fn a_configuration_that_never_mentions_a_firewall_still_gets_one() {
     assert!(image.exists("/etc/nftables.conf"));
 }
 
+/// Verifies: REQ-FIREWALL-8. Technique: partition. Oracle: specification.
 #[test]
 fn nothing_comes_in_that_was_not_asked_for() {
     let sandbox = Recording::default();
@@ -128,6 +130,7 @@ fn nothing_comes_in_that_was_not_asked_for() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-9. Technique: partition. Oracle: specification.
 #[test]
 fn a_reply_to_something_this_machine_asked_for_comes_back() {
     // nftables has to be told this. A system that does it invisibly is one
@@ -146,6 +149,7 @@ fn a_reply_to_something_this_machine_asked_for_comes_back() {
     assert!(baseline.contains("iif lo accept"), "{baseline}");
 }
 
+/// Verifies: REQ-FIREWALL-10. Technique: partition. Oracle: specification.
 #[test]
 fn the_loopback_s_addresses_come_from_the_loopback_alone() {
     // CIS's anti-spoofing rule: the kernel drops such a packet only while
@@ -170,6 +174,7 @@ fn the_loopback_s_addresses_come_from_the_loopback_alone() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-17. Technique: partition. Oracle: specification.
 #[test]
 fn the_network_does_not_come_up_without_the_firewall() {
     // A ruleset that fails to load leaves the machine on no network, rather
@@ -200,6 +205,7 @@ fn the_network_does_not_come_up_without_the_firewall() {
 /// Where NetworkManager is told to wait for the firewall.
 const DROP_IN: &str = "/etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf";
 
+/// Verifies: REQ-FIREWALL-22. Technique: partition. Oracle: specification.
 #[test]
 fn no_rule_names_an_address() {
     // A rule that named a public address would be stale the moment the address
@@ -211,6 +217,7 @@ fn no_rule_names_an_address() {
     assert!(!baseline.contains("192.168.10"), "{baseline}");
 }
 
+/// Verifies: REQ-FIREWALL-13. Technique: partition. Oracle: specification.
 #[test]
 fn icmp_from_outside_is_an_absence_rather_than_a_rule() {
     let sandbox = Recording::default();
@@ -223,6 +230,7 @@ fn icmp_from_outside_is_an_absence_rather_than_a_rule() {
 
 // --- what it needs -----------------------------------------------------
 
+/// Verifies: REQ-FIREWALL-21. Technique: partition. Oracle: specification.
 #[test]
 fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
     // `nftables` is in nobody's packages list, and the firewall does not work
@@ -235,6 +243,7 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
     assert!(asked.contains(&"nftables".to_owned()), "{asked:?}");
 }
 
+/// Verifies: REQ-FIREWALL-7. Technique: partition. Oracle: specification.
 #[test]
 fn what_reads_the_rules_at_boot_is_enabled() {
     // The unit is the package's and nothing here writes it; whether it starts
@@ -254,6 +263,7 @@ fn what_reads_the_rules_at_boot_is_enabled() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-7. Technique: partition. Oracle: specification.
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
     for source in ["", "packages:\n  - vim\n"] {
@@ -328,6 +338,7 @@ impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
     }
 }
 
+/// Verifies: REQ-FIREWALL-21. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_one() {
     let config = common::alone("");
@@ -424,6 +435,7 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_answers", "")
 }
 
+/// Verifies: REQ-FIREWALL-20. Technique: partition. Oracle: specification.
 #[test]
 fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     // The reason the baseline is a template rather than a `replace` chain
@@ -532,6 +544,8 @@ fn joined_router() -> Case {
     )
 }
 
+/// Verifies: REQ-FIREWALL-44, REQ-FIREWALL-49, REQ-FIREWALL-68. Technique: scenario.
+/// Oracle: specification.
 #[test]
 fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
     let baseline = joined_router().rules();
@@ -576,6 +590,7 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
     assert!(!baseline.contains("iifname \"external\" oifname \"private-wg\" ip"));
 }
 
+/// Verifies: REQ-FIREWALL-68. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_clients_are_kept_apart_here_unless_it_says_none() {
     // Q-492, both partitions of `isolation`. Kept apart, the standard:
@@ -645,6 +660,7 @@ fn hairpinned() -> atomos_config::schema::Config {
     .remove(0)
 }
 
+/// Verifies: REQ-FIREWALL-68. Technique: scenario. Oracle: specification.
 #[test]
 fn a_client_kept_apart_reaches_a_machine_of_the_project_on_what_it_opens() {
     // Q-492, research network-isolation section 2.1: the one expression of
@@ -672,6 +688,7 @@ fn a_client_kept_apart_reaches_a_machine_of_the_project_on_what_it_opens() {
     assert_eq!(between, [allowance], "{written}");
 }
 
+/// Verifies: REQ-FIREWALL-45, REQ-FIREWALL-56. Technique: partition. Oracle: specification.
 #[test]
 fn nothing_crosses_between_networks_that_no_route_named() {
     // Two networks, no routes: the forward chain has a policy and nothing
@@ -709,6 +726,7 @@ fn dialling_router() -> Case {
     )
 }
 
+/// Verifies: REQ-FIREWALL-58. Technique: partition. Oracle: specification.
 #[test]
 fn what_is_forwarded_out_over_a_session_is_told_what_fits_its_line() {
     // Q-112: the provider's line carries eight bytes of the session's own,
@@ -723,6 +741,7 @@ fn what_is_forwarded_out_over_a_session_is_told_what_fits_its_line() {
     assert!(!router().rules().contains("maxseg"));
 }
 
+/// Verifies: REQ-FIREWALL-45, REQ-FIREWALL-14. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_permits_one_direction_between_two_named_networks() {
     let baseline = router().rules();
@@ -746,9 +765,10 @@ fn a_route_permits_one_direction_between_two_named_networks() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-48. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_is_from_a_network_to_a_network_and_tells_nothing_inside_them_apart() {
-    // The owner's decision of 2026-12-16: segmentation is network to
+    // The owner's decision, Q-487: segmentation is network to
     // network. No rule of the forward chain matches a source or a hardware
     // address inside a network -- every client of it takes the route alike.
     let baseline = router().rules();
@@ -765,6 +785,7 @@ fn a_route_is_from_a_network_to_a_network_and_tells_nothing_inside_them_apart() 
     assert!(!baseline.contains("ether_addr . ipv4_addr"), "{baseline}");
 }
 
+/// Verifies: REQ-FIREWALL-47. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_that_names_ports_carries_those_and_nothing_else() {
     let baseline = router().rules();
@@ -787,6 +808,7 @@ fn served_and_out() -> Case {
     )
 }
 
+/// Verifies: REQ-FIREWALL-47, REQ-FIREWALL-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else() {
     // "Everything else is forbidden in principle" written down rather than
@@ -816,6 +838,7 @@ fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else()
     );
 }
 
+/// Verifies: REQ-FIREWALL-11, REQ-FIREWALL-29. Technique: partition. Oracle: specification.
 #[test]
 fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_publicly() {
     // Q-255: a client asks whether the machine that gave it its address is
@@ -850,6 +873,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
 
 // --- how much crosses --------------------------------------------------
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_s_rate_is_one_named_limit_each_way_that_its_rules_share() {
     let baseline = router().rules();
@@ -871,6 +895,7 @@ fn a_route_s_rate_is_one_named_limit_each_way_that_its_rules_share() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
     // Q-124: ten megabytes a second down and one up, and a route held only on
@@ -897,6 +922,7 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn an_open_route_counts_its_whole_network_each_way() {
     // What the network sends to the other, and every reply to a
@@ -918,6 +944,7 @@ fn an_open_route_counts_its_whole_network_each_way() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-29. Technique: partition. Oracle: specification.
 #[test]
 fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
     // Below the state check almost every packet has already been accepted as
@@ -936,6 +963,7 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
     assert!(limit < state, "{forward}");
 }
 
+/// Verifies: REQ-FIREWALL-53, REQ-FIREWALL-55. Technique: partition. Oracle: specification.
 #[test]
 fn every_client_has_the_same_ceilings_in_a_table_the_image_sizes() {
     // Q-156, Q-196: a sixteenth of the connection table at once, and 256 new
@@ -972,6 +1000,7 @@ fn router_whose_private_says(lines: &str) -> Case {
     router().project_with("    vlan: 20\n", &format!("    vlan: 20\n{lines}"))
 }
 
+/// Verifies: REQ-FIREWALL-52, REQ-FIREWALL-29. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
     // What the network's clients start, whichever route it takes, counted
@@ -1030,6 +1059,7 @@ fn a_network_s_rate_is_one_bucket_each_way_over_every_route_from_it() {
     assert!(!back_only.contains("network.private.egress"), "{back_only}");
 }
 
+/// Verifies: REQ-FIREWALL-54, REQ-FIREWALL-53. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_ceilings_hold_its_clients_and_everyone_s_holds_the_rest() {
     // Q-156's successor: the network says another share for all of its
@@ -1089,6 +1119,7 @@ fn a_network_s_ceilings_hold_its_clients_and_everyone_s_holds_the_rest() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-55. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
     // A build that could not say how large the table is would ship the
@@ -1130,6 +1161,7 @@ fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-51. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_nobody_limited_carries_no_limit_of_its_own() {
     // What crosses between networks is limited where somebody said so. What is
@@ -1160,6 +1192,7 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
 
 // --- what leaves -------------------------------------------------------
 
+/// Verifies: REQ-FIREWALL-56. Technique: partition. Oracle: specification.
 #[test]
 fn what_leaves_through_a_public_network_leaves_as_this_machine() {
     let baseline = router().rules();
@@ -1178,6 +1211,7 @@ fn what_leaves_through_a_public_network_leaves_as_this_machine() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-56. Technique: partition. Oracle: specification.
 #[test]
 fn what_leaves_behind_somebody_else_s_router_leaves_as_this_machine_too() {
     // Q-330: the router beyond a network the internet is behind knows
@@ -1193,6 +1227,7 @@ fn what_leaves_behind_somebody_else_s_router_leaves_as_this_machine_too() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-39, REQ-FIREWALL-34. Technique: partition. Oracle: specification.
 #[test]
 fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
     // Q-330: from the network's own IPv4 subnet and its link's IPv6
@@ -1222,6 +1257,7 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-56. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     // Two networks this machine runs itself: the addresses on both sides are
@@ -1271,6 +1307,8 @@ fn the_step_says_how_many_of_each_it_wrote() {
 
 // --- what is opened ----------------------------------------------------
 
+/// Verifies: REQ-FIREWALL-31, REQ-FIREWALL-32, REQ-FIREWALL-33. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_network_this_machine_serves_can_reach_what_it_serves() {
     // Nothing in the configuration asked for these: they are what "this
@@ -1289,6 +1327,7 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-32. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_served_without_a_pool_is_not_offered_addresses() {
     // Names and the clock follow from running the network; handing out
@@ -1305,6 +1344,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-14. Technique: partition. Oracle: specification.
 #[test]
 fn every_opening_says_why_it_is_there() {
     // Somebody reading a running machine's firewall finds out why a port is
@@ -1358,6 +1398,7 @@ fn tunnelled() -> Case {
     )
 }
 
+/// Verifies: REQ-FIREWALL-36, REQ-FIREWALL-56. Technique: partition. Oracle: specification.
 #[test]
 fn several_ways_out_each_open_the_access_and_each_translate_what_leaves() {
     // Multi-WAN (Q-272): the access is reached by whichever way out the
@@ -1388,6 +1429,7 @@ fn several_ways_out_each_open_the_access_and_each_translate_what_leaves() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-36, REQ-FIREWALL-96. Technique: partition. Oracle: specification.
 #[test]
 fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     let baseline = tunnelled().rules();
@@ -1426,6 +1468,7 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-8. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
     let sandbox = Recording::default();
@@ -1459,6 +1502,7 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-20. Technique: partition. Oracle: specification.
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // "No openings" and "nothing said about openings" are different things,
@@ -1496,6 +1540,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 // --- what is always limited --------------------------------------------
 
+/// Verifies: REQ-FIREWALL-26, REQ-FIREWALL-31, REQ-FIREWALL-33. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn every_service_this_machine_offers_has_a_ceiling() {
     // §12: every service is rate limited and nobody has to switch it on. The
@@ -1513,6 +1559,7 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-28, REQ-FIREWALL-32. Technique: partition. Oracle: specification.
 #[test]
 fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     // A DHCP discover comes from 0.0.0.0, so counting by address would put
@@ -1532,6 +1579,8 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-27, REQ-FIREWALL-30. Technique: partition.
+/// Oracle: invariant (every ceiling of the ruleset keyed by its client).
 #[test]
 fn a_limit_counts_per_client_rather_than_for_everybody_together() {
     let baseline = router().rules();
@@ -1605,6 +1654,7 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-38. Technique: partition. Oracle: specification.
 #[test]
 fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_project_s_own() {
     // Decision 0098, the review of 2026-12-16 (M2): the receiver's socket
@@ -1655,6 +1705,7 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_proje
     );
 }
 
+/// Verifies: REQ-FIREWALL-29. Technique: partition. Oracle: specification.
 #[test]
 fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
     // Below it, conntrack calls the second query of a client that reused its
@@ -1676,6 +1727,7 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
     assert!(guard < state, "{input}");
 }
 
+/// Verifies: REQ-FIREWALL-29. Technique: partition. Oracle: specification.
 #[test]
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     let baseline = serving(
@@ -1704,6 +1756,7 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     // One word in the configuration, a unit in the ruleset: this is what
@@ -1734,6 +1787,8 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 
 // --- what nftables itself says ------------------------------------------
 
+/// Verifies: REQ-FIREWALL-19. Technique: partition. Oracle: reference (`nft --check`).
+///
 /// Ask the tool that reads the file whether the file is a ruleset.
 ///
 /// Every other test here asserts that this module rendered the text it meant
@@ -1850,6 +1905,8 @@ fn the_scan_service_s_browse_is_in_the_ruleset_where_the_machine_runs_it() {
     assert!(!bare.contains("5353"), "{bare}");
 }
 
+/// Verifies: REQ-FIREWALL-45, REQ-FIREWALL-44, REQ-FIREWALL-56. Technique: scenario.
+/// Oracle: specification.
 #[test]
 fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carries() {
     // Q-274: Berlin's router, an end of the link `ber-ham`, whose other end
@@ -1913,6 +1970,9 @@ fn nftables_accepts(what: &str, written: &str) {
     );
 }
 
+/// Verifies: REQ-FIREWALL-31, REQ-FIREWALL-30, REQ-FIREWALL-11. Technique: scenario.
+/// Oracle: observation (the kernel's answers through the loaded ruleset).
+///
 /// Whether nftables accepts a ruleset says nothing of what a packet meets
 /// in it: an accept that names a set nothing can match loads cleanly and
 /// refuses everything. This one sends a client's question to the resolver
@@ -1989,6 +2049,9 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-68. Technique: scenario. Oracle: observation (what the
+/// clients' sockets are answered through the loaded ruleset).
+///
 /// Whether clients kept apart are apart, where what one sends another
 /// reaches the router, is a question of what a packet meets, which no
 /// ruleset's text answers (Q-492): two clients and the file server of
@@ -1997,8 +2060,8 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
 /// address there, which brings a client's traffic to a peer to it (the
 /// scaffold's, standing for a peer beside a wire, and for a wire once its
 /// wiring is known, M5.74) -- the network namespaces of a user namespace of
-/// the test's own -- and the router's ruleset loaded. The oracle is the
-/// specification: a client reaches the server's opening and nothing else of
+/// the test's own -- and the router's ruleset loaded. A client reaches the
+/// server's opening and nothing else of
 /// it, never the other client, and is counted for trying; with the
 /// isolation claim's own breaker run on the loaded ruleset -- the accept of
 /// the network's clients together, put ahead of the drop -- it reaches the
@@ -2075,6 +2138,7 @@ fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition. Oracle: specification.
 #[test]
 fn an_hour_is_a_window_like_the_other_two() {
     // For something that should happen a handful of times a day at most.
@@ -2186,6 +2250,8 @@ fn loaded(config: &atomos_config::schema::Config) -> String {
     sets::transaction(&[], &filled)
 }
 
+/// Verifies: REQ-FIREWALL-49, REQ-FIREWALL-52, REQ-FIREWALL-53, REQ-FIREWALL-57, REQ-FIREWALL-68.
+/// Technique: partition. Oracle: reference (nftables' own listing of the loaded ruleset).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
@@ -2315,18 +2381,19 @@ fn accepted_on(written: &str, device: &str) -> Vec<(atomos_config::schema::firew
     out
 }
 
+/// Verifies: STD-SEC-52, REQ-FIREWALL-15. Technique: partition. Oracle: specification (the
+/// list `openings::internet_reachable` makes, against the input chain's accepts on the
+/// exposed device).
+///
+/// The partitions: machines exposed by a service, by SSH and by a `WireGuard` access.
 #[test]
 fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no_more() {
-    // Verifies: STD-SEC-52
-    // Class: P.
+    // Class P of STD-SEC-52's enforcement.
     // Exactly the listed exposure: on a network the internet reaches into,
     // the ruleset the image loads accepts what the build's summary lists
     // as reachable (`openings::internet_reachable`) and nothing else, and
     // the scan from outside (`firewall:answers/<network>`) expects open no
-    // port the ruleset does not accept from any address. Technique:
-    // property over machines exposed by a service, by SSH and by a
-    // `WireGuard` access (oracle: the input chain's accepts on the exposed
-    // device, as nft reads them).
+    // port the ruleset does not accept from any address.
     let (release, machine) = common::RELEASE_PAGE;
     let public = release.replace(
         "internet: outbound\n    range: 192.168.1.0/24",
@@ -2432,8 +2499,8 @@ fn six_networks() -> Config {
     common::on(&project, &machine)
 }
 
-/// Verifies: REQ-FIREWALL-6. Technique: measurement, each of 30 runs timed
-/// alone after one to warm the caches. Oracle: the budget of one second.
+/// Verifies: REQ-FIREWALL-6. Technique: scenario. Oracle: specification (the budget of one
+/// second, each of 30 runs timed alone after one to warm the caches).
 ///
 /// Measurement 0222: what the firewall's step costs validation and a build
 /// on [`six_networks`] -- the ruleset rendered, read and proved (roadmap

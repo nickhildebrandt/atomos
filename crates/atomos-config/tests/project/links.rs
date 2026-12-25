@@ -569,6 +569,7 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-54. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_ceilings_hold_what_its_clients_send_across_a_link() {
     // lan-ber keeps its clients apart and no route leaves it: what they

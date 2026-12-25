@@ -461,6 +461,8 @@ mod tests {
         assert!(Error::Unlocated.to_string().contains("only with its URL"));
     }
 
+    /// Verifies: REQ-FIREWALL-105. Technique: boundary, partition.
+    /// Oracle: specification (at most 32 addresses for each name never refused).
     #[test]
     fn the_addresses_names_resolve_to_read_back_as_written() {
         let resolved = vec![

@@ -249,6 +249,8 @@ impl Module for &'static TestArchive {
         Ok(())
     }
     fn upstream(&self) -> Option<Upstream> {
+        // Ordering: Relaxed -- a count whose own value is all that is read; no other data is
+        // published through it.
         self.asked.fetch_add(1, Ordering::Relaxed);
         Some(Upstream {
             source: "the test archive".to_owned(),
@@ -380,6 +382,8 @@ fn a_build_that_installs_nothing_asks_nothing() {
     )
     .asked;
     assert_eq!(asked, Asked::Nothing);
+    // Ordering: Relaxed -- the count is read once `ask` has returned; no other data is
+    // published through it.
     assert_eq!(
         answering.asked.load(Ordering::Relaxed),
         0,
@@ -450,6 +454,7 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     assert!(warning.contains("security updates"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-1, REQ-SIGN-6. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_that_does_not_verify_is_no_answer() {
     // A byte of what was signed changed: a forgery, whatever else it says.
@@ -471,6 +476,7 @@ fn an_answer_that_does_not_verify_is_no_answer() {
     assert!(warning.contains("never been answered"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-3. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_release_file_past_its_valid_until_is_no_answer() {
     // Signed, and served by a mirror after the archive said it no longer
@@ -490,6 +496,7 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
     assert!(warning.contains("served still"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-4. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
     // Signed by the crafted test key at its making, read a minute after:
@@ -528,6 +535,7 @@ fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
     }
 }
 
+/// Verifies: REQ-SIGN-5. Technique: boundary. Oracle: specification.
 #[test]
 fn a_release_file_past_what_one_is_is_no_answer_and_not_read() {
     let large = vec![b'x'; usize::try_from(upstream::LARGEST_RELEASE).expect("small") + 1];
@@ -562,6 +570,7 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
     assert!(warning.contains("never been answered"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-1. Technique: fault-injection. Oracle: specification.
 #[test]
 fn keys_that_do_not_read_are_no_answer_and_are_said() {
     let unreadable = Box::leak(Box::new(TestArchive {

@@ -172,8 +172,16 @@ impl Ports {
 
     /// The line out, until `stop`: each held frame sent when it is to leave,
     /// and taken off its line only once it is sent.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the line out waits until its next held frame is due to leave, the delay the switch lays on the line, or for a change before it"
+    )]
     fn line_out(&self, stop: &AtomicBool) {
         let mut held = self.held();
+        // Ordering: Relaxed -- a stop flag that is only polled and publishes no data: on
+        // seeing it the line out only ends, reading nothing the stopper wrote before it.
+        // Ordering: Relaxed -- a stop flag looked for between frames; it publishes no data,
+        // and on seeing it the thread only ends.
         while !stop.load(Ordering::Relaxed) {
             let now = Instant::now();
             let due: Vec<(usize, Vec<u8>)> = held
@@ -218,7 +226,13 @@ fn sending_out(shared: &Ports, port: usize, outgoing: &Receiver<Vec<u8>>, stop: 
     // A card that takes nothing for LOOKING loses the frame; the stop is
     // looked for between frames.
     let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
+    // Ordering: Relaxed -- a stop flag looked for between frames; it publishes no data, and
+    // on seeing it the thread only ends.
     while !stop.load(Ordering::Relaxed) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the port's queue taken a frame at a time, the stop looked for between frames: the switch's own pace"
+        )]
         let Ok(frame) = outgoing.recv_timeout(LOOKING) else {
             continue;
         };
@@ -326,6 +340,8 @@ impl Switch {
                     // Looked for at least every LOOKING, for the stop; a
                     // signal never ends a wait sooner.
                     let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
+                    // Ordering: Relaxed -- a stop flag that is only polled and publishes no
+                    // data: on seeing it the port only ends, reading nothing written before it.
                     while !stop.load(Ordering::Relaxed) {
                         let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) else {
                             continue;
@@ -368,6 +384,8 @@ impl Switch {
 
 impl Drop for Switch {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the workers that poll it
+        // only end, reading nothing written here before it; `join` below synchronises.
         self.stop.store(true, Ordering::Relaxed);
         {
             // Under the line's lock, so that the line out is either before
@@ -455,11 +473,47 @@ mod tests {
             self.within(Timeout::Answer.duration())
         }
 
-        /// Whether nothing arrives for a while: what a frame not sent here
-        /// looks like.
-        fn silent(&self) -> bool {
-            self.within(Duration::from_millis(300)).is_none()
+        /// The next frame already queued for the card, without waiting; none
+        /// where nothing is.
+        fn queued(&self) -> Option<Vec<u8>> {
+            self.socket.set_nonblocking(true).expect("not waiting");
+            let mut frame = [0_u8; 2048];
+            let received = self.socket.recv(&mut frame);
+            self.socket.set_nonblocking(false).expect("waiting again");
+            match received {
+                Ok(length) => Some(frame[..length].to_vec()),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => None,
+                Err(error) => panic!("{}", atomos_error::said(&error)),
+            }
         }
+    }
+
+    /// A broadcast from `source` that marks the end of what came before it.
+    fn marker(source: [u8; 6]) -> Vec<u8> {
+        frame(BROADCAST, source, b"\x88\xb5marker")
+    }
+
+    /// Holds that the frames `cards[from]` sent reached no card but as the
+    /// test heard them: a [`marker`] from `source`, the card's address, sent
+    /// behind them is the next frame of every other card, and nothing is
+    /// queued for the sender's. A port's thread forwards what comes in on it
+    /// one frame after another, every send of a frame made before it takes
+    /// the next, and a datagram sent to a card is in the card's queue when
+    /// its send returns: whatever the frames before the marker sent any card
+    /// is there ahead of it once it is heard.
+    fn nothing_more(cards: &[Card], from: usize, source: [u8; 6]) {
+        let marker = marker(source);
+        cards[from].send(&marker);
+        for (index, card) in cards.iter().enumerate() {
+            if index != from {
+                assert_eq!(
+                    card.heard().as_deref(),
+                    Some(marker.as_slice()),
+                    "nothing ahead of the marker on card {index}"
+                );
+            }
+        }
+        assert_eq!(cards[from].queued(), None, "nothing back to the sender");
     }
 
     /// A frame from `source` to `destination`, of `kind` and a payload.
@@ -472,6 +526,11 @@ mod tests {
     const C: [u8; 6] = [0x52, 0x54, 0, 0, 0, 0xc];
     const BROADCAST: [u8; 6] = [0xff; 6];
 
+    /// Partition of the frames a switch is handed -- broadcast, unicast to an
+    /// address learned and to one not, tagged, a runt; oracle IEEE 802.1Q's
+    /// forwarding (flood what is not learned, never back where it came
+    /// from). That a frame did not reach a card is held behind a marker
+    /// ([`nothing_more`]), never after a while.
     #[test]
     fn a_switch_floods_what_it_does_not_know_and_sends_the_rest_where_it_learned() {
         let temporary = tempfile::Builder::new()
@@ -502,13 +561,15 @@ mod tests {
         cards[0].send(&asked);
         assert_eq!(cards[1].heard().as_deref(), Some(asked.as_slice()));
         assert_eq!(cards[2].heard().as_deref(), Some(asked.as_slice()));
-        assert!(cards[0].silent(), "never back where it came from");
+        // Never back where it came from.
+        nothing_more(&cards, 0, A);
 
         // B answers A, whom the switch learned is on port 0: to A alone.
         let answered = frame(A, B, b"\x08\x06is-at");
         cards[1].send(&answered);
         assert_eq!(cards[0].heard().as_deref(), Some(answered.as_slice()));
-        assert!(cards[2].silent(), "a unicast for A is A's");
+        // A unicast for A is A's.
+        nothing_more(&cards, 1, B);
 
         // To an address nobody has sent from: flooded, as a switch does.
         let unknown = frame(C, A, b"\x08\x00hello");
@@ -521,7 +582,7 @@ mod tests {
         let _ = (cards[0].heard(), cards[1].heard());
         cards[0].send(&unknown);
         assert_eq!(cards[2].heard().as_deref(), Some(unknown.as_slice()));
-        assert!(cards[1].silent());
+        nothing_more(&cards, 0, A);
 
         // A tagged frame is passed as it is, its tag and all.
         let tagged = frame(BROADCAST, B, b"\x81\x00\x00\x14\x08\x06tagged");
@@ -531,7 +592,7 @@ mod tests {
 
         // A runt is nobody's frame.
         cards[0].send(b"short");
-        assert!(cards[1].silent());
+        nothing_more(&cards, 0, A);
         drop(switch);
         assert!(
             !at.join(format!("{name}-0.switch.sock")).exists(),
@@ -629,7 +690,10 @@ mod tests {
         // the loss, and every frame passed once the link is clear, none
         // overtaking one held. Technique: a scenario over the switch's real
         // sockets; oracle: the profile's least delay, a lower bound that
-        // load only lengthens (CONTRIBUTING rule 45), and the order sent.
+        // load only lengthens (CONTRIBUTING rule 45), and the order sent. A
+        // lost frame is held lost behind a marker sent once the link is
+        // clear, which comes behind every frame before it, never after a
+        // while.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let conditions = Arc::new(Conditions::default());
         let switch = Switch::start(
@@ -651,8 +715,14 @@ mod tests {
         });
         a.send(&numbered(0));
         taken(&conditions, 1);
-        assert!(b.silent(), "a lost frame never arrives");
         let counted = conditions.clear();
+        let marker = marker(A);
+        a.send(&marker);
+        assert_eq!(
+            b.heard().as_deref(),
+            Some(marker.as_slice()),
+            "a lost frame never arrives"
+        );
         assert_eq!((counted.frames, counted.lost), (1, 1));
 
         // Each held for its least at the least, all in the order sent.
@@ -761,6 +831,10 @@ mod tests {
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
     }
 
+    /// The place of the frame that ends a run of the switch's measurement:
+    /// no frame of the run is numbered so.
+    const END: u32 = u32::MAX;
+
     #[test]
     #[ignore = "a measurement: run it with --ignored when the switch's line out or a profile changes"]
     fn the_switch_holds_each_profile_over_a_run_of_frames() {
@@ -768,7 +842,10 @@ mod tests {
         // millisecond, through a switch's real sockets and threads -- on a
         // clear link, for the switch's own time, then delayed, then lossy --
         // each frame's time from its send to its arrival, and the share
-        // lost, against the profile's bounds and the binomial bound.
+        // lost, against the profile's bounds and the binomial bound. A run
+        // ends with a frame of its own place, sent once the switch has taken
+        // every frame and the link is clear: it comes behind every frame
+        // held, and no frame comes after it.
         const FRAMES: u32 = 60_000;
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let conditions = Arc::new(Conditions::default());
@@ -788,13 +865,16 @@ mod tests {
             if let Some(impairment) = impairment {
                 conditions.impose(impairment);
             }
-            let (heard, sent) = std::thread::scope(|scope| {
+            let (heard, sent, counted) = std::thread::scope(|scope| {
                 let receiving = scope.spawn(|| {
                     let mut heard = Vec::new();
-                    while let Some(frame) = b.within(Duration::from_secs(2)) {
+                    loop {
+                        let frame = b.heard().expect("the run's end arrives");
+                        if place(&frame) == END {
+                            break heard;
+                        }
                         heard.push((place(&frame), Instant::now()));
                     }
-                    heard
                 });
                 let start = Instant::now();
                 let sent: Vec<Instant> = (0..FRAMES)
@@ -810,9 +890,13 @@ mod tests {
                         at
                     })
                     .collect();
-                (receiving.join().expect("received"), sent)
+                if impairment.is_some() {
+                    taken(&conditions, u64::from(FRAMES));
+                }
+                let counted = conditions.clear();
+                a.send(&numbered(END));
+                (receiving.join().expect("received"), sent, counted)
             });
-            let counted = conditions.clear();
             let mut held: Vec<Duration> = heard
                 .iter()
                 .map(|(index, at)| {

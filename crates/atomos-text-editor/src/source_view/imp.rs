@@ -80,6 +80,8 @@ pub struct SourceView {
 
 impl Default for SourceView {
     fn default() -> Self {
+        // Ordering: Relaxed -- `VIEWS` below is a sequence that only makes the views' class
+        // names unique; nothing else is published through it.
         Self {
             font: RefCell::default(),
             font_scale: Cell::new(0),

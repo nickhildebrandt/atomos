@@ -116,6 +116,8 @@ impl Source {
             levels.push(halved);
         }
         let noise = denoise::estimated(&levels[0]);
+        // Ordering: Relaxed -- a sequence that makes identities unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         Self {
             levels,
             orientation: metadata.file_orientation(),
@@ -545,6 +547,8 @@ impl Renderer {
 
 /// Whether to go on: [`Error::Cancelled`] once `cancel` is set.
 fn going_on(cancel: &AtomicBool) -> Result<(), Error> {
+    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+    // seeing it the render only stops, reading nothing the canceller wrote before it.
     (!cancel.load(Ordering::Relaxed))
         .then_some(())
         .ok_or(Error::Cancelled)
@@ -775,6 +779,7 @@ mod tests {
         let canvas = Rectangle::whole(30, 40);
         let made = renderer.render(&source, &Edit::default(), canvas, 0.5);
         assert!(made.is_ok());
+        // Ordering: Relaxed -- the flag is set and read on this same thread.
         cancel.store(true, Ordering::Relaxed);
         // Another region is sampled anew, and the sampling stops.
         assert_eq!(
@@ -784,6 +789,7 @@ mod tests {
         let mut kept = Renderer::cancelled_by(Arc::new(AtomicBool::new(false)));
         kept.render(&source, &Edit::default(), canvas, 0.5)
             .expect("a render");
+        // Ordering: Relaxed -- the flag is set and read on this same thread.
         kept.cancel.store(true, Ordering::Relaxed);
         assert_eq!(
             kept.render(&source, &Edit::default(), canvas, 0.5),

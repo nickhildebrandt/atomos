@@ -35,6 +35,8 @@ fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
+/// Verifies: REQ-VAULT-237. Technique: partition. Oracle: specification (the entry the
+/// configuration refers to, `vault:holds/isp`, and `vault:holds_only`).
 #[test]
 fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
     for unlock in ["hypervisor", "passphrase"] {

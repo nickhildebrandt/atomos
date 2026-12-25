@@ -89,13 +89,13 @@ fn built_gateway() -> (atomos_config::schema::Config, String) {
     (built.config, written)
 }
 
+/// Verifies: STD-SEC-53. Technique: exhaustive. Oracle: reference (`openings::table`, the
+/// firewall's own source of every number).
 #[test]
 fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
-    // Verifies: STD-SEC-53
     // Class: C.
     // §12: "what a good value is belongs in the documentation of the service
-    // it protects". Technique: golden comparison (oracle: `openings::table`,
-    // the firewall's own source of every number).
+    // it protects".
     let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../manual/src/concepts/rate-limits-and-floods.md");
     let said = std::fs::read_to_string(&page).expect("the manual's page on rate limits");
@@ -120,14 +120,15 @@ fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-26, STD-SEC-53. Technique: partition. Oracle: invariant (every
+/// opening's rule carries a limit per source).
 #[test]
 fn every_opening_s_rule_carries_the_limit_the_opening_does() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // A limit per source on every service, a `WireGuard` access's among them.
-    // Technique: property over every opening of the router and of the
-    // gateway (oracle: the opening's own `Limit`, rendered as nft(8) says
-    // `limit rate over`, and what each counting matches spelled here).
+    // Every opening of the router and of the gateway: the opening's own
+    // `Limit`, rendered as nft(8) says `limit rate over`, and what each
+    // counting matches spelled here.
     for (config, written) in [built_router(), built_gateway()] {
         let all = openings(&config);
         assert!(!all.is_empty(), "{written}");
@@ -165,15 +166,16 @@ fn every_opening_s_rule_carries_the_limit_the_opening_does() {
     assert!(written.contains(&echo), "{echo}:\n{written}");
 }
 
+/// Verifies: REQ-FIREWALL-26, REQ-FIREWALL-96, STD-SEC-53. Technique: partition.
+/// Oracle: specification (`WireGuard`'s message types: an initiation begins with 1 and three
+/// zeros).
 #[test]
 fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // Q-036, every service per client, always -- beside M4.55, a `WireGuard`
-    // port the internet reaches kept from the tracker. Technique: state
-    // partition of a tunnel's datagrams, handshake initiation against the
-    // rest (oracle: the protocol's message types, section 5.4: an
-    // initiation is the one that begins with 1 and three zeros).
+    // port the internet reaches kept from the tracker. A tunnel's
+    // datagrams, handshake initiation against the rest (the protocol's
+    // section 5.4).
     let (config, written) = built_gateway();
     let tunnels: Vec<Opening> = openings(&config)
         .into_iter()
@@ -206,14 +208,13 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
     }
 }
 
+/// Verifies: STD-SEC-53. Technique: partition. Oracle: invariant (the partitions the
+/// router's and the gateway's openings cover, which the flood floods each of).
 #[test]
 fn every_kind_of_opening_falls_in_a_partition_the_flood_oracle_floods() {
-    // Verifies: STD-SEC-53
     // Class: T.
-    // A flood claim for every service. Technique: equivalence partitioning
-    // over `kinds()`, exhaustive over `Of` by atomos-config's own test
-    // (oracle: the partitions the router's and the gateway's openings
-    // cover, which the flood below floods each of).
+    // A flood claim for every service: `kinds()`, exhaustive over `Of` by
+    // atomos-config's own test.
     let (router, _) = built_router();
     let (gateway, _) = built_gateway();
     let flooded: Vec<Partition> = flooded_openings(&router, &gateway)
@@ -251,18 +252,17 @@ fn single_quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
+/// Verifies: REQ-FIREWALL-26, STD-SEC-53. Technique: metamorphic. Oracle: reference
+/// (nft(8)'s own listing of the loaded ruleset).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // Each `firewall:limit` claim a machine is held to, asked as the prober
     // asks it -- of `nft -t list ruleset`, nft's own listing of the ruleset
     // the image loads, its named sets' elements left out, never of the file
-    // written. Technique: a metamorphic
-    // triple per claim, held, broken by its own breaker, mended (oracle:
-    // nft(8)'s listing, which spells a burst and a payload match its own
-    // way).
+    // written. A triple per claim: held, broken by its own breaker, mended;
+    // the listing spells a burst and a payload match its own way.
     for (config, written) in [built_router(), built_gateway()] {
         let claims: Vec<_> = atomos_config::expectations::derive(&config)
             .into_iter()
@@ -470,18 +470,17 @@ fn the_tunnel_said(said: &str, opening: &str) -> (bool, u32, f64, u32) {
     }
 }
 
+/// Verifies: REQ-FIREWALL-26, REQ-FIREWALL-27, STD-SEC-53. Technique: boundary, metamorphic.
+/// Oracle: observation (the kernel's ruleset between network namespaces of the test's own).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip, wg, ping and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answered_in_full() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // §12: "a single client must never be able to trigger a limit for
     // everybody else" -- and a tunnel's handshake begun beside a flood of
-    // them, its data never counted. Technique: boundary of the token bucket
-    // per opening, and a metamorphic pair: the same flood against the
-    // ruleset without its limits lets everything through (oracle: the
-    // bucket's arithmetic, burst + rate x time, and WireGuard's own
-    // handshake between namespaces of the test's own).
+    // them, its data never counted. The token bucket's edge per opening,
+    // by the bucket's arithmetic, burst + rate x time; and the same flood
+    // against the ruleset without its limits lets everything through.
     let (router, written) = built_router();
     let (gateway, tunnelling) = built_gateway();
     let tunnels: Vec<Opening> = flooded_openings(&router, &gateway)

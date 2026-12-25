@@ -381,6 +381,8 @@ fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
     assert_eq!(mends, "rm -f /etc/ssl/certs/ssl-cert-snakeoil.pem");
 }
 
+/// Verifies: REQ-PERM-126. Technique: partition. Oracle: specification (each layer asked
+/// in a transient unit of a user of its own, broken by a drop-in refusing its call).
 #[test]
 fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_breaks_each() {
     // Decision 0139: Landlock's ABI and a seccomp filter, asked of the
@@ -431,6 +433,8 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
     }
 }
 
+/// Verifies: REQ-BOOT-37. Technique: partition. Oracle: specification (every word of
+/// the image's line, asked of `/proc/cmdline`).
 #[test]
 fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_layers() {
     // Initstudy F-I1, decision 0323: each layer laid by a helper of a user
@@ -524,6 +528,8 @@ fn the_command_line_claim_asks_for_every_word_that_hardens_the_kernel() {
     assert!(matches!(claim.breaker, Breaker::Unbreakable(..)));
 }
 
+/// Verifies: REQ-BOOT-37. Technique: partition, fault-injection. Oracle: specification
+/// (each word the last of its name, a `-` read as a `_`).
 #[test]
 #[ignore = "an oracle: needs the pinned sh, tr and sed, and the mechanism stage runs it"]
 fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
@@ -815,6 +821,8 @@ fn pids_against(units: &[(&str, &str, &str, &str, &str)]) -> (bool, String) {
     )
 }
 
+/// Verifies: REQ-PERM-22. Technique: decision-table. Oracle: specification (root by
+/// name, by number or by no name, unless `X-AtomosMachinePIDs=` says why).
 #[test]
 fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_its_own() {
     let claim = root_in_its_own_pids();
@@ -998,12 +1006,13 @@ fn processes_saying(
     ]
 }
 
-/// Verifies: STD-SEC-38 (the server half). Technique: partition -- a
-/// process under an enforcing profile, one unconfined of a unit the
-/// debt row knows, one in complain mode of a unit nobody knows, one with
-/// no `AppArmor` label at all. Oracle: the kernel's label format
-/// (`attr/apparmor/current`, `<profile> (enforce)`) and the debt row's
-/// definition (`UNPROFILED`).
+/// Verifies: STD-SEC-38. Technique: partition, fault-injection. Oracle: specification
+/// (the kernel's label format, `attr/apparmor/current`, `<profile> (enforce)`, and the
+/// debt row's definition, `UNPROFILED`).
+///
+/// The server half: a process under an enforcing profile, one unconfined of
+/// a unit the debt row knows, one in complain mode of a unit nobody knows,
+/// one with no `AppArmor` label at all.
 #[test]
 fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_row() {
     let id = "hardening:apparmor/every_process_profiled";
@@ -1065,10 +1074,11 @@ fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_ro
     );
 }
 
-/// Verifies: STD-SEC-38 (any denial fails the test). Technique:
-/// partition -- a journal without a refusal, one with, one the test
-/// daemon could not read whole.
-/// Oracle: the kernel's audit record of a refusal, `apparmor="DENIED"`.
+/// Verifies: STD-SEC-38. Technique: partition, fault-injection. Oracle: specification
+/// (the kernel's audit record of a refusal, `apparmor="DENIED"`).
+///
+/// Any denial fails the test: a journal without a refusal, one with, one the
+/// test daemon could not read whole.
 #[test]
 fn a_refusal_of_apparmor_in_this_boot_fails_the_claim_on_every_image() {
     let id = "hardening:apparmor/nothing_denied";

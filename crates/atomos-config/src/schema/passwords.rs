@@ -124,6 +124,7 @@ mod tests {
         atomos_yaml::read(text).expect("it reads")
     }
 
+    /// Verifies: REQ-LOGIN-6. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_minimum_from_eight_to_sixty_four_is_the_policy_s() {
         let written = passwords("minimum_length: 20\n");
@@ -141,6 +142,7 @@ mod tests {
         assert_eq!(passwords("minimum_length: 7\n").policy().minimum(), 15);
     }
 
+    /// Verifies: REQ-LOGIN-7. Technique: boundary. Oracle: specification.
     #[test]
     fn a_minimum_below_fifteen_is_a_weakening_said_where_it_is_written() {
         let warning = below_standard(&passwords("minimum_length: 8\n")).expect("a warning");
@@ -155,6 +157,7 @@ mod tests {
         assert!(below_standard(&passwords("minimum_length: 16\n")).is_none());
     }
 
+    /// Verifies: REQ-LOGIN-6. Technique: partition. Oracle: specification.
     #[test]
     fn the_standard_s_fifteen_written_is_turned_away() {
         let said = validate("p", &passwords("minimum_length: 15\n"))

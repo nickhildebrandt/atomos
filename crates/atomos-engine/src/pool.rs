@@ -510,6 +510,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(&pool).expect("the pool").count(), 1);
     }
 
+    /// Verifies: REQ-SIGN-29. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_kept_file_that_is_not_its_package_is_fetched_again() {
         let temporary = directory("again");
@@ -605,6 +606,7 @@ mod tests {
         assert_eq!(host.heard().len(), asked);
     }
 
+    /// Verifies: REQ-SIGN-28. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn the_first_package_that_cannot_be_had_is_the_answer_and_nothing_wrong_is_kept() {
         let temporary = directory("refused");

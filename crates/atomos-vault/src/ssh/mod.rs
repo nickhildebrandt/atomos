@@ -215,6 +215,7 @@ mod tests {
 
     use super::{Error, HostAuthority, host_key, unusable};
 
+    /// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: relation.
     #[test]
     fn a_host_key_is_read_from_its_line_and_a_comment_is_dropped() {
         let authority = HostAuthority::made().expect("an authority");
@@ -224,6 +225,7 @@ mod tests {
         assert_eq!(host_key(&public.to_string()).expect("a key"), public);
     }
 
+    /// Verifies: REQ-LOGIN-101. Technique: syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_no_ed25519_host_key_is_refused_saying_why() {
         let said = |line: &str| match host_key(line) {
@@ -237,6 +239,7 @@ mod tests {
         assert!(said("ssh-ed25519 AAAAB3NzaC1yc2E=").contains("32 bytes"));
     }
 
+    /// Verifies: REQ-VAULT-218. Technique: partition. Oracle: relation.
     #[test]
     fn the_authority_is_kept_as_pkcs8_and_read_back_as_itself() {
         let authority = HostAuthority::made().expect("an authority");
@@ -255,6 +258,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-218, REQ-VAULT-249. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_that_is_no_private_key_is_refused_saying_what_openssl_said() {
         let Err(Error::Authority { why }) = HostAuthority::read(b"not a key") else {

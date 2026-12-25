@@ -383,11 +383,12 @@ error: test failed: /w/debug/build/atomos-b/0123abcd/out/window-fedcba9876543210
 running 1 test\n\
 error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with status 139\n";
 
-    /// Verifies: REQ-CI-602.
-    /// Technique: equivalence partitioning over libtest's outcomes --
+    /// Verifies: REQ-CI-602. Technique: partition. Oracle: specification (libtest's and
+    /// the test programs' runner's documented line forms).
+    ///
+    /// The partitions are libtest's outcomes --
     /// passed, ignored, failed with a panic, a program ended before its
-    /// verdict -- each class once in one log. Oracle: libtest's and
-    /// the test programs' runner's documented line forms.
+    /// verdict -- each class once in one log.
     #[test]
     fn every_test_is_read_with_its_program_and_how_it_came_out() {
         let read = read(LOG);
@@ -450,11 +451,12 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         assert_eq!(read.unnamed(), [(2, "ended with status 139")]);
     }
 
-    /// Verifies: REQ-CI-602. Technique: equivalence partitioning -- the
+    /// Verifies: REQ-CI-602. Technique: partition. Oracle: specification
+    /// (`coverage_run_failed` in ci/legacy.sh, which greps exactly those lines).
+    ///
+    /// The partition is the
     /// coverage stage's log, which keeps only each failure's heading and
     /// its program's failure line, no program's heading before them.
-    /// Oracle: `coverage_run_failed` in ci/legacy.sh, which greps exactly
-    /// those lines.
     #[test]
     fn a_failure_s_heading_without_its_program_s_is_its_failing_program_s() {
         let read = read(
@@ -478,11 +480,12 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         assert_eq!(read.unnamed(), []);
     }
 
-    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of the
+    /// Verifies: REQ-CI-602. Technique: partition. Oracle: specification (a failure's
+    /// heading and its result line said of one test are one failure, its cause kept).
+    ///
+    /// The partition is the
     /// order a failure is said in -- its panic before its result line, as
-    /// a program's output interleaved by `--nocapture` gives it. Oracle:
-    /// the reader's rule that a failure's heading and its result line said
-    /// of one test are one failure, its cause kept.
+    /// a program's output interleaved by `--nocapture` gives it.
     #[test]
     fn a_panic_said_before_its_result_line_keeps_its_cause() {
         let read = read(
@@ -507,12 +510,14 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         );
     }
 
-    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of the
+    /// Verifies: REQ-CI-602. Technique: partition. Oracle: specification (libtest's line
+    /// forms).
+    ///
+    /// The partitions are the
     /// lines that look like results and are not: an unknown result, a
     /// `Running` line not indented as cargo writes it, a panic in no
-    /// failure's section, a heading with no panic before the next.
-    /// Oracle: libtest's line forms; a program's own output is passed
-    /// over.
+    /// failure's section, a heading with no panic before the next. A
+    /// program's own output is passed over.
     #[test]
     fn lines_that_only_look_like_results_are_passed_over() {
         let read = read(
@@ -565,11 +570,12 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: equivalence partitioning of what
+    /// Verifies: REQ-CI-603. Technique: partition. Oracle: specification (`ci/legacy.sh`'s
+    /// `fail` and closing count, the runner's lines for a hung program, proptest's report).
+    ///
+    /// The partitions are what
     /// a stage says besides its tests -- a coloured finding, its count, a
     /// program past its deadline, one not started, a property's failure.
-    /// Oracle: `ci/legacy.sh`'s `fail` and closing count, the runner's
-    /// lines for a hung program, proptest's report.
     #[test]
     fn a_stage_s_count_its_cut_programs_and_a_property_s_failure_are_read() {
         let read = read(
@@ -594,10 +600,11 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-CI-602. Technique: property over arbitrary text
+        /// Verifies: REQ-CI-602. Technique: property. Oracle: invariant.
+        ///
+        /// Over arbitrary text
         /// (robustness): whatever a program prints, the log is read, and
-        /// every test read names a program the log named. Oracle: the
-        /// invariant itself.
+        /// every test read names a program the log named.
         #[test]
         fn any_log_is_read_and_its_tests_name_its_programs(text in "(?s).{0,600}") {
             let read = read(&text);
@@ -609,9 +616,12 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
             }
         }
 
-        /// Verifies: REQ-CI-602. Technique: metamorphic -- a program's own
+        /// Verifies: REQ-CI-602. Technique: metamorphic. Oracle: relation (the log read
+        /// without them).
+        ///
+        /// A program's own
         /// output lines put between a test's result lines change nothing
-        /// that is read. Oracle: the log read without them.
+        /// that is read.
         #[test]
         fn a_program_s_own_output_changes_nothing_read(noise in "[a-z ]{0,40}") {
             let plain = read(LOG);
