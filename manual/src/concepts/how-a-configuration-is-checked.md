@@ -219,8 +219,8 @@ and what the internet reaches there, service by service -- the machine's
 is then never found only by reading every machine's summary.
 
 A project with workloads says them once more, after its machines, as none
-of them is a machine's: **Workloads and the entries that keep their
-data**. For each workload it says how many copies run and where, its
+of them is a machine's, under the heading **Workloads and the entries
+that keep their data**. For each workload it says how many copies run and where, its
 identity, and for each of its references the instance and the objects it
 needs, the credential, the network path that opens, what appears in its
 container, what is measured and what is backed up; for each entry its

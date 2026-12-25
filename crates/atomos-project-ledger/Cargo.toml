@@ -39,6 +39,9 @@ atomos-error = { workspace = true }
 # The seed a replica's checkpoint signer is made from in a test, held as
 # every seed is (decision 0156).
 atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The ledger's laws over generated ledgers (§7); the afl target is
 # fuzz/targets/read_project_entry.rs.
 proptest = { workspace = true }

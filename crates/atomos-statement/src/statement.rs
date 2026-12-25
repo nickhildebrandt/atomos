@@ -347,6 +347,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_statement_reads_back_from_its_canonical_lines(
             fields in proptest::collection::vec(("[a-z][a-z0-9-]{0,8}", "[!-~]([ -~]{0,20}[!-~])?"), 0..6),
