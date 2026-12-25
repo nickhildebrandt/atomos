@@ -7,8 +7,9 @@
 	No wired network is configured.	new in the port (decision 0217): the Network page where the configuration declares no wired network
 	Set by the system configuration	new in the port (decision 0217): the time zone is the system configuration's, where upstream chose it on a map
 	Kept by the time service, from time servers over NTS	new in the port (decision 0241): the clock's synchronisation is shown read only, where upstream's switch said "Requires internet access"
-	Synchronised	new in the port (decision 0241): the clock synchronised, as timedated reports the kernel's word, where upstream had a switch
-	Not synchronised	new in the port (decision 0241): the clock not synchronised, as timedated reports the kernel's word, where upstream had a switch
+	Synchronised	new in the port (decision 0241): the clock synchronised, as the time service says over its interface (decision 0207), where upstream had a switch
+	Not synchronised	new in the port (decision 0241): the clock not synchronised, as the time service says over its interface (decision 0207), where upstream had a switch
+	Nothing this machine reaches can set the clock	new in the port (decision 0207): the clock not synchronised because no time server and no hypervisor's clock can set it, which the time service says and upstream's page has no state for
 	The keyboard layouts are part of the system configuration.	new in the port (decision 0217): the layouts are the system configuration's and only read here, where upstream added and removed input sources
 	The level meter could not start	new in the port (decision 0241): a meter whose stream the sound server refused, answered unreadably or did not start within the page's bound; upstream's level bar stays empty unsaid
 	The speaker test could not start	new in the port (decision 0241): the speaker test's sound the sound server refused, answered unreadably or did not start within the page's bound; upstream's test stays silent unsaid
