@@ -124,7 +124,7 @@ enum Error {
     #[error("the machine's randomness could not be had")]
     Unrandom,
     /// No TLS client over the machine's trust store, which the zone's
-    /// primary is checked against.
+    /// primary, or a provider of TLS 1.2 alone, is checked against.
     #[error("making a TLS client over the machine's trust store")]
     Untrusting(#[source] atomos_cryptography::tls::Error),
 }
@@ -493,11 +493,15 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
 /// and over HTTPS alone: a provider that redirects to plain HTTP would be
 /// handed the account's password in the clear.
 fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(PATIENCE))
-            .https_only(true),
-    )
+    atomos_https::agent(configuration())
+}
+
+/// What every agent of the program is configured with: its patience, and
+/// HTTPS alone.
+fn configuration() -> atomos_https::Configuration {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(PATIENCE))
+        .https_only(true)
 }
 
 /// How the record is kept.
@@ -505,6 +509,10 @@ enum Keeper {
     Dyndns2 {
         server: String,
         account: (String, SecretString),
+        /// The agent that speaks TLS 1.2 with the provider, and with no
+        /// other host, where the project acknowledged that it speaks
+        /// nothing newer; the program's own, TLS 1.3 alone, otherwise.
+        speaking_tls_1_2: Option<ureq::Agent>,
     },
     Rfc2136 {
         server: update::Server,
@@ -517,9 +525,20 @@ enum Keeper {
 impl Keeper {
     fn new(settings: &Settings, secret: &SecretString) -> Result<Self, Error> {
         Ok(match &settings.keeping {
-            Keeping::Dyndns2 { server, username } => Self::Dyndns2 {
+            Keeping::Dyndns2 {
+                server,
+                username,
+                tls_1_2,
+            } => Self::Dyndns2 {
                 server: server.clone(),
                 account: (username.clone(), secret.clone()),
+                speaking_tls_1_2: tls_1_2
+                    .as_deref()
+                    .map(|service| {
+                        atomos_https::agent_speaking_tls_1_2_with(configuration(), service)
+                    })
+                    .transpose()
+                    .map_err(Error::Untrusting)?,
             },
             Keeping::Rfc2136 { server, key_name } => Self::Rfc2136 {
                 server: server.parse().map_err(|_| Error::Serverless {
@@ -549,8 +568,9 @@ impl Keeper {
             Self::Dyndns2 {
                 server,
                 account: (user, password),
+                speaking_tls_1_2,
             } => dyndns2::send(
-                agent,
+                speaking_tls_1_2.as_ref().unwrap_or(agent),
                 server,
                 (user, password.expose_secret()),
                 domain,
@@ -1067,6 +1087,7 @@ mod tests {
             keeping: atomos_dyndns::settings::Keeping::Dyndns2 {
                 server: format!("{provider}/nic/update"),
                 username: "home".to_owned(),
+                tls_1_2: None,
             },
             source: Source::Asked {
                 url: format!("{asked}/"),
@@ -1120,6 +1141,7 @@ mod tests {
             keeping: atomos_dyndns::settings::Keeping::Dyndns2 {
                 server: server.clone(),
                 username: "home".to_owned(),
+                tls_1_2: None,
             },
             source: source(),
         };
@@ -1456,6 +1478,174 @@ mod tests {
             "the server names no zone that office.example.com is in"
         );
         assert!(matches!(keeper, Keeper::Rfc2136 { zone: None, .. }));
+    }
+
+    /// The variable that tells the test of a provider of TLS 1.2 alone that
+    /// it runs again trusting that provider: the provider's port.
+    const TRUSTING: &str = "ATOMOS_DYNDNS_TLS_1_2_PORT";
+
+    /// That test's full name, for it to run itself again.
+    const ACKNOWLEDGED: &str =
+        "tests::a_provider_of_tls_1_2_alone_is_asked_only_where_acknowledged";
+
+    /// Requirement: D-20261222-2056-2 (the owner's F8 (b) and F45 (b)) --
+    /// a provider of dynamic DNS that speaks TLS 1.2 alone is updated over
+    /// TLS 1.2 where the build named it, as it does where the project
+    /// acknowledges it, and refused at its handshake where it did not; and
+    /// every other service the program asks, `address_from` on the same
+    /// machine among them, stays TLS 1.3's. Technique: a stand-in provider
+    /// of TLS 1.2 alone, `openssl s_server -tls1_2 -WWW`, whose certificate
+    /// for `localhost` and 127.0.0.1 is the one root the program trusts
+    /// (`SSL_CERT_FILE`, in a run of the test's own binary): the keeper the
+    /// program makes from its settings, with `tls_1_2` and without, and its
+    /// question for the address. Oracle: the provider's file, `good`, which
+    /// the update URL names (Dyn's return codes); RFC 8446 appendix D for
+    /// the refusals, `protocol_version`.
+    #[test]
+    fn a_provider_of_tls_1_2_alone_is_asked_only_where_acknowledged() {
+        use std::io::BufRead as _;
+
+        use atomos_testkit::timeout::Timeout;
+
+        if let Some(port) = std::env::var_os(TRUSTING) {
+            trusting(&port.to_string_lossy());
+            return;
+        }
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let made = atomos_testkit::run::command("openssl")
+            .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
+            .args(["ec_paramgen_curve:P-256", "-nodes", "-days", "2"])
+            .args(["-subj", "/CN=localhost"])
+            .args(["-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"])
+            .args(["-keyout", "provider.key", "-out", "provider.crt"])
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            made.status.success(),
+            "{}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+        // What `-WWW` serves for the update the program asks: the file its
+        // path and query name, in the directory it was started in.
+        std::fs::create_dir(at.join("nic")).expect("a directory");
+        std::fs::write(
+            at.join("nic/update?hostname=office.example.com&myip=203.0.113.7"),
+            "good 203.0.113.7\n",
+        )
+        .expect("the provider's answer");
+        let mut provider = Stopped(
+            atomos_testkit::run::command("openssl")
+                .args(["s_server", "-accept", "127.0.0.1:0", "-tls1_2", "-WWW"])
+                .args(["-cert", "provider.crt", "-key", "provider.key"])
+                .current_dir(at)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("openssl s_server"),
+        );
+        let output = provider.0.stdout.take().expect("its output");
+        let (said, heard) = std::sync::mpsc::channel();
+        // Read on after its port, so that it never waits on a pipe nobody
+        // empties.
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(output)
+                .lines()
+                .map_while(Result::ok)
+            {
+                if let Some(address) = line.strip_prefix("ACCEPT ") {
+                    let _ = said.send(address.to_owned());
+                }
+            }
+        });
+        let port = heard
+            .recv_timeout(Timeout::Start.duration())
+            .expect("s_server says where it listens")
+            .rsplit_once(':')
+            .map(|(_, port)| port.to_owned())
+            .expect("a port");
+        // Within a bound of its own: a run that hangs fails the test.
+        let out = atomos_testkit::run::command("timeout")
+            .arg(Timeout::Start.duration().as_secs().to_string())
+            .arg(std::env::current_exe().expect("its own binary"))
+            .args(["--exact", ACKNOWLEDGED, "--nocapture", "--test-threads=1"])
+            .env(TRUSTING, &port)
+            .env("SSL_CERT_FILE", at.join("provider.crt"))
+            .output()
+            .expect("timeout runs the test's own binary");
+        drop(provider);
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "{said}");
+    }
+
+    /// A process of a test's, stopped and waited for when it goes, however
+    /// the test ends.
+    struct Stopped(std::process::Child);
+
+    impl Drop for Stopped {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// The test of a provider of TLS 1.2 alone, trusting the provider at
+    /// the loopback's `port`.
+    fn trusting(port: &str) {
+        let address = Ipv4Addr::new(203, 0, 113, 7);
+        let keeper = |tls_1_2: &str| {
+            let settings = atomos_dyndns::settings::read(&format!(
+                "protocol dyndns2\nserver https://localhost:{port}/nic/update\nusername office\n\
+                 {tls_1_2}domain office.example.com\ninterface uplink\n"
+            ))
+            .expect("the settings");
+            Keeper::new(&settings, &"secret".into()).expect("a keeper")
+        };
+        let agent = super::agent();
+        // Acknowledged: the update is made, over TLS 1.2.
+        let mut acknowledged = keeper("tls_1_2 localhost\n");
+        let kept = acknowledged.keep("office.example.com", address, &agent, &mut Heard::default());
+        assert_eq!(
+            kept.map_err(|error| atomos_error::said(&error)),
+            Ok(Outcome::Kept)
+        );
+        // Not: refused at its handshake, the update never sent.
+        let why = keeper("")
+            .keep("office.example.com", address, &agent, &mut Heard::default())
+            .map_err(|error| atomos_error::said(&error))
+            .expect_err("refused");
+        assert!(why.contains("protocol version"), "{why}");
+        // Another service of the same machine -- the same server, asked by
+        // its address -- is refused by the keeper's own agent of TLS 1.2,
+        // which speaks with the acknowledged host alone, before a handshake.
+        let elsewhere = format!("https://127.0.0.1:{port}/");
+        let Keeper::Dyndns2 {
+            speaking_tls_1_2: Some(speaking_tls_1_2),
+            ..
+        } = &acknowledged
+        else {
+            panic!("a dyndns2 keeper with its agent of TLS 1.2");
+        };
+        let why = atomos_dyndns::address::asked(speaking_tls_1_2, &elsewhere)
+            .map_err(|error| atomos_error::said(&error))
+            .expect_err("refused");
+        assert!(
+            why.contains("TLS with 127.0.0.1: this client speaks TLS 1.2 with localhost alone"),
+            "{why}"
+        );
+        // And `address_from`, asked by the program's own agent, stays TLS
+        // 1.3's.
+        let why = atomos_dyndns::address::asked(&agent, &elsewhere)
+            .map_err(|error| atomos_error::said(&error))
+            .expect_err("refused");
+        assert!(why.contains("protocol version"), "{why}");
     }
 
     /// The variable that tells the test it runs inside its namespace, and

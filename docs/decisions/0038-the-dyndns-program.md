@@ -109,3 +109,14 @@ that speaks TLS 1.2 alone is refused at its handshake, saying so: TLS 1.2 is
 only an acknowledged exception for a named service, and none is granted.
 The providers measured on 2026-12-24 are in [decision
 0066](0066-post-quantum-key-exchange.md)'s amendment of that day.
+
+## Amendment (2026-12-25, block declaredtls12): a provider of TLS 1.2 alone, acknowledged
+
+A provider atomos measured speaking TLS 1.2 alone holds the build with
+[`tls-1-2-alone`](../warnings/tls-1-2-alone.md) until the project
+acknowledges it for that host, with a review day at most a year ahead
+(Q-412); the build then writes `tls_1_2 <host>` in the program's settings,
+and the program updates that provider over a client that speaks TLS 1.2 by
+ECDHE with AES-256-GCM with that host alone
+([decision 0066](0066-post-quantum-key-exchange.md)'s amendment of this
+day). `address_from` and the zone's primary stay TLS 1.3's.

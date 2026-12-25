@@ -1,0 +1,7 @@
+# Written by atomos.
+protocol dyndns2
+server https://dynupdate.no-ip.com/nic/update
+username office
+domain office.example.com
+tls_1_2 dynupdate.no-ip.com
+interface uplink

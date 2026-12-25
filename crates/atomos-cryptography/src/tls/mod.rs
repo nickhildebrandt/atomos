@@ -230,14 +230,33 @@ pub enum Error {
     /// atomos's answers with is.
     #[error("the key is not one of P-384")]
     Unkeyed,
+    /// A client made to speak TLS 1.2 with one acknowledged service
+    /// ([`Client::machine_speaking_tls_1_2_with`]) asked for another host:
+    /// no handshake is begun, and nothing of TLS is sent to it.
+    #[error(
+        "TLS with {host}: this client speaks TLS 1.2 with {service} alone, the one service \
+         acknowledged for it, and asks no other host"
+    )]
+    Elsewhere {
+        /// The host asked for.
+        host: String,
+        /// The one service it speaks TLS 1.2 with.
+        service: String,
+    },
 }
 
 /// A TLS client as atomos's clients are: TLS 1.3 alone, the key agreed in
 /// [`GROUPS`] -- the hybrid X25519MLKEM768 first -- and the
 /// server's certificate checked against the roots it trusts, with the host
-/// name.
+/// name. Or, made for the one outside service a project acknowledged as
+/// speaking TLS 1.2 alone ([`Client::machine_speaking_tls_1_2_with`]),
+/// TLS 1.2 too, as [`policy::TLS_1_2_ACKNOWLEDGED`] says, with that service
+/// and no other host.
 pub struct Client {
     connector: SslConnector,
+    /// The one host it speaks TLS 1.2 with, where it was made for one: it
+    /// connects to no other.
+    tls_1_2_with: Option<String>,
 }
 
 impl fmt::Debug for Client {
@@ -258,12 +277,31 @@ impl Client {
         Self::trusting(trust::machine)
     }
 
+    /// [`Client::machine`], which speaks TLS 1.2 too, with `service` and
+    /// with no other host: the one outside service a project acknowledged
+    /// as speaking nothing newer (D-20261222-2056-2), by ECDHE with
+    /// AES-256-GCM alone ([`policy::TLS_1_2_ACKNOWLEDGED`]), its certificate
+    /// checked as every other is. TLS 1.3 is offered first all the same.
+    /// Asked for any other host, it refuses before its handshake begins
+    /// ([`Error::Elsewhere`]): every other connection stays TLS 1.3's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::machine`].
+    pub fn machine_speaking_tls_1_2_with(service: &str) -> Result<Self, Error> {
+        Ok(Self {
+            connector: machine_connector(speaking_tls_1_2(builder(None)?)?, trust::machine)?,
+            tls_1_2_with: Some(service.to_ascii_lowercase()),
+        })
+    }
+
     /// [`Client::machine`], with the machine's store as `machine` finds it.
     fn trusting(
         machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
     ) -> Result<Self, Error> {
         Ok(Self {
             connector: machine_connector(builder(None)?, machine)?,
+            tls_1_2_with: None,
         })
     }
 
@@ -312,6 +350,23 @@ impl Client {
         Self::trusting_roots(pem, Some(certified), Some(protocol))
     }
 
+    /// [`Client::trusting_only`], which speaks TLS 1.2 with `service` as
+    /// [`Client::machine_speaking_tls_1_2_with`] does: for a world a test
+    /// stands up itself, whose provider of TLS 1.2 alone stands for the
+    /// world's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::trusting_only`].
+    pub fn trusting_only_speaking_tls_1_2_with(pem: &[u8], service: &str) -> Result<Self, Error> {
+        let mut builder = speaking_tls_1_2(builder(None)?)?;
+        builder.set_verify_cert_store(roots(pem)?).map_err(unmade)?;
+        Ok(Self {
+            connector: builder.build(),
+            tls_1_2_with: Some(service.to_ascii_lowercase()),
+        })
+    }
+
     /// [`Client::trusting_only`], presenting what it is given to present and
     /// offering what it is given to offer.
     fn trusting_roots(
@@ -329,6 +384,7 @@ impl Client {
         }
         Ok(Self {
             connector: builder.build(),
+            tls_1_2_with: None,
         })
     }
 
@@ -340,6 +396,14 @@ impl Client {
     /// [`Error::Unmade`] where OpenSSL would not configure the connection,
     /// [`Error::Unmet`] where the handshake failed.
     pub fn connect<S: Read + Write>(&self, host: &str, stream: S) -> Result<Stream<S>, Error> {
+        if let Some(service) = &self.tls_1_2_with
+            && !service.eq_ignore_ascii_case(host)
+        {
+            return Err(Error::Elsewhere {
+                host: host.to_owned(),
+                service: service.clone(),
+            });
+        }
         let connector = &self.connector;
         let configured = connector.configure().map_err(unmade)?;
         configured
@@ -386,6 +450,20 @@ fn builder(presenting: Option<&Certified>) -> Result<SslConnectorBuilder, Error>
         Ok(builder)
     })();
     made.map_err(unmade)
+}
+
+/// `builder` made to speak TLS 1.2 as well, as
+/// [`policy::TLS_1_2_ACKNOWLEDGED`] says: its oldest version TLS 1.2, and
+/// that version's suites ECDHE with AES-256-GCM alone. TLS 1.3's are left as
+/// [`builder`] has them.
+fn speaking_tls_1_2(mut builder: SslConnectorBuilder) -> Result<SslConnectorBuilder, Error> {
+    builder
+        .set_min_proto_version(Some(SslVersion::TLS1_2))
+        .map_err(unmade)?;
+    builder
+        .set_cipher_list(policy::TLS_1_2_ACKNOWLEDGED.suites)
+        .map_err(unmade)?;
+    Ok(builder)
 }
 
 /// A store of the roots `pem` holds, and of nothing else: what a
@@ -925,6 +1003,111 @@ pub(crate) mod tests {
                 "{old:?}: {why}"
             );
         }
+    }
+
+    /// Whether `openssl s_server -www` at the loopback's `port` answers
+    /// `client` asking for `name` with its page, or why not.
+    fn asked_by(client: &Client, name: &str, port: u16) -> Result<(), String> {
+        let mut stream = client
+            .connect(name, connected(port))
+            .map_err(|error| atomos_error::said(&error))?;
+        stream
+            .write_all(format!("GET / HTTP/1.0\r\nHost: {name}\r\n\r\n").as_bytes())
+            .map_err(|error| atomos_error::said(&error))?;
+        let mut page = String::new();
+        stream
+            .read_to_string(&mut page)
+            .expect("the page, ended by TLS's closure");
+        assert!(page.starts_with("HTTP/1.0 200 ok"), "{page}");
+        Ok(())
+    }
+
+    /// Requirement: D-20261222-2056-2 (the owner's F8 (b) and F45 (b)):
+    /// TLS 1.2 is spoken only with the one outside service a project
+    /// acknowledged, by ECDHE with AES-256-GCM alone
+    /// (`policy::TLS_1_2_ACKNOWLEDGED`), its certificate checked; every other
+    /// host stays TLS 1.3's. Technique: equivalence classes of the server's
+    /// one version and, under TLS 1.2, its one suite -- ECDHE with
+    /// AES-256-GCM under an ECDSA and
+    /// an RSA key; ECDHE with AES-128-GCM and with `ChaCha20-Poly1305`; RSA's key
+    /// transport with AES-256-GCM -- an older version, a server of TLS 1.3,
+    /// another name, and the same server asked by a client of TLS 1.3
+    /// alone. Oracle: RFC 5246 section 7.4.1.2 and RFC 8446 appendix D --
+    /// a server whose one suite the client does not offer ends the handshake
+    /// (`handshake failure`), one whose newest version is older than the
+    /// client's oldest with `protocol_version`.
+    #[test]
+    fn tls_1_2_is_spoken_with_the_acknowledged_service_alone_by_ecdhe_and_aes_256_gcm() {
+        let temporary = directory("acknowledged");
+        let at = temporary.path();
+        certificates(at, "provider.test");
+        let rsa = rsa_certificate(at, "provider.test");
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        // Named in another case: the host is the same (RFC 4343).
+        let client =
+            Client::trusting_only_speaking_tls_1_2_with(&root, "Provider.TEST").expect("a client");
+        for taken in [
+            &["-tls1_2", "-cipher", "ECDHE-ECDSA-AES256-GCM-SHA384"][..],
+            &[
+                &rsa[..],
+                &["-tls1_2", "-cipher", "ECDHE-RSA-AES256-GCM-SHA384"],
+            ]
+            .concat(),
+        ] {
+            let server = Server::start(at, taken);
+            assert_eq!(
+                asked_by(&client, "provider.test", server.port()),
+                Ok(()),
+                "{taken:?}"
+            );
+        }
+        for refused in [
+            &["-tls1_2", "-cipher", "ECDHE-ECDSA-AES128-GCM-SHA256"][..],
+            &["-tls1_2", "-cipher", "ECDHE-ECDSA-CHACHA20-POLY1305"],
+            &[&rsa[..], &["-tls1_2", "-cipher", "AES256-GCM-SHA384"]].concat(),
+        ] {
+            let server = Server::start(at, refused);
+            let why = asked_by(&client, "provider.test", server.port()).expect_err("refused");
+            assert!(
+                why.starts_with("TLS with provider.test: ") && why.contains("handshake failure"),
+                "{refused:?}: {why}"
+            );
+        }
+        let older = Server::start(at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let why = asked_by(&client, "provider.test", older.port()).expect_err("refused");
+        assert!(why.contains("protocol version"), "{why}");
+        // A service that speaks TLS 1.3 alone is spoken to in it.
+        let newer = Server::start(at, &["-tls1_3"]);
+        assert_eq!(asked_by(&client, "provider.test", newer.port()), Ok(()));
+        // Every other host: refused before a handshake, by the client
+        // that speaks TLS 1.2 with the acknowledged one -- and by a client
+        // of TLS 1.3 alone, the server's own name among them.
+        let twelve = Server::start(at, &["-tls1_2"]);
+        let elsewhere = client
+            .connect("other.test", connected(twelve.port()))
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(
+            matches!(&elsewhere, Error::Elsewhere { host, service }
+                if host == "other.test" && service == "provider.test"),
+            "{elsewhere:?}"
+        );
+        assert_eq!(
+            elsewhere.to_string(),
+            "TLS with other.test: this client speaks TLS 1.2 with provider.test alone, the one \
+             service acknowledged for it, and asks no other host"
+        );
+        // The machine's own store, which holds no root of a test's: the
+        // service's certificate is checked as every other is.
+        let machine = Client::machine_speaking_tls_1_2_with("provider.test").expect("a client");
+        let why = asked_by(&machine, "provider.test", twelve.port()).expect_err("refused");
+        assert!(
+            why.starts_with("TLS with provider.test: certificate verify failed"),
+            "{why}"
+        );
+        let thirteen = Client::trusting_only(&root).expect("a client");
+        let why = asked_by(&thirteen, "provider.test", twelve.port()).expect_err("refused");
+        assert!(why.contains("protocol version"), "{why}");
     }
 
     #[test]
