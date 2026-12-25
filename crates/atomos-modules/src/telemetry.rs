@@ -334,6 +334,7 @@ fn provided(provider: &Provider) -> Service {
         },
         connections: 4,
         answers: Answers::OverTheConnection,
+        together: None,
     });
     service
 }
