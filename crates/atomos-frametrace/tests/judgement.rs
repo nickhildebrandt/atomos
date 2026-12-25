@@ -4,8 +4,9 @@
 //! run's animation measured, its validity and its scene, a batch gated,
 //! input to latch, idle, and the compositor's records held to the trace.
 
+use atomos_compositor_interface::frame_record::{self, Presented, Record};
 use atomos_frametrace::batch::{self, Finding, Policy};
-use atomos_frametrace::compositor::{self, Disagreement, Presented, Record};
+use atomos_frametrace::compositor::{self, Disagreement};
 use atomos_frametrace::frames::{self, Refused};
 use atomos_frametrace::latency;
 use atomos_frametrace::line::LATEST_NS;
@@ -807,7 +808,10 @@ fn records_that_say_what_the_kernel_saw_agree() {
     assert_eq!(compositor::compared(&output, &records), []);
     // Each line is a record's JSON, and reads back as itself.
     let lines: String = records.iter().map(|record| record.json() + "\n").collect();
-    assert_eq!(compositor::read(&lines).expect("the records read"), records);
+    assert_eq!(
+        frame_record::read(&lines).expect("the records read"),
+        records
+    );
 }
 
 #[test]
@@ -934,7 +938,7 @@ fn a_record_s_missed_flag_is_held_to_the_blank_it_was_shown_at() {
     composited.rejected = Some(vec!["a scaled buffer".to_owned()]);
     let line = composited.json() + "\n";
     assert_eq!(
-        compositor::read(&line).expect("the record reads"),
+        frame_record::read(&line).expect("the record reads"),
         [composited]
     );
 }
@@ -963,14 +967,14 @@ fn a_line_that_is_no_record_is_refused_with_its_number() {
         format!("{line}\n{}\n", line.replace("\"cpu_us\"", "\"cpu\"")),
         format!("{line}\n{}\n", line.replace('}', ",\"layers\":[]}")),
     ] {
-        let error = compositor::read(&wrong).expect_err("refused");
+        let error = frame_record::read(&wrong).expect_err("refused");
         assert_eq!(
             error.to_string(),
             "line 2 of the frame records is no record",
             "{wrong}"
         );
     }
-    assert_eq!(compositor::read("\n  \n").expect("nothing"), []);
+    assert_eq!(frame_record::read("\n  \n").expect("nothing"), []);
 }
 
 #[test]

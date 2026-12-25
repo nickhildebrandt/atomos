@@ -182,8 +182,8 @@ use std::num::NonZeroU8;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS,
-    SCAND_SOCKET, SCHEMAS,
+    ALARMS_BUS_NAME, BROWSER, CLOCKS, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS, SCAND_SOCKET,
+    SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -370,9 +370,6 @@ pub const ALARMS_PACKAGES: [&str; 5] = [
     "dbus-user-session",
 ];
 
-/// The alarm service's unit's name, without `.service`.
-const ALARMS_UNIT_NAME: &str = "atomos-clocks-alarms";
-
 /// The session bus's file that starts the service for its name, through
 /// systemd.
 pub const ALARMS_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Clocks.Alarms.service";
@@ -461,7 +458,7 @@ pub const SEARCH_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Search.de
 /// The feed's service, without `@.service`; its socket has its name.
 pub const SEARCH_FEED_NAME: &str = atomos_config::accounts::SEARCH_FEED.name;
 
-/// Where the feed's socket is: `atomos_search_feed::SOCKET`, built here
+/// Where the feed's socket is: `atomos_search_feed_interface::SOCKET`, built here
 /// again by the one macro of atomos's namespace (decision 0319) so that the
 /// build links nothing of the feed's (held equal to it by this crate's
 /// test).
@@ -1076,7 +1073,7 @@ pub fn broker() -> Service {
         .reaching(Network::Unix)
     });
     service.listening = Some(Listening {
-        path: atomos_wake::serving::SOCKET.to_owned(),
+        path: atomos_wake_interface::SOCKET.to_owned(),
         mode: 0o666,
         owner: None,
         framing: Framing::Records,
@@ -1195,7 +1192,7 @@ fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
 #[must_use]
 pub fn alarms_unit() -> Unit {
     Unit::Infrastructure {
-        name: ALARMS_UNIT_NAME.to_owned(),
+        name: atomos_wake_interface::UNIT.to_owned(),
         description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
         bus_name: ALARMS_BUS_NAME.to_owned(),
         program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
@@ -1217,7 +1214,8 @@ pub fn alarms_bus_file() -> String {
         "[D-BUS Service]\n\
          Name={ALARMS_BUS_NAME}\n\
          Exec=/bin/false\n\
-         SystemdService={ALARMS_UNIT}\n"
+         SystemdService={}\n",
+        atomos_wake_interface::SERVICE
     )
 }
 

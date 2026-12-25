@@ -40,6 +40,7 @@ use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
+use atomos_wake_interface::protocol::Request;
 use gio::prelude::*;
 
 /// A second, the unit the tests move their clocks and spans by.
@@ -1142,7 +1143,10 @@ fn the_wake_is_asked_of_the_broker_and_asked_again_after_it_left() {
     broker.accepted();
     // The alarm is a minute away: the wake is asked its lead before it.
     let asked = (SINCE_BOOT + MINUTE).saturating_sub(WAKE_LEAD);
-    assert_eq!(broker.message(), wake::message(Some(asked)).to_vec());
+    assert_eq!(
+        broker.message(),
+        Request::from(Some(asked)).encoded().to_vec()
+    );
     broker.answer(0);
     // The same wake is not asked twice.
     carried(&engine, Call::SetAlarmActive(ALARM.to_owned(), true));
@@ -1160,12 +1164,15 @@ fn the_wake_is_asked_of_the_broker_and_asked_again_after_it_left() {
         began.elapsed()
     );
     let ends = SINCE_BOOT + 10 * SECOND;
-    assert_eq!(broker.message(), wake::message(Some(ends)).to_vec());
+    assert_eq!(
+        broker.message(),
+        Request::from(Some(ends)).encoded().to_vec()
+    );
     // Nothing waits: no wake is asked over the connection kept, no sooner
     // than a message a second.
     carried(&engine, Call::ResetTimer(TIMER.to_owned()));
     carried(&engine, Call::SetAlarmActive(ALARM.to_owned(), false));
-    assert_eq!(broker.message(), wake::message(None).to_vec());
+    assert_eq!(broker.message(), Request::from(None).encoded().to_vec());
     assert!(broker.silent(), "the burst asked once");
     // Without a broker, nothing waits for one.
     let (alone, _) = engine_on(fixed(), None, Some(Path::new("/nonexistent/socket")));
@@ -1180,7 +1187,10 @@ fn a_refused_wake_is_kept_and_one_that_could_not_be_sent_is_asked_again() {
     let waker = Waker::new(&broker.path);
     waker.ask(Some(MINUTE));
     broker.accepted();
-    assert_eq!(broker.message(), wake::message(Some(MINUTE)).to_vec());
+    assert_eq!(
+        broker.message(),
+        Request::from(Some(MINUTE)).encoded().to_vec()
+    );
     // Too often, the broker answers: kept, and said.
     broker.answer(3);
     until("the answer", Timeout::Answer, || {
@@ -1198,7 +1208,10 @@ fn a_refused_wake_is_kept_and_one_that_could_not_be_sent_is_asked_again() {
     broker.hang_up();
     waker.ask(Some(2 * MINUTE));
     broker.accepted();
-    assert_eq!(broker.message(), wake::message(Some(2 * MINUTE)).to_vec());
+    assert_eq!(
+        broker.message(),
+        Request::from(Some(2 * MINUTE)).encoded().to_vec()
+    );
     assert!(waker.is_connected());
 }
 
@@ -1221,7 +1234,10 @@ fn a_broker_not_there_yet_is_reached_by_a_later_try_with_the_wake_wanted_then() 
         "tried again at twice the retry after the second try, not before: {:?}",
         began.elapsed()
     );
-    assert_eq!(broker.message(), wake::message(Some(2 * MINUTE)).to_vec());
+    assert_eq!(
+        broker.message(),
+        Request::from(Some(2 * MINUTE)).encoded().to_vec()
+    );
     assert!(waker.is_connected());
     assert!(broker.silent(), "the wake asked once");
 }

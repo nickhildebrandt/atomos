@@ -14,8 +14,9 @@
 mod common;
 
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
-use atomos_forecasts::interface::{Cause, Request};
+use atomos_forecasts::interface::Request;
 use atomos_forecasts::service::{Answer, Service};
+use atomos_forecasts_interface::reply::Cause;
 use atomos_http::Version;
 use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
 

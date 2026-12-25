@@ -12,11 +12,6 @@ is data, in its tests' fixtures alone; the program ships none of it.
   time series and its last by `make-fixtures.py` beside it -- data of the
   Norwegian Meteorological Institute (MET Norway), licensed under CC BY
   4.0. The service's tests read it as MET's answer.
-- `tests/fixtures/symbols/legends.json`: MET Norway's legend of its weather
-  symbols (`metno/weathericons`, `weather/legend.csv`, MIT), converted to
-  JSON on 2026-12-21, as its `_source` says. The test of the symbols' form
-  holds every code of it, with each of its heights of the sun, to the form
-  the service takes; the service holds no list of the codes.
 
 ## Forecasts at run time
 

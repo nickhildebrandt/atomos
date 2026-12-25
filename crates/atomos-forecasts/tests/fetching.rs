@@ -23,10 +23,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_forecasts::cache::{self, HELD_FOR};
 use atomos_forecasts::cell::Cell;
-use atomos_forecasts::interface::{Cause, Request};
+use atomos_forecasts::interface::Request;
 use atomos_forecasts::service::{
     Answer, CELLS_A_USER_AN_HOUR, CELLS_AN_HOUR, LIFETIME, REFUSED_FOR, Service, THROTTLED_FOR,
 };
+use atomos_forecasts_interface::reply::Cause;
 use atomos_testkit::published::{Document, Published};
 
 use common::{
@@ -41,7 +42,7 @@ const USER: u32 = 1_000;
 const OTHER: u32 = 2_000;
 
 /// The forecast `answer` gives.
-fn forecast(answer: &Answer) -> &atomos_forecasts::forecast::Forecast {
+fn forecast(answer: &Answer) -> &atomos_forecasts_interface::forecast::Forecast {
     let Answer::Forecast(forecast) = answer else {
         panic!("a forecast: {answer:?}");
     };
