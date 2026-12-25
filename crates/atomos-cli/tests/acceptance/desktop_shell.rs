@@ -924,6 +924,22 @@ fn said_from(line: &str, since: f64, words: &str) -> Option<f64> {
 /// journald writes it, and the follow ended by the machine's own `timeout`
 /// at `within` should the line not come.
 fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
+    first_in_the_journal(port, root, since, words, within, |line| {
+        said_from(line, since, words)
+    })
+}
+
+/// The time `taken` gives the first line of the journal from `since` that
+/// it takes, a line that contains `words`, waited for until `within` as
+/// [`said_in_the_journal`] waits.
+fn first_in_the_journal(
+    port: u16,
+    root: &Path,
+    since: f64,
+    words: &str,
+    within: Duration,
+    mut taken: impl FnMut(&str) -> Option<f64>,
+) -> f64 {
     let mut follow = super::login::ssh_as(
         "root",
         port,
@@ -945,7 +961,7 @@ fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: 
         .lines()
         .map_while(Result::ok)
         .find_map(|line| {
-            let at = said_from(&line, since, words);
+            let at = taken(&line);
             if last.len() == 40 {
                 last.pop_front();
             }
@@ -1606,22 +1622,7 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
     the_journal_holds_a_day_of_it(port, root, &unit, since, failed.len());
     // It no longer fails: its unit starts it again within its longest wait,
     // and it runs on.
-    let mended = as_root(
-        port,
-        root,
-        &format!("rm -r {path} && systemctl daemon-reload && date +%s.%N"),
-    );
-    let mended: f64 = mended
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("the machine's time: {mended}"));
-    let started = said_in_the_journal(
-        port,
-        root,
-        mended,
-        &format!("Started {unit}"),
-        Duration::from_secs_f64(LONGEST_WAIT + START_MARGIN) * 2,
-    );
+    let (mended, started) = mended_and_started_again(port, root, &unit, &path);
     let restarts = property(port, root, &unit, "NRestarts");
     #[expect(
         clippy::disallowed_methods,
@@ -1631,7 +1632,7 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
     let state = property(port, root, &unit, "SubState");
     let running = property(port, root, &unit, "NRestarts");
     println!(
-        "{READ} {unit} started again {:.2} s after it was mended, {state} 2 s later, \
+        "{READ} {unit} started again {:.2} s after its mend began, {state} 2 s later, \
          {restarts} -> {running} restarts counted",
         started - mended
     );
@@ -1639,6 +1640,84 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
         state == "running" && running == restarts,
         "{unit} did not run on: {state}, {restarts} -> {running} restarts"
     );
+}
+
+/// Mends `unit`'s part -- the drop-in at `path` that fails it removed, and
+/// the unit reloaded -- and waits for its first start after the mend, the
+/// first begun after the reload ([`begun_after`]), within twice its longest
+/// wait and a start: the machine's time as the mend began and the time of
+/// that start's `Started`, both `short-unix` stamps.
+fn mended_and_started_again(port: u16, root: &Path, unit: &str, path: &str) -> (f64, f64) {
+    let mend = as_root(
+        port,
+        root,
+        &format!(
+            "date +%s.%N && rm -r {path} && systemctl daemon-reload && systemctl show \
+             --property=UnitsLoadTimestampMonotonic --value"
+        ),
+    );
+    let (mended, reloaded) = mend
+        .split_once('\n')
+        .and_then(|(time, reload)| {
+            Some((
+                time.trim().parse::<f64>().ok()?,
+                reload.trim().parse::<u64>().ok()?,
+            ))
+        })
+        .unwrap_or_else(|| panic!("the machine's time and its reload's: {mend}"));
+    let words = format!("Started {unit}");
+    let started = first_in_the_journal(
+        port,
+        root,
+        mended,
+        &words,
+        Duration::from_secs_f64(LONGEST_WAIT + START_MARGIN) * 2,
+        |line| {
+            begun_after(line, (mended, &words), reloaded, || {
+                let begun = property(port, root, unit, "ExecMainStartTimestampMonotonic");
+                begun.parse().unwrap_or_else(|_| {
+                    panic!("ExecMainStartTimestampMonotonic of {unit}: {begun}")
+                })
+            })
+        },
+    );
+    (mended, started)
+}
+
+/// The time of `line`, a line of `journalctl -o short-unix` said from
+/// `since` that contains `words` ([`said_from`]), where it is of a start
+/// begun after its unit's reload: the start's main process forked after
+/// systemd began loading the units again (`reloaded`, its
+/// `UnitsLoadTimestampMonotonic`), as systemd says it (`begun`, its
+/// `ExecMainStartTimestampMonotonic`, asked for only of a line that
+/// [`said_from`] takes), both in microseconds of the machine's monotonic
+/// clock.
+///
+/// The time of the line alone does not tell. systemd hands a start's
+/// command to the process it forks for it, and says the start `Started`
+/// once that process has executed it (`Type=exec`), after the end of a
+/// reload begun in between: the process runs the command its unit had
+/// before the reload. Mended 10 ms after systemd forked such a start, the
+/// switcher said `Started` 0.26 s after the reload had ended and failed by
+/// the command it had before the mend (foldtraini's capture of 2026-12-25;
+/// appsondemand's, foldtrainc's and foldtrain3's the same; flakemends2's
+/// proof).
+fn begun_after(
+    line: &str,
+    (since, words): (f64, &str),
+    reloaded: u64,
+    begun: impl FnOnce() -> u64,
+) -> Option<f64> {
+    let said = said_from(line, since, words)?;
+    let begun = begun();
+    if begun > reloaded {
+        return Some(said);
+    }
+    println!(
+        "{READ} {words} at {said:.6}: begun at {begun} us, before the reload at {reloaded} us, \
+         so not a start after it"
+    );
+    None
 }
 
 /// The most lines a part says of its own as it fails at once at a start:
@@ -1770,4 +1849,60 @@ fn a_journal_line_counts_from_the_time_it_was_said_not_from_when_journald_receiv
     // Other words, and a line of journalctl's own without a time.
     assert_eq!(said_from(&said[2], since, started), None);
     assert_eq!(said_from("-- No entries --", 0.0, "entries"), None);
+}
+
+#[test]
+fn a_start_forked_before_the_reload_is_no_start_after_it_though_said_after_it() {
+    // The switcher's lines of foldtraini's capture of 2026-12-25, at the
+    // seconds since its boot its console printed: the mend begun at
+    // 350.420147, when systemd said `Reload requested`; its restart 10
+    // forked before it, at 350.410526, when systemd said `Starting`; the
+    // mend's reload begun after 350.433026, when it said `Reloading...`;
+    // that start said `Started` at 351.004352, its process said the command
+    // before the mend, and it failed. Then the start after the longest wait,
+    // as systemd forks it after the reload, the test having ended before it
+    // came.
+    let words = "Started atomos-shell-switcher.service";
+    let since = 350.420_147;
+    let reloaded = 350_433_026;
+    let said = [
+        (
+            format!(
+                "351.004352 atomos systemd[1]: {words} - The atomos Desktop's shell, its switcher."
+            ),
+            350_410_526,
+        ),
+        (
+            "351.095474 atomos systemd[1]: atomos-shell-switcher.service: Main process exited, \
+             code=exited, status=1/FAILURE"
+                .to_owned(),
+            350_410_526,
+        ),
+        (
+            format!(
+                "356.204913 atomos systemd[1]: {words} - The atomos Desktop's shell, its switcher."
+            ),
+            356_118_207,
+        ),
+    ];
+    assert_eq!(
+        said.iter()
+            .find_map(|(line, begun)| begun_after(line, (since, words), reloaded, || *begun)),
+        Some(356.204_913),
+        "the first start begun after the reload"
+    );
+    // By the time it was said, the start forked before the reload is taken.
+    assert_eq!(
+        said.iter()
+            .find_map(|(line, _)| said_from(line, since, words)),
+        Some(351.004_352)
+    );
+    // A line of other words is not asked when its start began.
+    let failed = &said[1].0;
+    assert_eq!(
+        begun_after(failed, (since, words), reloaded, || panic!(
+            "asked of {failed:?}"
+        )),
+        None
+    );
 }
