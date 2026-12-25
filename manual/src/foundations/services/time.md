@@ -96,8 +96,9 @@ in three steps:
    their quality, and the clock is slewed by the result.
 
 Selection only works with a majority. With two servers that disagree, the
-client cannot tell which one is wrong. With four from two independent
-operators, a single operator that lies, or fails, is outvoted.
+client cannot tell which one is wrong, and two operators that disagree set
+nothing. With three independent operators or more, a single operator that
+lies, or fails, is outvoted.
 
 ## Leap seconds
 
@@ -216,18 +217,31 @@ authenticated answer may still step the clock either way.
 ## Where atomos uses it
 
 - Every atomos machine keeps its clock over NTS alone, with atomos's own
-  time service, from two servers each of PTB, which keeps Germany's legal
-  time, Netnod, which keeps Sweden's, and TimeNL, which carries the
-  Netherlands', unless the project names others. Agreement is counted per
-  operator, so a single operator that lies finds no majority. None of
-  these six servers had a post-quantum key exchange when they were
-  measured on 2026-12-28, and atomos's clients ask for one, so each is
-  refused until the project declares and acknowledges an exception named
-  for it, or names other servers. The process
-  that talks to the network holds no right to set the clock: it asks a
-  second, small process that does, which steps the clock once a boot at
-  most, only before the clock is first set, never before the image's date
-  and never more than five years after it, and slews it alone afterwards.
+  time service, from the servers of four operators -- PTB, Netnod and
+  BEV, the national time services of Germany, Sweden and Austria, and
+  Cloudflare -- unless the project names others. Agreement is counted per
+  operator: at least two must agree, and more than half of those that
+  answer, so a single operator that lies finds no majority, and one that
+  does not answer leaves three. Their certificates come from two
+  certificate authorities; the agreement does not count by authority, so
+  this alone does not keep someone who can forge one authority's
+  certificates from setting the clock. None of the seven servers had a
+  post-quantum key exchange when they were measured on 2026-12-29: atomos
+  asks every time server for one first, and takes the classical exchange
+  from a time server until they offer more.
+- The operators were not asked. The standard for running NTP, RFC 8633,
+  asks a vendor to preset only servers it has permission to use; none of
+  the four says in words that a product may preset it, and each offers its
+  time to anybody without registration, which atomos takes as that
+  permission. An operator whose terms exclude presetting is not among
+  them. The list is written into each new project's own file, where it can
+  be changed, and reaches the machines with their next update; a project
+  made earlier keeps the servers it was given until it changes them.
+- The process that talks to the network holds no right to set the clock:
+  it asks a second, small process that does, which steps the clock once a
+  boot at most, only before the clock is first set, never before the
+  image's date and never more than five years after it, and slews it alone
+  afterwards.
 - The clock starts as the preceding section describes. The image's date is
   `/usr/lib/clock-epoch`. The last authenticated time is saved where the
   machine has a storage pool; as atomos imports its pool after PID 1 reads
