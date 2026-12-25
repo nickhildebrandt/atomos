@@ -437,6 +437,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`usb-admitted`](#usb-admitted) | `atomos-hotplug` | A USB device's interface gets its driver |
 | [`usb-held`](#usb-held) | `atomos-hotplug` | A USB device's interface is held without its driver |
 | [`usb-refused`](#usb-refused) | `atomos-hotplug` | A USB device or interface is refused |
+| [`usb-service-unconfined`](#usb-service-unconfined) | `atomos-hotplug` | The USB service runs without the confinement it lays on itself |
+| [`usb-service-stop-unheard`](#usb-service-stop-unheard) | `atomos-hotplug` | The USB service cannot hear systemd ask it to stop |
+| [`usb-controller-outgrown`](#usb-controller-outgrown) | `atomos-hotplug` | A USB controller came beyond the USB service's reach, which starts again |
+| [`usb-controller-mark-not-kept`](#usb-controller-mark-not-kept) | `atomos-hotplug` | That a USB controller ended the USB service cannot be kept |
+| [`usb-controller-reached`](#usb-controller-reached) | `atomos-hotplug` | A USB controller that ended the USB service is reached now |
+| [`usb-controller-mark-not-removed`](#usb-controller-mark-not-removed) | `atomos-hotplug` | The mark of a USB controller the USB service reaches cannot be removed |
 | [`ingress-asked-wrongly`](#ingress-asked-wrongly) | `atomos-ingress` | The ingress program was started wrongly |
 | [`ingress-loaded`](#ingress-loaded) | `atomos-ingress` | The ingress program is loaded |
 | [`ingress-not-loaded`](#ingress-not-loaded) | `atomos-ingress` | The ingress program could not be loaded |
@@ -6317,6 +6323,78 @@ The service refused the USB device or interface ATOMOS_USB_NAME names while the 
 ### What to do
 
 Unplug the device: it is not what it says it is, or it is faulty. If you trust it, report it to atomos.
+
+## usb-service-unconfined
+
+**The USB service runs without the confinement it lays on itself.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=db649b1c317b4de8a8f9530b263bf57a`
+
+### What it says
+
+atomos-hotplug narrows where it may write, before its first round, to the USB controllers it finds, the bus's probe and its own runtime directory, by a Landlock domain (decision 0310), and the kernel refused a step of it, which the entry names. It goes on all the same, its writes bounded by its unit alone: below every device of the machine's in /sys/devices, not below the USB controllers alone.
+
+### What to do
+
+Start the machine with a kernel that speaks Landlock's sixth version, as every atomos image's does; report it to atomos if it does.
+
+## usb-service-stop-unheard
+
+**The USB service cannot hear systemd ask it to stop.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6378f13319fc45d4a7565366b5a1516d`
+
+### What it says
+
+atomos-hotplug runs as the first process of a PID namespace of its own, which no signal reaches that it has no handler for, and reads systemd's SIGTERM from a descriptor; the kernel refused to block the signal or to make the descriptor. It ended at once, and systemd starts it again.
+
+### What to do
+
+Read the entry's cause; report it to atomos.
+
+## usb-controller-outgrown
+
+**A USB controller came beyond the USB service's reach, which starts again.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12cc6428abf14cc7b808c824abd2ac30`
+
+### What it says
+
+The USB controller the entry names -- a dock's, or one whose driver loaded after the service started -- lies outside the Landlock domain the service laid at its start, which can be narrowed and never widened. The service ends, and its unit starts it again at once around the controllers there are then; nothing below the controller is configured meanwhile. Its mark is left among the devices', so that controllers that come again and again end the service for good with every gate kept shut.
+
+### What to do
+
+Nothing, where it is said once as a dock is plugged in. Said again and again, unplug the dock or the device whose controller comes and goes.
+
+## usb-controller-mark-not-kept
+
+**That a USB controller ended the USB service cannot be kept.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c55047854b23488cbfb2287223cee9b4`
+
+### What it says
+
+The service ended for a USB controller that came beyond its reach, and could not write the mark that says so in its runtime directory, for the cause the entry names. Without it, controllers that come again and again could end the service for good with no mark found, and the unit that opens the gates would open every one.
+
+### What to do
+
+Read the entry's cause and mend the runtime directory; unplug the dock that came last until then.
+
+## usb-controller-reached
+
+**A USB controller that ended the USB service is reached now.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3dd4e110f3aa450da265c5645908b8e4`
+
+### What it says
+
+A run before this one ended for the USB controller the entry names, which came beyond its reach; this run's domain reaches it, and its mark is removed, so that a later failure of the service for another cause opens the gates as it would have.
+
+### What to do
+
+Nothing.
+
+## usb-controller-mark-not-removed
+
+**The mark of a USB controller the USB service reaches cannot be removed.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=617ab9b19ef144c2be5590c7c6fc5493`
+
+### What it says
+
+A run before this one ended for the USB controller the entry names, which this run reaches; its mark could not be removed, for the cause the entry names, and stays: should the service fail for good for another cause, the unit that opens the gates finds it and opens none.
+
+### What to do
+
+Read the entry's cause and mend the runtime directory.
 
 ## ingress-asked-wrongly
 

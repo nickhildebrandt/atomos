@@ -121,4 +121,25 @@ mod tests {
             );
         }
     }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (every start line the
+    /// modules write of it, read in their golden copies, and the files
+    /// that hold them: the admission service's and its opening's, on every
+    /// image). Oracle: specification (the tree, by which the program reads
+    /// its words).
+    #[test]
+    fn every_start_line_the_modules_write_is_read_by_the_tree() {
+        let read = atomos_testkit::command_line::unread_shipped(
+            &COMMAND_LINE,
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        );
+        assert_eq!(read.unread, Vec::<String>::new());
+        assert_eq!(
+            read.places,
+            [
+                "/etc/systemd/system/atomos-hotplug-open.service",
+                "/etc/systemd/system/atomos-hotplug.service"
+            ]
+        );
+    }
 }

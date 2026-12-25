@@ -15,6 +15,7 @@ atomos-backup	atomos-backup	beside	release	-	usr/lib/atomos
 atomos-connection-table	atomos-connection-table	beside	release	-	usr/lib/atomos
 atomos-dyndns	atomos-dyndns	beside	release	-	usr/lib/atomos
 atomos-feeds	atomos-feeds	beside	release	-	usr/lib/atomos
+atomos-hotplug	atomos-hotplug	beside	release	-	usr/lib/atomos
 atomos-ingress	atomos-ingress	beside	release	-	usr/lib/atomos
 atomos-init	atomos-init	beside	release	-	usr/lib/atomos
 atomos-keyring	atomos-keyring	beside	release	-	usr/lib/atomos

@@ -109,27 +109,50 @@
 //! 0558). Laid by its own step, beside the parser this module installs,
 //! and on no other machine.
 //!
+//! ## New hardware at a locked machine gets no driver
+//!
+//! Every image carries the USB admission service, `atomos-hotplug`, and the
+//! unit that opens every gate where it cannot run (decision 0310,
+//! [`admission`], [`opening`]); each starts only where the kernel's line
+//! holds new USB devices ([`USB_HOLDING`]), which no shipped image's does
+//! until the test laptop proves it and presence comes from a process that
+//! is not root ([`atomos_config::expectations::USB_HOLDING_SHIPPED`],
+//! [`atomos_config::expectations::USB_HOLDING_UNRELAYED`]). Both run as
+//! root with no capability and no device ([`Root::Peripherals`],
+//! [`Root::PeripheralsOpening`]): the kernel's switches are files of
+//! root's. Each runs under its own `AppArmor` profile, enforced
+//! (D-20261230-0038-3): the one its manifest compiles to, loaded by the one
+//! loader with every enforced profile at the machine's start, the opening's
+//! among them, so that the unit that stands in for a failed service finds
+//! its profile there.
+//!
 //! [§12]: ../../../CONTRIBUTING.md
 
 use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
-    CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
-    GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    PtraceScope, RESCUE_RUNS, STOPPED_WITH_THE_MACHINE, UDISKS_MOUNT_OPTIONS,
-    UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT, enforced_on, graphics_device_rules, kernel_settings,
-    parser_on, udisks_declared, udisks_mount_options, undriven_graphics_rules,
+    ADMISSION_UNIT, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS,
+    GENERATORS, GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS,
+    MESSAGE_DROP_IN, OPENING_UNIT, PtraceScope, RESCUE_RUNS, STOPPED_WITH_THE_MACHINE,
+    UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES, USB_HOLDING, VARLINK_FOR_ROOT, enforced_on,
+    graphics_device_rules, kernel_settings, parser_on, udisks_declared, udisks_mount_options,
+    undriven_graphics_rules,
 };
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Alone, Directories, Enforcement, Kind, Limits, Network, Output, Preserved, ProgramManifest,
+    Restart, Root, Shown, User,
+};
 
 use crate::apt::{self, Request};
-use crate::systemd;
+use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -166,6 +189,23 @@ fn loading_step(profiles: &[String]) -> Option<Step> {
             )
             .with(ENFORCED_PROFILES, profiles.join(" ")),
     )
+}
+
+/// `step`'s answer `input`, `true` or `false` as the planner writes it;
+/// `what` names it where it is neither.
+fn answered(step: &Step, input: &str, what: &str) -> Result<bool, Error> {
+    match step.inputs.get(input).map(String::as_str) {
+        Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        said => Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step whose {what} is {}, neither true nor false, which the planner does not \
+                 produce",
+                said.map_or_else(|| "not there".to_owned(), |said| format!("{said:?}"))
+            ),
+        }),
+    }
 }
 
 /// The profiles' loader `step` lays, where it is [`loading_step`]'s: the
@@ -342,7 +382,22 @@ impl Module for Hardening {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, apt::ID]
+        // The units of the USB admission service are written by the unit
+        // module's code, which is registered before this one.
+        &[systemfile::ID, apt::ID, systemd::ID]
+    }
+
+    /// `atomos-hotplug`, root's alone to run: its units are root's.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::HOTPLUG,
+            mode: 0o700,
+        }]
+    }
+
+    /// Every image: its units start where the kernel holds new USB devices.
+    fn runs(&self, _config: &Config, _: &atomos_programs::Program) -> bool {
+        true
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -381,11 +436,15 @@ impl Legacy for Hardening {
             apt::installing(step, [APPARMOR])
         } else {
             step
-        }
-        .writes(Place::path(KERNEL_SETTINGS_FILE))
-        .writes(Place::path(GRAPHICS_DEVICE_RULES))
-        .writes(Place::path(CONSOLES_LOGIND))
-        .writes(Place::path(UNDRIVEN_GRAPHICS_RULES));
+        };
+        // Whether a person sits at it, whose presence logind says: a machine
+        // with a desktop session (decision 0310: every other is locked).
+        let seated = config.desktop.is_some();
+        let step = step
+            .writes(Place::path(KERNEL_SETTINGS_FILE))
+            .writes(Place::path(GRAPHICS_DEVICE_RULES))
+            .writes(Place::path(CONSOLES_LOGIND))
+            .writes(Place::path(UNDRIVEN_GRAPHICS_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
         } else {
@@ -395,7 +454,12 @@ impl Legacy for Hardening {
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
             .with(FORWARDS, routes.to_string())
             .with(PTRACE, ptrace.value())
-            .with("udisks", mounts.to_string());
+            .with("udisks", mounts.to_string())
+            .with(SEATED, seated.to_string());
+        let step = systemd::written_by(&admission(seated))
+            .into_iter()
+            .chain(systemd::written_by(&opening()))
+            .fold(step, Step::writes);
         let step = cluster.iter().fold(step, |step, (key, value)| {
             step.with(format!("{CLUSTER}{key}"), value.to_string())
         });
@@ -427,20 +491,7 @@ impl Legacy for Hardening {
         }
         let image = &mut *build.image;
 
-        let forwards = match step.inputs.get(FORWARDS).map(String::as_str) {
-            Some("true") => true,
-            Some("false") => false,
-            said => {
-                return Err(Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "a step whose forwarding answer is {}, neither true nor false, which the \
-                         planner does not produce",
-                        said.map_or_else(|| "not there".to_owned(), |said| format!("{said:?}"))
-                    ),
-                });
-            }
-        };
+        let forwards = answered(step, FORWARDS, "forwarding answer")?;
         let said = step.inputs.get(PTRACE);
         let Some(ptrace) = said.and_then(|value| PtraceScope::of_value(value)) else {
             return Err(Error::Unsupported {
@@ -460,7 +511,11 @@ impl Legacy for Hardening {
             });
         };
 
+        let seated = answered(step, SEATED, "answer of a seat")?;
+
         install_kernel_settings(image, step, (forwards, ptrace))?;
+        systemd::install(image, ID, &admission(seated))?;
+        systemd::install(image, ID, &opening())?;
 
         // The text the claim holds the machine to, its header in it -- where
         // udisks is, which reads it.
@@ -513,6 +568,181 @@ impl Legacy for Hardening {
         messages_laid(image)?;
         apt::install(build, &Request::declared(step)?)
     }
+}
+
+/// The input that says whether a person sits at the machine, whose presence
+/// the USB admission service asks logind ([`admission`]).
+const SEATED: &str = "seated";
+
+/// The admission service's runtime directory, under `/run`: the marks of
+/// the devices that ended it, what came while the machine was locked, what
+/// was there at the lock and the latch, kept until the machine stops.
+pub const ADMISSION_RUNTIME: &str = "atomos-hotplug";
+
+/// Of `/sys`, what the kernel's switches of the USB bus are below: every
+/// device's and controller's place, which the unit cannot name more
+/// narrowly before the machine's controllers are known, and the bus's
+/// `drivers_probe`. The program narrows the first to the controllers it
+/// finds (`atomos_usb_admission::confinement`). The probe is `usbcore`'s,
+/// there only once the module is loaded -- with the machine's first USB
+/// controller, never on a machine without one -- so the unit names it with
+/// systemd's `-`, as a path that may not be there yet: named bare, a
+/// machine without a USB controller fails the unit as it is set up
+/// (`226/NAMESPACE`), at every start. A controller that comes later comes
+/// with the probe, and ends the service so that its unit starts it again
+/// around both (decision 0310, "a controller that comes later").
+pub const SWITCHES: &[&str] = &["/sys/devices", "-/sys/bus/usb/drivers_probe"];
+
+/// `usbcore`'s default for devices to come, which only the unit that opens
+/// the gates writes: `usbcore`'s too, so named with `-` as the probe is.
+pub const USBCORE_DEFAULT: &str = "-/sys/module/usbcore/parameters/authorized_default";
+
+/// What the admission service reads beyond the places it writes, which its
+/// `AppArmor` profile allows it: the bus's list of devices, `usbcore`'s and
+/// so named with `-` (each entry a link into `/sys/devices`, which it
+/// writes), and the kernel's module tables, which say a driver's family.
+const ADMISSION_READS: &[&str] = &["-/sys/bus/usb/devices", "/usr/lib/modules"];
+
+/// What the opening reads beyond the places it writes: the bus's list of
+/// devices alone; it reads no table.
+const OPENING_READS: &[&str] = &["-/sys/bus/usb/devices"];
+
+/// The admission service's memory: a round over the whole bus, the kernel's
+/// module tables and logind's connection, with room to spare.
+const ADMISSION_MEMORY: &str = "64M";
+
+/// The admission service's tasks: one process of one thread, and room for
+/// what systemd's executor holds in the unit's group as it sets the unit
+/// up -- beyond the executor and one helper at a time
+/// (`atomos_config::layers::HELPED_START`), the first process of its PID
+/// namespace's fork (`PrivatePIDs=`), which hands over to its child and
+/// counts until PID 1 reaps it. At two, a start's set-up was refused its
+/// next fork (attack-r27's run 4: "fork rejected by pids controller", then
+/// `status=217/USER` before the program ran), a start lost toward the
+/// failure for good that opens every gate.
+const ADMISSION_TASKS: u32 = 4;
+
+/// Out of the out-of-memory killer's reach (`OOMScoreAdjust=-1000`): the
+/// admission service's end would open what it guards -- its failure for
+/// good opens every gate (decision 0310) -- so no person's process may end
+/// it by filling the memory. Its own memory stays bounded by its ceiling.
+const SPARED: i16 = -1000;
+
+/// The USB admission service (decision 0310): `atomos-hotplug serve`, for
+/// the seat `seat0` where a person sits at the machine (`seated`), as root
+/// with no capability and no device ([`Root::Peripherals`]). In a network
+/// namespace of its own, which the kernel's announcements reach (the
+/// coordinator, 2026-12-24 10:05), with netlink for them and local sockets
+/// for logind's; of the machine's `/run` it sees the system bus's directory
+/// and systemd's socket for its readiness alone -- not the manager's
+/// private socket. Started again at once whatever ended it, and on its
+/// failure for good the unit that opens every gate is started
+/// ([`opening`]); its runtime directory outlasts each run until the
+/// machine stops, and the out-of-memory killer passes it over. It starts
+/// only where the kernel holds new USB devices ([`USB_HOLDING`]), and
+/// before anybody logs in. It stands in the agent layer, what looks after
+/// the machine, so that a workload that exhausts its own slice does not
+/// reach the gate. It runs under its own `AppArmor` profile, enforced
+/// (D-20261230-0038-3): what its manifest says -- its switches written, the
+/// bus's devices and the kernel's module tables read, netlink and local
+/// sockets -- is all it does.
+#[must_use]
+pub fn admission(seated: bool) -> Service {
+    let arguments: &[&str] = if seated {
+        &["serve", "--seat", "seat0"]
+    } else {
+        &["serve"]
+    };
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Notify,
+        user: User::Root(Root::Peripherals),
+        restart: Restart::Always,
+        netlink: true,
+        private_devices: true,
+        directories: Directories {
+            runtime: vec![ADMISSION_RUNTIME.to_owned()],
+            runtime_preserved: Preserved::Yes,
+            alone: Alone {
+                runtime: true,
+                state: false,
+            },
+            ..Directories::default()
+        },
+        writable: SWITCHES.iter().map(|path| (*path).to_owned()).collect(),
+        readable: ADMISSION_READS
+            .iter()
+            .map(|path| (*path).to_owned())
+            .collect(),
+        own_run: Some(Vec::new()),
+        oom_score_adjust: Some(SPARED),
+        apparmor: Enforcement::Enforced,
+        limits: Limits {
+            memory: Some(ADMISSION_MEMORY.to_owned()),
+            tasks: Some(ADMISSION_TASKS),
+            ..Limits::default()
+        },
+        ..ProgramManifest::new(
+            ADMISSION_UNIT,
+            "Decide which USB device and interface gets a driver, and when",
+        )
+        .program(&atomos_programs::HOTPLUG, arguments)
+        .reaching(Network::Unix)
+    })
+    .in_layer(Layer::Agent)
+    .at_boot(
+        Stage::MultiUser,
+        "every new USB device waits for its decision, whether or not a person asks anything",
+    );
+    service.on_failure = vec![format!("{OPENING_UNIT}.service")];
+    service.conditions = vec![(
+        "ConditionKernelCommandLine".to_owned(),
+        USB_HOLDING.to_owned(),
+    )];
+    service.before = vec!["systemd-user-sessions.service".to_owned()];
+    service
+}
+
+/// The unit that opens every gate where the admission service could not
+/// run (decision 0310, "What opens the gates"): `atomos-hotplug open`, run
+/// to its end as root with no capability, no socket and no device
+/// ([`Root::Peripherals`]'s sibling, [`Root::PeripheralsOpening`]),
+/// started by systemd once the service failed for good. It writes the
+/// switches the service writes and `usbcore`'s default, says on the
+/// console too what it did, and starts only where the kernel holds new USB
+/// devices. Under its own `AppArmor` profile, enforced, which the one loader
+/// of the enforced profiles loads at the machine's start, before the
+/// service's ([`admission`]) and whether or not the opening ever runs.
+#[must_use]
+pub fn opening() -> Service {
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Oneshot,
+        user: User::Root(Root::PeripheralsOpening),
+        restart: Restart::Never,
+        private_devices: true,
+        writable: SWITCHES
+            .iter()
+            .chain([&USBCORE_DEFAULT])
+            .map(|path| (*path).to_owned())
+            .collect(),
+        readable: OPENING_READS
+            .iter()
+            .map(|path| (*path).to_owned())
+            .collect(),
+        own_run: Some(vec![Shown::read(&format!("/run/{ADMISSION_RUNTIME}"))]),
+        standard_error: Output::JournalAndConsole,
+        apparmor: Enforcement::Enforced,
+        ..ProgramManifest::new(
+            OPENING_UNIT,
+            "Open every USB gate where the admission service could not run",
+        )
+        .program(&atomos_programs::HOTPLUG, &["open"])
+    })
+    .in_layer(Layer::Agent);
+    service.conditions = vec![(
+        "ConditionKernelCommandLine".to_owned(),
+        USB_HOLDING.to_owned(),
+    )];
+    service
 }
 
 /// Over each mode's unit, the drop-in that runs its message ([`MESSAGES`]):

@@ -401,7 +401,8 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
 /// equivalence partitioning -- no pool, a pool, and an encrypted pool whose
 /// key the vault keeps (the observer of overlaps in atomos-modules' tests,
 /// which build its router). Oracle:
-/// the enforced units among the whole list of confined daemons.
+/// the enforced units among the whole list of confined daemons; the USB
+/// admission service and its opening are enforced on every machine.
 #[test]
 fn the_enforced_units_are_those_among_the_confined_daemons() {
     let pooled = indoc::indoc! {"
@@ -416,7 +417,7 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         "vault:\n  unlock: passphrase\n{}",
         pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
-    for (source, count) in [("", 0), (pooled, 1), (kept.as_str(), 4)] {
+    for (source, count) in [("", 2), (pooled, 3), (kept.as_str(), 6)] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
         let enforced = enforced_on(&config);

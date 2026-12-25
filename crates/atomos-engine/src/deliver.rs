@@ -63,7 +63,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::expectations::{
     CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, MEMORY_COMMAND_LINE, PtraceScope,
-    kernel_command_line,
+    USB_HOLDING_SHIPPED, USB_HOLDING_UNRELAYED, kernel_command_line,
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
@@ -438,7 +438,10 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);
     let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
     let hardening = kernel_command_line(booted.ptrace);
-    let every = hardening.iter().chain(MEMORY_COMMAND_LINE);
+    let every = hardening
+        .iter()
+        .chain(MEMORY_COMMAND_LINE)
+        .chain(USB_HOLDING_SHIPPED);
     for word in every.chain(desktop).chain(cluster) {
         line.push(' ');
         line.push_str(word);
@@ -459,6 +462,22 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
         line.push_str(VM_CONSOLE);
     }
     line
+}
+
+/// The image's own command line `cmdline` refused where it holds a word of
+/// [`USB_HOLDING_UNRELAYED`]: no image carries the switch of decision 0310
+/// before presence reaches its service from a process that is not root
+/// (roadmap M4.176).
+fn unrelayed(cmdline: &str) -> Result<(), Error> {
+    match cmdline
+        .split(' ')
+        .find(|word| USB_HOLDING_UNRELAYED.contains(word))
+    {
+        Some(word) => Err(Error::Unrelayed {
+            word: word.to_owned(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What a machine's command line says of the machine beyond the words
@@ -544,6 +563,20 @@ pub fn stub_held(stub: &[u8]) -> Result<(), Error> {
 /// What can go wrong turning an image into something bootable.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The image's own command line holds the kernel's hold of new USB
+    /// devices before presence reaches the admission service from a
+    /// process that is not root.
+    #[error(
+        "the image's command line holds `{word}`, which no image carries before presence reaches \
+         the USB admission service from a process that is not root: the service hears it as \
+         root with the system bus in reach, a full administrator (decision 0310, \"The unit\"; \
+         roadmap M4.176) -- only a test's fitting adds it"
+    )]
+    Unrelayed {
+        /// The word the line holds.
+        word: String,
+    },
+
     /// The image holds no kernel.
     #[error(
         "the image holds no kernel under /boot, and a Unified Kernel Image needs one: the \
@@ -1116,6 +1149,7 @@ pub fn bootable(
 ) -> Result<Vec<u8>, Error> {
     stub_held(&parts.stub)?;
     let cmdline = cmdline(booted, parts.measurement.is_some());
+    unrelayed(&cmdline)?;
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -1673,8 +1707,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, MEMORY_COMMAND_LINE, PtraceScope,
-        Unmet, cmdline, directory, file, kernel_command_line, needed,
+        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, Error, MEMORY_COMMAND_LINE,
+        PtraceScope, Unmet, cmdline, directory, file, kernel_command_line, needed, unrelayed,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -1721,6 +1755,30 @@ mod tests {
             laid("/init"),
             Err(Unmet::Loader(atomos_elf::Unmet::Library { library, .. })) if library == "libapp.so"
         ));
+    }
+
+    /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("The unit"), the
+    /// coordinator's ruling of 2026-12-24 10:05. Technique: equivalence
+    /// partitioning of an image's line -- the line every image has, and
+    /// it with the hold of new USB devices. Oracle: the ruling: no image
+    /// carries the switch before roadmap M4.176.
+    #[test]
+    fn an_image_s_line_that_holds_new_usb_devices_is_refused_until_presence_is_relayed() {
+        let booted = Booted {
+            virtual_machine: false,
+            desktop: true,
+            cluster: false,
+            ptrace: PtraceScope::Descendants,
+            verity: "roothash=0",
+        };
+        let line = cmdline(booted, false);
+        assert!(unrelayed(&line).is_ok(), "{line}");
+        let holding = atomos_config::expectations::USB_HOLDING;
+        let held = format!("{line} {holding}");
+        match unrelayed(&held) {
+            Err(Error::Unrelayed { word }) => assert_eq!(word, holding),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

@@ -26,6 +26,9 @@ impl Errno {
     pub const ADDRINUSE: Self = Self(libc::EADDRINUSE);
     /// `EADDRNOTAVAIL`: the address is none of this machine's.
     pub const ADDRNOTAVAIL: Self = Self(libc::EADDRNOTAVAIL);
+    /// `EAFNOSUPPORT`: an address family the kernel, or a filter of the
+    /// process's, does not let it use.
+    pub const AFNOSUPPORT: Self = Self(libc::EAFNOSUPPORT);
     /// `EAGAIN`: nothing now; try again.
     pub const AGAIN: Self = Self(libc::EAGAIN);
     /// `EBADF`: not an open descriptor, or not open for this.
