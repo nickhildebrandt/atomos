@@ -3805,7 +3805,9 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 beyond the desktop's toolkit), `identifier`, `desktop` (taken by every
 atomos Desktop whatever applications are chosen: its session's services
 and the Settings), `set` (an app's set of applications, `utilities`),
-`carried`, `tested_on_machines`, `profile`, or `host`
+`carried`, `tested_on_machines`, `plane` (a component of the atomos
+Management Plane, which the build lays on the plane's machine alone,
+Q-511, roadmap M9.61), `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`), and beside either the `licence` it is conveyed
 under where that is not its crate's own (§11), and `serves` and `waits`,
@@ -10943,7 +10945,9 @@ A lower layer ordered after, or requiring, a higher one is a defect: the
 network waits for nothing a person has to type.
 
 **Enforcement:** the type: the unit builder writes `Slice=` from a
-`Layer` and from nothing else; and
+`Layer` and from nothing else -- for a template whose instances are held
+together to one bound, a slice of their own below the layer's, named from
+the layer and the template (`systemd::accepting::instances_slice`); and
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case to the slice of the layer the decision
 assigns it, by an oracle written from the decision; the claims `layers:floor`,

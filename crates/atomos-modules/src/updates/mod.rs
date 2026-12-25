@@ -230,8 +230,13 @@ impl Legacy for Updates {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        if let Some(pushed) = step.inputs.get(PUSHED) {
-            return units_written(step, build, pushed == "pushed");
+        if let Some(versions) = step.inputs.get(PUSHED) {
+            let listened: Vec<String> = versions
+                .strip_prefix(PUSHED_ON)
+                .map_or_else(Vec::new, |interfaces| {
+                    interfaces.split(' ').map(str::to_owned).collect()
+                });
+            return units_written(step, build, &listened);
         }
         // What the step declared it installs: the updater's libraries
         // beside systemd-boot where the machine takes updates.
@@ -302,10 +307,15 @@ impl Legacy for Updates {
     }
 }
 
-/// The input of the step that writes the updater's units: `pushed` where
-/// versions are pushed to the machine, `taken` where they are taken by
-/// stick alone.
+/// The input of the step that writes the updater's units: `pushed on `
+/// ([`PUSHED_ON`]) and the interfaces the receiver listens on
+/// ([`atomos_config::openings::received_on`]) where versions are pushed to
+/// the machine, `taken` where they are taken by stick alone.
 const PUSHED: &str = "versions";
+
+/// What [`PUSHED`] begins with where versions are pushed, before the
+/// interfaces, each a word.
+const PUSHED_ON: &str = "pushed on ";
 
 /// The input whether something the machine reaches can set its clock
 /// ([`atomos_config::schema::time::settable`]): `settable` or `unsettable`.
@@ -326,7 +336,8 @@ const KEPT: &str = "evidence";
 /// counted boot and the generator that lays them, for a machine an
 /// administrator signs versions for.
 fn units_step(config: &Config, published: &Published) -> Step {
-    let pushed = config.receives_pushes();
+    let listened = atomos_config::openings::received_on(config);
+    let pushed = !listened.is_empty();
     let settable = atomos_config::schema::time::settable(config);
     let cluster = config.cluster.as_ref().filter(|_| pushed);
     let kept = config.retention.security_evidence.days;
@@ -339,7 +350,14 @@ fn units_step(config: &Config, published: &Published) -> Step {
         config,
     )
     .declared("administrators", published.at)
-    .with(PUSHED, if pushed { "pushed" } else { "taken" })
+    .with(
+        PUSHED,
+        if listened.is_empty() {
+            "taken".to_owned()
+        } else {
+            format!("{PUSHED_ON}{}", listened.join(" "))
+        },
+    )
     .with(SETTABLE, if settable { "settable" } else { "unsettable" })
     .with(KEPT, kept.to_string())
     .writes(Place::path(SLOT_RULES))
@@ -357,7 +375,7 @@ fn units_step(config: &Config, published: &Published) -> Step {
         .into_iter()
         .fold(step, Step::writes);
     let kept_by = pushed.then(|| units::brake_keep(kept, settable));
-    for service in units::services(pushed, settable, cluster.is_some())
+    for service in units::services(&listened, settable, cluster.is_some())
         .iter()
         .chain(&kept_by)
     {
@@ -391,9 +409,10 @@ fn units_step(config: &Config, published: &Published) -> Step {
 /// that stops the machine, and over emergency and rescue mode, on a counted
 /// boot (decision 0067), and the generator that lays them,
 /// `atomos-trial-generator`.
-fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
+fn units_written(step: &Step, build: &mut Build<'_>, listened: &[String]) -> Result<(), Error> {
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
     let clustered = step.inputs.contains_key(CLUSTER);
+    let pushed = !listened.is_empty();
     let kept = step
         .inputs
         .get(KEPT)
@@ -404,7 +423,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
                       brake's ledger for"
                 .to_owned(),
         })?;
-    for service in units::services(pushed, settable, clustered) {
+    for service in units::services(listened, settable, clustered) {
         systemd::install(build.image, ID, &service)?;
     }
     if pushed {
