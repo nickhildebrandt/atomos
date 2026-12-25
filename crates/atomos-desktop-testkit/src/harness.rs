@@ -95,8 +95,14 @@ fn run_as(name: Option<&'static str>) {
 /// GStreamer's debug log, asked of a run to capture what a pipeline did
 /// (the Camera's stalled stream, 2026-12-23, whose capture had none), but
 /// none of GStreamer's other variables: its plugin path and registry are
-/// the machine's, never a run's.
-const KEPT: [&str; 9] = [
+/// the machine's, never a run's. And GLib's debug switch, asked of a run
+/// to stop the child at the first critical (`fatal-criticals`), so that its
+/// core holds every thread as the critical found them: by the signal 11
+/// that follows a critical, the thread that caused it has moved on (GTK's
+/// icon-cache race, roadmap M0.318, is proven only by both threads' stacks
+/// at the critical; measurement 0377).
+const KEPT: [&str; 10] = [
+    "G_DEBUG",
     "GST_DEBUG",
     "GST_DEBUG_FILE",
     "GST_DEBUG_NO_COLOR",
@@ -881,6 +887,20 @@ mod tests {
                 ),
                 (OsString::from("GST_DEBUG_NO_COLOR"), OsString::from("1")),
             ]
+        );
+    }
+
+    #[test]
+    fn glib_s_debug_switch_is_the_child_s_and_glib_s_other_variables_are_not() {
+        let environment = [
+            ("G_DEBUG", "fatal-criticals"),
+            ("G_MESSAGES_DEBUG", "all"),
+            ("G_SLICE", "always-malloc"),
+        ]
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+        assert_eq!(
+            kept(environment.into_iter()).collect::<Vec<_>>(),
+            [(OsString::from("G_DEBUG"), OsString::from("fatal-criticals"))]
         );
     }
 
