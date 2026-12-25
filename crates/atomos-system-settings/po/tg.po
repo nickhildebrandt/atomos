@@ -212,6 +212,9 @@ msgstr "Пайваст шуда истодааст"
 msgid "Disabled"
 msgstr "Ғайрифаъол"
 
+msgid "Cable unplugged"
+msgstr "Сим ҷудо шудааст"
+
 msgid "Status unknown"
 msgstr "Вазъияти номаълум"
 

@@ -208,6 +208,9 @@ msgstr "ກຳລັງເຊື່ອມຕໍ່"
 msgid "Disabled"
 msgstr "ປິດ​ໃຊ້​ງານ"
 
+msgid "Cable unplugged"
+msgstr "ສາຍຫຼຸດ"
+
 msgid "Status unknown"
 msgstr "ບໍ່ຮູ້ສະຖານະ"
 

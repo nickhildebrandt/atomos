@@ -209,6 +209,9 @@ msgstr "กำลังเชื่อมต่อ"
 msgid "Disabled"
 msgstr "ไม่ใช้"
 
+msgid "Cable unplugged"
+msgstr "สายเคเบิลถูกถอดออก"
+
 msgid "Status unknown"
 msgstr "ไม่ทราบสถานะ"
 

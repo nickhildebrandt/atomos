@@ -209,6 +209,9 @@ msgstr "Се поврзувам"
 msgid "Disabled"
 msgstr "Оневозможено"
 
+msgid "Cable unplugged"
+msgstr "Кабелот е откачен"
+
 msgid "Status unknown"
 msgstr "Статусот е непознат"
 

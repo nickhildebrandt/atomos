@@ -209,6 +209,9 @@ msgstr "Туташуу"
 msgid "Disabled"
 msgstr "Токтотулган"
 
+msgid "Cable unplugged"
+msgstr "Кабель суурулган"
+
 msgid "Status unknown"
 msgstr "Абалы белгисиз"
 

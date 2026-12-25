@@ -210,6 +210,9 @@ msgstr "V povezovanju"
 msgid "Disabled"
 msgstr "Onemogočeno"
 
+msgid "Cable unplugged"
+msgstr "Kabel ni priklopljen"
+
 msgid "Status unknown"
 msgstr "Neznano stanje"
 

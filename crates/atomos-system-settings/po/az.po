@@ -210,6 +210,9 @@ msgstr "Qoşulur"
 msgid "Disabled"
 msgstr "Bağlı"
 
+msgid "Cable unplugged"
+msgstr "Naqil qoşulmayıb"
+
 msgid "Status unknown"
 msgstr "Vəziyyət bilinmir"
 

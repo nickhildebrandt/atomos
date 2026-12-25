@@ -209,6 +209,9 @@ msgstr "בהתחברות"
 msgid "Disabled"
 msgstr "מושבת"
 
+msgid "Cable unplugged"
+msgstr "הכבל מנותק"
+
 msgid "Status unknown"
 msgstr "המצב אינו ידוע"
 
