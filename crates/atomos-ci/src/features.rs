@@ -11,15 +11,20 @@
 //! program to ask cargo (§3); the driver runs cargo already, so the
 //! resolution is read here and checked in, and the build scripts read the
 //! file. The build roots: the workspace, the workspace with its tests'
-//! dependencies, and each program whose build works out a cache epoch --
-//! whose tree holds `atomos-epoch` -- each as `cargo tree` resolves it.
-//! Beside them, the hash of what cargo resolves from: the workspace's
-//! manifest, the lock and every member's manifest. The file's form, its
-//! writer and that hash are `atomos-cargo`'s, the leaf the build scripts
-//! read it with (`atomos_cargo::resolved`), so that the two cannot drift.
+//! dependencies, the release -- every program the release builds in its
+//! one cargo invocation ([`crate::release::set`]), whose features cargo
+//! unifies across all of them -- and each program whose build works out a
+//! cache epoch -- whose tree holds `atomos-epoch` -- each as `cargo tree`
+//! resolves it. Beside them, the hash of what cargo resolves from: the
+//! workspace's manifest, the lock and every member's manifest. The file's
+//! form, its writer and that hash are `atomos-cargo`'s, the leaf the build
+//! scripts read it with (`atomos_cargo::resolved`), so that the two cannot
+//! drift. And beside the file, the release set itself
+//! ([`crate::release::set::PATH`]): what the release's shell steps build,
+//! so that the root and the build are one set.
 //!
-//! `regenerate` writes the file; `check` writes nothing and fails where the
-//! file differs, byte for byte: the `deps` stage's check.
+//! `regenerate` writes both files; `check` writes nothing and fails where
+//! one differs, byte for byte: the `deps` stage's check.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -32,10 +37,15 @@ use atomos_cargo::resolved::{self, NONE, PATH, Resolved};
 use atomos_output::Output;
 
 use crate::process::{self, Program};
+use crate::release::set;
 
 /// The crate a program's tree holds when its build works out a cache
 /// epoch: the build scripts' build-dependency crate (§5d rule 8).
 pub const EPOCH: &str = "atomos-epoch";
+
+/// The root the release set is recorded under: the one the publication's
+/// precondition reads ([`crate::release::held::ROOT`]).
+pub const RELEASE: &str = crate::release::held::ROOT;
 
 /// How long one question to cargo may take: `cargo tree` of the whole
 /// workspace answers in well under a second.
@@ -76,15 +86,24 @@ pub enum Error {
         /// The workspace's directory.
         root: PathBuf,
     },
-    /// The file is not there, where a check looks for it.
-    #[error("{PATH} is not there; `cargo xtask features regenerate` writes it")]
-    Absent,
-    /// The file is not what cargo resolves.
+    /// The release set could not be read from the workspace.
+    #[error("the release set could not be read")]
+    Set(#[from] set::Unread),
+    /// A file is not there, where a check looks for it.
+    #[error("{path} is not there; `cargo xtask features regenerate` writes it")]
+    Absent {
+        /// The file, from the workspace's directory.
+        path: &'static str,
+    },
+    /// A file is not what the driver derives.
     #[error(
-        "{PATH} is not what cargo resolves from this workspace's lock and manifests, byte for \
-         byte; `cargo xtask features regenerate` writes it anew (decision 0159){lines}"
+        "{path} is not what the driver derives from this workspace's lock, manifests and table \
+         of programs, byte for byte; `cargo xtask features regenerate` writes it anew (decision \
+         0159){lines}"
     )]
     Differs {
+        /// The file, from the workspace's directory.
+        path: &'static str,
         /// The first lines only the file holds, each after `- `, then those
         /// only cargo's resolution does, each after `+ `, a line each.
         lines: String,
@@ -161,12 +180,25 @@ pub fn rows(asked: &str, answer: &str) -> Result<BTreeSet<(String, String)>, Err
         .collect())
 }
 
-/// What `cargo` resolves in the workspace at `root`, as the file says it.
+/// What the driver writes of the workspace at `root`: what `cargo`
+/// resolves in each build root, as [`PATH`] says it, and the release set,
+/// as [`set::PATH`] says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Generated {
+    /// The resolved features' text.
+    pub resolved: String,
+    /// The release set's text.
+    pub set: String,
+}
+
+/// What `cargo` resolves in the workspace at `root`, and the release set
+/// it resolves the root `release` of, as the two files say them.
 ///
 /// # Errors
 ///
-/// [`Error`], where cargo cannot be asked or its answer read.
-pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
+/// [`Error`], where cargo cannot be asked or its answer read, or the
+/// release set cannot be read.
+pub fn generated(root: &Path, cargo: &Program) -> Result<Generated, Error> {
     let ask = |arguments: &[&str]| -> Result<String, Error> {
         let program = cargo
             .clone()
@@ -190,6 +222,14 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
         asked.extend_from_slice(arguments);
         rows(&asked.join(" "), &ask(&asked)?)
     };
+    // The release: every package of its one invocation asked together, as
+    // the release builds them -- cargo unifies their features as it does
+    // in that build, which equals no other root.
+    let release = set::of(&set::files(root)?)?;
+    let mut asked = vec!["--edges", "normal,build"];
+    for (package, _) in set::packages(&release) {
+        asked.extend(["--package", package]);
+    }
     let mut roots: Vec<(String, BTreeSet<(String, String)>)> = vec![
         (
             "workspace".to_owned(),
@@ -199,6 +239,7 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
             "workspace-tests".to_owned(),
             tree(&["--workspace", "--edges", "normal,build,dev"])?,
         ),
+        (RELEASE.to_owned(), tree(&asked)?),
     ];
     // The programs whose build can hold the epochs' crate: those the
     // workspace's tree, inverted at it, names -- the whole workspace turns
@@ -231,14 +272,17 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
             roots.push((program.to_owned(), rows));
         }
     }
-    Ok(Resolved {
-        inputs: resolved::inputs(&metadata.workspace_root, &members)?,
-        roots: roots
-            .into_iter()
-            .map(|(root, rows)| (root, rows.into_iter().collect()))
-            .collect(),
-    }
-    .written())
+    Ok(Generated {
+        resolved: Resolved {
+            inputs: resolved::inputs(&metadata.workspace_root, &members)?,
+            roots: roots
+                .into_iter()
+                .map(|(root, rows)| (root, rows.into_iter().collect()))
+                .collect(),
+        }
+        .written(),
+        set: set::written(&release),
+    })
 }
 
 /// `cargo metadata --no-deps`'s answer `said`, read.
@@ -322,9 +366,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The file of the workspace at `root` held to what cargo resolves, byte
-/// for byte, as the deps stage holds it ([`crate::deps::features`]): what
-/// is said of it.
+/// The files of the workspace at `root` held to what the driver derives, byte
+/// for byte, as the deps stage holds them ([`crate::deps::features`]):
+/// what is said of them.
 ///
 /// # Errors
 ///
@@ -333,16 +377,27 @@ pub fn check(root: &Path, cargo: &Program) -> Result<String, Error> {
     run(root, false, cargo)
 }
 
-/// The file of the workspace at `root` written, or held to what cargo
-/// resolves: what is said of it.
+/// The files of the workspace at `root` written, or held to what the driver
+/// derives: what is said of them, a line a file, in [`PATH`]'s and then
+/// [`set::PATH`]'s order.
 ///
 /// # Errors
 ///
-/// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it for a file
-/// a check finds missing or other than cargo resolves.
+/// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it for the
+/// first file a check finds missing or other than the driver derives.
 fn run(root: &Path, write: bool, cargo: &Program) -> Result<String, Error> {
-    let fresh = generated(root, cargo)?;
-    let path = root.join(PATH);
+    let Generated { resolved, set } = generated(root, cargo)?;
+    let mut said = Vec::new();
+    for (name, fresh) in [(PATH, resolved), (set::PATH, set)] {
+        said.push(held_to(root, name, &fresh, write)?);
+    }
+    Ok(said.join("\n"))
+}
+
+/// The file `name` of the workspace at `root` written as `fresh`, or held
+/// to it: what is said of it.
+fn held_to(root: &Path, name: &'static str, fresh: &str, write: bool) -> Result<String, Error> {
+    let path = root.join(name);
     let held = match std::fs::read_to_string(&path) {
         Ok(held) => Some(held),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -354,30 +409,27 @@ fn run(root: &Path, write: bool, cargo: &Program) -> Result<String, Error> {
             });
         }
     };
-    if held.as_deref() == Some(fresh.as_str()) {
-        return Ok(format!("{PATH} is what cargo resolves, byte for byte"));
+    if held.as_deref() == Some(fresh) {
+        return Ok(format!("{name} is what the driver derives, byte for byte"));
     }
     if write {
-        std::fs::write(&path, &fresh).map_err(|source| Error::File {
+        std::fs::write(&path, fresh).map_err(|source| Error::File {
             path: path.clone(),
             done: "written",
             source,
         })?;
-        return Ok(format!("{PATH} written anew"));
+        return Ok(format!("{name} written anew"));
     }
     let Some(held) = held else {
-        return Err(Error::Absent);
+        return Err(Error::Absent { path: name });
     };
     let mut lines = String::new();
-    for (sign, apart) in [
-        ('-', apart(&held, &fresh, 5)),
-        ('+', apart(&fresh, &held, 5)),
-    ] {
+    for (sign, apart) in [('-', apart(&held, fresh, 5)), ('+', apart(fresh, &held, 5))] {
         for line in apart {
             let _ = write!(lines, "\n{sign} {line}");
         }
     }
-    Err(Error::Differs { lines })
+    Err(Error::Differs { path: name, lines })
 }
 
 #[cfg(test)]
