@@ -47,6 +47,18 @@
 //!   one, and so aims a frame not yet drawn at a blank that is passing --
 //!   two frames for one refresh, where frames that change nothing follow
 //!   each other at the boundaries their presentations are.
+//! - The first measurement seeds both estimates, as Mutter's does, where
+//!   the clock never measured before -- not where its maximum is nought,
+//!   which Mutter takes for "never measured": on a clock a test holds,
+//!   every frame takes no time, and a costly frame after such frames
+//!   seeded the minimum anew, aiming the frames after it refreshes past
+//!   the next blank (roadmap M22.358).
+//! - A frame that set the display's mode is presented and not measured
+//!   ([`Presentation::mode_set`]): its time is the mode set's (D-7).
+//!   Mutter sets a mode apart from its frames; here the first frame of a
+//!   configuration sets it, and its measurement, three refreshes when
+//!   clamped, seeded both estimates and aimed the frames after it three
+//!   refreshes ahead.
 //! - Not ported yet: variable refresh, the passive mode, timelines,
 //!   deferred update times and inhibition (`docs/desktop/ports/compositor.md`).
 
@@ -104,6 +116,10 @@ pub struct Presentation {
     /// The refresh rate the output reported with it, in millihertz; zero
     /// where it reported none.
     pub refresh_millihertz: u32,
+    /// Whether the frame set the display's mode before it was committed:
+    /// its time is the mode set's as much as its own, no update's, and it
+    /// is not measured.
+    pub mode_set: bool,
 }
 
 /// The frame a dispatch asks for: its number, and when it is meant to be
@@ -457,7 +473,9 @@ impl FrameClock {
             };
         }
         self.prev_presentation = Some(shown);
-        if presentation.kms_ready_time_us != 0 || self.ever_got_measurements {
+        if !presentation.mode_set
+            && (presentation.kms_ready_time_us != 0 || self.ever_got_measurements)
+        {
             let to_flip_us = presented.flipped - presented.dispatched;
             let to_kms_ready_us = if presentation.kms_ready_time_us == 0 {
                 0
@@ -468,7 +486,6 @@ impl FrameClock {
                 .max(to_flip_us)
                 .min(3 * self.refresh_interval_us);
             self.adjust_update_duration_estimates(update_duration_us, presented.lateness, now_us);
-            self.ever_got_measurements = true;
         }
         if presentation.refresh_millihertz > 1000 {
             self.set_refresh_rate(presentation.refresh_millihertz);
@@ -515,7 +532,10 @@ impl FrameClock {
         now_us: i64,
     ) {
         let rate = i64::from(self.refresh_millihertz);
-        if self.max_update_duration_us == 0 {
+        // The first measurement seeds both, whatever its duration: one of
+        // nought is a measurement too.
+        if !self.ever_got_measurements {
+            self.ever_got_measurements = true;
             self.max_update_duration_us = update_duration_us;
             self.min_update_duration_us = update_duration_us;
             return;
@@ -1229,6 +1249,163 @@ mod tests {
         assert_eq!(clock.min_update_duration_us, 5000);
     }
 
+    /// A frame through a display that shows a frame at the first vertical
+    /// blank of the grid from `grid_us` after its drawing ends, and never
+    /// before the presentation it was drawn for: dispatched at the clock's
+    /// time, drawn in `render_us` -- a mode set first among it where
+    /// `mode_set`. Returns the target and the presentation time.
+    fn run_held_frame(
+        clock: &mut FrameClock,
+        grid_us: i64,
+        render_us: i64,
+        mode_set: bool,
+    ) -> (Target, i64) {
+        let at = clock.ready_time().unwrap();
+        let target = clock.dispatch(at).unwrap();
+        clock.record_flip_time(at + render_us);
+        let shown = extrapolate_next_interval_boundary(
+            grid_us,
+            at + render_us + 1,
+            clock.refresh_interval_us(),
+        )
+        .max(target.presentation_time_us.unwrap_or(0));
+        clock.notify_presented(
+            &Presentation {
+                kms_ready_time_us: at + render_us,
+                mode_set,
+                ..flip(shown)
+            },
+            shown,
+        );
+        (target, shown)
+    }
+
+    /// Runs `renders` through [`run_held_frame`] on a grid from 0, each
+    /// frame asking for the next as it is shown, the first setting the
+    /// display's mode where `mode_set_first`, and returns each frame's
+    /// target and presentation.
+    fn held_stream(
+        clock: &mut FrameClock,
+        renders: &[i64],
+        mode_set_first: bool,
+    ) -> Vec<(Option<i64>, i64)> {
+        clock.schedule_update(0);
+        renders
+            .iter()
+            .enumerate()
+            .map(|(index, render)| {
+                let mode_set = mode_set_first && index == 0;
+                let (target, shown) = run_held_frame(clock, 0, *render, mode_set);
+                clock.schedule_update(shown);
+                (target.presentation_time_us, shown)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_costly_frame_after_frames_that_took_no_time_leaves_the_next_at_the_next_blank() {
+        // Requirement (M22.358): after a frame drawn late, the next is aimed
+        // at the blank after its presentation, so that a display holding
+        // each frame to its blank shows a frame at every blank. Technique:
+        // boundary values -- a frame of half a refresh, one and a half,
+        // two and a half and four, at 60 and 144 Hz, after frames that took
+        // no time on the clock, as on a clock a test holds; oracle: every
+        // frame after it aimed at and shown at the blank after the one
+        // before. Mutter's maximum of nought for "never measured" made the
+        // costly frame the minimum too, and the frames after it were aimed
+        // two refreshes past the next blank.
+        for rate in [SIXTY, 144_000] {
+            let interval = FrameClock::new(rate, 0).refresh_interval_us();
+            for cost in [
+                interval / 2,
+                3 * interval / 2,
+                5 * interval / 2,
+                4 * interval,
+            ] {
+                let mut clock = FrameClock::new(rate, 0);
+                let mut renders = vec![0; 10];
+                renders.push(cost);
+                renders.extend([0; 10]);
+                let stream = held_stream(&mut clock, &renders, false);
+                // The minimum rose by a share of the costly frame alone,
+                // and fell back after it.
+                assert!(
+                    (1..=divide_rounded(cost.min(3 * interval) * 1000, i64::from(rate) * 2))
+                        .contains(&clock.min_update_duration_us),
+                    "{rate} mHz, {cost} us: {}",
+                    clock.min_update_duration_us
+                );
+                let (_, late) = stream[10];
+                for (index, (target, shown)) in stream[11..].iter().enumerate() {
+                    let blank = late + (i64::try_from(index).unwrap() + 1) * interval;
+                    assert_eq!(
+                        (*target, *shown),
+                        (Some(blank), blank),
+                        "{rate} mHz, {cost} us: {stream:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_frame_that_set_the_mode_is_not_measured_and_every_frame_after_it_is_at_its_blank() {
+        // Requirement (M22.358, D-7): the first frame of a configuration
+        // sets the display's mode, and its time is the mode set's, three
+        // refreshes and more. Technique: state transition from no
+        // measurement; oracle: the frames after it, of 2 ms each, aimed at
+        // and shown at every blank, the estimates those frames' alone.
+        // Measured, the mode set seeded both estimates, and the minimum
+        // aimed the frames three refreshes ahead.
+        let mut clock = FrameClock::new(SIXTY, 500);
+        let mut renders = vec![80_000];
+        renders.extend([2000; 30]);
+        let stream = held_stream(&mut clock, &renders, true);
+        for pair in stream[1..].windows(2) {
+            let (_, before) = pair[0];
+            let (target, shown) = pair[1];
+            assert_eq!(
+                (target, shown),
+                (Some(before + INTERVAL), before + INTERVAL),
+                "{stream:?}"
+            );
+        }
+        assert_eq!(
+            (clock.max_update_duration_us, clock.min_update_duration_us),
+            (2000, 2000)
+        );
+    }
+
+    #[test]
+    fn a_head_whose_every_frame_takes_longer_than_a_refresh_is_aimed_right_from_its_second_frame() {
+        // Requirement (M22.358, its review's case): a head whose frames all
+        // take 25 ms at 60 Hz -- llvmpipe, a weak GPU at 4K -- is aimed
+        // right as soon as it measured one, as Mutter's clock aims it.
+        // Technique: a stream of such frames from the first, after a mode
+        // set and without one; oracle: from the second frame on, each
+        // aimed at the blank it is shown at, two refreshes after the one
+        // before -- a frame drawn while the one before is shown. A minimum
+        // rising from nothing aimed each at the next blank for seconds,
+        // shown a refresh late; one seeded by the mode set aimed them three
+        // refreshes ahead.
+        for mode_set in [false, true] {
+            let mut clock = FrameClock::new(SIXTY, 500);
+            let mut renders = if mode_set { vec![80_000] } else { Vec::new() };
+            renders.extend([25_000; 30]);
+            let stream = held_stream(&mut clock, &renders, mode_set);
+            let frames = &stream[usize::from(mode_set)..];
+            for pair in frames.windows(2) {
+                let (_, before) = pair[0];
+                let (target, shown) = pair[1];
+                assert_eq!(
+                    (target, shown),
+                    (Some(before + 2 * INTERVAL), before + 2 * INTERVAL),
+                    "mode set {mode_set}: {stream:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn no_measurement_before_kms_says_when_it_was_ready() {
         let mut clock = FrameClock::new(SIXTY, 0);
@@ -1427,6 +1604,26 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_late_by_both_estimates_is_aimed_where_its_minimum_falls_and_dispatched_then() {
+        // Clutter's minimum path where the blank the minimum moves a frame
+        // to leaves the maximum room before it. Technique: a state set by
+        // hand, estimates a refresh and a refresh less half a millisecond,
+        // asked a millisecond after the last presentation; oracle: aimed
+        // two refreshes on, dispatched at the minimum's time, not at once.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        clock.schedule_update(0);
+        let shown = run_frame(&mut clock, 0, 1000).1;
+        clock.max_update_duration_us = INTERVAL;
+        clock.min_update_duration_us = INTERVAL - 500;
+        clock.margin.current = 0;
+        clock.margin.target = 0;
+        let next = clock.calculate_next_update_time(shown + 1000, false);
+        assert!(next.is_target);
+        assert_eq!(next.presentation_time_us, shown + 2 * INTERVAL);
+        assert_eq!(next.update_time_us, shown + 500 + INTERVAL);
+    }
+
+    #[test]
     fn a_frame_in_flight_moves_the_smooth_presentation_on() {
         let mut clock = FrameClock::new(SIXTY, 0);
         clock.schedule_update(0);
@@ -1551,6 +1748,57 @@ mod tests {
                 if !asked_in_flight {
                     clock.schedule_update(now);
                 }
+            }
+        }
+
+        /// Whatever cheap frames came before -- drawn in up to half a
+        /// refresh -- and however costly one frame is, up to five
+        /// refreshes, every cheap frame after it is aimed at the blank
+        /// after the one before it and shown there by a display that holds
+        /// each frame to its blank: a frame at every blank, none early and
+        /// none late (M22.358).
+        #[test]
+        fn after_a_costly_frame_every_blank_shows_the_frame_drawn_for_it(
+            rate in proptest::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000]),
+            before in proptest::collection::vec(0_i64..500, 1..40),
+            cost in 500_i64..5000,
+            after in proptest::collection::vec(0_i64..500, 2..40),
+        ) {
+            // Shares of a thousand of the refresh.
+            let interval = FrameClock::new(rate, 0).refresh_interval_us();
+            let of = |share: i64| interval * share / 1000;
+            let mut renders: Vec<i64> = before.iter().map(|share| of(*share)).collect();
+            renders.push(of(cost));
+            renders.extend(after.iter().map(|share| of(*share)));
+            let mut clock = FrameClock::new(rate, 0);
+            let stream = held_stream(&mut clock, &renders, false);
+            for pair in stream[before.len()..].windows(2) {
+                let (_, last) = pair[0];
+                let (target, shown) = pair[1];
+                prop_assert_eq!((target, shown), (Some(last + interval), last + interval));
+            }
+        }
+
+        /// Whatever each frame costs, up to five refreshes, no frame is
+        /// drawn for a time already shown: each is aimed past the blank
+        /// the frame before was shown at, from the presentation the display
+        /// said, and a display that holds each frame to its blank shows
+        /// every one later than the one before (M22.358).
+        #[test]
+        fn no_frame_is_drawn_for_a_time_already_shown(
+            rate in proptest::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000]),
+            shares in proptest::collection::vec(0_i64..5000, 2..60),
+        ) {
+            // Shares of a thousand of the refresh.
+            let interval = FrameClock::new(rate, 0).refresh_interval_us();
+            let renders: Vec<i64> = shares.iter().map(|share| interval * share / 1000).collect();
+            let mut clock = FrameClock::new(rate, 0);
+            let stream = held_stream(&mut clock, &renders, false);
+            for pair in stream.windows(2) {
+                let (_, last) = pair[0];
+                let (target, shown) = pair[1];
+                prop_assert!(target.is_some_and(|target| target > last), "{stream:?}");
+                prop_assert!(shown > last);
             }
         }
 
