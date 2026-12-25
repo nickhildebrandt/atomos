@@ -456,6 +456,7 @@ fn declared_network(name: &str, session: bool) -> Declared {
                 username: "isp-user".to_owned(),
                 authentication: atomos_network_plan::Authentication::Chap,
                 entry: "isp".to_owned(),
+                renewal: atomos_network_plan::Renewal::Learnt,
             }
         } else {
             Address::Dhcp
