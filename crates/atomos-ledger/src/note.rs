@@ -159,7 +159,7 @@ pub fn read(note: &str) -> Result<Note, Error> {
                 .ok_or_else(refused)?;
             let bytes = base64::decode(encoded)
                 .ok()
-                .filter(|bytes| bytes.len() > 4 && base64::encode(bytes) == encoded)
+                .filter(|bytes| bytes.len() > 4)
                 .ok_or_else(refused)?;
             let (id, signature) = bytes.split_at(4);
             Ok(Signature {

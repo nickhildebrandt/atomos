@@ -9,7 +9,11 @@ outbound requests and answers nothing
 ([decision 0038](../decisions/0038-the-dyndns-program.md)). Two protocols:
 
 - **dyndns2** — the `nic/update` request of DynDNS and the providers that took
-  it up: HTTPS, an account and its password.
+  it up: HTTPS, an account and its password. Until a project can declare
+  such a provider (roadmap M4.23), updates to No-IP, DuckDNS, OVH DynHost
+  and selfhost.de fail at the handshake, because they speak TLS 1.2 alone
+  and every client of atomos TLS 1.3 alone (measured 2026-12-24,
+  [decision 0066](../decisions/0066-post-quantum-key-exchange.md)).
 - **RFC 2136** — a DNS UPDATE to the zone's primary server, signed with the key
   the two share (TSIG, HMAC-SHA256, RFC 8945), over DNS over TLS (RFC 7858,
   port 853 where the block names none): the server is asked by the name the
