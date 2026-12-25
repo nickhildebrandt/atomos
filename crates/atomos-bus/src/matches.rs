@@ -232,9 +232,10 @@ mod tests {
         MatchRule::read(text).expect("a rule")
     }
 
-    /// The signal `member` of `org.a` from `/a`, with the argument `first`.
+    /// The signal `member` of `de.ts13.atomos.Test` from `/a`, with the argument
+    /// `first`.
     fn signal(member: &str, first: &str) -> Message {
-        Message::signal("/a", "org.a", member)
+        Message::signal("/a", atomos_namespace::name!("Test"), member)
             .and_then(|signal| signal.with_body(vec![first.into()]))
             .expect("a signal")
     }
@@ -243,7 +244,7 @@ mod tests {
     fn a_broadcast_goes_to_each_connection_with_a_matching_rule_once() {
         let mut rules = Rules::new();
         rules.add(peer(3), rule("member='Changed'"));
-        rules.add(peer(3), rule("interface='org.a'"));
+        rules.add(peer(3), rule("interface='de.ts13.atomos.Test'"));
         rules.add(peer(1), rule("sender=':1.9',arg0='x'"));
         rules.add(peer(2), rule("sender='org.service'"));
         rules.add(peer(4), rule("sender=':1.8'"));

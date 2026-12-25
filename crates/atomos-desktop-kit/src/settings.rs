@@ -5,6 +5,8 @@
 //! a crash nobody could report -- so no app calls it: a missing schema is an
 //! error the app says, and a test hands the source its fixture compiled.
 
+use atomos_namespace::ReverseDomainName;
+
 /// Why an app's settings could not be opened.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -28,14 +30,20 @@ pub enum Error {
 }
 
 /// The settings of the schema `identifier`, from the schemas installed in
-/// the system.
+/// the system: an app's own, made by `atomos_namespace::name!`, or one of a
+/// standard's (GNOME's `org.gnome.desktop.interface`). A schema's id
+/// written as text is none:
+///
+/// ```compile_fail,E0308
+/// let _ = atomos_desktop_kit::settings::open("de.ts13.atomos.Calculator");
+/// ```
 ///
 /// # Errors
 ///
 /// [`Error::NoSource`] where GLib knows no schema directory,
 /// [`Error::Missing`] where the schema is not installed, and
 /// [`Error::Relocatable`] where it has no path.
-pub fn open(identifier: &str) -> Result<gio::Settings, Error> {
+pub fn open(identifier: ReverseDomainName) -> Result<gio::Settings, Error> {
     let source = gio::SettingsSchemaSource::default().ok_or(Error::NoSource)?;
     open_from(&source, identifier)
 }
@@ -50,10 +58,10 @@ pub fn open(identifier: &str) -> Result<gio::Settings, Error> {
 /// [`Error::Relocatable`] where it has no path.
 pub fn open_from(
     source: &gio::SettingsSchemaSource,
-    identifier: &str,
+    identifier: ReverseDomainName,
 ) -> Result<gio::Settings, Error> {
     Ok(gio::Settings::new_full(
-        &schema(source, identifier)?,
+        &schema(source, identifier.word())?,
         None::<&gio::SettingsBackend>,
         None,
     ))
@@ -68,10 +76,10 @@ pub fn open_from(
 /// # Errors
 ///
 /// As [`open`].
-pub fn open_at_defaults(identifier: &str) -> Result<gio::Settings, Error> {
+pub fn open_at_defaults(identifier: ReverseDomainName) -> Result<gio::Settings, Error> {
     let source = gio::SettingsSchemaSource::default().ok_or(Error::NoSource)?;
     Ok(gio::Settings::new_full(
-        &schema(&source, identifier)?,
+        &schema(&source, identifier.word())?,
         Some(&gio::memory_settings_backend_new()),
         None,
     ))

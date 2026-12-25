@@ -16,8 +16,8 @@ use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use atomos_dbus::connection::BUS;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
@@ -27,7 +27,9 @@ use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 
-use common::{Journal, LOGOUT, Said, Session, Watching, awaited_let_go, refused, value};
+use common::{
+    INHIBITION, Journal, LOGOUT, Said, Session, Watching, awaited_let_go, refused, value,
+};
 
 /// The environment `pairs` give.
 fn environment(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -128,7 +130,7 @@ fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
         let Value::String(text) = value(Session::call_at(
             &mut session.app,
             path,
-            "org.freedesktop.DBus.Introspectable",
+            specified::INTROSPECTABLE,
             "Introspect",
             Vec::new(),
         )) else {
@@ -162,42 +164,35 @@ fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
 #[test]
 fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
     let mut session = Session::serving(&Said::desktop());
-    Session::call_at(
-        &mut session.app,
-        PATH,
-        "org.freedesktop.DBus.Peer",
-        "Ping",
-        Vec::new(),
-    )
-    .expect("pinged");
+    Session::call_at(&mut session.app, PATH, specified::PEER, "Ping", Vec::new()).expect("pinged");
     for (path, interface, member, error) in [
         (
             PATH,
-            INTERFACE,
+            NAME,
             "RegisterClient",
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
         (
             "/org/gnome/SessionManager/Inhibitor7",
-            "org.gnome.SessionManager.Inhibitor",
+            INHIBITION,
             "GetAppId",
             "org.freedesktop.DBus.Error.UnknownObject",
         ),
         (
             "/org/gnome/SessionManager/Inhibitor07",
-            "org.gnome.SessionManager.Inhibitor",
+            INHIBITION,
             "GetAppId",
             "org.freedesktop.DBus.Error.UnknownObject",
         ),
         (
             "/",
-            INTERFACE,
+            NAME,
             "Logout",
             "org.freedesktop.DBus.Error.UnknownObject",
         ),
         (
             PATH,
-            "org.freedesktop.DBus.Peer",
+            specified::PEER,
             "GetMachineId",
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
@@ -214,7 +209,7 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
             "{member} at {path}"
         );
     }
-    let properties = "org.freedesktop.DBus.Properties";
+    let properties = specified::PROPERTIES;
     let all = value(Session::call_at(
         &mut session.app,
         PATH,
@@ -254,6 +249,17 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
             error
         );
     }
+    // All of another interface's properties: none of the object's.
+    assert_eq!(
+        refused(Session::call_at(
+            &mut session.app,
+            PATH,
+            properties,
+            "GetAll",
+            vec![Value::from("org.gnome.Other")]
+        )),
+        "org.freedesktop.DBus.Error.UnknownInterface"
+    );
 }
 
 /// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
@@ -348,11 +354,11 @@ fn a_call_that_comes_in_the_bytes_of_the_name_s_grant_is_answered() {
     let session = Scripted::serve(|client| {
         let request = started(client);
         let granted = Message::method_return(&request)
-            .and_then(|granted| granted.with_sender(BUS))
+            .and_then(|granted| granted.with_sender(BUS.word()))
             .and_then(|granted| granted.with_body(vec![1_u32.into()]))
             .expect("the grant");
         let logout = Message::method_call(PATH, "Logout")
-            .and_then(|call| call.with_interface(INTERFACE))
+            .and_then(|call| call.with_interface(NAME))
             .and_then(|call| call.with_destination(NAME.word()))
             .and_then(|call| call.with_sender(":1.9"))
             .and_then(|call| call.with_body(vec![3_u32.into()]))
@@ -393,12 +399,12 @@ fn an_answer_that_comes_in_the_bytes_of_the_greeting_is_let_go_at_once() {
         client.authenticate(true);
         let hello = client.message();
         let welcome = Message::method_return(&hello)
-            .and_then(|welcome| welcome.with_sender(BUS))
+            .and_then(|welcome| welcome.with_sender(BUS.word()))
             .and_then(|welcome| welcome.with_body(vec![Scripted::UNIQUE.into()]))
             .expect("the welcome");
         let (kept, given) = UnixStream::pair().expect("a pair of sockets");
         let late = Message::method_return(&hello)
-            .and_then(|late| late.with_sender(BUS))
+            .and_then(|late| late.with_sender(BUS.word()))
             .and_then(|late| late.with_body(vec![Value::UnixFd(0)]))
             .expect("a late answer")
             .with_fds(vec![given.into()]);

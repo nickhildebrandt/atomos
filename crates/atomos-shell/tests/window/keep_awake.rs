@@ -60,7 +60,7 @@ pub(crate) fn keep_awake_tests() -> Vec<Test> {
 /// person's language.
 fn kept_awake() -> Inhibition {
     Inhibition {
-        application: application::IDENTIFIER.to_owned(),
+        application: application::IDENTIFIER.word().to_owned(),
         why: messages::text(&messages::KEPT_AWAKE),
         flags: Reason::KeptAwake.flags().bits(),
     }

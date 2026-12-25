@@ -26,25 +26,24 @@ use std::collections::BTreeMap;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::specified::{OBJECT_MANAGER, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// BlueZ's name on the system bus.
 pub const BLUEZ: &str = "org.bluez";
 
 /// An adapter's interface.
-pub const ADAPTER: &str = "org.bluez.Adapter1";
+pub const ADAPTER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Adapter1");
 
 /// A device's interface.
-pub const DEVICE: &str = "org.bluez.Device1";
+pub const DEVICE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Device1");
 
 /// The interface of a device's charge.
-pub const BATTERY: &str = "org.bluez.Battery1";
-
-/// The interface of the object manager's signals.
-pub const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
-
-/// The interface whose signal says a property changed.
-pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+pub const BATTERY: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Battery1");
 
 /// The most a Bluetooth name holds, in bytes (Core Specification, Vol 4,
 /// Part E, 7.3.12): what a label is cut to, at a character's boundary.
@@ -70,7 +69,7 @@ pub enum Error {
         /// The object.
         path: String,
         /// The interface.
-        interface: &'static str,
+        interface: ReverseDomainName,
         /// The property.
         property: &'static str,
         /// The type it should have.
@@ -82,7 +81,7 @@ pub enum Error {
         /// The object.
         path: String,
         /// The interface.
-        interface: &'static str,
+        interface: ReverseDomainName,
         /// The property.
         property: &'static str,
     },
@@ -266,18 +265,18 @@ impl Objects {
         if signal.kind() != Kind::Signal {
             return Ok(false);
         }
-        let interface = signal.interface().map(ToString::to_string);
+        let of = |name: ReverseDomainName| signal.interface().is_some_and(|of| *of == name);
         let member = signal.member().map(ToString::to_string);
-        match (interface.as_deref(), member.as_deref(), signal.body()?) {
-            (Some(OBJECT_MANAGER), Some("InterfacesAdded"), [path, interfaces]) => {
+        match (member.as_deref(), signal.body()?) {
+            (Some("InterfacesAdded"), [path, interfaces]) if of(OBJECT_MANAGER) => {
                 let path = object(path, "added object")?;
                 self.added(&path, interfaces)
             }
-            (Some(OBJECT_MANAGER), Some("InterfacesRemoved"), [path, interfaces]) => {
+            (Some("InterfacesRemoved"), [path, interfaces]) if of(OBJECT_MANAGER) => {
                 let path = object(path, "removed object")?;
                 Ok(self.removed(&path, strings(interfaces, "removed interfaces")?))
             }
-            (Some(PROPERTIES), Some("PropertiesChanged"), [interface, changed, invalidated]) => {
+            (Some("PropertiesChanged"), [interface, changed, invalidated]) if of(PROPERTIES) => {
                 // A signal always comes from an object (D-Bus
                 // Specification, "Message Types").
                 let path = signal.path().cloned().unwrap_or_else(ObjectPath::root);
@@ -305,7 +304,7 @@ impl Objects {
         let interfaces = entries(interfaces, "dictionary of interfaces")?;
         let mut changed = false;
         for (interface, properties) in &interfaces {
-            match interface.string() {
+            match held(interface.string()) {
                 Some(ADAPTER) => {
                     let adapter = Adapter::read(path, properties)?;
                     self.adapters.insert(path.clone(), adapter);
@@ -323,8 +322,8 @@ impl Objects {
         }
         // The charge after the device, whichever order the dictionary has.
         for (interface, properties) in &interfaces {
-            if interface.string() == Some(BATTERY) {
-                changed |= self.properties(path, BATTERY, properties, &[])?;
+            if held(interface.string()) == Some(BATTERY) {
+                changed |= self.properties(path, BATTERY.word(), properties, &[])?;
             }
         }
         Ok(changed)
@@ -334,10 +333,10 @@ impl Objects {
     fn removed(&mut self, path: &ObjectPath, interfaces: Vec<&str>) -> bool {
         let mut changed = false;
         for interface in interfaces {
-            changed |= match interface {
-                ADAPTER => self.adapters.remove(path).is_some(),
-                DEVICE => self.devices.remove(path).is_some(),
-                BATTERY => self
+            changed |= match held(Some(interface)) {
+                Some(ADAPTER) => self.adapters.remove(path).is_some(),
+                Some(DEVICE) => self.devices.remove(path).is_some(),
+                Some(BATTERY) => self
                     .devices
                     .get_mut(path)
                     .and_then(|device| device.battery.take())
@@ -358,8 +357,8 @@ impl Objects {
         invalidated: &[&str],
     ) -> Result<bool, Error> {
         let changed = entries(changed, "dictionary of properties")?;
-        match interface {
-            ADAPTER => {
+        match held(Some(interface)) {
+            Some(ADAPTER) => {
                 let Some(adapter) = self.adapters.get_mut(path) else {
                     return Ok(false);
                 };
@@ -368,8 +367,7 @@ impl Objects {
                 }
                 Ok(true)
             }
-            DEVICE | BATTERY => {
-                let interface = if interface == DEVICE { DEVICE } else { BATTERY };
+            Some(interface @ (DEVICE | BATTERY)) => {
                 let Some(device) = self.devices.get_mut(path) else {
                     return Ok(false);
                 };
@@ -468,7 +466,7 @@ impl Device {
     /// one this model does not hold passed over.
     fn set(
         &mut self,
-        interface: &'static str,
+        interface: ReverseDomainName,
         property: &Value,
         value: &Value,
     ) -> Result<(), Error> {
@@ -497,7 +495,7 @@ impl Device {
 
     /// The property `property` of `interface` gone, as BlueZ says of a
     /// strength no longer heard: one that may be absent made so.
-    fn unset(&mut self, interface: &str, property: &str) {
+    fn unset(&mut self, interface: ReverseDomainName, property: &str) {
         match (interface, property) {
             (DEVICE, "Name") => self.name = None,
             (DEVICE, "Icon") => self.icon = None,
@@ -512,7 +510,7 @@ impl Device {
 /// is said with.
 struct Place<'a> {
     path: &'a ObjectPath,
-    interface: &'static str,
+    interface: ReverseDomainName,
 }
 
 impl Place<'_> {
@@ -582,12 +580,21 @@ impl Place<'_> {
 }
 
 /// The missing `property` of `interface` on `path`.
-fn missing(path: &ObjectPath, interface: &'static str, property: &'static str) -> Error {
+fn missing(path: &ObjectPath, interface: ReverseDomainName, property: &'static str) -> Error {
     Error::Missing {
         path: path.to_string(),
         interface,
         property,
     }
+}
+
+/// The interface of BlueZ's this model holds -- [`ADAPTER`], [`DEVICE`],
+/// [`BATTERY`] -- that `text` names, where it names one.
+fn held(text: Option<&str>) -> Option<ReverseDomainName> {
+    let text = text?;
+    [ADAPTER, DEVICE, BATTERY]
+        .into_iter()
+        .find(|name| *name == text)
 }
 
 /// The entries of a dictionary, `what`: each key and value.
@@ -634,10 +641,15 @@ mod tests {
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
+    use atomos_namespace::{ReverseDomainName, Standard};
 
     use super::{ADAPTER, BATTERY, DEVICE, Device, Error, OBJECT_MANAGER, Objects, PROPERTIES};
 
     const HCI0: &str = "/org/bluez/hci0";
+
+    /// An interface of BlueZ's this model does not hold.
+    const MEDIA_CONTROL: ReverseDomainName =
+        ReverseDomainName::standard(Standard::BlueZ, "org.bluez.MediaControl1");
     const HEADSET: &str = "/org/bluez/hci0/dev_00_1A_7D_DA_71_13";
 
     fn path(text: &str) -> ObjectPath {
@@ -741,7 +753,7 @@ mod tests {
             .expect("a message")
     }
 
-    fn signal(at: &str, interface: &str, member: &str, values: Vec<Value>) -> Message {
+    fn signal(at: &str, interface: ReverseDomainName, member: &str, values: Vec<Value>) -> Message {
         Message::signal(at, interface, member)
             .and_then(|message| message.with_body(values))
             .expect("a signal")
@@ -762,18 +774,18 @@ mod tests {
                 "/org/bluez",
                 interfaces(vec![("org.bluez.AgentManager1", properties(Vec::new()))]),
             ),
-            (HCI0, interfaces(vec![(ADAPTER, adapter())])),
+            (HCI0, interfaces(vec![(ADAPTER.word(), adapter())])),
             (
                 HEADSET,
                 interfaces(vec![
                     (
-                        BATTERY,
+                        BATTERY.word(),
                         properties(vec![
                             ("Percentage", Value::Byte(80)),
                             ("Source", Value::from("a property this model does not hold")),
                         ]),
                     ),
-                    (DEVICE, headset()),
+                    (DEVICE.word(), headset()),
                 ]),
             ),
         ]))
@@ -803,14 +815,14 @@ mod tests {
 
     #[test]
     fn an_object_without_a_property_bluez_always_gives_is_refused() {
-        let without = |interface, all: Vec<(&str, Value)>, left_out: &str| {
+        let without = |interface: ReverseDomainName, all: Vec<(&str, Value)>, left_out: &str| {
             let kept = all
                 .into_iter()
                 .filter(|(name, _)| *name != left_out)
                 .collect();
             Objects::of(&managed(vec![(
                 HEADSET,
-                interfaces(vec![(interface, properties(kept))]),
+                interfaces(vec![(interface.word(), properties(kept))]),
             )]))
             .expect_err("refused")
         };
@@ -858,7 +870,7 @@ mod tests {
                 PROPERTIES,
                 "PropertiesChanged",
                 vec![
-                    Value::from(interface),
+                    Value::from(interface.word()),
                     properties(vec![(property, value)]),
                     strings(&[]),
                 ],
@@ -923,7 +935,7 @@ mod tests {
             "InterfacesAdded",
             vec![
                 Value::ObjectPath(path(keyboard)),
-                interfaces(vec![(DEVICE, properties_of)]),
+                interfaces(vec![(DEVICE.word(), properties_of)]),
             ],
         );
         assert!(objects.changed(&added).expect("read"));
@@ -935,16 +947,17 @@ mod tests {
             "InterfacesAdded",
             vec![
                 Value::ObjectPath(path(keyboard)),
-                interfaces(vec![("org.bluez.MediaControl1", properties(Vec::new()))]),
+                interfaces(vec![(MEDIA_CONTROL.word(), properties(Vec::new()))]),
             ],
         );
         assert!(!objects.changed(&media).expect("read"));
-        let removed = |at: &str, gone: &[&str]| {
+        let removed = |at: &str, gone: &[ReverseDomainName]| {
+            let gone: Vec<&str> = gone.iter().map(|name| name.word()).collect();
             signal(
                 "/",
                 OBJECT_MANAGER,
                 "InterfacesRemoved",
-                vec![Value::ObjectPath(path(at)), strings(gone)],
+                vec![Value::ObjectPath(path(at)), strings(&gone)],
             )
         };
         assert!(
@@ -960,7 +973,7 @@ mod tests {
         );
         assert!(
             !objects
-                .changed(&removed(HEADSET, &["org.bluez.MediaControl1"]))
+                .changed(&removed(HEADSET, &[MEDIA_CONTROL]))
                 .expect("read")
         );
         assert!(
@@ -996,14 +1009,19 @@ mod tests {
     #[test]
     fn properties_changed_and_invalidated_are_followed() {
         let mut objects = machine();
-        let changed = |at: &str, interface: &str, set: Vec<(&str, Value)>, gone: &[&str]| {
-            signal(
-                at,
-                PROPERTIES,
-                "PropertiesChanged",
-                vec![Value::from(interface), properties(set), strings(gone)],
-            )
-        };
+        let changed =
+            |at: &str, interface: ReverseDomainName, set: Vec<(&str, Value)>, gone: &[&str]| {
+                signal(
+                    at,
+                    PROPERTIES,
+                    "PropertiesChanged",
+                    vec![
+                        Value::from(interface.word()),
+                        properties(set),
+                        strings(gone),
+                    ],
+                )
+            };
         assert!(
             objects
                 .changed(&changed(
@@ -1058,9 +1076,14 @@ mod tests {
                 &[],
             ),
             changed("/org/bluez/hci9", ADAPTER, Vec::new(), &[]),
-            changed(HEADSET, "org.bluez.MediaControl1", Vec::new(), &[]),
+            changed(HEADSET, MEDIA_CONTROL, Vec::new(), &[]),
             signal(HEADSET, PROPERTIES, "PropertiesChanged", Vec::new()),
-            signal(HEADSET, "org.bluez.Other1", "Changed", Vec::new()),
+            signal(
+                HEADSET,
+                ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Other1"),
+                "Changed",
+                Vec::new(),
+            ),
             Message::method_call(HEADSET, "Connect").expect("a call"),
         ] {
             assert!(!objects.changed(&message).expect("read"));
@@ -1077,7 +1100,7 @@ mod tests {
                 PROPERTIES,
                 "PropertiesChanged",
                 vec![
-                    Value::from(DEVICE),
+                    Value::from(DEVICE.word()),
                     properties(Vec::new()),
                     Value::from(1_u32),
                 ],

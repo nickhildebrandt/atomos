@@ -406,6 +406,7 @@ mod tests {
     use atomos_dbus::connection::Credentials;
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{NAME_HAS_NO_OWNER, NO_REPLY};
     use atomos_dbus::value::{Array, Value};
     use atomos_error::said;
     use atomos_peer::{Roots, UserUnit, group_of};
@@ -663,7 +664,7 @@ mod tests {
         let call = sent();
         let refused = Message::error(
             &call,
-            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            NAME_HAS_NO_OWNER,
             "Could not get credentials of unknown name",
         )
         .expect("an error");
@@ -777,12 +778,7 @@ mod tests {
             Callers::manager(SENDER, PORTAL.name, &reading, &named).map_err(|error| said(&error)),
             Ok(":1.2".to_owned())
         );
-        let nobody = Message::error(
-            &call,
-            "org.freedesktop.DBus.Error.NameHasNoOwner",
-            "no owner",
-        )
-        .expect("an error");
+        let nobody = Message::error(&call, NAME_HAS_NO_OWNER, "no owner").expect("an error");
         assert_eq!(
             Callers::manager(SENDER, PORTAL.name, &reading, &nobody).map_err(|error| said(&error)),
             Err(format!(
@@ -849,12 +845,7 @@ mod tests {
     #[test]
     fn a_manager_s_refusal_or_an_answer_of_another_shape_is_refused() {
         let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
-        let refused = Message::error(
-            &call,
-            "org.freedesktop.DBus.Error.NoReply",
-            "the manager went",
-        )
-        .expect("an error");
+        let refused = Message::error(&call, NO_REPLY, "the manager went").expect("an error");
         assert_eq!(
             judged_unit(&refused),
             Err(format!(

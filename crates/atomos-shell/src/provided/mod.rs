@@ -98,8 +98,8 @@ pub struct Asked {
 
 /// The interfaces the shell follows, with the kind each is.
 const FOLLOWED: [(Kind, &str); 2] = [
-    (Kind::LiveItems, provided::LIVE_ITEMS),
-    (Kind::DateMenu, provided::DATE_MENU),
+    (Kind::LiveItems, provided::LIVE_ITEMS.word()),
+    (Kind::DateMenu, provided::DATE_MENU.word()),
 ];
 
 impl Provided {

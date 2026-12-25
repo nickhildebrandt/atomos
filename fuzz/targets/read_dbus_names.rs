@@ -12,6 +12,10 @@ use atomos_dbus::names::{BusName, ErrorName, InterfaceName, MemberName, ObjectPa
 use atomos_dbus::signature::Signature;
 
 /// One run: the text as every name and as a signature.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fuzzed bytes stand for a message's header off the wire (decision 0319)"
+)]
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;

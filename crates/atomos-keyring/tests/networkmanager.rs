@@ -26,10 +26,11 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::password::Cost;
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error, QUEUED_BYTES};
+use atomos_dbus::connection::{Connection, Error, QUEUED_BYTES};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
@@ -84,7 +85,8 @@ const GONE: &str = "0f4e3c2a-1b2c-8d3e-9f40-0000000000ff";
 
 /// Where the keyring is asked, and what.
 const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
-const AGENT_INTERFACE: &str = "org.freedesktop.NetworkManager.SecretAgent";
+const AGENT_INTERFACE: ReverseDomainName =
+    freedesktop("org.freedesktop.NetworkManager.SecretAgent");
 
 /// The secret agent's errors, by their names on the bus.
 const NO_SECRETS: &str = "org.freedesktop.NetworkManager.SecretAgent.NoSecrets";
@@ -93,6 +95,11 @@ const PERMISSION_DENIED: &str = "org.freedesktop.NetworkManager.SecretAgent.Perm
 
 /// How long anything here is waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// `name`, one of freedesktop.org's: NetworkManager's and the bus's.
+const fn freedesktop(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::FreeDesktop, name)
+}
 
 /// A NetworkManager on `bus`: the name held, and the agent manager as much
 /// as an agent meets of it.
@@ -200,7 +207,7 @@ impl NetworkManager {
                 }
                 ("GetConnectionByUuid", [_]) => Message::error(
                     &call,
-                    "org.freedesktop.NetworkManager.Settings.InvalidConnection",
+                    freedesktop("org.freedesktop.NetworkManager.Settings.InvalidConnection"),
                     "No connection with the UUID was found.",
                 )
                 .expect("a refusal"),
@@ -277,8 +284,8 @@ impl Watching {
         )
         .expect("rules");
         let monitor = Message::method_call(BUS_PATH, "BecomeMonitor")
-            .and_then(|call| call.with_interface("org.freedesktop.DBus.Monitoring"))
-            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_interface(MONITORING))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(vec![rules.into(), 0_u32.into()]))
             .expect("a call");
         connection
@@ -434,7 +441,12 @@ fn secret(answer: &Value, setting: &str, key: &str) -> String {
 
 /// The call of `member` with `body` on the agent's interface, or on
 /// `interface`, to the keyring at `agent`.
-fn agent_call(agent: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+fn agent_call(
+    agent: &str,
+    interface: ReverseDomainName,
+    member: &str,
+    body: Vec<Value>,
+) -> Message {
     Message::method_call(AGENT, member)
         .and_then(|call| call.with_interface(interface))
         .and_then(|call| call.with_destination(agent))
@@ -453,7 +465,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     watching.asked(NETWORK_MANAGER);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
-    assert_eq!(identifier, IDENTIFIER);
+    assert_eq!(identifier, IDENTIFIER.word());
     taken.recv_timeout(PATIENCE).expect("and says it was taken");
     // Taken, it let the PPPoE session dial whose profile NetworkManager
     // holds -- `connection.autoconnect` on, in NetworkManager's memory
@@ -549,12 +561,7 @@ fn questions_the_agent_does_not_answer_are_refused_by_name() {
         FAILED
     );
     // A method of another interface is none the keyring has.
-    let elsewhere = agent_call(
-        &agent_name,
-        "org.freedesktop.DBus.Introspectable",
-        "Introspect",
-        Vec::new(),
-    );
+    let elsewhere = agent_call(&agent_name, INTROSPECTABLE, "Introspect", Vec::new());
     assert_eq!(
         called(&mut nm, &elsewhere).expect_err("not the agent's"),
         "org.freedesktop.DBus.Error.UnknownMethod"
@@ -599,17 +606,12 @@ fn nobody_but_network_manager_is_answered() {
     // A method of no interface the keyring serves is none it has, to
     // anybody; and every peer's Ping is answered, as every connection
     // answers it.
-    let elsewhere = agent_call(
-        &agent_name,
-        "org.freedesktop.DBus.Introspectable",
-        "Introspect",
-        Vec::new(),
-    );
+    let elsewhere = agent_call(&agent_name, INTROSPECTABLE, "Introspect", Vec::new());
     assert_eq!(
         called(&mut stranger, &elsewhere).expect_err("not the keyring's"),
         "org.freedesktop.DBus.Error.UnknownMethod"
     );
-    let ping = agent_call(&agent_name, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
+    let ping = agent_call(&agent_name, PEER, "Ping", Vec::new());
     let answer = called(&mut stranger, &ping).expect("answered");
     assert_eq!(answer.body().expect("its body"), []);
 }
@@ -628,7 +630,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     // its client's own refusal of one, on a connection of its own, is
     // atomos-dbus's (`tests/refusals.rs`).
     let mut stranger = common::connected(bus.address());
-    let signal = Message::signal("/a", "de.ts13.atomos.Junk", "Junk")
+    let signal = Message::signal("/a", atomos_namespace::name!("Test", "Junk"), "Junk")
         .and_then(|signal| signal.with_destination(&agent_name))
         .and_then(|signal| signal.with_body(vec![Value::Uint32(5)]))
         .expect("a signal");
@@ -650,7 +652,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     .expect("sent");
     let (_, why) = bus.ending().expect("the stranger ended");
     assert_eq!(why.to_string(), "it broke the protocol");
-    let ping = agent_call(&agent_name, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
+    let ping = agent_call(&agent_name, PEER, "Ping", Vec::new());
     assert!(
         matches!(stranger.call(&ping, PATIENCE), Err(Error::Closed)),
         "the stranger's connection outlived its message"
@@ -669,7 +671,7 @@ fn network_manager_there_first_is_registered_with_at_once() {
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
     let (agent_name, identifier) = nm.registration();
-    assert_eq!(identifier, IDENTIFIER);
+    assert_eq!(identifier, IDENTIFIER.word());
     taken.recv_timeout(PATIENCE).expect("taken");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
@@ -695,7 +697,7 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         let mut stranger = stranger.borrow_mut().take().expect("the stranger");
         let agent_name = call.sender().map(ToString::to_string).expect("a sender");
         let signal = |member: &str, body: Vec<Value>| {
-            Message::signal("/a", "de.ts13.atomos.Flood", member)
+            Message::signal("/a", atomos_namespace::name!("Test", "Flood"), member)
                 .and_then(|signal| signal.with_destination(&agent_name))
                 .and_then(|signal| signal.with_body(body))
                 .expect("a signal")
@@ -705,7 +707,7 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
             stranger.send(&mebibyte, PATIENCE).expect("sent");
         }
         stranger
-            .name_owner(BUS, PATIENCE)
+            .name_owner(BUS.word(), PATIENCE)
             .expect("the bus passed the flood on");
         let small = signal("Trickle", Vec::new());
         let (started, starting) = mpsc::channel();
@@ -771,7 +773,7 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
         Some(
             Message::error(
                 call,
-                "org.freedesktop.NetworkManager.AgentManager.Failed",
+                freedesktop("org.freedesktop.NetworkManager.AgentManager.Failed"),
                 "no",
             )
             .expect("a refusal"),

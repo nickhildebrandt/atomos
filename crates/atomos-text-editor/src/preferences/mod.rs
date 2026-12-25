@@ -651,7 +651,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let schema = source
-            .lookup(crate::settings::SCHEMA, false)
+            .lookup(crate::settings::SCHEMA.word(), false)
             .unwrap_or_else(|| panic!("the fixture has no schema"));
         gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None)
     }

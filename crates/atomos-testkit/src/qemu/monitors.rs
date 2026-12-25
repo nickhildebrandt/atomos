@@ -23,21 +23,22 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_qemu::machine::{self, Monitor, Start};
 use atomos_qemu::monitor::Qmp;
 
 use crate::bus::{Bus, Configuration};
 use crate::timeout::Timeout;
 
-/// The name QEMU's D-Bus display owns on its bus.
-const QEMU: &str = "org.qemu";
-
-/// The bus's own name, which says who owns a name.
-const BUS: &str = "org.freedesktop.DBus";
+/// The name QEMU's D-Bus display owns on its bus: its standard's
+/// namespace itself, as BlueZ's service owns `org.bluez`.
+const QEMU: ReverseDomainName = ReverseDomainName::standard(Standard::Qemu, "org.qemu");
 
 /// The interface of each console of QEMU's D-Bus display.
-const CONSOLE: &str = "org.qemu.Display1.Console";
+const CONSOLE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Qemu, "org.qemu.Display1.Console");
 
 /// The bus a machine's D-Bus display joins, and the test's connection to
 /// it, which tells QEMU the monitors. The connection is dropped before
@@ -62,9 +63,9 @@ impl MonitorBus {
         let mut connection = bus.connect();
         let joining = MatchRule::new()
             .kind(Kind::Signal)
-            .sender(BUS)
+            .sender(BUS.word())
             .and_then(|rule| rule.member("NameOwnerChanged"))
-            .and_then(|rule| rule.argument(0, QEMU))
+            .and_then(|rule| rule.argument(0, QEMU.word()))
             .expect("a rule of names that are names");
         let added = connection.add_match(&joining, Timeout::Answer.duration());
         added.unwrap_or_else(|error| panic!("no rule: {}", atomos_error::said(&error)));
@@ -154,7 +155,7 @@ fn owned(heard: &Message) -> bool {
         && matches!(
             heard.body(),
             Ok([Value::String(name), _, Value::String(owner)])
-                if name == QEMU && !owner.is_empty()
+                if name == QEMU.word() && !owner.is_empty()
         )
 }
 
@@ -167,7 +168,7 @@ fn owned(heard: &Message) -> bool {
 fn set_ui_info(head: usize, monitor: &Monitor) -> Message {
     Message::method_call(&format!("/org/qemu/Display1/Console_{head}"), "SetUIInfo")
         .and_then(|call| call.with_interface(CONSOLE))
-        .and_then(|call| call.with_destination(QEMU))
+        .and_then(|call| call.with_destination(QEMU.word()))
         .and_then(|call| {
             call.with_body(vec![
                 Value::Uint16(monitor.millimetres.0),
@@ -196,7 +197,7 @@ pub(super) mod tests {
     use atomos_dbus::value::Value;
     use atomos_qemu::machine::{Display, Monitor, Monitors, Start};
 
-    use super::{BUS, CONSOLE, MonitorBus, QEMU};
+    use super::{CONSOLE, MonitorBus, QEMU};
     use crate::qemu::described;
     use crate::qemu::tests::{ended_at_once, ended_before_its_line};
     use crate::timeout::Timeout;
@@ -234,14 +235,7 @@ pub(super) mod tests {
             Connection::open(address, Timeout::Answer.duration()).expect("the bus, open");
         let (told, heard) = mpsc::channel();
         let thread = std::thread::spawn(move || {
-            // QEMU's name is no standard's of atomos's namespace: asked
-            // for by the bus's own call.
-            let owning = Message::method_call("/org/freedesktop/DBus", "RequestName")
-                .and_then(|call| call.with_interface(BUS))
-                .and_then(|call| call.with_destination(BUS))
-                .and_then(|call| call.with_body(vec![Value::from(QEMU), Value::Uint32(0)]))
-                .expect("a call");
-            let _ = connection.call(&owning, Timeout::Answer.duration());
+            let _ = connection.request_name(QEMU, 0, Timeout::Answer.duration());
             while let Ok(Some(call)) = connection.receive(Timeout::Answer.duration()) {
                 let answer = Message::method_return(&call);
                 let Ok(answer) = answer else { continue };
@@ -404,7 +398,7 @@ pub(super) mod tests {
         let mut bus = MonitorBus::serving(&socket);
         let mut stranger =
             Connection::open(&address, Timeout::Answer.duration()).expect("the bus, open");
-        let signal = Message::signal("/stranger", "org.example.Stranger", "Said")
+        let signal = Message::signal("/stranger", atomos_namespace::name!("Stranger"), "Said")
             .and_then(|signal| signal.with_destination(bus.connection.unique_name().as_ref()))
             .expect("a signal");
         let sent = stranger.send(&signal, Timeout::Answer.duration());

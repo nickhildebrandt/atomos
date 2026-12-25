@@ -4,6 +4,8 @@
 //! them: private to the crate, so that nothing else in atomos declares
 //! them.
 
+use atomos_namespace::{ReverseDomainName, Standard};
+
 /// The name systemd's manager holds on the bus.
 pub(crate) const NAME: &str = "org.freedesktop.systemd1";
 
@@ -14,7 +16,8 @@ pub(crate) const PATH: &str = "/org/freedesktop/systemd1";
 pub(crate) const UNITS: &str = "/org/freedesktop/systemd1/unit";
 
 /// The manager's interface.
-pub(crate) const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+pub(crate) const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// The interface of every unit's object.
 pub(crate) const UNIT: &str = "org.freedesktop.systemd1.Unit";

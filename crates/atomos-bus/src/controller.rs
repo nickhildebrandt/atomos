@@ -28,7 +28,7 @@
 //! | `Identified(t, a(ass))` | launcher | a connection's identity: its unit's slices and name, or none |
 //! | `Unidentified(t, s)` | launcher | a connection that has none, and why |
 //! | `ActivationStarted(s)` | launcher | an activatable name's start ran to its end: the name is its unit's to take |
-//! | `ActivationFailed(s, s, s)` | launcher | an activatable name's start failed: the name, the error what waited for it is answered with, and its text |
+//! | `ActivationFailed(s, s, b, s)` | launcher | an activatable name's start failed: the name, the error what waited for it is answered with, whether that error is systemd's relayed (true) or the launcher's own ([`COINED`], false), and its text |
 //! | `Connected(t, u, h)` | broker | a connection accepted: its number, its user and its process's pidfd, to be judged |
 //! | `ReloadAsked()` | broker | a `ReloadConfig` asked for the policy to be compiled again |
 //! | `ActivationAsked(s)` | broker | an activatable name nobody owns is waited for: to be started |
@@ -63,23 +63,36 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ErrorName;
 use atomos_dbus::service;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::ReverseDomainName;
 use atomos_peer::unit::Placement;
 
-use crate::broker::{Instance, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
+use crate::broker::{Failed, Instance, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
 use crate::identity::Identity;
 
 /// The controller's interface, its version in its name.
-pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
+pub const INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("Bus", "Controller1");
 
 /// The object every controller message is a signal of.
-pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Bus", "Controller");
 
 /// The longest `ActivationAsked`, `ActivationStarted` or
 /// `ActivationFailed`, with its header, in bytes: a name of at most 255
 /// bytes, an error's name of as many and a text the launcher cuts to
 /// [`LONGEST_TEXT`] bytes.
 pub const LONGEST_REPORT: usize = 1376;
+
+/// The errors the launcher coins as a start fails, the one names an
+/// `ActivationFailed` carries that are not relayed: the name not the
+/// launcher's to start, the start not asked or ended other than done, and
+/// its owner not come in time.
+pub const COINED: [ReverseDomainName; 3] = [
+    specified::SERVICE_UNKNOWN,
+    specified::SPAWN_FAILED,
+    specified::TIMED_OUT,
+];
 
 /// The longest text of an `ActivationFailed`, in bytes: what the launcher
 /// says beyond is cut at a character's end.
@@ -198,8 +211,11 @@ pub enum Command {
     ActivationFailed {
         /// The name.
         name: String,
-        /// The error's name, of D-Bus's grammar of one.
-        error: String,
+        /// The error's name: the launcher's own, one of [`COINED`], or
+        /// systemd's as the launcher read it, read off the controller's
+        /// wire by D-Bus's grammar of one and relayed as it came (decision
+        /// 0319).
+        error: Failed,
         /// What it says.
         text: String,
     },
@@ -290,7 +306,12 @@ impl Command {
             }
             Self::ActivationFailed { name, error, text } => (
                 "ActivationFailed",
-                vec![name.into(), error.into(), text.into()],
+                vec![
+                    name.into(),
+                    error.word().into(),
+                    Value::Boolean(matches!(error, Failed::Relayed(_))),
+                    text.into(),
+                ],
                 Vec::new(),
             ),
         };
@@ -301,7 +322,13 @@ impl Command {
     ///
     /// # Errors
     ///
-    /// [`Error`] for a message that is none of the launcher's.
+    /// [`Error`] for a message that is none of the launcher's -- an
+    /// `ActivationFailed` whose error is no error's name among them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the error's name an `ActivationFailed` carries is read off the controller's wire, \
+                  the launcher's relayed (decision 0319)"
+    )]
     pub fn read(mut message: Message) -> Result<Self, Error> {
         let member = member(&message)?;
         let mut fds = message.take_fds();
@@ -349,13 +376,25 @@ impl Command {
                 [
                     Value::String(name),
                     Value::String(error),
+                    Value::Boolean(relayed),
                     Value::String(text),
                 ],
-            ) if fds.is_empty() && ErrorName::read(error).is_ok() => Ok(Self::ActivationFailed {
-                name: name.clone(),
-                error: error.clone(),
-                text: text.clone(),
-            }),
+            ) if fds.is_empty() => {
+                let error = if *relayed {
+                    ErrorName::read(error).map(Failed::Relayed).ok()
+                } else {
+                    COINED
+                        .into_iter()
+                        .find(|coined| coined.word() == error)
+                        .map(Failed::Coined)
+                }
+                .ok_or(Error::Arguments("ActivationFailed"))?;
+                Ok(Self::ActivationFailed {
+                    name: name.clone(),
+                    error,
+                    text: text.clone(),
+                })
+            }
             ("Start", _) => Err(Error::Arguments("Start")),
             ("Configure", _) => Err(Error::Arguments("Configure")),
             ("Identified", _) => Err(Error::Arguments("Identified")),
@@ -435,7 +474,9 @@ impl Report {
 /// member by the codec's reading of it.
 fn member(message: &Message) -> Result<String, Error> {
     let ours = message.kind() == Kind::Signal
-        && message.interface().is_some_and(|name| **name == *INTERFACE)
+        && message
+            .interface()
+            .is_some_and(|name| **name == *INTERFACE.word())
         && message.path().is_some_and(|path| **path == *PATH);
     message
         .member()
@@ -658,6 +699,7 @@ mod tests {
 
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::message::Message;
+    use atomos_dbus::names::ErrorName;
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
     use atomos_peer::unit::Placement;
@@ -665,7 +707,7 @@ mod tests {
 
     use super::{Command, Error, INTERFACE, PATH, Policy, Report};
     use crate::broker::{
-        Instance, Limits, Monitoring, Options, Ownership, PeerId, Scope, Unlisted,
+        Failed, Instance, Limits, Monitoring, Options, Ownership, PeerId, Scope, Unlisted,
     };
     use crate::identity::Identity;
 
@@ -795,6 +837,10 @@ mod tests {
     /// (decision 0228, amended 2026-12-26). Technique: round trip, each
     /// member. Oracle: the command written.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test plays an error's name the launcher read off systemd's wire (decision 0319)"
+    )]
     fn every_answer_to_a_start_is_read_as_it_was_written() {
         assert!(matches!(
             Command::read(carried(
@@ -810,17 +856,35 @@ mod tests {
             Command::read(carried(
                 Command::ActivationFailed {
                     name: "ca.desrt.dconf".to_owned(),
-                    error: "org.freedesktop.systemd1.NoSuchUnit".to_owned(),
+                    error: Failed::Relayed(
+                        ErrorName::read("org.freedesktop.systemd1.NoSuchUnit").expect("a name")
+                    ),
                     text: "Unit dconf@1000.service not found.".to_owned(),
                 }
                 .message()
                 .expect("ActivationFailed")
             )),
-            Ok(Command::ActivationFailed { name, error, text })
+            Ok(Command::ActivationFailed { name, error: Failed::Relayed(error), text })
                 if name == "ca.desrt.dconf"
                     && error == "org.freedesktop.systemd1.NoSuchUnit"
                     && text == "Unit dconf@1000.service not found."
         ));
+        // Each name the launcher coins reads back as its own, never as a
+        // relayed one.
+        for coined in super::COINED {
+            assert!(matches!(
+                Command::read(carried(
+                    Command::ActivationFailed {
+                        name: "ca.desrt.dconf".to_owned(),
+                        error: Failed::Coined(coined),
+                        text: "it failed".to_owned(),
+                    }
+                    .message()
+                    .expect("ActivationFailed")
+                )),
+                Ok(Command::ActivationFailed { error: Failed::Coined(read), .. }) if read == coined
+            ));
+        }
     }
 
     /// Requirement: the broker's reports are read as written, descriptor
@@ -876,7 +940,8 @@ mod tests {
         // set's table in the module's documentation.
         for foreign in [
             Message::signal("/elsewhere", INTERFACE, "Start").expect("a signal"),
-            Message::signal(PATH, "de.ts13.atomos.Bus.Controller2", "Start").expect("a signal"),
+            Message::signal(PATH, atomos_namespace::name!("Bus", "Controller2"), "Start")
+                .expect("a signal"),
             Message::method_call(PATH, "Start")
                 .and_then(|call| call.with_interface(INTERFACE))
                 .expect("a call"),
@@ -928,17 +993,29 @@ mod tests {
                 "{member}"
             );
         }
-        // A failure whose error is no error's name: the broker could not
-        // answer by it.
-        assert_eq!(
-            Command::read(ours(
-                "ActivationFailed",
-                vec!["o.A".into(), "no error".into(), "why".into()],
-                0
-            ))
-            .map(|_| ()),
-            Err(Error::Arguments("ActivationFailed"))
-        );
+        // A failure whose relayed error is no error's name, and one said
+        // to be the launcher's own that the launcher does not coin: the
+        // broker could not answer by either.
+        for (name, relayed) in [
+            ("no error", true),
+            ("org.freedesktop.systemd1.NoSuchUnit", false),
+        ] {
+            assert_eq!(
+                Command::read(ours(
+                    "ActivationFailed",
+                    vec![
+                        "o.A".into(),
+                        name.into(),
+                        Value::Boolean(relayed),
+                        "why".into()
+                    ],
+                    0
+                ))
+                .map(|_| ()),
+                Err(Error::Arguments("ActivationFailed")),
+                "{name}"
+            );
+        }
         // A GUID that is none, and a policy of another shape.
         let start = |guid: &str, policy: Value| {
             Command::read(ours(
@@ -1081,6 +1158,10 @@ mod tests {
     /// kernel's charge of a message ([`super::charged`]) against the
     /// default buffer of a socket, 212 992 bytes.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test plays an error's name of the longest the launcher may relay (decision 0319)"
+    )]
     fn what_is_in_flight_stays_below_a_socket_s_buffer() {
         let written = |message: Result<Message, super::Error>| {
             message
@@ -1098,7 +1179,7 @@ mod tests {
         let failed = written(
             Command::ActivationFailed {
                 name: longest_name.clone(),
-                error: longest_name.clone(),
+                error: Failed::Relayed(ErrorName::read(&longest_name).expect("an error's name")),
                 text: "x".repeat(super::LONGEST_TEXT),
             }
             .message(),

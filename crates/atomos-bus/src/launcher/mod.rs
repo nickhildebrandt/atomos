@@ -694,7 +694,8 @@ impl Supervised<'_> {
             Priority::Warning,
             &format!(
                 "the name {name} could not be started, {}: {}",
-                failure.error, failure.text
+                failure.error.word(),
+                failure.text
             ),
         );
         self.tell(Command::ActivationFailed {

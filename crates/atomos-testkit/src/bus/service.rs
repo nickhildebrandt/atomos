@@ -34,8 +34,9 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
@@ -373,7 +374,7 @@ fn owned(connection: &mut Connection, name: ReverseDomainName, early: &mut VecDe
         let left = deadline.saturating_duration_since(Instant::now());
         let message = connection.receive(left).expect(&waited).expect(&waited);
         acquired = message.kind() == Kind::Signal
-            && message.sender().map(AsRef::as_ref) == Some(BUS)
+            && message.sender().map(AsRef::as_ref) == Some(BUS.word())
             && message.path().map(AsRef::as_ref) == Some(BUS_PATH)
             && message.member().map(AsRef::as_ref) == Some("NameAcquired")
             && message.body().ok().and_then(|body| body.first()?.string()) == Some(name.word());
@@ -475,7 +476,7 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 fn release(name: &str) -> Message {
     Message::method_call(BUS_PATH, "ReleaseName")
         .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(vec![name.into()]))
         .expect("a call of the bus")
 }
@@ -498,6 +499,6 @@ pub fn answer(call: &Message, body: Vec<Value>) -> Message {
 ///
 /// Where `call` is no call, or `name` no error's name.
 #[must_use]
-pub fn refusal(call: &Message, name: &str, text: &str) -> Message {
+pub fn refusal(call: &Message, name: ReverseDomainName, text: &str) -> Message {
     Message::error(call, name, text).expect("a refusal of the call")
 }

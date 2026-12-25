@@ -77,7 +77,7 @@ impl Operations {
         imp.application.set(Some(application));
         imp.domain.set(program.domain);
         imp.name.set(program.name);
-        imp.identifier.set(program.identifier);
+        imp.identifier.set(program.identifier.word());
         operations
     }
 
