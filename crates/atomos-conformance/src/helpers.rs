@@ -102,6 +102,7 @@ const RECORD_WRITER: &str = "crates/atomos-engine/src/manifest.rs";
 const RECORD_KEYS: &[&str] = &[
     "outputs",
     "hardware_warnings",
+    "hardware_configuration",
     "initramfs",
     "steps",
     "tooling",
