@@ -201,6 +201,21 @@ pub const DYNDNS: Program = Program {
     profile: "release",
 };
 
+/// `atomos-exchange-rates`, built by `crates/atomos-exchange-rates`.
+pub const EXCHANGE_RATES: Program = Program {
+    name: "atomos-exchange-rates",
+    package: "atomos-exchange-rates",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-exchange-rates",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-feeds`, built by `crates/atomos-feeds`.
 pub const FEEDS: Program = Program {
     name: "atomos-feeds",
@@ -786,6 +801,7 @@ pub const PROGRAMS: &[Program] = &[
     DEVICE_SIGNER,
     DOCUMENT_SCANNER,
     DYNDNS,
+    EXCHANGE_RATES,
     FEEDS,
     FILES,
     FILES_THUMBNAILER,

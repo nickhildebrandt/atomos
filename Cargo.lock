@@ -1122,6 +1122,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-exchange-rates"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "atomos-xml",
+ "atomos-yaml",
+ "jiff",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [

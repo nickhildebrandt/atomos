@@ -75,6 +75,10 @@ pub struct Heard {
     /// Whether it asked whether the document changed: `If-None-Match` or
     /// `If-Modified-Since`.
     pub conditional: bool,
+    /// Its headers, each its name as written and its value, in the order
+    /// they came -- `Authorization`'s value withheld, empty, as a secret
+    /// is never kept where a test prints it.
+    pub headers: Vec<(String, String)>,
     /// The status it was answered with.
     pub status: u16,
     /// Whether its connection resumed a session the publisher gave an
@@ -621,6 +625,7 @@ fn serving(
             note(Heard {
                 path: request.path,
                 conditional: request.validators.is_some(),
+                headers: request.headers,
                 status,
                 resumed: tls.resumed(),
             });
@@ -632,6 +637,7 @@ fn serving(
             note(Heard {
                 path: line.to_owned(),
                 conditional: false,
+                headers: Vec::new(),
                 status: 0,
                 resumed: false,
             });
@@ -639,14 +645,15 @@ fn serving(
     );
 }
 
-/// A request's path, what it asks of its document's form, and the
-/// validators it names.
+/// A request's path, what it asks of its document's form, the
+/// validators it names, and its headers as [`Heard`] keeps them.
 struct Request {
     path: String,
     gzip: bool,
     validators: Option<(Option<String>, Option<String>)>,
     authorization: Option<String>,
     accept: Option<String>,
+    headers: Vec<(String, String)>,
 }
 
 /// The request `stream` brings, its head read to its end.
@@ -657,6 +664,7 @@ fn request(stream: &mut impl Read) -> Option<Request> {
     let path = line.split_whitespace().nth(1)?.to_owned();
     let (mut gzip, mut tag, mut modified) = (false, None, None);
     let (mut authorization, mut accept) = (None, None);
+    let mut headers = Vec::new();
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
@@ -666,6 +674,11 @@ fn request(stream: &mut impl Read) -> Option<Request> {
             continue;
         };
         let value = value.trim().to_owned();
+        let secret = name.eq_ignore_ascii_case("authorization");
+        headers.push((
+            name.to_owned(),
+            if secret { String::new() } else { value.clone() },
+        ));
         match name.to_ascii_lowercase().as_str() {
             "accept-encoding" => gzip = value.contains("gzip"),
             "if-none-match" => tag = Some(value),
@@ -682,6 +695,7 @@ fn request(stream: &mut impl Read) -> Option<Request> {
         validators,
         authorization,
         accept,
+        headers,
     })
 }
 
@@ -787,6 +801,7 @@ mod tests {
                 .then(|| (tag.map(str::to_owned), modified.map(str::to_owned))),
             authorization: None,
             accept: None,
+            headers: Vec::new(),
         }
     }
 
@@ -912,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn a_requests_head_is_read_for_its_path_encoding_and_validators() {
+    fn a_requests_head_is_read_for_its_path_encoding_validators_and_headers() {
         let read = request(
             &mut &b"GET /feed HTTP/1.1\r\nHost: x\r\nno colon\r\nAccept-Encoding: gzip\r\n\
                     If-None-Match: \"1\"\r\n\r\n"[..],
@@ -921,6 +936,24 @@ mod tests {
         assert_eq!(read.path, "/feed");
         assert!(read.gzip);
         assert_eq!(read.validators, Some((Some("\"1\"".to_owned()), None)));
+        let named = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            read.headers,
+            named(&[
+                ("Host", "x"),
+                ("Accept-Encoding", "gzip"),
+                ("If-None-Match", "\"1\"")
+            ])
+        );
+        let credentialed =
+            request(&mut &b"GET /\r\nauthorization: Basic YTpi\r\n\r\n"[..]).expect("a request");
+        assert_eq!(credentialed.authorization.as_deref(), Some("Basic YTpi"));
+        assert_eq!(credentialed.headers, named(&[("authorization", "")]));
         let plain = request(&mut &b"GET /\r\nIf-Modified-Since: d\r\n"[..]).expect("a request");
         assert_eq!(plain.validators, Some((None, Some("d".to_owned()))));
         assert!(request(&mut &b"GET\r\n"[..]).is_none());
