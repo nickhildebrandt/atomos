@@ -5,7 +5,7 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
 
@@ -25,13 +25,23 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // 39 of 50 tries. Reset until it is, and udev done with it: 0 of
             // 50, with the start limit of the tries before forgotten, as the
             // daemon forgets it before every mend.
-            breaker: Breaker::Commands {
-                breaks: "systemctl stop dev-zram0.swap".to_owned(),
-                mends: "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
-                        /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm \
-                        settle; systemctl start dev-zram0.swap"
-                    .to_owned(),
-            },
+            //
+            // Under a condition no machine meets while it is broken: every
+            // start of a unit after sysinit.target pulls swap.target in and
+            // this unit with it, and one that came right after the stop
+            // swapped to the device again (NetworkManager's dispatcher,
+            // 40 ms after it, 2026-12-24 and 2026-12-25). Masked instead,
+            // the unit loses its device's name and cannot be stopped.
+            breaker: dropped_in_sections(
+                "dev-zram0.swap",
+                &[(Section::Unit, "ConditionPathExists=!/\n")],
+                Some((
+                    "systemctl stop dev-zram0.swap",
+                    "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
+                     /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm \
+                     settle; systemctl start dev-zram0.swap",
+                )),
+            ),
             id: "memory:zram/swap".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
