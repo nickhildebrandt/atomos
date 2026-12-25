@@ -14,11 +14,15 @@
 //!
 //! **The faults.** Without a fault, every write a reachable machine sends
 //! is applied at the tick's end and answered at the next, every copy pulls
-//! what its holder has, and a stop takes one tick. Every agent's watchdog
-//! is systemd's, on the machine's boot clock: an agent not pinged for its
-//! interval is killed, its workload with it, and started anew -- sealing
-//! its volume first -- when it can run. A fault changes that
-//! for one machine -- a partition for one or two -- from a tick for a span
+//! what its holder has -- after the agents acted in the tick, before its
+//! writes are applied, so that a pull falls between a question's answers
+//! and the compare-and-swap weighed on them -- and a stop takes one tick.
+//! The agents started before the run, long enough that their start binds
+//! nothing at its beginning; one started anew in it does. Every agent's
+//! watchdog is systemd's, on the machine's boot clock: an agent not pinged
+//! for its interval is killed, its workload with it, and started anew --
+//! quiescing its volume first -- when it can run. A fault changes that for
+//! one machine -- a partition for one or two -- from a tick for a span
 //! or for good:
 //!
 //! - *partition*: cut off from the API and from every machine on the
@@ -34,12 +38,14 @@
 //! - *kill*: its agent killed, its workload with it, and started anew by
 //!   systemd when the fault ends -- a crash, an out-of-memory kill;
 //! - *lag*: its copy pulls nothing;
-//! - *lost answers*: its writes are applied, their answers lost;
+//! - *lost answers*: its writes are applied and its questions answered,
+//!   the answers lost;
 //! - *a silent kubelet*: its node reports nothing to Kubernetes, which
 //!   declares it lost, while its agent reaches the API;
-//! - *stale reads*: its agent reads what it read as the fault began -- a
-//!   watch that stopped, a cache a restart lists from -- while its writes
-//!   still reach the API;
+//! - *stale reads*: its node agent's watches hold what they held as the
+//!   fault began -- a watch that stopped, a cache a restart lists from --
+//!   while its writes, and its questions to the machines, still reach
+//!   them;
 //! - *step*: its wall clock jumps ahead or back -- for the mutant that
 //!   reads one. The shipped agent is handed the boot clock's moments
 //!   alone ([`Moment`]): a step of the wall clock never reaches it, and
@@ -73,8 +79,10 @@
 //!    declared the holder's node lost since the record taken over was
 //!    written -- a successor may act on a verdict its watch delivered
 //!    late, never on one about an earlier record;
-//! 3. *no older copy promoted*: a takeover's copy is as new as every copy a
-//!    machine reports;
+//! 3. *no older copy promoted*: a takeover's copy is as new, when it is
+//!    applied, as the copy of every machine that answered the question it
+//!    was weighed on -- one silent then is passed over, decision 0127's
+//!    rule 11;
 //! 4. *a drain loses nothing*: a handover's target holds the holder's final
 //!    snapshot;
 //! 5. *the token only rises*: a transition that does not raise the
@@ -94,13 +102,27 @@
 //!
 //! **And each rule is needed**: every [`Mutant`] takes one rule away -- the
 //! self-fence, the fence a watchdog's time before the belief's end (with
-//! the pings to the end, or without), the seal at a start and at a fence,
+//! the pings to the end, or without), the quiescing at a start and at a fence,
 //! the node verdict, the expiry wait, the boot clock, the drift and
 //! margins, the compare-and-swap, the admission policy with it, the
 //! confirmation at start, the fencing token on the data path, the
 //! newest-copy rule, the pulled final snapshot, the `renewTime` that makes
 //! every write a change, the check of an answered version -- and the
-//! explorer finds the property it protects broken.
+//! explorer finds the property it protects broken; the copies weighed only
+//! as the machines answer the successor's own question, which a stale read
+//! of the watches would otherwise supply, break it in the schedules the
+//! draws found, written out; and the promise each answer gives, without
+//! which a copy pulls between its answer and the takeover weighed on it,
+//! in a schedule of four faults written out.
+//!
+//! **What a read is.** A read of the watches -- the Lease and the verdict
+//! -- is of the tick's state, or of what they held when a stale-read fault
+//! began. The machines' answers to an agent's question about their copies
+//! are their own word, each read from its pool when it answers, within the
+//! tick it is asked in, each machine's agent told first
+//! ([`Agent::answering`]); a copy pulls only what its agent lets it
+//! ([`Agent::receives_from`]): a stale read is of a watch or a cache, never
+//! of an answer.
 //!
 //! The API applies a write by compare-and-swap and the admission policy,
 //! and a write that changes nothing is a no-op answered with the version
@@ -114,8 +136,8 @@ use std::time::Duration;
 use atomos_replication::clock::Moment;
 use atomos_replication::copies::{self, Snapshot, Source};
 use atomos_replication::generation::Generation;
-use atomos_replication::lease::{Action, Agent, Answer, Record, Reported, State, View};
-use atomos_replication::timing::{Drift, Timing};
+use atomos_replication::lease::{Action, Agent, Answer, Record, State, Survey, View};
+use atomos_replication::timing::{Drift, Spans, Timing};
 use atomos_testkit::simulation::{
     self, Clock, Draws, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step,
 };
@@ -165,8 +187,8 @@ const ONE: &[usize] = &[1];
 /// watchdog of 2 s and a drift of 5 %, fifty times the standard's. A stop
 /// takes one tick: the holder's margin. The margins are as narrow as the
 /// ticks allow, so that a rule taken away shows within the horizon.
-fn timing() -> Timing {
-    Timing {
+fn spans() -> Spans {
+    Spans {
         duration: Duration::from_secs(6),
         renewal: Duration::from_secs(2),
         holder_margin: Duration::from_millis(500),
@@ -189,11 +211,11 @@ enum Mutant {
     /// The holder fences itself at its belief's end, its pings stopped a
     /// watchdog's time before.
     LateFence,
-    /// A restarted agent promotes, confirms and pulls without sealing its
+    /// A restarted agent promotes, confirms and pulls without quiescing its
     /// volume first.
-    NoSealAtStart,
+    NoQuiesceAtStart,
     /// A fence stops the workload but takes no final snapshot.
-    NoSealAtFence,
+    NoQuiesceAtFence,
     /// A successor takes over without Kubernetes' verdict on the node.
     NoVerdict,
     /// The successors wait out a Lease of 2 s, the holder renews one of 6.
@@ -216,6 +238,14 @@ enum Mutant {
     OwnCopyOnly,
     /// A drain's target is taken to hold the final snapshot once asked.
     HandOverUnpulled,
+    /// A successor weighs the copies its node agent last read -- what a
+    /// watch that stopped, or a cache, still holds -- not the machines'
+    /// answers to its own question.
+    WatchedCopies,
+    /// An answer promises nothing: a copy receives from the holder a
+    /// takeover's question named while the takeover weighed on its answer
+    /// is still on its way -- and at once after its agent started.
+    NoPromise,
     /// The node agent writes no `renewTime`: a write that changes nothing
     /// is one the API server leaves as it was, answered with the version
     /// it had.
@@ -286,17 +316,23 @@ struct Node {
     zombie: bool,
     /// The final snapshot a drain asked it to pull.
     to_pull: Option<Snapshot>,
+    /// The machines that answered the question whose answers it heard
+    /// last: the copies its takeover is held to (property 3).
+    weighed: Vec<usize>,
     /// Its workload stopped for a drain, which its agent is yet to hear.
     drain_stopped: bool,
     /// Frozen at the tick before: to tell a resumption.
     was_frozen: bool,
-    /// What its agent read as a stale-read fault began.
+    /// What its node agent's watches held as a stale-read fault began.
     cached: Option<View>,
+    /// The copies it had last read then: what the mutant that weighs no
+    /// answers weighs.
+    cached_copies: Option<Survey>,
     /// Its volume holds writes no snapshot holds.
     dirty: bool,
     /// Frozen or hung since it last pinged: a watchdog's kill is its due.
     disturbed: bool,
-    /// Its agent was started anew and has not sealed yet.
+    /// Its agent was started anew and has not quiesced its volume yet.
     restarted: bool,
     /// The end of its belief as its agent last held it.
     belief_end: Option<Moment>,
@@ -330,6 +366,8 @@ struct Sent {
     at: Moment,
     expected: String,
     record: Record,
+    /// The machines that answered the question its machine heard last.
+    weighed: Vec<usize>,
 }
 
 /// What a run broke.
@@ -399,8 +437,15 @@ impl Run<'_> {
     }
 
     /// The timing machine `node` runs by.
+    ///
+    /// Both mutants' timings are sound by [`Timing::new`]'s own reasoning --
+    /// client-go's allows no drift and margins of a nanosecond, which
+    /// nothing in a single timing refuses, and the shorter wait is a timing
+    /// of its own -- so they are made as every timing is: what breaks is
+    /// the reasoning's premise, a drift bounded, or one timing for every
+    /// machine of a volume.
     fn timing(&self, node: usize) -> Timing {
-        let mut chosen = timing();
+        let mut chosen = spans();
         if self.mutant == Mutant::Naive {
             chosen.drift = Drift::parts_per_million(0).expect("nought");
             chosen.holder_margin = Duration::from_nanos(1);
@@ -412,7 +457,7 @@ impl Run<'_> {
             chosen.holder_margin = Duration::from_millis(250);
             chosen.watchdog = Duration::from_millis(600);
         }
-        chosen
+        Timing::new(chosen).expect("a sound timing")
     }
 
     /// Machine `node`'s moment in `world`: its boot clock at its rate -- a
@@ -446,51 +491,62 @@ impl Run<'_> {
 
     /// The Lease as an agent reads it.
     fn record(world: &World) -> Record {
-        Record {
-            holder: world.lease.holder.map(|holder| NAMES[holder].to_owned()),
-            transitions: world.lease.transitions,
-            version: world.lease.version.to_string(),
-        }
+        lease(
+            world.lease.holder.map(|holder| NAMES[holder]),
+            world.lease.transitions,
+            &world.lease.version.to_string(),
+        )
     }
 
-    /// What `node`'s agent reads in `world`.
-    fn view(&self, world: &World, node: usize) -> View {
+    /// What `node`'s node agent's watches hold in `world`.
+    fn view(&self, world: &World) -> View {
         let holder_lost = self.mutant == Mutant::NoVerdict
             || world
                 .lease
                 .holder
                 .is_some_and(|holder| Run::lost(world, holder));
-        let copies = (0..3)
-            .filter(|&other| {
-                other == node
-                    || (self.mutant != Mutant::OwnCopyOnly && self.reports(other, world.tick))
-            })
-            .map(|other| Reported {
-                machine: NAMES[other].to_owned(),
-                newest: match world.nodes[other].to_pull {
+        View::watched(Run::record(world), holder_lost)
+    }
+
+    /// The machines that answer in `world` when `node`'s agent asks for
+    /// their copies: itself, and each other that reports.
+    fn answering(&self, world: &World, node: usize) -> Vec<usize> {
+        (0..3)
+            .filter(|&other| other == node || self.reports(other, world.tick))
+            .collect()
+    }
+
+    /// The machines' answers in `world` when `node`'s agent asks for their
+    /// copies: its own, and each other's that reports -- the mutant's its
+    /// own alone.
+    fn survey(&self, world: &World, node: usize) -> Survey {
+        let answering = self.answering(world, node).into_iter();
+        let weighed =
+            answering.filter(|&other| other == node || self.mutant != Mutant::OwnCopyOnly);
+        Survey::answered(weighed.map(|other| {
+            (
+                NAMES[other],
+                match world.nodes[other].to_pull {
                     Some(last) if self.mutant == Mutant::HandOverUnpulled => Some(last),
                     _ => world.nodes[other].newest,
                 },
-            })
-            .collect();
-        View {
-            record: Run::record(world),
-            holder_lost,
-            copies,
-        }
+            )
+        }))
+        .expect("each machine once")
     }
 
     /// The world at the start: `a` holds the volume at generation 1, `b`
     /// and `c` hold copies of its first snapshot; the clocks run at `rates`.
     fn start(&self, rates: [Rate; 3]) -> World {
-        let first = Snapshot {
-            generation: Generation {
+        let first = Snapshot::read(
+            Generation {
                 site: 0,
                 in_site: 1,
             },
-            sequence: 1,
-            guid: 1,
-        };
+            1,
+            1,
+        )
+        .expect("the first snapshot");
         let mut world = World {
             tick: 0,
             lease: Lease {
@@ -500,21 +556,23 @@ impl Run<'_> {
             },
             declared: false,
             nodes: std::array::from_fn(|node| Node {
-                agent: Agent::new(NAMES[node], 0, self.timing(node)).expect("a sound timing"),
+                agent: Agent::new(NAMES[node], 0, self.timing(node)),
                 rate: rates[node],
                 killed: false,
                 pending: None,
                 workload: Workload::Stopped,
                 promoted: 0,
                 newest: Some(first),
-                highest: first.generation,
+                highest: first.generation(),
                 pinged: Moment::default(),
                 posted: 0,
                 zombie: false,
                 to_pull: None,
+                weighed: Vec::new(),
                 drain_stopped: false,
                 was_frozen: false,
                 cached: None,
+                cached_copies: None,
                 dirty: false,
                 disturbed: false,
                 restarted: false,
@@ -524,24 +582,37 @@ impl Run<'_> {
         };
         for node in 0..3 {
             let now = self.now(&world, node);
-            let view = self.view(&world, node);
+            let view = self.view(&world);
+            // The agents started before the run, long enough before it
+            // that their start binds nothing at its beginning.
+            let started = Moment::since_boot(
+                now.uptime()
+                    .checked_sub(self.timing(node).promise())
+                    .expect("the run begins well after the boot"),
+            );
             let state = &mut world.nodes[node];
             // At the start no clock is stepped: the boot clock's moment.
             state.pinged = now;
-            assert_eq!(state.agent.tick(now), vec![Action::Seal, Action::Ping]);
-            state.agent.sealed();
+            assert_eq!(
+                state.agent.tick(started),
+                vec![Action::Quiesce, Action::Ping]
+            );
+            state.agent.quiesced();
             let actions = state.agent.observed(&view, now);
             if node == 0 {
-                assert_eq!(actions.len(), 1, "a confirms the Lease that names it");
-                let written = Record {
-                    holder: Some("a".to_owned()),
-                    transitions: 1,
-                    version: "2".to_owned(),
-                };
+                assert_eq!(
+                    actions,
+                    vec![Action::Survey { from: None }],
+                    "a asks the machines before it confirms the Lease that names it"
+                );
+                let answers = Survey::answered(NAMES.iter().map(|&name| (name, Some(first))))
+                    .expect("each machine once");
+                assert_eq!(state.agent.surveyed(now, &answers, now).len(), 1);
+                let written = lease(Some("a"), 1, "2");
                 assert_eq!(
                     state.agent.answered(now, &Answer::Written(written), now),
                     vec![Action::Promote {
-                        generation: first.generation
+                        generation: first.generation()
                     }]
                 );
                 state.workload = Workload::Running;
@@ -610,11 +681,13 @@ impl Run<'_> {
             .lease
             .holder
             .is_some_and(|holder| Run::lost(&world, holder));
-        self.pulls(&mut world)?;
         let mut sent = Vec::new();
         for node in 0..3 {
             self.machine(&mut world, node, &mut sent);
         }
+        // The copies pull after the agents answered and asked, before the
+        // writes they sent are applied.
+        self.pulls(&mut world)?;
         let mut worlds = Vec::new();
         for order in orders(sent.len()) {
             let mut after = world.clone();
@@ -675,11 +748,15 @@ impl Run<'_> {
     fn pulls(&self, world: &mut World) -> Result<(), Broken> {
         let tick = world.tick;
         for copy in 0..3 {
+            let now = self.now(world, copy);
             let state = &world.nodes[copy];
             let idle = state.workload == Workload::Stopped
                 && matches!(
                     state.agent.state(),
-                    State::Copy { .. } | State::Acquiring { .. }
+                    State::Copy { .. }
+                        | State::Surveying { .. }
+                        | State::Confirming { .. }
+                        | State::Acquiring { .. }
                 );
             if !idle || !self.reachable(copy, tick) || self.holds(Kind::Lag, copy, tick) {
                 continue;
@@ -697,6 +774,10 @@ impl Run<'_> {
             let Some(source) = source else {
                 continue;
             };
+            // What its answers promised: nothing of the holder they named.
+            if self.mutant != Mutant::NoPromise && !state.agent.receives_from(NAMES[source], now) {
+                continue;
+            }
             let from = &world.nodes[source];
             let Some(newest) = from.newest else {
                 continue;
@@ -713,18 +794,20 @@ impl Run<'_> {
                 in_site: world.lease.transitions,
             };
             let own: Vec<Snapshot> = state.newest.into_iter().collect();
+            // The Lease as the copy read it before it asked; the mutant's
+            // copy believes what the source lists instead.
+            let read = if believed {
+                self::lease(Some(NAMES[source]), listed.in_site, "believed")
+            } else {
+                self::lease(
+                    world.lease.holder.map(|holder| NAMES[holder]),
+                    lease.in_site,
+                    &world.lease.version.to_string(),
+                )
+            };
+            let snapshots = [newest];
             let planned = copies::plan(
-                &Source {
-                    machine: NAMES[source],
-                    holder: if believed {
-                        Some(NAMES[source])
-                    } else {
-                        world.lease.holder.map(|holder| NAMES[holder])
-                    },
-                    lease: if believed { listed } else { lease },
-                    listed,
-                    snapshots: &[newest],
-                },
+                &Source::answered(NAMES[source], listed, &snapshots, &read, 0),
                 &own,
                 if believed {
                     Generation::default()
@@ -755,7 +838,7 @@ impl Run<'_> {
             }
             let state = &mut world.nodes[copy];
             state.newest = Some(newest);
-            state.highest = state.highest.max(newest.generation);
+            state.highest = state.highest.max(newest.generation());
             if state.to_pull == Some(newest) {
                 state.to_pull = None;
             }
@@ -790,18 +873,23 @@ impl Run<'_> {
             restarted.killed = false;
             restarted.restarted = true;
             restarted.pending = None;
-            restarted.agent =
-                Agent::new(NAMES[node], 0, self.timing(node)).expect("a sound timing");
+            restarted.agent = Agent::new(NAMES[node], 0, self.timing(node));
         }
-        let current = self.view(world, node);
+        let current = self.view(world);
         let reachable = self.reachable(node, tick);
         let reads_stale = self.holds(Kind::Stale, node, tick);
         let booted = Run::boot(world, node);
+        let copies = (reads_stale && world.nodes[node].cached_copies.is_none())
+            .then(|| self.survey(world, node));
         let state = &mut world.nodes[node];
         let view = if reads_stale {
+            if let Some(copies) = copies {
+                state.cached_copies = Some(copies);
+            }
             state.cached.get_or_insert(current).clone()
         } else {
             state.cached = None;
+            state.cached_copies = None;
             current
         };
         if let Some(end) = state.late_fence {
@@ -828,17 +916,17 @@ impl Run<'_> {
             actions.extend(state.agent.answered(at, &answer, now));
         }
         if reachable {
-            let was_copy = matches!(state.agent.state(), State::Starting | State::Copy { .. });
+            let was_copy = matches!(
+                state.agent.state(),
+                State::Starting | State::Copy { .. } | State::Surveying { .. }
+            );
             let observed = state.agent.observed(&view, now);
             if self.mutant == Mutant::PromoteUnconfirmed
                 && was_copy
-                && view.record.holder.as_deref() == Some(NAMES[node])
+                && view.record().holder() == Some(NAMES[node])
             {
                 actions.push(Action::Promote {
-                    generation: Generation {
-                        site: 0,
-                        in_site: view.record.transitions,
-                    },
+                    generation: view.record().generation(0),
                 });
             }
             actions.extend(observed);
@@ -871,6 +959,7 @@ impl Run<'_> {
                     at: now,
                     expected,
                     record,
+                    weighed: state.weighed.clone(),
                 }),
                 Action::Promote { generation } => {
                     state.workload = Workload::Running;
@@ -889,15 +978,15 @@ impl Run<'_> {
                         }
                     }
                 }
-                Action::Seal => {
-                    let skipped = (self.mutant == Mutant::NoSealAtStart && state.restarted)
-                        || (self.mutant == Mutant::NoSealAtFence && !state.restarted);
+                Action::Quiesce => {
+                    let skipped = (self.mutant == Mutant::NoQuiesceAtStart && state.restarted)
+                        || (self.mutant == Mutant::NoQuiesceAtFence && !state.restarted);
                     if state.dirty && !skipped {
                         state.newest = Some(taken(node, state.newest, state.promoted));
                         state.dirty = false;
                     }
                     state.restarted = false;
-                    state.agent.sealed();
+                    state.agent.quiesced();
                 }
                 Action::Ping => {
                     state.pinged = booted;
@@ -929,6 +1018,32 @@ impl Run<'_> {
                         other.to_pull = None;
                     }
                 }
+                Action::Survey { from } => {
+                    // The machines answer within the tick, as a read sees
+                    // the tick's state, each promising first; the tick's
+                    // pulls come after, before its writes are applied. The
+                    // mutant's node agent answers from what it last read
+                    // instead, where its watches stopped.
+                    let answering = self.answering(world, node);
+                    for &other in &answering {
+                        let at = self.now(world, other);
+                        world.nodes[other].agent.answering(from.as_deref(), at);
+                    }
+                    if self.holds(Kind::LostAnswers, node, world.tick) {
+                        // Answered, and the answers lost: the agent asks
+                        // again once they can no longer come in time.
+                        continue;
+                    }
+                    let survey = match &world.nodes[node].cached_copies {
+                        Some(cached) if self.mutant == Mutant::WatchedCopies => cached.clone(),
+                        _ => self.survey(world, node),
+                    };
+                    world.nodes[node].weighed = answering;
+                    let more = world.nodes[node].agent.surveyed(now, &survey, now);
+                    for more in more.into_iter().rev() {
+                        queue.push_front(more);
+                    }
+                }
                 Action::Stop => unreachable!("a drain's stop is asked as the drain begins"),
             }
         }
@@ -944,28 +1059,29 @@ impl Run<'_> {
             world.nodes[node].pending = Some((sent.at, Answer::Lost));
             return Ok(());
         }
-        let holder = sent.record.holder.as_deref().map(|holder| {
+        let holder = sent.record.holder().map(|holder| {
             NAMES
                 .iter()
                 .position(|name| *name == holder)
                 .expect("a machine")
         });
         let current = world.lease;
+        let written = sent.record.transitions();
         let unversioned = matches!(self.mutant, Mutant::NoCompareAndSwap | Mutant::Unguarded);
         let versioned = unversioned || sent.expected == current.version.to_string();
         // Property 5, the admission policy: the generation never falls, rises
         // by exactly one with the holder, and stays with it.
         let admitted = if holder == current.holder {
-            sent.record.transitions == current.transitions
+            written == current.transitions
         } else {
-            Some(sent.record.transitions) == current.transitions.checked_add(1)
+            Some(written) == current.transitions.checked_add(1)
         };
         if !admitted && self.mutant == Mutant::Unguarded {
             return Err(Broken {
                 property: 5,
                 what: format!(
                     "at tick {tick} {} wrote generation {} over {} without raising it by one",
-                    NAMES[node], sent.record.transitions, current.transitions
+                    NAMES[node], written, current.transitions
                 ),
             });
         }
@@ -973,8 +1089,11 @@ impl Run<'_> {
             world.nodes[node].pending = Some((sent.at, Answer::Conflict));
             return Ok(());
         }
-        if holder != current.holder {
-            let new = holder.expect("a takeover names its machine");
+        // A release leaves the Lease to nobody: no takeover to hold to the
+        // properties, and nobody promoted.
+        if holder != current.holder
+            && let Some(new) = holder
+        {
             if current.holder == Some(node) {
                 let (target, last) = (world.nodes[new].newest, world.nodes[node].newest);
                 if target != last {
@@ -998,11 +1117,13 @@ impl Run<'_> {
                         ),
                     });
                 }
+                // Held to the copies of the machines that answered its
+                // question, as they are when it is applied: one silent then
+                // is passed over, the loss decision 0127's rule 11 accepts.
                 let mine = world.nodes[new].newest;
-                if let Some(other) = (0..3).find(|&other| {
+                if let Some(&other) = sent.weighed.iter().find(|&&other| {
                     other != new
                         && Some(other) != current.holder
-                        && self.reports(other, tick)
                         && world.nodes[other].newest > mine
                 }) {
                     return Err(Broken {
@@ -1015,13 +1136,13 @@ impl Run<'_> {
                 }
             }
         }
-        let unchanged = holder == current.holder && sent.record.transitions == current.transitions;
+        let unchanged = holder == current.holder && written == current.transitions;
         let no_op = unchanged && matches!(self.mutant, Mutant::NoRenewTime | Mutant::NoOpBelieved);
         if !no_op {
             world.declared = false;
             world.lease = Lease {
                 holder,
-                transitions: sent.record.transitions,
+                transitions: written,
                 version: current.version + 1,
             };
         }
@@ -1030,9 +1151,11 @@ impl Run<'_> {
         } else if no_op && self.mutant == Mutant::NoOpBelieved {
             // The agent's check of the answered version taken away: the
             // answer is believed as though it had moved the record.
-            let mut believed = Run::record(world);
-            believed.version = format!("{}+", world.lease.version);
-            Answer::Written(believed)
+            Answer::Written(lease(
+                world.lease.holder.map(|holder| NAMES[holder]),
+                world.lease.transitions,
+                &format!("{}+", world.lease.version),
+            ))
         } else {
             Answer::Written(Run::record(world))
         };
@@ -1045,7 +1168,7 @@ impl Run<'_> {
     fn watchdog(&self, world: &mut World) -> Result<(), Broken> {
         for node in 0..3 {
             let now = Run::boot(world, node);
-            let watchdog = self.timing(node).watchdog;
+            let watchdog = self.timing(node).watchdog();
             let tick = world.tick;
             let state = &mut world.nodes[node];
             if self.frozen(node, tick) || state.killed || now.since(state.pinged) < watchdog {
@@ -1106,12 +1229,24 @@ fn killed(state: &mut Node) {
 /// The snapshot machine `node` takes in generation `in_site` after
 /// `newest`, its GUID made of all three.
 fn taken(node: usize, newest: Option<Snapshot>, in_site: u32) -> Snapshot {
-    let sequence = newest.map_or(1, |newest| newest.sequence + 1);
-    Snapshot {
-        generation: Generation { site: 0, in_site },
+    let sequence = newest.map_or(1, |newest| newest.sequence() + 1);
+    Snapshot::read(
+        Generation { site: 0, in_site },
         sequence,
-        guid: (u64::try_from(node).expect("small") << 40) | (u64::from(in_site) << 20) | sequence,
-    }
+        (u64::try_from(node).expect("small") << 40) | (u64::from(in_site) << 20) | sequence,
+    )
+    .expect("a place and a GUID")
+}
+
+/// The Lease as the API server answers it: naming `holder`, at
+/// `transitions`, of version `version`.
+fn lease(holder: Option<&str>, transitions: u32, version: &str) -> Record {
+    Record::read(
+        holder,
+        Some(i32::try_from(transitions).expect("an int32")),
+        version,
+    )
+    .expect("a Lease")
 }
 
 /// Every order `count` writes may be applied in.
@@ -1348,6 +1483,14 @@ fn history(seed: Seed) -> (Vec<World>, Result<(), Broken>) {
 
 /// Each rule taken away, and the property the exhaustive exploration finds
 /// it breaks first -- and the drawn schedules too, where they find it.
+///
+/// The fresh answers a successor weighs ([`Mutant::WatchedCopies`]) and the
+/// promise each answer gives ([`Mutant::NoPromise`]) are not among them:
+/// taking either away breaks property 3 only under three faults or four at
+/// once, which neither the grid nor the gate's draws reach, and the
+/// schedules written out hold those rules
+/// (`a_successor_weighing_the_copies_its_watches_held_...`,
+/// `a_copy_that_receives_between_its_answer_and_the_takeover_...`).
 const MUTANTS: [(Mutant, u8); 17] = [
     // Without its own fence the holder still stops a watchdog's time
     // after its last ping, by the belief's end: the kill of a healthy
@@ -1355,8 +1498,8 @@ const MUTANTS: [(Mutant, u8); 17] = [
     (Mutant::NoSelfFence, 8),
     (Mutant::PingToTheEnd, 1),
     (Mutant::LateFence, 8),
-    (Mutant::NoSealAtStart, 9),
-    (Mutant::NoSealAtFence, 9),
+    (Mutant::NoQuiesceAtStart, 9),
+    (Mutant::NoQuiesceAtFence, 9),
     (Mutant::NoVerdict, 2),
     (Mutant::ShorterWait, 1),
     (Mutant::WallClock, 1),
@@ -1474,14 +1617,14 @@ fn the_drawn_schedules_find_a_late_fence() {
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_restart_without_a_seal() {
-    the_drawn_schedules_find(Mutant::NoSealAtStart);
+fn the_drawn_schedules_find_a_restart_without_quiescing() {
+    the_drawn_schedules_find(Mutant::NoQuiesceAtStart);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
-fn the_drawn_schedules_find_a_fence_without_a_seal() {
-    the_drawn_schedules_find(Mutant::NoSealAtFence);
+fn the_drawn_schedules_find_a_fence_without_quiescing() {
+    the_drawn_schedules_find(Mutant::NoQuiesceAtFence);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
@@ -1612,7 +1755,7 @@ fn the_machine_left_with_the_api_takes_the_volume_over_from_a_majority_cut_off()
 
 /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-9. Technique: state-transition, fault-injection. Oracle: specification.
 #[test]
-fn a_holder_killed_and_started_anew_seals_its_volume_before_it_serves_again() {
+fn a_holder_killed_and_started_anew_quiesces_its_volume_before_it_serves_again() {
     let scenario = of(vec![Fault {
         kind: Kind::Kill,
         members: Members::of(&[0]),
@@ -1651,10 +1794,231 @@ fn a_holder_killed_and_started_anew_seals_its_volume_before_it_serves_again() {
         .expect("it serves again");
     let (_, _, workload, dirty, newest) = seen[again - 1];
     assert_eq!(workload, Workload::Stopped);
-    assert!(!dirty, "sealed before it serves: {seen:?}");
+    assert!(!dirty, "quiesced before it serves: {seen:?}");
     assert!(
         newest > at(2).4,
-        "the seal snapshots what it wrote until the kill"
+        "the quiescing snapshots what it wrote until the kill"
+    );
+}
+
+/// The schedule the drawn seeds found REQ-REPLICATION-3 broken under
+/// before a successor weighed only fresh answers, written out fault by
+/// fault with single-machine faults alone
+/// (`docs/specification/replication.md`): the holder `a` cut off for good
+/// from tick 3, the copy `c` -- the newest -- from 7 to 14, `b` pulling
+/// nothing from 1 to 20, and `b`'s node agent reading what its watches held
+/// at tick 8 from then on.
+fn stale_while_the_newest_copy_was_cut_off() -> Scenario {
+    of(vec![
+        Fault {
+            kind: Kind::Lag,
+            members: Members::of(&[1]),
+            begins: 1,
+            ends: Some(20),
+        },
+        Fault {
+            kind: Kind::Partition,
+            members: Members::of(&[2]),
+            begins: 7,
+            ends: Some(14),
+        },
+        Fault {
+            kind: Kind::Partition,
+            members: Members::of(&[0]),
+            begins: 3,
+            ends: None,
+        },
+        Fault {
+            kind: Kind::Stale,
+            members: Members::of(&[1]),
+            begins: 8,
+            ends: None,
+        },
+    ])
+}
+
+/// The first seed the draws found it under, 95256 at the commit that
+/// brought the simulation, written out the same way with its rates: `a`
+/// frozen from 5 to 27 and again from 7 to 15, `c` frozen for good from
+/// 16, `b`'s node agent reading stale from 26 to 30.
+fn the_first_seed_found() -> (Scenario, [Rate; 3]) {
+    let scenario = of(vec![
+        Fault {
+            kind: Kind::Freeze,
+            members: Members::of(&[0]),
+            begins: 5,
+            ends: Some(27),
+        },
+        Fault {
+            kind: Kind::Freeze,
+            members: Members::of(&[2]),
+            begins: 16,
+            ends: None,
+        },
+        Fault {
+            kind: Kind::Freeze,
+            members: Members::of(&[0]),
+            begins: 7,
+            ends: Some(15),
+        },
+        Fault {
+            kind: Kind::Stale,
+            members: Members::of(&[1]),
+            begins: 26,
+            ends: Some(30),
+        },
+    ]);
+    (scenario, [rate(-6_434), rate(-50_000), rate(50_000)])
+}
+
+/// Runs `scenario` at `rates` under `mutant`: every holder the Lease named
+/// in the worlds stepped to, and how the run ended.
+fn holders(
+    mutant: Mutant,
+    scenario: &Scenario,
+    rates: [Rate; 3],
+) -> (Vec<usize>, Result<(), Broken>) {
+    let run = Run { mutant, scenario };
+    let mut named = Vec::new();
+    let ended = run.run(run.start(rates), &mut |world| {
+        if let Some(holder) = world.lease.holder
+            && !named.contains(&holder)
+        {
+            named.push(holder);
+        }
+    });
+    (named, ended)
+}
+
+/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
+#[test]
+fn a_successor_whose_watch_stopped_takes_no_volume_over_behind_a_newer_copy() {
+    let scenario = stale_while_the_newest_copy_was_cut_off();
+    // At real time's rate `b`'s wait ends at tick 14, as `c` is back: the
+    // newest copy's machine takes the volume over, and the lagging one,
+    // reading stale, never.
+    let (named, ended) = holders(Mutant::Shipped, &scenario, [Rate::REAL; 3]);
+    ended.unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
+    assert_eq!(named, vec![0, 2]);
+    // At every bound of the drift no property breaks: where `b`'s clock runs
+    // fast its wait ends while `c` is still cut off, and `b` takes over
+    // behind a silent copy, as rule 11 of decision 0127 accepts.
+    for rates in every_rate() {
+        let (_, ended) = holders(Mutant::Shipped, &scenario, rates);
+        ended.unwrap_or_else(|broken| {
+            panic!(
+                "property {}: {} at rates {rates:?}",
+                broken.property, broken.what
+            )
+        });
+    }
+    let (scenario, rates) = the_first_seed_found();
+    let (_, ended) = holders(Mutant::Shipped, &scenario, rates);
+    ended.unwrap_or_else(|broken| panic!("property {}: {}", broken.property, broken.what));
+}
+
+/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
+#[test]
+fn a_successor_weighing_the_copies_its_watches_held_takes_the_volume_over_behind_a_newer_one() {
+    let (_, ended) = holders(
+        Mutant::WatchedCopies,
+        &stale_while_the_newest_copy_was_cut_off(),
+        [Rate::REAL; 3],
+    );
+    assert_eq!(
+        ended,
+        Err(Broken {
+            property: 3,
+            what: "at tick 14 b took the volume over with an older copy than c's".to_owned(),
+        })
+    );
+    let (scenario, rates) = the_first_seed_found();
+    let (_, ended) = holders(Mutant::WatchedCopies, &scenario, rates);
+    assert_eq!(
+        ended,
+        Err(Broken {
+            property: 3,
+            what: "at tick 29 b took the volume over with an older copy than a's".to_owned(),
+        })
+    );
+}
+
+/// A copy that answers a takeover's question, its lag over the moment it
+/// answers: `a`'s kubelet silent from tick 1 and its agent killed, its
+/// workload with it, from 2, both for good -- its last snapshot, of tick
+/// 2, on its pool, which the copies may still pull; `b` lagging for good,
+/// `c` until tick 14, when the successors' waits end and both ask.
+fn answered_while_the_holder_still_served() -> Scenario {
+    of(vec![
+        Fault {
+            kind: Kind::Kubelet,
+            members: Members::of(&[0]),
+            begins: 1,
+            ends: None,
+        },
+        Fault {
+            kind: Kind::Kill,
+            members: Members::of(&[0]),
+            begins: 2,
+            ends: None,
+        },
+        Fault {
+            kind: Kind::Lag,
+            members: Members::of(&[1]),
+            begins: 1,
+            ends: None,
+        },
+        Fault {
+            kind: Kind::Lag,
+            members: Members::of(&[2]),
+            begins: 1,
+            ends: Some(14),
+        },
+    ])
+}
+
+/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
+///
+/// `c` answers `b`'s question with the copy `b` holds too, and its lag is
+/// over in the same tick: kept to its answer, it pulls nothing of `a`
+/// until the takeover weighed on it is applied, at every bound of the
+/// drift; the copy `a` holds alone is the holder's, passed over.
+#[test]
+fn an_answer_keeps_its_machine_from_the_holder_until_the_takeover_is_applied() {
+    let scenario = answered_while_the_holder_still_served();
+    for rates in every_rate() {
+        let (named, ended) = holders(Mutant::Shipped, &scenario, rates);
+        ended.unwrap_or_else(|broken| {
+            panic!(
+                "property {}: {} at rates {rates:?}",
+                broken.property, broken.what
+            )
+        });
+        assert!(
+            named.contains(&1) || named.contains(&2),
+            "a successor takes the volume over at rates {rates:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-REPLICATION-3. Technique: scenario, fault-injection. Oracle: specification.
+///
+/// The breaker: an answer that promises nothing lets `c` pull `a`'s last
+/// snapshot between its answer and `b`'s compare-and-swap, which is then
+/// applied behind it.
+#[test]
+fn a_copy_that_receives_between_its_answer_and_the_takeover_leaves_it_behind() {
+    let (_, ended) = holders(
+        Mutant::NoPromise,
+        &answered_while_the_holder_still_served(),
+        [Rate::REAL; 3],
+    );
+    assert_eq!(
+        ended,
+        Err(Broken {
+            property: 3,
+            what: "at tick 14 b took the volume over with an older copy than c's".to_owned(),
+        })
     );
 }
 
@@ -1667,6 +2031,7 @@ proptest::proptest! {
     }
 }
 
+/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-5. Technique: exhaustive. Oracle: specification.
 #[test]
 fn concurrent_writes_are_applied_in_every_order() {
     assert_eq!(orders(0), vec![Vec::<usize>::new()]);

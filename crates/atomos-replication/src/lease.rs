@@ -4,13 +4,14 @@
 //! every machine that holds a copy of it (replication-review §2.4.2).
 //!
 //! The agent decides; it does nothing itself. It is handed what the node
-//! agent read -- the Lease, Kubernetes' verdict on the holder's node, the
-//! newest copy each machine reports -- the answer to each write it asked
+//! agent read -- the Lease and Kubernetes' verdict on the holder's node,
+//! from its watches ([`View`]), and the machines' answers when it asked
+//! them for their copies ([`Survey`]) -- the answer to each write it asked
 //! for, and the boot clock's moments, and answers with [`Action`]s: a
-//! compare-and-swap of the Lease, the workload fenced or promoted, the
-//! watchdog pinged. So the program around it is input and output alone,
-//! and every rule here is tested -- and model-checked, the crate's
-//! `tests/model.rs` -- without a cluster.
+//! compare-and-swap of the Lease, the copies asked for, the workload fenced
+//! or promoted, the watchdog pinged. So the program around it is input and
+//! output alone, and every rule here is tested -- and model-checked, the
+//! crate's `tests/model.rs` -- without a cluster.
 //!
 //! **Holding.** A holder renews every [`Timing::renewal`], each renewal a
 //! compare-and-swap on the record it last saw, and believes it holds until
@@ -18,16 +19,17 @@
 //! holds, and pings its watchdog, only while that belief lasts the
 //! watchdog's time more ([`Timing::holds`]); the moment it may hold no more
 //! -- or it sees the record name another -- it fences itself
-//! ([`Action::Fence`]): the workload killed, then the volume sealed
-//! ([`Action::Seal`]), its final snapshot taken of whatever was written,
+//! ([`Action::Fence`]): the workload killed, then the volume quiesced
+//! ([`Action::Quiesce`]), its final snapshot taken of whatever was written,
 //! and it becomes a copy. It fences a watchdog's time before the belief
-//! ends so that the watchdog never kills it healthy, and the seal is its
-//! own. A renewal it could not tell the answer of, or that met another
+//! ends so that the watchdog never kills it healthy, and the quiescing is
+//! its own. A renewal it could not tell the answer of, or that met another
 //! record, buys nothing and is never repeated blind: the next record it
 //! reads says whether the record is still its own. A record of an older
 //! generation than its own is a stale read, and changes nothing.
 //!
-//! **Taking over** ([`may_take_over`]), only where all hold: Kubernetes has
+//! **Taking over** ([`Agent::observed`], then [`Agent::surveyed`]), only
+//! where all hold: Kubernetes has
 //! declared the holder's node lost (the Lease alone never fails a volume
 //! over: an API that stalls a holder's renewals would otherwise cost an
 //! interval's data); the agent has itself seen the record unchanged for
@@ -35,68 +37,257 @@
 //! and its compare-and-swap succeeds, naming it and raising the generation
 //! by one, which the admission policy on the Lease enforces.
 //!
-//! **Starting.** An agent that starts mounts nothing, and seals the volume
-//! before anything else: a machine whose agent the watchdog killed, its
-//! workload with it, keeps what it wrote since its last snapshot in a
+//! **Which read must be fresh.** The first two weigh what a watch delivers,
+//! at whatever age: a stale record is fenced by the compare-and-swap, which
+//! fails where the record moved since it was read, and a verdict is one on
+//! the record it was read with. The newest-copy rule is of another kind: it
+//! weighs an absence -- *no* machine reports a newer copy -- and an absence
+//! read once is no absence later: a machine silent then may answer by the
+//! time the takeover is applied, and nothing fences the copies' reports,
+//! which are not the record's. So the copies are weighed only as the
+//! machines answer a question the successor asked once its wait was met
+//! ([`Action::Survey`]), each machine's own word on its pool, heard within
+//! a watchdog's interval of the question -- never a copy a watch or a cache
+//! held -- and the compare-and-swap is sent on hearing them. The question
+//! and its answers travel through the cluster's API, as the Lease does, so
+//! that a machine that cannot reach the API is silent to it, as it could
+//! take nothing over itself. Raft's read index orders a read the same way,
+//! after a round of answers to a question sent after the read arrived, but
+//! waits for a majority; this question waits for none: a machine silent
+//! when asked is silent to the takeover, the loss decision 0127's rule 11
+//! accepts.
+//!
+//! **An answer is a promise**, as a vote is in Raft: a machine that answers
+//! a takeover's question receives nothing of the holder it named until
+//! [`Timing::promise`] after its answer ([`Agent::answering`],
+//! [`Agent::receives_from`]), so that the copy it answered is still its
+//! newest when the takeover weighed on it is applied -- the holder,
+//! fenced, may still serve its final snapshot while the Lease names it. A
+//! receive from that holder under way is aborted before the pool is read
+//! for the answer, and every receive is held to the promise as it commits.
+//! The successor promotes on its takeover's own answer only where it is
+//! heard within a watchdog's interval of the question, and so applied
+//! while every answer binds; a node agent started anew, which has
+//! forgotten what it answered, receives nothing for that span from its
+//! start. A copy asked again and again receives nothing of the holder
+//! while the successors keep asking: they ask only while the Lease's own
+//! conditions hold and no takeover was applied, at most once a watchdog's
+//! interval for a question unanswered, and at once again after a refusal;
+//! a round in which the newest copy hears every answer ends in its
+//! takeover, after which no question names the former holder. The promise
+//! keeps the copies from what the holder alone holds, which a takeover
+//! passes over as rule 11 does a silent copy.
+//!
+//! **A Lease that names this machine is confirmed on the machines'
+//! answers too**: before a restart, a takeover answered late or not at
+//! all, or a handover to it is confirmed, the machines are asked -- about
+//! no holder, as nobody may receive from one that is not serving -- and
+//! the Lease is written again only where this copy is the newest. Where
+//! another's is newer -- a takeover applied after its answers' promises
+//! lapsed, behind a copy that received meanwhile, or behind the former
+//! holder's own final snapshot, which a takeover passes over and a
+//! confirmation weighs -- it is released: left to nobody, one generation
+//! on, for the newest to take at once, as a Lease nobody held is taken.
+//!
+//! **Starting.** An agent that starts mounts nothing, and quiesces the
+//! volume before anything else: a machine whose agent the watchdog killed,
+//! its workload with it, keeps what it wrote since its last snapshot in a
 //! snapshot of its own, so that the copy it becomes is never received over
 //! writes nobody snapshotted (`zfs receive -F` is never needed: a tail a
 //! holder never had is set aside, [`crate::copies`]). Then it reads the
 //! Lease: one that names another makes it a copy; one that names it --
 //! after a restart, a takeover whose answer was lost, or a handover to it
-//! -- is confirmed by a compare-and-swap before anything is promoted.
+//! -- is confirmed by a compare-and-swap, on the machines' answers, before
+//! anything is promoted.
 //!
-//! **Moments.** Every moment handed in is the boot clock's: a write's is
-//! read before its request leaves, a read's after its response arrived, so
-//! that a belief starts no later and a record's age no earlier than the
-//! truth.
+//! **Moments.** Every moment handed in is the boot clock's: a write's and a
+//! question's are read before the request leaves, a read's after its
+//! response arrived, so that a belief starts no later, and a record's age
+//! and an answer's begin no earlier, than the truth.
 //!
 //! **Draining** ([`Agent::drain`]): the workload stopped, a final snapshot
 //! taken and pulled by the target, and the Lease handed to it in one
 //! compare-and-swap with the generation raised -- no expiry waited for, and
-//! nothing lost. The target sees the Lease name it and confirms it as a
-//! starting agent does. A drain that does not reach the handover within
-//! its bound starts the workload again where it was.
+//! nothing lost. That the target holds the final snapshot is its answer to
+//! a question the holder asks, as a successor asks the copies, while no
+//! write of its own is out. The target sees the Lease name it and confirms
+//! it as a starting agent does. A drain that does not reach the handover
+//! within its bound starts the workload again where it was.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::clock::Moment;
 use crate::copies::Snapshot;
 use crate::generation::{Generation, MOST_IN_SITE};
-use crate::timing::{Timing, Unsound};
+use crate::timing::Timing;
 
-/// The Lease, as the agent read or would write it.
+/// The Lease, as the agent read it or would write it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Record {
+    holder: Option<String>,
+    transitions: u32,
+    version: String,
+}
+
+impl Record {
+    /// The Lease as the API server answered it: its `holderIdentity` --
+    /// none, or empty, where nobody holds it, as client-go reads it -- its
+    /// `leaseTransitions`, none where none was counted yet, and its
+    /// `resourceVersion`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`] where the transitions are below nought, which the
+    /// admission policy never lets them be, or the version is empty, which
+    /// the API server never answers.
+    pub fn read(
+        holder_identity: Option<&str>,
+        lease_transitions: Option<i32>,
+        resource_version: &str,
+    ) -> Result<Record, Unreadable> {
+        let transitions = lease_transitions.unwrap_or(0);
+        let transitions =
+            u32::try_from(transitions).map_err(|_| Unreadable::Transitions { transitions })?;
+        if resource_version.is_empty() {
+            return Err(Unreadable::Version);
+        }
+        Ok(Record {
+            holder: holder_identity
+                .filter(|holder| !holder.is_empty())
+                .map(str::to_owned),
+            transitions,
+            version: resource_version.to_owned(),
+        })
+    }
+
     /// The machine that holds the volume, its `holderIdentity`; none
     /// before anybody held it.
-    pub holder: Option<String>,
+    #[must_use]
+    pub fn holder(&self) -> Option<&str> {
+        self.holder.as_deref()
+    }
+
     /// How often the holder changed, its `leaseTransitions`: the
-    /// generation in the site.
-    pub transitions: u32,
+    /// generation in the site, at most [`MOST_IN_SITE`].
+    #[must_use]
+    pub fn transitions(&self) -> u32 {
+        self.transitions
+    }
+
     /// Its `resourceVersion`, which a compare-and-swap names.
-    pub version: String,
+    #[must_use]
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// The generation it names at the site of token `site`.
+    #[must_use]
+    pub fn generation(&self, site: u32) -> Generation {
+        Generation {
+            site,
+            in_site: self.transitions,
+        }
+    }
+
+    /// Whether it names `machine`.
+    fn names(&self, machine: &str) -> bool {
+        self.holder() == Some(machine)
+    }
 }
 
-/// What a machine of the volume reports of its copy.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Reported {
-    /// The machine.
-    pub machine: String,
-    /// The newest snapshot its copy holds; none where it holds none.
-    pub newest: Option<Snapshot>,
+/// Why what the node agent read is no reading of a volume's Lease or its
+/// copies.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unreadable {
+    /// The Lease's `leaseTransitions` was below nought.
+    #[error("the Lease's leaseTransitions is {transitions}, below nought")]
+    Transitions {
+        /// What it was.
+        transitions: i32,
+    },
+    /// The Lease's `resourceVersion` was empty.
+    #[error("the Lease's resourceVersion is empty")]
+    Version,
+    /// A machine answered a question about the copies twice.
+    #[error("{machine} answered twice about its copy")]
+    Twice {
+        /// The machine.
+        machine: String,
+    },
 }
 
-/// What the agent read in one look.
+/// What the node agent's watches hold of the volume: the Lease, and
+/// Kubernetes' verdict on its holder's node -- at whatever age a watch
+/// that stopped, or a cache a restart lists from, leaves them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct View {
+    record: Record,
+    holder_lost: bool,
+}
+
+impl View {
+    /// The Lease as `record`, its holder's node declared lost by
+    /// Kubernetes -- `NotReady` or unreachable, and the workload's
+    /// toleration past -- where `holder_lost`.
+    #[must_use]
+    pub fn watched(record: Record, holder_lost: bool) -> View {
+        View {
+            record,
+            holder_lost,
+        }
+    }
+
     /// The Lease.
-    pub record: Record,
-    /// Whether Kubernetes declared the holder's node lost: `NotReady` or
-    /// unreachable, and the workload's toleration past.
-    pub holder_lost: bool,
-    /// What each machine that answered reports of its copy, this one's
-    /// among them; a machine that did not answer is not among them.
-    pub copies: Vec<Reported>,
+    #[must_use]
+    pub fn record(&self) -> &Record {
+        &self.record
+    }
+
+    /// Whether Kubernetes declared the holder's node lost.
+    #[must_use]
+    pub fn holder_lost(&self) -> bool {
+        self.holder_lost
+    }
+}
+
+/// The machines' answers to an agent's question about their copies
+/// ([`Action::Survey`]): each machine that answered, once, with the newest
+/// snapshot its copy holds -- its own word, read from its pool to answer,
+/// never a watch's or a cache's. A machine that did not answer is not in
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct Survey {
+    copies: BTreeMap<String, Option<Snapshot>>,
+}
+
+impl Survey {
+    /// The answers, each a machine and the newest snapshot its copy holds,
+    /// none where it holds none.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable::Twice`] where a machine answered twice.
+    pub fn answered<'a>(
+        answers: impl IntoIterator<Item = (&'a str, Option<Snapshot>)>,
+    ) -> Result<Survey, Unreadable> {
+        let mut copies = BTreeMap::new();
+        for (machine, newest) in answers {
+            if copies.insert(machine.to_owned(), newest).is_some() {
+                return Err(Unreadable::Twice {
+                    machine: machine.to_owned(),
+                });
+            }
+        }
+        Ok(Survey { copies })
+    }
+
+    /// The newest snapshot `machine` answered its copy holds; none where it
+    /// holds none or did not answer.
+    #[must_use]
+    pub fn newest(&self, machine: &str) -> Option<Snapshot> {
+        self.copies.get(machine).copied().flatten()
+    }
 }
 
 /// The answer to a write the agent asked for.
@@ -125,6 +316,18 @@ pub enum Action {
         /// The record written.
         record: Record,
     },
+    /// Ask every machine of the volume, this one among them, for the
+    /// newest snapshot its copy holds, each to answer from its own pool;
+    /// the moment it was asked at, read before the questions leave, is the
+    /// one handed back with the answers ([`Agent::surveyed`]). Each machine
+    /// answers through its own agent's [`Agent::answering`] first.
+    Survey {
+        /// The holder a takeover would take the volume from: every machine
+        /// that answers promises to receive nothing of it for a while
+        /// ([`Agent::receives_from`]). None for a drain's question, a
+        /// confirmation's and a takeover of a Lease nobody held.
+        from: Option<String>,
+    },
     /// Make this copy the volume: its key loaded, its datasets set as
     /// [`crate::copies::promoted`] says, the generation recorded and a
     /// snapshot taken, and the workload let start here.
@@ -139,10 +342,10 @@ pub enum Action {
         /// The generation it held in.
         generation: Generation,
     },
-    /// Seal the volume: its datasets set read-only, and a snapshot taken
+    /// Quiesce the volume: its datasets set read-only, and a snapshot taken
     /// where anything was written since the newest -- the fenced final
-    /// snapshot. [`Agent::sealed`] says when it is done.
-    Seal,
+    /// snapshot. [`Agent::quiesced`] says when it is done.
+    Quiesce,
     /// Ping the watchdog.
     Ping,
     /// The drain: let the workload stop.
@@ -168,8 +371,10 @@ pub enum Action {
     },
 }
 
-/// Why an agent does not take a volume over.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Why an agent does not take a volume over, or does not confirm a Lease
+/// that names it: the last is kept for the node agent to say
+/// ([`Agent::refusal`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum Refusal {
     /// Kubernetes has not declared the holder's node lost.
     #[error("the holder {holder}'s node is not declared lost")]
@@ -185,6 +390,9 @@ pub enum Refusal {
         /// How long a takeover waits.
         wait: Duration,
     },
+    /// The Lease counts no further holder ([`MOST_IN_SITE`]).
+    #[error("the Lease has counted its most transitions")]
+    Exhausted,
     /// This machine holds no copy.
     #[error("this machine holds no copy of the volume")]
     NoCopy,
@@ -194,30 +402,25 @@ pub enum Refusal {
         /// The machine.
         machine: String,
     },
-    /// The Lease counts no further holder ([`MOST_IN_SITE`]).
-    #[error("the Lease has counted its most transitions")]
-    Exhausted,
+    /// The answers to its question came later than a watchdog's interval
+    /// after it asked, and were weighed for nothing.
+    #[error("the machines' answers came too late to be weighed")]
+    Unanswered,
 }
 
-/// Whether `machine` may take over the volume `view` describes, having
-/// seen its record unchanged for `unchanged`: the record it would write if
-/// so.
-///
-/// A Lease that names nobody -- a volume nobody held yet -- is taken by the
-/// machine with the newest copy without a wait; the holder's own report is
-/// never weighed, as its copy is the volume.
-///
-/// # Errors
-///
-/// The first [`Refusal`] that holds, in the order the module lists them.
-pub fn may_take_over(
+/// The record `machine` would write to take over the volume `view`
+/// describes, having seen its record unchanged for `unchanged`, where the
+/// Lease's own conditions hold: the holder's node declared lost and the
+/// record seen unchanged for the takeover wait -- neither for a Lease
+/// nobody held, which the machine with the newest copy takes at once --
+/// and a generation left to count.
+fn waited_out(
     timing: &Timing,
     machine: &str,
     view: &View,
     unchanged: Duration,
 ) -> Result<Record, Refusal> {
-    let holder = view.record.holder.as_deref();
-    if let Some(holder) = holder {
+    if let Some(holder) = view.record.holder() {
         if !view.holder_lost {
             return Err(Refusal::HolderNotLost {
                 holder: holder.to_owned(),
@@ -230,20 +433,6 @@ pub fn may_take_over(
             });
         }
     }
-    let mine = view
-        .copies
-        .iter()
-        .find(|reported| reported.machine == machine)
-        .and_then(|reported| reported.newest)
-        .ok_or(Refusal::NoCopy)?;
-    if let Some(newer) = view.copies.iter().find(|reported| {
-        Some(reported.machine.as_str()) != holder
-            && reported.newest.is_some_and(|newest| newest > mine)
-    }) {
-        return Err(Refusal::NewerCopy {
-            machine: newer.machine.clone(),
-        });
-    }
     if view.record.transitions >= MOST_IN_SITE {
         return Err(Refusal::Exhausted);
     }
@@ -252,6 +441,21 @@ pub fn may_take_over(
         transitions: view.record.transitions + 1,
         version: view.record.version.clone(),
     })
+}
+
+/// Whether `machine`'s copy is as new as every copy `survey` holds, the
+/// copy of `holder` -- the machine taken over, whose copy is the volume --
+/// aside.
+fn newest_copy(machine: &str, holder: Option<&str>, survey: &Survey) -> Result<(), Refusal> {
+    let mine = survey.newest(machine).ok_or(Refusal::NoCopy)?;
+    match survey.copies.iter().find(|&(other, newest)| {
+        Some(other.as_str()) != holder && newest.is_some_and(|newest| newest > mine)
+    }) {
+        Some((newer, _)) => Err(Refusal::NewerCopy {
+            machine: newer.clone(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Why a drain cannot begin.
@@ -274,21 +478,45 @@ pub enum Undrainable {
 /// Where an agent is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum State {
-    /// Started, nothing mounted: the volume not sealed yet.
+    /// Started, nothing mounted: the volume not quiesced yet.
     Starting,
-    /// The volume being sealed, after a start or a fence.
-    Sealing,
+    /// The volume being quiesced, after a start or a fence.
+    Quiescing,
     /// A copy holder, watching the Lease.
     Copy {
         /// The record it last saw, and since when by its clock.
         seen: Option<Seen>,
     },
-    /// A takeover or a confirmation written, its answer awaited.
+    /// A copy holder that may take over but for the copies: the machines
+    /// asked for theirs, their answers awaited.
+    Surveying {
+        /// The record it last saw, and since when by its clock.
+        seen: Seen,
+        /// The holder it would take the volume over from, if one is named.
+        from: Option<String>,
+        /// The record it would write.
+        takeover: Record,
+        /// When the machines were asked.
+        asked: Moment,
+    },
+    /// A Lease that names this machine, the machines asked for their
+    /// copies before it is confirmed.
+    Confirming {
+        /// The record that names it.
+        record: Record,
+        /// When the machines were asked.
+        asked: Moment,
+    },
+    /// A takeover, a confirmation or a release written, its answer
+    /// awaited.
     Acquiring {
         /// When it was sent.
         sent: Moment,
         /// The record's version it was written over.
         expected: String,
+        /// When the takeover's question was asked; none for a confirmation
+        /// and a release.
+        asked: Option<Moment>,
     },
     /// The holder.
     Holding(Held),
@@ -322,6 +550,9 @@ pub struct Held {
     pub last_sent: Moment,
     /// A write of its own awaiting its answer, if one is.
     pub waiting: Option<Outstanding>,
+    /// When it asked the machines for their copies, if their answers are
+    /// awaited.
+    pub asked: Option<Moment>,
     /// The drain under way, if one is.
     pub drain: Option<Drain>,
 }
@@ -368,24 +599,70 @@ pub struct Agent {
     site: u32,
     timing: Timing,
     state: State,
+    /// When it started: it receives nothing for a promise's span from then.
+    started: Option<Moment>,
+    /// The holders its answers named, each with the moment of its last
+    /// answer naming it.
+    promised: BTreeMap<String, Moment>,
+    /// Why it last did not take the volume over, or confirm it.
+    refused: Option<Refusal>,
 }
 
 impl Agent {
     /// An agent of `machine` at the site of token `site`, holding the Lease
     /// by `timing`; it starts as [`State::Starting`].
-    ///
-    /// # Errors
-    ///
-    /// [`Unsound`] where the timing is not one a Lease can safely be held
-    /// by ([`Timing::check`]).
-    pub fn new(machine: &str, site: u32, timing: Timing) -> Result<Agent, Unsound> {
-        timing.check()?;
-        Ok(Agent {
+    #[must_use]
+    pub fn new(machine: &str, site: u32, timing: Timing) -> Agent {
+        Agent {
             machine: machine.to_owned(),
             site,
             timing,
             state: State::Starting,
-        })
+            started: None,
+            promised: BTreeMap::new(),
+            refused: None,
+        }
+    }
+
+    /// Why it last did not take the volume over, or confirm a Lease that
+    /// names it; none once it holds the volume, and before it was refused
+    /// anything.
+    #[must_use]
+    pub fn refusal(&self) -> Option<&Refusal> {
+        self.refused.as_ref()
+    }
+
+    /// The node agent answers a question about the volume's copies at
+    /// `now` -- read before it reads its pool for the answer -- whose
+    /// takeover would take the volume from `from`.
+    ///
+    /// The answer is a promise, as a vote is in Raft: the copy receives
+    /// nothing of `from` until [`Timing::promise`] after it, so that the
+    /// copy it answered is still its newest when the takeover weighed on it
+    /// is applied ([`Agent::receives_from`]). A receive from `from` under
+    /// way is aborted before the pool is read for the answer, so that none
+    /// that began earlier lands after it. A question that names no holder
+    /// binds nothing.
+    pub fn answering(&mut self, from: Option<&str>, now: Moment) {
+        let span = self.timing.promise();
+        self.promised.retain(|_, at| now.since(*at) < span);
+        if let Some(from) = from {
+            let at = self.promised.entry(from.to_owned()).or_insert(now);
+            *at = (*at).max(now);
+        }
+    }
+
+    /// Whether the copy may receive snapshots from `source` at `now`: not
+    /// before the agent started, nor within [`Timing::promise`] of its
+    /// start -- a node agent started anew has forgotten the answers it gave
+    /// -- nor of its last answer that named `source`. A receive is held to
+    /// it as it begins and again as it commits, at the moment it would.
+    #[must_use]
+    pub fn receives_from(&self, source: &str, now: Moment) -> bool {
+        let span = self.timing.promise();
+        let bound = |at: Moment| now.since(at) < span;
+        self.started.is_some_and(|started| !bound(started))
+            && !self.promised.get(source).is_some_and(|&at| bound(at))
     }
 
     /// The machine it is the agent of.
@@ -409,46 +686,68 @@ impl Agent {
         }
     }
 
-    /// Whether `record` names this agent's machine.
-    fn names_me(&self, record: &Record) -> bool {
-        record.holder.as_deref() == Some(self.machine.as_str())
+    /// Whether answers to a question asked at `asked` are heard in time at
+    /// `now`: within a watchdog's interval -- an answer heard later tells
+    /// of a machine frozen or an agent hung in between, and of copies that
+    /// may have changed since, and is weighed for nothing.
+    fn in_time(&self, asked: Moment, now: Moment) -> bool {
+        now.since(asked) < self.timing.watchdog()
     }
 
-    /// The node agent read `view` at `now`.
+    /// The node agent's watches held `view` at `now`.
+    ///
+    /// The node agent hands its view in at every tick, whether the watches
+    /// delivered anything new or not: the takeover's wait, and a question
+    /// asked again whose answers did not come in time, run on it.
     pub fn observed(&mut self, view: &View, now: Moment) -> Vec<Action> {
         let record = &view.record;
         if self.state == State::Starting {
-            self.state = State::Sealing;
-            return vec![Action::Seal];
+            self.started = Some(now);
+            self.state = State::Quiescing;
+            return vec![Action::Quiesce];
         }
-        if self.names_me(record) && matches!(self.state, State::Copy { .. }) {
-            // A restart, a takeover whose answer was lost, or a handover to
-            // this machine: confirmed before anything is promoted.
-            self.state = State::Acquiring {
-                sent: now,
-                expected: record.version.clone(),
+        if record.names(&self.machine) {
+            let awaited = match &self.state {
+                State::Confirming {
+                    record: asked_about,
+                    asked,
+                } => asked_about == record && self.in_time(*asked, now),
+                State::Copy { .. } | State::Surveying { .. } => false,
+                _ => true,
             };
-            return vec![Action::Write {
-                expected: record.version.clone(),
-                record: record.clone(),
-            }];
-        }
-        match &mut self.state {
-            State::Copy { .. } => self.watched(view, now),
-            State::Starting | State::Sealing | State::Acquiring { .. } | State::Fencing { .. } => {
-                Vec::new()
+            if !awaited {
+                // A restart, a takeover answered late or not at all, or a
+                // handover to this machine: the machines asked before the
+                // Lease is confirmed, and anything promoted.
+                self.state = State::Confirming {
+                    record: record.clone(),
+                    asked: now,
+                };
+                return vec![Action::Survey { from: None }];
             }
+        }
+        let watchdog = self.timing.watchdog();
+        match &mut self.state {
+            // Its question about the Lease that names it still out.
+            State::Confirming { .. } if record.names(&self.machine) => Vec::new(),
+            State::Copy { .. } | State::Surveying { .. } | State::Confirming { .. } => {
+                self.watched(view, now)
+            }
+            State::Starting
+            | State::Quiescing
+            | State::Acquiring { .. }
+            | State::Fencing { .. } => Vec::new(),
             State::Holding(held) => {
                 if record.transitions < held.generation.in_site {
                     // A stale read: the admission policy only ever raises
                     // the generation.
                     return Vec::new();
                 }
-                let mine = record.holder.as_deref() == Some(self.machine.as_str())
-                    && record.transitions == held.generation.in_site;
+                let mine =
+                    record.names(&self.machine) && record.transitions == held.generation.in_site;
                 if mine {
                     held.version = Some(record.version.clone());
-                    return handed_or_pulled(held, &view.copies, now);
+                    return asked_for_the_handover(held, watchdog, now);
                 }
                 let generation = held.generation;
                 if handed(held, record) {
@@ -462,33 +761,148 @@ impl Agent {
         }
     }
 
-    /// A copy, or a starting agent, read a record that names another or
-    /// nobody: the record's age by this agent's clock, and the takeover
-    /// where it may.
+    /// A copy read a record that names another or nobody: the record's age
+    /// by this agent's clock, and where the Lease lets it take over, the
+    /// machines asked for their copies -- once for a record, while their
+    /// answers can still come in time.
     fn watched(&mut self, view: &View, now: Moment) -> Vec<Action> {
         let record = &view.record;
-        let since = match &self.state {
-            State::Copy { seen: Some(seen) } if seen.version == record.version => seen.since,
-            _ => now,
+        let (seen, out) = match &self.state {
+            State::Copy { seen: Some(seen) } => (Some(seen), None),
+            State::Surveying {
+                seen,
+                takeover,
+                asked,
+                ..
+            } => (Some(seen), Some((takeover, *asked))),
+            _ => (None, None),
         };
-        self.state = State::Copy {
-            seen: Some(Seen {
-                version: record.version.clone(),
-                since,
-            }),
+        let since = seen
+            .filter(|seen| seen.version == record.version)
+            .map_or(now, |seen| seen.since);
+        let seen = Seen {
+            version: record.version.clone(),
+            since,
         };
-        match may_take_over(&self.timing, &self.machine, view, now.since(since)) {
-            Ok(written) => {
+        let takeover = match waited_out(&self.timing, &self.machine, view, now.since(since)) {
+            Ok(takeover) => takeover,
+            Err(refusal) => {
+                self.refused = Some(refusal);
+                self.state = State::Copy { seen: Some(seen) };
+                return Vec::new();
+            }
+        };
+        // The question already out about this takeover, while its answers
+        // can still come in time.
+        let awaited = out
+            .filter(|&(out, asked)| *out == takeover && self.in_time(asked, now))
+            .map(|(_, asked)| asked);
+        self.state = State::Surveying {
+            seen,
+            from: record.holder.clone(),
+            takeover,
+            asked: awaited.unwrap_or(now),
+        };
+        if awaited.is_some() {
+            Vec::new()
+        } else {
+            vec![Action::Survey {
+                from: record.holder.clone(),
+            }]
+        }
+    }
+
+    /// The machines answered `survey` to the question asked at `asked`,
+    /// heard at `now`.
+    ///
+    /// Only the answers to the question awaited count, and only where they
+    /// are heard in time. A copy that may take over writes its takeover on
+    /// them where its copy is the newest they report, and watches on
+    /// otherwise; an agent the Lease names confirms it where its copy is
+    /// the newest, and releases it where another's is newer, for the newest
+    /// to take at once; a draining holder hands the volume over where the
+    /// target answers that it holds the final snapshot.
+    pub fn surveyed(&mut self, asked: Moment, survey: &Survey, now: Moment) -> Vec<Action> {
+        let in_time = self.in_time(asked, now);
+        match &mut self.state {
+            State::Surveying {
+                seen,
+                from,
+                takeover,
+                asked: awaited,
+            } if *awaited == asked => {
+                let seen = seen.clone();
+                let takeover = takeover.clone();
+                let weighed = if in_time {
+                    newest_copy(&self.machine, from.as_deref(), survey)
+                } else {
+                    Err(Refusal::Unanswered)
+                };
+                if let Err(refusal) = weighed {
+                    self.refused = Some(refusal);
+                    self.state = State::Copy { seen: Some(seen) };
+                    return Vec::new();
+                }
+                self.state = State::Acquiring {
+                    sent: now,
+                    expected: takeover.version.clone(),
+                    asked: Some(asked),
+                };
+                vec![Action::Write {
+                    expected: takeover.version.clone(),
+                    record: takeover,
+                }]
+            }
+            State::Confirming {
+                record,
+                asked: awaited,
+            } if *awaited == asked => {
+                let record = record.clone();
+                let weighed = if in_time {
+                    newest_copy(&self.machine, None, survey)
+                } else {
+                    Err(Refusal::Unanswered)
+                };
+                let written = match weighed {
+                    Ok(()) => record.clone(),
+                    // A takeover applied after its answers' promises
+                    // lapsed, behind a copy that received meanwhile -- or
+                    // behind the former holder's own final snapshot, which
+                    // a takeover passes over and a confirmation does not:
+                    // the Lease is left to nobody, for the newest to take.
+                    Err(Refusal::NewerCopy { .. }) if record.transitions < MOST_IN_SITE => Record {
+                        holder: None,
+                        transitions: record.transitions + 1,
+                        version: record.version.clone(),
+                    },
+                    Err(_) => {
+                        self.refused = weighed.err();
+                        self.state = State::Copy { seen: None };
+                        return Vec::new();
+                    }
+                };
+                if let Err(refusal) = weighed {
+                    self.refused = Some(refusal);
+                }
                 self.state = State::Acquiring {
                     sent: now,
                     expected: record.version.clone(),
+                    asked: None,
                 };
                 vec![Action::Write {
-                    expected: record.version.clone(),
+                    expected: record.version,
                     record: written,
                 }]
             }
-            Err(_) => Vec::new(),
+            State::Holding(held) if held.asked == Some(asked) => {
+                held.asked = None;
+                if in_time {
+                    handed_or_pulled(held, survey, now)
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -505,24 +919,36 @@ impl Agent {
     /// answer -- promotes nothing: the agent watches again, and confirms
     /// anew where the Lease still names it.
     pub fn answered(&mut self, sent: Moment, answer: &Answer, now: Moment) -> Vec<Action> {
-        let names_me = matches!(answer, Answer::Written(record) if self.names_me(record));
+        let names_me = matches!(answer, Answer::Written(record) if record.names(&self.machine));
         let believed = self.timing.holds(self.timing.belief_end(sent), now);
+        // A takeover is promoted on its own answer only where it is heard
+        // within a watchdog's interval of its question: applied, then,
+        // while every answer weighed still binds its machine. One heard
+        // later is confirmed as a restart is, the machines asked anew.
+        let bound = match &self.state {
+            State::Acquiring {
+                asked: Some(asked), ..
+            } => self.in_time(*asked, now),
+            _ => true,
+        };
         match &mut self.state {
             State::Acquiring {
                 sent: acquiring,
                 expected,
+                ..
             } if *acquiring == sent => match answer {
-                Answer::Written(record) if names_me && believed && record.version != *expected => {
-                    let generation = Generation {
-                        site: self.site,
-                        in_site: record.transitions,
-                    };
+                Answer::Written(record)
+                    if names_me && believed && bound && record.version != *expected =>
+                {
+                    let generation = record.generation(self.site);
+                    self.refused = None;
                     self.state = State::Holding(Held {
                         generation,
                         version: Some(record.version.clone()),
                         belief_end: self.timing.belief_end(sent),
                         last_sent: sent,
                         waiting: None,
+                        asked: None,
                         drain: None,
                     });
                     vec![Action::Promote { generation }]
@@ -592,8 +1018,9 @@ impl Agent {
         let State::Holding(held) = &mut self.state else {
             return match self.state {
                 State::Starting => {
-                    self.state = State::Sealing;
-                    vec![Action::Seal, Action::Ping]
+                    self.started = Some(now);
+                    self.state = State::Quiescing;
+                    vec![Action::Quiesce, Action::Ping]
                 }
                 // The workload being killed: the watchdog's deadline, a
                 // watchdog's time after a ping that left a watchdog's time
@@ -616,7 +1043,7 @@ impl Agent {
             actions.push(Action::Restart);
         }
         if held.waiting.is_none()
-            && now.since(held.last_sent) >= self.timing.renewal
+            && now.since(held.last_sent) >= self.timing.renewal()
             && let Some(version) = &held.version
         {
             actions.push(Action::Write {
@@ -637,11 +1064,11 @@ impl Agent {
         actions
     }
 
-    /// The seal asked for is done: the datasets read-only, the final
+    /// The quiescing asked for is done: the datasets read-only, the final
     /// snapshot taken where anything was written. The agent is a copy from
     /// now.
-    pub fn sealed(&mut self) {
-        if self.state == State::Sealing {
+    pub fn quiesced(&mut self) {
+        if self.state == State::Quiescing {
             self.state = State::Copy { seen: None };
         }
     }
@@ -679,12 +1106,12 @@ impl Agent {
         Ok(vec![Action::Stop])
     }
 
-    /// The workload stopped: a drain's, or a fence's -- which seals the
+    /// The workload stopped: a drain's, or a fence's -- which quiesces the
     /// volume next.
     pub fn stopped(&mut self) -> Vec<Action> {
         if let State::Fencing { .. } = self.state {
-            self.state = State::Sealing;
-            return vec![Action::Seal];
+            self.state = State::Quiescing;
+            return vec![Action::Quiesce];
         }
         match self.drain_in(Phase::Stopping) {
             Some(drain) => {
@@ -725,24 +1152,39 @@ impl Agent {
 fn handed(held: &Held, record: &Record) -> bool {
     held.drain.as_ref().is_some_and(|drain| {
         matches!(drain.phase, Phase::Handing(_))
-            && record.holder.as_deref() == Some(drain.target.as_str())
+            && record.names(&drain.target)
             && Some(record.transitions) == held.generation.taken_over().map(|next| next.in_site)
     })
 }
 
-/// A holder that read its own record: where its drain's target reports the
-/// final snapshot pulled, the Lease handed to it -- or written again, where
-/// an earlier handover's answer was lost and the record is still its own.
-fn handed_or_pulled(held: &mut Held, copies: &[Reported], now: Moment) -> Vec<Action> {
+/// A holder that read its own record while its drain waits for the target
+/// to hold the final snapshot: the machines asked for their copies, where
+/// no write of its own is out and no question whose answers can still come
+/// in time.
+fn asked_for_the_handover(held: &mut Held, watchdog: Duration, now: Moment) -> Vec<Action> {
+    let waits = held
+        .drain
+        .as_ref()
+        .is_some_and(|drain| matches!(drain.phase, Phase::Pulling(_) | Phase::Handing(_)));
+    let out = held.asked.is_some_and(|asked| now.since(asked) < watchdog);
+    if !waits || out || held.waiting.is_some() {
+        return Vec::new();
+    }
+    held.asked = Some(now);
+    vec![Action::Survey { from: None }]
+}
+
+/// A holder whose drain's target answered `survey`: where it holds the
+/// final snapshot, the Lease handed to it -- or written again, where an
+/// earlier handover's answer was lost and the record is still its own.
+fn handed_or_pulled(held: &mut Held, survey: &Survey, now: Moment) -> Vec<Action> {
     let Some(drain) = &mut held.drain else {
         return Vec::new();
     };
     let (Phase::Pulling(last) | Phase::Handing(last)) = drain.phase else {
         return Vec::new();
     };
-    let pulled = copies
-        .iter()
-        .any(|reported| reported.machine == drain.target && reported.newest == Some(last));
+    let pulled = survey.newest(&drain.target) == Some(last);
     let (Some(version), Some(next), None, true) = (
         &held.version,
         held.generation.taken_over(),
@@ -771,76 +1213,85 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Action, Agent, Answer, Held, Phase, Record, Refusal, Reported, State, Undrainable, View,
-        may_take_over,
+        Action, Agent, Answer, Held, Phase, Record, Refusal, State, Survey, Undrainable,
+        Unreadable, View, newest_copy, waited_out,
     };
     use crate::clock::Moment;
     use crate::copies::Snapshot;
     use crate::generation::{Generation, MOST_IN_SITE};
-    use crate::timing::{Timing, Unsound};
+    use crate::timing::Timing;
 
     /// The moment `seconds` after the boot.
     fn at(seconds: u64) -> Moment {
         Moment::since_boot(Duration::from_secs(seconds))
     }
 
+    /// Generation `in_site` at the first site.
+    fn generation(in_site: u32) -> Generation {
+        Generation { site: 0, in_site }
+    }
+
     /// A record naming `holder` at `transitions`, of version `version`.
-    fn record(holder: Option<&str>, transitions: u32, version: &str) -> Record {
-        Record {
-            holder: holder.map(str::to_owned),
-            transitions,
-            version: version.to_owned(),
-        }
+    fn record(holder: Option<&str>, transitions: i32, version: &str) -> Record {
+        Record::read(holder, Some(transitions), version).expect("a Lease")
     }
 
     /// Snapshot `sequence` of generation `in_site`.
     fn snapshot(in_site: u32, sequence: u64) -> Snapshot {
-        Snapshot {
-            generation: Generation { site: 0, in_site },
-            sequence,
-            guid: sequence,
-        }
+        Snapshot::read(generation(in_site), sequence, sequence).expect("a snapshot")
     }
 
-    /// What `machine` reports: its newest snapshot.
-    fn reported(machine: &str, newest: Option<Snapshot>) -> Reported {
-        Reported {
-            machine: machine.to_owned(),
-            newest,
-        }
+    /// The machines' answers, each once.
+    fn survey(answers: &[(&str, Option<Snapshot>)]) -> Survey {
+        Survey::answered(answers.iter().copied()).expect("each machine once")
     }
 
-    /// The Lease held by `a` at generation 1, its node lost or not, `b` and
-    /// `c` reporting their copies.
-    fn held_by_a(lost: bool, b: Option<Snapshot>, c: Option<Snapshot>) -> View {
-        View {
-            record: record(Some("a"), 1, "10"),
-            holder_lost: lost,
-            copies: vec![reported("b", b), reported("c", c)],
-        }
+    /// What an agent does to ask the machines for their copies, about a
+    /// takeover from `from`, where one is named.
+    fn asks(from: Option<&str>) -> Vec<Action> {
+        vec![Action::Survey {
+            from: from.map(str::to_owned),
+        }]
     }
 
-    /// An agent of `machine` by the standard timing.
-    /// An agent of `machine` that started and sealed its volume: a copy.
+    /// The Lease held by `a` at generation 1, its node lost or not.
+    fn held_by_a(lost: bool) -> View {
+        View::watched(record(Some("a"), 1, "10"), lost)
+    }
+
+    /// An agent of `machine` that started and quiesced its volume: a copy.
     fn agent(machine: &str) -> Agent {
-        let mut agent = Agent::new(machine, 0, Timing::STANDARD).expect("the standard is sound");
-        assert_eq!(agent.tick(at(1)), vec![Action::Seal, Action::Ping]);
-        agent.sealed();
+        let mut agent = Agent::new(machine, 0, Timing::STANDARD);
+        assert_eq!(agent.tick(at(1)), vec![Action::Quiesce, Action::Ping]);
+        agent.quiesced();
         assert_eq!(agent.state(), &State::Copy { seen: None });
         agent
     }
 
-    /// An agent of `a` that took the volume over at 100 s, at generation 2
-    /// with the Lease's version `v2`.
+    /// An agent of `machine` that read `view`, which names it, at `now`,
+    /// asked the machines, heard its copy is the newest and wrote its
+    /// confirmation.
+    fn confirming(machine: &str, view: &View, now: Moment) -> Agent {
+        let mut agent = agent(machine);
+        assert_eq!(agent.observed(view, now), asks(None));
+        assert_eq!(
+            agent.surveyed(now, &survey(&[(machine, Some(snapshot(1, 5)))]), now),
+            vec![Action::Write {
+                expected: view.record().version().to_owned(),
+                record: view.record().clone()
+            }]
+        );
+        agent
+    }
+
+    /// An agent of `a` that took the volume over at 100 s, nobody holding
+    /// it, at generation 2 with the Lease's version `v2`.
     fn holding_a() -> Agent {
         let mut agent = agent("a");
-        let view = View {
-            record: record(None, 1, "v1"),
-            holder_lost: false,
-            copies: vec![reported("a", Some(snapshot(1, 5)))],
-        };
+        let view = View::watched(record(None, 1, "v1"), false);
+        assert_eq!(agent.observed(&view, at(100)), asks(None));
         assert_eq!(
-            agent.observed(&view, at(100)),
+            agent.surveyed(at(100), &survey(&[("a", Some(snapshot(1, 5)))]), at(100)),
             vec![Action::Write {
                 expected: "v1".to_owned(),
                 record: record(Some("a"), 2, "v1")
@@ -853,20 +1304,114 @@ mod tests {
                 at(100)
             ),
             vec![Action::Promote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: generation(2)
             }]
         );
         agent
     }
 
+    /// A holder `a` draining to `b` within `within` from 101 s: the
+    /// workload stopped, the final snapshot (2, 6) taken and asked of `b`.
+    fn draining_a(within: Duration) -> Agent {
+        let mut a = holding_a();
+        assert_eq!(a.drain("b", within, at(101)), Ok(vec![Action::Stop]));
+        assert_eq!(a.stopped(), vec![Action::Snapshot]);
+        assert_eq!(
+            a.snapshotted(snapshot(2, 6)),
+            vec![Action::Pull {
+                target: "b".to_owned(),
+                snapshot: snapshot(2, 6)
+            }]
+        );
+        a
+    }
+
+    /// `a`'s own record at generation 2, of version `version`.
+    fn own(version: &str) -> View {
+        View::watched(record(Some("a"), 2, version), false)
+    }
+
+    /// Both halves of the takeover's judgement, in the agent's order: the
+    /// Lease's own conditions, then the copies' answers.
+    fn may_take_over(
+        timing: &Timing,
+        machine: &str,
+        view: &View,
+        unchanged: Duration,
+        survey: &Survey,
+    ) -> Result<Record, Refusal> {
+        let takeover = waited_out(timing, machine, view, unchanged)?;
+        newest_copy(machine, view.record().holder(), survey)?;
+        Ok(takeover)
+    }
+
+    /// Verifies: REQ-REPLICATION-5. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_lease_is_read_as_client_go_reads_it_and_never_below_nought() {
+        let read = Record::read(Some("a"), Some(3), "17").expect("a Lease");
+        assert_eq!(
+            (read.holder(), read.transitions(), read.version()),
+            (Some("a"), 3, "17")
+        );
+        assert_eq!(
+            read.generation(4),
+            Generation {
+                site: 4,
+                in_site: 3
+            }
+        );
+        // An empty identity is nobody's, and transitions never counted are
+        // nought.
+        let released = Record::read(Some(""), None, "1").expect("a Lease");
+        assert_eq!((released.holder(), released.transitions()), (None, 0));
+        assert_eq!(
+            Record::read(None, Some(i32::MAX), "1").map(|read| read.transitions()),
+            Ok(MOST_IN_SITE)
+        );
+        let refused = Record::read(Some("a"), Some(-1), "1").expect_err("refused");
+        assert_eq!(refused, Unreadable::Transitions { transitions: -1 });
+        assert_eq!(
+            refused.to_string(),
+            "the Lease's leaseTransitions is -1, below nought"
+        );
+        let refused = Record::read(Some("a"), Some(0), "").expect_err("refused");
+        assert_eq!(refused, Unreadable::Version);
+        assert_eq!(refused.to_string(), "the Lease's resourceVersion is empty");
+    }
+
+    /// Verifies: REQ-REPLICATION-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_machine_answers_once_and_one_that_did_not_answer_reports_nothing() {
+        let answers = survey(&[("b", Some(snapshot(1, 5))), ("c", None)]);
+        assert_eq!(answers.newest("b"), Some(snapshot(1, 5)));
+        assert_eq!(answers.newest("c"), None);
+        assert_eq!(answers.newest("d"), None);
+        let refused =
+            Survey::answered([("b", None), ("b", Some(snapshot(1, 5)))]).expect_err("refused");
+        assert_eq!(
+            refused,
+            Unreadable::Twice {
+                machine: "b".to_owned()
+            }
+        );
+        assert_eq!(refused.to_string(), "b answered twice about its copy");
+        let watched = held_by_a(true);
+        assert_eq!(watched.record(), &record(Some("a"), 1, "10"));
+        assert!(watched.holder_lost());
+    }
+
+    /// Verifies: REQ-REPLICATION-2. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_holder_whose_node_is_not_lost_is_never_taken_over() {
-        let view = held_by_a(false, Some(snapshot(1, 5)), None);
-        let refused = may_take_over(&Timing::STANDARD, "b", &view, Duration::from_secs(3_600))
-            .expect_err("refused");
+        let answers = survey(&[("b", Some(snapshot(1, 5)))]);
+        let refused = may_take_over(
+            &Timing::STANDARD,
+            "b",
+            &held_by_a(false),
+            Duration::from_secs(3_600),
+            &answers,
+        )
+        .expect_err("refused");
         assert_eq!(
             refused,
             Refusal::HolderNotLost {
@@ -879,9 +1424,11 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_takeover_waits_the_lease_out_with_its_drift_and_margin() {
-        let view = held_by_a(true, Some(snapshot(1, 5)), None);
+        let view = held_by_a(true);
+        let answers = survey(&[("b", Some(snapshot(1, 5)))]);
         let wait = Timing::STANDARD.takeover_wait();
         let refused = may_take_over(
             &Timing::STANDARD,
@@ -889,6 +1436,7 @@ mod tests {
             &view,
             wait.checked_sub(Duration::from_nanos(1))
                 .expect("longer than a nanosecond"),
+            &answers,
         )
         .expect_err("refused");
         assert_eq!(
@@ -896,17 +1444,21 @@ mod tests {
             "the Lease was seen unchanged for 16.014999999s of the 16.015s a takeover waits"
         );
         assert_eq!(
-            may_take_over(&Timing::STANDARD, "b", &view, wait),
+            may_take_over(&Timing::STANDARD, "b", &view, wait, &answers),
             Ok(record(Some("b"), 2, "10"))
         );
     }
 
+    /// Verifies: REQ-REPLICATION-3. Technique: decision-table. Oracle: specification.
     #[test]
     fn only_the_newest_copy_takes_over_and_never_without_one() {
         let wait = Timing::STANDARD.takeover_wait();
-        let newer_at_c = held_by_a(true, Some(snapshot(1, 5)), Some(snapshot(1, 6)));
+        let view = held_by_a(true);
+        let with = |answers: &[(&str, Option<Snapshot>)]| {
+            may_take_over(&Timing::STANDARD, "b", &view, wait, &survey(answers))
+        };
         let refused =
-            may_take_over(&Timing::STANDARD, "b", &newer_at_c, wait).expect_err("refused");
+            with(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 6)))]).expect_err("refused");
         assert_eq!(
             refused,
             Refusal::NewerCopy {
@@ -914,80 +1466,88 @@ mod tests {
             }
         );
         assert_eq!(refused.to_string(), "c reports a newer copy");
-        let none_at_b = held_by_a(true, None, Some(snapshot(1, 6)));
-        let refused = may_take_over(&Timing::STANDARD, "b", &none_at_b, wait).expect_err("refused");
+        let refused = with(&[("b", None), ("c", Some(snapshot(1, 6)))]).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "this machine holds no copy of the volume"
         );
-        let silent = View {
-            copies: vec![reported("c", Some(snapshot(1, 6)))],
-            ..held_by_a(true, None, None)
-        };
+        // Its own answer missing is no copy either.
+        assert_eq!(with(&[("c", Some(snapshot(1, 6)))]), Err(Refusal::NoCopy));
+        // An equal copy elsewhere does not stop it, a machine without one
+        // neither, nor the holder's own report.
         assert_eq!(
-            may_take_over(&Timing::STANDARD, "b", &silent, wait),
-            Err(Refusal::NoCopy)
-        );
-        // An equal copy elsewhere does not stop it, nor the holder's own report.
-        let mut equal = held_by_a(true, Some(snapshot(1, 6)), Some(snapshot(1, 6)));
-        equal.copies.push(reported("a", Some(snapshot(1, 9))));
-        assert_eq!(
-            may_take_over(&Timing::STANDARD, "b", &equal, wait),
+            with(&[
+                ("a", Some(snapshot(1, 9))),
+                ("b", Some(snapshot(1, 6))),
+                ("c", Some(snapshot(1, 6))),
+                ("d", None),
+            ]),
             Ok(record(Some("b"), 2, "10"))
         );
     }
 
+    /// Verifies: REQ-REPLICATION-5. Technique: boundary. Oracle: specification.
     #[test]
     fn a_lease_nobody_held_is_taken_at_once_and_a_spent_one_never() {
-        let mut view = View {
-            record: record(None, 0, "1"),
-            holder_lost: false,
-            copies: vec![reported("b", Some(snapshot(0, 1)))],
-        };
+        let answers = survey(&[("b", Some(snapshot(0, 1)))]);
+        let nobody = View::watched(record(None, 0, "1"), false);
         assert_eq!(
-            may_take_over(&Timing::STANDARD, "b", &view, Duration::ZERO),
+            may_take_over(&Timing::STANDARD, "b", &nobody, Duration::ZERO, &answers),
             Ok(record(Some("b"), 1, "1"))
         );
-        view.record.transitions = MOST_IN_SITE;
-        let refused =
-            may_take_over(&Timing::STANDARD, "b", &view, Duration::ZERO).expect_err("refused");
+        let one_short = View::watched(record(None, i32::MAX - 1, "1"), false);
+        assert_eq!(
+            may_take_over(&Timing::STANDARD, "b", &one_short, Duration::ZERO, &answers),
+            Ok(record(Some("b"), i32::MAX, "1"))
+        );
+        let spent = View::watched(record(None, i32::MAX, "1"), false);
+        let refused = may_take_over(&Timing::STANDARD, "b", &spent, Duration::ZERO, &answers)
+            .expect_err("refused");
         assert_eq!(refused, Refusal::Exhausted);
         assert_eq!(
             refused.to_string(),
             "the Lease has counted its most transitions"
         );
+        // A spent Lease asks no machine for its copy.
+        let mut b = agent("b");
+        assert_eq!(b.observed(&spent, at(5)), Vec::new());
     }
 
+    /// Verifies: REQ-REPLICATION-9. Technique: state-transition. Oracle: specification.
     #[test]
-    fn an_agent_is_never_made_with_an_unsound_timing() {
-        let mut timing = Timing::STANDARD;
-        timing.renewal = Duration::ZERO;
-        assert_eq!(
-            Agent::new("a", 0, timing),
-            Err(Unsound::Nought { what: "renewal" })
-        );
-        let agent = Agent::new("a", 0, Timing::STANDARD).expect("the standard is sound");
+    fn a_new_agent_starts_holding_nothing() {
+        let agent = Agent::new("a", 0, Timing::STANDARD);
         assert_eq!(agent.machine(), "a");
         assert_eq!(agent.state(), &State::Starting);
         assert_eq!(agent.holds(), None);
     }
 
+    /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-3. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_copy_takes_over_only_after_it_saw_the_record_unchanged_long_enough() {
         let mut b = agent("b");
-        let view = held_by_a(true, Some(snapshot(1, 5)), None);
+        let view = held_by_a(true);
         assert_eq!(b.observed(&view, at(100)), Vec::new());
         assert_eq!(b.observed(&view, at(116)), Vec::new());
         // A renewal moves the record on: the wait starts again.
-        let renewed = View {
-            record: record(Some("a"), 1, "11"),
-            ..view.clone()
-        };
+        let renewed = View::watched(record(Some("a"), 1, "11"), true);
         assert_eq!(b.observed(&renewed, at(117)), Vec::new());
         assert_eq!(b.observed(&renewed, at(133)), Vec::new());
-        let actions = b.observed(&renewed, at(134));
+        // The wait met, it asks the machines for their copies.
+        assert_eq!(b.observed(&renewed, at(134)), asks(Some("a")));
+        assert!(matches!(
+            b.state(),
+            State::Surveying { asked, from: Some(from), .. } if *asked == at(134) && from == "a"
+        ));
+        // Asked once while the answers can still come in time.
+        assert_eq!(b.observed(&renewed, at(135)), Vec::new());
+        assert_eq!(b.tick(at(135)), vec![Action::Ping]);
         assert_eq!(
-            actions,
+            b.surveyed(
+                at(134),
+                &survey(&[("b", Some(snapshot(1, 5))), ("c", None)]),
+                at(135)
+            ),
             vec![Action::Write {
                 expected: "11".to_owned(),
                 record: record(Some("b"), 2, "11")
@@ -996,35 +1556,83 @@ mod tests {
         assert_eq!(
             b.state(),
             &State::Acquiring {
-                sent: at(134),
-                expected: "11".to_owned()
+                sent: at(135),
+                expected: "11".to_owned(),
+                asked: Some(at(134))
             }
         );
         // Nothing read while the answer is awaited changes anything.
         assert_eq!(b.observed(&renewed, at(135)), Vec::new());
-        assert_eq!(b.tick(at(135)), vec![Action::Ping]);
         assert_eq!(
             b.answered(
-                at(134),
+                at(135),
                 &Answer::Written(record(Some("b"), 2, "12")),
-                at(134)
+                at(135)
             ),
             vec![Action::Promote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: generation(2)
             }]
         );
-        assert_eq!(
-            b.holds(),
-            Some(Generation {
-                site: 0,
-                in_site: 2
-            })
-        );
+        assert_eq!(b.holds(), Some(generation(2)));
     }
 
+    /// Verifies: REQ-REPLICATION-3. Technique: state-transition, fault-injection. Oracle: specification.
+    #[test]
+    fn a_takeover_weighs_only_the_answers_to_its_own_question_heard_in_time() {
+        let view = held_by_a(true);
+        let wait = Timing::STANDARD.takeover_wait();
+        let met = at(100).later_by(wait);
+        let waited = || {
+            let mut b = agent("b");
+            assert_eq!(b.observed(&view, at(100)), Vec::new());
+            assert_eq!(b.observed(&view, met), asks(Some("a")));
+            b
+        };
+        let older = survey(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 4)))]);
+        // A newer copy answered: no takeover, and the wait it met is kept.
+        let mut b = waited();
+        let newer = survey(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 6)))]);
+        assert_eq!(b.surveyed(met, &newer, met), Vec::new());
+        assert!(matches!(
+            b.state(),
+            State::Copy { seen: Some(seen) } if seen.since == at(100)
+        ));
+        // Its next look asks again.
+        let next = met.later_by(Duration::from_secs(1));
+        assert_eq!(b.observed(&view, next), asks(Some("a")));
+        assert_eq!(b.surveyed(next, &older, next).len(), 1);
+        // Answers to another question are none of this one's.
+        let mut b = waited();
+        assert_eq!(b.surveyed(at(100), &older, met), Vec::new());
+        assert!(matches!(b.state(), State::Surveying { .. }));
+        // Answers heard a watchdog's interval after the question weigh
+        // nothing; heard just before it, they do.
+        let late = met.later_by(Timing::STANDARD.watchdog());
+        let mut b = waited();
+        assert_eq!(b.surveyed(met, &older, late), Vec::new());
+        assert!(matches!(b.state(), State::Copy { seen: Some(_) }));
+        let mut b = waited();
+        let last = Moment::since_boot(
+            late.uptime()
+                .checked_sub(Duration::from_nanos(1))
+                .expect("after the boot"),
+        );
+        assert_eq!(b.surveyed(met, &older, last).len(), 1);
+        // A question whose answers can no longer come in time is asked
+        // again.
+        let mut b = waited();
+        assert_eq!(b.observed(&view, last), Vec::new());
+        assert_eq!(b.observed(&view, late), asks(Some("a")));
+        // A renewal read while the answers are awaited: the question is
+        // moot, and its answers write nothing.
+        let mut b = waited();
+        let renewed = View::watched(record(Some("a"), 1, "11"), true);
+        assert_eq!(b.observed(&renewed, met), Vec::new());
+        assert_eq!(b.surveyed(met, &older, met), Vec::new());
+        assert!(matches!(b.state(), State::Copy { seen: Some(seen) } if seen.version == "11"));
+    }
+
+    /// Verifies: REQ-REPLICATION-1. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_takeover_answered_otherwise_leaves_a_copy() {
         for answer in [
@@ -1033,12 +1641,13 @@ mod tests {
             Answer::Written(record(Some("c"), 2, "12")),
         ] {
             let mut b = agent("b");
-            let view = View {
-                record: record(None, 1, "1"),
-                holder_lost: false,
-                copies: vec![reported("b", Some(snapshot(1, 5)))],
-            };
-            assert_eq!(b.observed(&view, at(10)).len(), 1);
+            let view = View::watched(record(None, 1, "1"), false);
+            assert_eq!(b.observed(&view, at(10)), asks(None));
+            assert_eq!(
+                b.surveyed(at(10), &survey(&[("b", Some(snapshot(1, 5)))]), at(10))
+                    .len(),
+                1
+            );
             // An answer to another write is not this one's.
             assert_eq!(b.answered(at(9), &answer, at(9)), Vec::new());
             assert_eq!(b.answered(at(10), &answer, at(10)), Vec::new());
@@ -1046,12 +1655,18 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-REPLICATION-1. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_starting_agent_named_by_the_lease_confirms_it_before_it_promotes() {
         let mut a = agent("a");
-        let view = held_by_a(false, None, None);
+        let view = held_by_a(false);
+        // The machines asked first, about no takeover: nobody promises.
+        assert_eq!(a.observed(&view, at(5)), asks(None));
+        assert!(matches!(a.state(), State::Confirming { asked, .. } if *asked == at(5)));
+        // Asked once while the answers can still come in time.
+        assert_eq!(a.observed(&view, at(6)), Vec::new());
         assert_eq!(
-            a.observed(&view, at(5)),
+            a.surveyed(at(5), &survey(&[("a", Some(snapshot(1, 5)))]), at(6)),
             vec![Action::Write {
                 expected: "10".to_owned(),
                 record: record(Some("a"), 1, "10")
@@ -1059,21 +1674,41 @@ mod tests {
         );
         assert_eq!(a.holds(), None);
         assert_eq!(
-            a.answered(at(5), &Answer::Written(record(Some("a"), 1, "11")), at(5)),
+            a.answered(at(6), &Answer::Written(record(Some("a"), 1, "11")), at(6)),
             vec![Action::Promote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 1
-                }
+                generation: generation(1)
             }]
         );
+        // So does one asking for the copies when the Lease turns out to name
+        // it -- a takeover whose answer was lost.
+        let mut b = agent("b");
+        assert_eq!(
+            b.observed(&View::watched(record(None, 1, "1"), false), at(5)),
+            asks(None)
+        );
+        let named = View::watched(record(Some("b"), 2, "2"), false);
+        assert_eq!(b.observed(&named, at(6)), asks(None));
+        assert!(matches!(b.state(), State::Confirming { asked, .. } if *asked == at(6)));
+        // A confirmation's question whose answers can no longer come in
+        // time is asked again; answers heard late confirm nothing.
+        let late = at(6).later_by(Timing::STANDARD.watchdog());
+        let own = survey(&[("b", Some(snapshot(1, 5)))]);
+        assert_eq!(b.surveyed(at(6), &own, late), Vec::new());
+        assert_eq!(b.refusal(), Some(&Refusal::Unanswered));
+        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert_eq!(b.observed(&named, late), asks(None));
+        let later = late.later_by(Timing::STANDARD.watchdog());
+        assert_eq!(b.observed(&named, later), asks(None));
+        // A record that names another while the question is out is watched.
+        assert_eq!(b.observed(&held_by_a(false), later), Vec::new());
+        assert!(matches!(b.state(), State::Copy { seen: Some(_) }));
     }
 
+    /// Verifies: REQ-REPLICATION-1. Technique: boundary, fault-injection. Oracle: specification.
     #[test]
     fn a_confirmation_answered_after_its_belief_ended_promotes_nothing() {
-        let mut a = agent("a");
-        let view = held_by_a(false, None, None);
-        assert_eq!(a.observed(&view, at(5)).len(), 1);
+        let view = held_by_a(false);
+        let mut a = confirming("a", &view, at(5));
         // Frozen between the write and its answer, past the belief it bought.
         let late = at(5).later_by(Timing::STANDARD.belief());
         assert_eq!(
@@ -1087,49 +1722,49 @@ mod tests {
         let last = Timing::STANDARD
             .belief_end(at(5))
             .uptime()
-            .checked_sub(Timing::STANDARD.watchdog)
+            .checked_sub(Timing::STANDARD.watchdog())
             .map(Moment::since_boot)
             .expect("a belief longer than the watchdog");
         let written = Answer::Written(record(Some("a"), 1, "11"));
-        let mut a = agent("a");
-        assert_eq!(a.observed(&view, at(5)).len(), 1);
+        let mut a = confirming("a", &view, at(5));
         assert_eq!(
             a.answered(at(5), &written, last.later_by(Duration::from_nanos(1))),
             Vec::new()
         );
-        let mut a = agent("a");
-        assert_eq!(a.observed(&view, at(5)).len(), 1);
+        let mut a = confirming("a", &view, at(5));
         assert_eq!(a.answered(at(5), &written, last).len(), 1);
     }
 
+    /// Verifies: REQ-REPLICATION-9. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_starting_agent_seals_its_volume_before_anything_else() {
-        let mut b = Agent::new("b", 0, Timing::STANDARD).expect("the standard is sound");
-        let view = held_by_a(true, Some(snapshot(1, 5)), None);
-        assert_eq!(b.observed(&view, at(5)), vec![Action::Seal]);
-        assert_eq!(b.state(), &State::Sealing);
-        // Nothing read counts while it seals, but its watchdog is pinged.
+    fn a_starting_agent_quiesces_its_volume_before_anything_else() {
+        let mut b = Agent::new("b", 0, Timing::STANDARD);
+        let view = held_by_a(true);
+        assert_eq!(b.observed(&view, at(5)), vec![Action::Quiesce]);
+        assert_eq!(b.state(), &State::Quiescing);
+        // Nothing read counts while it quiesces, but its watchdog is pinged.
         assert_eq!(b.observed(&view, at(6)), Vec::new());
         assert_eq!(b.tick(at(6)), vec![Action::Ping]);
         assert_eq!(b.stopped(), Vec::new());
-        b.sealed();
+        assert_eq!(b.surveyed(at(6), &Survey::default(), at(6)), Vec::new());
+        b.quiesced();
         assert_eq!(b.state(), &State::Copy { seen: None });
-        b.sealed();
+        b.quiesced();
         assert_eq!(b.state(), &State::Copy { seen: None });
     }
 
+    /// Verifies: REQ-REPLICATION-2. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_sealed_agent_named_by_nobody_becomes_a_copy_and_waits() {
+    fn a_quiesced_agent_named_by_nobody_becomes_a_copy_and_waits() {
         let mut b = agent("b");
-        assert_eq!(
-            b.observed(&held_by_a(true, Some(snapshot(1, 5)), None), at(5)),
-            Vec::new()
-        );
+        assert_eq!(b.observed(&held_by_a(true), at(5)), Vec::new());
         assert!(matches!(b.state(), State::Copy { seen: Some(seen) } if seen.since == at(5)));
         assert_eq!(b.tick(at(6)), vec![Action::Ping]);
         assert_eq!(b.answered(at(6), &Answer::Lost, at(6)), Vec::new());
+        assert_eq!(b.surveyed(at(6), &Survey::default(), at(6)), Vec::new());
     }
 
+    /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-8. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn a_holder_renews_on_time_and_pings_while_its_belief_outlasts_the_watchdog() {
         let mut a = holding_a();
@@ -1152,14 +1787,12 @@ mod tests {
         assert_eq!(
             a.state(),
             &State::Holding(Held {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                },
+                generation: generation(2),
                 version: Some("v3".to_owned()),
                 belief_end: Timing::STANDARD.belief_end(at(105)),
                 last_sent: at(105),
                 waiting: None,
+                asked: None,
                 drain: None,
             })
         );
@@ -1177,44 +1810,32 @@ mod tests {
             ]
         );
         assert_eq!(a.tick(at(116)), vec![Action::Ping]);
-        let generation = Generation {
-            site: 0,
-            in_site: 2,
-        };
+        let generation = generation(2);
         assert_eq!(a.tick(at(117)), vec![Action::Fence { generation }]);
         assert_eq!(a.state(), &State::Fencing { generation });
-        // No ping until the workload is stopped; then the seal, pinged.
+        // No ping until the workload is stopped; then the quiescing, pinged.
         assert_eq!(a.tick(at(118)), Vec::new());
-        assert_eq!(
-            a.observed(&held_by_a(false, None, None), at(118)),
-            Vec::new()
-        );
-        assert_eq!(a.stopped(), vec![Action::Seal]);
+        assert_eq!(a.observed(&held_by_a(false), at(118)), Vec::new());
+        assert_eq!(a.stopped(), vec![Action::Quiesce]);
         assert_eq!(a.tick(at(118)), vec![Action::Ping]);
-        a.sealed();
+        a.quiesced();
         assert_eq!(a.state(), &State::Copy { seen: None });
     }
 
+    /// Verifies: REQ-REPLICATION-5. Technique: partition. Oracle: specification.
     #[test]
     fn a_holder_ignores_a_stale_read_of_an_older_generation() {
         let mut a = holding_a();
         for stale in [record(Some("a"), 1, "v1"), record(Some("c"), 1, "v0")] {
-            let view = View {
-                record: stale,
-                holder_lost: false,
-                copies: Vec::new(),
-            };
-            assert_eq!(a.observed(&view, at(103)), Vec::new());
             assert_eq!(
-                a.holds(),
-                Some(Generation {
-                    site: 0,
-                    in_site: 2
-                })
+                a.observed(&View::watched(stale, false), at(103)),
+                Vec::new()
             );
+            assert_eq!(a.holds(), Some(generation(2)));
         }
     }
 
+    /// Verifies: REQ-REPLICATION-1. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_holder_takes_an_answer_only_for_the_write_it_awaits() {
         let mut a = holding_a();
@@ -1235,6 +1856,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-REPLICATION-1. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_renewal_without_a_clear_answer_is_never_repeated_blind() {
         for answer in [Answer::Conflict, Answer::Lost] {
@@ -1243,28 +1865,17 @@ mod tests {
             assert_eq!(a.answered(at(105), &answer, at(105)), Vec::new());
             // Unsure of its version, it writes nothing until it read the record.
             assert_eq!(a.tick(at(110)), vec![Action::Ping]);
-            let own = View {
-                record: record(Some("a"), 2, "v3"),
-                holder_lost: false,
-                copies: Vec::new(),
-            };
-            assert_eq!(a.observed(&own, at(110)), Vec::new());
+            assert_eq!(a.observed(&own("v3"), at(110)), Vec::new());
             assert_eq!(a.tick(at(110)).len(), 2);
         }
     }
 
+    /// Verifies: REQ-REPLICATION-1. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_holder_that_sees_another_named_fences_itself_at_once() {
         let mut a = holding_a();
-        let taken = View {
-            record: record(Some("b"), 3, "v9"),
-            holder_lost: false,
-            copies: Vec::new(),
-        };
-        let generation = Generation {
-            site: 0,
-            in_site: 2,
-        };
+        let taken = View::watched(record(Some("b"), 3, "v9"), false);
+        let generation = generation(2);
         assert_eq!(
             a.observed(&taken, at(101)),
             vec![Action::Fence { generation }]
@@ -1283,8 +1894,9 @@ mod tests {
         assert_eq!(a.answered(at(105), &Answer::Lost, at(105)), Vec::new());
     }
 
+    /// Verifies: REQ-REPLICATION-4. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_drain_hands_the_volume_over_once_the_target_holds_the_final_snapshot() {
+    fn a_drain_hands_the_volume_over_once_the_target_answers_it_holds_the_final_snapshot() {
         let mut a = holding_a();
         assert_eq!(
             a.drain("a", Duration::from_secs(60), at(101)),
@@ -1310,26 +1922,27 @@ mod tests {
                 snapshot: last
             }]
         );
-        let own = |b: Option<Snapshot>| View {
-            record: record(Some("a"), 2, "v2"),
-            holder_lost: false,
-            copies: vec![reported("b", b)],
-        };
-        assert_eq!(a.observed(&own(Some(snapshot(2, 5))), at(102)), Vec::new());
+        // Its own record read, it asks the target -- once while the answer
+        // can come in time.
+        assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
+        assert_eq!(a.observed(&own("v2"), at(103)), Vec::new());
+        assert_eq!(
+            a.surveyed(at(102), &survey(&[("b", Some(snapshot(2, 5)))]), at(102)),
+            Vec::new()
+        );
+        assert_eq!(a.observed(&own("v2"), at(103)), asks(None));
         let handover = Action::Write {
             expected: "v2".to_owned(),
             record: record(Some("b"), 3, "v2"),
         };
         assert_eq!(
-            a.observed(&own(Some(last)), at(103)),
-            vec![handover.clone()]
+            a.surveyed(at(103), &survey(&[("b", Some(last))]), at(103)),
+            vec![handover]
         );
-        // Renewals wait while the handover is out.
+        // Renewals wait while the handover is out, and nobody is asked.
         assert_eq!(a.tick(at(106)), vec![Action::Ping]);
-        let generation = Generation {
-            site: 0,
-            in_site: 2,
-        };
+        assert_eq!(a.observed(&own("v2"), at(106)), Vec::new());
+        let generation = generation(2);
         assert_eq!(
             a.answered(
                 at(103),
@@ -1341,99 +1954,96 @@ mod tests {
         assert_eq!(a.state(), &State::Copy { seen: None });
         // The target confirms what names it, as a starting agent does.
         let mut b = agent("b");
-        let handed = View {
-            record: record(Some("b"), 3, "v3"),
-            holder_lost: false,
-            copies: Vec::new(),
-        };
+        let handed = View::watched(record(Some("b"), 3, "v3"), false);
         assert_eq!(b.observed(&handed, at(104)).len(), 1);
     }
 
+    /// Verifies: REQ-REPLICATION-4. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_drain_weighs_no_answer_heard_late_and_none_once_it_is_over() {
+        let pulled = survey(&[("b", Some(snapshot(2, 6)))]);
+        let mut a = draining_a(Duration::from_secs(60));
+        assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
+        let late = at(102).later_by(Timing::STANDARD.watchdog());
+        assert_eq!(a.surveyed(at(102), &pulled, late), Vec::new());
+        assert!(matches!(a.state(), State::Holding(held) if held.asked.is_none()));
+        // Asked again once the answer could no longer come in time.
+        let mut a = draining_a(Duration::from_secs(60));
+        assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
+        assert_eq!(a.observed(&own("v2"), late), asks(None));
+        // A drain restarted for its bound hands nothing over.
+        let mut a = draining_a(Duration::from_secs(3));
+        assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
+        assert_eq!(a.tick(at(105)).first(), Some(&Action::Restart));
+        assert_eq!(a.surveyed(at(102), &pulled, at(105)), Vec::new());
+        // A holder without a drain asks nobody.
+        let mut a = holding_a();
+        assert_eq!(a.observed(&own("v2"), at(102)), Vec::new());
+        // A drain still stopping its workload asks nobody either.
+        let mut a = holding_a();
+        assert_eq!(
+            a.drain("b", Duration::from_secs(60), at(101)),
+            Ok(vec![Action::Stop])
+        );
+        assert_eq!(a.observed(&own("v2"), at(102)), Vec::new());
+    }
+
+    /// Verifies: REQ-REPLICATION-4. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_handover_whose_answer_was_lost_is_settled_by_the_next_read() {
+        let pulled = survey(&[("b", Some(snapshot(2, 6)))]);
         let draining = || {
-            let mut a = holding_a();
-            assert_eq!(
-                a.drain("b", Duration::from_secs(60), at(101))
-                    .map(|actions| actions.len()),
-                Ok(1)
-            );
-            a.stopped();
-            a.snapshotted(snapshot(2, 6));
-            let own = View {
-                record: record(Some("a"), 2, "v2"),
-                holder_lost: false,
-                copies: vec![reported("b", Some(snapshot(2, 6)))],
-            };
-            assert_eq!(a.observed(&own, at(102)).len(), 1);
+            let mut a = draining_a(Duration::from_secs(60));
+            assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
+            assert_eq!(a.surveyed(at(102), &pulled, at(102)).len(), 1);
             assert_eq!(a.answered(at(102), &Answer::Lost, at(102)), Vec::new());
-            (a, own)
+            a
         };
         // Not written: the record is still its own, and the handover is
         // written again.
-        let (mut a, own) = draining();
+        let mut a = draining();
         assert!(
             matches!(a.state(), State::Holding(held) if held.drain.as_ref().is_some_and(|drain| drain.phase == Phase::Handing(snapshot(2, 6))))
         );
-        assert_eq!(a.observed(&own, at(103)).len(), 1);
+        assert_eq!(a.observed(&own("v2"), at(103)), asks(None));
+        assert_eq!(a.surveyed(at(103), &pulled, at(103)).len(), 1);
         // Written: the record names the target one generation on.
-        let (mut a, _) = draining();
-        let handed = View {
-            record: record(Some("b"), 3, "v3"),
-            holder_lost: false,
-            copies: Vec::new(),
-        };
+        let mut a = draining();
+        let handed = View::watched(record(Some("b"), 3, "v3"), false);
         assert_eq!(
             a.observed(&handed, at(103)),
             vec![Action::Demote {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: generation(2)
             }]
         );
         // Neither: another holds it, and it fences itself.
-        let (mut a, _) = draining();
-        let other = View {
-            record: record(Some("c"), 3, "v3"),
-            ..handed
-        };
+        let mut a = draining();
+        let other = View::watched(record(Some("c"), 3, "v3"), false);
         assert_eq!(
             a.observed(&other, at(103)),
             vec![Action::Fence {
-                generation: Generation {
-                    site: 0,
-                    in_site: 2
-                }
+                generation: generation(2)
             }]
         );
         // The handover is never abandoned for the bound: its outcome is open.
-        let (mut a, _) = draining();
+        let mut a = draining();
         assert!(!a.tick(at(200)).contains(&Action::Restart));
     }
 
+    /// Verifies: REQ-REPLICATION-4, REQ-REPLICATION-7. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_handover_a_renewal_outlived_returns_to_the_pull_and_its_bound() {
-        let mut a = holding_a();
+        let mut a = draining_a(Duration::from_secs(3));
+        assert_eq!(a.observed(&own("v2"), at(102)), asks(None));
         assert_eq!(
-            a.drain("b", Duration::from_secs(3), at(101)),
-            Ok(vec![Action::Stop])
+            a.surveyed(at(102), &survey(&[("b", Some(snapshot(2, 6)))]), at(102))
+                .len(),
+            1
         );
-        a.stopped();
-        a.snapshotted(snapshot(2, 6));
-        let pulled = View {
-            record: record(Some("a"), 2, "v2"),
-            holder_lost: false,
-            copies: vec![reported("b", Some(snapshot(2, 6)))],
-        };
-        assert_eq!(a.observed(&pulled, at(102)).len(), 1);
         assert_eq!(a.answered(at(102), &Answer::Lost, at(102)), Vec::new());
-        // The target reports the final snapshot no more.
-        let gone = View {
-            copies: Vec::new(),
-            ..pulled
-        };
-        assert_eq!(a.observed(&gone, at(103)), Vec::new());
+        // The target answers the final snapshot no more.
+        assert_eq!(a.observed(&own("v2"), at(103)), asks(None));
+        assert_eq!(a.surveyed(at(103), &Survey::default(), at(103)), Vec::new());
         let renewal = Action::Write {
             expected: "v2".to_owned(),
             record: record(Some("a"), 2, "v2"),
@@ -1453,11 +2063,11 @@ mod tests {
         assert_eq!(a.tick(at(106)).first(), Some(&Action::Restart));
     }
 
+    /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-7. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_write_answered_with_the_version_it_was_written_over_buys_nothing() {
         // A confirmation the API server left as it was: nothing promoted.
-        let mut a = agent("a");
-        assert_eq!(a.observed(&held_by_a(false, None, None), at(5)).len(), 1);
+        let mut a = confirming("a", &held_by_a(false), at(5));
         assert_eq!(
             a.answered(at(5), &Answer::Written(record(Some("a"), 1, "10")), at(5)),
             Vec::new()
@@ -1482,6 +2092,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-REPLICATION-7. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn a_drain_that_misses_its_bound_restarts_the_workload_where_it_was() {
         let mut a = holding_a();
@@ -1507,20 +2118,19 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-4. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_handover_is_not_written_while_a_renewal_is_out() {
-        let mut a = holding_a();
-        a.drain("b", Duration::from_secs(60), at(101))
-            .expect("holding");
-        a.stopped();
-        a.snapshotted(snapshot(2, 6));
+        let pulled = survey(&[("b", Some(snapshot(2, 6)))]);
+        let mut a = draining_a(Duration::from_secs(60));
         assert_eq!(a.tick(at(105)).len(), 2);
-        let own = View {
-            record: record(Some("a"), 2, "v2"),
-            holder_lost: false,
-            copies: vec![reported("b", Some(snapshot(2, 6)))],
-        };
-        assert_eq!(a.observed(&own, at(105)), Vec::new());
+        assert_eq!(a.observed(&own("v2"), at(105)), Vec::new());
+        // Answers to a question asked before the renewal went out hand
+        // nothing over while it is out.
+        let mut b = draining_a(Duration::from_secs(60));
+        assert_eq!(b.observed(&own("v2"), at(104)), asks(None));
+        assert_eq!(b.tick(at(105)).len(), 2);
+        assert_eq!(b.surveyed(at(104), &pulled, at(105)), Vec::new());
         assert_eq!(
             a.answered(
                 at(105),
@@ -1529,6 +2139,282 @@ mod tests {
             ),
             Vec::new()
         );
-        assert_eq!(a.observed(&own, at(106)).len(), 1);
+        assert_eq!(a.observed(&own("v3"), at(106)), asks(None));
+        assert_eq!(a.surveyed(at(106), &pulled, at(106)).len(), 1);
+    }
+
+    /// Verifies: REQ-REPLICATION-3. Technique: boundary, state-transition. Oracle: specification.
+    ///
+    /// An answer to a takeover's question is a promise: nothing of the
+    /// holder it named is received until [`Timing::promise`] after it --
+    /// nor of anybody within that span of the agent's start, as a node
+    /// agent started anew has forgotten what it answered.
+    #[test]
+    fn an_answer_to_a_takeover_binds_its_machine_to_receive_nothing_of_the_holder() {
+        let promise = Timing::STANDARD.promise();
+        let just_before = |moment: Moment| {
+            Moment::since_boot(
+                moment
+                    .uptime()
+                    .checked_sub(Duration::from_nanos(1))
+                    .expect("after the boot"),
+            )
+        };
+        // Never before it started, nor within the promise of its start.
+        assert!(!Agent::new("c", 0, Timing::STANDARD).receives_from("a", at(100)));
+        let mut c = agent("c");
+        assert!(!c.receives_from("a", just_before(at(1).later_by(promise))));
+        assert!(c.receives_from("a", at(1).later_by(promise)));
+        // An answer about a takeover from `a`: nothing of `a` within the
+        // promise, the others' as before.
+        c.answering(Some("a"), at(10));
+        assert!(!c.receives_from("a", at(10)));
+        assert!(!c.receives_from("a", just_before(at(10).later_by(promise))));
+        assert!(c.receives_from("a", at(10).later_by(promise)));
+        assert!(c.receives_from("b", at(10)));
+        // A later answer binds it longer; an earlier one heard after it
+        // does not shorten it.
+        c.answering(Some("a"), at(11));
+        c.answering(Some("a"), at(10));
+        assert!(!c.receives_from("a", at(10).later_by(promise)));
+        assert!(c.receives_from("a", at(11).later_by(promise)));
+        // A question that names no holder -- a drain's, a confirmation's,
+        // a takeover of a Lease nobody held -- binds nothing.
+        c.answering(None, at(20));
+        assert!(c.receives_from("a", at(20)));
+        // Nor is a promise kept past its span by a later answer about
+        // another holder.
+        c.answering(Some("b"), at(30));
+        assert!(c.receives_from("a", at(30)));
+        assert!(!c.receives_from("b", at(30)));
+    }
+
+    /// Verifies: REQ-REPLICATION-3. Technique: boundary, state-transition. Oracle: specification.
+    ///
+    /// A takeover is promoted on its own answer only where the answer is
+    /// heard within a watchdog's interval of its question, while every
+    /// answer it weighed binds its machine; one heard later was applied at
+    /// a moment nobody knows, and is confirmed as a restart is, the
+    /// machines asked anew.
+    #[test]
+    fn a_takeover_answered_after_its_question_s_window_is_confirmed_before_it_promotes() {
+        let view = held_by_a(true);
+        let met = at(100).later_by(Timing::STANDARD.takeover_wait());
+        let window = met.later_by(Timing::STANDARD.watchdog());
+        let taken = Answer::Written(record(Some("b"), 2, "11"));
+        let wrote = || {
+            let mut b = agent("b");
+            assert_eq!(b.observed(&view, at(100)), Vec::new());
+            assert_eq!(b.observed(&view, met), asks(Some("a")));
+            let older = survey(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 5)))]);
+            assert_eq!(b.surveyed(met, &older, met).len(), 1);
+            b
+        };
+        let mut b = wrote();
+        let last = Moment::since_boot(
+            window
+                .uptime()
+                .checked_sub(Duration::from_nanos(1))
+                .expect("after the boot"),
+        );
+        assert_eq!(
+            b.answered(met, &taken, last),
+            vec![Action::Promote {
+                generation: generation(2)
+            }]
+        );
+        let mut b = wrote();
+        assert_eq!(b.answered(met, &taken, window), Vec::new());
+        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert_eq!(b.holds(), None);
+        // Its next look asks the machines before it confirms.
+        let named = View::watched(record(Some("b"), 2, "11"), false);
+        assert_eq!(b.observed(&named, window), asks(None));
+        assert_eq!(
+            b.surveyed(window, &survey(&[("b", Some(snapshot(1, 5)))]), window),
+            vec![Action::Write {
+                expected: "11".to_owned(),
+                record: record(Some("b"), 2, "11")
+            }]
+        );
+        assert_eq!(
+            b.answered(window, &Answer::Written(record(Some("b"), 2, "12")), window),
+            vec![Action::Promote {
+                generation: generation(2)
+            }]
+        );
+    }
+
+    /// Verifies: REQ-REPLICATION-3. Technique: state-transition, boundary. Oracle: specification.
+    ///
+    /// A Lease that names this machine while another reports a newer copy
+    /// -- a takeover applied after its answers' promises lapsed, behind a
+    /// copy that received meanwhile -- is never confirmed: it is left to
+    /// nobody, one generation on, for the newest to take at once; a Lease
+    /// that counts no further is left as it is.
+    #[test]
+    fn a_lease_named_to_an_older_copy_is_released_for_the_newest_to_take() {
+        let newer = survey(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 6)))]);
+        let mut b = agent("b");
+        let named = View::watched(record(Some("b"), 2, "11"), false);
+        assert_eq!(b.observed(&named, at(10)), asks(None));
+        assert_eq!(
+            b.surveyed(at(10), &newer, at(10)),
+            vec![Action::Write {
+                expected: "11".to_owned(),
+                record: record(None, 3, "11")
+            }]
+        );
+        assert_eq!(
+            b.refusal(),
+            Some(&Refusal::NewerCopy {
+                machine: "c".to_owned()
+            })
+        );
+        assert_eq!(
+            b.answered(at(10), &Answer::Written(record(None, 3, "12")), at(10)),
+            Vec::new()
+        );
+        assert_eq!(b.state(), &State::Copy { seen: None });
+        assert_eq!(b.holds(), None);
+        // The newest takes the Lease nobody holds at once.
+        let mut c = agent("c");
+        let released = View::watched(record(None, 3, "12"), false);
+        assert_eq!(c.observed(&released, at(10)), asks(None));
+        assert_eq!(
+            c.surveyed(at(10), &newer, at(10)),
+            vec![Action::Write {
+                expected: "12".to_owned(),
+                record: record(Some("c"), 4, "12")
+            }]
+        );
+        // The former holder's own final snapshot counts too: a takeover
+        // passes it over, a confirmation does not, and the Lease is left
+        // for it to take.
+        let mut b = agent("b");
+        assert_eq!(b.observed(&named, at(10)), asks(None));
+        let fenced = survey(&[("a", Some(snapshot(1, 6))), ("b", Some(snapshot(1, 5)))]);
+        assert_eq!(
+            b.surveyed(at(10), &fenced, at(10)),
+            vec![Action::Write {
+                expected: "11".to_owned(),
+                record: record(None, 3, "11")
+            }]
+        );
+        assert_eq!(
+            b.refusal(),
+            Some(&Refusal::NewerCopy {
+                machine: "a".to_owned()
+            })
+        );
+        // A spent Lease is not released; its own copy missing, not either.
+        let mut b = agent("b");
+        let spent = View::watched(record(Some("b"), i32::MAX, "11"), false);
+        assert_eq!(b.observed(&spent, at(10)), asks(None));
+        assert_eq!(b.surveyed(at(10), &newer, at(10)), Vec::new());
+        assert_eq!(b.state(), &State::Copy { seen: None });
+        let mut b = agent("b");
+        assert_eq!(b.observed(&named, at(10)), asks(None));
+        let others = survey(&[("c", Some(snapshot(1, 6)))]);
+        assert_eq!(b.surveyed(at(10), &others, at(10)), Vec::new());
+        assert_eq!(b.refusal(), Some(&Refusal::NoCopy));
+    }
+
+    /// Verifies: REQ-REPLICATION-3. Technique: state-transition. Oracle: specification.
+    ///
+    /// Why a copy did not take the volume over is kept for the node agent
+    /// to say, each refusal as the agent met it, and cleared once it takes
+    /// the volume over.
+    #[test]
+    fn the_last_refusal_is_kept_for_the_node_agent_to_say() {
+        let mut b = agent("b");
+        assert_eq!(b.refusal(), None);
+        assert_eq!(b.observed(&held_by_a(false), at(100)), Vec::new());
+        assert_eq!(
+            b.refusal(),
+            Some(&Refusal::HolderNotLost {
+                holder: "a".to_owned()
+            })
+        );
+        let view = held_by_a(true);
+        let wait = Timing::STANDARD.takeover_wait();
+        assert_eq!(b.observed(&view, at(100)), Vec::new());
+        assert_eq!(
+            b.refusal(),
+            Some(&Refusal::NotExpired {
+                seen: Duration::ZERO,
+                wait
+            })
+        );
+        // Its own answer missing: no copy, said so.
+        let met = at(100).later_by(wait);
+        assert_eq!(b.observed(&view, met), asks(Some("a")));
+        let without = survey(&[("c", Some(snapshot(1, 4)))]);
+        assert_eq!(b.surveyed(met, &without, met), Vec::new());
+        let refused = b.refusal().expect("refused");
+        assert_eq!(refused, &Refusal::NoCopy);
+        assert_eq!(
+            refused.to_string(),
+            "this machine holds no copy of the volume"
+        );
+        // A newer copy: named.
+        let next = met.later_by(Duration::from_secs(1));
+        assert_eq!(b.observed(&view, next), asks(Some("a")));
+        let newer = survey(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 6)))]);
+        assert_eq!(b.surveyed(next, &newer, next), Vec::new());
+        assert_eq!(
+            b.refusal().map(ToString::to_string),
+            Some("c reports a newer copy".to_owned())
+        );
+        // Answers heard too late: said so.
+        let then = next.later_by(Duration::from_secs(1));
+        assert_eq!(b.observed(&view, then), asks(Some("a")));
+        let late = then.later_by(Timing::STANDARD.watchdog());
+        assert_eq!(b.surveyed(then, &newer, late), Vec::new());
+        assert_eq!(
+            b.refusal().map(ToString::to_string),
+            Some("the machines' answers came too late to be weighed".to_owned())
+        );
+        // Its takeover written, the last refusal stands until it holds
+        // the volume; then nothing is refused.
+        assert_eq!(b.observed(&view, late), asks(Some("a")));
+        let older = survey(&[("b", Some(snapshot(1, 5))), ("c", Some(snapshot(1, 4)))]);
+        assert_eq!(b.surveyed(late, &older, late).len(), 1);
+        assert_eq!(b.refusal(), Some(&Refusal::Unanswered));
+        let taken = Answer::Written(record(Some("b"), 2, "11"));
+        assert_eq!(
+            b.answered(late, &taken, late),
+            vec![Action::Promote {
+                generation: generation(2)
+            }]
+        );
+        assert_eq!(b.refusal(), None);
+    }
+
+    /// Verifies: REQ-REPLICATION-4. Technique: state-transition, fault-injection. Oracle: specification.
+    ///
+    /// A drain given up for its bound and begun anew is a new drain: the
+    /// answers to the question the first one asked, heard in time, hand
+    /// nothing over while the new one has not reached its pull.
+    #[test]
+    fn answers_to_a_drain_given_up_hand_nothing_over_to_the_next() {
+        let pulled = survey(&[("b", Some(snapshot(2, 6)))]);
+        let mut a = draining_a(Duration::ZERO);
+        assert_eq!(a.observed(&own("v2"), at(101)), asks(None));
+        assert_eq!(a.tick(at(102)), vec![Action::Restart, Action::Ping]);
+        assert_eq!(
+            a.drain("b", Duration::ZERO, at(102)),
+            Ok(vec![Action::Stop])
+        );
+        assert_eq!(a.surveyed(at(101), &pulled, at(102)), Vec::new());
+        assert!(matches!(
+            a.state(),
+            State::Holding(Held {
+                drain: Some(drain),
+                asked: None,
+                waiting: None,
+                ..
+            }) if drain.phase == Phase::Stopping
+        ));
     }
 }
