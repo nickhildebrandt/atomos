@@ -810,8 +810,17 @@ impl Sandbox {
     /// What the programs of the run that just ended left running, as the
     /// inside wrote it down ([`LEFT`]): said as a notice, and kept for the
     /// build's findings ([`Sandbox::left_running`]).
+    ///
+    /// Read to a bound, as the records the coverage build copies out are: at
+    /// most `LARGEST`, a mebibyte -- thousands of lines of command lines. A
+    /// file past it is read to its last whole line within the bound, and
+    /// what lies beyond is not said.
     fn note_what_was_left(&self) {
-        let written = std::fs::read_to_string(self.work.join(LEFT)).unwrap_or_default();
+        /// The most of [`LEFT`] read after a run, in bytes: a mebibyte.
+        const LARGEST: u64 = 1 << 20;
+        let read = std::fs::File::open(self.work.join(LEFT))
+            .map_or_default(|file| read_to_a_bound(file, LARGEST));
+        let written = String::from_utf8_lossy(&read);
         self.left_running
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -3076,6 +3085,25 @@ impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
     fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error> {
         self.map_err(|error| unavailable(what, &error))
     }
+}
+
+/// What `file` holds, read to `largest` bytes at most: where it reaches the
+/// bound, to its last whole line within it, and what lies beyond is not
+/// said; nothing where it cannot be read
+/// (`Sandbox::note_what_was_left`).
+fn read_to_a_bound(file: impl std::io::Read, largest: u64) -> Vec<u8> {
+    let mut read = Vec::new();
+    if file.take(largest).read_to_end(&mut read).is_err() {
+        return Vec::new();
+    }
+    if u64::try_from(read.len()).is_ok_and(|length| length >= largest) {
+        let whole = read
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |at| at + 1);
+        read.truncate(whole);
+    }
+    read
 }
 
 #[cfg(test)]
