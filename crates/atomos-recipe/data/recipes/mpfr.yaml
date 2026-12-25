@@ -1,8 +1,9 @@
 # GNU MPFR 4.2.2, correctly rounded floating point on GMP (TSV needed_by:
 # atomos-multiprecision, raw.rs:288-293, for the Calculator, decision
-# 0131; Giac, decision 0204; MPC; GCC 16.2 as a host library). No
-# patches are published for 4.2.2 (mpfr.org/mpfr-4.2.2/, read
-# 2026-12-24).
+# 0131; Giac, decision 0204; MPC). GCC 16.2 is to take this release's
+# source into its own tree, by this recipe's name, never this library
+# (the corelibs2 brief's addendum, archreview-r65 R65-12). No patches are
+# published for 4.2.2 (mpfr.org/mpfr-4.2.2/, read 2026-12-24).
 #
 # atomos-multiprecision refuses an MPFR whose flags and caches are not
 # per thread or whose caches are shared (raw.rs:996-1020, MP-8, decision

@@ -7,7 +7,11 @@
 //! Read as a key file atomos carries and pins, it is refused unless it holds
 //! the pinned certificates alone, and a signer it verifies is a pinned key
 //! or a subkey the same file read unpinned trusts as well (decision 0024,
-//! amended 2026-12-24): a pin adds its primary and nothing else.
+//! amended 2026-12-24): a pin adds its primary and nothing else. Judged as a
+//! pinned release's keyring is -- a key's life at its signature's moment, its
+//! revocations at the check's (amended 2026-12-25) -- long after the
+//! signature, it trusts no signer it did not trust at the signature's own
+//! moment: a revocation since can only take one away.
 
 use std::time::{Duration, SystemTime};
 
@@ -32,13 +36,15 @@ const MESSAGES: [&[u8]; 3] = [SIGNED, BY_PRIMARY, BY_BOUND_SUBKEY];
 /// One run: the key file, then the messages checked against it -- which is
 /// what makes every binding and self-signature in it be checked -- and again
 /// read as a pinned key file (Q-283), by each of its pins and by all of them,
-/// which a pinned key's revocation of itself is checked by.
+/// which a pinned key's revocation of itself is checked by; then the pinned
+/// file as a pinned release's keyring, ten years on.
 fn exercise(data: &[u8]) {
     let mut keyring = Keyring::default();
     if keyring.read(data).is_err() {
         return;
     }
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_226_500);
+    let later = now + Duration::from_hours(10 * 365 * 24);
     let unpinned: Vec<Vec<String>> = MESSAGES
         .iter()
         .map(|message| {
@@ -76,6 +82,21 @@ fn exercise(data: &[u8]) {
                     "a signer {:?} that is neither a pinned key {fingerprints:?} nor one the file \
                      trusts unpinned {trusted:?}",
                     verified.signers
+                );
+            }
+        }
+        let judged = pinned.clone().when_signed();
+        for message in MESSAGES {
+            let Ok(verified) = verify(&judged, message, later) else {
+                continue;
+            };
+            for (signer, &moment) in verified.signers.iter().zip(&verified.moments) {
+                let then = SystemTime::UNIX_EPOCH + Duration::from_secs(moment);
+                let trusted_then =
+                    verify(&pinned, message, then).map_or_else(|_| Vec::new(), |held| held.signers);
+                assert!(
+                    trusted_then.contains(signer),
+                    "a signer {signer} trusted ten years on, not at its signature's moment                      {moment}: {trusted_then:?}"
                 );
             }
         }

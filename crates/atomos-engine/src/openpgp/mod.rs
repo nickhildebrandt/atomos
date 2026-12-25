@@ -110,20 +110,39 @@ fn judged(
     signed: &[u8],
     now: u32,
 ) -> Result<detached::Held, Error> {
-    let signers = keyring.signers(now);
     let mut good = Vec::new();
     let mut moments = Vec::new();
+    let mut ends = Vec::new();
     let mut why = Vec::new();
+    // The keys that may sign now, with when each stops as the keyring says
+    // it today: a renewed certificate carried since a release was signed
+    // moves its end.
+    let current = keyring.signers(now, now);
     for signature in signatures {
         if signature.kind != kind {
             return Err(Error::Malformed(format!(
                 "a signature on {what} that is not over what it is"
             )));
         }
-        let Some(key) = signers.iter().find(|key| key.named_by(signature)) else {
+        // The keys that may have made it, their lives judged where the
+        // keyring judges them: at the check's moment, or at the signature's
+        // own (`Keyring::when_signed`).
+        let at = keyring.lives_at(signature.created, now);
+        let then;
+        let trusted = if at == now {
+            &current
+        } else {
+            then = keyring.signers(at, now);
+            &then
+        };
+        let Some(maker) = trusted
+            .iter()
+            .find(|candidate| candidate.key.named_by(signature))
+        else {
             why.push(format!(
-                "{}: not a key the image trusts to sign now",
-                issuer(signature)
+                "{}: not a key the image trusts to sign {}",
+                issuer(signature),
+                keyring.judged_when()
             ));
             continue;
         };
@@ -131,6 +150,7 @@ fn judged(
             why.push(format!("{}: a digest too weak to count", issuer(signature)));
             continue;
         }
+        let key = maker.key;
         if !signature.holds_at(now) || signature.created < key.created {
             why.push(format!(
                 "{}: made at a time it cannot hold",
@@ -143,6 +163,11 @@ fn judged(
         }
         good.push(hex::encode_upper(key.fingerprint));
         moments.push(u64::from(signature.created));
+        let ending = current
+            .iter()
+            .find(|today| today.key.fingerprint == key.fingerprint)
+            .map_or(maker.ends, |today| today.ends);
+        ends.push(ending.map(u64::from));
     }
     if good.is_empty() {
         return Err(Error::Unsigned(why.join("; ")));
@@ -150,6 +175,7 @@ fn judged(
     Ok(detached::Held {
         signers: good,
         moments,
+        ends,
     })
 }
 

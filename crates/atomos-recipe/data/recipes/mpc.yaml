@@ -1,0 +1,78 @@
+# GNU MPC 1.4.1, complex numbers on MPFR and GMP (debianexit-recipes.tsv's
+# needed_by, checked: atomos-multiprecision, its #[link] of libmpc.so.3,
+# for the Calculator, decision 0131). GCC 16.2 is to take this release's
+# source into its own tree, by this recipe's name, never this library
+# (the corelibs2 brief's addendum, archreview-r65 R65-12).
+#
+# One version for the line: 1.4.1, not the recipe list's 1.3.1. GCC 16.2.0
+# asks for "MPC Library version 1.0.1 (or later)"
+# (gcc/doc/install.texi:462@releases/gcc-16.2.0); only its in-tree build
+# is documented with the version contrib/download_prerequisites fetches,
+# 1.3.1 (install.texi:470-471, download_prerequisites:32). 1.4.1 also ends
+# what atomos measured on 1.3.1: tan(1 + 15665584 i) to 11 bits took
+# 230.2 s on Debian's 1.3.1 and no measurable time on 1.4.1, the same
+# value (the corelibs block's evidence, 2026-12-24).
+#
+# Unsigned for atomos: the release is signed (mpc-1.4.1.tar.xz.sig) by
+# Andreas Enge's DSA key, and the line's one verifier checks no DSA for a
+# source it fetches (the corelibs ruling of 2026-12-24, item 3). The pin
+# below is atomos's own SHA-256 of the archive; `released` is the moment
+# the signature packet says it was made, as gpg read it on a build VM --
+# cited, not verified.
+#
+# FORMAT GAPS: the build needs --with-mpfr=<dir> and --with-gmp=<dir>
+# (configure.ac:47-57, 66-76) where MPFR and GMP are not under the plan's
+# prefix -- switches with a value, which the format refuses -- and no
+# recipe names another as its input yet, so the evidence build laid GMP
+# 6.3.0 and MPFR 4.2.2 in a sysroot of its own. --disable-static
+# (libtool's LT_INIT, configure.ac:116) is held by no conditional,
+# definition or summary line of MPC's config.log, so the plan as written
+# installs /usr/lib/libmpc.a too, which the outputs declare. MPC's own
+# options (logging, valgrind-tests) default off and reach no library code
+# from the host: there is no switch to write.
+# MPC installs its Texinfo manual (doc/Makefile.am:20) with no switch to
+# leave it out: development, never deleted. The plan's --runstatedir is
+# accepted (autoconf 2.72).
+name: mpc
+version: 1.4.1
+tag: mpc-1.4.1
+released: 2026-04-16T12:41:01Z
+licence:
+  expression: LGPL-3.0-or-later
+  verified_in: [src/mpc.h:6-10, COPYING.LESSER:1-2]
+source:
+  url: https://ftp.gnu.org/gnu/mpc/mpc-1.4.1.tar.xz
+  sha256: 91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931
+  size: 531992
+  unsigned:
+    reason: "MPC signs its releases with Andreas Enge's DSA key (AD17A21EF8AED8F1CC02DBD9F7D5C9BF765C61E3, 2048 bits), and atomos's one verifier checks no DSA for a source it fetches (the corelibs ruling of 2026-12-24, item 3): the pin is atomos's own SHA-256 of the archive"
+    announced: https://www.multiprecision.org/mpc/
+watch:
+  listing: https://ftp.gnu.org/gnu/mpc/
+  fixes_in: point
+build:
+  autotools: {}
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libmpc.so.3.4.1
+      mode: "0644"
+    - link: /usr/lib/libmpc.so.3
+      target: libmpc.so.3.4.1
+  development:
+    - file: /usr/include/mpc.h
+      mode: "0644"
+    - link: /usr/lib/libmpc.so
+      target: libmpc.so.3.4.1
+    - file: /usr/lib/pkgconfig/mpc.pc
+      mode: "0644"
+    # The FORMAT GAP above: built because --disable-static cannot be held.
+    - file: /usr/lib/libmpc.a
+      mode: "0644"
+    # libtool's archive: no switch leaves it out.
+    - file: /usr/lib/libmpc.la
+      mode: "0644"
+    - file: /usr/share/info/mpc.info
+      mode: "0644"
+      licence: GFDL-1.3-or-later

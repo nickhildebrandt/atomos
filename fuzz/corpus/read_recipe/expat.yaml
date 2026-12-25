@@ -29,9 +29,11 @@
 # to build static libraries... no` result (config.log, configure:15165 at
 # this release), or a libtool kind of record.
 #
-# The signing key expires on 2026-12-28 (four days after this recipe):
-# the verifier must decide whether a signature made before the expiry is
-# still held to it (question for the coordinator).
+# The signing key expires on 2026-12-28 (four days after this recipe). A
+# pinned release's key is judged at the moment its signature was made
+# (docs/build/recipes.md, "When a key ends"), so this release stays
+# checkable after it; the next is admitted once the renewed certificate is
+# carried.
 name: expat
 version: 2.11.0
 tag: R_2_11_0
