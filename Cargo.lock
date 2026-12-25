@@ -518,6 +518,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-intake",
  "atomos-output",
+ "atomos-qemu",
  "atomos-secret-patterns",
  "atomos-syscall-process",
  "atomos-testkit",
