@@ -29,16 +29,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
-    SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion, Unagreed,
+    SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, Unagreed,
     select_next_proto,
 };
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
 
-use super::{Error, GROUPS, Stream, server, trust, unmade, unmet};
+use super::{Error, GROUPS, Stream, VERSION, server, trust, unmade, unmet};
 use crate::Refused;
 use crate::key::{Kind, PrivateKey};
-use crate::policy::{self, TlsVersion};
+use crate::policy;
 
 /// `X509_V_ERR_CERT_NOT_YET_VALID`, OpenSSL's verdict on a certificate
 /// whose start is after the moment it is judged at, which the `openssl`
@@ -59,13 +59,6 @@ pub const NTS_PROTOCOL: &[u8] = b"ntske/1";
 /// of its length, as ALPN's list writes each protocol (RFC 7301 section
 /// 3.1).
 const OFFERED: &[u8] = b"\x07ntske/1";
-
-/// The oldest version the key exchange speaks: the policy's, TLS 1.3, as
-/// RFC 8915 section 3 requires.
-const OLDEST: SslVersion = match policy::NTS.oldest {
-    TlsVersion::Tls12 => SslVersion::TLS1_2,
-    TlsVersion::Tls13 => SslVersion::TLS1_3,
-};
 
 /// The time a server's certificate is judged at, and how, for a clock that
 /// may not be set yet (Q-244, decision 0207): the chain is verified at the
@@ -479,12 +472,13 @@ fn now() -> i64 {
         })
 }
 
-/// OpenSSL's client for the key exchange: the policy's oldest version,
-/// every client's [`GROUPS`], and [`NTS_PROTOCOL`] offered.
+/// OpenSSL's client for the key exchange: every client's [`VERSION`], TLS
+/// 1.3 alone, as RFC 8915 section 3 requires, every client's [`GROUPS`], and
+/// [`NTS_PROTOCOL`] offered.
 fn builder() -> Result<SslConnectorBuilder, Error> {
     let made = (|| {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-        builder.set_min_proto_version(Some(OLDEST))?;
+        builder.set_min_proto_version(Some(VERSION))?;
         builder.set_groups_list(GROUPS)?;
         builder.set_alpn_protos(OFFERED)?;
         Ok(builder)
@@ -500,7 +494,7 @@ mod tests {
 
     use atomos_openssl::asn1::Asn1Time;
     use atomos_openssl::bn::BigNum;
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::hash::MessageDigest;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{PKey, Private};
@@ -523,7 +517,7 @@ mod tests {
     /// from `from` to `until`, seconds since 1970: its own root.
     fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
         let curve = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("a key");
+        let key = PKey::generate_ec(&curve).expect("a key");
         let mut subject = X509NameBuilder::new().expect("a name");
         subject
             .append_entry_by_nid(Nid::COMMONNAME, name)
@@ -665,7 +659,9 @@ mod tests {
         }
         let acceptor = acceptor.build();
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         let (said, heard) = mpsc::channel();
         std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
@@ -691,8 +687,7 @@ mod tests {
 
     /// What the server of [`served`] said.
     fn heard(heard: &mpsc::Receiver<Result<Vec<u8>, String>>) -> Result<Vec<u8>, String> {
-        heard
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(heard, Timeout::Answer)
             .expect("the server ends its handshake")
     }
 
@@ -1169,7 +1164,9 @@ mod tests {
         acceptor.set_private_key(&key).expect("its key");
         let acceptor = acceptor.build();
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
             let _ = acceptor.accept(Uninterrupted::new(accepted, Timeout::Answer.duration()));
@@ -1287,7 +1284,9 @@ mod tests {
     /// handshake failed.
     fn serving_nts(server: NtsServer) -> (u16, mpsc::Receiver<Result<Vec<u8>, String>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         let (said, heard) = mpsc::channel();
         std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
