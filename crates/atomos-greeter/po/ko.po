@@ -71,9 +71,11 @@ msgstr "컴퓨터 끄기 메뉴"
 msgid "%b %-e_%R"
 msgstr "%b %-e일_%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "실패한 시도가 너무 많습니다. %s 후에 다시 시도하십시오."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "세션을 시작할 수 없습니다."
