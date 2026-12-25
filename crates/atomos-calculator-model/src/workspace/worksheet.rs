@@ -21,7 +21,7 @@
 //! | `sources`, `targets` | the units the converter last converted from, and to, one of each category it was used in |
 //! | `variable` (repeated) | the name, then `exact`, the precision in bits and the fraction `p/q`; or `float`, the precision and the real and imaginary parts in hexadecimal, as MPFR writes them to be read back exactly |
 //! | `function` (repeated) | the name, the base, the parameters joined by `;`, the expression and the description |
-//! | `calculation` (repeated) | the equation and its answer, oldest first |
+//! | `calculation` (repeated) | the equation; its answer as shown; the form the answer is shown in ([`Form::word`]: `decimal`, `improper-fraction` or `mixed-number`); `approximate` where the answer is marked "\u{2248}", its text not its value, else `exact`; and the exact value as the fraction `p/q` where the answer offers its fractions -- an exact rational that is no integer, within the display's digits -- else an empty field -- oldest first. A fraction's form is never `approximate` and always has its value |
 //!
 //! An entry left out takes its default ([`Worksheet::default`]). The file
 //! of kept windows starts with the line [`WINDOWS_HEADER`]; a `window`
@@ -55,6 +55,7 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use super::scope::MOST_FUNCTIONS;
 use super::view::View;
 use super::{BASES, WORD_SIZES};
+use crate::form::{Form, Shown};
 use crate::functions::user::{Definition, is_name_valid};
 use crate::history::Calculation;
 use crate::number::{AngleUnit, EXACT_BITS, MAXIMUM_PRECISION, MINIMUM_PRECISION, Number};
@@ -334,8 +335,9 @@ impl Worksheet {
                         .ok_or(refused)?,
                 });
             }
-            ("calculation", [equation, answer]) => {
-                self.calculations.push(Calculation::new(equation, answer));
+            ("calculation", [equation, answer, form, marker, value]) => {
+                self.calculations
+                    .push(calculation_of(equation, answer, form, marker, value).ok_or(refused)?);
             }
             _ => return Err(refused),
         }
@@ -400,11 +402,61 @@ fn windows_text_within(windows: &[KeptWindow], largest: usize) -> Option<String>
 
 /// Appends a calculation's entry.
 fn calculation_line(text: &mut String, calculation: &Calculation) {
+    let marker = if calculation.approximate {
+        "approximate"
+    } else {
+        "exact"
+    };
+    let value = calculation
+        .value
+        .as_ref()
+        .map_or_else(String::new, ToString::to_string);
     line(
         text,
         "calculation",
-        &[&calculation.equation, &calculation.answer],
+        &[
+            &calculation.equation,
+            &calculation.answer,
+            calculation.form.word(),
+            marker,
+            &value,
+        ],
     );
+}
+
+/// A calculation from its entry's fields: its form one a result is shown
+/// in, its marker `exact` or `approximate`, its value a fraction or empty;
+/// a fraction's form exact and with its value, as only such is written.
+fn calculation_of(
+    equation: &str,
+    answer: &str,
+    form: &str,
+    marker: &str,
+    value: &str,
+) -> Option<Calculation> {
+    let form = Form::of_word(form)?;
+    let approximate = match marker {
+        "exact" => false,
+        "approximate" => true,
+        _ => return None,
+    };
+    let value = if value.is_empty() {
+        None
+    } else {
+        Some(Rational::read(value).ok()?)
+    };
+    if form.is_fraction() && (approximate || value.is_none()) {
+        return None;
+    }
+    Some(Calculation::new(
+        equation,
+        Shown {
+            text: answer.to_owned(),
+            form,
+            approximate,
+        },
+        value,
+    ))
 }
 
 /// The text of the file of kept windows.
@@ -762,6 +814,7 @@ fn read_text(path: &Path) -> Result<Option<String>, Error> {
 #[cfg(test)]
 mod tests {
     use super::{KeptWindow, Worksheet, windows_text, windows_text_within};
+    use crate::form::Shown;
     use crate::history::Calculation;
 
     /// A window of tabs with these many calculations each, numbered from
@@ -776,7 +829,16 @@ mod tests {
                 .iter()
                 .map(|&count| Worksheet {
                     calculations: (0..count)
-                        .map(|number| Calculation::new(format!("{number}"), "x".repeat(100)))
+                        .map(|number| {
+                            Calculation::new(
+                                format!("{number}"),
+                                Shown {
+                                    text: "x".repeat(85),
+                                    ..Shown::default()
+                                },
+                                None,
+                            )
+                        })
                         .collect(),
                     ..Worksheet::default()
                 })
