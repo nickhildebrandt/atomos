@@ -12,7 +12,10 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
 staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
-starts the fallback rather than stopping the machine)
+starts the fallback rather than stopping the machine);
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(the administrator list on a machine of a project with a plane: from the
+register)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -105,6 +108,16 @@ starts the fallback rather than stopping the machine)
 > because it read unit files alone. PID 1 keeps what must come before
 > the real init: it still starts the machine again a minute after a failed
 > start on trial, and tells the kernel to start it again after a panic.
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): **with a plane, the writer
+> reads the administrator list from the admission register, not from the
+> image.** The list's grants, scopes, suspensions and removals are acts
+> of the register, signed in the namespace `atomos-register-<kind>`, which
+> every machine keeps as state; the writer counts only signers the
+> register has not revoked. Without a plane a project has exactly one
+> administrator (D-20261225-0852), and the writer reads the image's list
+> as below.
 
 ## Context
 

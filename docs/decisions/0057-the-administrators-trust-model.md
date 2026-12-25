@@ -7,7 +7,9 @@ builder's, as implementation details; not built (M18.17-M18.30);
 **amended 2026-12-23** (block tonightrecords; the owner, 2026-12-22 ~20:47
 and 2026-12-23 02:48): at least two administrator keys on record, a second
 key of the same person counting, the amendment below ·
-**Amended by:** Q-645 ·
+**Amended by:** Q-645;
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(the revocation list for image signatures: the admission register) ·
 **Supersedes in part:** [0001](0001-argon2-parameters.md),
 [0012](0012-the-vault-format.md) and [0019](0019-the-vault-sealed-whole.md)
 (the project vault's one passphrase and its seal),
@@ -174,3 +176,15 @@ first, a recipient of every vault entry (Q-350, [0060](0060-the-administrators-k
 wrap per key) and a signer of the administrator's acts, so that losing one
 key loses neither the vault nor the right to sign. `validate` refuses fewer
 (roadmap M18.49); the key and its passphrase are otherwise as above.
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): "the Management Server, where
+> there is one, distributes a revocation list at once" for image
+> signatures becomes the admission register: the revocation of an
+> administrator's key is an act of the register, kept by every device as
+> state, streamed to it as it is logged and asked again when stale (0379
+> items 6 and 7); the updater counts only signers the register has not
+> revoked. "A server's shell is reached only with certificates of hours"
+> becomes `sshd`'s `AuthorizedKeysCommand` answering from the register,
+> whose grant bounds the time; user certificates stay only for clients
+> outside atomos (roadmap M18.11 as amended).

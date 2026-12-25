@@ -6,7 +6,9 @@ escrow is a security act under the brake);
 [0161](0161-graded-containment.md);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
 ledger onto the one log engine, its anchor's protocol
-`atomos_ledger::anchor`)
+`atomos_ledger::anchor`);
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(the brake judged before an act is logged)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -78,6 +80,17 @@ ledger onto the one log engine, its anchor's protocol
 > data or exposure never raises it: it is the project's, raised at its
 > `administrators` line and acknowledged once in the project's file. Who
 > is counted is unchanged: the owners, who hold `full`.
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): **the brake is judged before
+> an act of the admission register is logged**, by the register's writer
+> over the register's own entries. Full administrators are never blocked by a
+> hard limit -- their acts past a limit are logged and raise the alarm and
+> the warning (the owner, D-20261224-1452) -- while an act of a signer
+> without `full` past its limit is not logged unless a second
+> administrator co-signs it. An act counts once, by its id; lock then
+> revoke of one subject counts once; the authority's consequences of an
+> act count not at all.
 
 ## Context
 
