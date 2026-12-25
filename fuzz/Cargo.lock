@@ -388,6 +388,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-compliance"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-oscal",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
@@ -886,6 +896,7 @@ dependencies = [
  "atomos-clocks-model",
  "atomos-code-coverage",
  "atomos-colour",
+ "atomos-compliance",
  "atomos-composition",
  "atomos-compositor",
  "atomos-config",
@@ -959,6 +970,7 @@ dependencies = [
  "atomos-ntp",
  "atomos-oci",
  "atomos-openraster",
+ "atomos-oscal",
  "atomos-paint",
  "atomos-password-policy",
  "atomos-pdf-font",
@@ -1587,6 +1599,15 @@ version = "0.1.0"
 dependencies = [
  "bitflags",
  "libc",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-oscal"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
