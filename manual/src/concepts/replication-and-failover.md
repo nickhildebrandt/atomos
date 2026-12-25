@@ -188,7 +188,7 @@ measured by the acceptance tests that break servers, networks and clocks.
 
 ## Related
 
-- [Data classes and the runtime-data rule](data-classes.md)
+- [Data classes and the workload-state rule](data-classes.md)
 - [Leases, self-fencing and generations](leases-and-self-fencing.md)
 - [Planned operations and outages](planned-operations-and-outages.md)
 - [Backups](backups.md)

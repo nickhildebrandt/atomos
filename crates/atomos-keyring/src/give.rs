@@ -31,7 +31,7 @@ use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
-use crate::runtime::Kept;
+use crate::device_vault::Kept;
 use crate::say;
 
 /// Where systemd asks.
@@ -48,7 +48,7 @@ pub struct Giver {
     pub table: Table,
     /// The vault the image carries.
     pub vault: Arc<Vault>,
-    /// The machine's runtime vault.
+    /// The device vault.
     pub kept: Arc<Mutex<Kept>>,
     /// What the keyring issued: the internal CA's intermediate, where the
     /// table gives it -- when it started, and again where the watch issued
@@ -276,7 +276,7 @@ fn handed(
     } else {
         let kept = giver.kept.lock().unwrap_or_else(PoisonError::into_inner);
         // A pool's key derived for the pool the table names, as it is asked
-        // for; a kept entry from the runtime vault; any other the vault's.
+        // for; a kept entry from the device vault; any other the vault's.
         if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {
             giver
                 .vault

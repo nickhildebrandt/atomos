@@ -1951,7 +1951,7 @@ mod tests {
         let serial = at.join("serial.log");
         std::fs::write(
             &serial,
-            "[    6.9] atomos-keyring[525]: the runtime vault: Permission denied\n\
+            "[    6.9] atomos-keyring[525]: the device vault: Permission denied\n\
              [    8.7] reboot: System halted\n",
         )
         .expect("written");

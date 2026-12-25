@@ -9,7 +9,7 @@ only then. A vault that does not open is never worked around: a wrong
 passphrase is asked again, anything else halts the machine with the reason on
 its console.
 
-Once it is open, the keyring opens the machine's runtime vault on the first pool
+Once it is open, the keyring opens the device vault on the first pool
 — or makes it, on a first boot — and answers: NetworkManager for the secrets
 its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
 systemd for the credentials of the units it starts — the SSH host key, which
@@ -75,7 +75,7 @@ its partner's, so the anchor has to be one that nothing but the pair's two
 members hold a certificate of. The expiry watch below watches the pair's
 root and intermediate as it watches the CA's. Held by the table's unit test
 `a_table_says_which_pair_member_s_certificate_a_unit_is_issued_and_from_where`;
-by `tests/runtime.rs`'s
+by `tests/device_vault.rs`'s
 `a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone`,
 `what_is_issued_from_two_authorities_is_valid_within_both`,
 `a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not`,
@@ -99,7 +99,7 @@ The internal CA's part and each pair member's are issued independently
 issue from it, is said at error and its names are given to nobody, while a
 member's certificate is issued all the same -- and the other way round. A
 member's certificate, its key and its authority's certificate are the one
-thing issued that is also kept: in the machine's runtime vault
+thing issued that is also kept: in the device vault
 ([decision 0033](../decisions/0033-the-runtime-vault.md)), each time they
 are issued, each as `peer_` and the entry's name, every letter, digit and
 hyphen as it is and anything else as an underscore and its two hex digits
@@ -118,9 +118,9 @@ serves without its partner, its standby not at all" -- which the member's
 Kea, wanting the keyring and given its credentials empty, decides
 ([`kea`](../modules/kea.md#a-router-pair)). A certificate issued that
 cannot be kept is said at warning, as an older one is given where a later
-one cannot be issued. On a pool the runtime vault keeps them across a
+one cannot be issued. On a pool the device vault keeps them across a
 boot; kept in memory, on a machine without one, for that boot alone. The
-runtime vault opens with a key derived from the vault, so nothing is kept
+device vault opens with a key derived from the vault, so nothing is kept
 or given where the vault does not open; that machine still halts (decision
 0031) until roadmap M7.34, which the coordinator decided on 2026-12-20
 (Q6 of the review of decision 0128): on a machine that serves networks, a
@@ -158,7 +158,7 @@ Where it issues, the keyring watches what it issued for as long as it runs
   renewed by hand.
 - **Nor is a kept certificate given for longer than it must be.** While a
   pair member is given the certificate kept from before, the watch issues
-  again at every look, keeps what it issued in the runtime vault in its
+  again at every look, keeps what it issued in the device vault in its
   place, says "issued a router pair member's certificate again, as the one
   before was the one kept, given as another could not be issued", and asks
   systemd to restart the member's Kea, which takes it as it starts. Where
@@ -227,14 +227,14 @@ start cut short in between opens the same key at the next.
 
 `/etc/systemd/system/atomos-keyring.service`, written by the keyring module
 ([keyring](../modules/keyring.md)) through the unit builder: root — what
-it reads and writes is root's, the vault, the runtime vault and the
+it reads and writes is root's, the vault, the device vault and the
 credentials systemd keeps — with nothing a root process could otherwise do.
 
 | What | Why |
 | --- | --- |
 | `CapabilityBoundingSet=`, `NoNewPrivileges=yes` | Root without capabilities: it reads and writes files root owns, and nothing else root could |
 | `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any` | The system bus and its own sockets are all it talks over: NetworkManager, and systemd where the watch restarts a unit |
-| `ProtectSystem=strict`, `ReadWritePaths=` the password agents' directory or the runtime vault alone | It writes where its way of opening and keeping needs, and nowhere else |
+| `ProtectSystem=strict`, `ReadWritePaths=` the password agents' directory or the device vault alone | It writes where its way of opening and keeping needs, and nowhere else |
 | `ProcSubset=pid` | Of `/proc`, the processes alone: it reads a caller's cgroup there to know which unit asks |
 | `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |
 | `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the kernel and the clock protected, private devices and `/tmp` | The rest of the baseline every unit of atomos's carries |

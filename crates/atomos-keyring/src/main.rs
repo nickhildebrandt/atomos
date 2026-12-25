@@ -13,7 +13,7 @@
 //! open is never worked around: a wrong passphrase is asked again, and
 //! anything else stops the machine with the reason on its console (§6a).
 //!
-//! Once it is open, it opens the machine's runtime vault on the first pool --
+//! Once it is open, it opens the device vault on the first pool --
 //! or makes it, on a first boot -- and answers: NetworkManager for the
 //! secrets its profiles leave to an agent (decision 0032), systemd for the
 //! credentials of the units it starts, and the units that hand it something
@@ -33,7 +33,7 @@
 //! its own, on a machine whose first pool is encrypted (Q-399): it opens the
 //! early key the pool keeps sealed in `<file>` with the vault's passphrase,
 //! taken the way the vault's is, and gives the key to the unit that loads it
-//! into the runtime vault's and the journal's datasets -- and the passphrase
+//! into the device vault's and the journal's datasets -- and the passphrase
 //! a person typed to the keyring, so that they type it once
 //! ([`atomos_keyring::early`]).
 //!
@@ -57,8 +57,8 @@ use atomos_cryptography::password::Cost;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_keyring::credentials::{self, TABLES};
+use atomos_keyring::device_vault::{self, Kept, MARKS, Place};
 use atomos_keyring::periods::Periods;
-use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{
     PROCESSES, VAULT, early, give, issue, keep, networkmanager, say, sealed, watch,
@@ -79,7 +79,7 @@ const EARLY_PRIVATE: &str = "/run/atomos-early";
 const ASKED: &str = "atomos: the passphrase of this machine's vault";
 
 /// The filesystem a pool is, as the kernel calls it -- ZFS's, `ZFS_SUPER_MAGIC`
-/// (decision 0054): a runtime vault's directory on anything else is not on
+/// (decision 0054): a device vault's directory on anything else is not on
 /// the pool.
 const ZFS: i128 = 0x2FC1_2FC1;
 
@@ -125,9 +125,9 @@ enum Failure {
     /// It names an entry the vault does not hold, which the build checked.
     #[error("the table at {TABLE} names {0}, which the vault does not hold")]
     NotHeld(String),
-    /// The runtime vault did not open, or could not be made.
+    /// The device vault did not open, or could not be made.
     #[error(transparent)]
-    Runtime(#[from] runtime::Failure),
+    DeviceVault(#[from] device_vault::Failure),
     /// A table of credentials cannot be read.
     #[error("the tables at {TABLES} cannot be read")]
     Tables(#[source] std::io::Error),
@@ -168,9 +168,9 @@ fn main() -> ExitCode {
     {
         return early_at_boot(way, Path::new(sealed), &mut systemd);
     }
-    let runtime = arguments.get(1).map(PathBuf::from);
+    let kept_in = arguments.get(1).map(PathBuf::from);
     let held = open(arguments.first().map(String::as_str), &mut systemd)
-        .and_then(|(vault, entries)| answer(vault, entries, runtime.as_deref(), &mut systemd))
+        .and_then(|(vault, entries)| answer(vault, entries, kept_in.as_deref(), &mut systemd))
         .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
@@ -545,19 +545,19 @@ fn early_given(
     early::serve(&listener, giving, until).map_err(Failure::Giving)
 }
 
-/// Opens the machine's runtime vault in `runtime` -- or in memory, where
+/// Opens the device vault in `kept_in` -- or in memory, where
 /// there is none -- and makes the sockets that give and keep its entries,
 /// then says it is ready: the vault, and what the keyring's status says now.
 fn answer(
     vault: Vault,
     entries: usize,
-    runtime: Option<&Path>,
+    kept_in: Option<&Path>,
     systemd: &mut dyn Supervisor,
 ) -> Result<(Arc<Vault>, String), Failure> {
-    let place = place(runtime, on_a_pool);
+    let place = place(kept_in, on_a_pool);
     let mut kept = Kept::open(
         place,
-        vault.runtime_key()?,
+        vault.device_vault_key()?,
         &vault,
         Some(PathBuf::from(MARKS)),
     )?;
@@ -615,17 +615,17 @@ fn answer(
     Ok((vault, open))
 }
 
-/// Where the runtime vault is kept: in `runtime`, where that is on a pool
+/// Where the device vault is kept: in `kept_in`, where that is on a pool
 /// as `pooled` finds, else in memory.
-fn place(runtime: Option<&Path>, pooled: impl Fn(&Path) -> bool) -> Place {
-    match runtime {
+fn place(kept_in: Option<&Path>, pooled: impl Fn(&Path) -> bool) -> Place {
+    match kept_in {
         // A machine with no pool keeps nothing, as it is meant to (Q-114).
         None => Place::Memory,
-        Some(directory) if pooled(directory) => Place::File(directory.join(runtime::FILE)),
+        Some(directory) if pooled(directory) => Place::File(directory.join(device_vault::FILE)),
         Some(directory) => {
             say!(
                 Priority::Warning,
-                "the runtime vault's pool is not mounted at {}: what this machine keeps -- its SSH \
+                "the device vault's pool is not mounted at {}: what this machine keeps -- its SSH \
                  host key -- is kept in memory, and is gone when it stops",
                 directory.display()
             );
@@ -706,8 +706,8 @@ mod tests {
     use std::process::ExitCode;
     use std::sync::Mutex;
 
+    use atomos_keyring::device_vault::{self, Place};
     use atomos_keyring::early;
-    use atomos_keyring::runtime::{self, Place};
     use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, Vault};
@@ -799,12 +799,12 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_vault_is_kept_on_its_pool_and_in_memory_without_one() {
-        let at = Path::new("/var/lib/atomos/runtime");
+    fn the_device_vault_is_kept_on_its_pool_and_in_memory_without_one() {
+        let at = Path::new("/var/lib/atomos-keyring/vault");
         assert_eq!(place(None, |_| true), Place::Memory);
         assert_eq!(
             place(Some(at), |_| true),
-            Place::File(at.join(runtime::FILE))
+            Place::File(at.join(device_vault::FILE))
         );
         assert_eq!(place(Some(at), |_| false), Place::Memory);
     }

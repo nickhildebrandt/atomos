@@ -526,7 +526,7 @@ WantedBy=local-fs.target
 # Written by atomos: the mount at /var/lib/atomos-keyring/vault.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=This machine's runtime vault, on its first pool (Q-128)
+Description=The device vault, on this machine's first pool (Q-128)
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 

@@ -149,7 +149,7 @@ oracles, ready for the engine.
   (`gw-a.office.example.com`) -- Kea checks no name; the authority is what
   counts
   (`peer`, [atomos-keyring](../boot/atomos-keyring.md)), and keeps it in
-  the machine's runtime vault, giving the one kept where it cannot issue
+  the device vault, giving the one kept where it cannot issue
   another.
 - **Without its certificate** (F11, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)):
   the unit wants the keyring and never requires it, and each credential

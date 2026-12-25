@@ -15,8 +15,8 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{
-    CARRIED, KEYRING_UNIT, OPEN_UNIT, PROGRAM, REFUSED, RUNTIME_DATASET, RUNTIME_MOUNT, SEAL_UNIT,
-    SEALED, STAGED, Unlock,
+    CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYRING_UNIT, OPEN_UNIT, PROGRAM, REFUSED,
+    SEAL_UNIT, SEALED, STAGED, Unlock,
 };
 
 /// What `vault:not_opened_halts` asks: the keyring's unit stops the machine
@@ -126,8 +126,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 format!(
                     "argv[]={PROGRAM} {}{} ;",
                     way.word(),
-                    if config.runtime_vault_pool().is_some() {
-                        format!(" {RUNTIME_MOUNT}")
+                    if config.device_vault_pool().is_some() {
+                        format!(" {DEVICE_VAULT_MOUNT}")
                     } else {
                         String::new()
                     }
@@ -149,30 +149,30 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             _ => None,
         });
     // What the machine keeps is kept on its state pool (Q-128): the keyring
-    // says so once it opened the runtime vault there, and not where the pool
+    // says so once it opened the device vault there, and not where the pool
     // was not mounted -- and the pool's dataset is what is mounted there.
-    if let Some(pool) = config.runtime_vault_pool() {
+    if let Some(pool) = config.device_vault_pool() {
         let origin = || Origin::declared("pools", pool.name.defined.line());
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
-            id: "vault:runtime_kept".to_owned(),
+            id: "vault:device_vault_kept".to_owned(),
             level: Level::Three,
             origin: origin(),
             check: shows("StatusText", "kept on this machine".to_owned()),
         });
         claims.push(super::mounts::answered(
-            "vault:runtime_on_pool".to_owned(),
+            "vault:device_vault_on_pool".to_owned(),
             origin(),
-            RUNTIME_MOUNT,
+            DEVICE_VAULT_MOUNT,
             "FSTYPE",
             "zfs",
         ));
         claims.push(super::mounts::answered(
-            "vault:runtime_dataset".to_owned(),
+            "vault:device_vault_dataset".to_owned(),
             origin(),
-            RUNTIME_MOUNT,
+            DEVICE_VAULT_MOUNT,
             "SOURCE",
-            &crate::schema::storage::dataset(&pool.name.value, RUNTIME_DATASET),
+            &crate::schema::storage::dataset(&pool.name.value, DEVICE_VAULT_DATASET),
         ));
     }
     if let Some((field, line)) = secret {

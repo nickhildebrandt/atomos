@@ -1081,7 +1081,7 @@ pub fn calendar(days: u64) -> String {
 pub enum Holds {
     /// The backups of its site's machines: its machine is the site's hub.
     Backups,
-    /// The machine's own state -- its journal, its runtime vault, what its
+    /// The machine's own state -- its journal, its device vault, what its
     /// services keep -- where it has several pools: a choice, written on
     /// one of them (Q-518). On a machine with one pool, its state is there,
     /// which follows.

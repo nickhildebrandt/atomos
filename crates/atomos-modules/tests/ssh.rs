@@ -719,7 +719,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
 // --- the host key (Q-128) ------------------------------------------------
 
 /// The machine `GRANTED` is, with a pool and a vault that opens at boot: one
-/// that keeps its host key, in the vault's runtime half on that pool.
+/// that keeps its host key, in the device vault on that pool.
 fn keeping() -> String {
     format!(
         "{GRANTED}pools:\n  - name: data\n    disks: 1\n    \

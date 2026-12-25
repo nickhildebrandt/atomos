@@ -15,7 +15,7 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
         "a vault at {} on the machine that runs the test",
         atomos_keyring::VAULT
     );
-    // The way alone, and with the runtime vault's place and a word more:
+    // The way alone, and with the device vault's place and a word more:
     // three words that are neither `keep` nor `early` are the unit's too.
     for words in [
         &["passphrase"][..],

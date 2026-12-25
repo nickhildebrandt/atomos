@@ -715,7 +715,7 @@ fn persistence(config: &Config) -> Decision {
             about: "persistence",
             decided: format!("on the pool {}", pool.name.value),
             because: format!(
-                "{named} has {on}, so what it keeps there -- its journal, its runtime vault, the \
+                "{named} has {on}, so what it keeps there -- its journal, its device vault, the \
                  datasets it mounts -- outlives a boot"
             ),
         };

@@ -253,7 +253,7 @@ pools:
   - name: system
     # How many disks it needs; the installer picks them. Required.
     disks: 2
-    # What it holds besides its datasets: `state`, the journal, the runtime
+    # What it holds besides its datasets: `state`, the journal, the device
     # vault and what the services keep, on one of several pools; `backups`
     # makes the machine its site's backup hub. Nothing on the one pool of a
     # machine, which holds the state.

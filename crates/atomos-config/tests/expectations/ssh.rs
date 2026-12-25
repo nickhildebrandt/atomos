@@ -462,7 +462,7 @@ const KEEPING: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
 
 #[test]
 fn a_machine_with_ssh_and_a_pool_needs_a_vault_for_its_host_key_and_one_without_none() {
-    // Q-128: the pool's runtime vault keeps the key; a machine without a pool
+    // Q-128: the pool's device vault keeps the key; a machine without a pool
     // seals it to its TPM and needs no vault for it (decision 0065).
     assert!(letting_ada_in(KEEPING).needs_a_vault_for_its_host_key());
     assert!(!letting_ada_in("").needs_a_vault_for_its_host_key());

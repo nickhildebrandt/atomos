@@ -433,7 +433,7 @@ pub enum Patience {
     /// Until the program says it is ready, whatever it waits for first: no
     /// limit, for a unit that stops the machine where it fails and whose
     /// wait no span bounds -- the keyring handed its passphrase by the
-    /// hypervisor, which waits for the runtime vault's pool beside the
+    /// hypervisor, which waits for the device vault's pool beside the
     /// derivation of its key.
     ItsReadiness,
 }
@@ -591,7 +591,7 @@ pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
     /// root directory of a filesystem it makes to the user that made it, and
     /// mounts nothing for a user but `root`: made by a user of the moment,
-    /// `/srv/home` or the runtime vault's directory would belong to a uid
+    /// `/srv/home` or the device vault's directory would belong to a uid
     /// systemd hands to the next service it starts.
     Storage,
     /// What removes the journal's files once `retention.security_evidence` has passed by

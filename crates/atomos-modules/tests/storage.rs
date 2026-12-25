@@ -632,7 +632,7 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     assert!(!journal.contains("early"), "{journal}");
 }
 
-/// An encrypted first pool: the journal's and the runtime vault's datasets
+/// An encrypted first pool: the journal's and the device vault's datasets
 /// on it need a key before the vault is open (Q-399).
 const ENCRYPTED_FIRST: &str = "\
 vault:
@@ -722,7 +722,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     );
     assert!(srv.contains("DefaultDependencies=no\n"), "{srv}");
     // Room kept for both early datasets, once the pool is imported, at
-    // every boot (Q-287): the journal's sized by the pool, the runtime
+    // every boot (Q-287): the journal's sized by the pool, the device
     // vault's 64 MiB.
     let reserve = text(
         &image,

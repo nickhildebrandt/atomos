@@ -42,7 +42,7 @@
 //!   in memory of its own, and written nowhere; its datasets are mounted
 //!   once it is loaded.
 //! - **An encrypted state pool's early key too** (Q-399): the key of the
-//!   runtime vault's and the journal's datasets, which are needed before
+//!   device vault's and the journal's datasets, which are needed before
 //!   the vault is open -- opened by the early unit the way the vault opens,
 //!   given to a unit of this module's before the local filesystems are
 //!   mounted, and written nowhere either. A key that does not load stops the
@@ -76,8 +76,8 @@ use atomos_config::schema::storage::{
     import_unit, key_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
-    CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET, RUNTIME_DIRECTORY,
-    RUNTIME_MOUNT,
+    CREDENTIAL_TABLES, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE,
+    KEYRING_DIRECTORY,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -101,7 +101,7 @@ pub const ID: ModuleId = ModuleId::new("storage");
 /// spaces.
 const POOL: &str = "pool:";
 
-/// The input the runtime vault's dataset is under, where a plain pool keeps
+/// The input the device vault's dataset is under, where a plain pool keeps
 /// it: `kept:<pool>`, saying the dataset as ZFS names it.
 const KEPT: &str = "kept:";
 
@@ -127,46 +127,46 @@ pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
 /// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
 const EARLY: &str = "early:";
 
-/// The input the runtime vault's mount is under (Q-128): the pool it is
+/// The input the device vault's mount is under (Q-128): the pool it is
 /// kept on, and `early` where its dataset is opened by the early key
 /// (Q-399) or `plain`, apart by a space.
-const RUNTIME_VAULT: &str = "runtime vault";
+const DEVICE_VAULT: &str = "device vault";
 
-/// What the runtime vault's dataset is opened by where the first pool is
+/// What the device vault's dataset is opened by where the first pool is
 /// encrypted: the early key (Q-399).
 const EARLY_KEYED: &str = "early";
 
-/// `step`, carrying where the machine keeps its runtime vault (Q-128), if
+/// `step`, carrying where the machine keeps its device vault (Q-128), if
 /// it keeps one, and writing its place and its mount.
-fn with_the_runtime_vault(step: Step, config: &Config) -> Step {
-    let Some(pool) = config.runtime_vault_pool() else {
+fn with_the_device_vault(step: Step, config: &Config) -> Step {
+    let Some(pool) = config.device_vault_pool() else {
         return step;
     };
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
-    let mount = format!("{}.mount", escaped_path(RUNTIME_MOUNT));
+    let mount = format!("{}.mount", escaped_path(DEVICE_VAULT_MOUNT));
     let keyed = if config.early_key_pool().is_some() {
         EARLY_KEYED
     } else {
         PLAIN
     };
-    step.with(RUNTIME_VAULT, format!("{} {keyed}", pool.name.value))
-        .writes(Place::path(RUNTIME_DIRECTORY))
-        .writes(Place::path(RUNTIME_MOUNT))
+    step.with(DEVICE_VAULT, format!("{} {keyed}", pool.name.value))
+        .writes(Place::path(KEYRING_DIRECTORY))
+        .writes(Place::path(DEVICE_VAULT_MOUNT))
         .writes(unit(&mount))
         .writes(unit(&format!("local-fs.target.wants/{mount}")))
 }
 
-/// The runtime vault's place (Q-128), `kept` as [`RUNTIME_VAULT`] says it: a
+/// The device vault's place (Q-128), `kept` as [`DEVICE_VAULT`] says it: a
 /// directory root's alone, and in it the mount of its dataset, at boot, once
 /// the pool is imported -- by its unit, which has a time limit of its own
 /// (decision 0054) -- and, where it is opened by the early key, once that is
 /// loaded (Q-399): never a key the vault derives, which the keyring the
 /// mount is for gives. Among the local filesystems, and nothing on it run.
-fn runtime_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
+fn device_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
     let Some((pool, keyed)) = kept.split_once(' ') else {
-        return Err(unplanned("a runtime vault said without its pool"));
+        return Err(unplanned("a device vault said without its pool"));
     };
-    for directory in [RUNTIME_DIRECTORY, RUNTIME_MOUNT] {
+    for directory in [KEYRING_DIRECTORY, DEVICE_VAULT_MOUNT] {
         image
             .directory(directory, 0o700, atomos_modulekit::rootfs::Owner::ROOT)
             .map_err(|error| Error::tree(ID, format!("making {directory}"), error))?;
@@ -178,12 +178,12 @@ fn runtime_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
     systemd::dataset(
         image,
         &systemd::Dataset {
-            name: dataset(pool, RUNTIME_DATASET),
-            path: RUNTIME_MOUNT.to_owned(),
+            name: dataset(pool, DEVICE_VAULT_DATASET),
+            path: DEVICE_VAULT_MOUNT.to_owned(),
             options: vec!["noexec".to_owned()],
             needs,
             keyed: false,
-            because: "This machine's runtime vault, on its first pool (Q-128)".to_owned(),
+            because: "The device vault, on this machine's first pool (Q-128)".to_owned(),
         },
     )
 }
@@ -355,15 +355,15 @@ fn pools(config: &Config) -> Option<Step> {
         step = with_pool(step, pool);
     }
     if let Some(pool) = config
-        .runtime_vault_pool()
+        .device_vault_pool()
         .filter(|pool| !pool.is_encrypted())
     {
         step = step.with(
             format!("{KEPT}{}", pool.name.value),
-            dataset(&pool.name.value, RUNTIME_DATASET),
+            dataset(&pool.name.value, DEVICE_VAULT_DATASET),
         );
     }
-    step = with_the_runtime_vault(step, config);
+    step = with_the_device_vault(step, config);
     if let Some(pool) = config.early_key_pool() {
         step = step
             .with(
@@ -450,7 +450,7 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
 }
 
 /// `step`, with the room the state pool keeps for the journal's and the
-/// runtime vault's datasets (Q-287), `first` the pool they are on, and the
+/// device vault's datasets (Q-287), `first` the pool they are on, and the
 /// unit that keeps it.
 fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
@@ -766,8 +766,8 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     }
     each_mounted(build.image, &datasets)?;
     step.inputs
-        .get(RUNTIME_VAULT)
-        .map_or(Ok(()), |kept| runtime_vault_mounted(build.image, kept))?;
+        .get(DEVICE_VAULT)
+        .map_or(Ok(()), |kept| device_vault_mounted(build.image, kept))?;
     owned(
         step,
         build.image,
@@ -1127,7 +1127,7 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
         .collect()
 }
 
-/// The room the journal's, the runtime vault's and the services' kept
+/// The room the journal's, the device vault's and the services' kept
 /// state's datasets keep on the state pool `pool`
 /// (Q-287, decision 0094): set as each one's `reservation` at every boot,
 /// once the pool is imported -- and where they are encrypted, `early`, once
@@ -2355,19 +2355,19 @@ esac
         );
     }
 
-    /// Where the runtime vault's mount unit is written, as systemd names a
+    /// Where the device vault's mount unit is written, as systemd names a
     /// mount by its path.
-    const RUNTIME_VAULT_MOUNT: &str = "/etc/systemd/system/var-lib-atomos\\x2dkeyring-vault.mount";
+    const DEVICE_VAULT_MOUNT: &str = "/etc/systemd/system/var-lib-atomos\\x2dkeyring-vault.mount";
 
-    /// The runtime vault of the pool `data`, keyed as `keyed` says, mounted
+    /// The device vault of the pool `data`, keyed as `keyed` says, mounted
     /// in an empty image: the image, and the mount unit as text.
-    fn runtime_vault(keyed: &str) -> (atomos_modulekit::rootfs::Rootfs, String) {
+    fn device_vault(keyed: &str) -> (atomos_modulekit::rootfs::Rootfs, String) {
         let mut image = atomos_modulekit::rootfs::Rootfs::new();
-        super::runtime_vault_mounted(&mut image, &format!("data {keyed}"))
+        super::device_vault_mounted(&mut image, &format!("data {keyed}"))
             .unwrap_or_else(|error| panic!("mounted: {}", atomos_error::said(&error)));
         let mount = String::from_utf8(
             image
-                .read(RUNTIME_VAULT_MOUNT)
+                .read(DEVICE_VAULT_MOUNT)
                 .expect("the mount unit is written")
                 .to_vec(),
         )
@@ -2375,7 +2375,7 @@ esac
         (image, mount)
     }
 
-    /// Requirement: Q-128 -- the runtime vault is the dataset
+    /// Requirement: Q-128 -- the device vault is the dataset
     /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
     /// local filesystems, executing nothing, and never waiting for a key the
     /// vault itself derives: the keyring it is for gives those. Technique:
@@ -2383,9 +2383,9 @@ esac
     /// systemd.unit(5): `What=`, `Where=`, `Type=`, `Options=`, the
     /// dependencies, and the `local-fs.target.wants/` link `[Install]` makes.
     #[test]
-    fn the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
+    fn the_device_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
         use atomos_modulekit::rootfs::{Content, Owner};
-        let (image, mount) = runtime_vault(super::PLAIN);
+        let (image, mount) = device_vault(super::PLAIN);
         for line in [
             "Requires=atomos-pool-import-data.service",
             "After=atomos-pool-import-data.service",
@@ -2426,16 +2426,16 @@ esac
         }
     }
 
-    /// Requirement: Q-399 -- on an encrypted pool the runtime vault's dataset
+    /// Requirement: Q-399 -- on an encrypted pool the device vault's dataset
     /// is opened with the early key, so its mount waits for the unit that
     /// loads it as well as the import. Technique: equivalence partitioning --
-    /// an encrypted pool -- and error guessing: a runtime vault said without
+    /// an encrypted pool -- and error guessing: a device vault said without
     /// its pool, and a file where its directory belongs. Oracle:
     /// systemd.unit(5) -- `Requires=` and `After=` list every unit,
     /// space-separated -- and Q-399 as decided.
     #[test]
-    fn on_an_encrypted_pool_the_runtime_vault_waits_for_the_early_key_too() {
-        let (_, mount) = runtime_vault(super::EARLY_KEYED);
+    fn on_an_encrypted_pool_the_device_vault_waits_for_the_early_key_too() {
+        let (_, mount) = device_vault(super::EARLY_KEYED);
         for line in [
             "Requires=atomos-pool-import-data.service atomos-early-key.service",
             "After=atomos-pool-import-data.service atomos-early-key.service",
@@ -2447,22 +2447,22 @@ esac
             );
         }
         let mut image = atomos_modulekit::rootfs::Rootfs::new();
-        assert!(super::runtime_vault_mounted(&mut image, "data").is_err());
-        assert!(!image.exists(RUNTIME_VAULT_MOUNT));
+        assert!(super::device_vault_mounted(&mut image, "data").is_err());
+        assert!(!image.exists(DEVICE_VAULT_MOUNT));
         // A file where the vault's directory belongs: refused by its path,
         // and no mount is written that would mount over it.
         let mut image = atomos_modulekit::rootfs::Rootfs::new();
         image
-            .write(super::RUNTIME_DIRECTORY, b"", 0o600)
+            .write(super::KEYRING_DIRECTORY, b"", 0o600)
             .expect("written");
         let said = atomos_error::said(
-            &super::runtime_vault_mounted(&mut image, "data plain")
+            &super::device_vault_mounted(&mut image, "data plain")
                 .expect_err("a file in the directory's place is refused"),
         );
         assert!(
-            said.contains(&format!("making {}", super::RUNTIME_DIRECTORY)),
+            said.contains(&format!("making {}", super::KEYRING_DIRECTORY)),
             "{said}"
         );
-        assert!(!image.exists(RUNTIME_VAULT_MOUNT));
+        assert!(!image.exists(DEVICE_VAULT_MOUNT));
     }
 }

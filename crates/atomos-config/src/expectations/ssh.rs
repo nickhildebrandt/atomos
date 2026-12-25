@@ -529,7 +529,7 @@ fn agent_unit() -> String {
 /// The host key `sshd` answers with: Ed25519 alone, as whatever a machine
 /// makes is as strong as it can be (Q-128) -- held by the host key agent,
 /// which `sshd` asks to sign and never holds it itself; given to the agent by
-/// the keyring from the vault's runtime half where the machine keeps one,
+/// the keyring from the device vault where the machine keeps one,
 /// with no host key left in `/etc/ssh`, and sealed to the TPM, on the ESP,
 /// where no vault keeps it.
 fn host_key(config: &Config) -> Vec<Expectation> {
@@ -593,7 +593,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
-    if let (true, Some(vault)) = (config.runtime_vault_pool().is_some(), &config.vault) {
+    if let (true, Some(vault)) = (config.device_vault_pool().is_some(), &config.vault) {
         out.push(Expectation {
             // A host key left in /etc/ssh after all.
             breaker: Breaker::Commands {

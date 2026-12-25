@@ -605,7 +605,7 @@ impl Asked<'_> {
                     "holds: state on one pool",
                 ),
                 "holds: state, twice".to_owned(),
-                "take it from all but one: the journal, the runtime vault and what the \
+                "take it from all but one: the journal, the device vault and what the \
                  services keep are on one pool",
             )),
             (0 | 1, []) | (_, [_]) => Ok(()),
@@ -623,7 +623,7 @@ impl Asked<'_> {
                     field: "pools.holds".to_owned(),
                     after: pool.name.defined.line(),
                     text: format!(
-                        "{indent}holds: state  # the journal, the runtime vault, what its \
+                        "{indent}holds: state  # the journal, the device vault, what its \
                          services keep"
                     ),
                     recommended: Some(format!("state, on {}", pool.name.value)),

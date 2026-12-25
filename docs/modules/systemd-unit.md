@@ -214,7 +214,7 @@ under a comment in the unit that says atomos decided them:
 - **A user of the moment leaves nothing behind.** Its uid is the next
   service's once it stops (`DynamicUser=` in systemd.exec(5)), so what it
   left would be that one's. ZFS gives what it makes to whoever makes it;
-  stage 3 of 6004d425 found the runtime vault's directory owned so, and the
+  stage 3 of 6004d425 found the device vault's directory owned so, and the
   machine halted. A dynamic user that reaches ZFS (`Device::Zfs`) or may
   write a path beside the directories systemd makes for it says why it makes
   nothing that outlasts it -- a **positive declaration**, `leaves_nothing`

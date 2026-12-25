@@ -232,14 +232,14 @@ pub fn key_unit(pool: &str) -> String {
 }
 
 /// The unit that reserves room on the state pool `pool` for the datasets
-/// the machine cannot do without -- the journal's and the runtime vault's
+/// the machine cannot do without -- the journal's and the device vault's
 /// -- so that nothing else filling the pool takes it (Q-287).
 #[must_use]
 pub fn reserve_unit(pool: &str) -> String {
     format!("atomos-pool-reserve-{pool}.service")
 }
 
-/// The room the runtime vault's dataset keeps, in bytes: the runtime vault
+/// The room the device vault's dataset keeps, in bytes: the device vault
 /// is a file of a few kilobytes, rewritten whole beside itself, and ZFS's
 /// copies of its metadata take more than it does; 64 MiB is all of that
 /// many times over, and nothing on a pool.
@@ -415,7 +415,7 @@ fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
 }
 
 /// The unit that loads the early key (Q-399) into the datasets an encrypted
-/// state pool holds for what starts before the vault opens -- the runtime
+/// state pool holds for what starts before the vault opens -- the device
 /// vault's and the journal's -- given to it as a credential by the early
 /// unit, [`super::vault::EARLY_UNIT`].
 pub const EARLY_KEY_UNIT: &str = "atomos-early-key.service";
@@ -433,7 +433,7 @@ pub fn dataset(pool: &str, name: &str) -> String {
 }
 
 /// A dataset of a pool's that atomos mounts at boot: one the configuration
-/// declares, or one of atomos's own (the journal's, the runtime vault's and
+/// declares, or one of atomos's own (the journal's, the device vault's and
 /// the services' places).
 #[derive(Debug)]
 pub struct MountedDataset<'a> {
@@ -499,7 +499,7 @@ pub enum Key {
     /// keyring once the vault is open.
     Pool,
     /// The machine's early key (Q-399): for the datasets of the state pool
-    /// that are needed before the vault is open -- the runtime vault's,
+    /// that are needed before the vault is open -- the device vault's,
     /// which the keyring opens the vault beside, and the journal's, which
     /// journald writes to before the keyring starts. Made with the pool,
     /// kept sealed the way the vault opens, never by the vault.
@@ -567,7 +567,7 @@ impl super::Config {
     /// machine starts, before the keyring that gives the pool its key can,
     /// and Kea and the threat feeds' fetcher, which the vault's secrets do
     /// not concern, keep state on the other without waiting for it.
-    /// Not the runtime vault's, which the keyring's unit mounts (Q-128), and
+    /// Not the device vault's, which the keyring's unit mounts (Q-128), and
     /// which has the early key too ([`Self::early_datasets`]).
     #[must_use]
     pub fn datasets(&self) -> Vec<MountedDataset<'_>> {
@@ -636,7 +636,7 @@ impl super::Config {
     }
 
     /// Every dataset atomos makes, pool by pool: each of [`Self::datasets`],
-    /// and the runtime vault's where the machine keeps one (Q-128), which
+    /// and the device vault's where the machine keeps one (Q-128), which
     /// the keyring's unit mounts, among the machine's own filesystems.
     #[must_use]
     pub fn made(&self) -> Vec<Made<'_>> {
@@ -650,11 +650,11 @@ impl super::Config {
                 owner: one.owner,
             })
             .collect();
-        if let Some(pool) = self.runtime_vault_pool() {
+        if let Some(pool) = self.device_vault_pool() {
             out.push(Made {
                 pool,
-                name: dataset(&pool.name.value, super::vault::RUNTIME_DATASET),
-                path: super::vault::RUNTIME_MOUNT,
+                name: dataset(&pool.name.value, super::vault::DEVICE_VAULT_DATASET),
+                path: super::vault::DEVICE_VAULT_MOUNT,
                 owner: MADE,
             });
         }
@@ -663,7 +663,7 @@ impl super::Config {
 
     /// The datasets of the pool `pool` its backup takes (M19.6), each with
     /// where it is mounted, in the order [`Self::datasets`] gives them:
-    /// every one atomos mounts from it, and the runtime vault's where the
+    /// every one atomos mounts from it, and the device vault's where the
     /// pool keeps it (Q-128) -- every dataset atomos makes there, so that a
     /// restore gives the machine back all it kept. None for a pool the
     /// configuration does not declare.
@@ -676,10 +676,13 @@ impl super::Config {
             .map(|one| (one.name, one.path))
             .collect();
         if self
-            .runtime_vault_pool()
+            .device_vault_pool()
             .is_some_and(|kept| kept.name.value == pool)
         {
-            out.push((super::vault::RUNTIME_DATASET, super::vault::RUNTIME_MOUNT));
+            out.push((
+                super::vault::DEVICE_VAULT_DATASET,
+                super::vault::DEVICE_VAULT_MOUNT,
+            ));
         }
         out
     }
@@ -696,7 +699,7 @@ impl super::Config {
     /// as ZFS names them, and how much: the journal's, none of its own here,
     /// which the machine sizes as a tenth of the pool, at most
     /// [`JOURNAL_RESERVATION_MOST`] (decision 0100: no field) -- the
-    /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`],
+    /// device vault's where the machine keeps one, [`KEYRING_RESERVATION`],
     /// and each place the services keep state in,
     /// its own ([`crate::state::Place::reservation`], decision 0094). None
     /// without a pool.
@@ -707,9 +710,9 @@ impl super::Config {
         };
         let name = &pool.name.value;
         let mut out = vec![(dataset(name, super::journal::DATASET), None)];
-        if self.runtime_vault_pool().is_some() {
+        if self.device_vault_pool().is_some() {
             out.push((
-                dataset(name, super::vault::RUNTIME_DATASET),
+                dataset(name, super::vault::DEVICE_VAULT_DATASET),
                 Some(KEYRING_RESERVATION),
             ));
         }
@@ -763,7 +766,7 @@ impl super::Config {
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the
     /// journal's, each place the services keep state in (decision 0094), and the
-    /// runtime vault's, which a machine with an encrypted pool always keeps,
+    /// device vault's, which a machine with an encrypted pool always keeps,
     /// as only a vault gives a pool its keys (`coherence::vault`) -- each
     /// needed before the vault is open. None where no pool has an early key.
     #[must_use]
@@ -778,7 +781,7 @@ impl super::Config {
                 .into_iter()
                 .map(|place| dataset(name, place.dataset)),
         );
-        out.push(dataset(name, super::vault::RUNTIME_DATASET));
+        out.push(dataset(name, super::vault::DEVICE_VAULT_DATASET));
         out
     }
 }
@@ -794,7 +797,7 @@ fn default_mirrored() -> Spanned<bool> {
 /// a read-only squashfs in RAM, and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
 /// record and every claim about one is read from. And the places atomos
-/// mounts datasets of its own, the journal's (Q-136), the runtime vault's (Q-128) and each place the services keep
+/// mounts datasets of its own, the journal's (Q-136), the device vault's (Q-128) and each place the services keep
 /// state in (decision 0094).
 const SYSTEM_PATHS: &[&str] = &[
     "/bin",
@@ -910,7 +913,7 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
 const RESERVED_POOL_NAMES: &[&str] = &["mirror", "raidz", "draid", "spare"];
 
 /// A name by the one grammar, and none of atomos's own: the journal and the
-/// vault's runtime half keep datasets named `atomos-` on the state pool.
+/// device vault keep datasets named `atomos-` on the state pool.
 fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
@@ -929,7 +932,7 @@ fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error
         problem: "a name atomos keeps for its own datasets".to_owned(),
         expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
-        remedy: "atomos keeps the journal and the vault's runtime half in datasets named \
+        remedy: "atomos keeps the journal and the device vault in datasets named \
                  atomos- on the pool that holds the state; name this one by what it holds"
             .to_owned(),
     }
@@ -992,7 +995,7 @@ mod tests {
 
     /// A machine whose state pool is `data`, of `disks` members `mirrored`
     /// or not, and -- where `vault` says -- encrypted with a key of the
-    /// vault's, opened at boot, so that it keeps the runtime vault there
+    /// vault's, opened at boot, so that it keeps the device vault there
     /// too.
     fn pooled((disks, mirrored): (u32, bool), vault: bool) -> crate::schema::Config {
         let encrypted = if vault { "    encrypted: true\n" } else { "" };
@@ -1087,7 +1090,7 @@ mod tests {
             let first = config.journal_pool().expect("a pool");
             assert_eq!(first.top_level_devices(), devices, "{disks} {mirrored}");
         }
-        // The journal's tenth and the runtime vault's 64 MiB: whatever the
+        // The journal's tenth and the device vault's 64 MiB: whatever the
         // layout, the least partition a pool is keeps them.
         for (layout, devices) in [((2, true), 1), ((2, false), 2), ((4, true), 2)] {
             let kept = pooled(layout, true);
@@ -1111,7 +1114,7 @@ mod tests {
             crate::schema::vm::MINIMUM_POOL
         );
         // A journal sized by the pool -- a tenth, at most 4 GiB -- fits in
-        // the least partition a pool is, and with it the runtime vault's
+        // the least partition a pool is, and with it the device vault's
         // and the 16 MiB of the clock's saved time, which every machine
         // keeps.
         let tenth = config(true);

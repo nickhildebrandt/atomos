@@ -803,7 +803,7 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
     service.after.clone_from(&service.requires);
     // A machine's: after its datasets are there, which the units that load
     // its pools' keys make at its first start -- the pool's, and the early
-    // key's, where the pool holds the journal and the runtime vault.
+    // key's, where the pool holds the journal and the device vault.
     if arguments.first().map(String::as_str) == Some("machine") {
         for pool in pools {
             service.requires.push(key_unit(pool));

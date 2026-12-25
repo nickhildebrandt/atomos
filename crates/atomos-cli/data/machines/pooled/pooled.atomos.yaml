@@ -1,6 +1,6 @@
 # A virtual machine with a pool, which gets OpenZFS, that root logs in to by
 # the key its build made. SSH on a machine with a pool keeps its host key in
-# the vault's runtime half, on the pool, so the vault opens at boot: by the
+# the device vault, on the pool, so the vault opens at boot: by the
 # passphrase its hypervisor hands it, as every test machine's does.
 
 target: vm

@@ -412,7 +412,7 @@ pub(crate) fn carried(configuration: &Path, way: &str) -> Result<String, Error> 
 /// which the project's vault keeps as `passphrase_<machine>`, made the first
 /// time: one machine's vault opens nothing of another's.
 ///
-/// Kept rather than made again: the key the machine's runtime vault on its
+/// Kept rather than made again: the key the device vault on its
 /// pool is wrapped with is derived from this vault's master key, and a new
 /// master key at every build would be a machine that cannot open what it
 /// kept.
@@ -1411,7 +1411,7 @@ mod tests {
     use atomos_cryptography::password::Cost;
     use atomos_secret::SecretBox;
     use atomos_vault::administrator::PrivateKey;
-    use atomos_vault::{Runtime, Vault, project};
+    use atomos_vault::{DeviceVault, Vault, project};
 
     use super::{
         Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
@@ -1672,7 +1672,7 @@ mod tests {
         assert_eq!(again.written, first.written);
 
         // An entry it no longer refers to goes; one changed in the project's
-        // is changed in it; and its master key -- its runtime vault's key --
+        // is changed in it; and its master key -- its device vault's key --
         // stays.
         let mut project_s = the_project_s(&project, &key);
         project_s.put("ca_root", &secret("renewed")).expect("put");
@@ -1691,11 +1691,17 @@ mod tests {
             b"renewed"
         );
         // A rebuilt machine opens what it kept on its pool.
-        let mut runtime = Runtime::create(own.runtime_key().expect("a key")).expect("made");
-        runtime.put("ssh_host", &secret("host key")).expect("put");
-        let kept_on_the_pool = runtime.written().expect("written");
-        let reopened = Runtime::open(&kept_on_the_pool, own_now.runtime_key().expect("a key"))
-            .expect("the runtime vault opens after the change");
+        let mut device_vault =
+            DeviceVault::create(own.device_vault_key().expect("a key")).expect("made");
+        device_vault
+            .put("ssh_host", &secret("host key"))
+            .expect("put");
+        let kept_on_the_pool = device_vault.written().expect("written");
+        let reopened = DeviceVault::open(
+            &kept_on_the_pool,
+            own_now.device_vault_key().expect("a key"),
+        )
+        .expect("the device vault opens after the change");
         assert!(reopened.holds("ssh_host"));
     }
 

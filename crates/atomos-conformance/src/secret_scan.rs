@@ -68,7 +68,7 @@ const KEY_DIRECTORY: &str = "atomos.project.keys/";
 /// encrypted, so a file that opens with one is one whose secrets are sealed.
 const VAULT_MAGIC: [&str; 3] = [
     "atomos vault",
-    "atomos runtime vault",
+    "atomos device vault",
     "atomos project vault",
 ];
 
@@ -1099,7 +1099,7 @@ mod tests {
         assert_eq!(found("app.txt", &text), [(2, password())]);
         let whole = "secret\tnot sealed";
         assert_eq!(found("vault", whole), [(1, whole.to_owned())]);
-        assert_eq!(found("dir/vault", "atomos runtime vault\n"), []);
+        assert_eq!(found("dir/vault", "atomos device vault\n"), []);
         assert_eq!(found("vaults", whole), []);
     }
 

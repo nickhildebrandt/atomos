@@ -618,12 +618,12 @@ impl Config {
             .collect()
     }
 
-    /// The pool this machine keeps its runtime vault on (Q-128): the one
+    /// The pool this machine keeps its device vault on (Q-128): the one
     /// that holds its state ([`Config::state_holder`]), where it has a vault
     /// -- the keyring that opens it at boot is what keeps it. None for a
     /// stateless machine, and for one with no vault.
     #[must_use]
-    pub fn runtime_vault_pool(&self) -> Option<&storage::Pool> {
+    pub fn device_vault_pool(&self) -> Option<&storage::Pool> {
         self.vault.as_ref().and(self.state_holder())
     }
 
@@ -645,7 +645,7 @@ impl Config {
     }
 
     /// The pool that holds the machine's own state -- its journal, its
-    /// runtime vault, what its services keep (decision 0100): its one pool,
+    /// device vault, what its services keep (decision 0100): its one pool,
     /// and of several, the one that says `holds: state`, which a machine of
     /// several pools writes on one. None without a pool.
     #[must_use]
@@ -740,16 +740,16 @@ impl Config {
     }
 
     /// Whether this machine keeps its SSH host key sealed to its TPM on the
-    /// ESP (decision 0065): SSH on, and no runtime vault on a pool to keep
+    /// ESP (decision 0065): SSH on, and no device vault on a pool to keep
     /// it in. Such a machine's SSH step lays decision 0065's barrier, which
     /// the vault's units the TPM opens then share rather than write again.
     #[must_use]
     pub fn seals_its_host_key(&self) -> bool {
-        self.ssh.is_some() && self.runtime_vault_pool().is_none()
+        self.ssh.is_some() && self.device_vault_pool().is_none()
     }
 
     /// Whether this machine needs a vault for its SSH host key (Q-128): SSH
-    /// is on and the machine has a pool, whose runtime vault is where it
+    /// is on and the machine has a pool, whose device vault is where it
     /// keeps the key -- a vault opened at boot. Every machine's key outlives a
     /// boot: one without a pool seals it to its TPM instead (decision 0065).
     #[must_use]

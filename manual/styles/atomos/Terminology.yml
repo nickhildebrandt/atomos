@@ -11,6 +11,7 @@ swap:
   'firewall hole': 'reachable from'
   'host system': 'machine'
   'password safe': 'vault'
+  'runtime vault': 'device vault'
   'secret store': 'vault'
   'suppression': 'acknowledgement'
   'waiver': 'acknowledgement'

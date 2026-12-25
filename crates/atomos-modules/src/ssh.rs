@@ -57,7 +57,7 @@
 //!   Where the agent's key comes from is the machine's to say. One with a
 //!   pool keeps it ([Q-128](../../../docs/decisions/0033-the-runtime-vault.md)):
 //!   the first boot makes it, and the same unit hands it to the keyring once
-//!   made -- the keyring keeps it in the vault's runtime half, on the pool,
+//!   made -- the keyring keeps it in the device vault, on the pool,
 //!   and takes it from `/etc/ssh` -- and from then on systemd asks the
 //!   keyring for it whenever the agent starts, into the agent's own
 //!   credential directory, in memory (`LoadCredential=`). The unit that
@@ -209,7 +209,7 @@ const SEALING_LIMIT: &str = "1min";
 /// vault keeps no host key what systemd seals it to the TPM with.
 fn packages(config: &Config) -> Vec<&'static str> {
     let sealed = config
-        .runtime_vault_pool()
+        .device_vault_pool()
         .is_none()
         .then_some(systemd::TPM_STACK);
     std::iter::once(PACKAGE)
@@ -221,7 +221,7 @@ fn packages(config: &Config) -> Vec<&'static str> {
 /// machine keeps it in its vault: the server step's input, so that a machine
 /// that starts keeping its key there is built again.
 fn host_key(config: &Config) -> &'static str {
-    if config.runtime_vault_pool().is_some() {
+    if config.device_vault_pool().is_some() {
         "kept in the vault"
     } else {
         "sealed to the TPM"

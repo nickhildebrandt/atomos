@@ -1051,6 +1051,9 @@ crates/atomos-keyring/src/ask.rs	replace match guard read <= LONGEST with true i
 crates/atomos-keyring/src/credentials.rs	replace && with || in unit_name	1	274:58	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/credentials.rs	replace + with * in Table::read	1	142:29	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/credentials.rs	replace == with != in server_name	1	260:70	2026-12-12	9c4aa5c2
+crates/atomos-keyring/src/device_vault.rs	replace Kept::is_empty -> bool with true	1	164:9	2026-12-12	9c4aa5c2
+crates/atomos-keyring/src/device_vault.rs	replace Kept::len -> usize with 0	1	158:9	2026-12-12	9c4aa5c2
+crates/atomos-keyring/src/device_vault.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in Kept::open	1	114:31	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/issue.rs	replace Issued::is_empty -> bool with true	1	50:9	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/keep.rs	replace + with * in keep	1	165:34	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/keep.rs	replace > with >= in keep	1	179:21	2026-12-12	9c4aa5c2
@@ -1066,9 +1069,6 @@ crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::E
 crates/atomos-keyring/src/main.rs	replace on_a_pool -> bool with false	1	329:5	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace on_a_pool -> bool with true	1	329:5	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/networkmanager.rs	delete match arm Some("SaveSecrets" | "DeleteSecrets") in Agent::answer	1	115:13	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/runtime.rs	replace Kept::is_empty -> bool with true	1	164:9	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/runtime.rs	replace Kept::len -> usize with 0	1	158:9	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/runtime.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in Kept::open	1	114:31	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/watch.rs	replace || with && in intermediate	2	228:9 229:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/build.rs	replace <impl std::fmt::Debug for Build<'_>>::fmt -> std::fmt::Result with Ok(Default::default())	1	40:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/limit.rs	replace + with - in Limit::and	1	73:35	2026-12-12	9c4aa5c2

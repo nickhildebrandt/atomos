@@ -34,10 +34,10 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_keyring::credentials;
+use atomos_keyring::device_vault::{Kept, Place};
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::Issued;
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
-use atomos_keyring::runtime::{Kept, Place};
 use atomos_keyring::secrets::{self, Table};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::SecretBox;
@@ -742,11 +742,11 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
         .expect("a table");
     let kept = Kept::open(
         Place::Memory,
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         vault,
         None,
     )
-    .expect("a runtime vault");
+    .expect("a device vault");
     let giver = Giver {
         table,
         vault: Arc::clone(vault),

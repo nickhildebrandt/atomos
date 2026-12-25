@@ -82,7 +82,7 @@ fn a_pool_s_name_is_short_enough_to_name_its_disks_partitions() {
 }
 
 #[test]
-fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
+fn the_early_key_opens_the_journal_s_dataset_and_the_device_vault_s() {
     // Q-399: the datasets of an encrypted first pool needed before the
     // vault is open, as ZFS names them.
     let early = |unlock: &str, encrypted: bool| {
@@ -109,7 +109,7 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
             "data/atomos-keyring"
         ]
     );
-    // A vault the TPM opens keeps its runtime vault there as well
+    // A vault the TPM opens keeps its device vault there as well
     // (decision 0258), beside the clock's saved time.
     assert_eq!(
         early("tpm", true),
@@ -124,9 +124,9 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
 }
 
 #[test]
-fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
+fn the_state_pool_keeps_room_for_the_journal_and_the_device_vault() {
     // Q-287: the journal's sized by the machine from the pool (decision
-    // 0100: no field); the runtime vault's 64 MiB where the machine keeps
+    // 0100: no field); the device vault's 64 MiB where the machine keeps
     // one; and the clock's saved time's, which every machine keeps
     // (decision 0094).
     let reserved = |source: &str| alone(source).expect("should parse").reserved();

@@ -76,6 +76,67 @@ every rule below serves:
   its `variables` are looked up and printed into it. What the rest of atomos
   reads is the rendered text, so nothing below meets a template.
 
+## Three kinds of data
+
+What a project's administrators and people decide, and what its devices
+and services report, is of one of three kinds, and each is changed in its
+own way and in no other (Q-356, the owner, 2026-12-12):
+
+- **Configuration** is what this page rules: the project's files, YAML,
+  changed by editing them and `atomos publish`, built and tested end to
+  end before any machine runs it. A project is atomos's own project store,
+  not a Git repository (Q-491).
+- **Runtime data** are records of registered kinds -- people, groups,
+  devices, assignments to roles, VPN profiles, print rights, and kinds to
+  come -- changed online through the management API (Q-354), each change
+  acting at once and recorded in the ledger. No project file writes one.
+- **Observed state** is what devices and services report: measured, and
+  never set.
+
+**The criterion.** A change is configuration exactly when it changes an
+artefact or a rule (Q-356): an image, or what any class of device may do.
+The configuration describes atomos machines, networks and rules (Q-487).
+Among the devices atomos builds, service impact draws the line (Q-357): one
+that serves is a machine of the configuration, an ordinary client PC is
+runtime data. A device atomos does not build is runtime data even where it
+serves (Q-487), and a file names it only where another part of the
+configuration refers to it -- a printer the print service uses. Policy is
+configuration and membership is runtime data (Q-487): what a class of
+device may do is rebuilt and tested; which device belongs to a class
+already tested needs no rebuild.
+
+**The invariants.**
+
+- **Rights arise only in configuration** (Q-356): an administrator's is one
+  of the five the signed administrator list holds (Q-482, [decision
+  0096](../decisions/0096-the-administrators-rights.md)), and a person's
+  comes through a role -- roadmap M3.34's `roles`, with which role, group
+  and right are told apart.
+- **Runtime data change only through the management API**, at once, and
+  every change is recorded in the ledger (Q-354, Q-356); no API of atomos
+  changes configuration ([the API standard](../api/standard.md), API-001).
+- **Observed state is reported and measured, never set**: neither a file
+  nor an API writes it.
+- **A device's command line creates no persistent state outside
+  configuration and runtime data** (Q-354): a group made on a device is
+  refused, and the same group made through the API is allowed.
+
+**Client PCs** (Q-357, Q-486, Q-487). An ordinary client PC, which serves
+nothing, is runtime data: enrolled centrally through the management API
+with an image that exists, never given an image of its own, and an
+administrator's workstation is one. A device's record is an object of
+atomos Identity's directory, beside its people and groups (Q-486), and every
+project that provides has Identity; a project that only makes images has
+no directory (reconciliation R-40).
+
+**Outside the three kinds: what a device makes for itself** (Q-128,
+[decision 0033](../decisions/0033-the-runtime-vault.md)). Its SSH host key
+is made on the device at its first start and kept there, in its device
+vault: it is no configuration, which says only which unit may keep what
+-- the table the build writes -- no runtime data and no observed state.
+The boundary of local actions above is about what a command on a device
+makes; a device vault holds only what that table lets a unit keep.
+
 ## Words
 
 - **Keys are English words in `snake_case`**: `reachable_from`,
@@ -530,8 +591,8 @@ and M5.5 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-thro
   the public half.
 - **What must differ between devices is never made at build time for a
   class** — machine id, host keys, client certificates, WireGuard keys, the
-  runtime vault's key — and the build refuses to bake one into a class's
-  image ([Single machine or class](#single-machine-or-class)). The runtime
+  device vault's key — and the build refuses to bake one into a class's
+  image ([Single machine or class](#single-machine-or-class)). The device
   vault's key waits for the installer: until it makes each device's, a
   class's devices derive it from the one vault their image carries.
 - **Across the network, a certificate, never a password** (Q-264): what is
@@ -653,8 +714,21 @@ And the values, which are words of the language as much as the keys are:
 | `dhcp` | An address a network hands the machine | `auto` |
 | `generate` | A key the build makes, in the field that holds its public half | `auto`, `random` |
 | `installation`, `vm` | How the image reaches its machine | `pxe`, `bare_metal` |
-| `backups`, `state` | What a pool holds: the copies a backup hub pulls, or the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools | `data`, `persistence` |
+| `backups`, `state` | What a pool holds: the copies a backup hub pulls, or the machine's own state -- its journal, its device vault, what its services keep -- where it has several pools | `data`, `persistence` |
 | `tpm`, `passphrase`, `hypervisor` | How the vault opens at boot: `tpm` the one regular way (Q-405), a virtual machine's through its vTPM once M8.4 builds it, when `hypervisor` goes and `passphrase` stays the recovery path alone | `auto` |
+
+And the words for the kinds of data and what they are about, which no key
+spells and the rules use in these senses ([Three kinds of
+data](#three-kinds-of-data)):
+
+| Word | Means | Not |
+| --- | --- | --- |
+| configuration | The project's files and what they say, changed by `atomos publish`, built and tested (Q-356) | `desired state` |
+| runtime data | Records of registered kinds -- people, groups, devices, assignments to roles -- changed through the management API, at once, and recorded in the ledger (Q-356) | `dynamic configuration`, `state` (a pool's, which holds what a machine keeps), a workload's own writes (its state, which the workload-state rule bounds) |
+| observed state | What devices and services report: measured, never set (Q-356) | `actual configuration`, `state` (a pool's) |
+| machine | What a machine's file describes: one computer, a pair, or a class of them (`instances`) | `host`, `node` |
+| device | One computer an image runs on -- a single machine's, each of a pair's or of a class's -- or a thing atomos does not build. Its record in atomos Identity's directory is runtime data, the device's record (Q-486, Q-487) | `host` |
+| device vault | The vault a device keeps for itself on its first pool: what it makes, its SSH host key first, its first line `atomos device vault`, its key derived from the vault its image carries ([decision 0033](../decisions/0033-the-runtime-vault.md)) | `runtime vault`, `machine vault` (a machine's vault is the one its image carries) |
 
 ## Where each rule is held
 
@@ -668,6 +742,13 @@ And the values, which are words of the language as much as the keys are:
 | A choice written exactly where it applies, every missing one refused at once with its recommended line (D7); the standard and a consequence refused where written; a choice refused outside its home | Not yet: the reader (M3.54, the error `choice-not-written`), and its contract (M3.56): no default in the reader for a choice, the standard read only as its deviation, each with a breaker |
 | A recommended value raises no warning (D6) | Not yet: a property test over every recommendation (M3.56) |
 | No second dialect | The schema's types: what a person writes is a project file and a machine's file (`project::MachineFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
+| The three kinds of data, and each word of them in one sense | Review, as every word's sense is. In the manual, its terminology (`manual/terminology.yaml`): `device vault` is a term, and Vale, which the terminology generates its vocabulary for, holds every page to it |
+| No file writes runtime data: a group, an assignment, a device's membership of a class | The schema's types: no block has a key for one, and `client_groups`, by which a firewall or a resolver once named devices, is refused at its line with the owner's reason (`schema::removed`, `tests/spellings.rs`). Not yet: people, whom `users` holds until M3.35 leaves it to accounts that are not persons |
+| Rights arise only in configuration | The administrator list's type: a right is one of its five words, and nothing else grants one (decision 0096). A person's, through a role: M3.34's `roles`, and Identity's assignments (M6.10) |
+| Runtime data change through the management API alone, at once, recorded in the ledger; observed state is never set | Not yet: the management API and its register of kinds (M9.17, M5.108), whose contract is [the API standard](../api/standard.md) (API-001, API-002) |
+| A device's command line creates no persistent state outside configuration and runtime data | Not yet: the command line on a device (M9.14), the same command tree, where a verb that would make such state is refused ([the CLI standard](../cli/standard.md), CLI-092) |
+| A client PC, and every device atomos does not build, is runtime data | Not yet: Identity's directory of devices (M6.10, M6.11), its enrolment through the management API (M9.17) |
+| What a device makes for itself is kept on it | The keyring ([decision 0033](../decisions/0033-the-runtime-vault.md)): the device vault's file on the device's own pool, made there at its first start, its key derived on the device from the vault its image carries, and an entry kept only for a unit the build's table names (`atomos-keyring`'s `device_vault` and `keep`, and their tests). Not yet: a key of each device's own -- a class's devices derive one from the one vault their image carries until the installer makes each device's (rule 4, below) |
 | The examples write every choice that applies and nothing the standard says (D7) | Not yet: until M3.57 inverts it, a test holds every example to the reader's old defaults, which it may not write (`no_example_writes_a_default`), and every one-word default the table names to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
 | Blocks' plurals, one word for one thing | Review: a word's sense is not a program's to judge |
 | Nothing written where nothing is meant | The check, on the text, after every field's own |
@@ -679,5 +760,5 @@ And the values, which are words of the language as much as the keys are:
 | Every example follows them | Every whole configuration in the documentation is checked |
 | A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |
 | A class provides nothing, has no fixed address, ends no link | The check, as the project assembles the machine (`project::assemble`): the network's `role` and `address`, the link's `between` |
-| Nothing one device makes for itself in a class's image (rule 4) | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the runtime vault's key, which the installer makes each device's |
+| Nothing one device makes for itself in a class's image (rule 4) | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the device vault's key, which the installer makes each device's |
 | No class pulled by a backup hub (rule 5) | The derivation of the hub's machines (`project::backups`): a single machine alone |

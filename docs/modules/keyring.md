@@ -23,7 +23,7 @@ instance's domain, issued at every start from the pair's own root -- an
 entry whose name begins with `pair_`, never `ca_root` -- and the root
 itself as the anchor the partner's must chain to ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md),
 [`kea`](kea.md#a-router-pair)). It is the one thing issued that is also
-kept, in the machine's runtime vault, so that a vault that no longer holds
+kept, in the device vault, so that a vault that no longer holds
 the pair's authority, or does not issue, gives the member the one issued
 last, said as critical, rather than nothing.
 
@@ -43,7 +43,7 @@ and the engine holds no unit text of them:
 
 | Unit | What it is |
 | --- | --- |
-| `atomos-keyring.service` | `atomos-keyring <way>` -- and the runtime vault's mount point where the machine keeps one. Root's (`Root::Vault`): the vault's keys are root's, and NetworkManager, which asks it for two of them, is root (Q-120). `Type=notify`, never restarted, halting the machine where it fails, its reason on the console (decision 0031). No capability, local sockets alone (`AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any`), `@privileged` and `@resources` refused beside the baseline's call set, `PrivateDevices=yes`, its runtime directory its own (`RuntimeDirectoryMode=0700`), nothing of its memory swapped or dumped (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`). It reads which unit asks it from `/proc/<pid>`, so it runs among the machine's processes and says so (`X-AtomosMachinePIDs=`), and keeps running. Before `network-pre.target`, after `dbus.service` -- so that it stops before the system bus, its secret agent never outliving it -- wanted by `multi-user.target`; where the machine keeps a runtime vault, after its mount and wanting it -- never requiring it -- and `-/var/lib/atomos-keyring/vault` writable |
+| `atomos-keyring.service` | `atomos-keyring <way>` -- and the device vault's mount point where the machine keeps one. Root's (`Root::Vault`): the vault's keys are root's, and NetworkManager, which asks it for two of them, is root (Q-120). `Type=notify`, never restarted, halting the machine where it fails, its reason on the console (decision 0031). No capability, local sockets alone (`AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any`), `@privileged` and `@resources` refused beside the baseline's call set, `PrivateDevices=yes`, its runtime directory its own (`RuntimeDirectoryMode=0700`), nothing of its memory swapped or dumped (`MemorySwapMax=0`, `MemoryZSwapMax=0`, `LimitCORE=0`). It reads which unit asks it from `/proc/<pid>`, so it runs among the machine's processes and says so (`X-AtomosMachinePIDs=`), and keeps running. Before `network-pre.target`, after `dbus.service` -- so that it stops before the system bus, its secret agent never outliving it -- wanted by `multi-user.target`; where the machine keeps a device vault, after its mount and wanting it -- never requiring it -- and `-/var/lib/atomos-keyring/vault` writable |
 | `atomos-early-unlock.service` | Where the first pool is encrypted (Q-399): `atomos-keyring early <way>`, confined as the keyring is (`Root::EarlyKey`), before the local filesystems (`DefaultDependencies=no`), requiring and after the pool's import, before `atomos-early-key.service`; first `zfs get` reads the early key the pool keeps sealed into its runtime directory, through `/dev/zfs`, its one device |
 | `atomos-ask-password-serial.service` | Where a person types the passphrase: systemd's `systemd-tty-ask-password-agent --watch --console=/dev/ttyS0`, wanted by the keyring, where `/dev/ttyS0` is there and the kernel's console is not it (`ConditionKernelCommandLine=!console=ttyS0`). Root's (`Root::PasswordAgent`), the serial line its one device, local sockets alone, among the machine's processes as it asks whether the process behind a question is still there |
 
@@ -51,7 +51,7 @@ A passphrase the hypervisor hands over is imported by systemd from its
 SMBIOS credentials and handed to the keyring alone (`ImportCredential=atomos.vault`),
 the early unit given a minute; a person at the console is given as long as
 they take (`TimeoutStartSec=infinity`), and the keyring writes the question
-into `/run/systemd/ask-password`, the one path beside the runtime vault it
+into `/run/systemd/ask-password`, the one path beside the device vault it
 may write. What asks the keyring orders itself after it:
 [networkmanager](networkmanager.md)'s drop-in, not a `Before=` of the
 keyring's that names NetworkManager.
@@ -60,7 +60,7 @@ keyring's that names NetworkManager.
 
 None of its own. It acts on the `vault` block: with one, the libraries'
 step runs, and where the vault opens at boot, the step "Write the units that
-run atomos-keyring", carrying the inputs `unlock` (the way), `runtime vault`
+run atomos-keyring", carrying the inputs `unlock` (the way), `device vault`
 (`kept` or `none`) and, where the first pool is encrypted, `early key of`
 (that pool); without one there is no keyring, and nothing of it.
 
@@ -93,12 +93,12 @@ scores the keyring's and the early unit's under
 | A machine without a vault has no step of this module | Nothing without the block |
 | The build refuses an image without a library the keyring's binary needs (`deliver::loadable`) | What the module asks for is checked against what the program asks for, at every build |
 | `the_keyring_opens_the_vault_the_one_way_its_unit_names` | The keyring's unit for each way: `Before=network-pre.target` alone, after `dbus.service` (and the TPM's opening unit for the TPM), nothing swapped or dumped, `@privileged` and `@resources` refused, its runtime directory 0700, private devices, one `X-AtomosMachinePIDs=` line and no `PrivatePIDs=`; the hypervisor's credential imported, or the question's directory writable and no time limit for a person |
-| `where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it` | The runtime vault's mount wanted and waited for, never required; one `ReadWritePaths=` line |
+| `where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_for_it` | The device vault's mount wanted and waited for, never required; one `ReadWritePaths=` line |
 | `the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems` | The early unit's `zfs get` before its start, `/dev/zfs` its one device, a minute for the hypervisor and none for a person, no `[Install]` |
 | `a_passphrase_is_asked_on_the_serial_line_where_the_console_is_not_it` | The serial agent's two conditions, `/dev/ttyS0` its device, wanted by the keyring; none where the hypervisor hands the passphrase over |
 | `the_early_unit_is_written_where_the_first_pool_is_encrypted_alone` | The step's inputs for every way against no pool, a plain one and an encrypted one; the early unit written in the last case alone |
 | `the_units_step_writes_exactly_the_places_it_declares` | What the step declares it writes is what it writes, both ways round |
-| `systemd_analyze_scores_the_keyring_under_its_ceiling` (oracle) | The keyring's and the early unit's exposure under `KEYRING_EXPOSURE`, for both ways, with and without the runtime vault |
+| `systemd_analyze_scores_the_keyring_under_its_ceiling` (oracle) | The keyring's and the early unit's exposure under `KEYRING_EXPOSURE`, for both ways, with and without the device vault |
 
 **Derived claims**: none of its own. That the keyring started and opened the
 vault is what every claim of a secret from the vault shows on the booted

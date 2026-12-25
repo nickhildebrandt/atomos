@@ -12,7 +12,7 @@ use atomos_image::floor;
 fn the_keyring_answers_where_the_build_tells_units_it_does() {
     // What `LoadCredential=` names, and what a unit's condition asks.
     assert_eq!(atomos_keyring::give::SOCKET, vault::GIVE);
-    assert_eq!(atomos_keyring::runtime::MARKS, vault::KEPT);
+    assert_eq!(atomos_keyring::device_vault::MARKS, vault::KEPT);
     // The early unit's (Q-399): where it gives the early key, to which unit,
     // and which unit the vault's passphrase goes to.
     assert_eq!(atomos_keyring::early::SOCKET, vault::EARLY_GIVE);

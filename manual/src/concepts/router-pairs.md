@@ -145,7 +145,7 @@ Until then, the firewall's rule for the partner's address is the defence.
 ## When a member has no certificate
 
 A router's DHCP must not wait for its vault. So each member's keyring keeps
-the member's certificate, key and authority in the machine's runtime vault
+the member's certificate, key and authority in the device vault
 each time it issues them. If it cannot issue new ones at a start -- the
 vault lacks the pair's authority, say -- it gives the kept ones and reports
 this as critical in the journal. It tries again at every look of its
@@ -164,7 +164,7 @@ decides for itself:
 If both served alone, both would hand out addresses from one pool. With the
 primary alone, every client is still served, and the pair reports that it
 is not in hot standby. This keeps a router's DHCP running when its vault or
-keyring fails, but it needs a vault that opens at boot: the runtime vault
+keyring fails, but it needs a vault that opens at boot: the device vault
 is opened with a key that comes from the vault. A vault that does not open
 still stops the machine today; that is planned to change for every machine
 that serves networks.

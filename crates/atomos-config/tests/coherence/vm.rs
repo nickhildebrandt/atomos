@@ -148,7 +148,7 @@ fn every_example_a_refusal_offers_is_a_size_the_check_accepts() {
 }
 
 /// The floor under a pool's size holds what the first pool keeps (Q-287)
-/// twice over, a tenth of the pool for the journal and the runtime vault's
+/// twice over, a tenth of the pool for the journal and the device vault's
 /// 64 MiB, in what OpenZFS leaves of it: whole metaslabs, less its slop and
 /// the pool's metadata ([`atomos_config::schema::storage::reservable`]).
 #[test]

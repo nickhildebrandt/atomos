@@ -41,7 +41,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // the pool, makes the early key -- once the passphrase opens the vault
     // the image carries -- keeps it sealed under the machine's own
     // passphrase in the pool's property, and makes the journal's and the
-    // runtime vault's datasets with it, the rest with the key the vault
+    // device vault's datasets with it, the rest with the key the vault
     // derives for the pool. The start after opens the early key the pool
     // keeps the way the vault opens, loads it and mounts its two datasets,
     // opens the vault, and gives the rest its key. On both, every claim of
