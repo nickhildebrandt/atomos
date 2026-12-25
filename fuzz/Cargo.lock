@@ -555,6 +555,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-init",
  "atomos-kernel-modules",
+ "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-programs",
@@ -1044,6 +1045,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-vault",
  "atomos-version",
+ "atomos-yaml",
+ "serde",
  "thiserror",
 ]
 

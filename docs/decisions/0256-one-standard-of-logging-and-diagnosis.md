@@ -95,8 +95,17 @@ identity or fields, from its one `say` (rule 27):
   (`journal+console`) on every machine -- the keyring, whose vault that
   does not open says why there -- keeps the stream (`keep_the_stream()`,
   first in `main`): journald sends to the console what reaches it by the
-  stream, and nothing that reaches it by its socket. Its entries carry
-  their priority and no other field. A test image needs no such thing:
+  stream, and nothing that reaches it by its socket. Its plain lines carry
+  their priority and no other field. *Amended (2026-12-25, archreview-r32
+  R32-13, the coordinator's ruling):* an entry of the catalogue, or one
+  with fields of its own, it still sends to journald's socket where the
+  stream is journald's, and as text only where the socket is not there:
+  text keeps neither its `MESSAGE_ID` nor its fields, so the keyring's
+  `keyring-periods` and every program's `entries-left-out` reached
+  journald without the identity they are found by. One socket and one
+  limit per process stay. Such an entry reaches the console only as
+  journald forwards it, and a program that ends may leave it without its
+  unit, as the next paragraph states. A test image needs no such thing:
   journald forwards every entry to its console there
   (`systemd.journald.forward_to_console=1`), where the tests read the
   updater's and the test daemon's lines. A program that ends when its

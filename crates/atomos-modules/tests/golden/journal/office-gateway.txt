@@ -111,6 +111,14 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
+
+-- 7140dfc322fe44f7922280d7458c1fb8
+Subject: The periods the keyring keeps the internal CA's certificates by
+Defined-By: atomos
+
+The keyring said at its start which periods it keeps. ATOMOS_PERIODS is shipped where they are an image's own, and short where the keyring's configuration says so: the long run's, which only the image of a machine under test on the virtual clock is given. The entry's message says how long the internal CA's servers' intermediate lasts, how long before its end another is issued, and how often the watch looks.
+
+What to do: Nothing, where it says shipped, or short on a machine under test. Short anywhere else means the machine carries a keyring configuration no build of its image writes: install the image as its build made it.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

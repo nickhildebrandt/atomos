@@ -45,6 +45,10 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
+# Its configuration, the periods it keeps (Q-266), read as every file of
+# atomos is (decision 0126), into a type of its own.
+atomos-yaml = { workspace = true }
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -85,6 +85,14 @@ atomos-init = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
+# The keyring's configuration, which the test fitting writes into the image
+# of a machine under test on the virtual clock for the long run's periods
+# (Q-266): its place and its writer, the ones the keyring reads it by, as
+# the modules write the time service's file. And, in the tests, the places
+# the keyring answers at and reads from, held equal to the ones a build
+# writes into the image's units. §5 permits the edge in this direction
+# alone: the build knows what runs on the target, never the other way round.
+atomos-keyring = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
@@ -141,10 +149,6 @@ atomos-config = { features = ["recommended"], workspace = true }
 # pinned by its hashes (decisions 0046 and 0119): no network, no TLS.
 atomos-cyclonedx = { workspace = true }
 atomos-journal = { workspace = true }
-# The places the keyring answers at and reads from, held equal to the ones a
-# build writes into the image's units. §5 permits the edge in this direction
-# alone: the build knows what runs on the target, never the other way round.
-atomos-keyring = { workspace = true }
 # The name `atomos-pools` finds a pool's member by as the machine starts,
 # held equal to the one the build writes and the one a claim finds it by.
 atomos-pools = { workspace = true }

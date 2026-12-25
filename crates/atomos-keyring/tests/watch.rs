@@ -165,12 +165,13 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     let made = SystemTime::now();
     let (vault, root) = vault_with_root(made);
     let issued = Arc::new(RwLock::new(
-        issue::issued(&watched_table(), &vault, made).expect("issued"),
+        issue::issued(&watched_table(), &vault, made, Periods::Shipped).expect("issued"),
     ));
     let mut watch = Watch::new(
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
+        Periods::Shipped,
         Some(bus.address().to_owned()),
     );
     let (first, first_key) = given(&issued);
@@ -261,13 +262,25 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
     // Issued seventy days before the root ends: the intermediate ends with
     // it, and is never issued again, as another would too.
     let issued = Arc::new(RwLock::new(
-        issue::issued(&watched_table(), &vault, after(made, ten_years - 70)).expect("issued"),
+        issue::issued(
+            &watched_table(),
+            &vault,
+            after(made, ten_years - 70),
+            Periods::Shipped,
+        )
+        .expect("issued"),
     ));
     assert_eq!(
         issued.read().expect("read").validity().expect("valid").ends,
         ends
     );
-    let mut watch = Watch::new(watched_table(), vault, issued, Some(NO_BUS.to_owned()));
+    let mut watch = Watch::new(
+        watched_table(),
+        vault,
+        issued,
+        Periods::Shipped,
+        Some(NO_BUS.to_owned()),
+    );
     assert_eq!(
         lines(watch.look(after(made, ten_years - 61))),
         Vec::<String>::new()
@@ -309,9 +322,15 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
         .read("other", "give\tother.service\ttoken\ttoken\n")
         .expect("a table");
     let issued = Arc::new(RwLock::new(
-        issue::issued(&table, &vault, made).expect("nothing to issue"),
+        issue::issued(&table, &vault, made, Periods::Shipped).expect("nothing to issue"),
     ));
-    let mut watch = Watch::new(table, vault, issued, Some(NO_BUS.to_owned()));
+    let mut watch = Watch::new(
+        table,
+        vault,
+        issued,
+        Periods::Shipped,
+        Some(NO_BUS.to_owned()),
+    );
     assert_eq!(lines(watch.look(after(made, 3_700))), Vec::<String>::new());
 }
 
@@ -322,8 +341,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     let (vault, _) = vault_with_root(made);
     let lasting = |vault: &Vault| {
         Arc::new(RwLock::new(
-            issue::issued_lasting(&watched_table(), vault, made, Periods::SHORT.lasts)
-                .expect("issued"),
+            issue::issued(&watched_table(), vault, made, Periods::Short).expect("issued"),
         ))
     };
     let minutes = |minutes: u64| made + Duration::from_secs(minutes * 60);
@@ -338,14 +356,15 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
+        Periods::Short,
         Some(bus.address().to_owned()),
-    )
-    .keeping(Periods::SHORT);
+    );
     assert_eq!(lines(watch.look(minutes(10))), Vec::<String>::new());
     let mut shipped = Watch::new(
         watched_table(),
         Arc::clone(&vault),
         lasting(&vault),
+        Periods::Shipped,
         Some(bus.address().to_owned()),
     );
     let said = lines(shipped.look(minutes(10)));
@@ -378,8 +397,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     };
     let (vault, _) = vault_with_root(set);
     let issued = Arc::new(RwLock::new(
-        issue::issued_lasting(&watched_table(), &vault, ahead, Periods::SHORT.lasts)
-            .expect("issued"),
+        issue::issued(&watched_table(), &vault, ahead, Periods::Short).expect("issued"),
     ));
     let first = issued.read().expect("read").validity().expect("valid");
     assert_eq!(first.begins, seconds(ahead) - 60 * 60);
@@ -387,9 +405,9 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
+        Periods::Short,
         Some(bus.address().to_owned()),
-    )
-    .keeping(Periods::SHORT);
+    );
 
     // By the clock it was issued by, it serves on.
     assert_eq!(lines(watch.look(ahead)), Vec::<String>::new());
@@ -402,9 +420,9 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         watched_table(),
         rootless,
         Arc::clone(&issued),
+        Periods::Short,
         Some(NO_BUS.to_owned()),
-    )
-    .keeping(Periods::SHORT);
+    );
     let said = lines(unissuing.look(set));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
@@ -460,7 +478,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     let made = SystemTime::now();
     let (vault, _) = vault_with_root(made);
     let issued = Arc::new(RwLock::new(
-        issue::issued(&watched_table(), &vault, made).expect("issued"),
+        issue::issued(&watched_table(), &vault, made, Periods::Shipped).expect("issued"),
     ));
     let (first, first_key) = given(&issued);
     // The vault the watch issues from holds no root.
@@ -470,6 +488,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
         watched_table(),
         rootless,
         Arc::clone(&issued),
+        Periods::Shipped,
         Some(NO_BUS.to_owned()),
     );
     let said = lines(watch.look(after(made, 336)));
@@ -532,7 +551,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         None,
     )
     .expect("made");
-    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, 86_400);
+    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
     assert!(said.is_empty(), "{said:?}");
     let first = kept
         .get(&issue::kept_as(&certificate))
@@ -545,7 +564,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     without
         .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
         .expect("put");
-    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, 86_400);
+    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, Periods::Shipped);
     assert!(given.holds_a_kept_one());
     let issued = Arc::new(RwLock::new(given));
     let kept = Arc::new(Mutex::new(kept));
@@ -557,6 +576,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         table.clone(),
         Arc::new(without),
         Arc::clone(&issued),
+        Periods::Shipped,
         Some(bus.address().to_owned()),
     )
     .kept_in(Arc::clone(&kept));
@@ -576,6 +596,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         table,
         Arc::new(vault),
         Arc::clone(&issued),
+        Periods::Shipped,
         Some(bus.address().to_owned()),
     )
     .kept_in(Arc::clone(&kept));
@@ -645,13 +666,13 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         None,
     )
     .expect("made");
-    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, 86_400);
+    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
     assert!(said.is_empty(), "{said:?}");
     let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     without
         .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
         .expect("put");
-    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, 86_400);
+    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, Periods::Shipped);
     assert!(given.holds_a_kept_one() && given.watched());
     std::fs::remove_dir_all(&pool).expect("gone");
     let issued = Arc::new(RwLock::new(given));
@@ -659,6 +680,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         table,
         Arc::new(vault),
         Arc::clone(&issued),
+        Periods::Shipped,
         Some(bus.address().to_owned()),
     )
     .kept_in(Arc::new(Mutex::new(kept)));

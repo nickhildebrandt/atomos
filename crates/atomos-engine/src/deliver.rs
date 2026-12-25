@@ -349,12 +349,6 @@ const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1
 /// the test fitting, which a test image's command line ends with.
 const BREAKING: &str = " atomos.break";
 
-/// What makes the periods of a machine under test short, for the long run on
-/// the virtual clock (Q-266): systemd gives every unit `ATOMOS_PERIODS=short`,
-/// which the keyring times by -- the keyring's own word, which its tests hold
-/// this to.
-pub const SHORT_PERIODS: &str = " systemd.setenv=ATOMOS_PERIODS=short";
-
 /// Whether an image's command line is a test image's: what `atomos test` asks
 /// of an image it is handed, to know whether a daemon in it will answer.
 #[must_use]
@@ -1014,8 +1008,9 @@ pub struct TestParts<'a> {
     /// and asks again (Q-230): `atomos.break` on the command line.
     pub breaking: bool,
     /// Whether what the machine times by is made short, for the long run on
-    /// the virtual clock (Q-266): the keyring's periods, by the word on the
-    /// command line that has systemd give its units `ATOMOS_PERIODS=short`.
+    /// the virtual clock (Q-266): the one place a test says so, written
+    /// into the configuration of each program that keeps a period -- the
+    /// keyring's, [`atomos_keyring::configuration::FILE`], saying `short`.
     pub short: bool,
     /// The WLANs the image joins, whose access points the test stands for.
     pub aired: &'a [Aired<'a>],
@@ -2188,10 +2183,9 @@ fn fitted(
     };
     let cmdline = text(Section::Cmdline)?;
     let cmdline = format!(
-        "{}{}{}{TEST_FITTING}",
+        "{}{}{TEST_FITTING}",
         cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline),
         if parts.breaking { BREAKING } else { "" },
-        if parts.short { SHORT_PERIODS } else { "" }
     );
     let breakers = text(Section::Breakers)?;
     let mut layer = test_layer(
@@ -2205,6 +2199,18 @@ fn fitted(
         (parts.shadow, &testd.fixtures, parts.setup),
         (parts.aired, update, laid),
     )?;
+    // The long run's periods (Q-266), in the configuration of the program
+    // that keeps them, written by its own writer: nothing else says them.
+    if parts.short {
+        let keyring = atomos_keyring::configuration::Configuration {
+            periods: atomos_keyring::periods::Periods::Short,
+        };
+        layer.add(
+            &format!("{TEST_LAYER}{}", atomos_keyring::configuration::FILE),
+            0o644,
+            Content::File(keyring.written().into_bytes()),
+        )?;
+    }
     // The test's line over the image's own, where `atomos-init` reads it:
     // the test image's kernel is given the test's line, and held to it.
     layer.add(

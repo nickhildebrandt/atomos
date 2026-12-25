@@ -18,6 +18,8 @@ mod command_line;
 
 use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
+use atomos_keyring::configuration::{self, Configuration};
+use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
 
 use common::bootable::{
@@ -1214,26 +1216,45 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         !String::from_utf8_lossy(carried(&asking, Section::Cmdline).expect("a command line"))
             .contains("atomos.break")
     );
-    // The long run's short periods (Q-266): the word only where asked for.
-    let short = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts {
-            short: true,
-            ..deliver::TestParts::default()
-        },
-    )
-    .expect("a test image");
-    let said = |image: &[u8]| {
-        String::from_utf8_lossy(carried(image, Section::Cmdline).expect("a command line"))
-            .into_owned()
+}
+
+/// Verifies: REQ-VAULT-147. Technique: partition. Oracle: the keyring's
+/// own reader.
+#[test]
+fn the_long_run_s_short_periods_are_the_keyring_s_configuration_in_the_test_image_alone() {
+    // Q-266 and decision 0318: the keyring keeps the long run's short
+    // periods where its configuration says so, which the test fitting
+    // writes for a machine under test on the virtual clock, and the
+    // shipped periods otherwise. Technique: the partition of the switch
+    // (asked, not asked). Oracle: the keyring's own entry point,
+    // `Configuration::at`, reading the place the keyring reads as the test
+    // layer lays it over the root.
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let place = format!("{}{}", deliver::TEST_LAYER, configuration::FILE);
+    let kept = |short| {
+        let tested = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts {
+                short,
+                ..deliver::TestParts::default()
+            },
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let root = common::directory("periods");
+        let file = root.path().join("keyring.yaml");
+        for (name, content) in
+            entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+        {
+            if name == place {
+                std::fs::write(&file, content).expect("laid");
+            }
+        }
+        Configuration::at(&file).expect("the keyring's").periods
     };
-    assert!(
-        said(&short).contains(deliver::SHORT_PERIODS),
-        "{}",
-        said(&short)
-    );
-    assert!(!said(&asking).contains("ATOMOS_PERIODS"));
+    assert_eq!(kept(true), Periods::Short);
+    assert_eq!(kept(false), Periods::Shipped);
 }
 
 /// An image as a build lays one out, of the sections `claims` and
@@ -1876,16 +1897,6 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     };
     assert_eq!(program, "atomos-init");
     assert_eq!(Some(interpreter), named.interpreter);
-}
-
-#[test]
-fn the_long_run_s_short_periods_are_the_keyring_s_word() {
-    // Q-266: the word the test fitting writes on the command line is the one
-    // the keyring reads its short periods by.
-    assert_eq!(
-        deliver::SHORT_PERIODS.trim_start(),
-        atomos_keyring::periods::SHORT_WORD
-    );
 }
 
 #[test]

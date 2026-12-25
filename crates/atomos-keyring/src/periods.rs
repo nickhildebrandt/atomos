@@ -1,135 +1,257 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The periods the keyring keeps (Q-266): as an image ships -- a year's
-//! intermediate, renewed a month before it ends, looked at every day -- or,
-//! in the long run's test image, short ones, so that the hours of a
-//! machine's time on the virtual clock renew it several times. Short where
-//! its environment says `ATOMOS_PERIODS=short`, which systemd gives every
-//! unit where the kernel's command line says `systemd.setenv=` with it --
-//! which only the test fitting writes into an image's: an image as built
-//! never has it. Not read off `/proc/cmdline`, which the keyring's sandbox
-//! does not show it (`ProcSubset=pid`).
+//! The periods the keyring keeps (Q-266): as an image ships them -- a
+//! year's intermediate, renewed a month before it ends, looked at every
+//! day -- or the long run's short ones, so that the hours of a machine's
+//! time on the virtual clock renew it several times.
+//!
+//! Which it keeps is its configuration's to say
+//! ([`crate::configuration`]), read once at its start and handed to what
+//! issues and to the watch: nothing else chooses them, and nothing has a
+//! default of its own. The start says which in one entry of the journal's
+//! catalogue, [`KEYRING_PERIODS`], so that a machine keeping the short ones
+//! is seen to.
 
 use std::time::Duration;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::KEYRING_PERIODS;
 use atomos_vault::authority::INTERMEDIATE_DAYS;
+use serde::Deserialize;
 
-/// The variable that makes the periods short.
-pub const VARIABLE: &str = "ATOMOS_PERIODS";
-
-/// The word on the kernel's command line that has systemd give every unit
-/// [`VARIABLE`], saying `short`.
-pub const SHORT_WORD: &str = "systemd.setenv=ATOMOS_PERIODS=short";
+/// The field of the start's entry that names the periods by their word.
+pub const FIELD: FieldName = FieldName::new("ATOMOS_PERIODS");
 
 /// A day, in the seconds certificates count in.
 const DAY: i64 = 24 * 60 * 60;
 
-/// What the keyring times by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Periods {
-    /// How long the servers' intermediate lasts, in seconds from the hour
-    /// before it is issued.
-    pub lasts: i64,
-    /// How long before it ends another is issued, in seconds.
-    pub renewed: i64,
-    /// How often the watch looks.
-    pub every: Duration,
+/// An hour, in the same.
+const HOUR: i64 = 60 * 60;
+
+/// What the keyring times by: the servers' intermediate's lifetime, its
+/// renewal's lead and how often the watch looks. Read by its word alone
+/// ([`Periods::word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(try_from = "String")]
+pub enum Periods {
+    /// As an image ships them: [`INTERMEDIATE_DAYS`], renewed
+    /// [`crate::watch::RENEWED`] days before, looked at every
+    /// [`crate::watch::EVERY`].
+    #[default]
+    Shipped,
+    /// The long run's: an intermediate ending an hour after it is issued --
+    /// two from the hour before, which a clock behind still takes --
+    /// renewed five minutes before it ends, looked at every minute.
+    Short,
 }
 
 impl Periods {
-    /// As an image ships them.
-    pub const SHIPPED: Self = Self {
-        lasts: INTERMEDIATE_DAYS * DAY,
-        renewed: crate::watch::RENEWED * DAY,
-        every: crate::watch::EVERY,
-    };
+    /// Every one of them.
+    pub const ALL: [Self; 2] = [Self::Shipped, Self::Short];
 
-    /// The long run's: an intermediate ending an hour after it is issued --
-    /// two from the hour before, which a clock behind still takes -- renewed
-    /// five minutes before it ends, looked at every minute.
-    pub const SHORT: Self = Self {
-        lasts: 2 * 60 * 60,
-        renewed: 5 * 60,
-        every: Duration::from_mins(1),
-    };
-
-    /// As [`VARIABLE`] says, where it is `said`: short where it says
-    /// `short`, as shipped otherwise.
+    /// How long the servers' intermediate lasts, in seconds from the hour
+    /// before it is issued.
     #[must_use]
-    pub fn of(said: Option<&str>) -> Self {
-        if said == Some("short") {
-            Self::SHORT
-        } else {
-            Self::SHIPPED
+    pub const fn lasts(self) -> i64 {
+        match self {
+            Self::Shipped => INTERMEDIATE_DAYS * DAY,
+            Self::Short => 2 * HOUR,
         }
     }
 
-    /// As the keyring's environment says.
+    /// How long before it ends another is issued, in seconds.
     #[must_use]
-    pub fn running() -> Self {
-        Self::of(std::env::var(VARIABLE).ok().as_deref())
+    pub const fn renewed(self) -> i64 {
+        match self {
+            Self::Shipped => crate::watch::RENEWED * DAY,
+            Self::Short => 5 * 60,
+        }
+    }
+
+    /// How often the watch looks.
+    #[must_use]
+    pub const fn every(self) -> Duration {
+        match self {
+            Self::Shipped => crate::watch::EVERY,
+            Self::Short => Duration::from_mins(1),
+        }
+    }
+
+    /// The word the configuration and the start's entry name them by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Shipped => "shipped",
+            Self::Short => "short",
+        }
+    }
+
+    /// The entry the keyring's start says them in, handed to `record`: the
+    /// catalogue's [`KEYRING_PERIODS`], [`FIELD`] their word -- at info as
+    /// an image ships them, at notice where they are the long run's, which
+    /// no image as built keeps. Said at every start, whether or not a unit
+    /// is given what the keyring issues.
+    #[track_caller]
+    pub fn said(self, record: impl FnOnce(&Entry<'_>)) {
+        let (priority, which) = match self {
+            Self::Shipped => (Priority::Info, "the periods an image ships"),
+            Self::Short => (
+                Priority::Notice,
+                "the long run's short periods, as its configuration says (Q-266)",
+            ),
+        };
+        let mut sentence = format!(
+            "{}keeps {which}: the internal CA's servers' intermediate, where a unit is given \
+             one, lasts {} from the hour before it is issued, another is issued {} before it \
+             ends, and the watch looks again after {}",
+            crate::SAID_BY,
+            span(self.lasts().unsigned_abs()),
+            span(self.renewed().unsigned_abs()),
+            span(self.every().as_secs()),
+        );
+        if self == Self::Short {
+            sentence.push_str(": an image as built never keeps them");
+        }
+        let fields = [(FIELD, self.word())];
+        record(
+            &Entry::new(priority, &sentence)
+                .of(&KEYRING_PERIODS)
+                .with(&fields),
+        );
+    }
+}
+
+/// Why a word is no periods' of the keyring's.
+#[derive(Debug, thiserror::Error)]
+#[error("{0:?} names none of the periods the keyring keeps")]
+pub struct Unknown(String);
+
+impl TryFrom<String> for Periods {
+    type Error = Unknown;
+
+    /// The periods `word` names, by [`Periods::word`] alone.
+    fn try_from(word: String) -> Result<Self, Unknown> {
+        Self::ALL
+            .into_iter()
+            .find(|periods| periods.word() == word)
+            .ok_or(Unknown(word))
+    }
+}
+
+/// `seconds` as a person says a span: in days, hours or minutes where it
+/// is a whole number of them, a single one by its article.
+fn span(seconds: u64) -> String {
+    let (count, unit, article) = [
+        (DAY.unsigned_abs(), "day", "a"),
+        (HOUR.unsigned_abs(), "hour", "an"),
+        (60, "minute", "a"),
+    ]
+    .into_iter()
+    .find(|(length, _, _)| seconds.is_multiple_of(*length))
+    .map_or((seconds, "second", "a"), |(length, unit, article)| {
+        (seconds / length, unit, article)
+    });
+    if count == 1 {
+        format!("{article} {unit}")
+    } else {
+        format!("{count} {unit}s")
     }
 }
 
 // The short intermediate is renewed before it ends: it lasts longer than the
 // hour it is issued back from, by more than the renewal's lead.
-const _: () = assert!(Periods::SHORT.lasts - 60 * 60 > Periods::SHORT.renewed);
+const _: () = assert!(Periods::Short.lasts() - HOUR > Periods::Short.renewed());
 
 #[cfg(test)]
 mod tests {
-    use super::Periods;
+    use std::path::Path;
 
+    use atomos_journal::Priority;
+    use atomos_journal::message::KEYRING_PERIODS;
+
+    use super::{FIELD, Periods, span};
+
+    /// Verifies: REQ-VAULT-147. Technique: every value. Oracle: the
+    /// golden lines, read when they were blessed -- the entry as text says
+    /// it where journald's socket is not there -- and the catalogue. What
+    /// journald's socket takes is `tests/started.rs`'s.
     #[test]
-    fn the_periods_are_short_only_where_the_environment_says_so() {
-        assert_eq!(Periods::of(None), Periods::SHIPPED);
-        assert_eq!(Periods::of(Some("")), Periods::SHIPPED);
-        assert_eq!(Periods::of(Some("shortly")), Periods::SHIPPED);
-        assert_eq!(Periods::of(Some("short")), Periods::SHORT);
-        assert!(super::SHORT_WORD.ends_with(&format!("{}=short", super::VARIABLE)));
-        assert_eq!(Periods::SHIPPED.lasts, 365 * 24 * 60 * 60);
+    fn the_start_says_which_periods_it_keeps_as_the_catalogue_s_entry() {
+        // Detect and warn (the owner, 2026-12-23): the periods a keyring
+        // keeps are said at its start, the long run's above info, each an
+        // instance of `keyring-periods` naming them in its field.
+        let mut said = String::new();
+        for periods in Periods::ALL {
+            periods.said(|entry| {
+                assert_eq!(entry.identity, Some(&KEYRING_PERIODS));
+                assert_eq!(entry.fields, [(FIELD, periods.word())]);
+                assert_eq!(
+                    entry.priority,
+                    if periods == Periods::Short {
+                        Priority::Notice
+                    } else {
+                        Priority::Info
+                    }
+                );
+                said.push_str(&entry.text());
+            });
+        }
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/periods/start.txt");
+        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+            std::fs::create_dir_all(golden.parent().expect("a directory")).expect("made");
+            std::fs::write(&golden, &said).expect("blessed");
+        }
+        assert_eq!(
+            said,
+            std::fs::read_to_string(&golden).expect("the golden lines; ATOMOS_BLESS=1 writes them"),
+        );
     }
 
-    /// Where the test, run again as its own process, says which periods it
-    /// expects of its environment.
-    const EXPECTED: &str = "ATOMOS_TEST_PERIODS_EXPECTED";
-
-    /// The keyring reads its own process's environment, which a test does
-    /// not change in place (`set_var` is unsafe): the test runs itself again
-    /// with the environment each case gives, and the run checks it.
     #[test]
-    fn the_running_keyring_reads_its_own_environment() {
-        if let Some(expected) = std::env::var_os(EXPECTED) {
-            let expected = if expected == "short" {
-                Periods::SHORT
-            } else {
-                Periods::SHIPPED
-            };
-            assert_eq!(Periods::running(), expected);
-            return;
-        }
-        let name = "periods::tests::the_running_keyring_reads_its_own_environment";
-        for (said, expected) in [
-            (Some("short"), "short"),
-            (Some("long"), "shipped"),
-            (None, "shipped"),
-        ] {
-            let mut again = atomos_testkit::run::command(std::env::current_exe().expect("a test"));
-            again
-                .args(["--exact", name, "--test-threads=1"])
-                .env(EXPECTED, expected)
-                .env_remove(super::VARIABLE);
-            if let Some(said) = said {
-                again.env(super::VARIABLE, said);
-            }
-            let ran = again.output().expect("the test again");
-            let stdout = String::from_utf8_lossy(&ran.stdout);
-            // Passed, and as the one test it names: a filter that matched
-            // nothing would pass too.
-            assert!(
-                ran.status.success() && stdout.contains("1 passed"),
-                "{said:?}: {stdout}{}",
-                String::from_utf8_lossy(&ran.stderr)
+    fn the_shipped_periods_are_a_year_renewed_a_month_before_looked_at_daily() {
+        // Q-266, the long run's table (docs/planning/the-long-run.md):
+        // shipped, a year's intermediate, renewed thirty days before it
+        // ends, looked at every day; short, two hours from the hour before
+        // its issue, five minutes before, every minute. Technique: the
+        // partition of the two sets, each value against the table.
+        assert_eq!(Periods::Shipped.lasts(), 365 * 24 * 60 * 60);
+        assert_eq!(Periods::Shipped.renewed(), 30 * 24 * 60 * 60);
+        assert_eq!(Periods::Shipped.every().as_secs(), 24 * 60 * 60);
+        assert_eq!(Periods::Short.lasts(), 2 * 60 * 60);
+        assert_eq!(Periods::Short.renewed(), 5 * 60);
+        assert_eq!(Periods::Short.every().as_secs(), 60);
+        assert_eq!(Periods::default(), Periods::Shipped);
+    }
+
+    #[test]
+    fn each_periods_is_read_by_its_word_alone_and_another_word_is_refused_by_name() {
+        // Technique: every value, and a word beside them (the case
+        // changed). Oracle: `Periods::word`, the one spelling.
+        for periods in Periods::ALL {
+            assert_eq!(
+                Periods::try_from(periods.word().to_owned()).expect("its word"),
+                periods
             );
         }
+        let refused = Periods::try_from("Short".to_owned()).expect_err("another word");
+        assert_eq!(
+            refused.to_string(),
+            "\"Short\" names none of the periods the keyring keeps"
+        );
+    }
+
+    #[test]
+    fn a_span_is_said_in_its_largest_whole_unit() {
+        // Technique: boundaries of each unit -- one, more than one, and one
+        // second off a whole unit. Oracle: the arithmetic of the units.
+        assert_eq!(span(86_400), "a day");
+        assert_eq!(span(365 * 86_400), "365 days");
+        assert_eq!(span(3_600), "an hour");
+        assert_eq!(span(7_200), "2 hours");
+        assert_eq!(span(60), "a minute");
+        assert_eq!(span(300), "5 minutes");
+        assert_eq!(span(86_401), "86401 seconds");
+        assert_eq!(span(1), "a second");
     }
 }
