@@ -166,15 +166,36 @@ fn uninterrupted<T>(
     }
 }
 
+/// [`poll`] until `deadline` -- never, for `None`: how many of
+/// `descriptors` are ready, nought where the deadline came first. A signal
+/// that comes meanwhile ends no wait sooner ([`poll`]).
+///
+/// The one bounded wait on descriptors every program of atomos makes: a
+/// child's end on its pidfd beside a word on a pipe or an eventfd, a
+/// file's change by inotify, a socket's readiness.
+///
+/// # Errors
+///
+/// What the kernel answered but [`Errno::INTR`].
+pub fn poll_until(
+    descriptors: &mut [PollFd<'_>],
+    deadline: Option<Instant>,
+) -> Result<usize, Errno> {
+    let timeout =
+        deadline.map(|deadline| Timespec::from(deadline.saturating_duration_since(Instant::now())));
+    poll(descriptors, timeout.as_ref())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::Write as _;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_syscall_process::Errno;
+    use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
-    use super::{PollFd, PollFlags};
+    use super::{PollFd, PollFlags, poll_until};
     use crate::time::Timespec;
 
     /// A test's signals: `SIGUSR1` caught by atomos-syscall-process's handler,
@@ -405,6 +426,38 @@ pub(crate) mod tests {
             prop_assert_eq!(seen.answered, Ok(0), "{}", seen.said);
             prop_assert!(seen.took >= HELD, "{}", seen.said);
         }
+    }
+
+    /// State transition, oracle `poll(2)`: a pipe with nothing to read is
+    /// waited for to the deadline and answers nought, and one written to
+    /// from another thread wakes the wait at once, long before its bound.
+    #[test]
+    fn a_wait_ends_at_its_deadline_or_when_a_descriptor_is_ready_whichever_comes_first() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let short = Duration::from_millis(30);
+        let began = Instant::now();
+        let ready = poll_until(
+            &mut [PollFd::new(&reader, PollFlags::IN)],
+            Some(began + short),
+        );
+        assert_eq!(ready, Ok(0));
+        assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+        let (written, write) = std::sync::mpsc::channel::<()>();
+        // The writer kept open until the wait is judged: its end would add
+        // `POLLHUP` to what the wait answers.
+        let writing = std::thread::spawn(move || {
+            write.recv().expect("told to write");
+            writer.write_all(b"x").expect("written");
+            writer
+        });
+        let long = Timeout::Answer.duration();
+        let began = Instant::now();
+        written.send(()).expect("the writer waits");
+        let mut asked = [PollFd::new(&reader, PollFlags::IN)];
+        assert_eq!(poll_until(&mut asked, Some(began + long)), Ok(1));
+        assert_eq!(asked[0].revents(), PollFlags::IN);
+        assert!(began.elapsed() < long, "woken by the write, not the bound");
+        drop(writing.join().expect("the writer ended"));
     }
 
     #[test]

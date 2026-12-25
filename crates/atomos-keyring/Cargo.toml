@@ -46,7 +46,8 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # The loop the shut vault's socket and the early unit's are each answered
 # on, its accepting a source of it (atomos-serving's `Accepting`), a failed
-# accept's pause and the early unit's deadline timers of it: nothing sleeps.
+# accept's pause and the early unit's deadline timers of it, and the expiry
+# watch's timers of the wall clock (`WallTimer`): nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's
@@ -77,7 +78,8 @@ atomos-secret = { workspace = true }
 # out and said (atomos_serving::accepting); and the one doubling backoff a
 # refused PPPoE session is waited out by.
 atomos-serving = { workspace = true }
-# The filesystem the device vault is on (decision 0033).
+# The filesystem the device vault is on (decision 0033); the expiry watch's
+# one wait on its two timers (`poll(2)`).
 atomos-syscall = { workspace = true }
 # The device vault's and a request's files replaced whole, the one way
 # (atomos_syscall_process::replacement::replace); and the error a named
