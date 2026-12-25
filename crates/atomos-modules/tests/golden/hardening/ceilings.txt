@@ -289,7 +289,6 @@ atomos-kiosk.service 1.1
 atomos-lease-names.service 0.8
     SupplementaryGroups
     RestrictAddressFamilies_AF_UNIX
-    RestrictAddressFamilies_AF_NETLINK
 atomos-node-health.service 0.8
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
