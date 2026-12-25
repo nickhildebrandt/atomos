@@ -381,6 +381,8 @@ pub enum Field {
     TcpSourcePort,
     /// `tcp dport`.
     TcpDestinationPort,
+    /// `tcp window`: the window a TCP segment announces.
+    TcpWindow,
     /// `udp sport`.
     UdpSourcePort,
     /// `udp dport`.
@@ -416,6 +418,7 @@ impl Field {
             Self::HardwareSource => "ether saddr",
             Self::TcpSourcePort => "tcp sport",
             Self::TcpDestinationPort => "tcp dport",
+            Self::TcpWindow => "tcp window",
             Self::UdpSourcePort => "udp sport",
             Self::UdpDestinationPort => "udp dport",
             Self::TransportDestinationPort => "th dport",
