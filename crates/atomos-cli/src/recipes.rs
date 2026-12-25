@@ -242,6 +242,7 @@ mod tests {
                 )
                 .reads_nothing()
                 .writes(atomos_modulekit::effects::Place::path("/usr/lib/built"))
+                .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096))
                 .with("fails", if self.fails { "yes" } else { "no" }),
             ])
         }

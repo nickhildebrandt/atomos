@@ -45,7 +45,7 @@ use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Entry};
 
-use common::offline::{Installs, Seen, Served};
+use common::offline::{Installs, ROOM, Seen, Served};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -222,6 +222,7 @@ fn compiled(
             names: &[],
             reference: false,
             seen: Seen::default(),
+            room: ROOM,
         })],
         &["installs"],
     );

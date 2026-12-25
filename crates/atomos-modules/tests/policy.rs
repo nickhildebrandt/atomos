@@ -218,6 +218,7 @@ fn every_claim(work: &Path) -> (usize, usize) {
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: Some(&supplies),
+        room: Some(atomos_modules::rooms::INSTALLS),
     };
 
     let mut image = Rootfs::new();
@@ -271,7 +272,10 @@ fn every_claim(work: &Path) -> (usize, usize) {
                 "-c".to_owned(),
                 "invoke-rc.d daemon start".to_owned(),
             ]],
-            &BTreeMap::from([("PATH".to_owned(), "/usr/sbin:/usr/bin".to_owned())]),
+            (
+                &BTreeMap::from([("PATH".to_owned(), "/usr/sbin:/usr/bin".to_owned())]),
+                atomos_modules::rooms::INSTALLS,
+            ),
         )
         .is_ok()
         && image.read("/var/lib/invoke-rc.d/daemon") == Some(&b"start\n"[..]);

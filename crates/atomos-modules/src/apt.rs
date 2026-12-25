@@ -560,6 +560,10 @@ impl Request {
 /// is looked up in the archive's index before any step runs (Q-090). A step
 /// that installs something it did not name here installs it unchecked, which
 /// the contract test in `tests/installs.rs` refuses for every module.
+///
+/// And how much dpkg's runs may write besides what the packages weigh,
+/// which the engine adds (Q-308): [`crate::rooms::INSTALLS`]. A step that
+/// runs more than dpkg says its own room after this.
 #[must_use]
 pub fn installing<Name: Into<String>>(
     step: Step,
@@ -574,9 +578,12 @@ pub fn installing<Name: Into<String>>(
         status::RELATIVE,
     ]
     .into_iter()
-    .fold(step.writes_anything().installs(packages), |step, path| {
-        step.reads(Place::path(path))
-    })
+    .fold(
+        step.writes_anything()
+            .bounded(crate::rooms::INSTALLS)
+            .installs(packages),
+        |step, path| step.reads(Place::path(path)),
+    )
 }
 
 /// Install packages into the image.

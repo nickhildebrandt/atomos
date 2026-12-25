@@ -113,6 +113,11 @@ mod installer;
 #[path = "qemu/stick.rs"]
 mod stick;
 
+// A run's room held to what its control group lets the build take, as
+// root in a guest that sets one (Q-308): a seam of its own.
+#[path = "qemu/room.rs"]
+mod room;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};

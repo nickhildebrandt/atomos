@@ -77,6 +77,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::registry::Registry;
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
@@ -171,6 +172,20 @@ fn toolchain(version: &str) -> String {
 /// The largest release file or index fetched: what a build of an image
 /// fetches them up to.
 const FETCHED_AT_MOST: u64 = 256 << 20;
+
+/// How much the programs of a build may write, each run of them (Q-308):
+/// the largest is the compile's, cargo's objects of every crate the image
+/// programs link, built for release -- the toolchain, the crates and the
+/// source are laid below, and the runs that lay the environment, Debian's
+/// root and its compilers, hold less. Bounded by a release build of the
+/// whole workspace, of which these programs are a part: 1,626 MiB in 7,627
+/// files, five times that rounded up to a power of two, as the limits are
+/// sized (measurement 0382). No build runs this yet, so none was measured.
+const ROOM: Room = Room::large(
+    8192,
+    65_536,
+    "cargo's release objects of every crate atomos's image programs link",
+);
 
 /// The stages of a build, in order, each with its limit (decision 0051):
 /// what a caller shows as the route, and holds each to.
@@ -474,6 +489,7 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
     let sandbox = Supplied {
         sandbox: means.sandbox,
         supplies: Some(&supplies),
+        room: Some(ROOM),
     };
     let mut environment = Rootfs::new();
     stage(progress, 3, || {
@@ -977,6 +993,7 @@ mod tests {
         let facility = crate::run::Supplied {
             sandbox,
             supplies: None,
+            room: None,
         };
         compiled(&facility, environment, "1.100.1", None)
     }

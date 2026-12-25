@@ -16,7 +16,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
 
 use atomos_engine::sandbox::{
-    Manifest, Staged, fold, materialise, read_upper, stage, sync, take_ownership,
+    Manifest, Staged, materialise, read_upper, stage, sync, take_ownership,
 };
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
@@ -593,9 +593,9 @@ fn given_an_acl(path: &std::path::Path) {
 }
 
 #[test]
-fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
+fn what_the_programs_changed_is_read_off_the_upper_layer_and_reaches_the_tree_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = common::directory("fold");
+    let workspace = common::directory("programs");
     let base = workspace.path().join("root");
     let tree = more();
     let manifest = materialise(&tree, &base).expect("written out");
@@ -661,14 +661,21 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         "overlayfs's marks are not the image's, nor is an access control list"
     );
 
+    // The image undergoes what came back; the tree on disk is brought up to
+    // date from the image, as for what modules change (Q-308: the upper
+    // layer is on a tmpfs, gone with the run, which no file is moved from).
     let mut expected = Rootfs::seeded(tree.entries().clone()).expect("the same tree");
+    let before = expected.mark();
     expected
         .undergo(
             &changes.gone,
             changes.kept.entries().clone().into_iter().collect(),
         )
         .expect("a tree");
-    fold(&base, &upper, &changes).expect("folded in");
+    let differences = expected.since(before).expect("the same tree");
+    let staged = workspace.path().join("staged");
+    let (manifest, record) = stage(&expected, &differences, &staged).expect("staged");
+    sync(&base, &staged, &manifest, &record).expect("brought up to date");
 
     let on_disk = read_back(&base).expect("read back");
     assert_eq!(meaning(&on_disk), meaning(&expected));

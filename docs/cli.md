@@ -1567,7 +1567,12 @@ manifest by version and SHA-256, and the lock list pins the state of the
 archive they came from.
 
 **What it needs, the first time it installs packages:** a user namespace
-(Linux 5.11, for the overlay in it), `newuidmap` and `newgidmap` -- Debian's
+and Linux 6.6 or newer, whose tmpfs keeps the attributes the overlay in it
+marks its upper layer with; memory and swap together of at least the
+largest room a step of the build may write -- 128 MiB beside what its
+packages unpack to for a step that installs, 4 GiB for OpenZFS -- and that
+much free as each step runs, under the control group's `memory.max`
+([the sandbox's room](build/sandbox.md)); `newuidmap` and `newgidmap` -- Debian's
 and Ubuntu's `uidmap`, Fedora's `shadow-utils` -- and a range of at least
 65,536 subordinate ids for the person building in `/etc/subuid` and
 `/etc/subgid`, which Debian's and Fedora's `useradd` give every account it
@@ -1617,9 +1622,11 @@ another, atomos may be built from source ([building atomos](building.md)),
 and is not supported. What follows
 was true when the other distributions were tested (roadmap M15.8, paused
 until 1.0): Debian (12 on), Ubuntu (22.04 on), Fedora, RHEL and its
-rebuilds (9 on) and Arch let every user make a user namespace as they come,
-and have the kernel the sandbox needs (Linux 5.11 or newer). RHEL 8's
-kernel (4.18) is too old, and a build there is refused by name. atomos
+rebuilds (9 on) and Arch let every user make a user namespace as they come.
+The sandbox needs Linux 6.6 or newer, since the programs' upper layer moved
+to a tmpfs (Q-308): Debian 13 (6.12) and Ubuntu 24.04 (6.8) have it,
+Debian 12 (6.1), Ubuntu 22.04 (5.15) and RHEL 9 (5.14) do not, and a build
+there is refused by name, as on RHEL 8 (4.18). atomos
 builds on x86-64 machines; ARM is out of scope, as a build machine and as a
 target.
 SELinux's default policy lets an unconfined user make one, which is also why
@@ -1632,6 +1639,8 @@ before a build starts, with the setting that does it:
 | AppArmor's restriction | Ubuntu 24.04 on | the profile above |
 | no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above |
 | `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
+| Linux older than 6.6 | Debian 12, Ubuntu 22.04, RHEL 9 | the release, and the version the sandbox needs |
+| memory and swap together less than the largest room a step may write | small machines, machines without swap | the room, why it is that large, and the memory and swap there are |
 
 What can only be seen when it happens is named where a namespace is refused:
 a container whose seccomp profile refuses user namespaces (Docker's default

@@ -30,6 +30,16 @@ const SENTINEL: &str = "__sandbox";
 /// not how long a big package takes.
 const PACKAGES: &[&str] = &["tcpdump"];
 
+/// How much the test's programs may write, each run (Q-308): the largest
+/// is dpkg laying Debian's root, its files unpacked once more over the ones
+/// the extractor laid. The engine grows a step's room by what it installs;
+/// these runs are no step's, so the room is the root's whole.
+const ROOM: atomos_modulekit::room::Room = atomos_modulekit::room::Room::large(
+    2048,
+    262_144,
+    "Debian's root laid by dpkg in one run, which no step's room grows for here",
+);
+
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -368,7 +378,7 @@ const THE_WIFI_IMAGE: &str = "laptop-desktop/kq7zvx.atomos.yaml";
 /// atomos's; and the supplicant arrived, its bus activation file with it.
 fn whose_policy_names_the_supplicant(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+    given: &atomos_engine::run::Supplied<'_>,
 ) -> Vec<(String, bool)> {
     use atomos_config::schema::hardware::SUPPLICANT_BUS_NAME;
     use atomos_modulekit::build::Build;
@@ -390,6 +400,26 @@ fn whose_policy_names_the_supplicant(
         .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
         .collect();
     let packages: Vec<&str> = packages.into_iter().collect();
+    // Installed in one run, its room what a build gives a step that installs
+    // them all: what such a step may write besides, grown by what they weigh
+    // (Q-308).
+    let weight = given
+        .supplies
+        .expect("what a build supplies")
+        .catalogue
+        .weight(
+            packages.iter().copied(),
+            "amd64",
+            &mut std::collections::BTreeSet::new(),
+        );
+    let sandbox = &atomos_engine::run::Supplied {
+        sandbox: given.sandbox,
+        supplies: given.supplies,
+        room: Some(atomos_engine::sandbox::room::grown(
+            atomos_modules::rooms::INSTALLS,
+            weight,
+        )),
+    };
     let mut image = match install_of(entries, sandbox, &packages) {
         Ok(image) => image,
         Err(error) => {
@@ -1321,6 +1351,7 @@ fn through_the_cache(
     let cached = atomos_engine::run::Supplied {
         sandbox: &cached,
         supplies: Some(&counted),
+        room: Some(ROOM),
     };
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
@@ -1342,6 +1373,7 @@ fn through_the_cache(
     let fresh = atomos_engine::run::Supplied {
         sandbox: &fresh,
         supplies: Some(supplies),
+        room: Some(ROOM),
     };
     let without = install_of(entries, &fresh, PACKAGES);
 
@@ -1554,6 +1586,7 @@ fn run() -> ExitCode {
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: Some(&supplies),
+        room: Some(ROOM),
     };
 
     // The root a build lays, kept so that every run below starts from the

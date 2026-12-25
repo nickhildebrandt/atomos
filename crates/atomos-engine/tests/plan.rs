@@ -402,6 +402,93 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
     );
 }
 
+/// How the one step of [`OneStep`] comes to run programs, if it does.
+#[derive(Debug, Clone, Copy)]
+enum Runs {
+    /// It installs a package by name.
+    Installing,
+    /// It writes anything dpkg writes, as the root is laid.
+    Laying,
+    /// Its module builds from source.
+    Compiling,
+    /// It writes in the build's own process, and runs nothing.
+    Nothing,
+}
+
+/// A module of one step, which runs programs as [`Runs`] says, with the
+/// room it was given, if any.
+struct OneStep {
+    runs: Runs,
+    room: Option<atomos_modulekit::room::Room>,
+}
+
+impl Module for OneStep {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("running")
+    }
+    fn builds_from_source(&self) -> bool {
+        matches!(self.runs, Runs::Compiling)
+    }
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
+        let step = Step::new(
+            atomos_modulekit::module::ModuleId::new("running"),
+            "what runs",
+            atomos_modulekit::limit::Limit::minutes(1),
+        );
+        let step = match self.runs {
+            Runs::Installing => step.installs(["hello"]),
+            Runs::Laying => step.writes_anything(),
+            Runs::Compiling | Runs::Nothing => step,
+        };
+        Ok(vec![match self.room {
+            Some(room) => step.bounded(room),
+            None => step,
+        }])
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
+        Ok(())
+    }
+}
+
+/// Verifies: Q-308. Technique: partition (installing, laying, compiling, nothing; with a room, without). Oracle: specification (a step without a room is an error).
+/// A step that runs programs declares how much they may write, as it
+/// declares its limit, and there is no default to fall back on; a step that
+/// runs none needs no room.
+#[test]
+fn a_step_that_runs_programs_and_says_nothing_of_their_room_is_refused_by_name() {
+    let planned = |runs, room| {
+        let registry = Registry::new(vec![Box::new(OneStep { runs, room })], |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("registers");
+        plan::derive(&common::config(""), &registry, &nothing())
+    };
+    for runs in [Runs::Installing, Runs::Laying, Runs::Compiling] {
+        let Err(error) = planned(runs, None) else {
+            panic!("{runs:?}: a step that runs programs without a room should be refused");
+        };
+        assert!(
+            matches!(
+                &error,
+                Error::Roomless { module, summary, .. }
+                    if module.word() == "running" && summary == "what runs"
+            ),
+            "{runs:?}: {}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            error.to_string().contains("declares its room"),
+            "{runs:?}: {}",
+            atomos_error::said(&error)
+        );
+        let plan = planned(runs, Some(atomos_modulekit::room::Room::mebibytes(8, 64)))
+            .expect("a step with its room is planned");
+        assert_eq!(plan.steps.len(), 1, "{runs:?}");
+    }
+    let plan = planned(Runs::Nothing, None).expect("a step that runs nothing needs no room");
+    assert_eq!(plan.steps.len(), 1);
+}
+
 #[test]
 fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
     struct Refuses;

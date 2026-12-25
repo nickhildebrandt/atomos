@@ -17,6 +17,7 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -52,6 +53,10 @@ const OWNED_BY_THE_RANGE: &str = "busybox mkdir -p /run/systemd/netif/links \
 
 /// What the program put in place of this one says, as a file.
 const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
+
+/// How much a test's programs may write (Q-308): more than any of them
+/// writes but the tests of the room itself, which give their own.
+const ROOM: Room = Room::mebibytes(64, 4096);
 
 /// A static shell to run inside the image. Every test here needs *something*
 /// from the image to execute, and a static binary is the only kind that works
@@ -246,6 +251,21 @@ const TESTS: &[(&str, Test)] = &[
         "a run's first process whose starter was killed before it could end with it runs \
          nothing",
         a_first_process_left_runs_nothing,
+    ),
+    (
+        "a run's programs write their room's bytes and no more, and a run past it fails saying \
+         so and changes nothing",
+        held_to_its_bytes,
+    ),
+    (
+        "a run's programs make their room's files and no more, and a run past it fails saying \
+         so",
+        held_to_its_files,
+    ),
+    (
+        "a grant no step lent a room runs nothing, and a room past what the machine has free \
+         neither",
+        nothing_runs_without_a_room,
     ),
 ];
 
@@ -706,7 +726,7 @@ POSTINST
                  chmod 755 /var/lib/dpkg/info/demo.postinst
                  /var/lib/dpkg/info/demo.postinst configure",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -722,7 +742,9 @@ POSTINST
     }
 
     // On the build machine: root is the person building, every other id one
-    // of their range.
+    // of their range -- in the tree on disk, which what the programs made
+    // reaches before the next run.
+    laid_on_disk(&sandbox, &mut tree);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(work)) else {
         panic!("one sandbox, one directory");
     };
@@ -800,7 +822,7 @@ fn under_no_new_privs(work: &Path) {
                     .expect("no_new_privs on this thread");
                 let mut tree = with_a_shell();
                 (
-                    sandbox.run(&mut tree, &shell("true"), &path_only()),
+                    sandbox.run(&mut tree, &shell("true"), (&path_only(), ROOM)),
                     sandbox.ready(),
                 )
             })
@@ -1560,7 +1582,7 @@ fn answers(work: &Path) {
                 "two words".to_owned(),
                 "it's \"quoted\" $HOME".to_owned(),
             ],
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
@@ -1660,6 +1682,7 @@ fn handed_over_from_the_pool(work: &Path) {
         let given = Supplied {
             sandbox: &sandbox,
             supplies: Some(&supplies),
+            room: Some(ROOM),
         };
         given
             .fetch(std::slice::from_ref(&wanted))
@@ -1724,7 +1747,8 @@ impl Ran for Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, sandbox::Error> {
-        self.run(&mut tree, commands, environment).map(|()| tree)
+        self.run(&mut tree, commands, (environment, ROOM))
+            .map(|()| tree)
     }
 }
 
@@ -1736,6 +1760,7 @@ fn as_a_module_runs_it(work: &Path) {
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: None,
+        room: Some(ROOM),
     };
     let asked: &dyn atomos_modulekit::facility::Facility = &given;
     let mut tree = with_a_shell();
@@ -1752,6 +1777,15 @@ fn as_a_module_runs_it(work: &Path) {
         panic!("a program that failed was a success");
     };
     assert!(said.contains("exit"), "{said}");
+}
+
+/// What the last run's programs made, laid in the tree on disk: it reaches
+/// the tree staged before the next run, from the image (Q-308: their upper
+/// layer was a tmpfs, gone with them), so the next run lays it there.
+fn laid_on_disk(sandbox: &Sandbox, image: &mut Rootfs) {
+    sandbox
+        .run(image, &shell("true"), (&path_only(), ROOM))
+        .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
 }
 
 /// A sandbox of its own in `work`, beside any others there.
@@ -2173,7 +2207,7 @@ fn kept_is_the_image(work: &Path) {
                  mkdir -p /var/lib/made && ln /usr/bin/elevates /var/lib/made/again
                  ln -s ../../../usr/bin/busybox /var/lib/made/link",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -2220,13 +2254,13 @@ fn kept_is_the_image(work: &Path) {
         .expect("linked");
 
     sandbox
-        .run(&mut tree, &shell(LISTING), &path_only())
+        .run(&mut tree, &shell(LISTING), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = tree.read("/seen").expect("a listing").to_vec();
 
     let mut whole = Rootfs::seeded(tree.entries().clone()).expect("the same image");
     sandbox_in(&work.join("whole"))
-        .run(&mut whole, &shell(LISTING), &path_only())
+        .run(&mut whole, &shell(LISTING), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let seen = String::from_utf8_lossy(&kept);
     assert_eq!(
@@ -2253,7 +2287,7 @@ fn only_what_changed(work: &Path) {
     // The first run makes somewhere to mount /proc, /sys and /dev in an image
     // that has none, as a root filesystem needs; then it has.
     sandbox
-        .run(&mut tree, &shell("true"), &path_only())
+        .run(&mut tree, &shell("true"), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         tree.take_changes().into_iter().collect::<Vec<_>>(),
@@ -2263,7 +2297,7 @@ fn only_what_changed(work: &Path) {
         .run(
             &mut tree,
             &shell("echo more >> /etc/hostname && cat /usr/bin/busybox > /dev/null"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
@@ -2274,7 +2308,7 @@ fn only_what_changed(work: &Path) {
         .run(
             &mut tree,
             &shell("cat /etc/hostname > /dev/null"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(tree.take_changes().is_empty());
@@ -2291,13 +2325,17 @@ fn a_failed_run_changes_nothing(work: &Path) {
         .run(
             &mut tree,
             &shell("echo one > /first && ln -s x /given && ln -s y /kept"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     tree.take_changes();
 
     sandbox
-        .run(&mut tree, &shell("chown -h 42:43 /given"), &path_only())
+        .run(
+            &mut tree,
+            &shell("chown -h 42:43 /given"),
+            (&path_only(), ROOM),
+        )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         tree.entry("/given").map(|entry| entry.owner),
@@ -2312,7 +2350,7 @@ fn a_failed_run_changes_nothing(work: &Path) {
             "echo two > /second && rm /first && chown -h 0:0 /given \\
              && chown -h 42:43 /kept && exit 3",
         ),
-        &path_only(),
+        (&path_only(), ROOM),
     );
     assert!(failed.is_err());
     assert!(tree.changes().is_empty(), "{:?}", tree.changes());
@@ -2326,7 +2364,7 @@ fn a_failed_run_changes_nothing(work: &Path) {
                  && test \"$(stat -c %u:%g /given)\" = 42:43 \\
                  && test \"$(stat -c %u:%g /kept)\" = 0:0",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(tree.exists("/third"));
@@ -2361,7 +2399,7 @@ fn untouched(outside: &Path) {
     );
 }
 
-/// The process that reads back and folds in does not stand in the tree, so an
+/// The process that reads back does not stand in the tree, so an
 /// absolute link there would be the build machine's path. A program replacing
 /// such a link with a directory, and a module doing the same between two runs,
 /// reach nothing outside the tree.
@@ -2377,7 +2415,7 @@ fn no_link_leads_out(work: &Path) {
         .run(
             &mut tree,
             &shell("rm /var-run && mkdir /var-run && touch /var-run/new"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     untouched(&outside);
@@ -2392,7 +2430,11 @@ fn no_link_leads_out(work: &Path) {
         .expect("written");
     tree.remove("/elsewhere/precious").expect("removed");
     sandbox
-        .run(&mut tree, &shell("test -d /elsewhere"), &path_only())
+        .run(
+            &mut tree,
+            &shell("test -d /elsewhere"),
+            (&path_only(), ROOM),
+        )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     untouched(&outside);
 }
@@ -2471,7 +2513,7 @@ fn ended_past_its_limit(work: &Path) {
     let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {
         progress.began(0);
-        sandbox.run(&mut image, &hangs, &environment)
+        sandbox.run(&mut image, &hangs, (&environment, ROOM))
     });
     let took = started.elapsed();
     assert!(ran.is_err(), "a run whose programs were killed fails");
@@ -2494,7 +2536,7 @@ fn ended_past_its_limit(work: &Path) {
         "a run that was ended changes nothing"
     );
     sandbox
-        .run(&mut image, &shell("touch /after"), &environment)
+        .run(&mut image, &shell("touch /after"), (&environment, ROOM))
         .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
     assert!(image.exists("/after"), "the next run runs");
 }
@@ -2512,8 +2554,9 @@ fn taken_away_whoever_owns_it(work: &Path) {
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
     sandbox
-        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    laid_on_disk(&sandbox, &mut image);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };
@@ -2595,7 +2638,7 @@ fn killed_build(beside: &Path) -> ExitCode {
     atomos_testkit::heard::listen();
     let sandbox = sandbox_in(beside);
     let mut image = with_a_shell();
-    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only()) {
+    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM)) {
         eprintln!("{}", atomos_error::said(&error));
         return ExitCode::FAILURE;
     }
@@ -2604,7 +2647,7 @@ fn killed_build(beside: &Path) -> ExitCode {
             let _ = sandbox.run(
                 &mut image,
                 &shell("echo started; exec busybox sleep 600"),
-                &path_only(),
+                (&path_only(), ROOM),
             );
         });
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
@@ -2735,8 +2778,9 @@ fn its_warden_killed(work: &Path) {
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
     sandbox
-        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    laid_on_disk(&sandbox, &mut image);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };
@@ -2804,4 +2848,119 @@ fn not_taken_away(work: &Path) {
         String::from_utf8_lossy(&taken.stderr)
     );
     assert!(!left.exists(), "taken away where the ids could be mapped");
+}
+
+/// Verifies: Q-308. Technique: boundary (at, just over). Oracle: specification (the room).
+/// The build's upper layer a tmpfs bounded by the kernel, `size=`: a run's
+/// programs may write their room's bytes to the byte, and a run that
+/// writes one more fails, naming the room and that it filled it, and
+/// changes nothing -- and every run has a fresh room, the failed one's gone
+/// with it.
+fn held_to_its_bytes(work: &Path) {
+    let room = Room::mebibytes(1, 8);
+    let sandbox = sandbox_in(work);
+    let mut tree = with_a_shell();
+    let writing = |bytes: u64| shell(&format!("busybox head -c {bytes} /dev/zero > /written"));
+    sandbox
+        .run(&mut tree, &writing(1 << 20), (&path_only(), room))
+        .unwrap_or_else(|error| panic!("a room's bytes fit it: {}", atomos_error::said(&error)));
+    assert_eq!(
+        tree.read("/written").map(<[u8]>::len),
+        Some(1 << 20),
+        "every byte of the room was written and came back"
+    );
+
+    let mut other = with_a_shell();
+    let Err(error) = sandbox.run(&mut other, &writing((1 << 20) + 1), (&path_only(), room)) else {
+        panic!("a byte past the room was written");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("of the 1MiB in 8 files their step may write: every byte of it (Q-308)"),
+        "{said}"
+    );
+    assert!(
+        !other.exists("/written"),
+        "a run that failed changes nothing"
+    );
+
+    let mut again = with_a_shell();
+    sandbox
+        .run(&mut again, &writing(1 << 20), (&path_only(), room))
+        .unwrap_or_else(|error| panic!("the next run's room: {}", atomos_error::said(&error)));
+    assert!(again.exists("/written"));
+}
+
+/// Verifies: Q-308. Technique: boundary (at, just over). Oracle: specification (the room).
+/// `nr_inodes=`: a run's programs may make their room's files and no more,
+/// the sandbox's own places not counted against them; one file more fails,
+/// saying it filled the room's files.
+fn held_to_its_files(work: &Path) {
+    let room = Room::mebibytes(1, 8);
+    let sandbox = sandbox_in(work);
+    let making = |files: u32| {
+        shell(&format!(
+            "for n in $(busybox seq {files}); do busybox touch /made-$n; done"
+        ))
+    };
+    let mut tree = with_a_shell();
+    sandbox
+        .run(&mut tree, &making(8), (&path_only(), room))
+        .unwrap_or_else(|error| panic!("a room's files fit it: {}", atomos_error::said(&error)));
+    assert!((1..=8).all(|n| tree.exists(&format!("/made-{n}"))));
+
+    let mut other = with_a_shell();
+    let Err(error) = sandbox.run(&mut other, &making(9), (&path_only(), room)) else {
+        panic!("a file past the room was made");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains("every file of it (Q-308)"), "{said}");
+    assert!(
+        !other.exists("/made-1"),
+        "a run that failed changes nothing"
+    );
+}
+
+/// Verifies: Q-308. Technique: partition (no room, a room past the machine). Oracle: specification (the decision's words).
+/// A step without a room is an error, and the memory and swap the bounds
+/// need are checked: a grant lent no room -- as one no step lends -- is
+/// refused before a program runs, and so is a room larger than what this
+/// machine has free, before anything is written out.
+fn nothing_runs_without_a_room(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let mut tree = with_a_shell();
+    let unlent = atomos_engine::run::Supplied {
+        sandbox: &sandbox,
+        supplies: None,
+        room: None,
+    };
+    let door: &dyn atomos_modulekit::facility::Facility = &unlent;
+    let Err(refused) = door.run(&mut tree, &shell("echo ran > /ran"), &path_only()) else {
+        panic!("a grant without a room ran");
+    };
+    assert!(
+        refused.0.contains("came without a room") && refused.0.contains("Q-308"),
+        "{}",
+        refused.0
+    );
+    assert!(!tree.exists("/ran"), "nothing ran");
+
+    let machine = atomos_engine::sandbox::room::Machine::this();
+    let past = (machine.memory + machine.swap) / (1 << 20) + 1;
+    let Err(error) = sandbox.run(
+        &mut tree,
+        &shell("echo ran > /ran"),
+        (
+            &path_only(),
+            Room::large(past.max(1024), 1, "a test's, past the machine"),
+        ),
+    ) else {
+        panic!("a room past the machine ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("more than this machine has free for them now"),
+        "{said}"
+    );
+    assert!(!tree.exists("/ran"), "nothing ran");
 }

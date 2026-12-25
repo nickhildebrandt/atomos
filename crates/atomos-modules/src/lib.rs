@@ -49,6 +49,7 @@ pub mod nss;
 pub mod package_units;
 pub mod packages;
 pub mod reflect;
+pub mod rooms;
 pub mod services;
 pub mod setup;
 pub mod sleep;

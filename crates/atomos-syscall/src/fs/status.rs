@@ -122,6 +122,10 @@ pub struct StatVfs {
     pub f_bfree: u64,
     /// The fragments free to an unprivileged user.
     pub f_bavail: u64,
+    /// How many files it holds at most: inodes, where its kind counts them.
+    pub f_files: u64,
+    /// How many more it holds.
+    pub f_ffree: u64,
 }
 
 impl From<libc::statvfs> for StatVfs {
@@ -131,6 +135,8 @@ impl From<libc::statvfs> for StatVfs {
             f_blocks: status.f_blocks,
             f_bfree: status.f_bfree,
             f_bavail: status.f_bavail,
+            f_files: status.f_files,
+            f_ffree: status.f_ffree,
         }
     }
 }
@@ -455,6 +461,10 @@ mod tests {
         assert!(
             room.f_frsize > 0 && room.f_blocks >= room.f_bfree && room.f_bfree >= room.f_bavail
         );
+        // The files it holds at most, and of them those free: never more
+        // free than it holds. (What a file made takes of them is shown on a
+        // tmpfs of the sandbox's own, which this test cannot mount.)
+        assert!(room.f_files >= room.f_ffree);
         let folder = super::super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::CLOEXEC,

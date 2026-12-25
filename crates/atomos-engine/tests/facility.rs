@@ -865,7 +865,8 @@ impl atomos_modulekit::module::Module for Recipe {
                 "build from source",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
-            .writes_anything(),
+            .writes_anything()
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
         ])
     }
     fn run(
@@ -1324,6 +1325,7 @@ impl atomos_modulekit::module::Module for Compiling {
             )
             .reads_nothing()
             .writes(atomos_modulekit::effects::Place::path("/usr/lib/built"))
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096))
             .with("fails", if self.fails { "yes" } else { "no" })
             .downloading(COUNTRIES),
         ])

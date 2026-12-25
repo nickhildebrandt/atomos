@@ -22,6 +22,7 @@ use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
@@ -307,12 +308,28 @@ pub struct Supplied<'a> {
     pub sandbox: &'a dyn Sandbox,
     /// What they are given in place of a network, if anything.
     pub supplies: Option<&'a Supplies<'a>>,
+    /// How much they may write (Q-308): the room of the step they run for,
+    /// or of the build's own work. None runs nothing in a sandbox that
+    /// holds its programs to a room ([`Grant::within`]).
+    pub room: Option<Room>,
 }
 
 impl Supplied<'_> {
     /// The moment its programs stamp, where the build knows one.
     fn epoch(&self) -> Option<u64> {
         self.supplies.and_then(|supplies| supplies.epoch)
+    }
+
+    /// `go`, given `grant` as this sandbox's programs run under it: dated
+    /// by the archive's state where the build has one ([`Grant::dated`]),
+    /// and held to the room where it has one ([`Grant::within`]).
+    fn lent<T>(&self, grant: &Grant, go: impl FnOnce(&Grant) -> T) -> T {
+        let dated = self.epoch().map(|epoch| grant.dated(epoch));
+        let dated = dated.as_ref().unwrap_or(grant);
+        match self.room {
+            Some(room) => go(&dated.within(room)),
+            None => go(dated),
+        }
     }
 }
 
@@ -347,6 +364,8 @@ struct Watched<'a> {
 struct Unadmitted<'a> {
     sandbox: &'a dyn Sandbox,
     supplies: Supplies<'a>,
+    /// The room of the step whose environment it is.
+    room: Option<Room>,
 }
 
 impl Unadmitted<'_> {
@@ -355,6 +374,7 @@ impl Unadmitted<'_> {
         Supplied {
             sandbox: self.sandbox,
             supplies: Some(&self.supplies),
+            room: self.room,
         }
     }
 }
@@ -594,21 +614,14 @@ impl Sandbox for Watched<'_> {
 }
 
 impl Sandbox for Supplied<'_> {
-    /// The step's programs, dated by the archive's state where the build
-    /// has one ([`Grant::dated`]).
+    /// The step's programs, lent their grant dated and held to the step's room.
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-        match self.epoch() {
-            Some(epoch) => self.sandbox.run(image, &grant.dated(epoch)),
-            None => self.sandbox.run(image, grant),
-        }
+        self.lent(grant, |grant| self.sandbox.run(image, grant))
     }
 
     /// As [`Supplied::run`].
     fn ask(&self, image: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
-        match self.epoch() {
-            Some(epoch) => self.sandbox.ask(image, &grant.dated(epoch)),
-            None => self.sandbox.ask(image, grant),
-        }
+        self.lent(grant, |grant| self.sandbox.ask(image, grant))
     }
 
     /// The sandbox's own, which holds the pool [`Supplied::fetch`] keeps
@@ -907,9 +920,15 @@ fn ran(
     let module = *module;
     // What was read before the step is nobody's step's.
     image.take_looked_at();
+    // Every run of the step's programs, in the image or in an environment
+    // the facility gives it, is held to the step's room (Q-308).
     let watched = Watched {
         module,
-        supplied: Supplied { sandbox, supplies },
+        supplied: Supplied {
+            sandbox,
+            supplies,
+            room: step.room,
+        },
         used: AtomicBool::new(false),
         environment: supplies.map(|supplies| Unadmitted {
             sandbox,
@@ -917,6 +936,7 @@ fn ran(
                 admitted: None,
                 ..*supplies
             },
+            room: step.room,
         }),
         downloads: &step.downloads,
     };
@@ -1269,6 +1289,7 @@ mod tests {
 
     use atomos_modulekit::facility::Facility;
     use atomos_modulekit::module::ModuleId;
+    use atomos_modulekit::room::Room;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{
         Dpkg, Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted,
@@ -1284,10 +1305,16 @@ mod tests {
     struct Answering {
         ran: Mutex<Vec<(Holder, Vec<String>)>>,
         given: Mutex<Vec<BTreeMap<String, String>>>,
+        /// The room each grant it was lent came with, run or asked.
+        rooms: Mutex<Vec<Option<Room>>>,
     }
 
     impl Sandbox for Answering {
         fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            self.rooms
+                .lock()
+                .expect("held by nobody")
+                .push(grant.room());
             let commands = grant.commands();
             let environment = grant.variables();
             self.ran.lock().expect("held by nobody").extend(
@@ -1302,6 +1329,10 @@ mod tests {
             Ok(())
         }
         fn ask(&self, _: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
+            self.rooms
+                .lock()
+                .expect("held by nobody")
+                .push(grant.room());
             let command = grant.asked();
             let environment = grant.variables();
             self.given
@@ -1313,6 +1344,66 @@ mod tests {
         fn running(&self, with: &mut dyn FnMut(&[u32])) {
             with(&[41, 42]);
         }
+    }
+
+    /// Verifies: Q-308. Technique: partition (room, none; image, environment; run, ask). Oracle: specification (the room the step declared).
+    /// Every run held to its step's room: what a step runs or asks, in the
+    /// image or in the environment the facility gives it, reaches the sandbox
+    /// under the step's room, dated as before; a sandbox lent no room lends
+    /// none.
+    #[test]
+    fn every_program_a_step_runs_is_held_to_its_step_s_room() {
+        let answering = Answering::default();
+        let room = Room::mebibytes(64, 4096);
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
+        let catalogue = catalogue();
+        let dated = Supplies {
+            catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
+            fetch: &fetch,
+            epoch: Some(1_796_774_400),
+            admitted: None,
+            recipes: None,
+            downloads: None,
+            usage: &atomos_cache::usage::Usage::new(),
+        };
+        let mut image = Rootfs::new();
+        let held: &dyn Sandbox = &Supplied {
+            sandbox: &answering,
+            supplies: Some(&dated),
+            room: Some(room),
+        };
+        held.dpkg(&mut image, &[Dpkg::Audit], &BTreeMap::new())
+            .expect("ran");
+        let environment: &dyn Sandbox = &super::Unadmitted {
+            sandbox: &answering,
+            supplies: Supplies {
+                admitted: None,
+                ..dated
+            },
+            room: Some(room),
+        };
+        environment
+            .dpkg(&mut image, &[Dpkg::Audit], &BTreeMap::new())
+            .expect("ran");
+        let unheld: &dyn Facility = &Supplied {
+            sandbox: &answering,
+            supplies: None,
+            room: None,
+        };
+        unheld
+            .ask(&mut image, &["date".to_owned()], &BTreeMap::new())
+            .expect("asked");
+        assert_eq!(
+            answering.rooms.lock().expect("held by nobody").as_slice(),
+            [Some(room), Some(room), None]
+        );
+        assert_eq!(
+            answering.given.lock().expect("held by nobody")[0],
+            BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())]),
+            "and dated as every grant is"
+        );
     }
 
     #[test]
@@ -1337,6 +1428,7 @@ mod tests {
         let supplied = Supplied {
             sandbox: &answering,
             supplies: Some(&dated),
+            room: None,
         };
         let mut image = Rootfs::new();
         let own = BTreeMap::from([("DEBIAN_FRONTEND".to_owned(), "noninteractive".to_owned())]);
@@ -1353,6 +1445,7 @@ mod tests {
         let undated: &dyn Facility = &Supplied {
             sandbox: &answering,
             supplies: None,
+            room: None,
         };
         undated
             .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
@@ -1422,7 +1515,11 @@ mod tests {
         let known = dated(Some(1_796_774_400));
         let watched = |supplies, sandbox: &'static dyn Sandbox| Watched {
             module: ModuleId::new("zfs"),
-            supplied: Supplied { sandbox, supplies },
+            supplied: Supplied {
+                sandbox,
+                supplies,
+                room: None,
+            },
             used: AtomicBool::new(false),
             environment: None,
             downloads: &[],
@@ -1437,12 +1534,14 @@ mod tests {
         let environment = super::Unadmitted {
             sandbox: &Dated,
             supplies: dated(Some(1_796_774_400)),
+            room: None,
         };
         assert_eq!(environment.moment(), Some(1_796_774_400));
         assert_eq!(
             Supplied {
                 sandbox: &Answering::default(),
                 supplies: None,
+                room: None,
             }
             .moment(),
             None
@@ -1460,6 +1559,7 @@ mod tests {
             supplied: Supplied {
                 sandbox: &answering,
                 supplies: None,
+                room: None,
             },
             used: AtomicBool::new(false),
             environment: None,
@@ -1525,6 +1625,7 @@ mod tests {
             supplied: Supplied {
                 sandbox: &answering,
                 supplies: None,
+                room: None,
             },
             used: AtomicBool::new(false),
             environment: None,
@@ -1645,6 +1746,7 @@ mod tests {
         let watched = Supplied {
             sandbox: &keeping,
             supplies: Some(&supplies),
+            room: None,
         };
         // Where the sandbox keeps them, whose pool they are fetched to, and
         // its archives, where they are handed over.
@@ -1711,6 +1813,7 @@ mod tests {
             Supplied {
                 sandbox: &keeping,
                 supplies: Some(&supplies),
+                room: None,
             }
             .fetch(&[wanted()])
             .map_err(|refused| atomos_error::said(&refused))
@@ -1753,6 +1856,7 @@ mod tests {
             Supplied {
                 sandbox: &keeping,
                 supplies: Some(&supplies),
+                room: None,
             }
             .fetch(&[wanted])
             .expect_err("refused")
@@ -1800,6 +1904,7 @@ mod tests {
         let unsupplied = Supplied {
             sandbox: &keeping,
             supplies: None,
+            room: None,
         };
         assert!(unsupplied.fetch(&[]).is_ok());
         assert!(
@@ -1831,6 +1936,7 @@ mod tests {
             Supplied {
                 sandbox,
                 supplies: Some(&supplies),
+                room: None,
             }
             .fetch(&[wanted])
             .expect_err("refused")
@@ -1900,6 +2006,7 @@ mod tests {
         let laying = Supplied {
             sandbox: &keeping,
             supplies: Some(&supplies),
+            room: None,
         };
         let handed_over = at.join("archives").join(&libc6.file.file);
 
@@ -1941,6 +2048,7 @@ mod tests {
         let environment = super::Unadmitted {
             sandbox: &keeping,
             supplies,
+            room: None,
         };
         assert!(Sandbox::packages(&environment).is_some());
         assert_eq!(
@@ -2002,6 +2110,7 @@ mod tests {
         let nowhere = Supplied {
             sandbox: &archiveless,
             supplies: Some(&supplies),
+            room: None,
         };
         let none = said(nowhere.extract(&mut Rootfs::new(), std::slice::from_ref(&libc6)));
         assert!(none.contains("hands over no packages"), "{none}");
@@ -2010,6 +2119,7 @@ mod tests {
         let unsupplied = Supplied {
             sandbox: &keeping,
             supplies: None,
+            room: None,
         };
         let nothing = "this build verified no index to choose packages from";
         assert!(

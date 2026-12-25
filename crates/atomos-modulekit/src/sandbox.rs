@@ -43,6 +43,7 @@ use std::fmt;
 use crate::download::Downloads;
 use crate::facility::Facility;
 use crate::packages::Packages;
+use crate::room::Room;
 use crate::rootfs::Rootfs;
 
 /// dpkg, the image's own, by its path: the one program of the package
@@ -168,6 +169,9 @@ pub struct Grant {
     commands: Vec<Vec<String>>,
     /// The variables they run with, and no others.
     variables: BTreeMap<String, String>,
+    /// How much they may write, where whoever lends the grant has said:
+    /// the room of the step it is lent for ([`Grant::within`]).
+    room: Option<Room>,
 }
 
 impl Grant {
@@ -181,6 +185,7 @@ impl Grant {
             holder: Holder::BuildFacility,
             commands,
             variables: variables.clone(),
+            room: None,
         }
     }
 
@@ -224,7 +229,30 @@ impl Grant {
             holder: self.holder,
             commands: self.commands.clone(),
             variables,
+            room: self.room,
         }
+    }
+
+    /// This grant, its programs held to `room` (Q-308): the room of the
+    /// step it is lent for, which the engine gives every grant a step's
+    /// programs run under -- what their upper layer may hold, and nothing a
+    /// program runs. In place of any room it was given before: a grant is
+    /// held to the step it is lent for.
+    #[must_use]
+    pub fn within(&self, room: Room) -> Self {
+        Self {
+            holder: self.holder,
+            commands: self.commands.clone(),
+            variables: self.variables.clone(),
+            room: Some(room),
+        }
+    }
+
+    /// How much its programs may write: none said, for a grant no step was
+    /// lent -- which no sandbox runs.
+    #[must_use]
+    pub fn room(&self) -> Option<Room> {
+        self.room
     }
 }
 
@@ -399,6 +427,7 @@ impl dyn Sandbox + '_ {
             holder: Holder::PackageModule,
             commands: asked.iter().map(Dpkg::command).collect::<Result<_, _>>()?,
             variables: variables.clone(),
+            room: None,
         };
         self.run(image, &grant)
     }
@@ -581,6 +610,7 @@ mod tests {
             holder: Holder::PackageModule,
             commands: Vec::new(),
             variables: BTreeMap::new(),
+            room: None,
         };
         assert_eq!(
             package.to_string(),
@@ -606,6 +636,26 @@ mod tests {
         let own = BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "0".to_owned())]);
         let kept = Grant::build_facility(Vec::new(), &own).dated(1_796_774_400);
         assert_eq!(kept.variables(), &own);
+    }
+
+    /// Verifies: Q-308. Technique: state transition (made, lent, lent again, dated). Oracle: specification (the room given last).
+    /// A grant made at a door has no room; lent for a step it has the step's,
+    /// in place of any before, keeps it when dated, and runs the same commands
+    /// with the same variables.
+    #[test]
+    fn a_grant_lent_for_a_step_is_held_to_the_step_s_room() {
+        let made = Grant::build_facility(vec![vec!["true".to_owned()]], &BTreeMap::new());
+        assert_eq!(made.room(), None);
+        let (first, second) = (
+            crate::room::Room::mebibytes(8, 64),
+            crate::room::Room::mebibytes(16, 128),
+        );
+        let lent = made.within(first).within(second);
+        assert_eq!(lent.room(), Some(second));
+        assert_eq!(lent.commands(), made.commands());
+        assert_eq!(lent.variables(), made.variables());
+        assert_eq!(lent.holder(), made.holder());
+        assert_eq!(lent.dated(1).room(), Some(second));
     }
 
     #[test]
