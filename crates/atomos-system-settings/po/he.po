@@ -297,6 +297,9 @@ msgstr "מסונכרן"
 msgid "Not synchronised"
 msgstr "לא מסונכרן"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "לא ידוע"
 
