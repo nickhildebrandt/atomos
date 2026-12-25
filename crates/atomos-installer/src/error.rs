@@ -26,9 +26,9 @@ pub enum Error {
         source: Option<Box<dyn std::error::Error + Send + Sync + 'static>>,
     },
     /// A device that is not read and written past the page cache, as the
-    /// one way of opening one says ([`crate::direct`]).
+    /// one way of opening one says ([`atomos_init::direct`]).
     #[error(transparent)]
-    Direct(#[from] crate::direct::Error),
+    Direct(#[from] atomos_init::direct::Error),
     /// What a front end's own step refused or failed at
     /// ([`crate::installation::FrontEnd`]), as it says it.
     #[error(transparent)]
