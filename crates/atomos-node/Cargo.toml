@@ -51,13 +51,13 @@ atomos-metrics = { workspace = true }
 # The node's own interface, built from atomos's one namespace (decision
 # 0319).
 atomos-namespace = { workspace = true }
+# The kernel's neighbour table dumped over route netlink and its entries
+# read, by the one reading of netlink (decision 0312).
+atomos-netlink = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
 atomos-power = { workspace = true }
-# The kernel's neighbour table dumped over route netlink and its entries
-# read, by the one reading of netlink (decision 0312).
-atomos-netlink = { workspace = true }
 # OTLP's protocol buffers written and its answers read by the workspace's
 # one wire format (decision 0384).
 atomos-protobuf = { workspace = true }
@@ -65,6 +65,9 @@ atomos-protobuf = { workspace = true }
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
 atomos-secret = { workspace = true }
+# Its settings, read and written by the one reader and writer of their
+# line form (decision 0367).
+atomos-setting-lines = { workspace = true }
 # The journal's directory watched by inotify(7), the wait for it, the
 # machine's name, and the route netlink sockets the neighbour table is read
 # and its changes heard on, which the standard library has no call for
@@ -81,23 +84,18 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 hex = { workspace = true }
-# The kernel's neighbour table, whose dump is framed and read by the one
-# reading of netlink, in netlink-packet-core's and -route's messages
-# (decisions 0121, 0312).
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests of the observer of isolation in a network namespace of their
+# own, entered before any thread is started (`tests/isolation.rs`): the
+# harness of decision 0104.
+atomos-test-harness = { workspace = true }
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
 # Fields compressed as journald compresses them, with XZ and Zstandard.
 liblzma = { workspace = true }
-# The tests of the observer of isolation in a network namespace of their
-# own, entered before any thread is started (`tests/isolation.rs`): the
-# harness of decision 0104.
-atomos-test-harness = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
 # read_otlp_answer), fuzz/targets/read_journal_entries.rs and

@@ -4,7 +4,7 @@
 //! database of its indexer (`src/nautilus-tag-manager.c`: each a
 //! `nautilus:File` with `nautilus:starred true`); atomos runs no indexer,
 //! and keeps them in a file of its own: one `file:` URI a line, as
-//! [`location::file_uri`] writes it, in the order of the paths.
+//! [`atomos_uri::file::write`] writes it, in the order of the paths.
 //!
 //! What upstream decides is kept: a file is starred by its absolute path;
 //! only a file below the home folder may be starred ([`starrable`],
@@ -66,6 +66,9 @@ pub enum Error {
         /// The path.
         path: PathBuf,
     },
+    /// A starred path is relative, which no `file:` URI names.
+    #[error(transparent)]
+    Unnamed(#[from] atomos_uri::file::NotAbsolute),
     /// The file could not be read or written.
     #[error("{} could not be read or written", path.display())]
     Io {
@@ -121,11 +124,16 @@ impl Starred {
     }
 
     /// The text of the list, which [`Starred::read`] reads back the same.
-    #[must_use]
-    pub fn text(&self) -> String {
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_uri::file::NotAbsolute`] for a relative path, which no
+    /// list holds: [`Starred::star`], [`Starred::moved`] and
+    /// [`Starred::read`] keep only paths a `file:` URI names.
+    pub fn text(&self) -> Result<String, atomos_uri::file::NotAbsolute> {
         self.paths
             .iter()
-            .map(|path| location::file_uri(path) + "\n")
+            .map(|path| atomos_uri::file::write(path).map(|uri| uri + "\n"))
             .collect()
     }
 
@@ -168,6 +176,7 @@ impl Starred {
                 path: path.to_path_buf(),
             });
         };
+        let text = self.text()?;
         let io = |source| Error::Io {
             path: folder.to_path_buf(),
             source,
@@ -183,7 +192,7 @@ impl Starred {
             path,
             Attributes::mode(0o600),
             Existing::Replaced,
-            |mut file| file.write_all(self.text().as_bytes()),
+            |mut file| file.write_all(text.as_bytes()),
         )
         .map_err(io)
     }
