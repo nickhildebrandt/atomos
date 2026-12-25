@@ -24,8 +24,6 @@
 //!   itself ([`Window::play_pause`], [`Window::delete_pressed`]) rather than
 //!   GTK trying each action that shares the key (the rulebook, R7.3), and
 //!   neither takes a key typed into a text field;
-//! - its size and whether it is maximised are remembered, by the kit, as
-//!   every app's main window's;
 //! - a recording deleted while it is made is undone by a toast as any
 //!   other, where upstream asked first (the design's §2.8);
 //! - it records from the microphone the preferences choose, or from the

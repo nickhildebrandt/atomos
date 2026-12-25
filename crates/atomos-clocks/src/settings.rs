@@ -7,9 +7,9 @@
 //!
 //! Upstream delayed the window's state until the window closed
 //! (`settings.delay()`, `apply()` in `close_request`), so a crash lost it
-//! (F12). Here every key is written the moment it changes (R8.3), but the
-//! window's size and whether it is maximized, which the kit writes as the
-//! window closes, as every app of the desktop keeps them (R23.13).
+//! (F12). Here every key is written the moment it changes (R8.3); the
+//! window's size and whether it is maximized are not the app's to keep but
+//! the compositor's, as every window's (decision 0361).
 
 use atomos_clocks_model::clock_face::Format;
 use atomos_desktop_kit::{journal, settings};
@@ -20,9 +20,7 @@ use gio::prelude::*;
 /// opens the Clocks for a ringing alarm where no notification server runs.
 pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_clocks_interface::interface::CLOCKS;
 
-/// The keys of the schema; the window's width, height and maximised state
-/// are the kit's ([`atomos_desktop_kit::window_state`]'s `WIDTH`, `HEIGHT`
-/// and `MAXIMIZED`).
+/// The keys of the schema.
 pub mod keys {
     /// The world clocks, each its place's identifier, `as`.
     pub const WORLD_CLOCKS: &str = "world-clocks";

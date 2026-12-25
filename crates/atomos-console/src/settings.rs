@@ -7,7 +7,7 @@
 //! Every window and tab reads the same keys, as upstream's: the text's
 //! size is the application's, so that a zoom in one window is the zoom in
 //! every window, and is remembered. The window's size and whether it is
-//! maximised are the kit's keys (`atomos_desktop_kit::window_state`).
+//! maximised are the compositor's to keep, not the app's (decision 0361).
 
 use gio::prelude::*;
 

@@ -1502,12 +1502,12 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
 }
 
 /// The compositor as ada's session's unit starts it (M12.1), read from the
-/// process itself through `port` with `root`'s key: its own program, told
-/// her bus by its address on its command line, and the session's target it
-/// starts there once it serves and its first frame is shown (M0.203); its
-/// runtime directory the
-/// one systemd names for the unit, and of the session's variables PAM set
-/// none it could not reach; and its socket in that directory, hers.
+/// process itself through `port` with `root`'s key: its own program, told her
+/// bus by its address on its command line, the session's target it starts
+/// there once it serves and its first frame is shown (M0.203), and where her
+/// state directory is bound (decision 0361); its runtime directory the one
+/// systemd names for the unit, and of the session's variables PAM set none it
+/// could not reach; and its socket in that directory, hers.
 pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Path) {
     use super::SESSION_VARIABLES;
 
@@ -1518,7 +1518,8 @@ pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Pa
     assert_eq!(
         words,
         format!(
-            "{} --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target",
+            "{} --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target \
+             --state /run/atomos-desktop/state",
             atomos_programs::COMPOSITOR.path
         )
     );
@@ -2231,9 +2232,10 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 /// Editor by its own unit, as its file of the session bus names it -- the
 /// name's owner runs in that unit, without the loader's variable -- within
 /// the 25 s a launcher waits, and the Text Editor shows the file: its
-/// session names it, and its window is held to its reference picture, as
-/// is the text's own context menu at its first showing, opened by
-/// Shift+F10 (R23.18).
+/// session names it, and its window is held to its reference picture -- where
+/// the step that passes text between two apps left it, as the compositor
+/// gives every window back its place (decision 0361) -- as is the text's own
+/// context menu at its first showing, by Shift+F10 (R23.18).
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
@@ -2584,6 +2586,11 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     key: &Path,
     root: &Path,
 ) {
+    // The pointer parked off the window first: the Calculator comes back
+    // where it was closed (decision 0361), maybe under the pointer, and no
+    // pointer or tooltip is part of the dimming judged.
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let empty = every_app_stopped(machine, port, key);
     let calculator = "app-de.ts13.atomos.Calculator.service";
     as_ada(

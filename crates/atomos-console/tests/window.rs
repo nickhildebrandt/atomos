@@ -30,7 +30,7 @@ use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{drained, ran_for, until};
-use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
+use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_journal::Priority;
 use atomos_shell_interface::file_actions;
 use atomos_systemd_client::unit::Unit;
@@ -94,10 +94,6 @@ fn main() -> ExitCode {
         Test::new(
             "the_shortcuts_dialog_shows_every_key_help_on_ctrl_f1",
             shortcuts,
-        ),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
         ),
         Test::new("the_status_icons_are_in_the_resource", icons),
         Test::ignored(
@@ -1326,27 +1322,6 @@ fn shortcuts() {
     }
     dialog.close();
     drained();
-    closed();
-}
-
-/// The main window opens at the size the last one closed at, which the kit
-/// keeps in the Console's settings (the rulebook, R23.13). Technique:
-/// state transition, a window closed and one opened; oracle: the size the
-/// first was closed at.
-fn reopened() {
-    let application = registered();
-    let settings = fresh_settings();
-    let opened = || {
-        let window = Window::new(&application, &settings);
-        window.add_tab(None, None, Some("Shell"));
-        window.upcast::<gtk::Window>()
-    };
-    assert_eq!(
-        window_state::reopened(&application, &settings, opened),
-        Vec::<String>::new()
-    );
-    fresh_settings();
-    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
     closed();
 }
 

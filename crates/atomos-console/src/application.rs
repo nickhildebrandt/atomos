@@ -23,7 +23,7 @@ use adw::prelude::*;
 use atomos_console_model::command_line::{self, Refusal};
 use atomos_console_model::zoom::Scale;
 use atomos_desktop_kit::journal;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_journal::Priority;
 
 use crate::keys;
@@ -55,7 +55,6 @@ pub static PROGRAM: Program = Program {
     close: keys::CLOSE_TAB,
     keys: &keys::TABLE,
     keyboard: Keyboard::Terminal,
-    window_state: WindowState::Settings,
 };
 
 /// The action its desktop entry's file action names: folders, by their

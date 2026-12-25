@@ -17,12 +17,12 @@
 //! What upstream did not: quitting closes the window through its close
 //! request, as the kit's `app.quit` closes every app's, and so finishes a
 //! recording in progress and carries out the deletions still pending,
-//! rather than ending the process under them; the window's size is
-//! remembered, as the kit remembers every app's; and the microphone's stream is described to the sound server
-//! by the element's own properties, not by the environment.
+//! rather than ending the process under them; and the microphone's stream
+//! is described to the sound server by the element's own properties, not
+//! by the environment.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
 use crate::devices;
 use crate::keys;
@@ -68,7 +68,6 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// Runs the Sound Recorder with the process's arguments, and returns its
@@ -89,8 +88,7 @@ pub fn application() -> adw::Application {
 }
 
 /// The window, shown again where it is open; made, shown and its list read
-/// after its first frame where it is not. The kit gives it the size it
-/// last closed in.
+/// after its first frame where it is not.
 fn activated(application: &adw::Application, settings: &gio::Settings) {
     if let Some(window) = application.active_window() {
         window.present();

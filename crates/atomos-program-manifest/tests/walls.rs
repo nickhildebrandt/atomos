@@ -250,6 +250,7 @@ fn session(screen: Screen) -> Session {
         pam: "kiosk".to_owned(),
         console: 2,
         screen,
+        state: None,
     }
 }
 

@@ -17,7 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_scanner_interface::service::SOCKET;
 
 use crate::keys;
@@ -51,7 +51,6 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// Runs the Document Scanner with the process's arguments, and returns its
@@ -88,8 +87,7 @@ pub fn application(scanning: Scanning) -> adw::Application {
     application
 }
 
-/// The window, shown again where it is open; made where it is not, the
-/// kit giving it the size the last one closed in.
+/// The window, shown again where it is open; made where it is not.
 fn activated(application: &adw::Application, settings: &gio::Settings, scanning: &Scanning) {
     if let Some(window) = application.active_window() {
         window.present();

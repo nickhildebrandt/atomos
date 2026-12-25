@@ -353,8 +353,7 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
 pub(crate) fn window_on(sources: Sources) -> Window {
     let application = registered();
     let settings = fresh_settings();
-    // The settings a launch opens, which the kit keeps the window's size in
-    // and hands an activation.
+    // The settings a launch opens, which the kit hands an activation.
     program::set_settings(&application, &settings);
     let window = Window::new(&application, &settings, &fresh_interface(), sources);
     window.set_default_size(980, 640);

@@ -651,6 +651,7 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
             pam: PAM.to_owned(),
             console: CONSOLE,
             screen: Screen::Text,
+            state: None,
         });
         manifest.directories.runtime.push(STATE.to_owned());
         environment.extend([
@@ -752,6 +753,7 @@ fn compositor(shown: &Shown<'_>) -> Service {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
+        state: None,
     });
     manifest.directories.runtime.push(STATE.to_owned());
     // Its group, the program's, enters the runtime directory to connect to

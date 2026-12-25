@@ -113,3 +113,13 @@ protocols:
     upstream: wayland-protocols
     path: staging/tearing-control/tearing-control-v1.xml
     sha256: 846895b4a90ba1ddd75673cefc596480beef318f1694ec7dbca0fec54bb27043
+  - module: xdg_toplevel_tag
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/xdg-toplevel-tag/xdg-toplevel-tag-v1.xml
+    sha256: bde3615b434a237388c5592028345eef185ab1e7ade9023dd2413a4b2c56ab9f
+  - module: xdg_session_management
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/xdg-session-management/xdg-session-management-v1.xml
+    sha256: fc12e79b701eada415795279fb51d189eef628c3a2014f1e9c31e4204b595e65

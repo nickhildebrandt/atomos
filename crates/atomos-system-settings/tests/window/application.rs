@@ -14,7 +14,7 @@ use atomos_desktop_kit::{program, settings, shortcuts};
 use atomos_desktop_testkit::display::Display;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::{accessibility, conformance, picture, translations, window_state};
+use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
 use atomos_journal::Priority;
 use atomos_system_settings::application::{self, PROGRAM};
 use atomos_system_settings::search_provider::{SHOW_PANEL, SHOW_SEARCH};
@@ -39,10 +39,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
             before_a_launch,
         ),
         Test::new("the_application_opens_one_window_at_the_panel_named", runs),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         Test::new(
             "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
             setting_action_after_a_window,
@@ -263,28 +259,6 @@ fn forwarded(arguments: &[&str]) {
         .join()
         .unwrap_or_else(|_| panic!("the second instance's thread panicked"));
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-}
-
-/// The main window opens at the size the last one closed at, which the
-/// kit keeps in the settings (R23.13).
-fn reopened() {
-    let application = registered();
-    let directory = scratch("sources-");
-    let settings = fresh_settings();
-    let interface = fresh_interface();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            Window::new(
-                &application,
-                &settings,
-                &interface,
-                nowhere(directory.path()),
-            )
-            .upcast()
-        }),
-        Vec::<String>::new()
-    );
-    drained();
 }
 
 /// The desktop's clock format, which a window shows as its action, changed

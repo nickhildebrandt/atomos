@@ -104,8 +104,8 @@ programs at once.
   renamed under the port's application ID, under `data/icons/`; and the
   crop button's icon `crop-symbolic.svg`, renamed likewise.
 - **Data**: the settings schema (the keys the port uses, upstream's names
-  and defaults; the window's size and maximised state are the kit's keys,
-  not upstream's), the desktop entry and the AppStream metainfo, in
+  and defaults; the window's size and maximised state are the compositor's
+  to keep, decision 0361, not upstream's), the desktop entry and the AppStream metainfo, in
   `data/`.
 - **Translations**: upstream's `po/*.po`, whose messages this crate's `po/`
   keeps by (context, msgid).

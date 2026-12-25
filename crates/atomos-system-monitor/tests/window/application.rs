@@ -11,7 +11,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_kit::shortcuts;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture, window_state};
+use atomos_desktop_testkit::{accessibility, picture};
 use atomos_system_monitor::application::{self, PROGRAM};
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window;
@@ -31,10 +31,6 @@ pub(crate) fn unlaunched_tests() -> Vec<Test> {
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
-        ),
         Test::new(
             "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
             setting_action_after_a_window,
@@ -67,20 +63,6 @@ fn main_window(application: &adw::Application, settings: &gio::Settings) -> wind
         settings,
         Some(Box::new(super::source::Scripted::new())),
     )
-}
-
-/// The main window opens at the size the last one closed at, which the
-/// kit keeps in the settings (R23.13).
-fn reopened() {
-    let application = registered();
-    let settings = super::fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            main_window(&application, &settings).upcast()
-        }),
-        Vec::<String>::new()
-    );
-    drained();
 }
 
 /// A key a window shows as its action, changed after a window closed, is

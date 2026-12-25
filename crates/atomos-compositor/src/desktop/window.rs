@@ -33,9 +33,11 @@ use wayland_server::backend::{ClientId, ObjectId};
 use super::occlusion::{ShownAgain, Suspension};
 use super::overview::Overview;
 use super::place;
+use super::restore::{Restoring, Settled};
 use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
 use super::workspace::Workspaces;
 use super::{Changed, Desktop};
+use crate::restoration::{Identity, Record};
 
 /// A side of the work area a window is tiled to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +83,14 @@ pub struct Window {
     pub number: WindowNumber,
     /// The number of its workspace.
     pub workspace: usize,
+    /// The number of the workspace it was put on: the one shown as it
+    /// first showed, the one given back, or the one the person moved it to.
+    /// Kept as its layout's (`restore`): where workspaces are taken away
+    /// below it, it follows its window only while that is where it was put,
+    /// so that a window given back to a workspace not yet there -- shown
+    /// on the last one, as the windows of the last start come back in any
+    /// order -- keeps it.
+    pub put_on: usize,
     /// How it is laid out.
     pub mode: Mode,
     /// Whether it fills the output.
@@ -106,6 +116,17 @@ pub struct Window {
     /// What the overview shows with it: its application's icon and its
     /// title, the shell's surfaces, once the shell set them.
     pub caption: Option<super::overview::Caption>,
+    /// What it is known by across starts, and its slot of it, from its
+    /// first configure ([`crate::restoration`]).
+    pub slot: Option<(Identity, usize)>,
+    /// The layout it is given back as it first shows, where one was kept.
+    pub restoring: Option<Restoring>,
+    /// What its layout was last kept from.
+    pub settled: Option<Settled>,
+    /// Whether it was given back on the home display in place of its own,
+    /// which is not shown: its layout is kept as it was, on its own
+    /// display, until the person moves, resizes or lays it out anew.
+    pub displaced: bool,
 }
 
 impl Window {
@@ -122,6 +143,7 @@ impl Window {
             location: None,
             number: WindowNumber(0),
             workspace: 0,
+            put_on: 0,
             mode: Mode::Floating,
             fullscreen: false,
             minimised: false,
@@ -132,6 +154,10 @@ impl Window {
             suspension: Suspension::Active,
             shown_again: ShownAgain::of(role),
             caption: None,
+            slot: None,
+            restoring: None,
+            settled: None,
+            displaced: false,
         }
     }
 
@@ -190,6 +216,13 @@ pub(super) struct Management {
     /// Whether the person asked for reduced motion: every animation of the
     /// shell's takes no time (`enable-animations` off).
     pub(super) reduced_motion: bool,
+    /// The layouts windows are given back ([`crate::restoration`]).
+    pub(super) record: Record,
+    /// Whether the record changed since it was last taken.
+    pub(super) record_changed: bool,
+    /// Whether what the person sees is kept as it changes
+    /// ([`super::restore`]).
+    pub(super) seeing: super::restore::Seeing,
 }
 
 /// What dropping a dragged window would make of it.
@@ -244,7 +277,7 @@ impl Desktop {
     }
 
     /// The rectangle of the output the middle of `rect` is on, or nearest.
-    fn output_under(&self, rect: Rectangle<Logical>) -> Rectangle<Logical> {
+    pub(super) fn output_under(&self, rect: Rectangle<Logical>) -> Rectangle<Logical> {
         self.area_at((
             f64::from(rect.location.x) + f64::from(rect.size.width) / 2.0,
             f64::from(rect.location.y) + f64::from(rect.size.height) / 2.0,
@@ -337,7 +370,10 @@ impl Desktop {
                 pending.states.push(xdg_toplevel::State::Fullscreen);
             }
         });
-        let _serial = toplevel.send_configure();
+        // An application's window whose layout was kept is told it at once,
+        // so that its first frame is drawn at it.
+        self.pend_restored(index);
+        let _serial = self.windows[index].toplevel.send_configure();
     }
 
     /// The top bar at `index`, first shown at `size`, configured anew
@@ -408,8 +444,14 @@ impl Desktop {
             }
             return;
         }
+        if let Some(restoring) = self.windows[index].restoring.take() {
+            self.map_restored(index, id, restoring, size);
+            self.returned(id);
+            return;
+        }
         let workspace = self.management.workspaces.active();
         self.windows[index].workspace = workspace;
+        self.windows[index].put_on = workspace;
         let parent = self.windows[index].toplevel.parent().and_then(|parent| {
             let at = self.windows[self.index_of(&parent.id())?].location?;
             Some(Rectangle::new(at, self.geometry(&parent).size))
@@ -471,6 +513,7 @@ impl Desktop {
         self.activate(id);
         self.settle_workspaces();
         self.lay_out_overview();
+        self.returned(id);
     }
 
     /// Where a part of the shell `size` large goes.
@@ -570,6 +613,7 @@ impl Desktop {
         }
         self.keep_floating(index);
         self.windows[index].mode = mode;
+        self.windows[index].displaced = false;
         self.lay_out(index);
         true
     }
@@ -585,6 +629,7 @@ impl Desktop {
         }
         self.keep_floating(index);
         self.windows[index].fullscreen = fullscreen;
+        self.windows[index].displaced = false;
         self.lay_out(index);
         true
     }
@@ -663,37 +708,8 @@ impl Desktop {
             Some(Rectangle::new(at, size))
         });
         let window = &mut self.windows[index];
-        let mut states: Vec<xdg_toplevel::State> = Vec::new();
-        if window.fullscreen {
-            states.push(xdg_toplevel::State::Fullscreen);
-        }
-        match window.mode {
-            Mode::Floating => {}
-            Mode::Maximised => states.push(xdg_toplevel::State::Maximized),
-            Mode::Tiled(side) => states.extend([
-                match side {
-                    Side::Left => xdg_toplevel::State::TiledLeft,
-                    Side::Right => xdg_toplevel::State::TiledRight,
-                },
-                xdg_toplevel::State::TiledTop,
-                xdg_toplevel::State::TiledBottom,
-            ]),
-        }
         let toplevel = window.toplevel.clone();
-        toplevel.with_pending(|pending| {
-            // The states the window manager decides; activated, resizing
-            // and suspended are kept as they are.
-            pending.states.retain(|state| {
-                matches!(
-                    state,
-                    xdg_toplevel::State::Activated
-                        | xdg_toplevel::State::Resizing
-                        | xdg_toplevel::State::Suspended
-                )
-            });
-            pending.states.extend(states);
-            pending.size = target.map(|target| target.size);
-        });
+        pend_layout(window, target.map(|target| target.size));
         if !toplevel.is_configure_sent() {
             return;
         }
@@ -816,6 +832,8 @@ impl Desktop {
             return;
         }
         self.windows[at].workspace = index;
+        self.windows[at].put_on = index;
+        self.windows[at].displaced = false;
         self.end_grabs_of(window);
         self.changed = Changed::Places;
         self.pointer.stale = true;
@@ -849,6 +867,9 @@ impl Desktop {
                 }
                 let after = renumbering.of(window.workspace);
                 if after != window.workspace {
+                    if window.put_on == window.workspace {
+                        self.windows[index].put_on = after;
+                    }
                     self.windows[index].workspace = after;
                     self.tell_window(index);
                 }
@@ -861,6 +882,42 @@ impl Desktop {
             self.changed = Changed::Places;
         }
     }
+}
+
+/// Gives `window`'s toplevel the states of its layout, and `size`, as its
+/// next configure: the states the window manager decides, activated and
+/// resizing kept as they are.
+pub(super) fn pend_layout(window: &Window, size: Option<Size<Logical>>) {
+    let mut states: Vec<xdg_toplevel::State> = Vec::new();
+    if window.fullscreen {
+        states.push(xdg_toplevel::State::Fullscreen);
+    }
+    match window.mode {
+        Mode::Floating => {}
+        Mode::Maximised => states.push(xdg_toplevel::State::Maximized),
+        Mode::Tiled(half) => states.extend([
+            match half {
+                Side::Left => xdg_toplevel::State::TiledLeft,
+                Side::Right => xdg_toplevel::State::TiledRight,
+            },
+            xdg_toplevel::State::TiledTop,
+            xdg_toplevel::State::TiledBottom,
+        ]),
+    }
+    window.toplevel.with_pending(|pending| {
+        // The states the window manager decides; activated, resizing and
+        // suspended are kept as they are.
+        pending.states.retain(|state| {
+            matches!(
+                state,
+                xdg_toplevel::State::Activated
+                    | xdg_toplevel::State::Resizing
+                    | xdg_toplevel::State::Suspended
+            )
+        });
+        pending.states.extend(states);
+        pending.size = size;
+    });
 }
 
 /// Whether `acknowledged` lays a window out as `sent` does: the same size
