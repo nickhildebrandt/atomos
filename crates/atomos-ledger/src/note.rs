@@ -160,7 +160,7 @@ pub fn read(note: &str) -> Result<Note, Error> {
                 .and_then(|line| line.split_once(' '))
                 .filter(|(name, _)| named(name))
                 .ok_or_else(refused)?;
-            let bytes = base64::decode_exact(encoded)
+            let bytes = base64::decode(encoded)
                 .ok()
                 .filter(|bytes| bytes.len() > 4)
                 .ok_or_else(refused)?;
