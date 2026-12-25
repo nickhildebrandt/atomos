@@ -206,9 +206,8 @@ pub(crate) fn every_part_within_its_share(
     println!("{READ} {name}: its UKI {uki}");
     let mut over = Vec::new();
     let mut judged = Vec::new();
-    if let Some(rest) = the_rest(held, name) {
+    if let Some((rest, share)) = the_rest(held, name) {
         judged.push(THE_REST.name);
-        let share = THE_REST.share(1);
         if rest > share {
             over.push(format!(
                 "the rest of the machine held {rest} bytes, more than the {share} the \
@@ -285,9 +284,10 @@ fn of_its_units<'a>(held: &'a MemoryHeld, kind: &str, part: &Measured) -> Vec<(&
 /// and shared memory and the kernel's for it, not its cache -- and less as
 /// much of the test's own daemon, which no machine atomos ships runs. A
 /// part that peaks in a phase of its own stays in it: what it holds after
-/// its peak counts while the machine runs. Nothing where the machine said
-/// no readout of the kernel's.
-fn the_rest(held: &MemoryHeld, name: &str) -> Option<u64> {
+/// its peak counts while the machine runs. Beside it, its share on a machine
+/// of the memory it was given ([`atomos_config::requirements::the_rest`]).
+/// Nothing where the machine said no readout of the kernel's.
+fn the_rest(held: &MemoryHeld, name: &str) -> Option<(u64, u64)> {
     let given = held.of("machine").find(|(of, _)| *of == "given")?.1;
     let available = held.of("meminfo").find(|(of, _)| *of == "MemAvailable")?.1;
     let parts: u64 = MEASURED
@@ -304,13 +304,13 @@ fn the_rest(held: &MemoryHeld, name: &str) -> Option<u64> {
         .saturating_sub(available)
         .saturating_sub(parts)
         .saturating_sub(test);
+    let share = atomos_config::requirements::the_rest(given);
     println!(
-        "{READ} {name}: part {} held {rest} of its share {}: given {given}, available \
+        "{READ} {name}: part {} held {rest} of its share {share}: given {given}, available \
          {available}, the parts while it runs {parts}, the test's own {test}",
         THE_REST.name,
-        THE_REST.share(1)
     );
-    Some(rest)
+    Some((rest, share))
 }
 
 /// The slice the test's own daemon runs in, which no machine atomos ships
