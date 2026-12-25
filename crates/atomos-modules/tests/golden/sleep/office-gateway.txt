@@ -112,8 +112,7 @@ enable atomos-connection-table.service
 enable nftables.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
