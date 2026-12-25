@@ -8,9 +8,9 @@
 
 mod common;
 
+use atomos_display_scale::Scale;
 use atomos_wayland::fractional_scale::{FRACTIONAL_SCALE_VERSION, FractionalScaleState};
 use atomos_wayland::fractional_scale::{preferred_scale, set_preferred_scale};
-use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_v1::WpFractionalScaleV1;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
@@ -59,6 +59,7 @@ fn on_server(world: &World, surface: &WlSurface) -> ServerSurface {
     world.on_server(surface)
 }
 
+/// Verifies: REQ-DISPLAY-12. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_scale_is_told_when_it_changes_and_never_twice() {
     let mut world = World::new();
@@ -115,6 +116,7 @@ fn a_destroyed_object_is_told_nothing() {
     world.assert_served();
 }
 
+/// Verifies: REQ-DISPLAY-12. Technique: boundary. Oracle: specification.
 #[test]
 fn the_ceiling_is_told_as_the_buffer_scale_once_for_each_whole_scale() {
     // Requirement: a client without fractional scaling draws at the whole

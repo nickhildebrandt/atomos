@@ -32,6 +32,10 @@ version = "c132890145517efe8a114767357afa392b7862dc"
 # randomness (Q-204, decision 0040): a token is a bearer's right to be
 # shown, which no other client may guess.
 atomos-cryptography = { workspace = true }
+# A monitor's scale, the one type of it from the monitor's choice through an
+# output's state to every client (decision 0341): an Apache leaf, as this
+# crate is (CONTRIBUTING §11).
+atomos-display-scale = { workspace = true }
 atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).

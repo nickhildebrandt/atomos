@@ -42,6 +42,10 @@ version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 # and the session's bus, which the privileged interfaces are served on
 # (decision 0219).
 atomos-dbus = { workspace = true }
+# A monitor's scale (decision 0341): the one type of it, which the
+# compositor chooses through atomos-monitor, keeps in each output's state
+# and draws at.
+atomos-display-scale = { workspace = true }
 atomos-error = { workspace = true }
 # The event loop the display, the listening socket, the DRM device, the
 # seat's devices and logind's bus, and SIGTERM and SIGINT by signalfd, are
@@ -55,6 +59,10 @@ atomos-journal = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in
 # the one form its configuration writes them.
 atomos-kiosk-options = { workspace = true }
+# The monitors without a device (decision 0341): a monitor's EDID, its mode
+# and the scale chosen for it, the set it makes and the configuration it is
+# shown in.
+atomos-monitor = { workspace = true }
 # The desktop's one motion (decision 0257): the overview's move and a
 # capture's flash take its duration and its curves, as the apps' do.
 atomos-motion = { workspace = true }

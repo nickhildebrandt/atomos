@@ -1,0 +1,27 @@
+[package]
+name = "atomos-display-scale"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any scale and any coordinate or mode: a coordinate mapped onto a pixel
+# comes back without loss, mapping keeps the order of coordinates, and a
+# mode the scale divides is measured alike exactly and rounded (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

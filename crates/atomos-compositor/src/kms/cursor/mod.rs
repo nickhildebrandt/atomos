@@ -51,11 +51,11 @@
 
 pub mod plan;
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, CursorBuffer, Offscreen, Rect, Size};
 use atomos_journal::Priority;
 use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
-use atomos_wayland::output::Scale;
 
 use super::plan::{Assignment, Object, goes_next};
 use super::{Card, Error, Kms, framebuffer_of_imported, refusal, refused};
@@ -1846,8 +1846,8 @@ mod tests {
     }
 
     /// The scale of `value` 120ths.
-    fn scale(value: u32) -> atomos_wayland::output::Scale {
-        atomos_wayland::output::Scale::from_120ths(value).expect("a scale")
+    fn scale(value: u32) -> atomos_display_scale::Scale {
+        atomos_display_scale::Scale::from_120ths(value).expect("a scale")
     }
 
     /// A length of the tests' theme image, made for the cursor's 24
