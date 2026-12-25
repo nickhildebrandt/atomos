@@ -19,8 +19,8 @@ use atomos_cryptography::nts::Key;
 use atomos_cryptography::tls::{Dates, NtsClient, Uninterrupted};
 use atomos_error::said;
 use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{self, NtpLeapIndicator, NtpPacket};
-use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+use atomos_ntp::packet::{self, LeapIndicator, Packet};
+use atomos_ntp::time::{PollInterval, SignedDuration, Timestamp};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 
 use crate::answer::Answer;
@@ -125,14 +125,14 @@ fn asking(arguments: &[String], ntp: u16) -> Result<(), String> {
 /// world keeps the machine's clock (decision 0132) the world's clock is set
 /// first -- what a span is counted by there sets it -- and elsewhere that
 /// reading is the prober's monotonic clock, which sets nothing.
-fn now() -> NtpTimestamp {
+fn now() -> Timestamp {
     let _ = crate::probe::clock::counting(std::path::Path::new(crate::probe::clock::PORT))();
-    clock_gettime(ClockId::Realtime).map_or_else(|_| NtpTimestamp::default(), timestamp)
+    clock_gettime(ClockId::Realtime).map_or_else(|_| Timestamp::default(), timestamp)
 }
 
 /// The wall clock's `time` as NTP counts it.
-fn timestamp(time: Timespec) -> NtpTimestamp {
-    NtpTimestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
+fn timestamp(time: Timespec) -> Timestamp {
+    Timestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
 }
 
 /// Why a step of the asking failed, said as [`said`] says an error.
@@ -229,8 +229,7 @@ fn timed(
     cookie: Vec<u8>,
     (sealing, opening): &(Key, Key),
 ) -> Result<Heard, Failure> {
-    let (request, identifier) =
-        NtpPacket::nts_request(cookie, 0, PollInterval::from_exponent(POLL))?;
+    let (request, identifier) = Packet::nts_request(cookie, 0, PollInterval::from_exponent(POLL))?;
     let bytes = request.write(Some(sealing))?;
     let unspecified = match server {
         SocketAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
@@ -247,13 +246,22 @@ fn timed(
         .received(|socket| socket.recv(&mut buffer))
         .map_err(|error| format!("no answer: {}", said(&error)))?;
     let received = now();
-    let answer = packet::read(&buffer[..length], opening)
-        .map_err(|error| format!("no answer it takes: {}", said(&error)))?;
+    // An answer is taken only where its authenticator opened; one that
+    // carries none is read, unopened, only for NTS's negative
+    // acknowledgement (RFC 8915 section 5.7), as the time service's source
+    // reads it.
+    let answer = match packet::read(&buffer[..length], opening) {
+        Ok(answer) => answer,
+        Err(packet::Error::Unsealed)
+            if packet::read_unopened(&buffer[..length])
+                .is_ok_and(|unopened| unopened.is_kiss_ntsn() && unopened.answers(&identifier)) =>
+        {
+            return Err("answered with NTS's negative acknowledgement".into());
+        }
+        Err(error) => return Err(format!("no answer it takes: {}", said(&error)).into()),
+    };
     if !answer.answers(&identifier) {
         return Err("the answer carries another request's identifier or origin".into());
-    }
-    if answer.is_kiss_ntsn() {
-        return Err("answered with NTS's negative acknowledgement".into());
     }
     let (asked, answered) = (
         answer.receive_timestamp() - sent,
@@ -271,17 +279,17 @@ fn timed(
 }
 
 /// The two bits the wire carries `leap` as (RFC 5905 section 7.3).
-const fn leap_bits(leap: NtpLeapIndicator) -> u8 {
+const fn leap_bits(leap: LeapIndicator) -> u8 {
     match leap {
-        NtpLeapIndicator::NoWarning => 0,
-        NtpLeapIndicator::Leap61 => 1,
-        NtpLeapIndicator::Leap59 => 2,
-        NtpLeapIndicator::Unknown | NtpLeapIndicator::Unsynchronised => 3,
+        LeapIndicator::NoWarning => 0,
+        LeapIndicator::Leap61 => 1,
+        LeapIndicator::Leap59 => 2,
+        LeapIndicator::Unknown | LeapIndicator::Unsynchronised => 3,
     }
 }
 
 /// `duration` in whole nanoseconds.
-fn nanoseconds(duration: NtpDuration) -> i64 {
+fn nanoseconds(duration: SignedDuration) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "an NTP duration's seconds, within 2^31, are far within an i64 of nanoseconds"
@@ -368,9 +376,9 @@ mod tests {
     use atomos_cryptography::tls::{NtsClient, NtsServer};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::key_exchange::{self, Direction};
-    use atomos_ntp::packet::{self, Answer, NtpLeapIndicator, NtpPacket};
+    use atomos_ntp::packet::{self, Answer, LeapIndicator, Packet};
     use atomos_ntp::server::key_exchange::{self as served, Request};
-    use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+    use atomos_ntp::time::{PollInterval, SignedDuration, Timestamp};
     use atomos_testkit::timeout::Timeout;
     use atomos_time::serve::{Journal, Sockets};
     use atomos_time_interface::client::Client;
@@ -544,9 +552,9 @@ mod tests {
             ..a_router_s()
         };
         serving.publish(unset);
-        let unsynchronised = leap_bits(NtpLeapIndicator::Unsynchronised);
+        let unsynchronised = leap_bits(LeapIndicator::Unsynchronised);
         let alarm = heard_once(&client, ports, |heard| heard.leap == unsynchronised);
-        assert_eq!(leap_bits(NtpLeapIndicator::Unsynchronised), alarm.leap);
+        assert_eq!(leap_bits(LeapIndicator::Unsynchronised), alarm.leap);
         assert_eq!(
             judged(&alarm, 0, "the clock"),
             Answered::Failed(
@@ -702,20 +710,20 @@ mod tests {
             let (length, client) = datagram.recv_from(&mut request).expect("a request");
             let request = packet::read(&request[..length], &from_client).expect("a request");
             let said = Answer {
-                leap: NtpLeapIndicator::NoWarning,
+                leap: LeapIndicator::NoWarning,
                 stratum: 2,
                 precision: -20,
-                root_delay: NtpDuration::ZERO,
-                root_dispersion: NtpDuration::ZERO,
+                root_delay: SignedDuration::ZERO,
+                root_dispersion: SignedDuration::ZERO,
                 reference_id: ReferenceId::NONE,
-                reference_timestamp: NtpTimestamp::default(),
+                reference_timestamp: Timestamp::default(),
                 receive: super::now(),
                 transmit: super::now(),
             };
             let answered = match wrong {
                 Wrong::Unsealed => request.answer(&said, &[], &from_client),
                 Wrong::Another => {
-                    NtpPacket::nts_request(vec![7_u8; 64], 0, PollInterval::from_exponent(4))
+                    Packet::nts_request(vec![7_u8; 64], 0, PollInterval::from_exponent(4))
                         .expect("another request")
                         .0
                         .answer(&said, &[], &to_client)
@@ -834,11 +842,11 @@ mod tests {
         // Every leap indicator as the wire writes it.
         assert_eq!(
             [
-                NtpLeapIndicator::NoWarning,
-                NtpLeapIndicator::Leap61,
-                NtpLeapIndicator::Leap59,
-                NtpLeapIndicator::Unknown,
-                NtpLeapIndicator::Unsynchronised
+                LeapIndicator::NoWarning,
+                LeapIndicator::Leap61,
+                LeapIndicator::Leap59,
+                LeapIndicator::Unknown,
+                LeapIndicator::Unsynchronised
             ]
             .map(leap_bits),
             [0, 1, 2, 3, 3]

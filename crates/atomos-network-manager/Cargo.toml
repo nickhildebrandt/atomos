@@ -26,6 +26,9 @@ atomos-cryptography = { workspace = true }
 # 0150): the Wi-Fi station's one way to the program that holds Wi-Fi's
 # cryptography (roadmap M21.12).
 atomos-dbus = { workspace = true }
+# The one rule of a host's name, which a lease's host name is held to:
+# DNS's leaf (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's

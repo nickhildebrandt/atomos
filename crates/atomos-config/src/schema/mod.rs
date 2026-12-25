@@ -1085,18 +1085,10 @@ pub fn special_use(domain: &str) -> bool {
 /// write a certificate for.
 pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), Error> {
     let value = &domain.value;
-    let label_ok = |l: &str| {
-        !l.is_empty()
-            && l.len() <= 63
-            && !l.starts_with('-')
-            && !l.ends_with('-')
-            && l.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    };
-    if !value.is_empty()
-        && value.len() <= 253
+    // The one rule of a host's name, in lower case, of two labels or more.
+    if atomos_dns::name::is_host_name(value)
         && value.contains('.')
-        && value.split('.').all(label_ok)
+        && !value.bytes().any(|byte| byte.is_ascii_uppercase())
     {
         return Ok(());
     }
@@ -1133,22 +1125,7 @@ pub(crate) fn https_url(url: &str, query: bool) -> bool {
     !url.chars().any(|c| c.is_whitespace() || c.is_control())
         && !rest.contains('@')
         && (query || !rest.contains('?'))
-        && (dns_name(host) || networks::parse_octets(host).is_some())
-}
-
-/// A DNS name: labels of letters, digits and hyphens, dotted, at most 253.
-pub(crate) fn dns_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+        && (atomos_dns::name::is_host_name(host) || networks::parse_octets(host).is_some())
 }
 
 /// An absolute, normalised path inside the image.
@@ -1595,7 +1572,8 @@ fn reached(
     what: &'static str,
 ) -> Option<NameInUse> {
     let name = host?.trim_end_matches('.').to_ascii_lowercase();
-    (name.parse::<std::net::Ipv4Addr>().is_err() && dns_name(&name)).then(|| NameInUse {
+    // A host name's top label is never a number: no address is one.
+    atomos_dns::name::is_host_name(&name).then(|| NameInUse {
         name,
         what,
         field,

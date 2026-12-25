@@ -110,7 +110,8 @@ its interface ([above](#the-interface), `Watch`): what a server says of
 its clock by RFC 5905 section 7.3 -- the stratum it answers with (one
 more than its source's, sixteen while the clock is not synchronised), the
 reference ID of the source followed, the root delay and the root
-dispersion, the moment of the update and the leap second announced, said
+dispersion -- a bound, five of the estimate's standard deviations, as a
+client of `atomos-time` reads a server's (decision 0153) -- the moment of the update and the leap second announced, said
 again at each round of the synchronising process. `serve` adds to the
 root dispersion the dispersion since the update, at PHI, 15 parts per
 million; the root dispersion said holds the offset still to be slewed, so
