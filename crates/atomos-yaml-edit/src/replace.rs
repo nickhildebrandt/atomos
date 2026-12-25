@@ -546,9 +546,9 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Access, Disk, Replacement, System, directory, kept, replaced, replaced_on};
-    use crate::edit::journal::{Recovered, recovered_on};
-    use crate::edit::key::Keyring;
-    use crate::edit::{Error, recovered};
+    use crate::journal::{Recovered, recovered_on};
+    use crate::key::Keyring;
+    use crate::{Error, recovered};
 
     /// A directory of the test's own.
     fn directory_of_its_own() -> tempfile::TempDir {
@@ -993,7 +993,7 @@ mod tests {
         let name = format!(".atomos-edit.{id}.journal");
         std::fs::write(
             directory.join(&name),
-            crate::edit::journal::sealed_text(&key, (&directory, &id), "no journal\n".to_owned())
+            crate::journal::sealed_text(&key, (&directory, &id), "no journal\n".to_owned())
                 .expect("sealed"),
         )
         .expect("written");
@@ -1069,7 +1069,7 @@ mod tests {
 
     #[test]
     fn a_write_cut_short_that_fails_as_it_is_finished_is_said_and_finished_again() {
-        use crate::edit::journal::{Journal, Recorded};
+        use crate::journal::{Journal, Recorded};
 
         let (at, user) = (directory_of_its_own(), User::new());
         let key = user.keyring.made().expect("a key");
@@ -1305,7 +1305,7 @@ mod tests {
         );
         let key = keyring.read().expect("read").expect("made");
         for name in &left[..2] {
-            let (id, _) = crate::edit::journal::kind(std::ffi::OsStr::new(name)).expect("a name");
+            let (id, _) = crate::journal::kind(std::ffi::OsStr::new(name)).expect("a name");
             assert!(key.owns(id), "{name}");
         }
     }
@@ -1317,7 +1317,7 @@ mod tests {
         let mut writer = atomos_testkit::run::command(std::env::current_exe().expect("a test"))
             .args([
                 "--exact",
-                "edit::replace::tests::the_writer_a_test_kills_runs_only_where_it_is_asked_to",
+                "replace::tests::the_writer_a_test_kills_runs_only_where_it_is_asked_to",
                 "--test-threads=1",
             ])
             .env(KILLED, at.path())
