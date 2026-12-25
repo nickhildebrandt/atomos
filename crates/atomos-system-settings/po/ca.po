@@ -56,11 +56,13 @@ msgstr "comparteix;compartició;bluetooth;obex;"
 msgid "Displays"
 msgstr "Pantalles"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Trieu com utilitzar els monitors i projectors connectats"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Quadre;Projector;xrandr;Pantalla;Resolució;Refresc;Monitor;"
 
 msgid "Sound"
 msgstr "So"
@@ -194,11 +196,13 @@ msgstr "Mode de rendiment activat per «%s»"
 msgid "Wired"
 msgstr "Per cable"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Aquestes xarxes formen part de la configuració del sistema i canvien amb una versió nova d'aquesta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "No hi ha cap xarxa amb cable configurada."
 
 msgid "Connected"
 msgstr "Connectat"
@@ -245,8 +249,9 @@ msgstr "Data i _hora"
 msgid "Time Z_one"
 msgstr "Fus h_orari"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Establert per la configuració del sistema"
 
 msgid "Time _Format"
 msgstr "_Format d'hora"
@@ -268,14 +273,17 @@ msgstr "%e %B de %Y a les %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "_Data i hora automàtiques"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Mantingut pel servei horari, a partir de servidors horaris mitjançant NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Sincronitzat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "No sincronitzat"
 
 msgid "Unknown"
 msgstr "Desconegut"
@@ -283,8 +291,9 @@ msgstr "Desconegut"
 msgid "Input Sources"
 msgstr "Fonts d'entrada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Les disposicions de teclat formen part de la configuració del sistema."
 
 msgid "Output"
 msgstr "Sortida"
@@ -328,8 +337,9 @@ msgstr "Volum"
 msgid "_Name"
 msgstr "_Nom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Establert per la configuració del sistema o pel servei d'identitat de l'organització"
 
 msgid "No Bluetooth Found"
 msgstr "No s'ha trobat el Bluetooth"
@@ -340,31 +350,38 @@ msgstr "Connecteu un adaptador per a usar Bluetooth"
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth desactivat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Activeu-lo per a connectar dispositius"
 
 msgid "Devices"
 msgstr "Dispositius"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "S'estan cercant dispositius…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Desconnectat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "No configurat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Aquest paràmetre encara no està disponible."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "El servei responsable d'aquest paràmetre no respon."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "El servei responsable d'aquest paràmetre no permet que aquest compte el llegeixi."
 
 msgid "Keyboard Shortcuts"
 msgstr "Dreceres de teclat"
@@ -375,8 +392,9 @@ msgstr ""
 "Ícar N. S. <g-c-c@icarns.xyz>\n"
 "Victor Dargallo <victordargallo@disroot.org>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferències"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Dreceres de teclat"
@@ -384,99 +402,124 @@ msgstr "_Dreceres de teclat"
 msgid "_Help"
 msgstr "_Ajuda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Part de l'escriptori atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Aquest programa no té cap garantia. El podeu compartir i modificar d'acord amb els termes de la <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Publicat sota la <a href=\"%1$s\">%2$s</a>. L'escriptori atomos el va modificar l'any %3$s, i la versió modificada es publica sota la <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Les seves llicències i els seus autors s'indiquen al <a href=\"%s\">seu fitxer de drets d'autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autors de %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Llicència Pública General GNU, versió 2 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Llicència Pública General GNU, versió 3 o posterior"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Llicència Pública General de Biblioteques GNU, versió 2 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Llicència Pública General Reduïda GNU, versió 2.1 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Llicència Pública General Reduïda GNU, versió 3 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Llicència Apache, versió 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "El manual no està instal·lat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "No s'ha pogut obrir el manual"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacions"
 
 msgid "Cancel"
 msgstr "Cancel·la"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Acabat"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Cancel·lat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ha acabat %d operació"
+msgstr[1] "Han acabat %d operacions"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Hi ha operacions en curs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Encara hi ha una operació en curs"
+msgstr[1] "Encara hi ha operacions en curs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Pot continuar executant-se després de tancar la finestra, i una notificació us avisarà quan hagi acabat."
+msgstr[1] "Poden continuar executant-se després de tancar la finestra, i una notificació us avisarà quan hagin acabat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Continua _executant-se"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Cancel·la l'operació"
+msgstr[1] "_Cancel·la les operacions"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Enrere"
 
 msgid "Location"
 msgstr "Ubicació"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opcions de la vista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Configureu el sistema"
 
 msgid "_About Settings"
 msgstr "_Quant als Paràmetres"
@@ -493,12 +536,14 @@ msgstr "Cerca la cadena"
 msgid "Panel to display"
 msgstr "Quadre a mostrar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "No hi ha cap quadre anomenat «%s»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "No s'ha pogut canviar el paràmetre"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -532,9 +577,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancel·la la cerca"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Tanca la finestra"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -546,23 +592,30 @@ msgstr "El Paràmetres és la interfície principal per a configurar el sistema.
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "L'identificador de l'últim quadre de configuració a obrir"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "L'identificador de l'últim quadre de configuració que s'ha obert. Els valors no reconeguts s'ignoraran i se seleccionarà el quadre Xarxa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Amplada de la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "L'amplada de la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 si no s'ha tancat mai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Alçada de la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "L'alçada de la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 si no s'ha tancat mai."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Finestra maximitzada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Si la finestra principal estava maximitzada quan es va tancar per última vegada."

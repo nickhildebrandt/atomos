@@ -18,13 +18,15 @@ msgstr "Eskaneatzea"
 msgid "Scan _Sides"
 msgstr "Eskaneatu _aldeak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Aurrealdea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Bi aldeak"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -74,9 +76,10 @@ msgstr "A_5"
 msgid "A_6"
 msgstr "A_6"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Radio button for cropping page to US letter size
 msgid "_Letter"
-msgstr "AEBetako gutuna"
+msgstr "_AEBetako gutuna"
 
 #. Radio button for cropping to page to US legal size
 msgid "Le_gal"
@@ -94,9 +97,10 @@ msgstr "A_3"
 msgid "_Custom"
 msgstr "_Pertsonalizatu"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Menu item to rotate the crop area
 msgid "_Rotate Crop"
-msgstr "_Biratu mozketa"
+msgstr "Biratu _mozketa"
 
 msgid "_Single Page"
 msgstr "Orrialde _bakarra"
@@ -113,8 +117,9 @@ msgstr "_Testua"
 msgid "_Image"
 msgstr "_Irudia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Dokumentu berria"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +148,16 @@ msgstr "Menu nagusia"
 msgid "Export"
 msgstr "Esportatu"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Eskanerra"
 
 msgid "Refresh Device List"
 msgstr "Freskatu gailuen zerrenda"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Orriak"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Biratu ezkerrera (erlojuaren kontrako noranzkoan)"
@@ -186,102 +193,134 @@ msgstr "Huts egin du fitxategia gordetzeak"
 msgid "Unable to encode page %i"
 msgstr "Ezin da %i. orria kodetu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Eskaneatze-zerbitzua ez dago exekutatzen. Berrabiarazi ordenagailua; eskaneatzeak huts egiten jarraitzen badu, eskatu administratzaileari eskaneatze-zerbitzua egiaztatzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Eskaneatze-zerbitzuak Dokumentuen eskanerrak ulertzen ez duen moduan erantzun du. Itxi Dokumentuen eskanerra eta saiatu berriro; berriro huts egiten badu, eskatu administratzaileari ordenagailua eguneratzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Ez da eskanerra berriro aurkitu. Egiaztatu piztuta eta sare honetara konektatuta dagoela, eta ondoren freskatu eskanerren zerrenda."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Ordenagailu honetako beste pertsona bat eskaner honekin eskaneatzen ari da. Saiatu berriro haren eskaneatzea amaitzen denean."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Eskaner hau ez da oraindik berretsi. Konparatu erakutsitako hatz-marka eskanerraren panelean edo haren web-orrian dagoenarekin, eta berretsi berdinak badira soilik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Eskaner honek aurretik berretsitakoa ez bezalako gako bat erakusten du. Berrezarri edo ordeztu bada, konparatu eta berretsi haren hatz-marka berria; bestela, ez eskaneatu harekin, beste gailu bat haren ordez erantzuten ari izan baitaiteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Eskaner honek ez du konexio zifraturik eskaintzen. Aktibatu HTTPS eskanerraren ezarpenetan, edo eskatu administratzaileari salbuespen gisa baimentzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Ezin izan da eskanerrarekin konektatu. Egiaztatu piztuta eta sarera konektatuta dagoela, eta saiatu berriro. Zifratze zaharrago bat soilik eskaintzen duen eskaner batek administratzailearen salbuespen bat behar du."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Eskanerrak inongo eskanerrek egin behar ez lukeen moduan erantzun du. Itzali eta piztu berriro, eta saiatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Eskaner honek ezin du hortik eskaneatu. Aukeratu “Orrialde bakarra” kristaletik eskaneatzeko, edo “Elikagailuko orri guztiak” dokumentu-elikagailutik eskaneatzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Eskaner honek ezin ditu orrialde baten bi aldeak eskaneatu. Aukeratu aurrealdea soilik hobespenetan."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Eskaner honek ez du eskatutako kolorea edo bereizmena eskaintzen. Aukeratu beste bereizmen bat hobespenetan, edo eskaneatu “Testua” edo “Irudia” gisa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Eskaner honek ezin du aukeratutako paper-tamaina eskaneatu. Aukeratu “Automatikoa” edo tamaina txikiago bat hobespenetan."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Eskaner honek erabili ezin den formatu batean soilik eskaintzen ditu orrialdeak. Erabili beste eskaner bat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Eskanerra beste lan batekin lanpetuta dago. Itxaron amaitu arte, eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Jarri orriak dokumentu-elikagailuan, eta eskaneatu berriro; edo aukeratu “Orrialde bakarra” kristaletik eskaneatzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Papera trabatuta dago dokumentu-elikagailuan. Ireki elikagailua, kendu papera eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Dokumentu-elikagailuaren estalkia irekita dago. Itxi, eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Dokumentu-elikagailuak ez ditu orriak banan-banan hartu. Zuzendu orri-sorta, jarri berriro elikagailuan eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Eskanerra bere burua kalibratzen ari da. Itxaron une bat, eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Eskanerra gelditu egin da. Begiratu haren panelean mezurik dagoen, eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Eskanerrak akats bat jakinarazi du. Begiratu haren panelean mezurik dagoen, edo itzali eta piztu berriro, eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Eskaneatzea gelditu egin da ordenagailu honek ezin izan diolako erritmoari eutsi. Itxi beste programa batzuk eta eskaneatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Berretsitako eskanerrak ezin dira irakurri ordenagailu honetan, beraz, ez da eskanerrik erabiltzen. Eskatu administratzaileari eskaneatze-zerbitzua egiaztatzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Ezin izan da orrialdea osorik jaso. Eskaneatu berriro, bereizmen txikiagoan oso handia bada."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Eskanerrak orrialdea %s gisa bidali du, eta Dokumentuen eskanerrak ezin du oraindik erakutsi. Erabili beste eskaner bat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Eskanerrak orrialde hondatu bat bidali du. Eskaneatu berriro; berriro hondatuta badago, itzali eta piztu eskanerra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Orrialdea handiegia da gordetzeko. Eskaneatu berriro bereizmen txikiagoan, hobespenetan aukeratuta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Ezin izan da fitxategia idatzi. Aukeratu beste karpeta bat edo egin lekua, eta gorde berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Ezin izan da orrialdea aukeratutako formatuan kodetu. Aukeratu beste formatu bat, PNG adibidez, eta gorde berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Eskaneatu orrialde bat dokumentua gorde aurretik."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Laster-teklak"
 
 msgid "translator-credits"
 msgstr "Asier Saratsua Garmendia <asiersarasua@ni.eus>"
@@ -295,99 +334,125 @@ msgstr "Las_ter-teklak"
 msgid "_Help"
 msgstr "_Laguntza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos mahaigainaren parte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Programa honek ez du inolako bermerik. Parteka eta alda dezakezu lizentzia honen baldintzen arabera: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lizentzia: <a href=\"%1$s\">%2$s</a>. atomos mahaigainak %3$s urtean aldatu zuen, eta aldatutako bertsioaren lizentzia hau da: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Haren lizentziak eta egileak <a href=\"%s\">haren copyright fitxategian</a> daude zerrendatuta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s proiektuaren egileak"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNUren Lizentzia Publiko Orokorra, 2 bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNUren Lizentzia Publiko Orokorra, 3 bertsioa edo berriagoa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Liburutegien Lizentzia Publiko Orokorra, 2. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Hedadura Txikiagoko Lizentzia Publiko Orokorra, 2.1. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Hedadura Txikiagoko Lizentzia Publiko Orokorra, 3. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache lizentzia, 2.0 bertsioa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Eskuliburua ez dago instalatuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ezin izan da eskuliburua ireki"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Eragiketak"
 
 msgid "Cancel"
 msgstr "Utzi"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Amaitua"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Bertan behera utzita"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Eragiketa %d amaitu da"
+msgstr[1] "%d eragiketa amaitu dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Eragiketak exekutatzen ari dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Eragiketa exekutatzen ari da oraindik"
+msgstr[1] "Eragiketak exekutatzen ari dira oraindik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Leihoa itxi ondoren ere exekutatzen jarrai dezake, eta jakinarazpen batek esango du noiz amaitu den."
+msgstr[1] "Leihoa itxi ondoren ere exekutatzen jarrai dezakete, eta jakinarazpen batek esango du noiz amaitu diren."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Jarraitu exekutatzen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Utzi eragiketa"
+msgstr[1] "_Utzi eragiketak"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "At_zera"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Bilatu"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Kokalekua"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Ikusteko aukerak"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Egin zure argazkien eta dokumentuen kopia digital bat"
@@ -465,8 +530,9 @@ msgstr "_Utzi"
 msgid "_Close"
 msgstr "It_xi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Eskaneatutako dokumentua ez da gorde"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -509,12 +575,15 @@ msgstr "Irauli orrialde bikoitiak goitik behera"
 msgid "Reverse"
 msgstr "Alderantzikatu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Eskaner honek orrialde konprimatuak soilik bidaltzen ditu: xehetasun finak gal daitezke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Berretsi eskanerra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -523,9 +592,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Konparatu hatz-marka hauek “%1$s” eskanerrak bere panelean edo bere web-orrian erakusten dituenekin. Berretsi horietako bat berdina bada soilik.\n"
+"\n"
+"Ziurtagiria (SHA-256): %2$s\n"
+"\n"
+"Gako publikoa (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "B_erretsi"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -607,31 +682,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Gorde eskaneatutako dokumentua"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Itxi leihoa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "eskaneatu;eskanerra;eskaner laua;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Testuak eta irudiak eskaneatzeko modu oso erraza. Irudi baten zati txarrak moztu ditzakezu, eta biratu ere bai okerreko aldera badago. Zure eskaneatzeak PDF dokumentu gisa edo JPEG edo PNG irudi gisa gorde ditzakezu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Aplikazio honek atomos eskaneatze-zerbitzuaren bidez eskaneatzen du, eSCL (AirScan) darabilten sareko eskanerretatik."
 
 msgid "Device to scan from"
 msgstr "Eskaneatze-gailua"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Azken aldiz erabilitako eskanerraren IDa eskaneatze-zerbitzuan."
 
 msgid "Type of document being scanned"
 msgstr "Eskaneatuko den dokumentu-mota"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Eskaneatzen ari den dokumentu-mota. Ezarpen honek eskaneatzearen bereizmena eta koloreak erabakitzen ditu."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Paperaren zabalera mm hamarrenetan"
@@ -666,8 +747,9 @@ msgstr "Eskaneatuko den orrialdea."
 msgid "Delay in millisecond between pages"
 msgstr "Orrien arteko atzerapena (milisegundotan)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Hainbat orrialde eskaneatzean, orrialdeen arteko atzerapena, milisegundotan."
 
 msgid "Directory to save files to"
 msgstr "Fitxategiak gordetzeko direktorioa"
@@ -678,8 +760,9 @@ msgstr "Fitxategiak gordeko diren direktorioa. Ez bada ezer ezartzen, balio lehe
 msgid "File format that is used for saving image files"
 msgstr "Irudi-fitxategiak gordetzeko erabiliko den fitxategi-formatua"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Irudi-fitxategiak gordetzean lehenespenez erabili behar den formatuaren MIME mota."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Kalitatearen balioa, JPEG konpresioan erabiltzeko"
@@ -687,20 +770,26 @@ msgstr "Kalitatearen balioa, JPEG konpresioan erabiltzeko"
 msgid "Quality value to use for JPEG compression."
 msgstr "Kalitatearen balioa, JPEG konpresioan erabiltzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Leihoaren zabalera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Leiho nagusiaren zabalera azken aldiz itxi zenean, maximizatu gabe; -1 inoiz itxi ez bada."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Leihoaren altuera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Leiho nagusiaren altuera azken aldiz itxi zenean, maximizatu gabe; -1 inoiz itxi ez bada."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Leihoa maximizatuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Leiho nagusia maximizatuta zegoen ala ez azken aldiz itxi zenean."

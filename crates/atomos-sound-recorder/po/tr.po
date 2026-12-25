@@ -10,11 +10,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Input Level"
-msgstr ""
+msgstr "Girdi Düzeyi"
 
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
@@ -37,23 +39,28 @@ msgstr "Vorbis"
 msgid "MP3"
 msgstr "MP3"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Quality"
-msgstr ""
+msgstr "Nitelik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Speech"
-msgstr ""
+msgstr "Konuşma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard"
-msgstr ""
+msgstr "Standart"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "High"
-msgstr ""
+msgstr "Yüksek"
 
 msgid "Audio Channel"
 msgstr "Ses Kanalı"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Kendiliğinden"
 
 msgid "Mono"
 msgstr "Tekli"
@@ -61,17 +68,21 @@ msgstr "Tekli"
 msgid "Stereo"
 msgstr "Çiftli"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Konum"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings Folder"
-msgstr ""
+msgstr "Kayıtlar Klasörü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reset to Default"
-msgstr ""
+msgstr "Öntanımlıya Sıfırla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose Folder"
-msgstr ""
+msgstr "Klasör Seç"
 
 msgid "Resume Recording"
 msgstr "Kaydı Sürdür"
@@ -106,8 +117,9 @@ msgstr "10sn İleri Sar"
 msgid "Export"
 msgstr "Dışa Aktar"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
-msgstr ""
+msgstr "Daha Çok Seçenek"
 
 msgid "Save"
 msgstr "Kaydet"
@@ -118,14 +130,17 @@ msgstr "Ses Kaydedici"
 msgid "Record"
 msgstr "Kaydet"
 
+# Taken from GNOME's gnome-sound-recorder catalogue (main, 902c7ee099f6).
 msgid "Main Menu"
-msgstr ""
+msgstr "Ana Menü"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Ara"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search recordings"
-msgstr ""
+msgstr "Kayıtlarda ara"
 
 msgid "Add Recordings"
 msgstr "Kayıt Ekle"
@@ -133,11 +148,13 @@ msgstr "Kayıt Ekle"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Ses kaydı yapmak için <b>Kaydet</b> düğmesini kullanın"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "No Results Found"
-msgstr ""
+msgstr "Sonuç Bulunamadı"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
-msgstr ""
+msgstr "Başka arama dene"
 
 msgid "Yesterday"
 msgstr "Dün"
@@ -175,125 +192,158 @@ msgstr[0] "%d yıl önce"
 msgid "Recording %d"
 msgstr "Kayıt %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be empty"
-msgstr ""
+msgstr "Ad boş olamaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the character a file name cannot hold, such as /.
 msgid "The name cannot contain “%s”"
-msgstr ""
+msgstr "Ad “%s” içeremez"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be “.” or “..”"
-msgstr ""
+msgstr "Ad “.” ya da “..” olamaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name is too long"
-msgstr ""
+msgstr "Ad çok uzun"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klavye Kısayolları"
 
 msgid "translator-credits"
 msgstr ""
 "Emin Tufan Çetin\n"
 "Sabri Ünal"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Tercihler"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Klavye Kısayolları"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Yardım"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Masaüstü’nün bir parçasıdır."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Bu program kesinlikle hiçbir garanti vermez. <a href=\"%1$s\">%2$s</a> koşulları altında onu paylaşabilir ve değiştirebilirsiniz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> altında lisanslanmıştır. atomos Masaüstü onu %3$s yılında değiştirmiştir ve değiştirilmiş sürüm <a href=\"%4$s\">%5$s</a> altında lisanslanmıştır."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisansları ve yazarları <a href=\"%s\">telif hakkı dosyasında</a> belirtilmiştir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s Yazarları"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Genel Kamu Lisansı, sürüm 2 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Genel Kamu Lisansı, sürüm 3 ya da sonrası"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Kütüphane Genel Kamu Lisansı, sürüm 2 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Kısıtlı GNU Genel Kamu Lisansı, sürüm 2.1 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Kısıtlı GNU Genel Kamu Lisansı, sürüm 3 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache Lisansı, Sürüm 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Kılavuz kurulu değil"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Kılavuz açılamadı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "İşlemler"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "İptal"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Bitti"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "İptal Edildi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d işlem sona erdi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "İşlemler sürüyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "İşlem Hâlâ Sürüyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Pencere kapandıktan sonra da sürebilir ve bittiğinde bir bildirim bunu haber verir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Sürmesine İzin Ver"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "İşlemi _İptal Et"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Geri"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Görünüm Seçenekleri"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "Mikrofonla ses kaydet ve yeniden oynat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Sound Recorder"
-msgstr ""
+msgstr "Ses Kaydedici _Hakkında"
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -302,15 +352,18 @@ msgstr "\"%s\" silindi"
 msgid "Undo"
 msgstr "Geri Al"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "“%s” bağlı değil: öntanımlı mikrofondan kaydediliyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No microphone is connected"
-msgstr ""
+msgstr "Bağlı mikrofon yok"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No sound service is running, so no microphone can be found"
-msgstr ""
+msgstr "Hiçbir ses hizmeti çalışmıyor, bu nedenle mikrofon bulunamıyor"
 
 msgid "Export Recording"
 msgstr "Kaydı Dışa Aktar"
@@ -318,35 +371,45 @@ msgstr "Kaydı Dışa Aktar"
 msgid "_Export"
 msgstr "_Dışa Aktar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
-msgstr ""
+msgstr "Kayıt başarısız oldu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be exported"
-msgstr ""
+msgstr "Kayıt dışa aktarılamadı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be deleted"
-msgstr ""
+msgstr "Kayıt silinemedi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording with that name already exists"
-msgstr ""
+msgstr "Bu adda bir kayıt zaten var"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be renamed"
-msgstr ""
+msgstr "Kayıt yeniden adlandırılamadı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is in progress"
-msgstr ""
+msgstr "Kayıt sürüyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is playing"
-msgstr ""
+msgstr "Bir kayıt oynatılıyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Playback position"
-msgstr ""
+msgstr "Oynatma konumu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be played"
-msgstr ""
+msgstr "Kayıt oynatılamadı"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Sürüm bilgisini yazdır ve çık"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -372,21 +435,24 @@ msgctxt "shortcut window"
 msgid "Open menu"
 msgstr "Menüyü aç"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Tercihleri Göster"
 
 msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "Klavye kısayolları"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Yardımı Göster"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Pencereyi Kapat"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -412,29 +478,35 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Dışa aktar"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "Ara"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgid "System Default"
-msgstr ""
+msgstr "Sistem Öntanımlısı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (bağlı değil)"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Select"
-msgstr ""
+msgstr "_Seç"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only a folder on this computer can hold recordings"
-msgstr ""
+msgstr "Kayıtları yalnızca bu bilgisayardaki bir klasör tutabilir"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Ses;Uygulama;Kayıt;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
-msgstr ""
+msgstr "Ses Kaydedici, sesli notları kaydetmek ve oynatmak için doğrudan bir yol sunan basit ve modern bir arayüz sağlar."
 
 msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
 msgstr "Ses Kaydedicisi, kaydetme sürecini kendi kendine yönetir; böylece, bir önceki kaydı yanlışlıkla silmekten korkmanıza gerek kalmaz."
@@ -442,8 +514,9 @@ msgstr "Ses Kaydedicisi, kaydetme sürecini kendi kendine yönetir; böylece, bi
 msgid "Supported audio formats:"
 msgstr "Desteklenen ses biçimleri:"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ogg Vorbis, Opus, FLAC and MP3"
-msgstr ""
+msgstr "Ogg Vorbis, Opus, FLAC ve MP3"
 
 msgid "Maps media types to audio encoder preset names."
 msgstr "Ortam türlerini önceden tanımlanmış ses kodlayıcı adlarıyla eşleştirir."
@@ -451,41 +524,53 @@ msgstr "Ortam türlerini önceden tanımlanmış ses kodlayıcı adlarıyla eşl
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Ortam türlerini önceden tanımlanmış ses kodlayıcı adlarıyla eşleştirir. Eğer herhangi bir eşleşme yapılmamışsa, öntanımlı kodlayıcı ayarları kullanılır."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recording quality"
-msgstr ""
+msgstr "Kayıt niteliği"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
-msgstr ""
+msgstr "Bir kaydın yapıldığı kodlayıcı ayarlarının düzeyi: konuşma, standart ya da yüksek. Kayıpsız olan FLAC’ın böyle bir düzeyi yoktur."
 
 msgid "Available channels"
 msgstr "Uygun kanallar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
-msgstr ""
+msgstr "Bir kaydın tuttuğu kanallar: kendiliğinden (tam olarak iki kanallı bir mikrofon için çiftli, diğer her mikrofon için tekli) ya da tekli veya çiftli."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Bir kaydın yakaladığı kaynağın ses sunucusundaki adı ve tercihlerin, kaynak bağlı değilken gösterdiği açıklaması; sistemin öntanımlı mikrofonu için boş ad."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings folder"
-msgstr ""
+msgstr "Kayıtlar klasörü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
-msgstr ""
+msgstr "Kayıtların tutulduğu klasörün URI’si; müzik dizinindeki Recordings klasörü için boş."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Pencere genişliği"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Ana pencerenin son kapatıldığında, ekranı kaplamadığı durumdaki genişliği; hiç kapatılmadıysa -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Pencere yüksekliği"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Ana pencerenin son kapatıldığında, ekranı kaplamadığı durumdaki yüksekliği; hiç kapatılmadıysa -1."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Pencere ekranı kapladı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ana pencerenin son kapatıldığında ekranı kaplayıp kaplamadığı."

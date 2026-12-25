@@ -144,7 +144,7 @@ msgstr "Úthlutun _minnis"
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"

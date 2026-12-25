@@ -22,26 +22,34 @@ msgstr "لم يُعثر على نتائج"
 msgid "Try a different search"
 msgstr "جرِّب بحثًا مختلفًا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "قائمة المجلد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "محتويات المجلد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "تعذَّرت قراءة المجلد"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "أظهر الملفات ال_مخفيّة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "أظهر الملفات الم_تجاهَلة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Open in Files"
-msgstr ""
+msgstr "_افتح في «الملفات»"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "أ_غلق المجلد"
 
 msgid "Document Type"
 msgstr "نوع المستند"
@@ -55,8 +63,9 @@ msgstr "ابحث في المستندات"
 msgid "Open New Document"
 msgstr "افتح مستندًا جديدًا"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "افتح مجلّدا"
 
 msgid "No Recent Documents"
 msgstr "لا توجد مستندات حديثة"
@@ -100,8 +109,9 @@ msgstr "استعيد المستند الغير محفوظ."
 msgid "Save _As…"
 msgstr "احفظ _باسم…"
 
+# Taken from GNOME's gnome-shell-extensions catalogue (main, 1a7951ac6c1f).
 msgid "Close"
-msgstr ""
+msgstr "أغلق"
 
 msgid "Draft Changes Restored"
 msgstr "استُعيدت تغييرات المسودة"
@@ -115,8 +125,9 @@ msgstr "أ_همل…"
 msgid "_Save…"
 msgstr "ا_حفظ…"
 
+# Taken from GNOME's gnome-contacts catalogue (main, e4ea76b739f6).
 msgid "Loading"
-msgstr ""
+msgstr "يُحمّل"
 
 msgid "Go to Line"
 msgstr "اذهب إلى السطر"
@@ -183,17 +194,21 @@ msgstr "إعدادات ا_كتشاف المستند"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "يطبَّق الإعدادات باستخدام modelines، أو editorconfig، أو إعدادات مبدئية منطقية"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "إزالة المسافات من نهايات الأسطر عند ال_حفظ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "يزيل المسافات وعلامات الجدولة من نهايات الأسطر؛ ويقرِّر ملف editorconfig ذلك لملفاته"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "الحفظ _تلقائيًا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "يحفظ المستندات التي لها ملف بعد ثانيتين من كل تغيير وحين تفقد النافذة التركيز"
 
 msgid "_Restore Session"
 msgstr "است_عادة الجلسة"
@@ -288,11 +303,13 @@ msgstr "أنشئ مستندًا جديدًا (Ctrl+N)، أو افتح مستند
 msgid "_New Empty File"
 msgstr "ملف فار_غ جديد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "المستند معدَّل"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "أظهر المجلد"
 
 msgid "_Open"
 msgstr "ا_فتح"
@@ -312,8 +329,9 @@ msgstr "خصائص المستند"
 msgid "_New Window"
 msgstr "نافذة _جديدة"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "New _Tab"
-msgstr ""
+msgstr "_لسان جديد"
 
 msgid "_Save"
 msgstr "ا_حفظ"
@@ -321,14 +339,16 @@ msgstr "ا_حفظ"
 msgid "_Discard Changes…"
 msgstr "أ_همل التغييرات…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Find/Replace…"
-msgstr "ا_بحث\\استبدل…"
+msgstr "_ابحث\\استبدل…"
 
-msgid "_Print…"
+msgid "P_rint…"
 msgstr "ا_طبع…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "املئ ال_شاشة"
 
 msgid "_Move to New Window"
 msgstr "انقل إلى ناف_ذة جديدة"
@@ -339,126 +359,154 @@ msgstr "أغل_ق الألسنة الأخرى"
 msgid "_Close"
 msgstr "أ_غلق"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "اختصارات لوحة المفاتيح"
 
 msgid "translator-credits"
 msgstr ""
 "علي الجشي <ahj696@hotmail.com>\n"
 "أحمد النجماوي <iramosu@protonmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "ال_تفضيلات"
 
 msgid "_Keyboard Shortcuts"
 msgstr "ا_ختصارات لوحة المفاتيح"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "_Help"
-msgstr ""
+msgstr "_مساعدة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "جزء من سطح مكتب atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "يأتي هذا البرنامج دون أي ضمان على الإطلاق. يمكنك مشاركته وتعديله وفق شروط <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "مرخَّص وفق <a href=\"%1$s\">%2$s</a>. عدَّله سطح مكتب atomos في %3$s، والإصدارة المعدَّلة مرخَّصة وفق <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "رخصها ومؤلفوها مذكورون في <a href=\"%s\">ملف حقوق النشر الخاص بها</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "مؤلفو %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "رخصة جنو العمومية، الإصدارة 2 أو أحدث"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "رخصة جنو العمومية، الإصدارة 3 أو أحدث"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "رخصة جنو العمومية للمكتبات، الإصدارة 2 أو أحدث"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "رخصة جنو العمومية الصغرى، الإصدارة 2.1 أو أحدث"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "رخصة جنو العمومية الصغرى، الإصدارة 3 أو أحدث"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "رخصة أباتشي، الإصدارة 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "دليل المستخدم غير مثبَّت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "تعذَّر فتح دليل المستخدم"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "العمليات"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ألغِ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "تم"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "أُلغِيَ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-msgstr[4] ""
-msgstr[5] ""
+msgstr[0] "انتهت %d عملية"
+msgstr[1] "انتهت %d عملية"
+msgstr[2] "انتهت %d عمليتان"
+msgstr[3] "انتهت %d عمليات"
+msgstr[4] "انتهت %d عملية"
+msgstr[5] "انتهت %d عملية"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "توجد عمليات جارية"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-msgstr[4] ""
-msgstr[5] ""
+msgstr[0] "ما زالت العمليات جارية"
+msgstr[1] "ما زالت العملية جارية"
+msgstr[2] "ما زالت العمليتان جاريتين"
+msgstr[3] "ما زالت العمليات جارية"
+msgstr[4] "ما زالت العمليات جارية"
+msgstr[5] "ما زالت العمليات جارية"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-msgstr[4] ""
-msgstr[5] ""
+msgstr[0] "يمكن للعمليات الاستمرار بعد إغلاق النافذة، وسيُعلمك تنبيه عند انتهائها."
+msgstr[1] "يمكن للعملية الاستمرار بعد إغلاق النافذة، وسيُعلمك تنبيه عند انتهائها."
+msgstr[2] "يمكن للعمليتين الاستمرار بعد إغلاق النافذة، وسيُعلمك تنبيه عند انتهائهما."
+msgstr[3] "يمكن للعمليات الاستمرار بعد إغلاق النافذة، وسيُعلمك تنبيه عند انتهائها."
+msgstr[4] "يمكن للعمليات الاستمرار بعد إغلاق النافذة، وسيُعلمك تنبيه عند انتهائها."
+msgstr[5] "يمكن للعمليات الاستمرار بعد إغلاق النافذة، وسيُعلمك تنبيه عند انتهائها."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_دعها تستمر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-msgstr[4] ""
-msgstr[5] ""
+msgstr[0] "أ_لغِ العمليات"
+msgstr[1] "أ_لغِ العملية"
+msgstr[2] "أ_لغِ العمليتين"
+msgstr[3] "أ_لغِ العمليات"
+msgstr[4] "أ_لغِ العمليات"
+msgstr[5] "أ_لغِ العمليات"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "خل_ف"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "خيارات المنظور"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -501,9 +549,10 @@ msgstr "سَتَمْحُ تأريخ الملف؟"
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "تعذَّر تشغيل «%s»"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -529,14 +578,17 @@ msgstr "الملف: %s"
 msgid "Fullscreen"
 msgstr "املئ الشاشة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "أبرِز على أي حال"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "الإبراز معطَّل لأسطر هذا المستند الطويلة جدًا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "الإبراز معطَّل لهذا المستند الكبير"
 
 msgid "Just now"
 msgstr "للتو"
@@ -548,14 +600,12 @@ msgstr "س %u، ع %u"
 msgid "Mac OS Classic (CR)"
 msgstr "ماك أو إس التقليدي (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "مستند جديد"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "الصفحة التالية"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "في المستندات المفتوحة تغييرات لم تحفظ. ستُحذف التغييرات الغير المحفوظة نهائيًا."
@@ -571,21 +621,25 @@ msgstr "أنواع المستندات الأخرى"
 msgid "Page %N of %Q"
 msgstr "الصفحة %N من %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "الصفحة %u من %u"
 
 msgid "Plain Text"
 msgstr "نص عادي"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "الصفحة السابقة"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "معاينة الطباعة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "لم تُحفظ إعدادات الطباعة"
 
 msgid "Print version information and exit"
 msgstr "اطبع معلومات الإصدار واخرج"
@@ -615,32 +669,40 @@ msgstr "جدولة"
 msgid "Text Editor"
 msgstr "محرر النصوص"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "تعذَّرت طباعة المستند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "طُبع المستند، لكن تعذَّر حفظ إعدادات طباعته: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "حجم الملف %s، وهو أكبر من الحجم الأقصى الذي يفتحه محرِّر النصوص، %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "تعذَّر فتح المجلد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "تعذَّر فتح المجلد في «الملفات»"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "لم يذكر نظام الطباعة أي سبب"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "تعذَّر حفظ الجلسة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "تعذَّر الاحتفاظ بتغييرات «%s» غير المحفوظة: %s"
 
 msgid "There are unsaved documents"
 msgstr "توجد مستندات غير محفوظة"
@@ -648,8 +710,13 @@ msgstr "توجد مستندات غير محفوظة"
 msgid "This action cannot be undone"
 msgstr "لا يمكن التراجع عن هذا الإجراء"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "اليوم"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "أزل المسافات من نهايات الأسطر"
 
 msgid "Unix/Linux (LF)"
 msgstr "يونكس\\لينكس (LF)"
@@ -693,28 +760,33 @@ msgstr "أ_همل"
 msgid "_Discard All"
 msgstr "أ_همل الكل"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "_إجراءات أخرى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "قائمة المسودات ممتلئة؛ احفظ مستندات أخرى غير محفوظة أو أهملها"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "تعذَّر حفظ «%s» تلقائيًا، وسيُحفظ تلقائيًا من جديد بعد أن تحفظه يدويًا: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "تصفَّح لفتح مستند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "تصفَّح لفتح مجلد"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -768,9 +840,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "المستندات"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "كرِّر السطر الحالي أو الأسطر المحدَّدة"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -836,9 +909,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "انتقل إلى بداية الفقرة السابقة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "انتقل إلى لسان برقمه"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -860,13 +934,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "ألصق نصًا من الحافظة"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "اطبع"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "أنهِ"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -928,9 +1004,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "أظهر التفضيلات"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "بدِّل لوحة المجلد"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -978,8 +1055,9 @@ msgstr "نافذة جديدة"
 msgid "Edit text files"
 msgstr "حرِّر الملفات النصية"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "محرِّر النصوص هو محرِّر نصوص بسيط يركِّز على تجربة مبدئية ممتعة."
 
 msgid "Auto Save Delay"
 msgstr "مهلة الحفظ التلقائي"
@@ -1107,26 +1185,34 @@ msgstr "إبراز الأقواس المتطابقة"
 msgid "Highlight matching brackets and braces."
 msgstr "يبرز الأقواس المعقوفة والمتموجة المتطابقة."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "إزالة المسافات من نهايات الأسطر عند الحفظ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "فيما لو تُزال المسافات وعلامات الجدولة من نهاية كل سطر عند حفظ المستند. معطَّل مبدئيًا، لأن فاصل السطر الإجباري في Markdown هو مسافتان في نهاية السطر؛ ويقرِّر الخيار trim_trailing_whitespace في ملف .editorconfig ذلك لملفاته."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "الحفظ تلقائيًا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "فيما لو يُحفظ المستند الذي له ملف إلى ملفه حين تُكتب مسودته بعد آخر تغيير (auto-save-delay) وحين تفقد نافذته التركيز. تُحفظ المسودات في الحالتين."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "أظهر الملفات المخفيّة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "فيما لو تُظهر لوحة المجلد الملفات المخفيّة."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "إظهار الملفات المتجاهَلة"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "فيما لو تُظهر لوحة المجلد الملفات التي تتجاهلها ملفات .gitignore."

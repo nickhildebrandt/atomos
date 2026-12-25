@@ -79,7 +79,7 @@ msgstr "_Näytä kaikki välilehdet"
 msgid "_Fullscreen"
 msgstr "_Koko näyttö"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr "Poistu _koko näytön tilasta"
 
 msgid "Shrink Text"

@@ -32,11 +32,13 @@ msgstr "Contraseña"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Eso no ha funcionado. Inténtelo de nuevo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "La autenticación no está disponible: no se puede contactar con el servicio de autenticación."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "No se puede dar esta respuesta: es demasiado larga o contiene un salto de línea."
 
 msgid "Identity"
 msgstr "Identidad"

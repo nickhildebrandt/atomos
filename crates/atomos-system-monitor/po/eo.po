@@ -144,7 +144,7 @@ msgstr "_Memormapoj"
 msgid "_Open Files"
 msgstr "_Malfermitaj dosieroj"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"

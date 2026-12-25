@@ -35,7 +35,7 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Leave _Fullscreen</attribute>
+        <attribute name="label" translatable="yes">_Leave Fullscreen</attribute>
         <attribute name="action">win.unfullscreen</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>

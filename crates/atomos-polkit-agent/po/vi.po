@@ -37,11 +37,13 @@ msgstr "Mật khẩu"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Rất tiếc, không được. Vui lòng thử lại."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Không thể xác thực: không thể kết nối tới dịch vụ xác thực."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Không thể gửi câu trả lời này: nó quá dài hoặc chứa ký tự xuống dòng."
 
 msgid "Identity"
 msgstr "Định danh"
