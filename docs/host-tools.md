@@ -24,29 +24,29 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `coreutils` | Debian 13's | secrets, mechanism, bench, tests, contract | the secrets stage's digest of every finding, and the runner of the test steps' programs' key of each in its histories of their times (decision 0144), one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | compile, deps | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
-| `libgtk-4-dev` | Debian 13's | workspace, effect, package, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
-| `libadwaita-1-dev` | Debian 13's | workspace, effect, package, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
-| `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, bench | GtkSourceView, the Calculator's display (decision 0104) |
-| `libvte-2.91-gtk4-dev` | Debian 13's | workspace, effect, package, bench | VTE, the Console's terminal (roadmap M22.24) |
+| `libgtk-4-dev` | Debian 13's | workspace, effect, package, measurements, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
+| `libadwaita-1-dev` | Debian 13's | workspace, effect, package, measurements, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
+| `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, measurements, bench | GtkSourceView, the Calculator's display (decision 0104) |
+| `libvte-2.91-gtk4-dev` | Debian 13's | workspace, effect, package, measurements, bench | VTE, the Console's terminal (roadmap M22.24) |
 | `libpam0g-dev` | Debian 13's | compile, deps | Linux-PAM, which atomos-pam links for the login daemon alone, the one program that authenticates through it (DQ-12, decision 0039), and whose headers atomos-pam's binding is generated from again in the deps stage (decision 0261) |
-| `libmpfr-dev` | Debian 13's | workspace, effect, package, bench | MPFR, the Calculator's floating-point numbers (decision 0131) |
-| `libmpc-dev` | Debian 13's | workspace, effect, package, bench | MPC, the Calculator's complex numbers (decision 0131) |
-| `libgmp-dev` | Debian 13's | workspace, effect, package, bench | GMP, the Calculator's integers and fractions (decision 0131) |
+| `libmpfr-dev` | Debian 13's | workspace, effect, package, measurements, bench | MPFR, the Calculator's floating-point numbers (decision 0131) |
+| `libmpc-dev` | Debian 13's | workspace, effect, package, measurements, bench | MPC, the Calculator's complex numbers (decision 0131) |
+| `libgmp-dev` | Debian 13's | workspace, effect, package, measurements, bench | GMP, the Calculator's integers and fractions (decision 0131) |
 | `libgiac-dev` | Debian 13's | workspace | Giac, the computer algebra the Calculator's algebra is computed by in a helper process, which atomos-giac links and its tests ask (decision 0204) |
 | `libtss2-dev` | Debian 13's | compile | the TPM Software Stack, ESAPI with its loader of TCTIs, its system API and marshalling, which atomos-cryptography's module tpm links through tss-esapi, found by pkg-config, for the device signer a release ships (decision 0074 as amended 2026-12-23) |
-| `libegl-dev` | Debian 13's | workspace, effect, package, bench | EGL, which the compositor draws through (decision 0113) |
-| `libgles-dev` | Debian 13's | workspace, effect, package, bench | GLES, which the compositor draws with (decision 0113) |
-| `libgbm-dev` | Debian 13's | workspace, effect, package, bench | GBM, the compositor's scanout buffers (decision 0113) |
-| `libinput-dev` | Debian 13's | workspace, effect, package, bench | libinput, the compositor's keyboards, mice and touchpads (block D-3) |
-| `libudev-dev` | Debian 13's | workspace, effect, package, bench | libudev, the seat's devices the compositor reads through libinput (block D-3) |
-| `libxkbcommon-dev` | Debian 13's | workspace, effect, package, bench | xkbcommon, the compositor's keymaps (block D-3) |
+| `libegl-dev` | Debian 13's | workspace, effect, package, measurements, bench | EGL, which the compositor draws through (decision 0113) |
+| `libgles-dev` | Debian 13's | workspace, effect, package, measurements, bench | GLES, which the compositor draws with (decision 0113) |
+| `libgbm-dev` | Debian 13's | workspace, effect, package, measurements, bench | GBM, the compositor's scanout buffers (decision 0113) |
+| `libinput-dev` | Debian 13's | workspace, effect, package, measurements, bench | libinput, the compositor's keyboards, mice and touchpads (block D-3) |
+| `libudev-dev` | Debian 13's | workspace, effect, package, measurements, bench | libudev, the seat's devices the compositor reads through libinput (block D-3) |
+| `libxkbcommon-dev` | Debian 13's | workspace, effect, package, measurements, bench | xkbcommon, the compositor's keymaps (block D-3) |
 | `liblzma-dev` | Debian 13's | compile | liblzma, the one LZMA (decision 0039) |
 | `libzstd-dev` | Debian 13's | compile | libzstd, which images and the cache are compressed with (decision 0039) |
 | `zlib1g-dev` | Debian 13's | compile | zlib, deflate for DB-IP's database and the Archive Manager (decision 0039) |
-| `libbz2-dev` | Debian 13's | workspace, effect, package, bench | libbz2, the Archive Manager's .bz2 (decision 0114) |
+| `libbz2-dev` | Debian 13's | workspace, effect, package, measurements, bench | libbz2, the Archive Manager's .bz2 (decision 0114) |
 | `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
-| `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package, bench | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
-| `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package, bench | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
+| `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package, measurements, bench | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
+| `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package, measurements, bench | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |
 | `uidmap` | Debian 13's | tests, effect, measurements, bench | newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) |
 | `libegl-mesa0` | Debian 13's | tests | Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113) |
 | `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
@@ -62,7 +62,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
-| `libglib2.0-bin` | Debian 13's | tests, bench | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104) |
+| `libglib2.0-bin` | Debian 13's | tests, effect, package, measurements, bench | glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104) |
 | `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156) |
 | `cups-ipp-utils` | Debian 13's | tests | ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image |
 | `cups-client` | Debian 13's | tests | lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image |
