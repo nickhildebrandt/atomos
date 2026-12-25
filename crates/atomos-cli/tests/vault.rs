@@ -843,7 +843,7 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
     std::fs::write(
         at.join("keeper.atomos.yaml"),
         "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
-         passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n",
+         passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: [backups]\n",
     )
     .expect("the hub");
     std::fs::write(

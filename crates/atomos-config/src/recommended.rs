@@ -22,7 +22,6 @@ use crate::choices::{Fill, gathered};
 use crate::error::Error;
 use crate::project::{Entry, MachineFile, Project};
 use crate::schema::Config;
-use crate::schema::backup::Holds;
 use crate::schema::retention::Retention;
 use crate::schema::units::{Duration, Share};
 use crate::schema::update::Updates;
@@ -186,8 +185,12 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
         Fill::FileCache(index, percent) => changed(files, index, |file| {
             file.file_cache = Share::of(percent).map(nowhere);
         }),
-        Fill::State(index, pool) => changed(files, index, |file| {
-            file.pools[pool].holds = Some(nowhere(Holds::State));
+        Fill::Holds(index, pool, words) => changed(files, index, |file| {
+            let list = file.pools[pool]
+                .holds
+                .get_or_insert_with(|| nowhere(Vec::new()));
+            list.value.extend(words.into_iter().map(nowhere));
+            list.value.sort_unstable_by_key(|word| word.value);
         }),
         Fill::Updates(index, networks) => changed(files, index, |file| {
             file.updates = Some(nowhere(Updates {
@@ -498,42 +501,60 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
         // A count only the project knows is proposed as a placeholder,
         // which the reader refuses: written here, for a test's project, as
         // one.
-        let mut lines: Vec<(u64, String)> = missing
+        let proposed: Vec<&crate::choices::Missing> = missing
             .iter()
             .filter(|missing| missing.path == shown)
-            .map(|missing| {
-                (
-                    missing.after,
-                    missing.text.replace(crate::choices::COUNT, "1"),
-                )
-            })
             .collect();
-        if lines.is_empty() {
+        if proposed.is_empty() {
             continue;
         }
-        // The last first, so that a line's number is still its own; of two
-        // after the same line, the later first, so that both stand in the
-        // order the refusal says them.
-        lines.reverse();
-        lines.sort_by_key(|(after, _)| std::cmp::Reverse(*after));
-        let mut text: Vec<String> = std::fs::read_to_string(&shown)?
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        for (after, written) in lines {
-            let at = usize::try_from(after).map_or(text.len(), |after| after.min(text.len()));
-            for (offset, line) in written.lines().enumerate() {
-                text.insert(at + offset, line.to_owned());
-            }
-        }
-        std::fs::write(&shown, text.join("\n") + "\n")?;
+        let text = pasted(&std::fs::read_to_string(&shown)?, &proposed);
+        std::fs::write(&shown, text)?;
     }
     Ok(())
 }
 
+/// The file `text` with each line `proposed` written where it says --
+/// after its line, or in the place of the lines it extends -- and a count
+/// only the project knows, proposed as a placeholder the reader refuses,
+/// written as one.
+pub(crate) fn pasted(text: &str, proposed: &[&crate::choices::Missing]) -> String {
+    let mut lines: Vec<(u64, Option<u64>, String)> = proposed
+        .iter()
+        .map(|missing| {
+            (
+                missing.after,
+                missing.replaces,
+                missing.text.replace(crate::choices::COUNT, "1"),
+            )
+        })
+        .collect();
+    // The last first, so that a line's number is still its own; of two
+    // after the same line, the later first, so that both stand in the
+    // order the refusal says them.
+    lines.reverse();
+    lines.sort_by_key(|(after, ..)| std::cmp::Reverse(*after));
+    let mut text: Vec<String> = text.lines().map(str::to_owned).collect();
+    for (after, replaces, written) in lines {
+        let at = usize::try_from(after).map_or(text.len(), |after| after.min(text.len()));
+        // The lines the choice extends go, and its text stands there.
+        let at = match replaces.and_then(|last| usize::try_from(last).ok()) {
+            Some(last) if at > 0 => {
+                text.drain(at - 1..last.min(text.len()).max(at));
+                at - 1
+            }
+            _ => at,
+        };
+        for (offset, line) in written.lines().enumerate() {
+            text.insert(at + offset, line.to_owned());
+        }
+    }
+    text.join("\n") + "\n"
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Fill, written};
+    use super::{Fill, pasted, written};
     use crate::schema::Target;
     use crate::schema::system::Sleep;
     use crate::schema::wireguard::Tunnel;
@@ -553,7 +574,7 @@ mod tests {
             Fill::Locale(0, "C.UTF-8".to_owned()),
             Fill::Sleep(0, Sleep::Allowed),
             Fill::FileCache(0, 50),
-            Fill::State(0, 0),
+            Fill::Holds(0, 0, vec![crate::schema::storage::Holds::State]),
             Fill::Updates(0, Vec::new()),
             Fill::Shell(0, 0, "/bin/bash".to_owned()),
             Fill::BackupEvery(1),
@@ -567,5 +588,44 @@ mod tests {
         assert_eq!(project.sites.len(), 1);
         assert!(project.backup.is_none());
         assert!(project.networks[0].wireguard.is_none());
+    }
+
+    /// Verifies: REQ-PLANE-27. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_line_proposed_in_place_of_some_takes_their_place_and_the_rest_follow_their_lines() {
+        // Partition over what a line takes the place of: one line, several
+        // (a list in a block), none (a line after another); a count is
+        // written as one.
+        let missing = |after: u64, replaces: Option<u64>, text: &str| crate::choices::Missing {
+            path: "nas.atomos.yaml".to_owned(),
+            field: "pools.holds".to_owned(),
+            after,
+            replaces,
+            text: text.to_owned(),
+            recommended: None,
+            why: String::new(),
+            command: String::new(),
+            fill: Fill::People(0),
+        };
+        let replaced = missing(3, Some(3), "    holds: [backups, builds, tests]");
+        let after = missing(1, None, "sleep: never");
+        let counted = missing(4, None, "people: <count>");
+        assert_eq!(
+            pasted(
+                "pools:\n  - name: tank\n    holds: [backups]\n    disks: 2\n",
+                &[&replaced, &after, &counted]
+            ),
+            "pools:\nsleep: never\n  - name: tank\n    holds: [backups, builds, tests]\n    \
+             disks: 2\npeople: 1\n"
+        );
+        let block = missing(3, Some(5), "    holds: [backups, state]");
+        assert_eq!(
+            pasted(
+                "pools:\n  - name: tank\n    holds:\n      - backups\n      # kept\n    disks: \
+                 2\n",
+                &[&block]
+            ),
+            "pools:\n  - name: tank\n    holds: [backups, state]\n    disks: 2\n"
+        );
     }
 }

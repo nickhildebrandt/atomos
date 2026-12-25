@@ -18,7 +18,7 @@ pools:
     capacity: 2GiB
     disks: 1
     mirrored: false
-    holds: backups
+    holds: [backups]
 
 vault:
   unlock: passphrase

@@ -17,6 +17,7 @@ mod introduce;
 mod links;
 mod network_plan;
 mod pair;
+pub mod placement;
 pub mod plane;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1322,6 +1323,7 @@ pub fn machine_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Machi
     let (mut machine, used): (MachineFile, _) = crate::substitution::read(path, source, scope)?;
     machine.used = used;
     machine.settle(path)?;
+    crate::schema::storage::lay_out_holds(source, &mut machine.pools);
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);
     Ok(machine)

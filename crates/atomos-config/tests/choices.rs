@@ -66,16 +66,25 @@ fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String,
     // The last line first, so that the lines before stay where they are;
     // two after one line in the order they are said.
     by.sort_by_key(|missing| std::cmp::Reverse((missing.path.clone(), missing.after)));
-    let mut grouped: Vec<(String, u64, Vec<&str>)> = Vec::new();
+    let mut grouped: Vec<(String, u64, Option<u64>, Vec<&str>)> = Vec::new();
     for missing in by {
         match grouped.last_mut() {
-            Some((path, after, texts)) if *path == missing.path && *after == missing.after => {
+            Some((path, after, None, texts))
+                if *path == missing.path
+                    && *after == missing.after
+                    && missing.replaces.is_none() =>
+            {
                 texts.insert(0, &missing.text);
             }
-            _ => grouped.push((missing.path.clone(), missing.after, vec![&missing.text])),
+            _ => grouped.push((
+                missing.path.clone(),
+                missing.after,
+                missing.replaces,
+                vec![&missing.text],
+            )),
         }
     }
-    for (path, after, texts) in grouped {
+    for (path, after, replaces, texts) in grouped {
         let (_, text) = files
             .iter_mut()
             .find(|(name, _)| *name == path)
@@ -89,7 +98,13 @@ fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String,
             .flat_map(|text| text.lines().map(str::to_owned))
             .map(|line| line.replace(atomos_config::choices::COUNT, "12"))
             .collect();
-        lines.splice(at..at, added);
+        // The lines of a list the choice extends: it is written anew in
+        // their place.
+        let replaced = match replaces {
+            Some(last) => at - 1..usize::try_from(last).expect("a line").min(lines.len()),
+            None => at..at,
+        };
+        lines.splice(replaced, added);
         *text = lines.join("\n") + "\n";
     }
     files
@@ -148,7 +163,7 @@ networks:
 pools:
   - name: tank
     disks: 2
-    holds: backups
+    holds: [backups]
     datasets:
       - name: backups
         path: /srv/backups
@@ -213,12 +228,12 @@ fn every_choice_missing_is_refused_at_once() {
     assert_eq!(state.after, 10, "{state:?}");
     assert_eq!(
         state.text,
-        "    holds: state  # the journal, the runtime vault, what its services keep"
+        "    holds: [state]  # the journal, the runtime vault, what its services keep"
     );
     assert_eq!(state.recommended.as_deref(), Some("state, on data"));
     assert_eq!(
         state.command,
-        "atomos machine set files pools.data.holds=state"
+        "atomos machine set files pools.data.holds=[state]"
     );
     // A person's shell after the account's name, at its keys' indentation.
     let shell = missing.last().expect("the shell");
@@ -328,6 +343,7 @@ fn a_choice_nothing_is_recommended_for_says_so_and_the_refusal_stops_at_a_failed
         path: "gw.atomos.yaml".to_owned(),
         field: "updates.reachable_from".to_owned(),
         after: 3,
+        replaces: None,
         text: "updates: { reachable_from: [] }".to_owned(),
         recommended: None,
         why: "name such a network, or write []".to_owned(),
@@ -341,6 +357,28 @@ fn a_choice_nothing_is_recommended_for_says_so_and_the_refusal_stops_at_a_failed
              recommended here: name such a network, or write []\n"
         ),
         "{said}"
+    );
+    // A line that extends a list written there says it takes its place
+    // (REQ-PLANE-27): where it goes is those lines, not after them.
+    let extending = Missing {
+        replaces: Some(3),
+        ..unrecommended.clone()
+    };
+    assert!(
+        extending
+            .to_string()
+            .contains("  --> gw.atomos.yaml, in place of line 3\n"),
+        "{extending}"
+    );
+    let extending = Missing {
+        replaces: Some(5),
+        ..unrecommended.clone()
+    };
+    assert!(
+        extending
+            .to_string()
+            .contains("  --> gw.atomos.yaml, in place of lines 3 to 5\n"),
+        "{extending}"
     );
     // Written to what takes only so much, it stops at the first write
     // refused, whichever that is, and says it failed.
@@ -442,7 +480,7 @@ fn a_backup_s_days_are_asked_each_where_the_other_is_written() {
         .expect("keep");
     assert_eq!(said.command, "atomos project set backup.keep=90d");
     // Where no pool holds backups, nothing is asked of them.
-    let unheld = FILES.replace("    holds: backups\n", "");
+    let unheld = FILES.replace("    holds: [backups]\n", "");
     let none = missing_of(OFFICE, &[GW, &unheld, LAPTOP]);
     assert!(
         !fields_missing(&none)
@@ -482,10 +520,10 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
         ("file_cache", 1)
     );
     // One pool holds the state, which follows.
-    let one = "pools:\n  - name: data\n    disks: 2\n    holds: state\n    datasets:\n      - name: srv\n        path: /srv\n";
+    let one = "pools:\n  - name: data\n    disks: 2\n    holds: [state]\n    datasets:\n      - name: srv\n        path: /srv\n";
     // A file cache of all the memory is a limit OpenZFS ignores, where a
     // machine has a pool; 99 % is taken.
-    let pooled = one.replace("    holds: state\n", "");
+    let pooled = one.replace("    holds: [state]\n", "");
     let all = refused_where_it_does_not_apply(&solo, &[&format!("{pooled}file_cache: 100%\n")]);
     assert_eq!(
         (all.field.as_str(), all.location.line, all.found.as_str()),
@@ -505,7 +543,7 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
         ("pools.holds", 4)
     );
     // Two hold it, and the second is refused.
-    let two = "pools:\n  - name: a\n    disks: 2\n    holds: state\n    datasets:\n      - name: x\n        path: /x\n  - name: b\n    disks: 2\n    holds: state\n    datasets:\n      - name: y\n        path: /y\n";
+    let two = "pools:\n  - name: a\n    disks: 2\n    holds: [state]\n    datasets:\n      - name: x\n        path: /x\n  - name: b\n    disks: 2\n    holds: [state]\n    datasets:\n      - name: y\n        path: /y\n";
     let twice = refused_where_it_does_not_apply(&solo, &[two]);
     assert_eq!(
         (twice.field.as_str(), twice.location.line),
@@ -646,9 +684,9 @@ fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
 }
 
 #[test]
-fn pools_that_all_hold_backups_ask_for_no_state_and_are_refused_as_two_hubs() {
-    // Of several pools, each holding the backups, none is left to hold the
-    // state: nothing is asked of them, and a second pool of one site's
+fn two_pools_that_hold_backups_are_refused_as_two_hubs() {
+    // Of two pools, each holding the backups -- the second the state
+    // beside them, as a set holds both -- the second pool of one site's
     // backups is refused where it says so.
     // A machine that holds its site's backups is a hub, which makes the
     // project managed: the plane is written, on it.
@@ -656,8 +694,8 @@ fn pools_that_all_hold_backups_ask_for_no_state_and_are_refused_as_two_hubs() {
                 90d }\nmachines:\n  - name: solo\n    instances: one\nplane: solo\n";
     let chosen = "keyboard: us\nlocale: C.UTF-8\ntarget: \
                   installation\nfile_cache: 50%\nvault:\n  unlock: tpm\n";
-    let pools = "pools:\n  - name: a\n    disks: 2\n    holds: backups\n  - name: b\n    disks: \
-                 2\n    holds: backups\n";
+    let pools = "pools:\n  - name: a\n    disks: 2\n    holds: [backups]\n  - name: b\n    disks: \
+                 2\n    holds: [backups, state]\n";
     let hubs = refused_where_it_does_not_apply(solo, &[&format!("{chosen}{pools}")]);
     assert_eq!(
         (hubs.field.as_str(), hubs.location.line),

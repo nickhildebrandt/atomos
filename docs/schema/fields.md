@@ -170,7 +170,7 @@ row of each.
 | `pools.disks` | fact | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
 | `pools.encrypted` | standard | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
 | `pools.external` | fact | false |
-| `pools.holds` | fact | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
+| `pools.holds` | fact | nothing but its datasets; a set of words, each once, each a choice of decision 0100 written where its consequence lands (Q-518): `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454); `state` keeps the machine's own state on one of several pools; `builds` and `tests` place the project's builds and tests on its machine: refused in an image project, on a class and on a router pair; choices once the plane's scheduler is built (roadmap M9.24, `placement::UNPLACED`), each then choice-not-written in a managed project where no pool of a single machine holds it, the placement model's machine recommended, and until then written where a person places them (Q-472, roadmap M9.35) |
 | `pools.mirrored` | standard | true, the standard: its disks keep each other's copy |
 | `pools.name` | identity | Refused: the pool's name, which the installer and the settings name it by |
 | `postgres` | removed | none: refused wherever it is written -- PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |

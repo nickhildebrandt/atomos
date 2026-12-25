@@ -998,7 +998,7 @@ mod tests {
         let mut files = Vec::new();
         for (index, entry) in project.machines.iter().enumerate() {
             let (address, holds) = if entry.name.value == "keeper" {
-                ("10.9.0.2", "    holds: backups\n")
+                ("10.9.0.2", "    holds: [backups]\n")
             } else {
                 ("10.9.0.20", "")
             };

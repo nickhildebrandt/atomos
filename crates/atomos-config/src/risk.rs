@@ -662,7 +662,7 @@ mod tests {
         if pooled {
             own.push_str("pools:\n  - name: data\n    disks: 2\n");
             if holding {
-                own.push_str("    holds: backups\n");
+                own.push_str("    holds: [backups]\n");
             }
             own.push_str("    datasets:\n      - name: srv\n        path: /srv\n");
         }

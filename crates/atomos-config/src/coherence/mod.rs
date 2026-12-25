@@ -831,7 +831,7 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
             related: Vec::new(),
             remedy: "the installer would claim disks for this pool and nothing would ever use \
                      it. Add a dataset with a mount point, let it hold the site's backups \
-                     (`holds: backups`), let it hold the machine's own state (`holds: state`), \
+                     (`holds: [backups]`), let it hold the machine's own state (`holds: [state]`), \
                      or remove the pool"
                 .to_owned(),
         }

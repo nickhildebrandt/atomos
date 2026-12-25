@@ -254,11 +254,14 @@ pools:
   - name: system
     # How many disks it needs; the installer picks them. Required.
     disks: 2
-    # What it holds besides its datasets: `state`, the journal, the runtime
-    # vault and what the services keep, on one of several pools; `backups`
-    # makes the machine its site's backup hub. Nothing on the one pool of a
-    # machine, which holds the state.
-    holds: state
+    # What it holds besides its datasets, a list of words, each once:
+    # `state`, the journal, the runtime vault and what the services keep, on
+    # one of several pools; `backups` makes the machine its site's backup
+    # hub; `builds` and `tests` place a managed project's builds (the image
+    # cache) and tests (the newest backups restored, production data) on
+    # the machine, a single one -- refused in an image project. Nothing on
+    # the one pool of a machine, which holds the state.
+    holds: [state, builds, tests]
     # What is mounted from it. Default: none.
     datasets:
       # The dataset's name, `<pool>/<name>`. Required.
@@ -273,7 +276,7 @@ pools:
     encrypted: true
     # Whether its members may be on disks anybody can take out. Default: false.
     external: true
-    holds: backups
+    holds: [backups]
     datasets:
       - name: archive
         path: /srv-archive
