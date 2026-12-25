@@ -172,6 +172,18 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 >   conditions meet: the ESP lost `pools.id`, all four of its labels fail,
 >   and it was absent at the start that took the pool as made. The remedy,
 >   M19.59's: the import unmarks every member it imported the pool from.
+>
+> **Amended 2026-12-24 (zfsjoincover)** (the coordinator's ruling of
+> 2026-12-24 on the independent review of roadmap M0.358, finding 5,
+> option (a)): **a pool's block shift is its disks'.** The creating act
+> takes `ashift` as the larger of 12 -- blocks of 4 KiB -- and the base-2
+> logarithm, rounded up, of the largest physical block sysfs says of its members' disks,
+> and sets it on each leaf as `zpool create -o ashift=` does; the creating
+> unit no longer gives `ashift=12` among the pool's properties, `cachefile=none`
+> alone. The claim `storage:aligned/<pool>` holds it on the running machine:
+> each top-level device's `ashift` at least that, broken by a larger
+> physical block bound over what sysfs says of a disk for a moment. A RAIDZ2 of four disks of
+> 512-byte sectors and 8 KiB physical blocks shows it (`ashift` 13).
 
 ## Context
 

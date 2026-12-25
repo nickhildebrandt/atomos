@@ -490,14 +490,21 @@ const ROWS: &[Row] = &[
         // own (M19.51); and that pool started as another host's, refused and
         // nothing of it mounted (M19.52); a reboot asked while the pool is
         // created, waiting for it and failing nothing, the start after
-        // importing it (M19.58); and a mirror started with a member absent,
-        // then with it back, and filled.
+        // importing it (M19.58); a pool whose GUID could not be kept let go
+        // and kept at the next start (M0.358); a mirror started with a member
+        // absent, then with it back, and filled; a RAIDZ2 a disk short at
+        // its creation, two absent, all absent, and back (M0.358); and an
+        // encrypted pool's key unit given a key that is no longer a
+        // dataset's, and no room to make one (M0.358).
         faults: Tests(&[
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
+            "an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after",
             "a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force",
             "a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted",
             "a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it",
+            "a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",
+            "a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals",
         ]),
     },
     Row {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The three enumerations of OpenZFS 2.4.5 an answer is read against, each
+//! The four enumerations of OpenZFS 2.4.5 an answer is read against, each
 //! mapped whole: every constant the generated binding declares is a row,
 //! by its name, so that a value is always named and a new one -- of a new
 //! release -- fails the crate's tests until it is a row.
@@ -295,4 +295,15 @@ pub(crate) const STATUS: [(ffi::zpool_status_t, &str); 33] = [
         "ZPOOL_STATUS_INCOMPATIBLE_FEAT",
     ),
     (ffi::ZPOOL_STATUS_OK, "ZPOOL_STATUS_OK"),
+];
+
+/// Every value of why the search for a pool on its devices failed,
+/// `lpc_error_t` (`<libzutil.h>`), by its name.
+pub(crate) const SEARCH: [(ffi::lpc_error_t, &str); 6] = [
+    (ffi::LPC_SUCCESS, "LPC_SUCCESS"),
+    (ffi::LPC_BADCACHE, "LPC_BADCACHE"),
+    (ffi::LPC_BADPATH, "LPC_BADPATH"),
+    (ffi::LPC_NOMEM, "LPC_NOMEM"),
+    (ffi::LPC_EACCESS, "LPC_EACCESS"),
+    (ffi::LPC_UNKNOWN, "LPC_UNKNOWN"),
 ];

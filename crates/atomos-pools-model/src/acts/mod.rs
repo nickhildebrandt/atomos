@@ -21,7 +21,8 @@
 //!   dataset keeps ([`upkeep::Room`]);
 //! - `key <pool> <encryption> <dataset>...` and `early-key <pool>
 //!   <encryption> <property> <dataset>...`: the key handed as a credential
-//!   loaded into each dataset, or the dataset made with it;
+//!   loaded into each dataset, or the dataset made with it of the
+//!   encryption -- one atomos makes ([`Encryption`]), any other no act;
 //! - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool>
 //!   <full>`: a pool looked after ([`upkeep`]).
 //!
@@ -34,6 +35,7 @@ pub mod import;
 pub mod upkeep;
 
 use atomos_journal::Priority;
+use atomos_zfs_model::encryption::Encryption;
 
 /// An act a unit asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,8 +74,8 @@ pub enum Act {
     Key {
         /// The pool.
         pool: String,
-        /// The encryption a dataset is made with, as ZFS names it.
-        encryption: String,
+        /// The encryption a dataset is made with.
+        encryption: Encryption,
         /// For the early key: the user property of the pool's root dataset
         /// the key is kept on, sealed, where the pool keeps none yet.
         early: Option<String>,
@@ -135,7 +137,14 @@ impl Act {
         Some(match words.as_slice() {
             ["create", _, _, _, _, rest @ ..] => {
                 let (properties, datasets) = split(rest)?;
-                if !datasets.is_empty() {
+                // The block shift is the act's own, read from the members'
+                // disks (decision 0054, amended 2026-12-24): one given too
+                // would be set twice.
+                if !datasets.is_empty()
+                    || properties
+                        .iter()
+                        .any(|(name, _)| name == atomos_zfs_model::vdev::ASHIFT)
+                {
                     return None;
                 }
                 Self::Create {
@@ -164,14 +173,14 @@ impl Act {
             }
             ["key", pool, encryption, datasets @ ..] if !datasets.is_empty() => Self::Key {
                 pool: (*pool).to_owned(),
-                encryption: (*encryption).to_owned(),
+                encryption: Encryption::named(encryption)?,
                 early: None,
                 datasets: owned(datasets),
             },
             ["early-key", pool, encryption, property, datasets @ ..] if !datasets.is_empty() => {
                 Self::Key {
                     pool: (*pool).to_owned(),
-                    encryption: (*encryption).to_owned(),
+                    encryption: Encryption::named(encryption)?,
                     early: Some((*property).to_owned()),
                     datasets: owned(datasets),
                 }
@@ -319,6 +328,7 @@ pub(crate) fn say(
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_zfs_model::encryption::Encryption;
 
     use super::{Act, Told, upkeep};
     use crate::Unanswered;
@@ -398,7 +408,7 @@ mod tests {
             ])),
             Some(Act::Key {
                 pool: "state".to_owned(),
-                encryption: "aes-256-gcm".to_owned(),
+                encryption: Encryption::Aes256Gcm,
                 early: Some("atomos:early-key".to_owned()),
                 datasets: arguments(&["state/j"])
             })
@@ -407,7 +417,7 @@ mod tests {
             Act::of(&arguments(&["key", "data", "aes-256-gcm", "data/h"])),
             Some(Act::Key {
                 pool: "data".to_owned(),
-                encryption: "aes-256-gcm".to_owned(),
+                encryption: Encryption::Aes256Gcm,
                 early: None,
                 datasets: arguments(&["data/h"])
             })
@@ -447,8 +457,8 @@ mod tests {
                 "2",
                 "1",
                 "external",
-                "ashift=12",
-                "cachefile=none"
+                "cachefile=none",
+                "autotrim=off"
             ])),
             Some(Act::Create {
                 pool: crate::Pool {
@@ -458,8 +468,8 @@ mod tests {
                     external: true
                 },
                 properties: vec![
-                    ("ashift".to_owned(), "12".to_owned()),
-                    ("cachefile".to_owned(), "none".to_owned())
+                    ("cachefile".to_owned(), "none".to_owned()),
+                    ("autotrim".to_owned(), "off".to_owned())
                 ]
             })
         );
@@ -482,6 +492,9 @@ mod tests {
             &["reserve", "state", "1", "state/j", "half"][..],
             &["key", "data", "aes-256-gcm"][..],
             &["early-key", "data", "aes-256-gcm", "atomos:early-key"][..],
+            // An encryption atomos makes no dataset with.
+            &["key", "data", "aes-128-ccm", "data/h"][..],
+            &["early-key", "data", "on", "atomos:early-key", "data/j"][..],
             &["scrub"][..],
             &["room", "data", "101"][..],
             &["room", "data", "full"][..],
@@ -491,6 +504,17 @@ mod tests {
             &["create", "da:ta", "1", "0", "internal"][..],
             &["create", "data", "1", "0", "internal", "17"][..],
             &["create", "data", "1", "0", "internal", "ashift="][..],
+            // The block shift is the act's own, read from the disks.
+            &["create", "data", "1", "0", "internal", "ashift=12"][..],
+            &[
+                "create",
+                "data",
+                "1",
+                "0",
+                "internal",
+                "cachefile=none",
+                "ashift=9",
+            ][..],
             &["data", "1", "0", "internal"][..],
             &["data", "internal"][..],
         ] {

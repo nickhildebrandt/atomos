@@ -41,7 +41,9 @@
 //!   (`zpool_search_import`, `zpool_get_history`) is
 //!   freed once, by `nvlist_free`, after it is packed.
 //! - **ZF-6** A buffer the library writes or reads is passed with its
-//!   length: a list packed into a `Vec` of the size `nvlist_size` said, a
+//!   length: a list packed by `nvlist_pack` into a buffer it allocates,
+//!   copied out of it by the size it said and the buffer freed once by
+//!   `free`, as libspl frees it; a
 //!   property's text into an array of `ZFS_MAXPROPLEN` bytes, a key as a
 //!   slice whose length fits `uint_t`. A packed list's buffer needs no
 //!   alignment: libnvpair reads and writes XDR through libtirpc's memory
@@ -53,8 +55,10 @@
 //! - **ZF-8** A pointer the library writes an answer through points to a
 //!   local the function owns and initialised, living past the call.
 //! - **ZF-9** `libzfs_core` is initialised before an `lzc_*` call and as long
-//!   as a [`Core`] lives: `libzfs_core_init` counts its users, and each
-//!   [`Core`] calls `libzfs_core_fini` once when dropped.
+//!   as the [`Library`] it is made through lives: `libzfs_init` initialises
+//!   it (`libzfs_core_init`, which counts its users) and fails where it
+//!   cannot, and `libzfs_fini` ends that use (`libzfs_core_fini`), so an
+//!   `lzc_*` call is made only through a live [`Library`].
 //! - **ZF-10** The pool features' table, `spa_feature_table`, is libzfs's
 //!   own static, which every `libzfs_init` writes (`zpool_feature_init`):
 //!   it is read only through a live [`Library`], so after an init has
@@ -68,17 +72,20 @@
 //!
 //! Each precondition is held by a test of this module's or the crate's
 //! that fails where it is broken, run on the host in every stage; and the
-//! tests of ZF-2, ZF-9 and ZF-10, whose oracle is whether `/dev/zfs` opens,
-//! run as root in the pooled machine as well, where it does -- roadmap
-//! M19.51's QEMU test hands them to it -- so that each says both what is
-//! had where ZFS opens and what is refused where it does not. What no test
-//! of the crate holds, and the acts' QEMU tests (M19.51, M19.52, M19.58 and
-//! the mirror's) exercise alone, is roadmap M19.55's: ZF-2 for a
+//! tests of ZF-2 and ZF-10, whose oracle is whether `/dev/zfs` opens, run
+//! as root in the pooled machine as well, where it does -- roadmap M19.51's
+//! QEMU test hands them to it -- so that each says both what is had where
+//! ZFS opens and what is refused where it does not. The crate's
+//! `tests/pooled.rs`, which the same machine runs on scratch disks of its
+//! own (roadmap M0.358), holds what only a pool shows: ZF-2 for a
 //! [`PoolHandle`] and a [`DatasetHandle`], opened and closed on a pool;
 //! ZF-5 for the lists libzfs itself answers, `zpool_get_config`'s borrowed
-//! and `zpool_search_import`'s handed over; ZF-9's count of users across
-//! two [`Core`]s over one descriptor; and ZF-10's read of the features'
-//! table after an init has filled it.
+//! and `zpool_search_import`'s handed over; ZF-9, an `lzc_*` call through
+//! one library after another was let go; and ZF-10's read of the features'
+//! table after an init has filled it, every pool it makes created with
+//! them. On a host without ZFS those tests return at once, having asked
+//! nothing: each first holds that `/dev/zfs` is not there either, and fails
+//! where it is and no disks were handed to it.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -183,30 +190,6 @@ pub(crate) fn version_userland() -> String {
     copied(text)
 }
 
-/// `libzfs_core` in use, `libzfs_core_init()`, until it is dropped.
-#[derive(Debug)]
-pub(crate) struct Core(PhantomData<*const ()>);
-
-impl Core {
-    /// `libzfs_core` initialised; the error number where it cannot be.
-    pub(crate) fn init() -> Result<Self, c_int> {
-        // SAFETY: ZF-1, ZF-9: the call opens `/dev/zfs` once for the
-        // process and counts its users.
-        match unsafe { ffi::libzfs_core_init() } {
-            0 => Ok(Self(PhantomData)),
-            error => Err(error),
-        }
-    }
-}
-
-impl Drop for Core {
-    fn drop(&mut self) {
-        // SAFETY: ZF-9: one `libzfs_core_fini` for the one `init` that made
-        // this value.
-        unsafe { ffi::libzfs_core_fini() };
-    }
-}
-
 /// A name-value list the library is given: unpacked from bytes the model
 /// packed, freed when dropped (ZF-4).
 #[derive(Debug)]
@@ -258,24 +241,44 @@ impl Drop for List {
 /// error number where it cannot be.
 fn packed(list: *mut ffi::nvlist_t) -> Result<Vec<u8>, c_int> {
     let encoding = c_int::try_from(ffi::NV_ENCODE_XDR).unwrap_or(1);
+    let mut at: *mut c_char = std::ptr::null_mut();
     let mut size = 0;
-    // SAFETY: ZF-5, ZF-8: a list the library answered and has not freed;
-    // the size written to a local.
-    let error = unsafe { ffi::nvlist_size(list, &raw mut size, encoding) };
-    if error != 0 {
-        return Err(error);
-    }
-    let mut bytes = vec![0_u8; size];
-    let mut at: *mut c_char = bytes.as_mut_ptr().cast();
-    // SAFETY: ZF-5, ZF-6, ZF-8: the same list, into a buffer of exactly
-    // the size it said; given a buffer, the call writes into it and
-    // allocates nothing, and writes back the size it used.
+    // SAFETY: ZF-5, ZF-6, ZF-8: a list the library answered and has not
+    // freed; handed no buffer, the call sizes the list and packs it into one
+    // it allocates, writing its place and size to locals, and keeps nothing
+    // allocated where it fails.
     let error = unsafe { ffi::nvlist_pack(list, &raw mut at, &raw mut size, encoding, 0) };
     if error != 0 {
         return Err(error);
     }
-    bytes.truncate(size);
+    // SAFETY: ZF-6: the buffer the call allocated, `size` bytes it wrote.
+    let bytes = unsafe { std::slice::from_raw_parts(at.cast::<u8>(), size) }.to_vec();
+    // SAFETY: ZF-6: that buffer, once, as libspl's `umem_free` frees what
+    // its `umem_alloc` -- `malloc` -- allocated.
+    unsafe { ffi::free(at.cast()) };
     Ok(bytes)
+}
+
+/// What a search answered: the list of the pools it found, packed, and
+/// where a device it was given could not be opened for want of the right
+/// (`EACCES`, libzutil's `lpc_open_access_error`), libzutil's error for it,
+/// `LPC_EACCESS`, and what it says of it.
+pub(crate) struct Searched {
+    /// The pools found, by name, packed.
+    pub(crate) packed: Vec<u8>,
+    /// libzutil's error for a device refused to the search, and what it
+    /// says of it.
+    pub(crate) denied: Option<(c_int, String)>,
+}
+
+/// Why a search answered no list: libzutil's error, as its handle carries
+/// it, and what it says of it; or libnvpair's error number packing the list
+/// it answered.
+pub(crate) enum Unsearched {
+    /// The search failed.
+    Refused(c_int, String),
+    /// The list answered could not be packed.
+    Unpacked(c_int),
 }
 
 /// The list at `list`, which the library handed over, packed and freed.
@@ -285,6 +288,15 @@ fn taken(list: NonNull<ffi::nvlist_t>) -> Result<Vec<u8>, c_int> {
     // after it was packed.
     unsafe { ffi::nvlist_free(list.as_ptr()) };
     bytes
+}
+
+/// What libzutil says of the error the search's handle `handle` carries,
+/// `libpc_error_description()`, copied.
+fn reason(handle: &mut ffi::libpc_handle_t) -> String {
+    // SAFETY: ZF-1, ZF-3, ZF-8: a search's own handle, which the search
+    // wrote its error to; the answer is its NUL-terminated description or a
+    // static one, copied at once.
+    copied(unsafe { ffi::libpc_error_description(handle) })
 }
 
 /// A pool open: a `zpool_handle_t` of `'a`'s library.
@@ -306,19 +318,18 @@ impl<'a> PoolHandle<'a> {
     }
 
     /// The pool's configuration as it is now, its stats refreshed
-    /// (`zpool_refresh_stats()`, `zpool_get_config()`), packed.
-    pub(crate) fn config(&self) -> Result<Vec<u8>, c_int> {
+    /// (`zpool_refresh_stats()`, `zpool_get_config()`), packed; why not.
+    pub(crate) fn config(&self) -> Result<Vec<u8>, Unread> {
         let mut missing = ffi::B_FALSE;
         // SAFETY: ZF-1, ZF-2, ZF-8: a live pool; whether it is missing
         // written to a local.
         let error = unsafe { ffi::zpool_refresh_stats(self.as_ptr(), &raw mut missing) };
-        if error != 0 {
-            return Err(error);
-        }
+        refreshed(error, missing)?;
         // SAFETY: ZF-1, ZF-2: a live pool; the old configuration is not
         // asked for (null), and the answer is the handle's own (ZF-5).
         let config = unsafe { ffi::zpool_get_config(self.as_ptr(), std::ptr::null_mut()) };
-        NonNull::new(config).map_or(Err(-1), |config| packed(config.as_ptr()))
+        let config = NonNull::new(config).ok_or(Unread::Refused(-1))?;
+        packed(config.as_ptr()).map_err(Unread::Refused)
     }
 
     /// Why the pool is as it is, `zpool_get_status()`: a `zpool_status_t`
@@ -407,14 +418,40 @@ impl<'a> PoolHandle<'a> {
                 &raw mut ended,
             )
         };
-        match NonNull::new(list) {
-            Some(list) if error == 0 => Ok((taken(list)?, offset, ended == ffi::B_TRUE)),
-            Some(list) => {
-                taken(list)?;
-                Err(error)
-            }
-            None => Err(error),
-        }
+        history_answered(NonNull::new(list), error)
+            .map(|bytes| (bytes, offset, ended == ffi::B_TRUE))
+    }
+}
+
+/// Why a pool's configuration was not read: libzfs refused, by its
+/// error; or the pool is no longer imported, which `zpool_refresh_stats()`
+/// answers as success, `missing` set, keeping the configuration it read
+/// before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Unread {
+    /// libzfs refused, by its error.
+    Refused(c_int),
+    /// The pool is no longer imported.
+    Missing,
+}
+
+/// What `zpool_refresh_stats()` answered (`error`, and `missing`), judged.
+fn refreshed(error: c_int, missing: ffi::boolean_t) -> Result<(), Unread> {
+    match (error, missing) {
+        (0, ffi::B_FALSE) => Ok(()),
+        (0, _) => Err(Unread::Missing),
+        (error, _) => Err(Unread::Refused(error)),
+    }
+}
+
+/// What `zpool_get_history()` answered -- the list it handed over, if any,
+/// and its error -- packed: the list where it succeeded; its error where it
+/// failed, a list it began freed all the same.
+fn history_answered(list: Option<NonNull<ffi::nvlist_t>>, error: c_int) -> Result<Vec<u8>, c_int> {
+    match list {
+        Some(list) if error == 0 => taken(list),
+        Some(list) => taken(list).and(Err(error)),
+        None => Err(error),
     }
 }
 
@@ -469,8 +506,15 @@ impl Library {
 
     /// The pools whose labels the devices `devices` carry, of the GUID
     /// `guid` alone, `zpool_search_import()` with `libzfs_config_ops`:
-    /// their configurations by name, packed; none found is an empty list.
-    pub(crate) fn search(&self, devices: &[CString], guid: u64) -> Result<Vec<u8>, c_int> {
+    /// their configurations by name, packed; none found is an empty list;
+    /// and whether a device could not be opened for want of the right
+    /// ([`Searched`]) -- which libzutil itself says only to a caller that
+    /// is not root, while a root without `CAP_DAC_OVERRIDE`, as each unit
+    /// of the pools is, meets it too. Where the search fails, libzutil's
+    /// error as its handle carries it and what it says of it
+    /// (`libpc_error_description()`); where the list it answered could not
+    /// be packed, libnvpair's error number ([`Unsearched`]).
+    pub(crate) fn search(&self, devices: &[CString], guid: u64) -> Result<Searched, Unsearched> {
         let mut paths: Vec<*mut c_char> =
             devices.iter().map(|one| one.as_ptr().cast_mut()).collect();
         let mut arguments = ffi::importargs_t {
@@ -499,10 +543,21 @@ impl Library {
         // operations libzfs exports for it, the devices' C strings, which
         // the call only reads; the answer is handed over (ZF-5).
         let found = unsafe { ffi::zpool_search_import(&raw mut handle, &raw mut arguments) };
-        match NonNull::new(found) {
-            Some(found) => taken(found),
-            None => Err(handle.lpc_error),
+        if let Some(found) = NonNull::new(found) {
+            let packed = taken(found).map_err(Unsearched::Unpacked)?;
+            let denied = (handle.lpc_open_access_error != ffi::B_FALSE).then(|| {
+                // What libzutil says of the error it gives a caller that
+                // is not root for the same: its handle's error set to it,
+                // as `zpool_search_import()` sets it there, and no text of
+                // an earlier error kept, which libzutil would say instead.
+                handle.lpc_error = c_int::try_from(ffi::LPC_EACCESS).unwrap_or(c_int::MAX);
+                handle.lpc_desc_active = ffi::B_FALSE;
+                handle.lpc_desc[0] = 0;
+                (handle.lpc_error, reason(&mut handle))
+            });
+            return Ok(Searched { packed, denied });
         }
+        Err(Unsearched::Refused(handle.lpc_error, reason(&mut handle)))
     }
 
     /// The pool whose configuration `config` is imported with the
@@ -589,9 +644,9 @@ impl Drop for DatasetHandle<'_> {
 
 #[expect(
     clippy::unused_self,
-    reason = "a `Core` is the proof that libzfs_core is initialised (ZF-9): no `lzc_*` call is made without one"
+    reason = "a live `Library` is the proof that libzfs_core is initialised (ZF-9): no `lzc_*` call is made without one"
 )]
-impl Core {
+impl Library {
     /// Whether the dataset `name` exists, `lzc_exists()`.
     pub(crate) fn exists(&self, name: &CStr) -> bool {
         // SAFETY: ZF-1, ZF-3, ZF-9: libzfs_core in use and a C string.
@@ -601,7 +656,7 @@ impl Core {
     /// The filesystem `name` created with the properties `properties`, and
     /// the wrapping key `key` where it is its own encryption root,
     /// `lzc_create()`; its error number.
-    pub(crate) fn create(&self, name: &CStr, properties: &List, key: Option<&[u8]>) -> c_int {
+    pub(crate) fn make(&self, name: &CStr, properties: &List, key: Option<&[u8]>) -> c_int {
         let (data, length) = key.map_or((std::ptr::null_mut(), 0), |key| {
             (
                 key.as_ptr().cast_mut(),
@@ -639,7 +694,25 @@ mod tests {
 
     use atomos_zfs_model::nvlist::{NvList, Value};
 
-    use super::{Core, DatasetHandle, FEATURES, Library, List, PoolHandle, packed, taken};
+    use super::{
+        DatasetHandle, FEATURES, Library, List, PoolHandle, Unread, copied, ffi, history_answered,
+        packed, refreshed, taken,
+    };
+
+    /// Requirement: §3, what C answers judged before it is used. Technique:
+    /// decision table of what `zpool_refresh_stats()` answers: success,
+    /// success with the pool missing, an error with it or without.
+    /// Oracle: specification (`<libzfs.h>`: a pool exported meanwhile is
+    /// missing, its old configuration kept).
+    ///
+    /// Verifies: REQ-ZFS-3
+    #[test]
+    fn a_refresh_is_read_as_done_missing_or_refused() {
+        assert_eq!(refreshed(0, ffi::B_FALSE), Ok(()));
+        assert_eq!(refreshed(0, ffi::B_TRUE), Err(Unread::Missing));
+        assert_eq!(refreshed(5, ffi::B_FALSE), Err(Unread::Refused(5)));
+        assert_eq!(refreshed(5, ffi::B_TRUE), Err(Unread::Refused(5)));
+    }
 
     /// Implemented for every type with the parameter `()`, and with `u8`
     /// for a type that is `Clone`: naming the item of a type that is both
@@ -687,7 +760,6 @@ mod tests {
         <PoolHandle<'static> as OneIfNotClone<_>>::named();
         <DatasetHandle<'static> as OneIfNotClone<_>>::named();
         <List as OneIfNotClone<_>>::named();
-        <Core as OneIfNotClone<_>>::named();
     }
 
     /// Requirement: §3, a list the library answers is packed before it is
@@ -708,16 +780,85 @@ mod tests {
         assert_eq!(taken(handed.0), Ok(bytes));
     }
 
-    /// Requirement: §3, `libzfs_core` is in use only after its init
-    /// succeeded. Technique: equivalence partitioning of the machine, with
-    /// ZFS's device and without; two users at once. Oracle: specification
-    /// (`libzfs_core_init` opens `/dev/zfs` and counts its users).
+    /// GCC's address sanitiser, Debian's `libasan8` (ci/tools.tsv; the C
+    /// compiler every machine atomos is developed on has brings it along,
+    /// and no image has it): preloaded, it takes `malloc` and `free` over
+    /// and says any free of what it did not allocate.
+    const SANITISER: &str = "/usr/lib/x86_64-linux-gnu/libasan.so.8";
+
+    /// Requirement: ZF-6, the buffer `nvlist_pack` allocates when handed
+    /// none is `malloc`'s, so that `free` frees it -- a foreign buffer this
+    /// crate frees, held to the allocator by a sanitiser rather than by a
+    /// reading of OpenZFS's source alone, so that a raise of the pin checks
+    /// it again. Technique: the packing tests of this module run again in
+    /// a process of their own, the address sanitiser preloaded, which ends
+    /// it with an error at a free of anything `malloc` did not hand out, or
+    /// at one freed twice. Oracle: the address sanitiser (leaks are not
+    /// asked: the test harness's own are no concern of ZF-6). The host's
+    /// alone: the pooled machine skips it.
     ///
-    /// Verifies: ZF-9
+    /// Verifies: ZF-6
     #[test]
-    fn libzfs_core_is_had_only_where_zfs_opens_and_by_every_user() {
-        let (first, second) = (Core::init(), Core::init());
-        assert_eq!((first.is_ok(), second.is_ok()), (zfs_opens(), zfs_opens()));
+    fn a_list_packed_and_freed_passes_the_address_sanitiser() {
+        let this = std::env::current_exe().expect("the test program");
+        let output = atomos_testkit::run::Run::new(this)
+            .args([
+                "--exact",
+                "--test-threads=1",
+                "raw::tests::a_list_answered_is_packed_before_it_is_let_go",
+                "raw::tests::a_history_s_answer_is_its_list_or_its_error_and_its_list_freed",
+            ])
+            .env("LD_PRELOAD", SANITISER)
+            .env(
+                "ASAN_OPTIONS",
+                "verbosity=1:detect_leaks=0:halt_on_error=1:alloc_dealloc_mismatch=1",
+            )
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("the packing tests run again");
+        let said = String::from_utf8_lossy(&output.stderr);
+        let told = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success()
+                && said.contains("AddressSanitizer")
+                && !said.contains("ERROR: AddressSanitizer")
+                && told.contains("test result: ok. 2 passed"),
+            "under the address sanitiser:\n{told}\n{said}"
+        );
+    }
+
+    /// Requirement: §3, a list the library hands over is freed once, also
+    /// where its call failed. Technique: equivalence partitioning of what
+    /// `zpool_get_history()` answers: a list and no error, a list and an
+    /// error, no list and an error. Oracle: specification (the list is the
+    /// caller's to free, ZF-5).
+    ///
+    /// Verifies: REQ-ZFS-4, ZF-5
+    #[test]
+    fn a_history_s_answer_is_its_list_or_its_error_and_its_list_freed() {
+        let (bytes, list) = unpacked();
+        assert_eq!(
+            history_answered(Some(ManuallyDrop::new(list).0), 0),
+            Ok(bytes)
+        );
+        let (_, list) = unpacked();
+        assert_eq!(history_answered(Some(ManuallyDrop::new(list).0), 5), Err(5));
+        assert_eq!(history_answered(None, 5), Err(5));
+    }
+
+    /// Requirement: §3, nothing is read through a pointer the library
+    /// answers as null, and a list libnvpair cannot size is said by its
+    /// error, never packed. Technique: boundary value, the null pointer.
+    /// Oracle: specification (`nvlist_pack` refuses a null list with
+    /// `EINVAL`, `nvpair.c` of OpenZFS 2.4.5).
+    ///
+    /// Verifies: ZF-3, ZF-5
+    #[test]
+    fn a_null_text_is_empty_and_a_null_list_is_refused_by_libnvpair() {
+        assert_eq!(copied(std::ptr::null()), "");
+        assert_eq!(copied(c"zfs-2.4.5-1".as_ptr()), "zfs-2.4.5-1");
+        // EINVAL, 22 in `<asm-generic/errno-base.h>`.
+        assert_eq!(packed(std::ptr::null_mut()), Err(22));
     }
 
     /// Requirement: §3, the features' table is never read while an init

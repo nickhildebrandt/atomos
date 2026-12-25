@@ -44,15 +44,15 @@ use super::booted::{
 };
 use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
 use super::kept::{said_times, vault_secret, with_ssh_forwarded};
-use super::pooled::as_root;
+use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, root_logs_in};
 
 /// The machine's file, below the crate.
-const CONFIGURATION: &str = "data/machines/mirrored/mirrored.atomos.yaml";
+pub(crate) const CONFIGURATION: &str = "data/machines/mirrored/mirrored.atomos.yaml";
 
 /// The pool, as the machine names it.
-const POOL: &str = "data";
+pub(crate) const POOL: &str = "data";
 
 /// The claims a pool started with a member of its mirror absent fails, each
 /// with why, as OpenZFS specifies it: a pool that is not healthy is said by
@@ -76,25 +76,39 @@ pub(crate) const MEASURED: &str = "MEASURED 0203";
 
 /// What a start said, and what it left to read: the console, and what root
 /// read on the machine.
-struct Start {
-    machine: Machine,
+pub(crate) struct Start {
+    pub(crate) machine: Machine,
     port: u16,
     root: PathBuf,
-    said: String,
+    pub(crate) said: String,
     workspace: PathBuf,
 }
 
 impl Start {
+    /// Whether the unit `unit`, started now alone between `before` and
+    /// `after` (`started_between`), failed, and what it said at the
+    /// journal's error level -- kept in the start's evidence under `title`.
+    pub(crate) fn started_between(
+        &self,
+        title: &str,
+        scripts: (&str, &str),
+        unit: &str,
+    ) -> (bool, String) {
+        let (failed, said) = started_between(self.port, &self.root, scripts, unit);
+        self.kept(title, &said);
+        (failed, said)
+    }
+
     /// What `script` says, run by root on the machine -- kept in the
     /// start's evidence under `title`.
-    fn read(&self, title: &str, script: &str) -> String {
+    pub(crate) fn read(&self, title: &str, script: &str) -> String {
         let said = as_root(self.port, &self.root, script);
         self.kept(title, &said);
         said
     }
 
     /// `text` added to the start's evidence under `title`.
-    fn kept(&self, title: &str, text: &str) {
+    pub(crate) fn kept(&self, title: &str, text: &str) {
         use std::io::Write as _;
         let mut evidence = std::fs::OpenOptions::new()
             .create(true)
@@ -105,7 +119,7 @@ impl Start {
     }
 
     /// Everything the pool and its units say of themselves now, kept.
-    fn evidence(&self, when: &str) {
+    pub(crate) fn evidence(&self, when: &str) {
         self.read(
             &format!("the pool {when}"),
             &format!(
@@ -118,12 +132,61 @@ impl Start {
     }
 }
 
-/// The machine in `at` started from `disk` with `members` beside it,
-/// in a workspace of its own called `name`, `failing` handed to its daemon:
+/// The machine in `at` started from `disk` with `members` beside it, each
+/// saying it writes `physical` bytes whole ([`beside_its_own`]), in a
+/// workspace of its own called `name`, and stopped -- Ctrl-Alt-Del at its
+/// console, the reboot it asks for -- once its console says `said`: what
+/// the console said to the reboot, which is done; the machine then let go.
+/// The stop comes among the boot's units, which Debian's systemd 257 waits
+/// for as its own children (roadmap M24.79).
+///
+/// # Panics
+///
+/// Where its console never says `said`, or the reboot is not done.
+pub(crate) fn stopped_once_it_says(
+    (at, disk, _, physical): (&Path, &Path, &str, u32),
+    members: &[PathBuf],
+    name: &str,
+    said: &str,
+) -> String {
+    let workspace = at.join(name);
+    std::fs::create_dir_all(&workspace).expect("a directory for the start");
+    let (machine, _) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            &workspace,
+            &machine::Machine {
+                memory: machine::mebibytes(2048),
+                disks: beside_its_own(disk, (members, physical)),
+                cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                ports: vec![asked(&workspace)],
+                ..atomos_testkit::qemu::described(&workspace)
+            },
+        )
+    });
+    let heard = plain(&machine.until(&[said], Timeout::Boot.duration()));
+    assert!(
+        heard.contains(said),
+        "{name}: its console never said {said:?}:\n{}",
+        tail(&heard)
+    );
+    machine
+        .press_together(&["ctrl", "alt", "delete"])
+        .unwrap_or_else(|why| panic!("{name}: Ctrl-Alt-Del: {why}"));
+    let console = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration()));
+    let Some((stopped, _)) = console.split_once(RESTARTING) else {
+        panic!("{name}: the reboot asked was not done:\n{}", tail(&console));
+    };
+    stopped.to_owned()
+}
+
+/// The machine in `at` started from `disk` with `members` beside it, each
+/// saying it writes `physical` bytes whole ([`beside_its_own`]), in a
+/// workspace of its own called `name`, `failing` handed to its daemon:
 /// typed its own passphrase, `own`, at its console once it asks; every
 /// claim answered once; root logged in.
-fn started(
-    (at, disk, own): (&Path, &Path, &str),
+pub(crate) fn started(
+    (at, disk, own, physical): (&Path, &Path, &str, u32),
     members: &[PathBuf],
     name: &str,
     failing_here: &[&str],
@@ -136,7 +199,7 @@ fn started(
             &workspace,
             &machine::Machine {
                 memory: machine::mebibytes(2048),
-                disks: beside_its_own(disk, members),
+                disks: beside_its_own(disk, (members, physical)),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 credentials: failing(failing_here).into_iter().collect(),
                 ports: vec![asked(&workspace)],
@@ -198,7 +261,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         pool_listed(POOL, 2).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    let machine = (at, disk.as_path(), own.as_str());
+    let machine = (at, disk.as_path(), own.as_str(), machine::BLOCK);
 
     let mut whole = started(machine, &members, "whole", &[]);
     whole.evidence("created");
@@ -315,7 +378,7 @@ fn filled_by_hand(start: &Start) {
 }
 
 /// The machine of `start` powered off, as an operator would.
-fn off(start: &mut Start) {
+pub(crate) fn off(start: &mut Start) {
     start
         .machine
         .power_off(Timeout::Boot.duration())

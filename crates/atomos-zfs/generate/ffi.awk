@@ -30,7 +30,9 @@ function named(line,    rest) {
 /^ *pub (unsafe )?(fn|type|struct|union|const|static|enum) / {
     if (!documented && !inside_struct) {
         match($0, /^ */)
-        print substr($0, 1, RLENGTH) "/// `" named($0) "`, OpenZFS 2.4.5's C declaration of that name."
+        # `free` is the C library's, which OpenZFS's headers include.
+        origin = named($0) == "free" ? "glibc's" : "OpenZFS 2.4.5's"
+        print substr($0, 1, RLENGTH) "/// `" named($0) "`, " origin " C declaration of that name."
     }
 }
 /^#\[allow\(clippy::unnecessary_operation, clippy::identity_op\)\]$/ {

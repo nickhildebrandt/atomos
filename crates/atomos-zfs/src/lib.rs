@@ -36,13 +36,15 @@ pub mod pool;
 mod raw;
 
 use std::ffi::CString;
+use std::path::Path;
 
+use atomos_zfs_model::encryption::Encryption;
 use atomos_zfs_model::nvlist::{self, NvList, Value};
 use atomos_zfs_model::pin;
 use atomos_zfs_model::state::{self, PoolState};
-use atomos_zfs_model::vdev::Tree;
+use atomos_zfs_model::vdev::{self, Tree};
 
-pub use error::{Error, KernelCode, LibraryCode};
+pub use error::{Error, KernelCode, LibraryCode, SearchCode};
 
 /// Where the kernel's module says its release, as `2.4.5-1`.
 const MODULE_VERSION: &str = "/sys/module/zfs/version";
@@ -51,39 +53,19 @@ const MODULE_VERSION: &str = "/sys/module/zfs/version";
 /// release, beside a kernel module of the same.
 #[derive(Debug)]
 pub struct Zfs {
-    /// libzfs.
+    /// libzfs, and with it `libzfs_core`, which `libzfs_init` initialises.
     library: raw::Library,
-    /// `libzfs_core`.
-    core: raw::Core,
 }
 
 /// How long a raw wrapping key is, in bytes: `WRAPPING_KEY_LEN`
 /// (`<sys/dsl_crypt.h>`, OpenZFS 2.4.5), which the kernel holds a key to.
 pub const WRAPPING_KEY: usize = 32;
 
-/// The encryption a dataset is made with: of ZFS's (`enum zio_encrypt`,
-/// `<sys/fs/zfs.h>`, OpenZFS 2.4.5), the one `encryption=on` means, and
-/// the one atomos makes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[doc(alias = "zio_encrypt")]
-pub enum Encryption {
-    /// `aes-256-gcm`, `ZIO_CRYPT_AES_256_GCM`.
-    Aes256Gcm,
-}
-
-impl Encryption {
-    /// The encryption ZFS names `word`, as a property's value; none for one
-    /// atomos does not make.
-    #[must_use]
-    pub fn named(word: &str) -> Option<Self> {
-        (word == "aes-256-gcm").then_some(Self::Aes256Gcm)
-    }
-
-    /// Its number in `enum zio_encrypt`.
-    fn index(self) -> u64 {
-        match self {
-            Self::Aes256Gcm => u64::from(raw::ffi::ZIO_CRYPT_AES_256_GCM),
-        }
+/// The number `encryption` has in `enum zio_encrypt` (`<sys/fs/zfs.h>`,
+/// OpenZFS 2.4.5), as the kernel reads it.
+fn numbered(encryption: Encryption) -> u64 {
+    match encryption {
+        Encryption::Aes256Gcm => u64::from(raw::ffi::ZIO_CRYPT_AES_256_GCM),
     }
 }
 
@@ -97,8 +79,8 @@ pub struct Found {
 }
 
 impl Zfs {
-    /// The libraries opened (`libzfs_init()`, `libzfs_core_init()`, in
-    /// `<libzfs.h>` and `<libzfs_core.h>`, OpenZFS 2.4.5), once the kernel's
+    /// The libraries opened (`libzfs_init()`, `<libzfs.h>`, OpenZFS 2.4.5,
+    /// which initialises `libzfs_core` as well), once the kernel's
     /// module and the libraries are held to the pinned release: an image
     /// atomos built carries no other, so another is a machine changed by
     /// hand, refused before anything is asked of it.
@@ -109,27 +91,33 @@ impl Zfs {
     /// `/dev/zfs` cannot be opened; [`Error::Release`] for a module or a
     /// library of another release.
     #[doc(alias = "libzfs_init")]
-    #[doc(alias = "libzfs_core_init")]
     #[doc(alias = "zfs_version_userland")]
     pub fn open() -> Result<Self, Error> {
-        let module = std::fs::read_to_string(MODULE_VERSION).map_err(|error| {
+        Self::opened(Path::new(MODULE_VERSION), &raw::version_userland())
+    }
+
+    /// The libraries opened as [`Zfs::open`] opens them, the release of the
+    /// kernel's module read from `module` -- [`MODULE_VERSION`] -- and the
+    /// libraries' as `userland` says it.
+    fn opened(module: &Path, userland: &str) -> Result<Self, Error> {
+        let release = std::fs::read_to_string(module).map_err(|error| {
             Error::Unreachable(format!(
-                "its kernel module is not loaded ({MODULE_VERSION}: {})",
+                "its kernel module is not loaded ({}: {})",
+                module.display(),
                 atomos_error::said(&error)
             ))
         })?;
-        let module = module.trim();
-        if !pin::holds(module) {
+        let release = release.trim();
+        if !pin::holds(release) {
             return Err(Error::Release {
                 what: "kernel module",
-                said: module.to_owned(),
+                said: release.to_owned(),
             });
         }
-        let userland = raw::version_userland();
-        if !pin::holds(&userland) {
+        if !pin::holds(userland) {
             return Err(Error::Release {
                 what: "library",
-                said: userland,
+                said: userland.to_owned(),
             });
         }
         let library = raw::Library::init().ok_or_else(|| {
@@ -138,13 +126,7 @@ impl Zfs {
                 atomos_error::said(&std::io::Error::last_os_error())
             ))
         })?;
-        let core = raw::Core::init().map_err(|error| {
-            Error::Unreachable(format!(
-                "libzfs_core could not open /dev/zfs ({})",
-                atomos_error::said(&std::io::Error::from_raw_os_error(error))
-            ))
-        })?;
-        Ok(Self { library, core })
+        Ok(Self { library })
     }
 
     /// libzfs's last error, after a call that failed `doing`.
@@ -171,6 +153,19 @@ impl Zfs {
             .ok_or_else(|| self.refused(format!("opening the pool {name}")))
     }
 
+    /// The state of the imported pool `name`, as [`pool::Pool::state`]
+    /// reads it of the pool [`Zfs::pool`] opens.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where no pool of that name is imported;
+    /// [`Error::Nul`]; [`Error::Gone`] for a pool exported meanwhile; a
+    /// configuration that cannot be read.
+    #[doc(alias = "zpool_get_config")]
+    pub fn state_of(&self, name: &str) -> Result<PoolState, Error> {
+        self.pool(name)?.state()
+    }
+
     /// The imported pool `name`, as [`Zfs::pool`] opens it; none where no
     /// pool of that name is imported (`EZFS_NOENT`).
     ///
@@ -195,6 +190,8 @@ impl Zfs {
     /// `zpool create` enables them -- libzfs itself enables none, and a
     /// pool without them refuses even lz4 -- but one `properties` names,
     /// which is as it says, as `zpool create -o feature@<name>=` has it.
+    /// The property `ashift` is set on each leaf as well, as `zpool create
+    /// -o ashift=` sets it ([`Tree::nvroot`]).
     ///
     /// # Errors
     ///
@@ -209,7 +206,13 @@ impl Zfs {
         root: &[(&str, &str)],
     ) -> Result<(), Error> {
         let named = c_string(name)?;
-        let tree = list(&tree.nvroot())?;
+        // The block size on each leaf, as `zpool create -o ashift=` sets it:
+        // a value that is no number is left to libzfs, which refuses it.
+        let ashift = properties
+            .iter()
+            .find(|(property, _)| *property == vdev::ASHIFT)
+            .and_then(|(_, value)| value.parse().ok());
+        let tree = list(&tree.nvroot(ashift))?;
         let features: Vec<String> = self
             .library
             .features()
@@ -238,9 +241,11 @@ impl Zfs {
     ///
     /// # Errors
     ///
-    /// [`Error::Kernel`], with the errno of a device the search could not
-    /// read; [`Error::Library`]; [`Error::Nul`]; a list that cannot be
-    /// read.
+    /// [`Error::Search`], with libzutil's error and its reason --
+    /// `LPC_EACCESS` where nothing is found and a device could not be
+    /// opened for want of the right, which the caller may not take for a
+    /// pool that is nowhere; [`Error::Packing`], where libnvpair could not
+    /// pack what it found; [`Error::Nul`]; a list that cannot be read.
     #[doc(alias = "zpool_search_import")]
     pub fn search(&self, devices: &[&str], guid: u64) -> Result<Vec<Found>, Error> {
         if devices.is_empty() {
@@ -250,32 +255,7 @@ impl Zfs {
             .iter()
             .map(|one| c_string(one))
             .collect::<Result<_, _>>()?;
-        let doing = || format!("looking for the pool {guid} on its devices");
-        let packed = self
-            .library
-            .search(&devices, guid)
-            .map_err(|errno| match errno {
-                0 => self.refused(doing()),
-                errno => Error::Kernel {
-                    doing: doing(),
-                    code: KernelCode(errno),
-                },
-            })?;
-        let found = nvlist::read(&packed)?;
-        found
-            .pairs()
-            .iter()
-            .filter_map(|(_, value)| match value {
-                Value::NvList(config) => Some(config),
-                _ => None,
-            })
-            .map(|config| {
-                Ok(Found {
-                    state: state::read(config)?,
-                    config: config.clone(),
-                })
-            })
-            .collect()
+        found(self.library.search(&devices, guid), guid)
     }
 
     /// The pool `found` imported, under its own name, with the properties
@@ -318,7 +298,7 @@ impl Zfs {
     /// [`Error::Nul`].
     #[doc(alias = "lzc_exists")]
     pub fn exists(&self, name: &str) -> Result<bool, Error> {
-        Ok(self.core.exists(&c_string(name)?))
+        Ok(self.library.exists(&c_string(name)?))
     }
 
     /// The filesystem `name` made, never mounted (`lzc_create()`,
@@ -343,7 +323,7 @@ impl Zfs {
                 return Err(Error::KeyLength(wrapping.len()));
             }
             Some((encryption, _)) => NvList::new()
-                .with("encryption", Value::Uint64(encryption.index()))
+                .with("encryption", Value::Uint64(numbered(encryption)))
                 .with(
                     "keyformat",
                     Value::Uint64(u64::from(raw::ffi::ZFS_KEYFORMAT_RAW)),
@@ -353,8 +333,8 @@ impl Zfs {
         };
         let properties = list(&properties)?;
         match self
-            .core
-            .create(&named, &properties, key.map(|(_, wrapping)| wrapping))
+            .library
+            .make(&named, &properties, key.map(|(_, wrapping)| wrapping))
         {
             0 => Ok(()),
             code => Err(Error::Kernel {
@@ -377,7 +357,7 @@ impl Zfs {
         if key.len() != WRAPPING_KEY {
             return Err(Error::KeyLength(key.len()));
         }
-        match self.core.load_key(&c_string(name)?, key) {
+        match self.library.load_key(&c_string(name)?, key) {
             0 => Ok(()),
             code => Err(Error::Kernel {
                 doing: format!("loading the key of {name}"),
@@ -416,6 +396,48 @@ pub(crate) fn strings(pairs: &[(&str, &str)]) -> NvList {
     })
 }
 
+/// The pools a search for the pool `guid` found, read of what the search
+/// answered (`searched`): each list of its answer a pool's configuration
+/// and its state, anything else in it passed over; the search's error
+/// where it answered none, or where nothing is found and a device was
+/// refused to it.
+fn found(searched: Result<raw::Searched, raw::Unsearched>, guid: u64) -> Result<Vec<Found>, Error> {
+    let doing = || format!("looking for the pool {guid} on its devices");
+    let searched = searched.map_err(|unsearched| match unsearched {
+        raw::Unsearched::Refused(code, description) => Error::Search {
+            doing: doing(),
+            code: SearchCode(code),
+            description,
+        },
+        raw::Unsearched::Unpacked(errno) => Error::Packing {
+            doing: doing(),
+            errno,
+        },
+    })?;
+    let found: Result<Vec<Found>, Error> = nvlist::read(&searched.packed)?
+        .pairs()
+        .iter()
+        .filter_map(|(_, value)| match value {
+            Value::NvList(config) => Some(config),
+            _ => None,
+        })
+        .map(|config| {
+            Ok(Found {
+                state: state::read(config)?,
+                config: config.clone(),
+            })
+        })
+        .collect();
+    match (searched.denied, found) {
+        (Some((code, description)), Ok(found)) if found.is_empty() => Err(Error::Search {
+            doing: doing(),
+            code: SearchCode(code),
+            description,
+        }),
+        (_, found) => found,
+    }
+}
+
 /// `list` packed and unpacked into a list the library is given.
 ///
 /// # Errors
@@ -430,7 +452,85 @@ pub(crate) fn list(list: &NvList) -> Result<raw::List, Error> {
 mod tests {
     use atomos_zfs_model::nvlist::{NvList, Value, read};
 
-    use super::{Encryption, Error, c_string, list, strings};
+    use super::{Encryption, Error, Found, c_string, found, list, numbered, raw, strings};
+
+    /// Verifies: REQ-ZFS-6, REQ-ZFS-10. Technique: equivalence partitioning
+    /// of what a search answers: no list, packed or not; bytes that are no
+    /// list; a list holding no pool but a pair that is no list, a pool, or
+    /// a configuration no pool's, each with a device refused to it and
+    /// without -- the refusal said only where nothing is found.
+    /// Oracle: specification (`zpool_search_import()` answers a list of
+    /// the pools found, each a list).
+    #[test]
+    fn a_search_s_answer_is_read_as_its_pools_or_its_error() {
+        let doing = "looking for the pool 7 on its devices";
+        assert!(matches!(
+            found(Err(raw::Unsearched::Unpacked(12)), 7),
+            Err(Error::Packing { doing: said, errno: 12 }) if said == doing
+        ));
+        assert!(matches!(
+            found(Err(raw::Unsearched::Refused(2003, "no such pool".to_owned())), 7),
+            Err(Error::Search { doing: said, .. }) if said == doing
+        ));
+        let packed = NvList::new()
+            .with("version", Value::Uint64(5000))
+            .encoded()
+            .expect("encoded");
+        let answered = |denied| {
+            found(
+                Ok(raw::Searched {
+                    packed: packed.clone(),
+                    denied,
+                }),
+                7,
+            )
+        };
+        assert!(matches!(answered(None), Ok(found) if found.is_empty()));
+        assert!(matches!(
+            answered(Some((2006, "permission denied".to_owned()))),
+            Err(Error::Search { code, description, .. })
+                if code.0 == 2006 && description == "permission denied"
+        ));
+        let pool = NvList::new()
+            .with("name", Value::String("data".to_owned()))
+            .with("pool_guid", Value::Uint64(7))
+            .with(
+                "vdev_tree",
+                Value::NvList(
+                    NvList::new()
+                        .with("type", Value::String("root".to_owned()))
+                        .with("vdev_stats", Value::Uint64Array(vec![0; 37])),
+                ),
+            );
+        let pools = |config: NvList, denied| {
+            let packed = NvList::new()
+                .with("version", Value::Uint64(5000))
+                .with("data", Value::NvList(config))
+                .encoded()
+                .expect("encoded");
+            found(Ok(raw::Searched { packed, denied }), 7)
+        };
+        let one = |found: &[Found]| matches!(found, [pool] if pool.state.name == "data" && pool.state.guid == 7);
+        assert!(matches!(pools(pool.clone(), None), Ok(found) if one(&found)));
+        assert!(matches!(
+            pools(pool, Some((2006, "permission denied".to_owned()))),
+            Ok(found) if one(&found)
+        ));
+        assert!(matches!(
+            pools(NvList::new(), None),
+            Err(Error::Incomplete(_))
+        ));
+        assert!(matches!(
+            found(
+                Ok(raw::Searched {
+                    packed: vec![0xff; 3],
+                    denied: None,
+                }),
+                7
+            ),
+            Err(Error::Malformed(_))
+        ));
+    }
 
     /// Verifies: REQ-ZFS-1. Technique: property of the boundary, a list
     /// over every type handed to libnvpair and packed back. Oracle:
@@ -457,7 +557,7 @@ mod tests {
         let Ok(handed) = handed else {
             panic!("not handed over: {handed:?}");
         };
-        // libnvpair packs into the size nvlist_size answers, which counts
+        // libnvpair packs into the size it reckons first, which counts
         // the empty array's count word it does not write: its bytes are the
         // model's, then noughts.
         let back = handed.packed().unwrap_or_default();
@@ -489,18 +589,79 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-ZFS-7. Technique: equivalence partitioning of an
-    /// encryption's name. Oracle: `enum zio_encrypt` of 2.4.5's
+    /// Verifies: REQ-ZFS-7. Technique: equivalence partitioning of the
+    /// encryptions atomos makes. Oracle: `enum zio_encrypt` of 2.4.5's
     /// `<sys/fs/zfs.h>`, where AES-256-GCM is the ninth.
     #[test]
-    fn the_one_encryption_made_is_named_and_numbered_as_zfs_has_it() {
+    fn the_one_encryption_made_is_numbered_as_zfs_has_it() {
+        assert_eq!(numbered(Encryption::Aes256Gcm), 8);
+    }
+
+    /// Whether this machine's `/dev/zfs` opens for reading and writing: the
+    /// one condition on which libzfs opens once the releases hold.
+    fn zfs_opens() -> bool {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/zfs")
+            .is_ok()
+    }
+
+    /// What opening the libraries says, beside a module that says
+    /// `module` -- none: no module -- and libraries that say `userland`.
+    fn opened_beside(module: Option<&str>, userland: &str) -> Result<(), String> {
+        let at = tempfile::tempdir().expect("a directory");
+        let version = at.path().join("version");
+        if let Some(module) = module {
+            std::fs::write(&version, module).expect("written");
+        }
+        super::Zfs::opened(&version, userland)
+            .map(drop)
+            .map_err(|error| {
+                atomos_error::said(&error).replace(&*at.path().to_string_lossy(), "<at>")
+            })
+    }
+
+    /// Verifies: REQ-ZFS-5. Technique: equivalence partitioning of what
+    /// the kernel's module and the libraries say, and of the machine, with
+    /// ZFS's device and without. Oracle: specification (the pin, and
+    /// `libzfs_init` answers null where `/dev/zfs` does not open).
+    #[test]
+    fn the_libraries_open_only_beside_a_module_and_libraries_of_the_pin() {
         assert_eq!(
-            Encryption::named("aes-256-gcm"),
-            Some(Encryption::Aes256Gcm)
+            opened_beside(None, "zfs-2.4.5-1"),
+            Err(
+                "ZFS cannot be reached: its kernel module is not loaded (<at>/version: No such \
+                 file or directory (os error 2))"
+                    .to_owned()
+            )
         );
-        assert_eq!(Encryption::named("aes-128-ccm"), None);
-        assert_eq!(Encryption::named("on"), None);
-        assert_eq!(Encryption::Aes256Gcm.index(), 8);
+        assert_eq!(
+            opened_beside(Some("2.4.4-1\n"), "zfs-2.4.5-1"),
+            Err(
+                "the kernel module is of OpenZFS \"2.4.4-1\", not of 2.4.5 that atomos built it \
+                 with: the machine was changed outside atomos"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            opened_beside(Some("2.4.5-1\n"), "zfs-2.4.6-1"),
+            Err(
+                "the library is of OpenZFS \"zfs-2.4.6-1\", not of 2.4.5 that atomos built it \
+                 with: the machine was changed outside atomos"
+                    .to_owned()
+            )
+        );
+        let pinned = opened_beside(Some("2.4.5-1\n"), "zfs-2.4.5-1");
+        if zfs_opens() {
+            assert_eq!(pinned, Ok(()));
+        } else {
+            let why = pinned.expect_err("no library where /dev/zfs does not open");
+            assert!(
+                why.starts_with("ZFS cannot be reached: libzfs could not open /dev/zfs ("),
+                "{why}"
+            );
+        }
     }
 
     /// The items `bindings.list` names, without its comments.
@@ -583,11 +744,9 @@ mod tests {
     /// Verifies: ZF-7
     #[test]
     fn no_handle_of_the_library_crosses_or_is_shared_between_threads() {
-        use super::raw::{Core, DatasetHandle, Library, List, PoolHandle};
+        use super::raw::{DatasetHandle, Library, List, PoolHandle};
         <Library as OneIfNotSend<_>>::named();
         <Library as OneIfNotSync<_>>::named();
-        <Core as OneIfNotSend<_>>::named();
-        <Core as OneIfNotSync<_>>::named();
         <List as OneIfNotSend<_>>::named();
         <List as OneIfNotSync<_>>::named();
         <PoolHandle<'static> as OneIfNotSend<_>>::named();

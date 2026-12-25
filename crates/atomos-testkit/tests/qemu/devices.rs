@@ -75,6 +75,7 @@ pub(super) fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machi
                 } else {
                     machine::BLOCK
                 },
+                physical: machine::BLOCK,
             }
         })
         .collect()

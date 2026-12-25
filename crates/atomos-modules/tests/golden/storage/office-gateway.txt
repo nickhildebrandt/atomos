@@ -84,7 +84,7 @@ RequiresMountsFor=/efi/EFI/atomos
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal ashift=12 cachefile=none
+ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root

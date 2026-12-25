@@ -18,6 +18,16 @@ atomos-error = { workspace = true }
 atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+# `O_EXCL`, with which tests/pooled.rs holds a disk as nothing else may.
+atomos-syscall = { workspace = true }
+# The programs tests/pooled.rs runs beside the binding where ZFS is --
+# `zpool` and `zfs`, the oracle and the setting up -- and their bounds.
+atomos-testkit = { workspace = true }
+# The files the opening's tests hand it as the kernel module's release, and
+# a pool's mount point.
+tempfile = { workspace = true }
+
 [build-dependencies]
 # The pinned libraries of the project's sysroot, held to their pins and
 # linked from there alone, never a host's (docs/build/sysroot.md).

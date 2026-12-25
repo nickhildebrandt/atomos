@@ -1361,7 +1361,6 @@ mod tests {
                 "1",
                 "0",
                 "internal",
-                "ashift=12",
                 "cachefile=none"
             ]
         );

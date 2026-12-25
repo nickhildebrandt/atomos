@@ -328,9 +328,11 @@ as never written; any other line binds no pool, and fails the units.
 `atomos-pool-create-<pool>` runs before the pool's import, which requires it,
 early, as root with what the import holds (below: what ZFS makes is its
 maker's). It runs one program, **`atomos-pools create <pool> <disks>
-<survives> internal|external ashift=12 cachefile=none`** — the fourth
+<survives> internal|external cachefile=none`** — the fourth
 word the pool's `external`, each word after it one of the pool's own
-properties as `<name>=<value>`
+properties as `<name>=<value>`, its block shift the act's own: the larger of
+12 and the base-2 logarithm, rounded up, of the largest physical block of its members'
+disks (decision 0054 as amended 2026-12-24)
 ([atomos-pools](../boot/atomos-pools.md)) — which asks ZFS's own libraries
 (`atomos-zfs`, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
 as amended 2026-12-23) and runs no shell, `zpool` or `zfs`, as every unit of
@@ -454,7 +456,9 @@ which the creation gives none of, and creates each dataset that has no key; the 
 encrypted dataset with their key, its own encryption root, read from the
 credential; and the early key's unit keeps the early key on the pool before
 it makes a dataset with it. A start cut short at any step leaves nothing, or
-what the next completes. **A stop is no cut**: a shutdown or a reboot while
+what the next completes -- a kill at any instant among them
+(`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`).
+**A stop is held off where systemd waits for it**: a shutdown or a reboot while
 the creating unit runs is held off by `atomos-pools` -- the first process of
 a PID namespace of its own, which takes no `SIGTERM` it does not ask for --
 and asked for where the act may end: while a member is waited for, the
@@ -465,8 +469,18 @@ default of 90 seconds, bounds the wait: a creation that hangs past it, on a
 dying disk, is killed and the unit failed at the error level
 (`a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it`,
 roadmap M19.58, and `a_stop_ends_the_wait_for_a_member_and_never_a_clearing`).
-The test that cut one short at every change ran the
-creating unit's script against stand-ins, and went with the script; a first
+Debian's systemd 257 does not always wait: where it takes the namespace's
+first process for none of its own children (`src/core/service.c`,
+`service_set_main_pidref()`, which it does of each of 20 starts by hand on
+an idle machine, measured; a creation among the boot's units, as in the
+shutdown's test, it waits for) and the process is alone in its unit, as the
+creation is, it sends `SIGKILL` right after `SIGTERM` (`src/core/unit.c`,
+`unit_kill_context_one()`, `unit_kill_context()`), and the stop is a kill at
+any instant, which the next start finishes as above -- until systemd 263,
+which hands the process over as its own child (roadmap M24.79).
+The model's tests cut one short between each two of its steps, within
+the marking and the unmarking after each write, and between a mirror's
+members, on a machine of stand-ins (the disks and sysfs as files); a first
 start cut short on a machine, through ZFS's libraries, is no test's yet
 ([REQ-ZFS](../specification/zfs.md)).
 
@@ -614,8 +628,8 @@ each by a oneshot of atomos's own and its timer, all `Persistent=yes`:
 
 | Unit | When | What |
 | --- | --- | --- |
-| `atomos-scrub-<pool>` | monthly, spread over a day | `atomos-pools scrub`: the scrub started and waited for (`zpool_scan()`, `zpool_wait()`), every block read and checked against its checksum, and repaired where there is a second copy |
-| `atomos-trim-<pool>` | Sundays at three, spread over a day | `atomos-pools trim`: each disk ZFS can write to, `ONLINE` or `DEGRADED`, trimmed by name and waited for (`zpool_trim()`, `zpool_wait()`) -- OpenZFS refuses a whole trim for one it cannot write to, which is said at the warning level and left to the health check; a disk that takes no discard is said and fails nothing, a pool none of whose disks takes one says so, and a pool with no disk ZFS can write to fails the unit |
+| `atomos-scrub-<pool>` | monthly, spread over a day | `atomos-pools scrub`: the scrub started and waited for (`zpool_scan()`, `zpool_wait()`) until the pool's scan says it finished -- a scrub an export cut or a person cancelled fails the act --, every block read and checked against its checksum, and repaired where there is a second copy |
+| `atomos-trim-<pool>` | Sundays at three, spread over a day | `atomos-pools trim`: each disk ZFS can write to, `ONLINE` or `DEGRADED`, trimmed by name and waited for (`zpool_trim()`, `zpool_wait()`), the pool read after the wait -- a trim an export cut fails the act --, OpenZFS refuses a whole trim for one it cannot write to, which is said at the warning level and left to the health check; a disk that takes no discard is said and fails nothing, a pool none of whose disks takes one says so, and a pool with no disk ZFS can write to fails the unit |
 | `atomos-device-errors-<pool>` | daily, spread over an hour | `atomos-pools health`: the pool's state, read from its configuration, and its status (`zpool_get_status()`), healthy as `zpool status -x` counts one; anything else fails the unit, said whole at the error level -- its health, each device not online or with errors, the data lost, ZFS's status and the message of its knowledge base |
 | `atomos-pool-room-<pool>` | daily, spread over an hour | `atomos-pools room <pool> 90`: how full the pool's datasets are, its root dataset's `used` against `used` and `available` -- not `zpool list`'s `capacity`, which ZFS's reserve and unwritten reservations keep below nine tenths on a full pool of a few gibibytes; nine tenths fails the unit, said at the warning level ([Q-296](../QUESTIONS.md#settled)) |
 
@@ -802,7 +816,7 @@ What was decided:
 | --- | --- |
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
 | Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
-| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; one argument vector, `atomos-pools create <pool> <disks> <mirrored|single> <internal|external> ashift=12 cachefile=none`, every pool's properties and not its root's, no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; one argument vector, `atomos-pools create <pool> <disks> <survives> <internal|external> cachefile=none`, every pool's properties and not its root's, its block shift its disks', no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; one argument vector, `atomos-pools import <pool> <internal|external>`, the root's properties and the datasets of no key, no shell and no socket; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot, its ARC's `install` line at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
@@ -879,6 +893,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/atomos/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
 | `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken: shown failing on a machine of its own, a mirror started with a member absent, whose member ZFS names by its GUID |
 | `storage:integrity/<pool>` | where it survives any disk: `numchildren` of its `mirror-0` as many as its members, or `numchildren` and `parity` of its `raidz<n>-0` its members and the number it survives (vdevprops(7)) | not broken |
+| `storage:aligned/<pool>` | each top-level device's `ashift` (vdevprops(7)) — a mirror, a RAIDZ or a disk on its own — at least 12 and at least the base-2 logarithm, rounded up, of the largest physical block sysfs says of its leaves' disks, at least one leaf read | a block of 64 KiB bound over what sysfs says of its first leaf's disk, the pool untouched; mended by unmounting it |
 | `storage:encrypted/<pool>` | each dataset atomos mounts from it: `aes-256-gcm`, its key available, `raw` — or `off` | not broken |
 | `storage:key_not_on_disk/<pool>` | each encrypted dataset's `keylocation=prompt`, and no credentials of the key's unit left | a `keylocation` of a file, set and taken back |
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and runtime vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
@@ -957,7 +972,13 @@ The acceptance tests (QEMU) create real pools:
   start in either start (`a_configuration_becomes_a_machine_that_starts`);
 - **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
   boots twice: the first start makes the early key and every encrypted
-  dataset, the second opens the key the pool keeps, the same one;
+  dataset, the second opens the key the pool keeps, the same one; then the
+  key unit, asked again once a dataset's key was let go, loads it again;
+  asked once a person changed a dataset's key, fails by the kernel's
+  reason; and asked once that dataset is gone and a reservation holds
+  every byte the pool has left, fails for want of room; and the early
+  key's unit, asked to keep the early key on the pool imported read-only,
+  halts the machine, ZFS's refusal on its console (roadmap M0.358);
 - `atomos test` stands a disk in for each member of an installation's pool
   ([the world's disks](../boot/testd.md#the-worlds-disks)), so the pairwise
   variants that are installations — v11 among them — create real pools.

@@ -556,7 +556,9 @@ echo "the datasets of $pool are fetched from the hub as of ${moment#@PREFIX@}"
 /// read whole: the pool's key loaded into it, its snapshot mounted
 /// read-only in the unit's own mount namespace, its [`MOMENT_MARKER`] held
 /// to naming the moment asked, and every file read, which
-/// verifies the MAC of every block, the key let go again however it ends.
+/// verifies the MAC of every block, the key let go again however it ends --
+/// and, before anything else, a key a check cut short left loaded (killed,
+/// its traps never run) let go, the check failing where it cannot be.
 /// For the order, the fetching account's powers over [`STAGING`] taken
 /// back, what it checked marked on the pool's own dataset ([`MARK`]), and
 /// word left in [`MARKED`] for the restart.
@@ -571,6 +573,20 @@ pool=$1 asked=$2
 @PENDING@
 @MARK@
 @RESTORED_DATASETS@
+staged="$pool/@STAGING@"
+# What a check cut short left -- killed, its traps never run -- let go
+# before anything else: the snapshot it mounted went with the unit's own
+# mount namespace; the pool's key it loaded into what was fetched is loaded
+# still.
+for name in $(restored "$pool"); do
+    [ "$(zfs get -H -o value keystatus "$staged/$name" 2>/dev/null || true)" != available ] || {
+        zfs unload-key "$staged/$name" || {
+            echo "<3>the key a check cut short left loaded into $staged/$name could not be let go"
+            exit 1
+        }
+        echo "the key a check cut short left loaded into $staged/$name is let go"
+    }
+done
 if [ "$asked" = ordered ]; then
     set -- $(pending "$pool")
     [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to check for"; exit 0; }
@@ -579,7 +595,6 @@ if [ "$asked" = ordered ]; then
     [ "${marked%% *}" != "$order" ] ||
         { echo "the backups of $pool are checked for the restore $order already"; exit 0; }
 fi
-staged="$pool/@STAGING@"
 moment=$(zfs get -H -o value -s local @MOMENT@ "$staged" 2>/dev/null || true)
 case $moment in @PREFIX@*) ;; *) echo "<3>nothing of $pool was fetched"; exit 1 ;; esac
 loaded= mounted=

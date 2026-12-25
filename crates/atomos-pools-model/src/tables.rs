@@ -95,9 +95,10 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
     Ok(out)
 }
 
-/// The logical block of a disk, in bytes, as sysfs says it at `path`: what
-/// its table is laid out in, and never assumed where it does not say it.
-fn sectors_of(path: &Path) -> Result<u64, Unread> {
+/// A block of a disk, in bytes, as sysfs says it at `path` -- its logical
+/// one, what its table is laid out in, or its physical one -- and never
+/// assumed where it does not say it.
+pub(crate) fn sectors_of(path: &Path) -> Result<u64, Unread> {
     let text = std::fs::read_to_string(path).map_err(at(path))?;
     text.trim().parse().map_err(|_| {
         at(path)(std::io::Error::new(

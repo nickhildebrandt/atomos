@@ -21,7 +21,9 @@ use atomos_zfs::Zfs;
 /// each line to `told` as it goes; whether it failed. The creation holds a stop off before the
 /// libraries are opened ([`create::Held`]): the program is the first process
 /// of a PID namespace of its own, which takes no `SIGTERM` it has not asked
-/// for, so a stop at any moment of the act is one it asks for itself.
+/// for, so a stop at any moment of the act is one it asks for itself --
+/// where systemd waits for it, which 257 does not always do (roadmap
+/// M24.79): its `SIGKILL` then cuts the act as a power lost does.
 pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
     let opened = || Zfs::open().map_err(|error| atomos_error::said(&error));
     let done = match act {
@@ -46,7 +48,7 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             early,
             datasets,
         } => opened()
-            .and_then(|zfs| keys::loaded(&zfs, (pool, encryption), early.as_deref(), datasets)),
+            .and_then(|zfs| keys::loaded(&zfs, (pool, *encryption), early.as_deref(), datasets)),
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),
         Act::Health(pool) => opened().and_then(|zfs| upkeep::checked(&zfs, pool, &mut told)),

@@ -126,7 +126,10 @@ use atomos_zfs_model::vdev::Tree;
 use configuration::Identity;
 use tables::{Shown, shown};
 
-pub use creating::{Creation, creation, kept, layout, unmarked};
+pub use creating::{
+    AskedAgain, Creation, LEAST_ASHIFT, Uncommitted, Waiting, ashift, committed, creation, kept,
+    layout, uncommitted, unmarked, waits_for,
+};
 pub use labels::{Content, LABEL, content, label_places};
 pub use tables::{Entry, entry};
 
@@ -813,9 +816,10 @@ pub fn listed_for(
 /// is there, or one carries the pool, or `until` -- what a creation cut
 /// short left cleared, and every member marked, before it is created; a
 /// pool made, its members' markers taken away before its GUID is kept. A member still missing then is a
-/// refusal: never created degraded; and where `stopped`, asked once a round
-/// while a member is waited for and never while anything is written, says
-/// the unit is to stop, the wait ends with nothing written; and so is a listed partition that is
+/// refusal: never created degraded; and where `waiting`, handed the
+/// numbers of the members waited for once a round and never while anything
+/// is written ([`waits_for`] says them), says the unit is to stop, the wait
+/// ends with nothing written; and so is a listed partition that is
 /// not what the list says. What is passed over, and each member on a disk
 /// anybody can put in or take out, is put in `noticed`, once each.
 ///
@@ -825,7 +829,7 @@ pub fn listed_for(
 pub fn decided(
     machine: &Machine,
     (pool, hostid, listed): (&Pool, u32, &[members::Listed]),
-    (until, stopped): (Instant, &mut dyn FnMut() -> bool),
+    (until, waiting): (Instant, Waiting<'_>),
     noticed: &mut Noticed,
 ) -> Result<Decided, Unread> {
     loop {
@@ -841,7 +845,7 @@ pub fn decided(
         }
         let mut seen = found.members;
         match verdict(pool, hostid, &seen) {
-            Verdict::Waiting(_) if stopped() => return Ok(Decided::Stopped),
+            Verdict::Waiting(missing) if waiting(&missing) => return Ok(Decided::Stopped),
             Verdict::Waiting(missing) if Instant::now() >= until => {
                 let numbers: Vec<String> = missing.iter().map(u32::to_string).collect();
                 return Ok(Decided::Refused(format!(
@@ -1092,7 +1096,7 @@ mod tests {
         super::decided(
             machine,
             (pool, HOSTID, &listed),
-            (until, &mut || false),
+            (until, &mut |_| false),
             &mut super::Noticed::default(),
         )
     }
@@ -1174,7 +1178,7 @@ mod tests {
         let answered = match arguments.len() {
             4 => {
                 let pool = Pool::of(arguments)?;
-                super::creation(&pool, machine, (until, &mut || false), &mut noticed).map(
+                super::creation(&pool, machine, (until, &mut |_| false), &mut noticed).map(
                     |creation| match creation {
                         Creation::Recorded(guid, devices) => super::recorded(guid, &devices),
                         Creation::Made(guid) => format!("made {guid}"),
@@ -1869,6 +1873,7 @@ mod tests {
             };
             std::fs::create_dir_all(sys.join("queue")).expect("made");
             std::fs::write(sys.join("queue/logical_block_size"), "512\n").expect("written");
+            std::fs::write(sys.join("queue/physical_block_size"), "512\n").expect("written");
             let mut bytes = vec![0u8; 512];
             let mut header = vec![0u8; 512];
             header[..8].copy_from_slice(b"EFI PART");
@@ -2054,12 +2059,16 @@ mod tests {
         faked.labelled("vdb1", &labels);
         let pool = pool(2, 1);
         let asked = std::cell::Cell::new(0);
+        let missing = std::cell::RefCell::new(Vec::new());
         let stopped = || {
             let started = Instant::now();
-            let mut ask = || asked.replace(asked.get() + 1) < u32::MAX;
+            let mut ask = |waited: &[u32]| {
+                missing.borrow_mut().push(waited.to_vec());
+                asked.replace(asked.get() + 1) < u32::MAX
+            };
             let waited = (
                 started + super::PATIENCE,
-                &mut ask as &mut dyn FnMut() -> bool,
+                &mut ask as &mut dyn FnMut(&[u32]) -> bool,
             );
             let noticed = &mut super::Noticed::default();
             let created = super::creation(&pool, &faked.machine(), waited, noticed);
@@ -2067,6 +2076,19 @@ mod tests {
         };
         let (created, took) = stopped();
         assert_eq!((created, asked.take()), (Creation::Stopped, 1));
+        // Handed the member waited for, which the act says at the notice
+        // level.
+        assert_eq!(missing.take(), [vec![2]]);
+        assert_eq!(
+            super::waits_for("data", &[2]),
+            "the pool data waits for its member 2, which is on no disk this machine has yet: put \
+             in the disk marked data:2"
+        );
+        assert_eq!(
+            super::waits_for("data", &[3, 4]),
+            "the pool data waits for its members 3, 4, which are on no disk this machine has \
+             yet: put in the disk marked data:3"
+        );
         assert!(took < AGAIN, "never slept a round");
         let still = std::fs::read(faked.device("vdb1")).expect("read");
         assert!(still.starts_with(&labels[0].1), "nothing cleared");
@@ -2074,6 +2096,7 @@ mod tests {
         let (created, _) = stopped();
         assert!(matches!(created, Creation::Create(_)), "{created:?}");
         assert_eq!(asked.get(), 0, "never asked while nothing is waited for");
+        assert_eq!(missing.take(), Vec::<Vec<u32>>::new());
     }
 
     #[test]
@@ -2356,7 +2379,7 @@ mod tests {
         let answered = super::creation(
             &Pool::of(&arguments(&["data", "8", "0", "external"])).expect("a pool"),
             &faked.machine(),
-            (Instant::now(), &mut || false),
+            (Instant::now(), &mut |_| false),
             &mut noticed,
         )
         .expect("decided");
@@ -2516,7 +2539,7 @@ mod tests {
         let created = super::creation(
             &Pool::of(&arguments(&["data", "1", "0", "external"])).expect("a pool"),
             &faked.machine(),
-            (Instant::now(), &mut || false),
+            (Instant::now(), &mut |_| false),
             &mut noticed,
         )
         .expect("decided");

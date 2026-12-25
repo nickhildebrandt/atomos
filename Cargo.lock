@@ -3016,8 +3016,11 @@ name = "atomos-zfs"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-syscall",
  "atomos-sysroot",
+ "atomos-testkit",
  "atomos-zfs-model",
+ "tempfile",
  "thiserror",
 ]
 

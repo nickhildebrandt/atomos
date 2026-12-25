@@ -469,7 +469,7 @@ pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Content, LABEL, SECTOR, WRITING, clearing, content, label_places, marker, marking,
+        Content, LABEL, SECTOR, Step, WRITING, clearing, content, label_places, marker, marking,
         unmarking,
     };
     use crate::MEMBER_TYPE_STORED;
@@ -665,6 +665,152 @@ pub(crate) mod tests {
             labels[place].1.fill(byte);
             prop_assert_ne!(holds(&labels), Content::Unfinished);
         }
+    }
+
+    /// Verifies: REQ-ZFS-2. Technique: state transition, the creation
+    /// killed -- `SIGKILL`, a power lost -- between each two of its steps,
+    /// and within the marking and the unmarking after each of their
+    /// writes: the clearing's three, the marking, `zpool create`'s labels
+    /// written and not committed, the commit, the unmarking, the GUID kept.
+    /// Oracle:
+    /// specification (decision 0054, Q-370): the next start finishes it --
+    /// creates again what is not committed, keeps the GUID of what is --
+    /// and once it is kept, says it as recorded.
+    #[test]
+    fn a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start() {
+        let bytes = 80 * MIB;
+        let places = label_places(bytes).expect("places");
+        let asked = arguments(&["data", "1", "0", "internal"]);
+        let guid = ours().guid;
+        // A machine whose one member holds `labels` with each of `steps`
+        // written over them, its GUID kept nowhere: the next start's answer,
+        // and the machine.
+        let started = |labels: &[(u64, Vec<u8>)], steps: &[Step]| {
+            let faked = Faked::new();
+            faked.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
+            faked.partition("vdb", ("vdb1", 1), bytes, &[]);
+            faked.labelled("vdb1", labels);
+            for step in steps {
+                faked.labelled("vdb1", step);
+            }
+            let said = answered(&asked, &faked.machine(), Instant::now());
+            (said.map_err(|why| why.to_string()), faked)
+        };
+        let create = Ok("create /dev/vdb1".to_owned());
+        // Killed while it clears what a creation cut short left, after each
+        // of the clearing's steps: cleared again, marked, and created.
+        let clearing = clearing(places);
+        for done in 0..=clearing.len() {
+            let (said, faked) = started(&cut_short(bytes, 4), &clearing[..done]);
+            assert_eq!(said, create, "after {done} of the clearing's steps");
+            assert!(readied(&faked.device("vdb1")), "after {done} steps");
+        }
+        // Killed while it marks, after each of the marking's writes, the
+        // clearing done: cleared again, marked, and created.
+        let marking_of = marking(places);
+        for done in 0..=marking_of.len() {
+            let mut steps = clearing.to_vec();
+            steps.push(marking_of[..done].to_vec());
+            let (said, faked) = started(&cut_short(bytes, 4), &steps);
+            assert_eq!(said, create, "after {done} of the marking's writes");
+            assert!(readied(&faked.device("vdb1")), "after {done} writes");
+        }
+        // Killed once marked, before `zpool create` wrote, and while it wrote
+        // labels it never committed: cleared again and created.
+        let marked = [marking(places)];
+        for labels in [Vec::new(), cut_short(bytes, 4)] {
+            let (said, faked) = started(&labels, &marked);
+            assert_eq!(said, create);
+            assert!(readied(&faked.device("vdb1")), "cleared and marked again");
+        }
+        // Killed once committed, its markers on, and once unmarked, its GUID
+        // not kept: the pool is the machine's, its GUID kept now and its
+        // markers gone -- and the start after says it recorded.
+        // So too while it unmarks, after each of the unmarking's writes.
+        let unmarking_of = unmarking(places);
+        let unmarked_to = (0..=unmarking_of.len())
+            .map(|done| vec![marking(places), unmarking_of[..done].to_vec()]);
+        for steps in std::iter::once(vec![marking(places)]).chain(unmarked_to) {
+            let (said, faked) = started(&committed_of(bytes, &ours()), &steps);
+            assert_eq!(said, Ok(format!("made {guid}")));
+            let device = std::fs::read(faked.device("vdb1")).expect("read");
+            for at in places {
+                let at = usize::try_from(at).expect("small");
+                assert!(device[at..at + SECTOR].iter().all(|byte| *byte == 0));
+            }
+            assert_eq!(
+                answered(&asked, &faked.machine(), Instant::now()).map_err(|why| why.to_string()),
+                Ok(format!("recorded {guid} /dev/vdb1"))
+            );
+        }
+    }
+
+    /// Verifies: REQ-ZFS-2. Technique: state transition, a mirror's
+    /// creation killed between its members: the members are marked one
+    /// after the other and unmarked one after the other, so one may be
+    /// cleared and marked while the other still holds what a creation cut
+    /// short left, and one unmarked while the other is marked still.
+    /// Oracle: specification (decision 0054, Q-370): the next start clears
+    /// and creates again what is not committed, keeps the GUID of what is,
+    /// and leaves no marker on either member.
+    #[test]
+    fn a_mirror_s_creation_killed_between_its_members_is_finished_by_the_next_start() {
+        let bytes = 80 * MIB;
+        let places = label_places(bytes).expect("places");
+        let asked = arguments(&["data", "2", "1", "internal"]);
+        let guid = ours().guid;
+        let members = ["vdb1", "vdb2"];
+        // A machine whose members hold `first` and `second`, its GUID kept
+        // nowhere: the next start's answer, and the machine.
+        let started = |first: &[Step], second: &[Step]| {
+            let faked = Faked::new();
+            let entries = [1, 2].map(|n| written_entry(MEMBER_TYPE_STORED, &format!("data:{n}")));
+            faked.disk("vdb", &entries);
+            for (number, (member, steps)) in (1..).zip(members.into_iter().zip([first, second])) {
+                faked.partition("vdb", (member, number), bytes, &[]);
+                for step in steps {
+                    faked.labelled(member, step);
+                }
+            }
+            let said = answered(&asked, &faked.machine(), Instant::now());
+            (said.map_err(|why| why.to_string()), faked)
+        };
+        // The first cleared and marked, the second as a creation cut short
+        // left it, or cleared and not marked yet.
+        let mut readied_first = vec![cut_short(bytes, 4)];
+        readied_first.extend(clearing(places));
+        readied_first.push(marking(places));
+        let mut cleared_second = vec![cut_short(bytes, 4)];
+        cleared_second.extend(clearing(places));
+        for second in [vec![cut_short(bytes, 4)], cleared_second] {
+            let (said, faked) = started(&readied_first, &second);
+            assert_eq!(said, Ok("create mirror /dev/vdb1 /dev/vdb2".to_owned()));
+            for member in members {
+                assert!(readied(&faked.device(member)), "{member} readied");
+            }
+        }
+        // Committed on both, the first unmarked and the second marked still:
+        // made, both unmarked, and the start after says it recorded.
+        let committed = committed_of(bytes, &ours());
+        let (said, faked) = started(
+            &[committed.clone(), marking(places), unmarking(places)],
+            &[committed, marking(places)],
+        );
+        assert_eq!(said, Ok(format!("made {guid}")));
+        for member in members {
+            let device = std::fs::read(faked.device(member)).expect("read");
+            for at in places {
+                let at = usize::try_from(at).expect("small");
+                assert!(
+                    device[at..at + SECTOR].iter().all(|byte| *byte == 0),
+                    "{member} unmarked"
+                );
+            }
+        }
+        assert_eq!(
+            answered(&asked, &faked.machine(), Instant::now()).map_err(|why| why.to_string()),
+            Ok(format!("recorded {guid} /dev/vdb1 /dev/vdb2"))
+        );
     }
 
     #[test]

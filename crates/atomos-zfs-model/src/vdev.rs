@@ -33,6 +33,10 @@ pub const NPARITY: &str = "nparity";
 /// `ZPOOL_CONFIG_IS_LOG`.
 pub const IS_LOG: &str = "is_log";
 
+/// `ZPOOL_CONFIG_ASHIFT`, and the pool property of the same name
+/// (`ZPOOL_PROP_ASHIFT`).
+pub const ASHIFT: &str = "ashift";
+
 /// `VDEV_TYPE_ROOT`.
 pub const ROOT: &str = "root";
 
@@ -73,14 +77,22 @@ impl Tree {
     /// The tree as `zpool_create()` takes it, its `nvroot`: a list of type
     /// `root` whose children are the top-level vdevs, each said not to be
     /// a log (`is_log` 0), as `construct_spec` says it of each -- a RAIDZ
-    /// its parity after (`nparity`).
+    /// its parity after (`nparity`) -- and each leaf of the block size
+    /// `ashift` where one is given, as `make_leaf_vdev` sets the pool
+    /// property `ashift` on each: the kernel takes the property for the
+    /// vdevs added later alone, and lays out those a pool is created with
+    /// by their leaves' (2.4.5, measured: a RAIDZ given the property alone
+    /// on disks of 512-byte sectors is laid out with 9).
     #[must_use]
-    pub fn nvroot(&self) -> NvList {
+    pub fn nvroot(&self, ashift: Option<u64>) -> NvList {
+        let leaves = |paths: &[String]| {
+            Value::NvListArray(paths.iter().map(|path| leaf(path, ashift)).collect())
+        };
         let children = self
             .top
             .iter()
             .map(|top| match top {
-                Top::Partition(path) => leaf(path).with(IS_LOG, Value::Uint64(0)),
+                Top::Partition(path) => leaf(path, ashift).with(IS_LOG, Value::Uint64(0)),
                 Top::Mirror(paths) => NvList::new()
                     .with(TYPE, Value::String(MIRROR.to_owned()))
                     .with(IS_LOG, Value::Uint64(0))
@@ -133,18 +145,18 @@ impl Tree {
     }
 }
 
-/// The partitions `paths` as the leaves of a mirror or a RAIDZ.
-fn leaves(paths: &[String]) -> Value {
-    Value::NvListArray(paths.iter().map(|path| leaf(path)).collect())
-}
-
 /// A partition as a leaf vdev, as `make_leaf_vdev` makes one of a block
-/// device that is not a whole disk: its path, its type, `whole_disk` 0.
-fn leaf(path: &str) -> NvList {
-    NvList::new()
+/// device that is not a whole disk: its path, its type, `whole_disk` 0,
+/// and its block size `ashift` where one is given.
+fn leaf(path: &str, ashift: Option<u64>) -> NvList {
+    let leaf = NvList::new()
         .with(PATH, Value::String(path.to_owned()))
         .with(TYPE, Value::String(DISK.to_owned()))
-        .with(WHOLE_DISK, Value::Uint64(0))
+        .with(WHOLE_DISK, Value::Uint64(0));
+    match ashift {
+        Some(shift) => leaf.with(ASHIFT, Value::Uint64(shift)),
+        None => leaf,
+    }
 }
 
 #[cfg(test)]
@@ -157,13 +169,17 @@ mod tests {
         names.iter().map(|name| format!("/dev/{name}")).collect()
     }
 
-    /// A leaf as `make_leaf_vdev` makes it, said not to be a log where it
-    /// is a top-level vdev.
-    fn leaf(path: &str, top: bool) -> NvList {
+    /// A leaf as `make_leaf_vdev` makes it, of `ashift` where one is
+    /// given, said not to be a log where it is a top-level vdev.
+    fn leaf(path: &str, ashift: Option<u64>, top: bool) -> NvList {
         let leaf = NvList::new()
             .with("path", Value::String(path.to_owned()))
             .with("type", Value::String("disk".to_owned()))
             .with("whole_disk", Value::Uint64(0));
+        let leaf = match ashift {
+            Some(shift) => leaf.with("ashift", Value::Uint64(shift)),
+            None => leaf,
+        };
         if top {
             leaf.with("is_log", Value::Uint64(0))
         } else {
@@ -179,8 +195,12 @@ mod tests {
     }
 
     /// A mirror or a RAIDZ of `type`, `nparity` after its type where it has
-    /// one, over the leaves `paths`.
-    fn device(kind: &str, nparity: Option<u64>, paths: &[String]) -> NvList {
+    /// one, over the leaves `paths`, of `ashift` where one is given.
+    fn device(
+        kind: &str,
+        (nparity, ashift): (Option<u64>, Option<u64>),
+        paths: &[String],
+    ) -> NvList {
         let device = NvList::new()
             .with("type", Value::String(kind.to_owned()))
             .with("is_log", Value::Uint64(0));
@@ -190,36 +210,45 @@ mod tests {
         };
         device.with(
             "children",
-            Value::NvListArray(paths.iter().map(|path| leaf(path, false)).collect()),
+            Value::NvListArray(paths.iter().map(|path| leaf(path, ashift, false)).collect()),
         )
     }
 
     /// Verifies: REQ-ZFS-2. Technique: equivalence partitioning, one class
     /// for each kind of top-level vdev: partitions alone, a mirror, a RAIDZ
-    /// of each parity. Oracle: specification (`construct_spec`,
-    /// `make_leaf_vdev`, `make_root_vdev` of `cmd/zpool/zpool_vdev.c`,
-    /// OpenZFS 2.4.5: `zpool create p a b`, `zpool create p mirror a b c`
-    /// and `zpool create p raidz<n> a b c d`, whose `nparity` is the
-    /// RAIDZ's own number).
+    /// of each parity; each with a block size given and without. Oracle:
+    /// specification (`construct_spec`, `make_leaf_vdev`, `make_root_vdev`
+    /// of `cmd/zpool/zpool_vdev.c`, OpenZFS 2.4.5: `zpool create p a b`,
+    /// `zpool create p mirror a b c` and `zpool create p raidz<n> a b c d`,
+    /// whose `nparity` is the RAIDZ's own number, each with `-o ashift=12`
+    /// and without), and atomos-zfs's `tests/pooled.rs`, which holds the
+    /// pool made to the one `zpool create` makes on the same disks.
     #[test]
     fn a_layout_is_the_tree_zpool_create_builds_of_its_command_line() {
         let paths = devices(&["vdb1", "vdc1", "vdd1", "vde1"]);
         let single = Tree {
             top: paths[..2].iter().cloned().map(Top::Partition).collect(),
         };
-        assert_eq!(
-            single.nvroot(),
-            root(vec![leaf("/dev/vdb1", true), leaf("/dev/vdc1", true)])
-        );
+        for ashift in [None, Some(12)] {
+            assert_eq!(
+                single.nvroot(ashift),
+                root(vec![
+                    leaf("/dev/vdb1", ashift, true),
+                    leaf("/dev/vdc1", ashift, true)
+                ])
+            );
+        }
         assert_eq!(single.devices(), vec!["/dev/vdb1", "/dev/vdc1"]);
         assert_eq!(single.words(), vec!["/dev/vdb1", "/dev/vdc1"]);
         let mirrored = Tree {
             top: vec![Top::Mirror(paths[..3].to_vec())],
         };
-        assert_eq!(
-            mirrored.nvroot(),
-            root(vec![device("mirror", None, &paths[..3])])
-        );
+        for ashift in [None, Some(12)] {
+            assert_eq!(
+                mirrored.nvroot(ashift),
+                root(vec![device("mirror", (None, ashift), &paths[..3])])
+            );
+        }
         assert_eq!(mirrored.devices(), paths[..3].to_vec());
         assert_eq!(
             mirrored.words(),
@@ -233,10 +262,16 @@ mod tests {
                     members: members.clone(),
                 }],
             };
-            assert_eq!(
-                raidz.nvroot(),
-                root(vec![device("raidz", Some(u64::from(parity)), &members)])
-            );
+            for ashift in [None, Some(12)] {
+                assert_eq!(
+                    raidz.nvroot(ashift),
+                    root(vec![device(
+                        "raidz",
+                        (Some(u64::from(parity)), ashift),
+                        &members
+                    )])
+                );
+            }
             assert_eq!(raidz.devices(), members);
             let mut words = vec![format!("raidz{parity}")];
             words.extend(members);

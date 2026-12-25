@@ -314,13 +314,15 @@ pub(crate) fn common_name(path: &str) -> String {
 
 /// Every claim about the pool `data` with its dataset at `/srv`, the journal
 /// on it, the machine's own and `zed`'s: each answered `ok` in `round`, and
-/// none failed.
+/// none failed. The pooled machines' pool is one disk, which survives none:
+/// no claim of its integrity is made (`storage:integrity/<pool>` is a
+/// mirror's or a RAIDZ's alone).
 pub(crate) fn every_pool_claim_holds(round: &str) {
     let answers = super::booted::reported(round);
     for claim in [
         "storage:imported/data",
         "storage:disks/data",
-        "storage:integrity/data",
+        "storage:aligned/data",
         "storage:encrypted/data",
         "storage:mounted/srv",
         "storage:dataset/srv",

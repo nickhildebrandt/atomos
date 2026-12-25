@@ -76,6 +76,8 @@ pub type pool_active_func_t = ::std::option::Option<
 >;
 /// `pool_config_ops_t`, OpenZFS 2.4.5's C declaration of that name.
 pub type pool_config_ops_t = pool_config_ops;
+/// `lpc_error`, OpenZFS 2.4.5's C declaration of that name.
+pub type lpc_error = ::std::os::raw::c_uint;
 /// `importargs_t`, OpenZFS 2.4.5's C declaration of that name.
 pub type importargs_t = importargs;
 /// `libpc_handle_t`, OpenZFS 2.4.5's C declaration of that name.
@@ -968,6 +970,18 @@ const _: () = {
     ["Offset of field: pool_config_ops::pco_pool_active"]
         [::std::mem::offset_of!(pool_config_ops, pco_pool_active) - 8usize];
 };
+/// `LPC_SUCCESS`, OpenZFS 2.4.5's C declaration of that name.
+pub const LPC_SUCCESS: lpc_error = 0;
+/// `LPC_BADCACHE`, OpenZFS 2.4.5's C declaration of that name.
+pub const LPC_BADCACHE: lpc_error = 2000;
+/// `LPC_BADPATH`, OpenZFS 2.4.5's C declaration of that name.
+pub const LPC_BADPATH: lpc_error = 2001;
+/// `LPC_NOMEM`, OpenZFS 2.4.5's C declaration of that name.
+pub const LPC_NOMEM: lpc_error = 2002;
+/// `LPC_EACCESS`, OpenZFS 2.4.5's C declaration of that name.
+pub const LPC_EACCESS: lpc_error = 2003;
+/// `LPC_UNKNOWN`, OpenZFS 2.4.5's C declaration of that name.
+pub const LPC_UNKNOWN: lpc_error = 2004;
 #[allow(
     clippy::unnecessary_operation,
     clippy::identity_op,
@@ -1153,6 +1167,7 @@ const _: () = {
     ["Offset of field: zfeature_info::fi_depends"]
         [::std::mem::offset_of!(zfeature_info, fi_depends) - 48usize];
 };
+pub use self::lpc_error as lpc_error_t;
 pub use self::pool_scan_func as pool_scan_func_t;
 pub use self::pool_scrub_cmd as pool_scrub_cmd_t;
 pub use self::pool_trim_func as pool_trim_func_t;
@@ -1166,14 +1181,10 @@ pub use self::zpool_errata as zpool_errata_t;
 // time and the image's atomos-openzfs package at run time, held to the pin by
 // `atomos_zfs::Zfs::open` before anything else is called.
 unsafe extern "C" {
+    /// `free`, glibc's C declaration of that name.
+    pub fn free(__ptr: *mut ::std::os::raw::c_void);
     /// `nvlist_free`, OpenZFS 2.4.5's C declaration of that name.
     pub fn nvlist_free(arg1: *mut nvlist_t);
-    /// `nvlist_size`, OpenZFS 2.4.5's C declaration of that name.
-    pub fn nvlist_size(
-        arg1: *mut nvlist_t,
-        arg2: *mut usize,
-        arg3: ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_int;
     /// `nvlist_pack`, OpenZFS 2.4.5's C declaration of that name.
     pub fn nvlist_pack(
         arg1: *mut nvlist_t,
@@ -1189,10 +1200,6 @@ unsafe extern "C" {
         arg3: *mut *mut nvlist_t,
         arg4: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
-    /// `libzfs_core_init`, OpenZFS 2.4.5's C declaration of that name.
-    pub fn libzfs_core_init() -> ::std::os::raw::c_int;
-    /// `libzfs_core_fini`, OpenZFS 2.4.5's C declaration of that name.
-    pub fn libzfs_core_fini();
     /// `lzc_create`, OpenZFS 2.4.5's C declaration of that name.
     pub fn lzc_create(
         arg1: *const ::std::os::raw::c_char,
@@ -1324,6 +1331,8 @@ unsafe extern "C" {
     pub fn zfs_version_userland() -> *const ::std::os::raw::c_char;
     /// `libzfs_config_ops`, OpenZFS 2.4.5's C declaration of that name.
     pub static mut libzfs_config_ops: pool_config_ops_t;
+    /// `libpc_error_description`, OpenZFS 2.4.5's C declaration of that name.
+    pub fn libpc_error_description(arg1: *mut libpc_handle_t) -> *const ::std::os::raw::c_char;
     /// `zpool_search_import`, OpenZFS 2.4.5's C declaration of that name.
     pub fn zpool_search_import(arg1: *mut libpc_handle_t, arg2: *mut importargs_t)
     -> *mut nvlist_t;

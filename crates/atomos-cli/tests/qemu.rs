@@ -257,7 +257,7 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     // machine again.
     let description = machine::Machine {
         processor,
-        disks: beside_its_own(&disk, &members),
+        disks: beside_its_own(&disk, (&members, atomos_qemu::machine::BLOCK)),
         credentials: vec![flagship_staged(at)],
         ..described(at)
     };

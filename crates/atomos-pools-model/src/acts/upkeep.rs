@@ -41,11 +41,22 @@ impl Room {
     }
 }
 
-/// What a reservation the pool `pool` had no room for says, of the dataset
-/// `dataset` and its `bytes`.
+/// What a reservation of `bytes` refused to the dataset `dataset` of the
+/// pool `pool` says, with ZFS's reason `why`: the pool's room it lacks
+/// where ZFS refused it for that (`roomless`), and the refusal alone where
+/// it refused it for anything else -- a pool imported read-only among them.
 #[must_use]
-pub fn unreserved(pool: &str, dataset: &str, bytes: u64) -> String {
-    format!("{dataset} keeps no room of its own: the pool {pool} has not {bytes} bytes left for it")
+pub fn unreserved(pool: &str, dataset: &str, bytes: u64, (roomless, why): (bool, &str)) -> String {
+    if roomless {
+        format!(
+            "{dataset} keeps no room of its own: the pool {pool} has not {bytes} bytes left for \
+             it ({why})"
+        )
+    } else {
+        format!(
+            "{dataset} keeps no room of its own: its reservation of {bytes} bytes is refused ({why})"
+        )
+    }
 }
 
 /// What the trim of the pool `pool` says: of the leaves ZFS can write to,
@@ -228,8 +239,21 @@ mod tests {
         assert_eq!(Room::Tenth.bytes(1000, 99), 99);
         assert_eq!(Room::Tenth.bytes(999, 100), 99);
         assert_eq!(
-            unreserved("state", "state/j", 9),
-            "state/j keeps no room of its own: the pool state has not 9 bytes left for it"
+            unreserved("state", "state/j", 9, (true, "no room (EZFS_PROPSPACE)")),
+            "state/j keeps no room of its own: the pool state has not 9 bytes left for it (no \
+             room (EZFS_PROPSPACE))"
+        );
+        // Refused for anything but the pool's room, it is never said as
+        // that.
+        assert_eq!(
+            unreserved(
+                "state",
+                "state/j",
+                9,
+                (false, "pool is read-only (EZFS_POOLREADONLY)")
+            ),
+            "state/j keeps no room of its own: its reservation of 9 bytes is refused (pool is \
+             read-only (EZFS_POOLREADONLY))"
         );
     }
 

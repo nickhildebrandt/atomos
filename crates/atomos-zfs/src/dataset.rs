@@ -59,12 +59,6 @@ impl<'a> Dataset<'a> {
         }
     }
 
-    /// Its name.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     /// The property `property`, as its exact text, bytes as a number
     /// (`zfs_prop_get()` with `literal`, `<libzfs.h>`); none where the
     /// dataset has no such property.
@@ -96,17 +90,9 @@ impl<'a> Dataset<'a> {
     /// [`Error::Library`]; a list that cannot be read.
     #[doc(alias = "zfs_get_user_props")]
     pub fn user_property(&self, name: &str) -> Result<Option<String>, Error> {
-        let packed = self.handle.user_properties().map_err(|_| {
-            self.zfs
-                .refused(format!("reading {}'s user properties", self.name))
-        })?;
-        let properties = nvlist::read(&packed)?;
-        Ok(properties
-            .nvlist(name)
-            .and_then(|property| match property.get(VALUE) {
-                Some(Value::String(value)) => Some(value.clone()),
-                _ => None,
-            }))
+        let doing = format!("reading {}'s user properties", self.name);
+        let answered = self.handle.user_properties();
+        user_value(answered, name, || self.zfs.refused(doing))
     }
 
     /// Its property `name` -- native or a user's -- set to `value`
@@ -124,5 +110,67 @@ impl<'a> Dataset<'a> {
                 .zfs
                 .refused(format!("setting {name} of {} to {value}", self.name))),
         }
+    }
+}
+
+/// The user property `name` of what `zfs_get_user_props()` answered
+/// (`answered`: its list packed, or why there is none): its string
+/// `value`, none where it is not set or holds no string; `refused` the
+/// error of a list not answered.
+fn user_value(
+    answered: Result<Vec<u8>, std::ffi::c_int>,
+    name: &str,
+    refused: impl FnOnce() -> Error,
+) -> Result<Option<String>, Error> {
+    let properties = nvlist::read(&answered.map_err(|_| refused())?)?;
+    Ok(properties
+        .nvlist(name)
+        .and_then(|property| match property.get(VALUE) {
+            Some(Value::String(value)) => Some(value.clone()),
+            _ => None,
+        }))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_zfs_model::nvlist::{NvList, Value};
+
+    use super::{VALUE, user_value};
+    use crate::Error;
+
+    /// Verifies: REQ-ZFS-1. Technique: equivalence partitioning of what
+    /// `zfs_get_user_props()` answers: no list, or bytes that are none; a
+    /// list without the property; the property no list; the property
+    /// holding a string, and holding none. Oracle:
+    /// specification (a user property is a list whose `value` is its text).
+    #[test]
+    fn a_user_property_is_read_as_its_text_or_its_error() {
+        let named = "atomos:early-key";
+        let refused = || Error::Nul("refused".to_owned());
+        assert!(matches!(
+            user_value(Err(-1), named, refused),
+            Err(Error::Nul(said)) if said == "refused"
+        ));
+        let answered = |value: Option<Value>| {
+            let list = value.map_or_else(NvList::new, |value| {
+                NvList::new().with(named, Value::NvList(NvList::new().with(VALUE, value)))
+            });
+            user_value(Ok(list.encoded().expect("encoded")), named, refused)
+        };
+        assert!(matches!(answered(None), Ok(None)));
+        assert!(matches!(
+            answered(Some(Value::String("sealed".to_owned()))),
+            Ok(Some(text)) if text == "sealed"
+        ));
+        assert!(matches!(answered(Some(Value::Uint64(1))), Ok(None)));
+        let not_a_list = NvList::new().with(named, Value::String("sealed".to_owned()));
+        assert!(matches!(
+            user_value(Ok(not_a_list.encoded().expect("encoded")), named, refused),
+            Ok(None)
+        ));
+        assert!(matches!(
+            user_value(Ok(vec![0xff; 3]), named, refused),
+            Err(Error::Malformed(_))
+        ));
     }
 }

@@ -204,6 +204,7 @@ pub fn booted_from(image: &Path) -> Disk {
         written: Written::Kept,
         boot_order: None,
         block: BLOCK,
+        physical: BLOCK,
     }
 }
 
@@ -2006,6 +2007,7 @@ mod tests {
                 written: Written::Kept,
                 boot_order: None,
                 block: BLOCK,
+                physical: BLOCK,
             }
         );
         let directory = esp(&at.join("esp"));

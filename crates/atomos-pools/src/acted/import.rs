@@ -66,10 +66,7 @@ pub(super) fn imported(
     if told.failed() {
         return Ok(());
     }
-    let state = zfs
-        .pool(pool)
-        .and_then(|imported| imported.state())
-        .map_err(|why| said(&why))?;
+    let state = zfs.state_of(pool).map_err(|why| said(&why))?;
     if let Some(why) = unwell(pool, &state) {
         told.say(Priority::Error, why);
     }
@@ -186,5 +183,28 @@ impl Disks {
                 Err(error) => return Err(error),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall_process::Errno;
+
+    use super::Disks;
+
+    /// Verifies: REQ-ZFS-10. Technique: error guessing, a descriptor the
+    /// kernel says is readable whose read fails other than for want of an
+    /// event -- a directory's, which `poll` answers readable and `read`
+    /// refuses with `EISDIR`. Oracle: the kernel itself.
+    #[test]
+    fn a_watch_whose_read_fails_fails_by_the_kernel_s_reason() {
+        let directory = std::fs::File::open(env!("CARGO_MANIFEST_DIR")).expect("a directory");
+        let disks = Disks {
+            told: directory.into(),
+        };
+        let until = Instant::now() + Duration::from_secs(5);
+        assert_eq!(disks.wait(until), Err(Errno::ISDIR));
     }
 }

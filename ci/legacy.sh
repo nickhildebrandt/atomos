@@ -5081,6 +5081,13 @@ coverage_machines() {
         shown="$(cargo llvm-cov show-env --export-prefix 2>/dev/null)" || exit
         eval "$shown"
         export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
+        # The environment they are built in, for the test programs a test
+        # hands its machine (the acceptance tests' handed_tests): each
+        # variable cargo-llvm-cov sets and the build directory, a NUL after
+        # each, so that they are built for measuring in this build.
+        for name in $(sed -n 's/^export \([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' <<<"$shown" | sort -u) CARGO_TARGET_DIR; do
+            printf '%s=%s\0' "$name" "${!name}"
+        done >"$machines/environment" || exit
         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release \
             --message-format=json-render-diagnostics >"$machines/programs.json" || exit
         # The desktop's programs of another profile -- the compositor, which
@@ -5171,6 +5178,25 @@ coverage_machines() {
         rm -rf -- "$results"
     done
     took=$(( $(date +%s) - started ))
+    # The test programs the tests handed their machines, built for measuring
+    # in the environment above, each named after the programs: their
+    # counters are on the shares with the programs'.
+    local handed
+    for handed in "$machines"/handed/*.json; do
+        [ -e "$handed" ] || continue
+        if ! programs="$(coverage_programs "$handed")"; then
+            fail "the machines' coverage: cargo's messages in $(rel "$handed") name no test program"
+            failed=$((failed + 1))
+            continue
+        fi
+        while IFS= read -r program; do
+            count=$((count + 1))
+            if ! { mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/"; }; then
+                fail "the machines' coverage: $program could not be named in $(rel "$run/debug")"
+                failed=$((failed + 1))
+            fi
+        done <<<"$programs"
+    done
     coverage_shares_read "$machines/shares" "$run" || failed=$((failed + 1))
     [ "$failed" -eq 0 ] || return 1
     note "the machines' coverage: ${#order[@]} test target(s) booted for ci/coverage-machines.tsv in $took s, their counters read back"

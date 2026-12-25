@@ -320,8 +320,7 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
     );
     assert!(
         create.contains(
-            "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 external ashift=12 \
-             cachefile=none\n"
+            "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 external cachefile=none\n"
         ),
         "{create}"
     );
@@ -378,8 +377,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     // keeps the GUID; the root's are the import's.
     assert!(
         create.contains(
-            "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal ashift=12 \
-             cachefile=none\n"
+            "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none\n"
         ),
         "{create}"
     );

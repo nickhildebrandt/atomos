@@ -95,7 +95,8 @@ impl Machine {
     /// A device bound outside the slots a device may be bound to, or to the
     /// slot of another; a SATA disk bound to a slot; no slot left for a
     /// device; more SATA disks than the chipset has ports; an `NVMe` disk
-    /// without a serial; a SATA disk or a directory of 4096-byte sectors.
+    /// without a serial; a SATA disk or a directory of 4096-byte sectors; a
+    /// physical block QEMU takes for no disk.
     pub fn slots(&self) -> Result<Slots, Error> {
         let sata = self
             .disks
@@ -113,6 +114,13 @@ impl Machine {
             let block = disk.block;
             if !block.is_power_of_two() || !(BLOCK..=32 << 10).contains(&block) {
                 return Err(Error::Block { disk: index, block });
+            }
+            let physical = disk.physical;
+            if !physical.is_power_of_two() || physical > 32 << 10 {
+                return Err(Error::Physical {
+                    disk: index,
+                    physical,
+                });
             }
             if disk.bus == Bus::Sata && block != BLOCK {
                 return Err(Error::LargeSectors { disk: index, block });

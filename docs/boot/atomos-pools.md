@@ -28,8 +28,11 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 
 - `create <pool> <disks> <survives> <internal|external>
   [<property>=<value>...]` — the pool created on its members with its own
-  properties (the unit gives `ashift=12 cachefile=none`), where its GUID is
-  not kept yet, and its GUID then kept; nothing where it is kept
+  properties (the unit gives `cachefile=none`) and its block shift,
+  `ashift`, the larger of 12 and the base-2 logarithm, rounded up, of the
+  largest physical block of its members' disks (`atomos_pools_model::ashift`), set
+  on each member as `zpool create -o ashift=` sets it, where its
+  GUID is not kept yet, and its GUID then kept; nothing where it is kept
   ([What it does at the creation](#what-it-does-at-the-creation));
 - `import <pool> <internal|external> [<property>=<value>...]
   [<dataset>...]` — the pool imported by the GUID kept from its members
@@ -206,8 +209,8 @@ minute at most, and then decides (`atomos_pools_model::creation`):
   (`zpool_export()`, never forced) and fails: `the pool <pool> is created,
   and let go: its GUID is not kept, which the next start keeps (<why>)` —
   the next start finds it made. A stop of the unit -- a shutdown, a reboot
-  -- is no cut: the program, the first process of a PID namespace of its
-  own, holds `SIGTERM` off for the whole act (blocked, and read from a
+  -- is held off where systemd waits for it: the program, the first
+  process of a PID namespace of its own, holds `SIGTERM` off for the whole act (blocked, and read from a
   signalfd) and asks for it where the act may end. While a member is waited
   for, once a round, it ends the act: `the pool <pool> is not created yet:
   the unit was stopped while a member was waited for, nothing is written,
@@ -217,7 +220,11 @@ minute at most, and then decides (`atomos_pools_model::creation`):
   well; never while labels are cleared or the pool is created. The unit's
   stop timeout, systemd's default of 90 seconds, bounds the wait: a
   creation hanging past it is killed and the unit failed at the error level
-  (roadmap M19.58).
+  (roadmap M19.58). Debian's systemd 257 does not always wait: where it
+  takes the program for none of its own children -- alone in its unit, as
+  it is -- `SIGKILL` follows `SIGTERM` at once, and the stop is a kill at
+  any instant -- which the next start finishes as it finishes a start whose power was lost -- until
+  systemd 263 (roadmap M24.79).
 
 Everything else it refuses, at the journal's error level on its standard
 error, and exits 1: a member missing after its minute, two of one number, of

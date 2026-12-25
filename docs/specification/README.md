@@ -1864,6 +1864,7 @@ at the rates that measurement assumes.
 | crates/atomos-xtask/src/main.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10; REQ-CI-343; REQ-CI-370 | hands the command line to atomos-ci and returns its exit code, so an error lets every gate pass that should fail |
 | crates/atomos-yaml/ | major | [0126](../decisions/0126-atomos-yaml.md) | the one YAML reader of every configuration, settings file and template; a refusal is said at its line and column |
 | crates/atomos-zfs-model/ | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | what crosses into ZFS's libraries and back, without them; the modules that read the kernel's and libzfs's bytes or lay a pool out are critical and named below |
+| crates/atomos-zfs-model/src/encryption.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-7 | the one encryption a dataset is made with, named by its word; a misread asks no key act, which is refused |
 | crates/atomos-zfs-model/src/history.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | reads a pool's history; a misread names a wrong past act |
 | crates/atomos-zfs-model/src/lib.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | declares the modules |
 | crates/atomos-zfs-model/src/nvlist/ | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md) | packs and reads the name-value lists libzfs and the kernel speak, so an error hands ZFS another pool's configuration or misreads its state |

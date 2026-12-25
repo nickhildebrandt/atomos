@@ -262,11 +262,10 @@ pub fn member(pool: &str, number: u32) -> String {
 }
 
 /// What every pool is created with, of the pool's own properties (decision
-/// 0054): blocks of 4 KiB, which every disk of today has or emulates -- a
-/// pool made with smaller ones on such a disk writes each twice, and a
-/// pool's block size is fixed once it is made -- and no cache file, which a
-/// root in memory would not keep.
-pub const POOL_PROPERTIES: &[(&str, &str)] = &[("ashift", "12"), ("cachefile", "none")];
+/// 0054): no cache file, which a root in memory would not keep. Its block
+/// shift is not among them: the creating act takes its members' disks'
+/// (`atomos_pools_model::ashift`, decision 0054 as amended 2026-12-24).
+pub const POOL_PROPERTIES: &[(&str, &str)] = &[("cachefile", "none")];
 
 /// What every pool's root dataset is given, and every dataset of it
 /// inherits (decision 0054): LZ4, which costs less than it saves on

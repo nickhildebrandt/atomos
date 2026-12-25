@@ -260,6 +260,18 @@ pub enum Error {
         /// The block it was said to answer in.
         block: u32,
     },
+    /// A physical block QEMU takes for no disk: not a power of two, or
+    /// above 32 KiB. One not above the logical block is that block.
+    #[error(
+        "disk {disk} says it writes blocks of {physical} bytes whole, and QEMU takes a power of \
+         two to 32768"
+    )]
+    Physical {
+        /// The disk, by its place among the machine's.
+        disk: usize,
+        /// The physical block it was said to have.
+        physical: u32,
+    },
     /// A SATA disk of larger blocks, which QEMU's SATA disks never answer
     /// in.
     #[error(
@@ -619,11 +631,16 @@ pub struct Disk {
     /// first. None leaves the order to the firmware's variables.
     pub boot_order: Option<u16>,
     /// The logical block it answers in, in bytes, as QEMU's
-    /// `logical_block_size` takes it -- its physical block the same: the
-    /// sector the kernel reads and writes it in and a partition table on it
-    /// is laid out in. [`BLOCK`], or 4096 for a disk of native 4 KiB sectors
-    /// (Advanced Format 4Kn).
+    /// `logical_block_size` takes it: the sector the kernel reads and
+    /// writes it in and a partition table on it is laid out in. [`BLOCK`],
+    /// or 4096 for a disk of native 4 KiB sectors (Advanced Format 4Kn).
     pub block: u32,
+    /// The physical block it says it has, in bytes, as QEMU's
+    /// `physical_block_size` takes it: what it writes whole, reading and
+    /// writing it again for any part of it written -- [`Disk::block`] where
+    /// this is not larger, or a larger power of two, as a disk of 512-byte
+    /// sectors over 4 KiB or an SSD's 8 KiB pages says it.
+    pub physical: u32,
 }
 
 /// The logical block a disk answers in when nobody says another: 512
@@ -1020,6 +1037,7 @@ mod tests {
             written: Written::Kept,
             boot_order: None,
             block: BLOCK,
+            physical: BLOCK,
         }
     }
 
@@ -2080,6 +2098,59 @@ mod tests {
                 .join(" ")
                 .contains("logical_block_size=32768,physical_block_size=32768")
         );
+    }
+
+    #[test]
+    fn a_physical_block_above_the_logical_is_told_and_one_qemu_takes_for_no_disk_refused() {
+        // A physical block larger than the logical one, as a disk of
+        // 512-byte sectors and 8 KiB pages says it; one not larger is the
+        // logical block; one QEMU takes for no disk refused.
+        let paged = Machine {
+            disks: vec![Disk {
+                physical: 8 << 10,
+                ..disk("/run/m/paged.raw", Bus::Virtio)
+            }],
+            ..bare()
+        };
+        assert!(
+            paged
+                .arguments()
+                .expect("taken")
+                .join(" ")
+                .contains(",logical_block_size=512,physical_block_size=8192")
+        );
+        let below = Machine {
+            disks: vec![Disk {
+                block: 4096,
+                ..disk("/run/m/below.raw", Bus::Virtio)
+            }],
+            ..bare()
+        };
+        assert!(
+            below
+                .arguments()
+                .expect("taken")
+                .join(" ")
+                .contains(",logical_block_size=4096,physical_block_size=4096")
+        );
+        for physical in [3000, 64 << 10] {
+            let odd = Machine {
+                disks: vec![Disk {
+                    physical,
+                    ..disk("/run/m/odd.raw", Bus::Virtio)
+                }],
+                ..bare()
+            };
+            let refused = odd.arguments().expect_err("no physical block QEMU takes");
+            assert_eq!(refused, Error::Physical { disk: 0, physical });
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "disk 0 says it writes blocks of {physical} bytes whole, and QEMU takes a \
+                     power of two to 32768"
+                )
+            );
+        }
     }
 
     /// A machine of each kind of path, `odd` that path.
