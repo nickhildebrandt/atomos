@@ -373,8 +373,10 @@ impl Screen for Stubborn {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
-        self.inner.render(head, desktop, view, interval_us)
+        self.inner
+            .render(head, desktop, view, interval_us, presentation_us)
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
@@ -382,24 +384,8 @@ impl Screen for Stubborn {
     }
 }
 
-/// The lines the session said, with `wanted` among them, waited for.
-fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, String)> {
-    let mut said = Vec::new();
-    let started = Instant::now();
-    while !said
-        .iter()
-        .any(|(_, line): &(Priority, String)| line == wanted)
-    {
-        world.pump();
-        said.extend(world.session.take_said());
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "never said {wanted:?}: {said:?}"
-        );
-        world.rest();
-    }
-    said
-}
+/// What the session says as it turns the screen off for want of input.
+const OFF: &str = "the screen is off: 1 s without input";
 
 /// A kiosk whose screen goes off after a second without input, its
 /// program's window shown, and the window.
@@ -536,14 +522,12 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     world.told.take_heard();
     world.session.take_said();
     // Refused, it is tried again after another such time.
-    let said = said_until(
-        &mut world,
-        "the screen could not be turned off: the display's file descriptor failed: the monitor \
-         refused",
-    );
+    let refused = "the screen could not be turned off: the display's file descriptor failed: \
+                   the monitor refused";
+    let said = world.said_until(|line| line == refused, refused);
     assert!(!world.session.is_blanked(), "{said:?}");
     world.session.screen().refusing = false;
-    let said = said_until(&mut world, "the screen is off: 1 s without input");
+    let said = world.said_until(|line| line == OFF, OFF);
     assert_eq!(
         said.last(),
         Some(&(
@@ -577,7 +561,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     world.tap(KEY_A);
     assert_eq!(keys(&mut world), heard(&[KEY_A]));
     // A button that wakes it presses nothing.
-    said_until(&mut world, "the screen is off: 1 s without input");
+    world.said_until(|line| line == OFF, OFF);
     world.button(BTN_LEFT, true);
     world.button(BTN_LEFT, false);
     assert!(!world.session.is_blanked());
@@ -592,7 +576,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     // and reaches the client, which would hear it held for ever otherwise.
     world.key(KEY_A, true);
     assert_eq!(keys(&mut world), [format!("key {KEY_A} pressed")]);
-    said_until(&mut world, "the screen is off: 1 s without input");
+    world.said_until(|line| line == OFF, OFF);
     world.key(KEY_A, false);
     assert_eq!(keys(&mut world), [format!("key {KEY_A} released")]);
     assert!(!world.session.is_blanked());
@@ -619,7 +603,7 @@ fn a_session_back_in_front_turns_its_blank_screen_on() {
         },
         clock,
     );
-    said_until(&mut world, "the screen is off: 1 s without input");
+    world.said_until(|line| line == OFF, OFF);
     // Away, it does not blank; back, it is on again at once.
     stand_in.say(common::logind::Say::Active(false, true));
     let said = common::logind::said_by_logind(&mut world.session);
@@ -692,7 +676,8 @@ fn first_frame_said(world: &mut World) {
     let window = world.window();
     let (width, height, _) = last_configure(world);
     world.show(&window.surface, width, height, GREY);
-    let mut said = said_until_prefix(world, "the kiosk's program showed its first frame, ");
+    let first = "the kiosk's program showed its first frame, ";
+    let mut said = world.said_until(|line| line.starts_with(first), first);
     let line = said.pop().expect("the line").1;
     let milliseconds: i64 = line
         .strip_prefix("the kiosk's program showed its first frame, ")
@@ -705,25 +690,6 @@ fn first_frame_said(world: &mut World) {
         .try_into()
         .expect("ms");
     assert!((0..patience).contains(&milliseconds), "{line}");
-}
-
-/// The lines the session said up to the first that starts with `prefix`.
-fn said_until_prefix(world: &mut World, prefix: &str) -> Vec<(Priority, String)> {
-    let mut said = Vec::new();
-    let started = Instant::now();
-    while !said
-        .iter()
-        .any(|(_, line): &(Priority, String)| line.starts_with(prefix))
-    {
-        world.pump();
-        said.extend(world.session.take_said());
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "never said {prefix:?}: {said:?}"
-        );
-        world.rest();
-    }
-    said
 }
 
 #[test]

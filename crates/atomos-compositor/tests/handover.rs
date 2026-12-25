@@ -88,10 +88,13 @@ impl Screen for Recording {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         assert!(!self.busy.get(), "a frame drawn on a busy screen");
         self.clock.advance(self.drawing.get());
-        let rendered = self.inner.render(head, desktop, view, interval_us)?;
+        let rendered = self
+            .inner
+            .render(head, desktop, view, interval_us, presentation_us)?;
         if rendered != Rendered::Unchanged {
             self.frames.borrow_mut().push(self.inner.read()?);
         }
