@@ -318,7 +318,10 @@ fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
         "acknowledge:\n  - warning: account-id-held-by-the-image\n    subject: svcaal\n    \
          because: its files move with it by name\n  - warning: below-recommended-memory\n    \
          because: a router of little memory, measured enough\n  - warning: root-over-ssh\n    \
-         because: the console is remote\n",
+         because: the console is remote\n  - warning: known-vulnerability\n    subject: \
+         CVE-2024-6387 openssh 1:9.2p1-2\n    digest: \
+         abababababababababababababababababababababababababababababababab\n    because: \
+         nothing reaches its SSH server\n",
     )
     .expect("accepted");
     let refused = |read: Known| -> Vec<String> {
@@ -342,8 +345,27 @@ fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
             .any(|said| said.contains("\"account-id-held-by-the-image\" of \"svcaal\"")),
         "{built:?}"
     );
-    // The hardware, read last, knows every one.
+    // The hardware, read last, knows every one but the finished image's,
+    // which the software-advisory step alone holds to the feeds: it refuses
+    // that one, and only that one (decision 0162).
     assert_eq!(refused(Known::Hardware).len(), 3);
+    let of_the_image: Vec<String> = warnings::said_of_the_image(&config, Vec::new(), true)
+        .into_iter()
+        .map(|said| said.warning.text)
+        .collect();
+    assert_eq!(of_the_image.len(), 1, "{of_the_image:?}");
+    assert!(
+        of_the_image[0].contains("\"known-vulnerability\" of \"CVE-2024-6387 openssh 1:9.2p1-2\""),
+        "{of_the_image:?}"
+    );
+    // A run that did not hold every image whole to today's feeds -- one
+    // image incomplete, or an earlier report reproduced -- cannot say that
+    // nothing raises it: it keeps the acknowledgement, and counts it.
+    assert_eq!(
+        warnings::said_of_the_image(&config, Vec::new(), false).len(),
+        0
+    );
+    assert_eq!(warnings::unanswered_of_the_image(&config, &[]), 1);
     // `validate`'s own path refuses what it knows, as the build does.
     let Err(Error::Unacknowledged(stopped)) = warnings::acknowledged(FILE, &config) else {
         panic!("a stale acknowledgement passes validate");
