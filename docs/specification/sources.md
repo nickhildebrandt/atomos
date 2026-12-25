@@ -69,7 +69,7 @@ entered by the block that adds it.
 | [0048](../decisions/0048-kanidm.md) | amended 2026-12-20 | superseded by Q-346, Q-347 | owed: IDENTITY |
 | [0049](../decisions/0049-modules-as-webassembly-components.md) | - | in force | owed: MODULE |
 | [0050](../decisions/0050-owners-as-data.md) | - | superseded by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | REQ-PERM-42; owed: BUILD |
-| [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399, REQ-MIGRATIONS-31; owed: BUILD, MODULE |
+| [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399, REQ-CI-785, REQ-MIGRATIONS-31; owed: BUILD, MODULE |
 | [0052](../decisions/0052-tempfile.md) | amended 2026-12-24 | in force | REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-DEP-11, REQ-FILE-5; owed: TEST |
 | [0053](../decisions/0053-hex.md) | - | in force | owed: DEP |
 | [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
@@ -168,7 +168,7 @@ entered by the block that adds it.
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
 | [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | owed: SCAN, BUILD |
-| [0200](../decisions/0200-the-ci-in-rust.md) | amended 2026-12-24 | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-597, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-622, REQ-DEP-1, REQ-DEP-10 |
+| [0200](../decisions/0200-the-ci-in-rust.md) | amended 2026-12-24 | in force | REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-597, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-622, REQ-CI-785, REQ-DEP-1, REQ-DEP-10 |
 | [0201](../decisions/0201-the-location-service.md) | amended 2026-12-22 | in force | REQ-PERM-102, REQ-PERM-103, REQ-PERM-104, REQ-PERM-105, REQ-PERM-106, REQ-PERM-107, REQ-PERM-108; owed: DESKTOP |
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
@@ -1055,6 +1055,7 @@ entered by the block that adds it.
 | M0.181 | - | in force | REQ-CI-20, REQ-CI-502 |
 | M0.182 | - | in force | REQ-CI-8 |
 | M0.189 | - | in force | owed: DESKTOP |
+| M0.408 | - | in force | REQ-CI-785 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |
