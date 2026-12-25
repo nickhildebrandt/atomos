@@ -28,7 +28,7 @@
 
 mod files;
 mod udev;
-mod unit;
+pub(crate) mod unit;
 
 use std::collections::{BTreeMap, BTreeSet};
 

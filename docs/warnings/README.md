@@ -379,6 +379,7 @@ rather than left to answer nothing:
 | [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | The project's workloads and their entries are not run yet | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`makeshift-in-a-declared-service`](makeshift-in-a-declared-service.md) | security | A service the project declares runs a makeshift | operational | -- |
+| [`stream-past-the-journal`](stream-past-the-journal.md) | reliability | A service of a package the project adds logs past the journal | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |
 | [`indexes-unread`](indexes-unread.md) | the run | The archive's package indexes could not be read | operational | -- |
 | [`zone-unknown-to-the-bundled-tzdata`](zone-unknown-to-the-bundled-tzdata.md) | configuration sense | A timezone is not one the bundled tzdata has | information | -- |

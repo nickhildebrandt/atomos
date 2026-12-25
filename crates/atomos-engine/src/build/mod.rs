@@ -695,9 +695,10 @@ fn held(
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
-    progress::stage(watching, at.audit, || {
-        audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
-    })?;
+    // The journal's rule beside it, which tells a service of a package the
+    // person alone added rather than refusing it (CONTRIBUTING section 12d).
+    let unlogged = progress::stage(watching, at.audit, || audited(config, &assembled))?;
+    assembled.warnings.extend(unlogged);
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
@@ -1325,6 +1326,16 @@ fn programs_laid(
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
     }
     Ok(())
+}
+
+/// The tree that will ship audited (`audit::fit_to_ship`), and the
+/// journal's rule held beside it: what it says of a service of a package the
+/// person alone added, which it tells rather than refuses (CONTRIBUTING
+/// section 12d).
+fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
+    audit::fit_to_ship(&assembled.rootfs)?;
+    let asked = audit::Asked::of(config, &assembled.plan);
+    audit::every_service_logs_to_the_journal(&assembled.rootfs, &asked).map_err(Error::from)
 }
 
 /// Puts the vault into the image, which the keyring opens at boot (Q-115):
