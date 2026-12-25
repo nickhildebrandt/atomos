@@ -10,20 +10,25 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Window"
-msgstr "Leiho _berria"
+msgstr "Le_iho berria"
 
 msgid "_Undo"
 msgstr "_Desegin"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Redo"
-msgstr "_Berregin"
+msgstr "B_erregin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_List View"
-msgstr ""
+msgstr "Zerrenda-_ikuspegia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "_Sareta-ikuspegia"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -40,8 +45,9 @@ msgctxt "Sort Criterion"
 msgid "_Z-A"
 msgstr "_Z-A"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Last _Modified"
-msgstr "A_zkena aldatuak"
+msgstr "Az_kena aldatuak"
 
 msgid "_First Modified"
 msgstr "_Lehena aldatuak"
@@ -64,23 +70,29 @@ msgstr "_Ebaki"
 msgid "_Copy"
 msgstr "_Kopiatu"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Rena_me…"
-msgstr "Aldatu _izena…"
+msgstr "_Aldatu izena…"
 
 msgid "Mo_ve to Trash"
 msgstr "_Bota zakarrontzira"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Restore From Trash"
-msgstr "_Berreskuratu zakarrontzitik"
+msgstr "Berreskuratu _zakarrontzitik"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Delete Permanently…"
-msgstr "_Ezabatu behin betiko…"
+msgstr "Ezaba_tu behin betiko…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr ""
+msgstr "_Jarri izarra"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Ke_ndu izarra"
 
 msgid "New _Folder…"
 msgstr "_Karpeta berria…"
@@ -115,8 +127,9 @@ msgstr "Karpeta berria"
 msgid "List View"
 msgstr "Zerrenda-ikuspegia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "Lehen emaitzak soilik erakusten dira. Bilatu karpeta txikiago batean bat-etortze guztiak ikusteko."
 
 msgid "_Empty Trash…"
 msgstr "Hustu _zakarrontzia…"
@@ -130,14 +143,16 @@ msgstr "Izena"
 msgid "Size"
 msgstr "Tamaina"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Kokalekua"
 
 msgid "Modified"
 msgstr "Aldatze-data"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Laster-teklak"
 
 msgid "translator-credits"
 msgstr "Asier Sarasua Garmendia <asiersarasua@ni.eus>"
@@ -151,90 +166,112 @@ msgstr "Las_ter-teklak"
 msgid "_Help"
 msgstr "_Laguntza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos mahaigainaren parte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Programa honek ez du inolako bermerik. Parteka eta alda dezakezu lizentzia honen baldintzen arabera: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lizentzia: <a href=\"%1$s\">%2$s</a>. atomos mahaigainak %3$s urtean aldatu zuen, eta aldatutako bertsioaren lizentzia hau da: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Haren lizentziak eta egileak <a href=\"%s\">haren copyright fitxategian</a> daude zerrendatuta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s proiektuaren egileak"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNUren Lizentzia Publiko Orokorra, 2 bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNUren Lizentzia Publiko Orokorra, 3 bertsioa edo berriagoa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Liburutegien Lizentzia Publiko Orokorra, 2. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Hedadura Txikiagoko Lizentzia Publiko Orokorra, 2.1. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Hedadura Txikiagoko Lizentzia Publiko Orokorra, 3. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache lizentzia, 2.0 bertsioa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Eskuliburua ez dago instalatuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ezin izan da eskuliburua ireki"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Eragiketak"
 
 msgid "Cancel"
 msgstr "Utzi"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Amaitua"
 
 msgid "Cancelled"
 msgstr "Bertan behera utzita"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Eragiketa %d amaitu da"
+msgstr[1] "%d eragiketa amaitu dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Eragiketak exekutatzen ari dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Eragiketa exekutatzen ari da oraindik"
+msgstr[1] "Eragiketak exekutatzen ari dira oraindik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Leihoa itxi ondoren ere exekutatzen jarrai dezake, eta jakinarazpen batek esango du noiz amaitu den."
+msgstr[1] "Leihoa itxi ondoren ere exekutatzen jarrai dezakete, eta jakinarazpen batek esango du noiz amaitu diren."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Jarraitu exekutatzen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Utzi eragiketa"
+msgstr[1] "_Utzi eragiketak"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "At_zera"
 
 msgid "Search"
 msgstr "Bilatu"
@@ -394,18 +431,21 @@ msgstr "Ezin dira fitxategiak itsatsi azken aldikoetan"
 msgid "Cannot paste files into Trash"
 msgstr "Ezin dira fitxategiak itsatsi zakarrontzian"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "“%s” berreskuratzen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Fitxategi %'d berreskuratzen"
+msgstr[1] "%'d fitxategi berreskuratzen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "Ezin izan da eragiketa amaitu."
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -448,12 +488,15 @@ msgid_plural "Deleting %'d files"
 msgstr[0] "Fitxategi %'d ezabatzen"
 msgstr[1] "%'d fitxategi ezabatzen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr ""
+msgstr "Ekintza _gehiago"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Ezin izan da “%s” exekutatu"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -599,9 +642,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Irten"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "Menu nagusia"
 
 msgid "File names cannot contain “/”"
 msgstr "Fitxategi-izenak ezin du '/' karaktererik eduki"
@@ -689,8 +733,9 @@ msgstr "Errorea gertatu da fitxategia “%s”(e)ra eramatean."
 msgid "Error while deleting."
 msgstr "Errorea ezabatzean."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "Ezin izan da elementua berrizendatu."
@@ -797,15 +842,17 @@ msgstr "_Desegin karpeta sortzea"
 msgid "_Redo Create Folder"
 msgstr "_Berregin karpeta sortzea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "karpeta;kudeatzailea;arakatu;diskoa;fitxategi-sistema;"
 
 msgid "New Window"
 msgstr "Leiho berria"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "Fitxategiak atomos mahaigainaren fitxategi-kudeatzailea da. Zure fitxategiak kudeatzeko eta fitxategi-sistema arakatzeko modu erraz eta integratua eskaintzen du."
 
 msgid "Default folder viewer"
 msgstr "Karpeta-ikustaile lehenetsia"
@@ -816,8 +863,9 @@ msgstr "Karpeta bat bisitatzen denean, ikustaile hau erabiliko da. Balio erabilg
 msgid "Default sort order"
 msgstr "Ordena lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The default sort-order for viewed items."
-msgstr ""
+msgstr "Ikusitako elementuen ordena lehenetsia."
 
 msgid "Reverse sort order in new windows"
 msgstr "Alderantzikatu leiho berrien ordena"
@@ -825,17 +873,21 @@ msgstr "Alderantzikatu leiho berrien ordena"
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "Egia bada, leiho berrietako fitxategiak alderantzizko ordenan erakutsiko dira. Adibidez, izenaren arabera ordenatuta badaude, “a” -> “z” ordena erabili ordez “z” -> “a” ordena erabiliko dute;  tamainaren arabera ordenatuta badaude, handienetik txikienera ordenatuko dira."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "Erakutsi ezkutuko fitxategiak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "Izena puntu batekin hasten duten fitxategiak eta karpetak, edo karpeta baten “.hidden” fitxategiak izendatzen dituenak, erakusten diren ala ez."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "Erakutsi koadro txikiak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "Irudi bat bere koadro txiki baten bidez erakusten den ala ez, bere motaren ikonoaren bidez erakutsi beharrean. Irudiak laguntzaile mugatu batek deskodetzen ditu."
 
 msgid "Maximum image size for thumbnailing"
 msgstr "Koadro txikian sartzeko irudiaren gehieneko tamaina"
@@ -843,23 +895,29 @@ msgstr "Koadro txikian sartzeko irudiaren gehieneko tamaina"
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "Tamaina hau baina handiagoak diren irudiak (megabyte-etan) ez dira koadro txikietan bihurtuko. Ezarpen honen xedea da irudi handien koadro txikiak saihestea, denbora edo memoria asko behar baitezakete kargatzeko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "Erakutsi alboko barra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "Egia bada, alboko barra leiho berrietan erakusten da."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Leihoaren zabalera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "Leiho nagusiaren zabalera, ixtean gordetzen dena."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Leihoaren altuera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "Leiho nagusiaren altuera, ixtean gordetzen dena."
 
 msgid "Whether the navigation window should be maximized"
 msgstr "Nabigazio-leihoa maximizatu behar den edo ez"

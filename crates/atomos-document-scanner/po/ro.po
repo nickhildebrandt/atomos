@@ -18,13 +18,15 @@ msgstr "Scanare"
 msgid "Scan _Sides"
 msgstr "Părți de _scanat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Față"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Față-verso"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -113,8 +115,9 @@ msgstr "_Text"
 msgid "_Image"
 msgstr "_Imagine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "Document _nou"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +146,16 @@ msgstr "Opțiuni"
 msgid "Export"
 msgstr "Exportă"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Scaner"
 
 msgid "Refresh Device List"
 msgstr "Actualizează lista de aparate"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Pagini"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Rotește la stânga (în sens anti-orar)"
@@ -186,102 +191,134 @@ msgstr "Salvarea fișierului a eșuat"
 msgid "Unable to encode page %i"
 msgstr "Nu s-a putut codifica pagina %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Serviciul de scanare nu rulează. Calculatorul trebuie repornit; dacă scanarea tot nu reușește, administratorul trebuie rugat să verifice serviciul de scanare."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Serviciul de scanare a răspuns într-un mod pe care Scaner de documente nu îl înțelege. Scaner de documente trebuie închis, apoi se poate încerca din nou; dacă eșuează din nou, administratorul trebuie rugat să actualizeze calculatorul."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Scanerul nu a mai fost găsit. Trebuie verificat dacă este pornit și conectat la această rețea, apoi trebuie actualizată lista de scanere."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "O altă persoană de pe acest calculator scanează cu acest scaner. Se poate încerca din nou după ce scanarea sa s-a terminat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Acest scaner nu a fost încă confirmat. Amprenta afișată trebuie comparată cu cea de pe panoul scanerului sau de pe propria lui pagină web și confirmată doar dacă sunt identice."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Acest scaner prezintă o altă cheie decât cea confirmată anterior. Dacă a fost resetat sau înlocuit, noua lui amprentă trebuie comparată și confirmată; altfel scanerul nu trebuie folosit, deoarece un alt dispozitiv ar putea răspunde în locul lui."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Acest scaner nu oferă o conexiune criptată. HTTPS trebuie activat în configurările scanerului sau administratorul trebuie rugat să îl permită ca excepție."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Scanerul nu a putut fi contactat. Trebuie verificat dacă este pornit și conectat la rețea, apoi se poate încerca din nou. Un scaner care oferă doar o criptare mai veche are nevoie de o excepție de la administrator."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Scanerul a răspuns într-un mod în care niciun scaner nu ar trebui să răspundă. Scanerul trebuie oprit și repornit, apoi se poate încerca din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Acest scaner nu poate scana de acolo. Pentru a scana de pe geam trebuie aleasă „O singură pagină”, iar pentru a scana din tava cu foi de hârtie, „Toate paginile din tava cu foi de hârtie”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Acest scaner nu poate scana ambele fețe ale unei pagini. În Preferințe trebuie aleasă doar fața."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Acest scaner nu oferă culoarea sau rezoluția cerută. Trebuie aleasă altă rezoluție din Preferințe sau trebuie scanat ca Text ori ca Imagine."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Acest scaner nu poate scana mărimea de hârtie aleasă. Trebuie aleasă „Automată” sau o mărime mai mică din Preferințe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Acest scaner oferă paginile doar într-un format care nu poate fi folosit. Trebuie folosit alt scaner."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Scanerul este ocupat cu altă activitate. După ce termină, se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Paginile trebuie puse în tava cu foi de hârtie, apoi se poate scana din nou; sau se poate alege „O singură pagină” pentru a scana de pe geam."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "S-a blocat hârtia în tava cu foi de hârtie. Tava trebuie deschisă și hârtia scoasă, apoi se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Capacul tăvii cu foi de hârtie este deschis. După ce este închis, se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Tava cu foi de hârtie nu a preluat paginile pe rând. Teancul trebuie îndreptat și pus înapoi în tavă, apoi se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Scanerul se calibrează. Se poate scana din nou peste câteva momente."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Scanerul s-a oprit. Trebuie verificat dacă pe panoul său este afișat un mesaj, apoi se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Scanerul raportează o defecțiune. Trebuie verificat dacă pe panoul său este afișat un mesaj sau scanerul trebuie oprit și repornit, apoi se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Scanarea s-a oprit deoarece acest calculator nu a ținut pasul. Alte programe trebuie închise, apoi se poate scana din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Scanerele confirmate nu pot fi citite pe acest calculator, așa că nu se folosește niciun scaner. Administratorul trebuie rugat să verifice serviciul de scanare."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Pagina nu a putut fi primită complet. Trebuie scanată din nou, la o rezoluție mai mică dacă este foarte mare."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Scanerul a trimis pagina ca %s, format pe care Scaner de documente nu îl poate afișa încă. Trebuie folosit alt scaner."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Scanerul a trimis o pagină deteriorată. Trebuie scanată din nou; dacă este deteriorată din nou, scanerul trebuie oprit și repornit."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Pagina este prea mare pentru a fi păstrată. Trebuie scanată din nou la o rezoluție mai mică, aleasă din Preferințe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Fișierul nu a putut fi scris. Trebuie ales alt dosar sau eliberat spațiu, apoi se poate salva din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Pagina nu a putut fi codificată în formatul ales. Trebuie ales alt format, cum ar fi PNG, apoi se poate salva din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Înainte de salvarea documentului trebuie scanată o pagină."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Scurtături"
 
 msgid "translator-credits"
 msgstr ""
@@ -308,103 +345,129 @@ msgstr "Scurtăt_uri"
 msgid "_Help"
 msgstr "Ajut_or"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Parte din atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Acest program vine fără absolut nicio garanție. Poate fi distribuit și modificat în condițiile <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribuit în condițiile <a href=\"%1$s\">%2$s</a>. atomos Desktop l-a modificat în %3$s, iar versiunea modificată este distribuită în condițiile <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licențele și autorii săi sunt menționați în <a href=\"%s\">fișierul său de drepturi de autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autorii %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 3 sau ulterioară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 2.1 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 3 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licență Apache, versiunea 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manualul nu este instalat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manualul nu a putut fi deschis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operațiuni"
 
 msgid "Cancel"
 msgstr "Anulează"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Terminată"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Anulat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operațiune s-a încheiat"
+msgstr[1] "%d operațiuni s-au încheiat"
+msgstr[2] "%d de operațiuni s-au încheiat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operațiuni în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operațiunea este încă în desfășurare"
+msgstr[1] "Operațiunile sunt încă în desfășurare"
+msgstr[2] "Operațiunile sunt încă în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Poate continua după închiderea ferestrei, iar o notificare va anunța când s-a încheiat."
+msgstr[1] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
+msgstr[2] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Lasă să continue"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Anulează operațiunea"
+msgstr[1] "_Anulează operațiunile"
+msgstr[2] "_Anulează operațiunile"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Îna_poi"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Caută"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Locul"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opțiuni de afișare"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Face o copie digitală a fotografiilor și documentelor"
@@ -482,8 +545,9 @@ msgstr "_Anulează"
 msgid "_Close"
 msgstr "În_chide"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Documentul scanat nu a fost salvat"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -526,12 +590,15 @@ msgstr "Întoarce paginile pare cu susul în jos"
 msgid "Reverse"
 msgstr "Invers"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Acest scaner trimite doar pagini comprimate: unele detalii fine se pot pierde"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Confirmă scanerul"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -540,9 +607,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Aceste amprente trebuie comparate cu cele pe care „%1$s” le afișează pe panoul său sau pe propria pagină web. Scanerul trebuie confirmat doar dacă una dintre ele este identică.\n"
+"\n"
+"Certificat (SHA-256): %2$s\n"
+"\n"
+"Cheie publică (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "C_onfirmă"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -624,31 +697,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Salvează documentul scanat"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Închide fereastra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;scanare;scaner;scaner cu capac;tavă;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "O modalitate foarte simplă de a scana atât text, cât și imagini. Părțile nereușite ale unei imagini pot fi decupate, iar imaginea poate fi rotită dacă este întoarsă greșit. Scanările pot fi salvate ca document PDF sau ca imagini JPEG ori PNG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Această aplicație scanează prin serviciul de scanare atomos, de la scanere de rețea care folosesc eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Aparatul de la care se efectuează scanarea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "ID-ul dat de serviciul de scanare scanerului folosit ultima dată."
 
 msgid "Type of document being scanned"
 msgstr "Tipul de document scanat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Tipul de document scanat. Această configurare determină rezoluția de scanare și culorile."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Lățimea hârtiei în zecimi de mm"
@@ -683,8 +762,9 @@ msgstr "Partea paginii care va fi scanată."
 msgid "Delay in millisecond between pages"
 msgstr "Decalare în milisecunde între pagini"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "La scanarea mai multor pagini, întârzierea în milisecunde dintre pagini."
 
 msgid "Directory to save files to"
 msgstr "Dosarul în care să se salveze fișierele"
@@ -695,8 +775,9 @@ msgstr "Dosarul în care să se salveze fișierele. Dacă nu este definit, fiși
 msgid "File format that is used for saving image files"
 msgstr "Format de fișier care este utilizat pentru salvarea fișierelor imagine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Tipul MIME al formatului folosit în mod prestabilit la salvarea fișierelor imagine."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Valoarea calității pentru compresia JPEG"
@@ -704,20 +785,26 @@ msgstr "Valoarea calității pentru compresia JPEG"
 msgid "Quality value to use for JPEG compression."
 msgstr "Valoarea calității de utilizat pentru compresia JPEG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lățimea ferestrei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Lățimea ferestrei principale la ultima închidere, nemaximizată; -1 dacă nu a fost închisă niciodată."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Înălțimea ferestrei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Înălțimea ferestrei principale la ultima închidere, nemaximizată; -1 dacă nu a fost închisă niciodată."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fereastră maximizată"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Dacă fereastra principală era maximizată la ultima închidere."

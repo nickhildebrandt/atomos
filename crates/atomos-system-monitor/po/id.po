@@ -144,17 +144,19 @@ msgstr "Peta _Memori"
 msgid "_Open Files"
 msgstr "Berk_as Terbuka"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Jeda"
 
 msgid "_Resume"
 msgstr "Lanjut_kan"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_End…"
-msgstr "_Akhiri"
+msgstr "Ak_hiri"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Force Stop…"
-msgstr "_Paksa Berhenti…"
+msgstr "Paksa _Berhenti…"
 
 msgid "Search processes and users"
 msgstr "Cari proses dan pengguna"
@@ -383,8 +385,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pintasan Papan Tik"
 
 msgid "translator-credits"
 msgstr ""
@@ -403,92 +406,118 @@ msgstr "Pintasan Papan Ti_k"
 msgid "_Help"
 msgstr "_Bantuan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Bagian dari atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Program ini tanpa jaminan apa pun. Anda boleh membagikan dan mengubahnya menurut ketentuan <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Dilisensikan di bawah <a href=\"%1$s\">%2$s</a>. atomos Desktop mengubahnya pada %3$s, dan versi yang diubah dilisensikan di bawah <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisensi dan penulisnya disebutkan dalam <a href=\"%s\">berkas hak ciptanya</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Penulis %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, versi 2 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, versi 3 atau setelahnya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versi 2 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versi 2.1 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versi 3 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Lisensi Apache, Versi 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manual tidak terpasang"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manual tidak dapat dibuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operasi"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Batal"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Selesai"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Dibatalkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d operasi telah selesai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operasi sedang berjalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Operasi Masih Berjalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Operasi dapat terus berjalan setelah jendela ditutup, dan sebuah notifikasi akan memberi tahu saat operasi selesai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Biarkan Ber_jalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_Batalkan Operasi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Kembali"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Lokasi"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opsi Tilikan"
 
 msgid "View current processes and monitor system state"
 msgstr "Melihat proses yang sedang berjalan serta memantau keadaan sistem"
@@ -496,8 +525,9 @@ msgstr "Melihat proses yang sedang berjalan serta memantau keadaan sistem"
 msgid "_About System Monitor"
 msgstr "Tent_ang Pemantau Sistem"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Cetak informasi versi dan keluar"
 
 msgid "Show the Processes tab"
 msgstr "Tampilkan tab Proses"
@@ -515,12 +545,14 @@ msgstr "Kolom Informasi"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Proses telah berakhir"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Proses tidak dapat dibaca: %s"
 
 msgid "Memory Maps"
 msgstr "Peta Memori"
@@ -591,9 +623,10 @@ msgstr "Singgahan %s"
 msgid "not available"
 msgstr "tak tersedia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) dari %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -605,23 +638,29 @@ msgstr "_Tutup"
 msgid "_Cancel"
 msgstr "_Batal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Keadaan sistem tidak dapat dibaca"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Tidak semua proses ditampilkan: jumlah yang berjalan melebihi kapasitas daftar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "Riwayat CPU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Riwayat Memori dan Swap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Riwayat Jaringan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Riwayat Diska"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -736,8 +775,9 @@ msgstr "Menampilkan dan mengelola sumber daya sistem"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Monitor Sistem adalah aplikasi pemantau serta pengelola kinerja sistem dengan tampilan yang atraktif serta mudah dipakai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Monitor Sistem dapat membantu Anda mengetahui aplikasi yang sedang memakai prosesor atau memori komputer Anda, sekaligus mengelola aplikasi yang berjalan, menghentikan paksa proses yang tidak merespons, serta mengubah keadaan proses yang sedang berlangsung."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Fitur grafik sumber daya menampilkan ikhtisar apa yang sedang terjadi pada komputer Anda, antaranya penggunaan jaringan, memori, serta prosesor."
@@ -745,20 +785,23 @@ msgstr "Fitur grafik sumber daya menampilkan ikhtisar apa yang sedang terjadi pa
 msgid "Saves the currently viewed tab"
 msgstr "Simpan tab yang sekarang ditampilkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Halaman yang ditampilkan jendela saat dibuka: sumber daya, proses, atau diska (sistem berkas). Halaman yang diminta oleh baris perintah ditampilkan tanpa disimpan di sini."
 
 msgid "Determines which processes to show."
 msgstr "Menentukan proses mana yang ditampilkan."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Setiap proses (all), proses milik pengguna sendiri (user), atau proses yang berjalan sejak pembaruan terakhir (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Tampilkan ketergantungan proses dalam bentuk pohon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Apakah proses ditampilkan sebagai pohon, masing-masing di bawah proses yang memulainya, alih-alih sebagai daftar datar."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Modus Solaris untuk persentase CPU"
@@ -769,44 +812,51 @@ msgstr "Apabila TRUE, monitor-sistem akan beroperasi dalam \"mode Solaris\", dim
 msgid "Show memory in IEC"
 msgstr "Tampilkan memori di IEC"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Apakah memori proses ditulis dalam satuan biner (KiB, MiB, GiB) alih-alih satuan desimal (kB, MB, GB)."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Mengaktifkan/menonaktifkan penyegaran mulus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Apakah jeda pembaruan proses bertambah, hingga dua kali nilai yang diatur, selama pembaruannya memakan lebih dari seperlima prosesor bagi Monitor Sistem, dan menyusut kembali setelah tidak lagi."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Tampilkan dialog peringatan saat menghentikan proses"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Apakah mengakhiri atau menghentikan paksa proses meminta konfirmasi terlebih dahulu."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Jeda pembaharuan untuk proses yang ditampilkan dalam milidetik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Seberapa sering daftar proses dibaca ulang, dalam milidetik."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Jeda pembaharuan untuk grafik dalam milidetik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Seberapa sering grafik mengambil satu titik, dalam milidetik."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Jeda pembaharuan untuk daftar perangkat dalam milidetik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Seberapa sering daftar sistem berkas dibaca ulang, dalam milidetik."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Jumlah waktu titik data dalam grafik sumber daya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Berapa banyak titik yang dimuat setiap grafik: lebarnya dalam jumlah pembaruan."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Apakah informasi tentang semua sistem berkas harus ditampilkan"
@@ -829,125 +879,150 @@ msgstr "Apabila TRUE, monitor-sistem menampilkan diagram CPU sebagai diagram wil
 msgid "Show memory and swap in IEC"
 msgstr "Tampilkan memori dan swap dalam IEC"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Apakah halaman Sumber Daya menulis memori dan swap dalam satuan biner (KiB, MiB, GiB) alih-alih satuan desimal (kB, MB, GB)."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Tampilkan memori dalam skala logaritmik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Apakah grafik memori dan swap digambar dengan skala logaritmik, sehingga pemakaian yang kecil terlihat di samping keseluruhan yang besar."
 
 msgid "Show network traffic in bits"
 msgstr "Menampilkan trafik jaringan dalam bit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Apakah kecepatan jaringan ditulis dalam bit per detik alih-alih bita."
 
 msgid "Show network totals in bits"
 msgstr "Tampilkan total jaringan dalam bit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Apakah total jaringan yang diterima dan dikirim ditulis dalam bit alih-alih bita."
 
 msgid "CPU colors"
 msgstr "Warna CPU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Warna garis setiap prosesor, sesuai urutan prosesor, ditulis seperti CSS menulis warna; prosesor di luar daftar digambar dengan warna palet untuknya."
 
 msgid "Default graph memory color"
 msgstr "Warna baku grafik memory"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Warna garis memori, ditulis seperti CSS menulis warna."
 
 msgid "Default graph swap color"
 msgstr "Warna utama grafik swap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Warna garis swap, ditulis seperti CSS menulis warna."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Warna utama grafik jaringan (diterima)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Warna garis data yang diterima jaringan, ditulis seperti CSS menulis warna."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Warna utama grafik jaringan (keluar)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Warna garis data yang dikirim jaringan, ditulis seperti CSS menulis warna."
 
 msgid "Default graph disk read color"
 msgstr "Warna pembacaan diska grafik bawaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Warna garis data yang dibaca diska, ditulis seperti CSS menulis warna."
 
 msgid "Default graph disk write color"
 msgstr "Warna penulisan diska grafik bawaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Warna garis data yang ditulis diska, ditulis seperti CSS menulis warna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lebar jendela"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Lebar jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 jika jendela belum pernah ditutup."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Tinggi jendela"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Tinggi jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 jika jendela belum pernah ditutup."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Jendela dimaksimalkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Apakah jendela utama dimaksimalkan saat terakhir ditutup."
 
 msgid "Process view columns order"
 msgstr "Susunan kolom proses yang ditampilkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Kolom yang ditampilkan daftar proses, dalam urutan tampilnya, masing-masing dengan katanya: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Lebar kolom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Lebar dalam piksel setiap kolom yang ukurannya diubah oleh pengguna, dengan katanya, ditulis saat jendela ditutup; kolom yang tidak disebutkan memakai lebar yang diminta isinya."
 
 msgid "Process view sort column"
 msgstr "Urutan kolom proses yang ditampilkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Kolom yang menjadi dasar pengurutan daftar proses, dengan katanya."
 
 msgid "Process view sort order"
 msgstr "Susunan urut kolom proses yang ditampilkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Apakah daftar proses diurutkan dari nilai terbesar ke bawah."
 
 msgid "Disk view columns order"
 msgstr "Urutan kolom diska yang ditampilkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Kolom yang ditampilkan daftar sistem berkas, dalam urutan tampilnya, masing-masing dengan katanya: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Kolom pengurutan tilikan disk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Kolom yang menjadi dasar pengurutan daftar sistem berkas, dengan katanya."
 
 msgid "Disk view sort order"
 msgstr "Urutan tilikan disk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Apakah daftar sistem berkas diurutkan dari nilai terbesar ke bawah."

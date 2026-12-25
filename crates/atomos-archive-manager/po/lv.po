@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);\n"
 
 msgid "Delete"
 msgstr "Dzēst"
@@ -28,8 +28,9 @@ msgstr "_Izvēlētās datnes"
 msgid "_Files:"
 msgstr "_Datnes:"
 
+# Taken from GNOME's gnome-online-accounts catalogue (main, 564d21067d85).
 msgid "Files"
-msgstr ""
+msgstr "Datnes"
 
 msgctxt "Window title"
 msgid "Extract"
@@ -85,57 +86,71 @@ msgstr "Datņu skaits"
 msgid "_New Archive…"
 msgstr "Jau_ns arhīvs…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Open…"
-msgstr "_Atvērt…"
+msgstr "At_vērt…"
 
 msgid "_Save As…"
 msgstr "_Saglabāt kā..."
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Test Integrity"
-msgstr "Pārbaudī_t integritāti..."
+msgstr "Pārbaudīt _integritāti..."
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Properties"
-msgstr "Ī_pašības"
+msgstr "_Īpašības"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Name"
-msgstr ""
+msgstr "Kārtot pēc _nosaukuma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Size"
-msgstr ""
+msgstr "Kārtot pēc _izmēra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Type"
-msgstr ""
+msgstr "Kārtot pēc _tipa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Modification Date"
-msgstr ""
+msgstr "Kārtot pēc _modificēšanas datuma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Reversed Order"
-msgstr ""
+msgstr "_Pretēja secība"
 
 msgid "View All _Files"
 msgstr "Skatīt visas _datnes"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "View as a F_older"
-msgstr "Skatīt kā _mapi"
+msgstr "_Skatīt kā mapi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Rādīt s_lēptās datnes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Side_bar"
-msgstr ""
+msgstr "Rādīt sānu _joslu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files…"
-msgstr ""
+msgstr "Pievienot _datnes…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders…"
-msgstr ""
+msgstr "Pievienot _mapes…"
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Atvērt"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Open With…"
-msgstr "_Atvērt ar..."
+msgstr "A_tvērt ar..."
 
 msgid "Open _Item Location"
 msgstr "Atvērt v_ienuma vietu"
@@ -158,8 +173,9 @@ msgstr "Atvērt arhīvu vai izveidot jaunu."
 msgid "New Archive"
 msgstr "Jauns arhīvs"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Show Sidebar"
-msgstr ""
+msgstr "Rādīt sānu joslu"
 
 msgid "Back"
 msgstr "Atpakaļ"
@@ -198,14 +214,17 @@ msgctxt "File"
 msgid "Location"
 msgstr "Vieta"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "Nav atrastu rezultātu"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgid "Try a different search."
-msgstr ""
+msgstr "Mēģiniet citus atslēgvārdus"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr ""
@@ -214,8 +233,9 @@ msgstr ""
 "Pēteris Krišjānis\n"
 "Rūdolfs Mazurs"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Iestatījumi"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Tastatūras īsinājumtaustiņi"
@@ -223,100 +243,125 @@ msgstr "_Tastatūras īsinājumtaustiņi"
 msgid "_Help"
 msgstr "_Palīdzība"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos darbvirsmas daļa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Šai programmai nav nekādas garantijas. Jūs to varat izplatīt un mainīt saskaņā ar licences <a href=\"%1$s\">%2$s</a> noteikumiem."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licencēts saskaņā ar licenci <a href=\"%1$s\">%2$s</a>. atomos darbvirsma to izmainīja %3$s. gadā, un izmainītā versija ir licencēta saskaņā ar licenci <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Tās licences un autori ir norādīti <a href=\"%s\">tās autortiesību datnē</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autori"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotēku Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 2.1. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache license, 2.0 versija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Rokasgrāmata nav instalēta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Rokasgrāmatu nevarēja atvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operācijas"
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Cancel"
-msgstr ""
+msgstr "Atcelt"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Pabeigts"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Atcelts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operācija ir beigusies"
+msgstr[1] "%d operācijas ir beigušās"
+msgstr[2] "%d operācijas ir beigušās"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Notiek operācijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operācija joprojām notiek"
+msgstr[1] "Operācijas joprojām notiek"
+msgstr[2] "Operācijas joprojām notiek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Tā var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tā būs beigusies."
+msgstr[1] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
+msgstr[2] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Turpināt darbu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Atcelt operāciju"
+msgstr[1] "_Atcelt operācijas"
+msgstr[2] "_Atcelt operācijas"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Atpakaļ"
 
 msgid "Search"
 msgstr "Meklēt"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "Skatīt opcijas"
 
 msgid "Archive Manager"
 msgstr "Arhīvu pārvaldnieks"
@@ -324,8 +369,9 @@ msgstr "Arhīvu pārvaldnieks"
 msgid "Create and modify an archive"
 msgstr "Izveidot arhīvus un mainīt to saturu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr ""
+msgstr "P_ar Arhīvu pārvaldnieku"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "Pievienot datnes norādītajam arhīvam un iziet no programmas"
@@ -542,8 +588,9 @@ msgstr "Nevarēja izveidot mērķa mapi — %s."
 msgid "Test Result"
 msgstr "Testa rezultāts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No errors were found in the archive."
-msgstr ""
+msgstr "Arhīvā netika atrasta neviena kļūda."
 
 msgid "Rename"
 msgstr "Pārsaukt"
@@ -576,79 +623,97 @@ msgstr "Mape"
 msgid "[read only]"
 msgstr "[tikai lasāms]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d entry has a name that leads outside the archive and is left out"
 msgid_plural "%d entries have names that lead outside the archive and are left out"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d ierakstam ir nosaukums, kas ved ārpus arhīva, tāpēc tas ir izlaists"
+msgstr[1] "%d ierakstiem ir nosaukumi, kas ved ārpus arhīva, tāpēc tie ir izlaisti"
+msgstr[2] "%d ierakstiem ir nosaukumi, kas ved ārpus arhīva, tāpēc tie ir izlaisti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d file was not extracted"
 msgid_plural "%d files were not extracted"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d datne netika atspiesta"
+msgstr[1] "%d datnes netika atspiestas"
+msgstr[2] "%d datnes netika atspiestas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive is damaged."
-msgstr ""
+msgstr "Arhīvs ir bojāts."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is encrypted, which is not supported."
-msgstr ""
+msgstr "“%s” ir šifrēts, bet šifrēšana netiek atbalstīta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "The archive holds more than %d entries."
-msgstr ""
+msgstr "Arhīvā ir vairāk nekā %d ierakstu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written."
-msgstr ""
+msgstr "“%s” nevarēja ierakstīt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is full."
-msgstr ""
+msgstr "“%s” nevarēja ierakstīt — disks ir pilns."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is read-only."
-msgstr ""
+msgstr "“%s” nevarēja ierakstīt — disks ir tikai lasāms."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be read."
-msgstr ""
+msgstr "“%s” nevarēja nolasīt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” changed while it was read."
-msgstr ""
+msgstr "“%s” mainījās, kamēr to lasīja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
 msgid "There is not enough free space: %s are needed, %s are free."
-msgstr ""
+msgstr "Nepietiek brīvas vietas — vajag %s, brīvi ir %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This archive type holds exactly one file."
-msgstr ""
+msgstr "Šāda veida arhīvā var būt tieši viena datne."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is already in the archive."
-msgstr ""
+msgstr "“%s” jau ir arhīvā."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive holds entries whose names were refused, and is not changed."
-msgstr ""
+msgstr "Arhīvā ir ieraksti, kuru nosaukumi tika noraidīti, tāpēc tas netiek mainīts."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” cannot be a name in this archive."
-msgstr ""
+msgstr "“%s” nevar būt nosaukums šajā arhīvā."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be opened"
-msgstr ""
+msgstr "Datni nevarēja atvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is a link; extract it to see where it points."
-msgstr ""
+msgstr "“%s” ir saite; atspiediet to, lai redzētu, uz kurieni tā norāda."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is not a file; extract it to see what it is."
-msgstr ""
+msgstr "“%s” nav datne; atspiediet to, lai redzētu, kas tas ir."
 
 msgid "Folders"
 msgstr "Mapes"
@@ -734,9 +799,10 @@ msgctxt "shortcut window"
 msgid "View the content of an archive as a folder structure"
 msgstr "Skatīt arhīva saturu kā mapju struktūru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show or hide hidden files"
-msgstr ""
+msgstr "Rādīt vai slēpt slēptās datnes"
 
 msgctxt "shortcut window"
 msgid "Refresh"
@@ -779,17 +845,20 @@ msgstr "zip;tar;izvilkt;atpakot;atspiest;"
 msgid "Open, modify and create compressed archive files"
 msgstr "Atvērt, modificēt un izveidot saspiestas arhīva datnes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
-msgstr ""
+msgstr "Arhīvu pārvaldnieks ir lietotne arhīvu un saspiestu arhīvu datņu atvēršanai, izveidošanai un modificēšanai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager supports a wide range of different archive files, including:"
-msgstr ""
+msgstr "Arhīvu pārvaldnieks atbalsta daudzus dažādus arhīvu datņu veidus, tostarp:"
 
 msgid "gzip archives (.tar.gz, .tgz)"
 msgstr "gzip arhīvus (.tar.gz, .tgz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "bzip2 archives (.tar.bz2, .tbz2)"
-msgstr ""
+msgstr "bzip2 arhīvus (.tar.bz2, .tbz2)"
 
 msgid "zip archives (.zip)"
 msgstr "zip arhīvus (.zip)"
@@ -797,8 +866,9 @@ msgstr "zip arhīvus (.zip)"
 msgid "xz archives (.tar.xz)"
 msgstr "xz arhīvus (.tar.xz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "zstd archives (.tar.zst)"
-msgstr ""
+msgstr "zstd arhīvus (.tar.zst)"
 
 msgid "How to sort files"
 msgstr "Kā kārtot datnes"
@@ -842,11 +912,13 @@ msgstr "Rādīt ceļu"
 msgid "Display the path column in the main window."
 msgstr "Rādīt ceļa kolonnu galvenajā logā."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "Rādīt slēptās datnes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether to list the files and folders whose names start with a dot."
-msgstr ""
+msgstr "Vai rādīt datnes un mapes, kuru nosaukumi sākas ar punktu."
 
 msgid "Name column width"
 msgstr "Nosaukuma kolonnas platums"
@@ -854,23 +926,29 @@ msgstr "Nosaukuma kolonnas platums"
 msgid "The default width of the name column in the file list."
 msgstr "Nosaukuma kolonnas noklusējuma platums datņu sarakstā."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Loga platums"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Galvenā loga platums, kad tas pēdējo reizi tika aizvērts nemaksimizētā stāvoklī; -1 ļauj logam noteikt platumu pašam."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Loga augstums"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Galvenā loga augstums, kad tas pēdējo reizi tika aizvērts nemaksimizētā stāvoklī; -1 ļauj logam noteikt augstumu pašam."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Logs maksimizēts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
+msgstr "Vai galvenais logs bija maksimizēts, kad tas pēdējo reizi tika aizvērts."
 
 msgid "View the sidebar"
 msgstr "Skatīt sānjoslu"

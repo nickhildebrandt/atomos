@@ -144,7 +144,7 @@ msgstr "_Tikarḍiwin n tkatut"
 msgid "_Open Files"
 msgstr "Ldi ifuyla"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"
