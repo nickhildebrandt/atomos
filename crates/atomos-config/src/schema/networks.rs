@@ -27,7 +27,7 @@ use crate::error::Error;
 /// One network, as the machine is on it: the project's network and the
 /// machine's attachment to it, assembled ([`crate::project::assemble_every`]) --
 /// never read from text.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Network {
     /// Logical name, used everywhere else in the file to refer to this network.
     pub name: Spanned<String>,
@@ -569,7 +569,7 @@ pub fn a_range(value: &str) -> bool {
 /// A block rather than two fields on the network, like `dhcp` and `wifi`: the
 /// two only mean anything together, and one of them is a secret — which is the
 /// same shape `wifi` already has for its passphrase.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pppoe {
     /// The account name the provider issued. Often an address-shaped thing.
@@ -649,7 +649,7 @@ pub enum Role {
 }
 
 /// The addresses handed out on a network we serve.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Dhcp {
     /// First and last address, inclusive: `192.168.10.100-192.168.10.200`.
     pub range: Spanned<String>,

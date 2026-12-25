@@ -68,7 +68,7 @@ use super::units::{Counted, Per, Rate};
 use crate::error::Error;
 
 /// The whole firewall.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Firewall {
     /// Named sets of clients inside a network: removed, and refused where
@@ -149,7 +149,7 @@ impl Connections {
 }
 
 /// One permission.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
     /// The source network.

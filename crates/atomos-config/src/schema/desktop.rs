@@ -152,7 +152,7 @@ const SUMMARY: &str = include_str!("../../../../manual/src/SUMMARY.md");
 const PART: &str = "# The atomos Desktop";
 
 /// The desktop session.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Desktop {
     /// The people who sit at the machine: persons' accounts `users`
