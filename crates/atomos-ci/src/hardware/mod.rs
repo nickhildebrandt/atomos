@@ -121,7 +121,8 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
         against its budget, --samples: the most starts of each app cold and warm, 15 to
         45), and rollback, which judges a trial reboot --rollback left on the machine and
-        takes it away
+        takes it away; the firmware's and the TPM's: boot-authority, unlock-policy,
+        tpm-parameters
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -145,7 +146,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 22] = [
+pub const CLAIMS: [&str; 25] = [
     "suspend",
     "power",
     "thermal",
@@ -164,6 +165,9 @@ pub const CLAIMS: [&str; 22] = [
     "sound",
     "wifi",
     "rollback",
+    "boot-authority",
+    "unlock-policy",
+    "tpm-parameters",
     "idle-lit",
     "idle-blanked",
     "attack-surface",
@@ -467,7 +471,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy or tpm-parameters)"
     )]
     Claim(String),
     /// A topic the harness does not capture.

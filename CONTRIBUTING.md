@@ -12820,7 +12820,7 @@ compared anywhere. A new standard or program is a new variant, its source in
 its doc. Clippy refuses OpenSSL's SHA-256 -- its type, its function, its name
 for a signer, its digest by name -- outside `digest.rs`, `policy.rs`, CHAP's
 `chap.rs` (MD5 by name) and `atomos-openssl`'s own tests, the kernel's
-(`AF_ALG`) outside the two programs that link the C library alone -- its
+(`AF_ALG`) outside PID 1, the one program that links the C library alone -- its
 address is made in `atomos-syscall` alone --: rows of `ci/owners.tsv` (§7a
 rule 17). RustCrypto's `sha2` is refused outside the manual's toolchain by
 the register of what still depends on cryptography,
