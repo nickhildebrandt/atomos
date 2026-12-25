@@ -1,10 +1,10 @@
 # Attribution
 
-This crate, the atomos compositor's event loop, is adopted code: the part of
+This crate, atomos's event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
 `43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
-compositor and atomos-wayland use, taken in, restructured and cut down, as
+compositor, atomos-wayland and atomos-reactor use, taken in, restructured and cut down, as
 decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
 upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
@@ -58,7 +58,8 @@ says no `unsafe` of its own.
 - `error` -- `src/error.rs` (one error type, its kinds atomos's own; no
   `InsertError`: a refused source is dropped).
 - `event_loop` -- `src/loop_logic.rs`, `src/list.rs` (`EventLoop`,
-  `LoopHandle`, the places of the sources and their generations; no idle
+  `LoopHandle`, the places of the sources and their generations, a vacant
+  place taken from a list rather than searched for; no idle
   callbacks, no `LoopSignal`, no `run`, no futures, no logging).
 - `poll` -- `src/sys.rs` (the epoll instance and the timers' heap; read
   interest alone, level-triggered; the timer descriptor stays in the epoll
@@ -69,6 +70,9 @@ says no `unsafe` of its own.
   type or the extra lifecycle events; `PostAction` without `Disable`).
 - `generic` -- `src/sources/generic.rs` (no interest or mode to choose: a
   descriptor is read, and paused by leaving the epoll set).
+- `duplex` -- atomos's own, after `src/sources/generic.rs`'s shape: a
+  socket read and written by its holder, whose end changes the interest in
+  room to write at once.
 - `timer` -- `src/sources/timer.rs` (`Timer` from a duration;
   `TimeoutAction` without `ToInstant`; the heap's counter 64 bits wide).
 - `signals` -- `src/sources/signals.rs` (the signals as atomos-syscall's

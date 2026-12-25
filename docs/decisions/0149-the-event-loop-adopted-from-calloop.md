@@ -7,7 +7,10 @@ repositories in, change them heavily and remove a lot"; Q-596) ·
 0112](0112-atomos-s-own-smithay-fork.md) (its point 5 ends) and [decision
 0125](0125-atomos-syscall.md) (two files more followed) · [measurement
 0137](../measurements/0137-the-adopted-event-loop.md) · **Amended by:** Q-346
-(Kanidm not adopted, Identity written new)
+(Kanidm not adopted, Identity written new); [decision
+0381](0381-atomos-reactor-the-one-i-o-engine.md) (2026-12-25: the loop
+is atomos-reactor's too, given a `Duplex` source and a vacant place taken
+from a list)
 
 ## Context
 
