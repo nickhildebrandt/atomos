@@ -1071,6 +1071,7 @@ enable atomos-pool-room-backups.timer
 enable atomos-scrub-backups.timer
 enable atomos-trim-backups.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-systemd-timers.mount
 enable var-lib-systemd-timesync.mount

@@ -518,11 +518,11 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
 /// it, and the SYN proxy's thresholds of it to the file the ruleset includes
 /// ([`filtering::HANDSHAKE_LIMITS`]) before the ruleset loads -- each a file
 /// the build writes for the least table, which the machine keeps where the
-/// unit fails. Root's ([`systemd::Root::Sizing`]): both files are root's,
-/// written in place, the two paths it may write, and it asks no capability
-/// and no network. The kernel's tables are `systemd-sysctl`'s to set, as
-/// every other of the image's settings are, and never a program's that sees
-/// `/proc/sys`: `ProcSubset=pid` shows the unit none of it.
+/// unit fails. Root's ([`systemd::Root::KernelParameters`]): both files are
+/// root's, written in place, the two paths it may write, and it asks no
+/// capability and no network. The kernel's tables are `systemd-sysctl`'s to
+/// set, as every other of the image's settings are, and never a program's
+/// that sees `/proc/sys`: `ProcSubset=pid` shows the unit none of it.
 fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     systemfile::install(
         build.image,
@@ -549,7 +549,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     service.kind = systemd::Kind::Standing;
     service.restart = systemd::Restart::Never;
     service.early = true;
-    service.user = systemd::User::Root(systemd::Root::Sizing);
+    service.user = systemd::User::Root(systemd::Root::KernelParameters);
     // The thresholds where the image proxies a port: `-`, as one that
     // proxies none carries none.
     service.writable = vec![

@@ -140,7 +140,9 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // signed with the db key loads under Secure Boot -- lockdown and
     // `module.sig_enforce=1` -- with only the firmware's keys in db; its
     // signer is the db certificate's, nothing is tainted as unsigned, and
-    // the programs are of the same build as the module.
+    // the programs are of the same build as the module. The pool's label
+    // carries the host ID written to `/etc/hostid` before the pool, the
+    // machine ID's.
     //
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.

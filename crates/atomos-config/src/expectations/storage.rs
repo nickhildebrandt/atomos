@@ -67,6 +67,11 @@ const SPANNED: &str = "how many disks the pool spans, which only a disk taken ou
 /// version after it.
 const ZED_STARTED: &str = "ZFS Event Daemon";
 
+/// The host ID OpenZFS's module holds, as it says it to its own programs:
+/// in hexadecimal, without leading noughts (`proc_dohostid`, `%lx`, of
+/// `zone_get_hostid`).
+const HOSTID_HELD: &str = "/proc/sys/kernel/spl/hostid";
+
 /// Per pool: imported, its disks, its integrity, its encryption, its key
 /// written nowhere where it has one, and eight of its health; per dataset it
 /// declares, two -- each where it is mounted; per dataset atomos makes, its
@@ -662,16 +667,21 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             level: Level::Three,
             origin: origin.clone(),
             // The last of the machine ID's four groups of eight digits that
-            // is not all noughts, as `atomos-init` takes it, and what the C
-            // library reads -- and OpenZFS, the same four bytes.
+            // is not all noughts, as `atomos-pools hostid` takes it: what the
+            // C library reads of the file, as OpenZFS's programs read it
+            // where they are not shown `/proc/sys`, and what OpenZFS's module
+            // holds, as it says it to the rest -- in hexadecimal, without
+            // leading noughts.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
-                     group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
-                     [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ]"
-                        .to_owned(),
+                    format!(
+                        "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
+                         group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
+                         [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ] && \
+                         [ \"$(cat {HOSTID_HELD})\" = \"$(printf %x \"$((0x$group))\")\" ]"
+                    ),
                 ],
             },
         },

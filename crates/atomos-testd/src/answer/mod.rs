@@ -951,8 +951,7 @@ fn id_kept() -> Answer {
 }
 
 /// How each of the lines `atomos-init` says of the machine ID begins -- the
-/// ID kept, made now, or made for this boot -- and no other line of its: the
-/// host ID's line names the machine ID too, as what it is taken from.
+/// ID kept, made now, or made for this boot -- and no other line of its.
 const OF_THE_MACHINE_ID: [&str; 2] = ["the machine ID is ", "booted from no disk, "];
 
 /// [`id_kept`]'s answer, from what the kernel's log holds and the ID the
@@ -2922,28 +2921,5 @@ mod tests {
             panic!("silence passed");
         };
         assert!(why.contains("said nothing"), "{why}");
-    }
-
-    #[test]
-    fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
-        use super::kept_as_said;
-        let id = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
-        let kept = format!("atomos-init: the machine ID is {id}, kept on vda1\n");
-        // Both lines, in the order atomos-init says them: the host ID's
-        // comes last, and names the machine ID as what it is taken from.
-        let hostid = "atomos-init: the host ID is 4c5b6a79, of the machine ID\n";
-        assert_eq!(kept_as_said(&format!("{kept}{hostid}"), id), Answer::Ok);
-        let no_hostid =
-            "atomos-init: no host ID, as the machine ID is made by systemd for this boot\n";
-        assert_eq!(kept_as_said(&format!("{kept}{no_hostid}"), id), Answer::Ok);
-        // Each line alone: the machine ID's is the answer, and the host ID's
-        // says nothing of the machine ID's keeping.
-        assert_eq!(kept_as_said(&kept, id), Answer::Ok);
-        for alone in [hostid, no_hostid] {
-            let Answer::Failed(why) = kept_as_said(alone, id) else {
-                panic!("the host ID's line alone passed: {alone}");
-            };
-            assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
-        }
     }
 }

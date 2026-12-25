@@ -112,8 +112,9 @@ The GUID `zpool create` drew for each pool the machine created, in
 ID, which `atomos-init` mounts at `/efi` for an image that carries this
 program, root's alone — a line per pool, `<pool> <guid>`, in decimal. The
 ESP because it is the machine's own, outlasts a boot and is open before any
-pool is: the root is the image's and forgets, `/etc/hostid` is made of the
-machine's ID at every start, and a pool cannot vouch for itself. A GUID is
+pool is: the root is the image's and forgets, the host ID is made of the
+machine's ID at every start ([below](#the-machines-host-id)), and a pool
+cannot vouch for itself. A GUID is
 kept once, under a lock — two pools created at one start write at once — and
 synced with its directory; never kept over with another. A last line without
 its end is a write a crash cut short, read as never written and written over;
@@ -143,6 +144,77 @@ Given a GUID after the creation, it keeps it and says `recorded <guid>`.
 Asked by the import, `atomos-pools <pool>`, it says `recorded <guid>`, or
 refuses a pool whose GUID is not kept — one this machine never created.
 
+## The machine's host ID
+
+A ZFS pool carries the host ID of the machine that imported it last, and is
+not imported by another without `-f`, which atomos never says
+([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)): so a
+machine's host ID is its own, and the same at every boot. It is made of its
+machine ID — the last of its four groups of eight hexadecimal digits that is
+not all noughts, read as a number, the last because in an ID made as systemd
+makes one those are random throughout — which the machine keeps on its ESP
+([Q-130](atomos-init.md#the-machines-id)) and systemd places in
+`/etc/machine-id` before any unit runs.
+
+`atomos-pools hostid`, which `atomos-zfs-hostid.service` runs at every start
+before any pool is created or imported ([storage](../modules/storage.md)),
+writes it to `/etc/hostid`, four bytes in the machine's own order, as
+`sethostid(3)` writes it, and says so on its standard output:
+
+```
+the host ID is e5f60718, of the machine ID
+```
+
+**A unit of its own, not the ARC's.** The ARC's most is written by
+`atomos-zfs-arc.service`, of the same program, and the host ID could have
+been a second step of it. It is not: each unit does one thing and may write
+one path, the host ID's needs no order after ZFS's module is loaded where
+the ARC's does, and a failure of the one leaves the other written.
+
+**The file, which every reader reads.** OpenZFS's module reads `/etc/hostid`
+where its parameter `spl_hostid` holds none (`zone_get_hostid`), and its
+programs read the module's answer, `/proc/sys/kernel/spl/hostid` — or,
+where they are not shown `/proc/sys`, as no unit of atomos's that runs
+`zpool` is (`ProcSubset=pid`), the file itself (`get_system_hostid`). Given
+to the parameter alone, the host ID was the module's and not those units':
+`zpool status` said the pool just created was another system's
+("Mismatch between pool hostid and system hostid"), and the import at the
+next start refused it ("pool was previously in use from another system"),
+in QEMU on 2026-12-25. The image lays `/etc/hostid` empty — no host ID to
+OpenZFS, which reads four bytes or none, while the C library's
+`gethostid(3)` makes one of the host's address instead —
+so that the unit is granted that one file of `/etc` to write, and nothing
+else. Until 2026-12-25 `atomos-init` wrote it before systemd; only a pool
+needs the host ID, and a unit before the pools is where that belongs (the
+makeshift list's B4-07).
+
+A machine ID that cannot be read, or holds none, and a file that cannot be
+written give no host ID: said at the journal's error level, and the unit
+fails. Its failure needs no import ordered to fail with it: OpenZFS without
+a host ID imports no pool another host ID had last, and the creation refuses
+a machine without one (above).
+
+**A machine ID made for the boot.** A machine whose ID could not be kept on
+its ESP runs with one systemd made for the boot, and is given the host ID of
+that. It creates and imports no pool of itself, as its ESP, where the list of
+members and the GUIDs are, is not mounted. A pool a person imports by hand on
+that boot, with `zpool import -f`, carries that boot's host ID in its
+labels, and at the next start — the machine's own ID back, and so its own
+host ID — the machine's import, which never forces, refuses it as another
+system's. Before 2026-12-25 such a boot had no host ID, and the labels none.
+The way out is the one for a pool another machine had last
+([storage](../modules/storage.md)): at that next start the pool is imported
+once by hand with `zpool import -f`, which writes the machine's own host ID
+into its labels, and the machine's own import takes it at every start after.
+A pool exported with `zpool export` before the boot that imported it ends is
+imported at the next start without it.
+
+**Claimed** where the machine has a pool: `storage:hostid`, the C library's
+`hostid` and the host ID OpenZFS's module says it holds against the machine
+ID's group, broken by another host ID in the file for a moment
+([`storage`](../modules/storage.md)); and every claim of a pool's health,
+which `zpool` answers in its units.
+
 ## How it is proven
 
 Against a machine of files — a sysfs and a `/dev` of the test's own — in
@@ -165,7 +237,19 @@ every malformed list refused, in `src/configuration.rs`; the record read,
 written, a line cut short written over, in `src/record.rs`; the list of
 members read, every malformed one refused, in `src/members.rs`; and the list
 the `vm` target and `atomos test` write read back as this reads it, in
-`crates/atomos-image/tests/disk.rs` and `atomos test`'s stand-ins. The readers of a
+`crates/atomos-image/tests/disk.rs` and `atomos test`'s stand-ins. The host
+ID, in `src/hostid.rs`: the rule and that it is never nought, by partition
+and property tests; the file written as `gethostid(3)` reads it, the empty
+one read as none; each way none is written, said. The C library itself reads
+back what `atomos-pools` writes, a group whose highest bit is set among the
+machine IDs, in `crates/atomos-pools/tests/hostid.rs` (an oracle). The unit and the empty
+file, in `crates/atomos-modules/tests/storage.rs`, and the unit under its
+exposure ceiling by `systemd-analyze security`. On a running machine, the
+claim with its breaker; the pool's label, read off its member by `zdb`,
+carrying the host ID (`pools::a_machine_with_a_pool_loads_the_openzfs_its_build_signed`);
+and the pool imported at the start after its creation
+(`pools::a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start`).
+The readers of a
 table's entries, a member's name, the labels, their configuration, the
 signatures, the arguments and the record are fuzzed
 (`fuzz/targets/read_esp.rs`). What it is linked against is held by
