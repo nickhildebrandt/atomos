@@ -566,12 +566,13 @@ fn instance(project: &crate::reading::Resolution) -> Result<(String, String), Er
     Ok((read.name.value.clone(), domain))
 }
 
-/// Each of `keys` made anew for `project`: into its vault, opened with the
-/// administrator's key ([`crate::vault::opened_as_read`]) and written once,
-/// and its public part into the project's keys, in place of whatever is
-/// there. Answers each
-/// public file, in the order of `keys` -- none for a key that has no public
-/// part.
+/// Each of `keys` made anew for `project`, whose vault `guard` holds: into
+/// the vault, opened through the guard with the administrator's key
+/// `administrator` and held to the project as the command read it
+/// ([`crate::vault::Guard::opened_as_read`]), and written once, and its
+/// public part into the project's keys, in place of whatever is there.
+/// Answers each public file, in the order of `keys` -- none for a key that
+/// has no public part.
 ///
 /// # Errors
 ///
@@ -580,17 +581,17 @@ fn instance(project: &crate::reading::Resolution) -> Result<(String, String), Er
 /// that cannot be written.
 pub(crate) fn renewed(
     project: &crate::reading::Resolution,
+    guard: &mut crate::vault::Guard,
     keys: &[Key],
-    asking: &crate::vault::Asking,
+    administrator: &atomos_vault::administrator::PrivateKey,
 ) -> Result<Vec<PathBuf>, Error> {
-    let path = crate::vault::beside(project.file());
     let directory = crate::material::beside(project.file());
     let entries = keys
         .iter()
         .map(|key| key.entry.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let mut vault = crate::vault::opened_as_read(project, asking)?;
+    let mut vault = guard.opened_as_read(project, administrator)?;
     let mut public = Vec::with_capacity(keys.len());
     for key in keys {
         let (secret, shown) = key.made(project, &vault)?;
@@ -599,8 +600,9 @@ pub(crate) fn renewed(
             .context("putting it in")?;
         public.push(shown);
     }
-    crate::vault::write_project(&path, &vault)
-        .with_context(|| format!("keeping {entries} in {}", path.display()))?;
+    guard
+        .write(&vault)
+        .with_context(|| format!("keeping {entries} in {}", guard.path().display()))?;
     keys.iter()
         .zip(public)
         .map(|(key, shown)| {
@@ -621,7 +623,7 @@ pub(crate) struct Made {
 }
 
 /// Of `wanted`, what the vault of `project` still lacks, made under the
-/// vault's lock ([`crate::vault::locked`]): read again
+/// vault's guard ([`crate::vault::Guard`]): read again
 /// once the lock is held, so that what another build made meanwhile is found
 /// rather than made a second time -- two roots would be one machine serving
 /// under the one and another trusting the other. Each key made, with its
@@ -629,25 +631,21 @@ pub(crate) struct Made {
 ///
 /// # Errors
 ///
-/// What [`missing`] and [`renewed`] refuse, and a lock another holds past
-/// [`crate::vault::LOCK_WAIT`].
+/// What [`missing`] and [`renewed`] refuse, the administrator's key not
+/// opened, and a lock another holds past its wait.
 fn made_under_lock(
     project: &crate::reading::Resolution,
     keys: &Path,
     wanted: Vec<Key>,
     asking: &crate::vault::Asking,
 ) -> Result<Vec<(Key, PathBuf)>, Error> {
-    let vault = crate::vault::beside(project.file());
-    let _lock = crate::vault::locked(
-        &vault,
-        crate::vault::LOCK_WAIT,
-        &atomos_monotonic::Monotonic,
-    )?;
-    let still = missing(&vault, keys, wanted)?;
+    let administrator = crate::vault::administrator_key(asking)?;
+    let mut guard = crate::vault::Guard::taken(project.file())?;
+    let still = missing(guard.path(), keys, wanted)?;
     if still.is_empty() {
         return Ok(Vec::new());
     }
-    let files = renewed(project, &still, asking)?;
+    let files = renewed(project, &mut guard, &still, &administrator)?;
     Ok(still.into_iter().zip(files).collect())
 }
 
@@ -829,7 +827,7 @@ mod tests {
         rotations, told,
     };
     use crate::command_line::arguments::Rotated;
-    use crate::vault::Asking;
+    use crate::vault::{Asking, Guard};
 
     /// A project of one router with a domain, in a directory of its own, and
     /// its vault, empty, with an asker holding the key it is encrypted to.
@@ -850,7 +848,10 @@ mod tests {
         vault
             .anchored(&crate::vault::anchor_now(&project).expect("an anchor"))
             .expect("anchored");
-        crate::vault::write_project(&crate::vault::beside(&project), &vault).expect("written");
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&vault)
+            .expect("written");
         (temporary, project, Asking::holding(key.clone()), key)
     }
 
@@ -867,7 +868,7 @@ mod tests {
 
     #[test]
     fn what_the_vault_lacks_is_made_into_it_and_beside_the_keys_once() {
-        let (_at, project, passphrase, key) = a_project();
+        let (_at, project, _, key) = a_project();
         let vault = crate::vault::beside(&project);
         let keys = crate::material::beside(&project);
         let wanted = vec![Key::root(), Key::access("vpn"), Key::root()];
@@ -875,7 +876,13 @@ mod tests {
         // Each once, though asked twice.
         let lacking = missing(&vault, &keys, wanted.clone()).expect("read");
         assert_eq!(lacking, [Key::root(), Key::access("vpn")]);
-        let files = renewed(&as_read(&project), &lacking, &passphrase).expect("made");
+        let files = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &lacking,
+            &key,
+        )
+        .expect("made");
         assert_eq!(
             files,
             [keys.join(CA_ROOT_FILE), keys.join("wireguard-vpn.pub")]
@@ -895,7 +902,7 @@ mod tests {
 
     #[test]
     fn a_backup_s_keys_are_ssh_pairs_with_their_public_halves_beside() {
-        let (_at, project, passphrase, key) = a_project();
+        let (_at, project, _, key) = a_project();
         let keys = crate::material::beside(&project);
         let wanted = vec![
             Key::backup("backup_host_files".to_owned(), "a host key".to_owned()),
@@ -905,7 +912,13 @@ mod tests {
             missing(&crate::vault::beside(&project), &keys, wanted.clone()).expect("read"),
             wanted
         );
-        let files = renewed(&as_read(&project), &wanted, &passphrase).expect("made");
+        let files = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &wanted,
+            &key,
+        )
+        .expect("made");
         assert_eq!(
             files,
             [
@@ -1173,10 +1186,11 @@ mod tests {
     fn a_vault_that_cannot_be_written_is_said_with_the_entries_it_was_to_keep() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let (at, project, passphrase, _) = a_project();
+        let (at, project, _, key) = a_project();
+        let mut guard = Guard::taken(&project).expect("taken");
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
-        let refused = renewed(&as_read(&project), &[Key::root()], &passphrase);
+        let refused = renewed(&as_read(&project), &mut guard, &[Key::root()], &key);
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o700))
             .expect("writable again");
         let said = format!("{:#}", refused.expect_err("refused"));
@@ -1185,7 +1199,7 @@ mod tests {
 
     #[test]
     fn a_root_needs_the_domain_it_vouches_for() {
-        let (_at, project, passphrase, _) = a_project();
+        let (_at, project, _, key) = a_project();
         std::fs::write(
             &project,
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
@@ -1194,7 +1208,13 @@ mod tests {
         .expect("a project without a domain");
         let said = format!(
             "{:#}",
-            renewed(&as_read(&project), &[Key::root()], &passphrase).expect_err("refused")
+            renewed(
+                &as_read(&project),
+                &mut Guard::taken(&project).expect("taken"),
+                &[Key::root()],
+                &key
+            )
+            .expect_err("refused")
         );
         assert!(said.contains("write `domain:` first"), "{said}");
     }
@@ -1356,10 +1376,15 @@ mod tests {
         }
         // Made into the vault, its servers' authority beside the keys, and
         // read back as the authorities it is.
-        let (_at, project, passphrase, key) = a_project();
+        let (_at, project, _, key) = a_project();
         let keys = crate::material::beside(&project);
-        let files =
-            renewed(&as_read(&project), &[Key::cluster("berlin")], &passphrase).expect("made");
+        let files = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &[Key::cluster("berlin")],
+            &key,
+        )
+        .expect("made");
         assert_eq!(files, [keys.join("k3s-berlin-ca.crt")]);
         let servers = std::fs::read_to_string(&files[0]).expect("the authority");
         let opened = opened(&crate::vault::beside(&project), &key);
@@ -1372,7 +1397,13 @@ mod tests {
             entry: "nothing".to_owned(),
             ..Key::cluster("berlin")
         };
-        let refused = renewed(&as_read(&project), &[nameless], &passphrase).expect_err("no site");
+        let refused = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &[nameless],
+            &key,
+        )
+        .expect_err("no site");
         assert!(
             atomos_error::said(refused.as_ref()).contains("a cluster's entry names its site"),
             "{}",
@@ -1419,12 +1450,13 @@ mod tests {
 
     #[test]
     fn a_machine_s_telemetry_certificate_is_its_chain_and_the_key_it_certifies() {
-        let (_at, project, passphrase, key) = a_project();
+        let (_at, project, _, key) = a_project();
         let keys = crate::material::beside(&project);
         let files = renewed(
             &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
             &[Key::root(), Key::telemetry("gw")],
-            &passphrase,
+            &key,
         )
         .expect("made");
         assert_eq!(
@@ -1467,9 +1499,14 @@ mod tests {
 
     #[test]
     fn a_telemetry_certificate_is_not_issued_without_the_root_in_the_vault() {
-        let (_at, project, passphrase, _) = a_project();
-        let refused =
-            renewed(&as_read(&project), &[Key::telemetry("gw")], &passphrase).expect_err("refused");
+        let (_at, project, _, key) = a_project();
+        let refused = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &[Key::telemetry("gw")],
+            &key,
+        )
+        .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains("the internal CA's root, which issues it, is not in the vault"),
@@ -1479,12 +1516,18 @@ mod tests {
 
     #[test]
     fn a_held_telemetry_certificate_is_issued_again_within_thirty_days_of_its_end() {
-        let (_at, project, passphrase, _) = a_project();
+        let (_at, project, _, key) = a_project();
         let vault = crate::vault::beside(&project);
         let keys = crate::material::beside(&project);
         let file = keys.join("telemetry-gw.crt");
         let wanted = vec![Key::root(), Key::telemetry("gw")];
-        renewed(&as_read(&project), &wanted, &passphrase).expect("made");
+        renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &wanted,
+            &key,
+        )
+        .expect("made");
         // A year ahead, it is kept, and so is the root.
         assert_eq!(missing(&vault, &keys, wanted.clone()).expect("read"), []);
         // A certificate in the file that ends in `days`, from an hour ago.
@@ -1519,17 +1562,29 @@ mod tests {
             ["telemetry_gw"]
         );
         // Issued again, from the root the vault holds, it is kept.
-        renewed(&as_read(&project), &[Key::telemetry("gw")], &passphrase).expect("issued again");
+        renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &[Key::telemetry("gw")],
+            &key,
+        )
+        .expect("issued again");
         assert_eq!(missing(&vault, &keys, wanted).expect("read"), []);
     }
 
     #[test]
     fn a_telemetry_certificate_s_file_that_holds_none_is_said_with_its_path() {
-        let (_at, project, passphrase, _) = a_project();
+        let (_at, project, _, key) = a_project();
         let vault = crate::vault::beside(&project);
         let keys = crate::material::beside(&project);
         let wanted = vec![Key::root(), Key::telemetry("gw")];
-        renewed(&as_read(&project), &wanted, &passphrase).expect("made");
+        renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &wanted,
+            &key,
+        )
+        .expect("made");
         let file = keys.join("telemetry-gw.crt");
         std::fs::write(&file, "not a certificate\n").expect("written");
         let refused = missing(&vault, &keys, wanted).expect_err("refused");
@@ -1635,12 +1690,18 @@ mod tests {
             let keys = super::needed(member);
             assert!(keys.contains(&Key::pair_authority("gw")), "{keys:?}");
         }
-        let (_at, project, passphrase, key) = a_project();
+        let (_at, project, _, key) = a_project();
         let keys = crate::material::beside(&project);
         let wanted = vec![Key::pair_authority("gw"), Key::pair_authority("gw")];
         let lacking = missing(&crate::vault::beside(&project), &keys, wanted).expect("read");
         assert_eq!(lacking, [Key::pair_authority("gw")]);
-        let files = renewed(&as_read(&project), &lacking, &passphrase).expect("made");
+        let files = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &lacking,
+            &key,
+        )
+        .expect("made");
         assert_eq!(files, [keys.join("pair-gw.crt")]);
         let opened = opened(&crate::vault::beside(&project), &key);
         let authority = atomos_vault::authority::Root::read(

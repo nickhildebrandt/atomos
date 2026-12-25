@@ -335,6 +335,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 &config,
                 (&words[0], mail.as_deref()),
                 *sign_commits,
+                None,
                 &asking,
                 output,
             )
