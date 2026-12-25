@@ -24,7 +24,7 @@ mod sink;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{self, BufReader};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -624,12 +624,12 @@ mod tests {
     use atomos_archive::zip;
 
     use super::sink::{self, Holder, Meta, writer_error};
-    use super::{beside, copy_failed, relink, settle, source_file, synced_folder, written};
+    use super::{beside, copy_failed, relink, source_file, written};
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
     use crate::path::EntryPath;
-    use crate::register::{self, Partial, Register, SUFFIX};
+    use crate::register::{Partial, Register};
     use crate::sources::{self, Addition, AdditionKind};
     use crate::time::Utc;
 
