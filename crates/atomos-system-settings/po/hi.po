@@ -209,6 +209,9 @@ msgstr "जुड़ रहा है"
 msgid "Disabled"
 msgstr "अक्षम"
 
+msgid "Cable unplugged"
+msgstr "केबल अनप्लग किया गया"
+
 msgid "Status unknown"
 msgstr "स्थिति अज्ञात"
 

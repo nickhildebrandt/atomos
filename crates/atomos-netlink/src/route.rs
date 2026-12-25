@@ -81,7 +81,12 @@ pub struct KernelLink {
     /// Whether it is administratively up (`IFF_UP`).
     pub up: bool,
     /// Whether its carrier is on (`IFF_LOWER_UP`): the driver's word that
-    /// its physical layer is up.
+    /// its physical layer is up -- a cable plugged in with a partner at its
+    /// other end, an access point associated. The kernel sets the flag only
+    /// for a running link with its carrier (`dev_get_flags`), which is what
+    /// every reader asks. The attribute `IFLA_CARRIER` is not read: it says
+    /// the carrier of a link that is down too, which nothing may act on,
+    /// and one link has one carrier.
     pub carrier: bool,
     /// Its operational state (`IFLA_OPERSTATE`, RFC 2863's `ifOperStatus`),
     /// as the kernel's link watch last wrote it; unknown where the kernel
@@ -946,6 +951,22 @@ mod tests {
                 up && carrier && !documented && !settled
             );
         }
+    }
+
+    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_link_that_is_down_has_no_carrier_whatever_the_attribute_says() {
+        // Partition: up with its lower layer, up without, and down with
+        // the attribute on -- the case `IFLA_CARRIER` alone would call a
+        // carrier (rtnetlink(7)); the flag `IFF_LOWER_UP` is the one word.
+        let carrier = |flags: LinkFlags, attribute: u8| {
+            let mut message = named("eth0", vec![LinkAttribute::Carrier(attribute)]);
+            message.header.flags = flags;
+            link(&message).expect("a link").carrier
+        };
+        assert!(carrier(LinkFlags::Up | LinkFlags::LowerUp, 1));
+        assert!(!carrier(LinkFlags::Up, 0));
+        assert!(!carrier(LinkFlags::empty(), 1), "down, the attribute on");
     }
 
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.

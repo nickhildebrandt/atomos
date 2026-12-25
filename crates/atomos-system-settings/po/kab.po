@@ -216,6 +216,9 @@ msgstr "Tuqqna ɣer"
 msgid "Disabled"
 msgstr "Yensa"
 
+msgid "Cable unplugged"
+msgstr "Agatu yettwakkes"
+
 msgid "Status unknown"
 msgstr "Addad arusin"
 

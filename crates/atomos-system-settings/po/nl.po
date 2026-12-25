@@ -216,6 +216,9 @@ msgstr "Verbinden"
 msgid "Disabled"
 msgstr "Uitgeschakeld"
 
+msgid "Cable unplugged"
+msgstr "Kabel niet verbonden"
+
 msgid "Status unknown"
 msgstr "Onbekende status"
 

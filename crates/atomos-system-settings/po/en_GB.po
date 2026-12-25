@@ -215,6 +215,9 @@ msgstr "Connecting"
 msgid "Disabled"
 msgstr "Disabled"
 
+msgid "Cable unplugged"
+msgstr "Cable unplugged"
+
 msgid "Status unknown"
 msgstr "Status unknown"
 

@@ -209,6 +209,9 @@ msgstr "დაკავშირება"
 msgid "Disabled"
 msgstr "გამორთული"
 
+msgid "Cable unplugged"
+msgstr "კაბელი გამოერთებულია"
+
 msgid "Status unknown"
 msgstr "სტატუსი უცნობია"
 

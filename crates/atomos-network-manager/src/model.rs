@@ -159,8 +159,19 @@ pub struct LinkObject {
     pub managed: bool,
     /// Whether it is administratively up.
     pub up: bool,
+    /// Whether it has a carrier, as the kernel says it (`IFF_LOWER_UP`,
+    /// rtnetlink(7)): up, with a cable plugged in and a partner at its
+    /// other end, a radio associated; a link that is down has none. A
+    /// driver that does not track a carrier keeps it on; none is where the
+    /// kernel does not have the link. Read at every look, never inferred --
+    /// not from `up`, which is the administrative state, nor from
+    /// addresses, which the kernel keeps on a link that lost its carrier.
+    pub carrier: Option<bool>,
     /// The bond or bridge it is in.
     pub master: Option<String>,
+    /// The link it is on, for a VLAN device or a macvlan link: the plan's
+    /// for a link it declares, the kernel's for one it does not.
+    pub parent: Option<String>,
     /// Its state.
     pub state: LinkState,
     /// The addresses the kernel holds on it.
@@ -684,7 +695,14 @@ fn links(
                 kind: link_word(&link.kind).to_owned(),
                 managed: true,
                 up: found.is_some_and(|found| found.up),
+                carrier: found.map(|found| found.carrier),
                 master: link.master.as_ref().map(ToString::to_string),
+                parent: match &link.kind {
+                    LinkKind::Vlan { parent, .. } | LinkKind::Macvlan { parent, .. } => {
+                        Some(parent.to_string())
+                    }
+                    _ => None,
+                },
                 state,
                 addresses: held_on(observed, index)
                     .iter()
@@ -705,10 +723,20 @@ fn links(
                 kind: kernel_word(&link.kind),
                 managed: false,
                 up: link.up,
+                carrier: Some(link.carrier),
                 master: link
                     .master
                     .and_then(|master| observed.indexed(master))
                     .map(|master| master.name.clone()),
+                // `IFLA_LINK` names a VLAN's or a macvlan link's parent, and
+                // of other kinds something else (a pair's other end).
+                parent: match link.kind {
+                    KernelKind::Vlan { .. } | KernelKind::Macvlan { .. } => link
+                        .parent
+                        .and_then(|parent| observed.indexed(parent))
+                        .map(|parent| parent.name.clone()),
+                    _ => None,
+                },
                 state: LinkState::Foreign,
                 addresses: held_on(observed, Some(link.index))
                     .iter()

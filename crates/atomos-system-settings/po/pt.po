@@ -212,6 +212,9 @@ msgstr "A ligar"
 msgid "Disabled"
 msgstr "Desativado"
 
+msgid "Cable unplugged"
+msgstr "Cabo desligado"
+
 msgid "Status unknown"
 msgstr "Estado desconhecido"
 

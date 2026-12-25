@@ -210,6 +210,9 @@ msgstr "ချိတ်ဆက်နေသည်"
 msgid "Disabled"
 msgstr "ပိတ်ထားသည်"
 
+msgid "Cable unplugged"
+msgstr "ကြိုးမတပ်ထားပါ။"
+
 msgid "Status unknown"
 msgstr "အခြေအနေမသိ"
 
