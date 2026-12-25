@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Sixteen rules
+//! ## The rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -52,6 +52,28 @@
 //! system, so one that is here came with a package somebody asked for --
 //! which is named, since that is the line to change. Debian says what a log
 //! daemon is: every one provides `system-log-daemon`.
+//!
+//! **A stream no journal reads** (STD-DIAG-04). What a service says on its
+//! standard output and its standard error reaches the journal (CONTRIBUTING
+//! section 12d) -- a copy in the kernel's log buffer or on the console
+//! beside it or not -- unless the stream is the one its standard input is,
+//! a conversation: a program a person types into, at a terminal, or one a
+//! peer speaks with, over the connection systemd hands it. Nowhere, a file
+//! of its own, and a terminal or a connection its input is not are none of
+//! those; the journal's own daemon, whose words cannot go through itself,
+//! sends them nowhere and says them to the kernel's log buffer it reads
+//! back. Every service unit of the image, the machine's manager's and a
+//! person's, of any writer's, a template among them, with every drop-in
+//! over it, is read as systemd reads it, with the defaults its manager's
+//! configuration gives what the unit leaves unsaid (`units::Streams`): a
+//! package that changes `DefaultStandardOutput=` changes every unit that
+//! says nothing. A unit of atomos's, or of a package one of its modules or
+//! Debian's base brings, is refused; one of a package the person alone
+//! added is the person's own choice, told as a warning that names the
+//! lines and the drop-in that mends it, and never mended behind their back
+//! (CONTRIBUTING section 12d, amended 2026-12-25). The build asks it
+//! beside [`fit_to_ship`], which knows nothing of who asked for what
+//! ([`every_service_logs_to_the_journal`]).
 //!
 //! **A service that starts what the image does not have.** A unit written for
 //! this machine starts a program by its path, and a path nothing in the tree
@@ -163,15 +185,20 @@
 //! named.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
-//! an image to ship with a note attached.
+//! an image to ship with a note attached. What is the person's own -- a
+//! package the project alone adds -- is told instead, as the journal's
+//! rule tells it.
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
+use atomos_config::schema::Config;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
+use atomos_config::warnings::{self, Warning};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
-use crate::units::{Loaded, SHIPPED, WRITTEN, services};
+use crate::plan::Plan;
+use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, services_of};
 
 /// What the beginning of a private key looks like, whoever wrote it.
 ///
@@ -302,6 +329,30 @@ pub enum Carries {
         /// Why it does not.
         #[source]
         why: status::Error,
+    },
+
+    /// A service whose standard output or standard error leads where no
+    /// journal reads it.
+    #[error(
+        "{unit:?} in the finished image sends its {stream} {lead} by {by}, where no journal \
+         reads it, and everything an atomos machine runs logs to the journal (CONTRIBUTING \
+         section 12d, STD-DIAG-04). A service's output and errors lead to the journal -- \
+         systemd's default, which the unit, its drop-ins and its manager's \
+         DefaultStandardOutput= and DefaultStandardError= leave as it is -- or, for a program a \
+         person types into or a peer speaks with, to the stream its standard input is. A unit \
+         of atomos's is written by the unit builder, which says so; a package's is turned to \
+         the journal by a drop-in of the module that installs the package"
+    )]
+    Unlogged {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// `standard output` or `standard error`.
+        stream: &'static str,
+        /// Where it leads instead.
+        lead: Unread,
+        /// The lines that lead it there, each `key=value in file`, in the
+        /// order they are followed.
+        by: String,
     },
 
     /// A service that starts a program the image does not have.
@@ -543,6 +594,31 @@ pub enum Carries {
     },
 }
 
+/// Where a service's stream leads that no journal reads
+/// ([`Carries::Unlogged`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
+    /// Nowhere: `null`, said or followed to it.
+    Nowhere,
+    /// A file of its own, by its path.
+    File(String),
+    /// A terminal its input is not.
+    Terminal,
+    /// A connection its input is not.
+    Connection,
+}
+
+impl std::fmt::Display for Unread {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Nowhere => formatter.write_str("nowhere (null)"),
+            Self::File(path) => write!(formatter, "to a file of its own, {path}"),
+            Self::Terminal => formatter.write_str("to a terminal its standard input is not"),
+            Self::Connection => formatter.write_str("to a connection its standard input is not"),
+        }
+    }
+}
+
 /// Look through the finished tree for what must not be in it.
 ///
 /// # Errors
@@ -638,6 +714,266 @@ fn shipped_by(image: &Rootfs, path: &str) -> Option<String> {
                 .any(|line| line == listed)
                 .then(|| package.to_owned())
         })
+}
+
+/// Who asked for the packages of an image: the person, by the project's
+/// `packages`, and atomos, by every other step of the build that installs
+/// one by name -- a module's -- or by Debian's base, which every image
+/// holds (CONTRIBUTING section 12d: a package of the person's alone is told,
+/// one of atomos's is refused).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Asked<'a> {
+    /// The project's `packages`, each once, in its order.
+    pub person: Vec<&'a str>,
+    /// What every other step installs by name.
+    pub atomos: Vec<&'a str>,
+}
+
+impl<'a> Asked<'a> {
+    /// Who asked for what `plan` installs, of `config`: the one step that
+    /// installs the project's `packages` names each of them once, so a
+    /// name any other step installs as well is atomos's too (as
+    /// [`crate::disabled`] counts it).
+    #[must_use]
+    pub fn of(config: &'a Config, plan: &'a Plan) -> Self {
+        // Each once: the configuration refuses a name it lists twice.
+        let person: Vec<&str> = config
+            .packages
+            .iter()
+            .map(|package| package.value.as_str())
+            .collect();
+        let mut atomos: Vec<&str> = plan
+            .steps
+            .iter()
+            .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
+            .collect();
+        for name in &person {
+            if let Some(at) = atomos.iter().position(|installed| installed == name) {
+                atomos.remove(at);
+            }
+        }
+        Self { person, atomos }
+    }
+}
+
+/// Every service unit of `image`, the machine's manager's and a person's
+/// -- of any writer's, a template among them, with every drop-in over it,
+/// and its manager's defaults for what it leaves unsaid -- sends its
+/// standard output and its standard error to the journal, or to the
+/// terminal or the connection its standard input is (CONTRIBUTING section
+/// 12d), or is a unit of a package only the person asked for, `asked`
+/// saying who asked for what: that one the build tells rather than
+/// refuses. What the build asks of the finished image beside
+/// [`fit_to_ship`].
+///
+/// Verifies: REQ-BUILD-13, STD-DIAG-04, class P: the build refuses to
+/// make an image that holds a service of atomos's whose stream no journal
+/// reads, held to a model of how systemd reads its units, so no image that
+/// ships holds one.
+///
+/// # Errors
+///
+/// [`Carries::Unlogged`], naming the first such unit of atomos's -- the
+/// machine's before a person's, each in the order of their names -- and
+/// its standard output before its standard error; [`Carries::Database`],
+/// for a dpkg database that does not read where a unit is to be judged by
+/// its package.
+pub fn every_service_logs_to_the_journal(
+    image: &Rootfs,
+    asked: &Asked<'_>,
+) -> Result<Vec<Warning>, Carries> {
+    let mut found = Vec::new();
+    for manager in Manager::BOTH {
+        let defaults = crate::units::defaults(image, manager);
+        for unit in &services_of(image, manager) {
+            let streams = unit.streams(&defaults);
+            for (stream, key, output, by) in [
+                (
+                    "standard output",
+                    "StandardOutput",
+                    &streams.output,
+                    &streams.output_by,
+                ),
+                (
+                    "standard error",
+                    "StandardError",
+                    &streams.error,
+                    &streams.error_by,
+                ),
+            ] {
+                let name = unit.path.rsplit('/').next().unwrap_or_default();
+                // Errors that follow the output where it leads are the
+                // output's finding: one line mends both.
+                let follows = stream == "standard error"
+                    && streams.error == streams.output
+                    && streams.error_by.ends_with(&streams.output_by)
+                    && !streams.output_by.is_empty();
+                match unread(&streams.input, output).filter(|_| !follows) {
+                    // The journal's own daemon, and only its words that go
+                    // nowhere.
+                    Some(Unread::Nowhere) if THE_JOURNAL.contains(&name) => {}
+                    Some(lead) => {
+                        found.push((unit.path.clone(), manager, stream, key, lead, said_by(by)));
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    let alone = the_person_s_alone(image, asked)?;
+    let owners = owners(image, found.iter().map(|(unit, ..)| unit.as_str()));
+    let mut told = Vec::new();
+    for (unit, manager, stream, key, lead, by) in found {
+        match owners.get(&unit).filter(|package| alone.contains(*package)) {
+            Some(package) => told.push(Warning::new(
+                &warnings::STREAM_PAST_THE_JOURNAL,
+                told_of(&unit, package, manager, (stream, key), &lead, &by),
+            )),
+            None => {
+                return Err(Carries::Unlogged {
+                    unit,
+                    stream,
+                    lead,
+                    by,
+                });
+            }
+        }
+    }
+    Ok(told)
+}
+
+/// What the warning of a unit of `package`, a package the person alone
+/// asked for, says: the unit, the stream, where it leads and the lines
+/// that lead it there, what is lost, and the drop-in that sends it to the
+/// journal -- `key` the stream's setting.
+fn told_of(
+    unit: &str,
+    package: &str,
+    manager: Manager,
+    (stream, key): (&str, &str),
+    lead: &Unread,
+    by: &str,
+) -> String {
+    let name = unit.rsplit('/').next().unwrap_or_default();
+    let directory = match manager {
+        Manager::System => "/etc/systemd/system",
+        Manager::User => "/etc/systemd/user",
+    };
+    format!(
+        "{unit:?} of {package}, which the project's `packages` brings, sends its {stream} \
+         {lead} by {by}: what it says there is in no journal, and the machine's logs and \
+         `journalctl -u {name}` hold none of it. A drop-in {directory}/{name}.d/journal.conf \
+         holding `[Service]` and `{key}=journal` sends it to the journal"
+    )
+}
+
+/// The lines that lead a stream where it leads, as a finding names them:
+/// each `key=value in file`, in the order they are followed. A stream no
+/// journal reads always has one: systemd's own defaults lead to the
+/// journal, so only a line leads anywhere else.
+fn said_by(lines: &[crate::units::Line]) -> String {
+    lines
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", then ")
+}
+
+/// The packages on the disk only the person asked for: those the
+/// project's `packages` bring -- each, and what it depends on, transitively
+/// -- that neither another step's nor Debian's base brings, the base every
+/// package `Essential: yes` or `Priority: required` (as
+/// [`crate::resolve::root`] takes it).
+fn the_person_s_alone(
+    image: &Rootfs,
+    asked: &Asked<'_>,
+) -> Result<std::collections::BTreeSet<String>, Carries> {
+    let database = |why| Carries::Database { why };
+    let text = String::from_utf8_lossy(image.read(status::PATH).unwrap_or_default()).into_owned();
+    let packages = status::read(&text).map_err(database)?;
+    let base = packages.iter().filter(|package| {
+        package.status.state.files_on_disk()
+            && (package.simple("Essential") == Some("yes")
+                || package.simple("Priority") == Some("required"))
+    });
+    let atomos: Vec<&str> = asked
+        .atomos
+        .iter()
+        .copied()
+        .chain(base.map(|package| package.name))
+        .collect();
+    let theirs = crate::disabled::brought_by(image, &atomos).map_err(database)?;
+    Ok(crate::disabled::brought_by(image, &asked.person)
+        .map_err(database)?
+        .into_keys()
+        .filter(|package| !theirs.contains_key(package))
+        .collect())
+}
+
+/// The package each of `units` is of, by the lists of their files dpkg
+/// keeps, each by its path as the image keys it (`/` and its path); a unit
+/// no package lists is atomos's own, written by the build. A package
+/// listing a file under `/lib` names the one under `/usr/lib` it is, as
+/// Debian's merged `/usr` lays it.
+fn owners<'a>(
+    image: &Rootfs,
+    units: impl Iterator<Item = &'a str>,
+) -> std::collections::BTreeMap<String, String> {
+    let wanted: std::collections::BTreeSet<&str> = units.collect();
+    let mut owners = std::collections::BTreeMap::new();
+    let lists = "var/lib/dpkg/info/";
+    for (path, entry) in image
+        .entries()
+        .range(lists.to_owned()..)
+        .take_while(|(path, _)| path.starts_with(lists))
+    {
+        let (Some(listed), Content::File(list)) =
+            (path[lists.len()..].strip_suffix(".list"), &entry.content)
+        else {
+            continue;
+        };
+        let package = listed.split(':').next().unwrap_or(listed);
+        for line in String::from_utf8_lossy(list).lines() {
+            let merged = line
+                .strip_prefix("/lib/")
+                .map(|rest| format!("/usr/lib/{rest}"));
+            for file in [Some(line.to_owned()), merged].into_iter().flatten() {
+                if wanted.contains(file.as_str()) {
+                    owners.entry(file).or_insert_with(|| package.to_owned());
+                }
+            }
+        }
+    }
+    owners
+}
+
+/// The journal's own daemon, by the names of its units: the machine's
+/// journal and a namespace's. What it says cannot go through itself, so
+/// its unit sends its streams nowhere and journald says its own words to
+/// the kernel's log buffer, which it reads back into the journal
+/// (systemd-journald.service(8)): the one service the rule of the journal
+/// is about rather than for -- for a stream that goes nowhere, and no
+/// other lead.
+const THE_JOURNAL: [&str; 2] = ["systemd-journald.service", "systemd-journald@.service"];
+
+/// Where a stream that leads to `output`, beside an input from `input`,
+/// goes unread by the journal; `None` where the journal reads it, or where
+/// it is the stream its input is -- the same terminal or connection, a
+/// conversation with a person or a peer. A file is never one: systemd
+/// holds a file to be no stream both ways (`service_fix_stdio`).
+fn unread(input: &Input, output: &Output) -> Option<Unread> {
+    match output {
+        Output::Journal => None,
+        Output::Terminal if *input == Input::Terminal => None,
+        Output::Connection(connection) if *input == Input::Connection(connection.clone()) => None,
+        Output::Terminal => Some(Unread::Terminal),
+        Output::Connection(_) => Some(Unread::Connection),
+        Output::File(path) => Some(Unread::File(path.clone())),
+        Output::Nowhere => Some(Unread::Nowhere),
+    }
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and
