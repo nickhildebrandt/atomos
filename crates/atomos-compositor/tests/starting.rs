@@ -26,7 +26,7 @@ use atomos_testkit::bus::{Bus, CLOSED};
 use atomos_testkit::timeout::Timeout;
 
 use common::keyboard::us;
-use common::logind::{FakeLogind, Keeping, seat, system_bus};
+use common::logind::{Keeping, LogindStandIn, seat, system_bus};
 use common::manager::{Answer, starter};
 use common::screen::headless;
 
@@ -280,7 +280,7 @@ fn a_bus_that_cannot_be_reached_is_said_at_error() {
 #[test]
 fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
     let system = system_bus();
-    let _logind = FakeLogind::start(&system, Keeping::default());
+    let _logind = LogindStandIn::start(&system, Keeping::default());
     let session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
     assert!(session.is_display_server());
     let bus = Bus::start("compositor-starting");
