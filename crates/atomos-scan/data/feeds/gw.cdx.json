@@ -190,13 +190,13 @@
     },
     {
       "type": "library",
-      "bom-ref": "package-busybox-static",
+      "bom-ref": "package-dbus",
       "supplier": {
         "name": "Debian"
       },
-      "name": "busybox-static",
-      "version": "1:1.37.0-6+b9",
-      "purl": "pkg:deb/debian/busybox-static@1%3A1.37.0-6%2Bb9?arch=amd64&distro=trixie",
+      "name": "dbus",
+      "version": "1.16.2-2",
+      "purl": "pkg:deb/debian/dbus@1.16.2-2?arch=amd64&distro=trixie",
       "pedigree": {
         "ancestors": [
           {
@@ -204,9 +204,9 @@
             "supplier": {
               "name": "Debian"
             },
-            "name": "busybox",
-            "version": "1:1.37.0-6",
-            "purl": "pkg:deb/debian/busybox@1%3A1.37.0-6?arch=source&distro=trixie",
+            "name": "dbus",
+            "version": "1.16.2-2",
+            "purl": "pkg:deb/debian/dbus@1.16.2-2?arch=source&distro=trixie",
             "properties": [
               {
                 "name": "atomos:relation",
@@ -215,13 +215,7 @@
             ]
           }
         ]
-      },
-      "properties": [
-        {
-          "name": "atomos:part",
-          "value": "initramfs"
-        }
-      ]
+      }
     },
     {
       "type": "library",

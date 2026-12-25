@@ -52,17 +52,13 @@ pub const TEST_PARTS: &str = "/usr/lib/atomos/test-parts";
 /// lays, so that no start makes it beside `/var` (STD-STRUCT-27).
 pub const ESP: &str = "/efi";
 
-/// The kernel parameter that opens the rescue shell (Q-094): read by
-/// `atomos-init`, on every test image's line.
-pub const RESCUE: &str = "atomos.rescue";
-
 /// The kernel parameter that asks for the breaking run (Q-230): the test
 /// daemon breaks what it asked, once it has, and asks again.
 pub const BREAK: &str = "atomos.break";
 
 #[cfg(test)]
 mod tests {
-    use super::{BREAK, COMMAND_LINE, ESP, RESCUE, TEST_LAYER, TEST_PARTS, WRITABLE_LAYER};
+    use super::{BREAK, COMMAND_LINE, ESP, TEST_LAYER, TEST_PARTS, WRITABLE_LAYER};
 
     /// Verifies: REQ-TESTIMAGE-2. Technique: exhaustive. Oracle: specification.
     ///
@@ -76,11 +72,8 @@ mod tests {
             assert!(!path.contains(char::is_whitespace), "{path}");
         }
         assert!(!TEST_LAYER.starts_with(COMMAND_LINE) && !COMMAND_LINE.starts_with(TEST_LAYER));
-        for word in [RESCUE, BREAK] {
-            assert!(word.starts_with("atomos."), "{word}");
-            assert!(!word.contains(char::is_whitespace), "{word}");
-        }
-        assert_ne!(RESCUE, BREAK);
+        assert!(BREAK.starts_with("atomos."), "{BREAK}");
+        assert!(!BREAK.contains(char::is_whitespace), "{BREAK}");
     }
 
     /// Verifies: STD-STRUCT-27. Technique: exhaustive. Oracle:
