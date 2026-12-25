@@ -259,6 +259,9 @@ fn answer_of(line: &str) -> Answer {
             Verdict::Failed => Answer::Failed(said.reason),
             Verdict::Unbuilt => Answer::Unbuilt(said.reason),
             Verdict::Unjudged => Answer::Unjudged(said.reason),
+            // Not asked: a case its suite skipped, by the suite's words, or
+            // a suite whose report held no case (decision 0277 §5).
+            Verdict::Skipped => Answer::Unasked(report::unasked(&said)),
             Verdict::Elsewhere => {
                 Answer::Unasked(format!("{}, and the prober did not ask it", said.reason))
             }

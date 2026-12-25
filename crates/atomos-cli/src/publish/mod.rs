@@ -211,6 +211,11 @@ pub(crate) struct Asked<'a> {
 /// Any does not hold, saying how the machine is updated instead.
 fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Error> {
     anyhow::ensure!(
+        config.target.value.delivered(),
+        "{name} is of the test world alone, and nothing is published to it: {}",
+        atomos_config::schema::TEST_WORLD_ALONE
+    );
+    anyhow::ensure!(
         config.device_of().is_none(),
         "{name} is a class, whose devices would answer with one key between them: it runs no \
          receiver, and nothing is pushed to it -- its devices take their versions by their \
@@ -2408,6 +2413,28 @@ mod tests {
             assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
             assert_eq!(machine.written(), []);
         }
+        // A machine of the test world alone, which nothing delivers
+        // (decision 0277 §5) -- and which no plane is on.
+        let project = Project::new();
+        let file = project.at.join("atomos.project.yaml");
+        let text = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, text.replace("plane: gw\n", "")).expect("no plane");
+        std::fs::write(
+            project.at.join("gw.atomos.yaml"),
+            "target: test_world\nnetworks:\n  - network: lan\nusers:\n  - name: nick\n    \
+             service: false\n",
+        )
+        .expect("the machine");
+        atomos_config::recommended::write(&project.at).expect("its choices written");
+        let read = crate::reading::resolution(&file).expect("the project reads");
+        let refused = super::pinned(&read, "gw").map(|_| ()).expect_err("none");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "gw is of the test world alone, and nothing is published to it: {}",
+                atomos_config::schema::TEST_WORLD_ALONE
+            )
+        );
         // A class: its devices would share the key, and none is pushed to.
         let project = Project::new();
         let file = project.at.join("atomos.project.yaml");

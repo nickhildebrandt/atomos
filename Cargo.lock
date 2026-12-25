@@ -740,6 +740,7 @@ dependencies = [
  "atomos-settings",
  "atomos-signer",
  "atomos-statistics",
+ "atomos-suite-report",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4795,6 +4796,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-suite-report"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-json",
+ "atomos-report-oracles",
+ "atomos-xml",
+ "atomos-yaml",
+ "hex",
+ "proptest",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -5124,6 +5140,7 @@ dependencies = [
  "atomos-serving",
  "atomos-signer",
  "atomos-statistics",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",

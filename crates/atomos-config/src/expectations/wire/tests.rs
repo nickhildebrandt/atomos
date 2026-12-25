@@ -2019,6 +2019,10 @@ fn asked_of_a_command() -> Vec<Check> {
             takes: atomos_test_world::answer::Takes::Workload,
             argv: Vec::new(),
         },
+        Check::CommandReports {
+            argv: Vec::new(),
+            report: String::new(),
+        },
         Check::CommandRefused {
             argv: Vec::new(),
             needle: String::new(),
