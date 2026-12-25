@@ -2540,6 +2540,7 @@ name = "atomos-ntp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-secret",
  "jiff",
  "thiserror",
