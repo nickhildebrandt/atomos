@@ -199,10 +199,9 @@ use acceptance::booted::{
     reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
-    build_from, build_the_image, built, built_answering, enrolled_firmware, flagship_bound,
-    flagship_staged, listed_on, on_its_floor, output, shipped, signed_as_built, signing_keys,
-    started_from, wire,
+    SIGNED_CONFIGURATION, Starting, after_staging, around, build_from, build_the_image, built,
+    built_answering, built_for, enrolled_firmware, flagship_bound, flagship_staged, listed_on,
+    on_its_floor, output, shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
     host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
@@ -597,7 +596,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     );
 
     // Bound to its one card, whose wiring is known when it is built (Q-052).
-    let image = build_for_with_its_compositor(
+    let image = built_for(
         &at,
         configuration.to_str().expect("a path that is text"),
         &format!(
