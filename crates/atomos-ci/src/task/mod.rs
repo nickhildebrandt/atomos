@@ -693,7 +693,7 @@ fn ci(arguments: &[String]) -> ExitCode {
 /// The plan `planning` makes on this machine, said and not run.
 fn said_plan(output: &Output, planning: impl FnOnce(&Machine, Inputs) -> Plan) -> ExitCode {
     match planned(planning) {
-        Ok((plan, _)) => {
+        Ok((plan, _, _)) => {
             atomos_output::answer(&plan.said());
             ExitCode::SUCCESS
         }
@@ -718,7 +718,7 @@ fn run(
     }
     let interrupted = noted();
     match planned(planning)
-        .and_then(|(plan, root)| pipeline(&plan, &root, hook, output, &interrupted))
+        .and_then(|(plan, root, base)| pipeline(&plan, &root, &base, hook, output, &interrupted))
     {
         Ok(code) => code,
         Err(error) => match error.signal() {
@@ -1036,20 +1036,35 @@ pub(crate) fn failed(output: &Output, why: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// The change's base as [`base::resolved`] found it, once, for the run:
+/// or why there is none.
+type Resolved = Result<base::Base, base::Baseless>;
+
 /// The plan `planning` makes on this machine, of the caller's variables,
-/// and the repository's root.
-fn planned(planning: impl FnOnce(&Machine, Inputs) -> Plan) -> Result<(Plan, PathBuf), Error> {
+/// the repository's root, and the change's base, resolved once: what
+/// spares a stage here and what the jobs that compare are handed
+/// ([`based`]) is the same commit, however develop moves meanwhile.
+fn planned(
+    planning: impl FnOnce(&Machine, Inputs) -> Plan,
+) -> Result<(Plan, PathBuf, Resolved), Error> {
     let here = std::env::current_dir().map_err(Error::Unplaced)?;
     let root = crate::repository::root(&here)?;
     let machine = machine::measured(&Told::from_environment())?;
-    Ok((planning(&machine, Inputs::from_environment()), root))
+    let mut plan = planning(&machine, Inputs::from_environment());
+    let resolved = base::resolved(&root, std::env::var(base::VARIABLE).ok().as_deref());
+    // A stage the change does not concern is spared before the preflight,
+    // which then asks for none of its tools (crate::protocol_models).
+    crate::protocol_models::spare(&mut plan, &root, resolved.as_ref().ok());
+    Ok((plan, root, resolved))
 }
 
-/// A run of the pipeline, `plan` in the repository at `root` -- the commit
-/// hook's where `hook`: its status.
+/// A run of the pipeline, `plan` in the repository at `root`, the change's
+/// base as `resolved` found it -- the commit hook's where `hook`: its
+/// status.
 fn pipeline(
     plan: &Plan,
     root: &Path,
+    resolved: &Resolved,
     hook: bool,
     output: &Output,
     interrupted: &Arc<AtomicI32>,
@@ -1132,7 +1147,7 @@ fn pipeline(
     environment.extend(snapshots.environment());
     // The change's base, said once and handed to the jobs that compare with
     // it, and what the run leaves out by ci/obsolete.tsv against it.
-    let left = based(root, plan, output, &mut environment)?;
+    let left = based(root, plan, resolved, output, &mut environment)?;
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let ran = run::execute(
@@ -1169,9 +1184,10 @@ fn pipeline(
     ))
 }
 
-/// The change's base in the repository at `root`, resolved once where a
-/// job of `plan` compares with it -- the caller's `ATOMOS_AFFECTED_BASE`
-/// where it names one ([`base::resolved`]) -- said once, and its commit
+/// The change's base in the repository at `root`, as `resolved` found it
+/// once for the run ([`planned`]), where a job of `plan` compares with it
+/// -- the caller's `ATOMOS_AFFECTED_BASE` where it names one
+/// ([`base::resolved`]) -- said once, and its commit
 /// handed to the jobs in `environment`, so that each compares with the one
 /// said, however develop moves meanwhile; none where nothing is before, and
 /// none where there is no base, which each job that compares fails on,
@@ -1185,12 +1201,13 @@ fn pipeline(
 fn based(
     root: &Path,
     plan: &Plan,
+    resolved: &Resolved,
     output: &Output,
     environment: &mut Vec<(String, String)>,
 ) -> Result<Vec<atomos_conformance::obsolete::Left>, Error> {
     let named = std::env::var(base::VARIABLE).ok();
     let handed = if plan.jobs.iter().any(|job| job.compares(plan.tier)) {
-        match base::resolved(root, named.as_deref()) {
+        match resolved {
             Ok(base) => {
                 output.note(&format!("the change's base: {base}"));
                 base.commit().map(str::to_owned)
@@ -1683,6 +1700,9 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             log,
             crate::replay::BOUNDS,
         ),
+        // ProVerif's models handed to it in a path of the run's own,
+        // removed after.
+        Work::Models => crate::protocol_models::run(root, &within.run.join("models"), log),
         Work::Deps(job) => crate::deps::run(
             *job,
             root,

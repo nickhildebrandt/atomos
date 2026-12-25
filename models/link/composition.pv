@@ -1,0 +1,314 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+
+(* The composition of the link's attestation (the owner's
+   D-20261224-1337): TLS 1.3 with a preshared key and an ephemeral
+   Diffie-Hellman exchange (psk_dhe_ke), keyed by the project's contact
+   key; the evidence of each end bound to the session by an exporter; the
+   WireGuard preshared key derived from a second exporter and the
+   WireGuard keys' Diffie-Hellman secret; the confirmation of that key by
+   tags derived from a third exporter.
+
+   Abstracted: TLS 1.3 is one key schedule over the transcript (the
+   handshake's messages, the traffic keys and the exporters as distinct
+   functions of the master secret); OpenSSL's and atomos-quic's code, the
+   record layer and the QUIC transport are not modelled. A TPM is a
+   signing key that never leaves its device (the LAK); its quote is a
+   signature over the device's state and the qualifying data
+   q = H(n, evidence exporter, H(e)), e the WireGuard public key. The
+   admission act is the administrator's signature over a device's
+   endorsement and attestation keys; how it is made and activated is
+   admission.pv's. The signature beside each quote is signature.pv's.
+
+   The attacker holds the contact key (the preshared key), so it can be
+   either end of TLS towards any device and sit between any two: the
+   keyholder in the middle and the relay. Besides it: device C is
+   compromised -- its link service answers any request for a quote over
+   any nonce and exporter, and its link agent any request for a
+   confirmation tag; the WireGuard private key of device W is copied, its
+   TPM is not. Devices A and B are honest: A starts and answers, B only
+   answers, W only starts. *)
+
+type skey.
+type pkey.
+type key.
+type G.
+type exponent.
+
+free c: channel.
+
+const g: G [data].
+fun exp(G, exponent): G.
+equation forall x: exponent, y: exponent; exp(exp(g, x), y) = exp(exp(g, y), x).
+
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), pk(k)) = m.
+reduc forall m: bitstring, k: skey; getmess(sign(m, k)) = m.
+
+fun senc(bitstring, key): bitstring.
+reduc forall m: bitstring, k: key; sdec(senc(m, k), k) = m.
+fun h(bitstring): bitstring.
+fun hg(G): bitstring.
+fun kdf(bitstring, G, bitstring): bitstring.
+fun exporter(bitstring, bitstring): bitstring.
+fun traffic(bitstring, bitstring): key.
+fun wgpsk(bitstring, G): bitstring.
+fun confirm(bitstring, G, bitstring): bitstring.
+fun usekey(bitstring): key.
+
+(* The contact key, given to the attacker below. *)
+const psk: bitstring.
+(* The exporters' labels: EXPORTER-atomos-link-evidence, -psk, -confirm;
+   the traffic keys' labels; the confirmation tags' roles. *)
+const l_evidence, l_psk, l_confirm, l_client, l_server: bitstring.
+const r_start, r_answer, done: bitstring.
+
+const A, B, C, W: bitstring.
+fun eksk(bitstring): skey [private].
+fun laksk(bitstring): skey [private].
+fun wgsk(bitstring): exponent [private].
+fun state(bitstring): bitstring [private].
+free adminsk: skey [private].
+
+letfun ek(d: bitstring) = pk(eksk(d)).
+letfun lak(d: bitstring) = pk(laksk(d)).
+letfun wg(d: bitstring) = exp(g, wgsk(d)).
+letfun act(d: bitstring) = sign((ek(d), lak(d)), adminsk).
+
+event Compromised(pkey).
+event Copied(G).
+event StarterProves(pkey, bitstring, G, bitstring).
+event AnswererProves(pkey, bitstring, G, bitstring).
+event AnswerAccepts(pkey, pkey, bitstring, G, bitstring).
+event StarterAccepts(pkey, pkey, pkey, bitstring, G, bitstring).
+event AnswerShows(pkey, bitstring).
+event LinkAgent(G, G, bitstring, bitstring).
+event Derived(G, G, bitstring, bitstring).
+event Entry(G, pkey, G, bitstring, bitstring).
+
+(* The qualifying data of a quote. *)
+(* guard binding *)
+letfun quoted(n: bitstring, ev: bitstring, w: G) = h((n, ev, hg(w))).
+(* breaker binding
+letfun quoted(n: bitstring, ev: bitstring, w: G) = h((n, hg(w))).
+*)
+
+(* The rerouting rule: the starter accepts only the device it meant. *)
+(* guard rerouting *)
+letfun meant(answered: pkey, intended: pkey) = (answered = intended).
+(* breaker rerouting
+letfun meant(answered: pkey, intended: pkey) = true.
+*)
+
+(* The selfie rule: no end accepts its own identity as the other's. *)
+(* guard selfie *)
+letfun other(d: pkey, me: bitstring) = (d <> ek(me)).
+(* breaker selfie
+letfun other(d: pkey, me: bitstring) = true.
+*)
+
+(* The confirmation: a tag over the confirmation exporter and the
+   WireGuard keys' Diffie-Hellman secret, for each role. *)
+(* guard confirmation *)
+letfun confirmed(tag: bitstring, ec: bitstring, ss: G, r: bitstring) =
+  (tag = confirm(ec, ss, r)).
+(* breaker confirmation
+letfun confirmed(tag: bitstring, ec: bitstring, ss: G, r: bitstring) = true.
+*)
+
+(* The two Diffie-Hellman secrets: TLS's ephemeral one in the key
+   schedule, the WireGuard keys' in the preshared key. *)
+(* guard diffie-hellman *)
+letfun schedule(dh: G, transcript: bitstring) = kdf(psk, dh, transcript).
+letfun preshared(exported: bitstring, ss: G) = wgpsk(exported, ss).
+(* breaker diffie-hellman
+set preciseActions = true.
+letfun schedule(dh: G, transcript: bitstring) = kdf(psk, g, transcript).
+letfun preshared(exported: bitstring, ss: G) = wgpsk(exported, g).
+*)
+
+(* Each end's fresh values: its ephemeral key and its nonces, new in each
+   session -- what makes each acceptance its session's alone. *)
+(* guard start-freshness *)
+letfun start_ephemeral() = new x: exponent; x.
+letfun start_nonce() = new n: bitstring; n.
+(* breaker start-freshness
+free x0: exponent [private].
+free n0: bitstring [private].
+letfun start_ephemeral() = x0.
+letfun start_nonce() = n0.
+*)
+(* guard answer-freshness *)
+letfun answer_ephemeral() = new y: exponent; y.
+letfun answer_nonce() = new n: bitstring; n.
+(* breaker answer-freshness
+free y0: exponent [private].
+free m0: bitstring [private].
+letfun answer_ephemeral() = y0.
+letfun answer_nonce() = m0.
+*)
+
+(* The order: the answerer's TPM acts only after it accepted the
+   starter's evidence. *)
+(* guard order *)
+let early(me: bitstring, ev: bitstring, n: bitstring) = 0.
+(* breaker order
+let early(me: bitstring, ev: bitstring, n: bitstring) =
+  event AnswerShows(ek(me), ev);
+  out(c, sign((state(me), quoted(n, ev, wg(me))), laksk(me))).
+*)
+
+(* The answerer accepts a starter's identity, state, WireGuard key and
+   session only where that starter proved them in that session: no relay
+   carries a proof into another session. *)
+(* query answerer-agreement: true; broken by binding *)
+query j: pkey, d: pkey, st: bitstring, w: G, e: bitstring;
+  event(AnswerAccepts(j, d, st, w, e)) ==> event(StarterProves(d, st, w, e)) || event(Compromised(d)).
+(* And once: no replay makes one proof two acceptances. *)
+(* query answerer-once: true; broken by answer-freshness *)
+query j: pkey, d: pkey, st: bitstring, w: G, e: bitstring;
+  inj-event(AnswerAccepts(j, d, st, w, e)) ==> inj-event(StarterProves(d, st, w, e)) || event(Compromised(d)).
+(* The starter, alike, of the answerer it meant. *)
+(* query starter-agreement: true; broken by binding *)
+query s: pkey, i: pkey, st: bitstring, w: G, e: bitstring;
+  event(StarterAccepts(s, i, i, st, w, e)) ==> event(AnswererProves(i, st, w, e)) || event(Compromised(i)).
+(* query starter-once: true; broken by start-freshness *)
+query s: pkey, i: pkey, st: bitstring, w: G, e: bitstring;
+  inj-event(StarterAccepts(s, i, i, st, w, e)) ==> inj-event(AnswererProves(i, st, w, e)) || event(Compromised(i)).
+(* A rerouted answer is refused: whatever answered, the starter accepts
+   only where the device it meant proved itself. *)
+(* query rerouting: true; broken by rerouting *)
+query s: pkey, i: pkey, a: pkey, st: bitstring, w: G, e: bitstring;
+  event(StarterAccepts(s, i, a, st, w, e)) ==> event(AnswererProves(i, st, w, e)) || event(Compromised(i)).
+(* An end enters the link only where the link agent holding the other's
+   WireGuard private key confirmed that session: an end without it fails
+   at the confirmation. *)
+(* query confirmation: true; broken by confirmation *)
+query wj: G, d: pkey, w: G, k: bitstring, ec: bitstring, r: bitstring;
+  event(Entry(wj, d, w, k, ec)) ==> event(LinkAgent(w, wj, ec, r)) || event(Copied(w)).
+(* Both ends agree on the WireGuard preshared key, once per session. *)
+(* query key-agreement: true; broken by confirmation *)
+query wj: G, d: pkey, w: G, k: bitstring, ec: bitstring;
+  inj-event(Entry(wj, d, w, k, ec)) ==> inj-event(Derived(w, wj, k, ec)) || event(Compromised(d)) || event(Copied(w)).
+(* The preshared key of a link between honest devices stays secret: what
+   either end encrypts under it. *)
+free linked: bitstring [private].
+(* query key-secrecy: true; broken by diffie-hellman *)
+query attacker(linked).
+(* Selfie: no end accepts itself. *)
+(* query selfie: true; broken by selfie *)
+query a: pkey, st: bitstring, w: G, e: bitstring;
+  event(AnswerAccepts(a, a, st, w, e)).
+(* The order: the answerer shows its evidence only after it accepted. *)
+(* query order: true; broken by order *)
+query a: pkey, e: bitstring, d: pkey, st: bitstring, w: G;
+  event(AnswerShows(a, e)) ==> event(AnswerAccepts(a, d, st, w, e)).
+(* So the answerer's evidence reaches no one but a starter it accepted:
+   B's state is the attacker's only through compromised C. *)
+(* query answerer-hidden: true; broken by order *)
+query st: bitstring, w: G, e: bitstring;
+  attacker(state(B)) ==> event(AnswerAccepts(pk(eksk(B)), pk(eksk(C)), st, w, e)).
+(* A finding: the starter shows its evidence to whoever answers, the
+   keyholder in the middle among them -- W's state is the attacker's. *)
+(* query starter-shown: false *)
+query attacker(state(W)).
+(* Executability: each honest end enters a link with the other. *)
+(* query entered-answering: false *)
+query w: G, k: bitstring, ec: bitstring;
+  event(Entry(exp(g, wgsk(B)), pk(eksk(A)), w, k, ec)).
+(* query entered-starting: false *)
+query w: G, k: bitstring, ec: bitstring;
+  event(Entry(exp(g, wgsk(A)), pk(eksk(B)), w, k, ec)).
+
+(* The administrator's admission act, checked. *)
+letfun admitted(m: bitstring) =
+  let (e: pkey, l: pkey) = checksign(m, pk(adminsk)) in (e, l).
+
+(* Only honest ends link with each other and encrypt the secret. *)
+letfun honest(d: pkey) = (d = ek(A) || d = ek(B)).
+
+let starter(me: bitstring) =
+  in(c, intended: pkey);
+  if other(intended, me) then
+  let x = start_ephemeral() in let nc = start_nonce() in
+  out(c, (nc, exp(g, x)));
+  in(c, (ns: bitstring, gy: G));
+  let k = schedule(exp(gy, x), h((nc, exp(g, x), ns, gy))) in
+  let ev = exporter(k, l_evidence) in
+  let ec = exporter(k, l_confirm) in
+  let tc = traffic(k, l_client) in
+  let ts = traffic(k, l_server) in
+  let ns2 = start_nonce() in
+  out(c, senc((act(me), ns2), tc));
+  in(c, m2: bitstring);
+  let na = sdec(m2, ts) in
+  event StarterProves(ek(me), state(me), wg(me), ev);
+  out(c, senc((wg(me), sign((state(me), quoted(na, ev, wg(me))), laksk(me))), tc));
+  in(c, m4: bitstring);
+  let (aa: bitstring, wa: G, qa: bitstring, taga: bitstring) = sdec(m4, ts) in
+  let (ea: pkey, la: pkey) = admitted(aa) in
+  if meant(ea, intended) then
+  let (sta: bitstring, q: bitstring) = checksign(qa, la) in
+  if q = quoted(ns2, ev, wa) then
+  event StarterAccepts(ek(me), intended, ea, sta, wa, ev);
+  let ss = exp(wa, wgsk(me)) in
+  if confirmed(taga, ec, ss, r_answer) then
+  let kp = preshared(exporter(k, l_psk), ss) in
+  event Derived(wg(me), wa, kp, ec);
+  event LinkAgent(wg(me), wa, ec, r_start);
+  out(c, senc(confirm(ec, ss, r_start), tc));
+  in(c, m8: bitstring);
+  if sdec(m8, ts) = done then
+  event Entry(wg(me), ea, wa, kp, ec);
+  if honest(ek(me)) && honest(ea) then out(c, senc(linked, usekey(kp))).
+
+let answerer(me: bitstring) =
+  in(c, (nc: bitstring, gx: G));
+  let y = answer_ephemeral() in let ns = answer_nonce() in
+  let k = schedule(exp(gx, y), h((nc, gx, ns, exp(g, y)))) in
+  out(c, (ns, exp(g, y)));
+  let ev = exporter(k, l_evidence) in
+  let ec = exporter(k, l_confirm) in
+  let tc = traffic(k, l_client) in
+  let ts = traffic(k, l_server) in
+  in(c, m1: bitstring);
+  let (m: bitstring, ns2: bitstring) = sdec(m1, tc) in
+  let (es: pkey, ls: pkey) = admitted(m) in
+  if other(es, me) then
+  ( early(me, ev, ns2) |
+    let na = answer_nonce() in
+    out(c, senc(na, ts));
+    in(c, m3: bitstring);
+    let (ws: G, qs: bitstring) = sdec(m3, tc) in
+    let (sts: bitstring, q: bitstring) = checksign(qs, ls) in
+    if q = quoted(na, ev, ws) then
+    event AnswerAccepts(ek(me), es, sts, ws, ev);
+    let ss = exp(ws, wgsk(me)) in
+    let kp = preshared(exporter(k, l_psk), ss) in
+    event Derived(wg(me), ws, kp, ec);
+    event LinkAgent(wg(me), ws, ec, r_answer);
+    event AnswerShows(ek(me), ev);
+    event AnswererProves(ek(me), state(me), wg(me), ev);
+    out(c, senc((act(me), wg(me), sign((state(me), quoted(ns2, ev, wg(me))), laksk(me)),
+                 confirm(ec, ss, r_answer)), ts));
+    in(c, m7: bitstring);
+    if confirmed(sdec(m7, tc), ec, ss, r_start) then
+    event Entry(wg(me), es, ws, kp, ec);
+    out(c, senc(done, ts));
+    if honest(ek(me)) && honest(es) then out(c, senc(linked, usekey(kp))) ).
+
+(* Device C, compromised: its link service quotes whatever it is asked
+   to, its link agent confirms whatever it is asked to. *)
+let compromised =
+  event Compromised(ek(C));
+  ( (!in(c, (n: bitstring, ev: bitstring));
+      out(c, sign((state(C), quoted(n, ev, wg(C))), laksk(C))))
+  | (!in(c, (ec: bitstring, w: G, r: bitstring));
+      event LinkAgent(wg(C), w, ec, r);
+      out(c, confirm(ec, exp(w, wgsk(C)), r))) ).
+
+process
+  out(c, psk); out(c, pk(adminsk));
+  out(c, act(A)); out(c, act(B)); out(c, act(C)); out(c, act(W));
+  event Copied(wg(W)); out(c, wgsk(W));
+  ( !starter(A) | !answerer(A) | !answerer(B) | !starter(W) | compromised )
