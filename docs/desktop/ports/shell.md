@@ -29,9 +29,11 @@ protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`),
 whose global the compositor offers only to a connection whose process
 runs in that unit, in that slice (`atomos-compositor`'s `shell::grant`, by
 `atomos-peer`); the private protocol tells the
-desktop -- windows, focus, workspaces, slots, the overview's and the
-switcher's state, the window the close dialog is shown over -- and carries
-the shell's requests back.
+desktop -- windows, focus, workspaces, the overview's and the switcher's
+state, the window the close dialog is shown over, and the windows whose
+captions the overview shows with their slots' widths (`captions`) -- and
+carries the shell's requests back, the overview's captions among them
+(`set_caption`).
 
 | Upstream | Here |
 |---|---|
@@ -41,14 +43,14 @@ the shell's requests back.
 | `js/ui/calendar.js` `Calendar` | `atomos-shell-model::calendar`, the `calendar` ViewModel, cells in `GtkFlowBox`es |
 | gnome-desktop `GnomeWallClock` | `atomos-shell-model::clock`, `wall_clock` (a `timerfd` on `CLOCK_REALTIME` with `TFD_TIMER_CANCEL_ON_SET`, a file monitor on `/etc/localtime`) |
 | `js/ui/overviewControls.js`, `workspacesView.js` | `overview` (template `overview.ui`): the window is transparent and takes input only where its widgets are; the windows themselves are the compositor's, laid into the area the overview sends (`set_overview_areas`) |
-| `js/ui/windowPreview.js` | the captions: the app's icon and the title under each slot the compositor tells, overlapping by 0.7 of the icon as upstream |
+| `js/ui/windowPreview.js` | the captions: for each window the compositor says the overview shows (`captions`: the workspace shown's, and one asked to close from it while it fades, from the opening until the leaving has ended, none while it is closed), the overview draws its app icon and title (`caption`, at the display's scale, the title no wider than the window's slot) into two surfaces of its own and hands them to the compositor once (`set_caption`), letting them go when the window is shown no more, so that nothing is drawn for a window nobody sees in it; the compositor draws them with the window at every frame of its motion -- the icon across the window's bottom edge by 0.7 of its 64 pixels, grown with the overview's passage as `_updateIconScale`; the title 6 pixels under it on the highlighted window alone, faded in as `showOverlay`, above the shell and whole on the output (the owner, 2026-12-24 14:50) |
 | `js/ui/search.js`, the app provider | `State::search`: `g_desktop_app_info_search`, eight results, started as the dock's apps are |
 | `js/ui/remoteSearch.js`, `search.js` `ListSearchResults` | `providers`: the image's entries that declare a provider by `Implements=` (decision 0262), asked over GDBus; `atomos-shell-model::provided`: every answer read within its bounds or refused whole; `provided`: the ViewModel of the live items, the date menu's entries and the search's sections, `provided_item`, `search_section` |
 | (none: upstream's world clocks and weather are fixed sections of the date menu, read from the Clocks' and Weather's settings) | `provided`'s date entries, asked as the date menu opens (`de.ts13.atomos.Shell.DateMenu1`), each zone's time drawn by the shell |
 | (none: gnome-shell shows no app's running timer) | `provided`'s live items in the top bar (`de.ts13.atomos.Shell.LiveItems1`), each a menu of its app's buttons |
 | `Shell.App.launch` (`js/misc/util.js`, GIO's `g_app_info_launch`) | `launch` over `atomos-activation` (decision 0239), the desktop's one launcher, which Files opens files by too: D-Bus activation, nothing forked and no unit made (section 3a) |
 | `js/ui/workspaceThumbnail.js` `ThumbnailsBox._updateShouldShow` (lines 703-707, `NUM_WORKSPACES_THRESHOLD` at line 16) | `atomos-shell-model::workspaces::strip_shown`: the strip shows for more than two workspaces, as upstream's with dynamic workspaces; hidden, it is told to the compositor as an area of no size, which draws no strip |
-| `js/ui/dash.js`, `appFavorites.js` | `atomos-shell-model::dock`: favourites, then every app by name (the atomos Desktop has no app grid), then running windows without an entry; the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
+| `js/ui/dash.js` (not `appFavorites.js`) | `atomos-shell-model::dock`: every app by its name, folded as the search folds it (the atomos Desktop has no app grid), then running windows without an entry -- a fixed order, which the person neither changes nor pins to (the owner, 2026-12-24 14:50); the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
 | `js/ui/switcherPopup.js`, `altTab.js` | `switcher` (template `switcher.ui`): the entries and the choice are the compositor's, which owns the keyboard; the window never takes the focus |
 | `js/ui/quickSettings.js` `QuickSettingsMenu`, `QuickSettingsLayout`, `QuickToggle`, `QuickSlider`, `QuickToggleMenu` | `quick_settings_menu` (template `quick_settings_menu.ui`): the grid's rows from `atomos-shell-model::quick_settings::rows`, a submenu a `GtkRevealer` under its row, one open at a time (`quick_settings::submenu`) |
 | `js/ui/quickSettings.js` `QuickMenuToggle`, `status/system.js` `ShutdownItem` | `quick_menu_toggle`: a toggle and the arrow that opens its menu, or, with no action, an item that opens its menu itself (the power menu's) |
@@ -75,8 +77,9 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   than 0 or 1 is a broken protocol. A broken group ends the component,
   which its unit starts again; a component going on would show a
   desktop that is not so.
-- Window 0 is ignored, a slot of an unknown window is ignored, an empty
-  slot removes it; strings are cut at a character boundary.
+- Window 0 is ignored; strings are cut at a character boundary. A
+  caption of a window the compositor does not know is ignored; a caption's
+  surface that has a role already is a broken protocol.
 - The connection is the compositor's socket `WAYLAND_DISPLAY` names, made
   before GTK opens anything and closed on `exec`; the compositor grants it
   the part's role by the unit of the process that connected
@@ -102,7 +105,7 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   and weather, asked as the menu opens; a zone's time drawn by the shell in
   the person's 12- or 24-hour format.
 - The overview: the search entry, the workspace strip, the middle area
-  (the compositor's windows with their captions, or the results while
+  (the compositor's windows with the captions it draws, or the results while
   searching -- the apps, then each provider's section, its icon and name
   over five results, in the providers' order --, or "No results"), the
   dock. Escape clears the search, then
@@ -296,14 +299,9 @@ so, gnome-shell's order.
 
 ## 4. Settings read
 
-- The shell's own schema, `de.ts13.atomos.Shell`
-  (`data/de.ts13.atomos.Shell.gschema.xml`, installed into
-  `/usr/share/glib-2.0/schemas/` and compiled there): `favorite-apps`,
-  gnome-shell's key, its default GNOME's own list. gnome-shell's
-  `org.gnome.shell` is installed only with GNOME Shell, which no atomos
-  machine has; a schema that cannot be opened is said to the journal, and
-  the dock shows no favourites. The window tests read it from a compiled
-  fixture (`tests/fixtures/settings`), which a test holds to the schema.
+- No schema of its own: the dock's order is fixed (section 1), and
+  gnome-shell's `favorite-apps` has nothing here to set (the owner,
+  2026-12-24 14:50).
 - `org.gnome.desktop.interface` (`clock-format`, `clock-show-weekday`,
   `clock-show-date`, `clock-show-seconds`, `show-battery-percentage`),
   followed live, and
@@ -466,7 +464,9 @@ sees, which needs a product decision.
 4. **F** No app is forked by the shell: each is launched by D-Bus
    activation and runs in its own installed and confined unit, and
    inherits nothing of the shell's (section 3a).
-5. **D** The dock shows every app (the owner's decision of 2026-12-20).
+5. **D** The dock shows every app (the owner's decision of 2026-12-20), in
+   one fixed order -- by name, folded -- with no favourites, no pinning
+   and no reordering (the owner, 2026-12-24 14:50).
 6. **D** The Unity launcher API's progress, count and urgency on the dock,
    which gnome-shell does not read and dash-to-dock does. An entry is its
    last sender's, and goes when that sender's unique name leaves the

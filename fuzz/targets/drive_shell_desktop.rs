@@ -12,17 +12,18 @@
 //! | 2 | `focus` | a byte of the number |
 //! | 3 | `overview` | a byte of its value |
 //! | 4 | `workspaces` | two bytes: count, active |
-//! | 5 | `slot` | a byte of the number, four signed bytes |
-//! | 6 | `switcher` | a length byte and that many bytes, a byte of the choice |
+//! | 5 | `switcher` | a length byte and that many bytes, a byte of the choice |
+//! | 6 | `captions` | a length byte and that many bytes |
 //! | 7 | `close_dialog` | a byte of the number |
 //! | 8, 9 | `done` | |
 //!
 //! What is checked: nothing panics; a refused event drops its group; nothing
 //! is applied before `done`; after each `done` the desktop keeps its
-//! bounds, every slot is of a known window, the focus, the choice and the
-//! close dialog's window name what is there, and what `done` said changed is what changed.
+//! bounds, the focus, the choice and the close dialog's window name what
+//! is there, the captions wanted are within the windows' bound, and what
+//! `done` said changed is what changed.
 
-use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
+use atomos_shell_model::desktop::{APP_ID_BYTES, Client, Event, TITLE_BYTES, WINDOWS};
 
 /// The run's bytes, read one at a time; nought past the end.
 struct Bytes<'a> {
@@ -38,10 +39,6 @@ impl Bytes<'_> {
 
     fn number(&mut self) -> u32 {
         u32::from(self.byte().unwrap_or(0))
-    }
-
-    fn signed(&mut self) -> i32 {
-        i32::from(i8::from_ne_bytes([self.byte().unwrap_or(0)]))
     }
 
     fn bytes(&mut self) -> Vec<u8> {
@@ -80,18 +77,12 @@ fn exercise(data: &[u8]) {
                 count: bytes.number(),
                 active: bytes.number(),
             },
-            5 => Event::Slot {
-                window: bytes.number(),
-                area: Area {
-                    x: bytes.signed(),
-                    y: bytes.signed(),
-                    width: bytes.signed(),
-                    height: bytes.signed(),
-                },
-            },
-            6 => Event::Switcher {
+            5 => Event::Switcher {
                 windows: bytes.bytes(),
                 chosen: bytes.number(),
+            },
+            6 => Event::Captions {
+                windows: bytes.bytes(),
             },
             7 => Event::CloseDialog {
                 window: bytes.number(),
@@ -120,9 +111,6 @@ fn checked(client: &Client) {
     for window in desktop.windows().values() {
         assert!(window.app_id.len() <= APP_ID_BYTES && window.title.len() <= TITLE_BYTES);
     }
-    for (window, area) in desktop.slots() {
-        assert!(desktop.windows().contains_key(window) && area.is_some());
-    }
     if let Some(focus) = desktop.focus() {
         assert!(desktop.windows().contains_key(&focus));
     }
@@ -132,6 +120,7 @@ fn checked(client: &Client) {
     if let Some((number, window)) = desktop.close_dialog() {
         assert_eq!(desktop.windows().get(&number), Some(window));
     }
+    assert!(desktop.captions().len() <= WINDOWS);
     let applications = desktop.applications();
     for (index, application) in applications.iter().enumerate() {
         assert!(!application.is_empty() && !applications[..index].contains(application));
