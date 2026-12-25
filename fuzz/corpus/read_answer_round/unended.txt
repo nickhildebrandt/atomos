@@ -1,0 +1,2 @@
+TESTD ok a:one [a:1]
+TESTD summary 72

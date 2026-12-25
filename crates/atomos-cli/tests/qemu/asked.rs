@@ -3,11 +3,15 @@
 //! The serial line's password agent (Q-115) under the confinement the unit
 //! builder gives it: root's case `PasswordAgent`, no capability, the line its
 //! one device, local sockets alone -- asked a question on a booted machine
-//! and answering it from the serial line.
+//! and answering it from the serial line. And the serial line the harness's
+//! alone (roadmap M3.287): no getty on it to reset it, and the round its
+//! daemon said there said again whole on the daemon's own line.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
-use atomos_testkit::qemu::workspace;
+use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_testkit::qemu::{asked, workspace};
 
 use crate::{
     Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
@@ -40,7 +44,9 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// (systemd-ask-password(1)): the asking process is given what was typed,
 /// and the agent's unit is still active, so neither its sandbox nor its
 /// device policy refused the line, the question's socket or the asker's
-/// process.
+/// process. And on the way, M3.287 on a machine: the console's round, its
+/// answers, said again on the daemon's line ([`the_round_is_said_again_whole`]),
+/// and the line nobody else's ([`no_getty_on_the_line`]).
 #[test]
 fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     let at = workspace();
@@ -64,6 +70,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                ports: vec![asked(&at)],
                 ..described(&at)
             },
         )
@@ -78,7 +85,8 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let console = machine.answered(Timeout::Boot.duration());
+    let said = plain(&console);
     assert!(
         reported(&said)
             .iter()
@@ -87,12 +95,13 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         tail(&said)
     );
     every_claim_it_makes_about_itself(&said, &[], 20);
+    the_round_is_said_again_whole(&machine, (&console, &said));
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);
-    // The console's agents and any login on the line stopped, so that the
-    // serial line's agent is the one left that reads it; its condition
-    // lifted, and it started.
+    // The console's agents stopped -- a test image runs no getty on the
+    // line (systemd.getty_auto=0) -- so that the serial line's agent is the
+    // one left that reads it; its condition lifted, and it started.
     let (started, why) = logged_in_as(
         "root",
         port,
@@ -100,7 +109,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         &format!(
             "systemctl stop systemd-ask-password-console.path \
              systemd-ask-password-console.service systemd-ask-password-wall.path \
-             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
+             systemd-ask-password-wall.service 2>/dev/null; \
              mkdir -p /run/systemd/system/{AGENT}.d && \
              printf '[Unit]\\nConditionKernelCommandLine=\\n' \
              >/run/systemd/system/{AGENT}.d/10-test.conf && \
@@ -146,4 +155,54 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     );
     let (active, state) = logged_in_as("root", port, &key, &format!("systemctl is-active {AGENT}"));
     assert!(active, "the agent did not stay active: {state}");
+    no_getty_on_the_line(&machine.said());
+}
+
+/// Requirement: no answer of a machine under test is lost on its console
+/// (roadmap M3.287). Technique: the daemon's `said` asked on a booted
+/// machine's line, once its round ended whole on the console. Oracle: the
+/// console's round -- what it says said again there, round 1 and whole by
+/// its summary, every answer the same claim with the same verdict -- and
+/// the console, as the machine said it on the line, reset by nobody
+/// ([`no_getty_on_the_line`]).
+fn the_round_is_said_again_whole(machine: &Machine, (console, said): (&str, &str)) {
+    no_getty_on_the_line(console);
+    let replay = machine.said_again(1, Timeout::Answer.duration());
+    assert_eq!(
+        Some(replay.tally),
+        atomos_test_world::round::last(said),
+        "the round said again is not the console's:\n{}",
+        replay.said
+    );
+    let answers = |said: &str| -> BTreeSet<(Verdict, String)> {
+        said.lines()
+            .filter_map(Answer::read)
+            .filter(|answer| answer.speaker == Speaker::Machine)
+            .map(|answer| (answer.verdict, answer.id))
+            .collect()
+    };
+    assert_eq!(answers(&replay.said), answers(said), "{}", replay.said);
+}
+
+/// Requirement: the harness's serial line is reset by nobody (roadmap
+/// M3.287): a getty on it resets the line as it starts, and the reset throws
+/// away what the line had not sent -- six answers of a desktop's round, on
+/// 2026-12-25. Technique: what the line said, as it said it, read whole.
+/// Oracle: no getty was started on it -- systemd's word that it was, or the
+/// getty's prompt -- and no terminal reset (`ESC [ ! p`, systemd's
+/// `terminal_reset_ansi_seq`) came on it once the daemon began its round.
+fn no_getty_on_the_line(said: &str) {
+    for getty in ["serial-getty@ttyS0", "Serial Getty on ttyS0", " login: "] {
+        assert!(
+            !said.contains(getty),
+            "a getty was started on the harness's line ({getty:?}):\n{}",
+            tail(&plain(said))
+        );
+    }
+    let round = said.find("TESTD ").unwrap_or(said.len());
+    assert!(
+        !said[round..].contains("\x1b[!p"),
+        "the harness's line was reset while the daemon said its round:\n{}",
+        tail(&plain(said))
+    );
 }

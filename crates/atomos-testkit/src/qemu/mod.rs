@@ -17,6 +17,8 @@
 //! refused at the first reading of its serial line that shows it
 //! ([`Machine::said`], decisions 0063 and 0102).
 
+mod said;
+
 mod workspaces;
 
 mod unheard;
@@ -554,9 +556,12 @@ impl Machine {
     /// # Panics
     ///
     /// Where it was not started to be asked again ([`asked`]), or no
-    /// round ended within `patience`.
+    /// round ended within `patience` -- a round whose own line or summary
+    /// the console lost among them; where the round's answers were lost on
+    /// the console, as [`Self::answered`].
     pub fn ask_again(&mut self, patience: Duration) -> String {
-        self.told("ask", |said| round_in(said).map(str::to_owned), patience)
+        let round = self.told("ask", |said| round_in(said).map(str::to_owned), patience);
+        self.whole(round, patience)
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -931,6 +936,89 @@ impl Machine {
         }
     }
 
+    /// Wait until the machine's daemon has summed up its round, and return
+    /// what it said, the round whole (docs/boot/testd.md, "What it says"):
+    /// where lines were lost on the console -- the round's lines fewer than
+    /// its summary counts ([`atomos_test_world::round`]) -- what it said and
+    /// the round its daemon says again on its line (`said`) after it. Where
+    /// no summary reached the console within `patience`, the daemon is asked
+    /// for the round it was saying -- the last its console numbered, or its
+    /// first -- on its line once, for as long as an answer takes
+    /// ([`crate::timeout::Timeout::Answer`]): what it says there after what
+    /// the console said, or what the console said and why the line gave no
+    /// round, where it gave none. A round is taken by its number: never one
+    /// said again before it, by a `said` answered late.
+    ///
+    /// # Panics
+    ///
+    /// Where lines were lost on the console and the machine was not started
+    /// to be asked again ([`asked`]), saying so as
+    /// [`atomos_test_world::round::LOST`]; where its daemon, asked, did not
+    /// say the round again on its line within `patience`, the line ended
+    /// first, or the round it said there is not whole either -- the round
+    /// it was asked for where no summary reached the console too.
+    #[must_use]
+    pub fn answered(&self, patience: Duration) -> String {
+        // What the console said by its summary, or by the wait's end where
+        // none reached it: that round is then asked for on the line, where
+        // `until` would fail the test first.
+        let said = self
+            .try_waiting_for(patience, |said| said_all(&["TESTD summary"], said))
+            .unwrap_or_else(|unheard| unheard.said);
+        self.whole(said, patience)
+    }
+
+    /// Round `round` as its daemon says it again on its line when asked
+    /// (`said`, docs/boot/testd.md, "Asked on its line"), within
+    /// `patience`: what a test holds the round its console said to.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or its
+    /// daemon did not say the round again whole within `patience`.
+    #[must_use]
+    pub fn said_again(&self, round: usize, patience: Duration) -> atomos_test_world::round::Replay {
+        let line = self
+            .asked
+            .as_ref()
+            .expect("a machine started to be asked again: its ports hold qemu::asked");
+        said::again(line, round, patience)
+            .unwrap_or_else(|why| panic!("{}", said::why(&why, patience)))
+    }
+
+    /// `said`, the console's text that ends in a round, with the round its
+    /// daemon says again on its line after it, where the console lost lines
+    /// of it or its summary ([`Self::answered`]).
+    fn whole(&self, said: String, patience: Duration) -> String {
+        use atomos_test_world::round::{LOST, Unsaid, last};
+        match (self.asked.as_ref(), last(&said)) {
+            // No round ended on the console: the one it was saying -- the
+            // last it numbered, or its first -- asked for on the line for as
+            // long as an answer takes.
+            (Some(line), None) => {
+                let patience = crate::timeout::Timeout::Answer.duration();
+                let round = atomos_test_world::round::numbered_last(&said);
+                match said::again(line, round, patience) {
+                    Ok(again) => format!("{said}\n{}", again.said),
+                    Err(short @ Unsaid::Short { .. }) => {
+                        panic!("{}; {}", said::UNSUMMED, said::why(&short, patience))
+                    }
+                    Err(why) => {
+                        format!("{said}\n{}; {}", said::UNSUMMED, said::why(&why, patience))
+                    }
+                }
+            }
+            (Some(line), Some(tally)) if tally.lost() > 0 => {
+                let again = said::again(line, tally.round, patience)
+                    .unwrap_or_else(|why| panic!("{LOST}: {tally}; {}", said::why(&why, patience)));
+                format!("{said}\n{}", again.said)
+            }
+            (None, Some(tally)) if tally.lost() > 0 => {
+                panic!("{LOST}: {tally}; the machine has no line to be asked again on:\n{said}")
+            }
+            _ => said,
+        }
+    }
     /// Read the serial line until something is true of its whole lines, as
     /// they were said ([`Self::try_waiting_for`]), `awaited` saying what,
     /// and return them: for what no list of markers

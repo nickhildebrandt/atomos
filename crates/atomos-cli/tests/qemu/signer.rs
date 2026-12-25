@@ -244,7 +244,7 @@ fn booted_with_the_signer() -> String {
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

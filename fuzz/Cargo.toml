@@ -356,9 +356,10 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
-# (`read_world`), the world's clock as a line (`read_world_clock`), and a
+# (`read_world`), the world's clock as a line (`read_world_clock`), a
 # test daemon's answer as `atomos test` reads it off a console
-# (`read_answer_line`), and a coverage run's answer as it reads that
+# (`read_answer_line`), its last round held to its summary
+# (`read_answer_round`), and a coverage run's answer as it reads that
 # (`read_coverage_answer`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
@@ -1212,6 +1213,10 @@ path = "targets/read_world_clock.rs"
 [[bin]]
 name = "read_answer_line"
 path = "targets/read_answer_line.rs"
+
+[[bin]]
+name = "read_answer_round"
+path = "targets/read_answer_round.rs"
 
 [[bin]]
 name = "read_coverage_answer"

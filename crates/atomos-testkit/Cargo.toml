@@ -109,6 +109,10 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A round of the test daemon's answers held to its summary, by the one
+# definition the daemon writes it by (§5d rule 28): a machine's round its
+# console lost lines of, heard again on the daemon's line.
+atomos-test-world = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }

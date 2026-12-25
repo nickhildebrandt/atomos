@@ -1175,7 +1175,7 @@ fn saved_started(
     clock: &Moment,
 ) -> (Machine, u16, PathBuf, String) {
     let (machine, port) = saved_machine((at, prober_at, workspace), clock);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -1832,7 +1832,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         },
     );
     let latest = SystemTime::now();
-    let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    let said = plain(&skewed.answered(Timeout::Scenario.duration()));
     drop(skewed);
     // The world's time servers are atomos-time serve itself, its sockets
     // bound in the world's namespace -- at addresses only that namespace

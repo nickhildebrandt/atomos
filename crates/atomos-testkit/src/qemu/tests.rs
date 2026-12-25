@@ -86,6 +86,11 @@ fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<S
     })
 }
 
+/// The round the daemon answers when asked, whole by its summary, so that
+/// nothing is asked for again on the line.
+const ROUND_TWO: &str = "\nTESTD round 2\nTESTD ok a:one [a:1]\n\
+    TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+
 #[test]
 fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // Technique: state transition, through every way the harness
@@ -143,15 +148,10 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
             .append(true)
             .open(serial)
             .expect("the console");
-        console
-            .write_all(b"\nTESTD round 2 starts\nTESTD summary 2 ok\n")
-            .expect("answered");
+        console.write_all(ROUND_TWO.as_bytes()).expect("answered");
         asked
     });
-    assert_eq!(
-        machine.ask_again(patience),
-        "TESTD round 2 starts\nTESTD summary 2 ok\n"
-    );
+    assert_eq!(machine.ask_again(patience), ROUND_TWO.trim_start());
     assert_eq!(daemon.join().expect("asked"), "ask\n");
     crate::evidence::end(true).expect("kept");
     assert_eq!(
@@ -392,7 +392,7 @@ fn ended_at_once() -> std::process::Child {
 
 /// A machine whose QEMU ended before it opened its serial line, as
 /// [`Machine::start`] returns one, that said `said` first.
-fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
+pub(super) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
     having_said(workspace, said, ended_at_once())
 }
 

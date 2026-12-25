@@ -1636,7 +1636,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             },
         ),
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
+    let gateway_said = gateway.answered(Timeout::Boot.duration());
     let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
@@ -1729,7 +1729,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&tested_at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.answered(Timeout::Boot.duration()));
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",

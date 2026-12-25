@@ -132,12 +132,13 @@ fn reason(said: Option<&Line>) -> String {
 /// Whether a daemon has said its last line -- the image's summary, or the
 /// prober's -- and ended it. A log is read while it is written, and a line
 /// reaches it in more than one write: `TESTD summary 72` is a summary not yet
-/// said.
+/// said. Anywhere on a line: a console that cut a line short goes on with
+/// the next on the same line.
 pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
     let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
     whole.lines().any(|line| {
-        line.find(prefix)
-            .is_some_and(|at| line[at + prefix.len()..].starts_with("summary "))
+        line.match_indices(prefix)
+            .any(|(at, _)| line[at + prefix.len()..].starts_with("summary "))
     })
 }
 
@@ -586,6 +587,14 @@ mod tests {
         assert!(
             !summed_up("TESTD ok a [b]\nTESTD summary 72", "TESTD "),
             "a line not yet ended"
+        );
+        assert!(
+            summed_up(
+                "[ 1.5] atomos-testd[9]: TESTD ok a:t[ 2.0] atomos-testd[9]: TESTD summary 2 \
+                 answered, 0 failed, 0 elsewhere, 0 unbuilt\r\n",
+                "TESTD "
+            ),
+            "a summary behind a line the console cut short"
         );
     }
 

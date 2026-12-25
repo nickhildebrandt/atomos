@@ -283,6 +283,29 @@ pub(super) fn broken_told(line: &str) -> Option<Told> {
     })
 }
 
+/// [`last_said`], for a round of the machine's own that ends in its summary,
+/// and the round held to it ([`qemu::Running::whole`]): where lines were
+/// lost on the console, what it said and the round its daemon says again on
+/// its line, which `done` is asked of as well, so that what it tells is
+/// told of the answers the console lost too.
+///
+/// # Errors
+///
+/// As [`last_said`] and [`qemu::Running::whole`].
+pub(super) fn last_round(
+    (running, output): (&mut qemu::Running, &Output),
+    machine: &str,
+    waiting_for: &str,
+    patience: Duration,
+    prefix: &str,
+    mut done: impl FnMut(&str) -> bool,
+) -> Result<String, Error> {
+    let said = last_said(running, machine, waiting_for, patience, prefix, &mut done)?;
+    let said = running.whole(output, said)?;
+    done(&said);
+    Ok(said)
+}
+
 /// Wait until a machine's daemon has said what `done` looks for -- or that it
 /// can ask nothing, which ends what it says as surely and is an error. `done`
 /// is asked of all it has said each time it has said more.
@@ -308,6 +331,41 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_test_world::answer::Speaker;
+    use atomos_testkit::timeout::Timeout;
+
+    #[test]
+    fn a_machine_s_round_whole_on_its_console_is_taken_from_it_and_told_once_more() {
+        // Technique: interface test against a stand-in machine whose console
+        // holds a round that adds up to its summary. Oracle: the console's
+        // text as it is, and `done` asked of it once more after the wait.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-round-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let round = "[    0.000000] Secure boot enabled\nTESTD ok a:one [a:1]\n\
+            TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        std::fs::write(at.join("serial.log"), round).expect("what it said");
+        let mut running =
+            super::super::qemu::tests::running_on_a_stand_in(at, at.join("serial.log"));
+        let output = atomos_output::Output::new(false);
+        let mut asked = Vec::new();
+        let said = super::last_round(
+            (&mut running, &output),
+            "gw",
+            "the summary of its answers",
+            Timeout::Answer.duration(),
+            "TESTD ",
+            |said| {
+                asked.push(said.to_owned());
+                super::report::summed_up(said, "TESTD ")
+            },
+        )
+        .expect("its round");
+        assert_eq!(said, round);
+        assert_eq!(asked.last().map(String::as_str), Some(round));
+        assert!(asked.len() >= 2, "asked once more of the round: {asked:?}");
+    }
 
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {

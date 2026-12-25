@@ -298,7 +298,7 @@ fn started_at_its_clock(
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), told));
     // The writer's units' claim waits out its two minutes for atomos-time, and
     // the time's claims theirs.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
+    let said = plain(&machine.answered(Timeout::Boot.duration() * 4));
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
     every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
     let (failed, ended) = REFUSED;

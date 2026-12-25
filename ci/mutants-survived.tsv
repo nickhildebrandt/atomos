@@ -178,24 +178,24 @@ crates/atomos-cli/src/testing/mod.rs	replace tested -> Result<()> with Ok(())	1	
 crates/atomos-cli/src/testing/mod.rs	replace workspace -> Result<PathBuf> with Ok(Default::default())	1	2992:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace || with && in Boot<'_>::booted	1	1580:26	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/plan.rs	replace && with || in hardware	3	425:9 427:17 429:52	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	delete ! in missing	2	134:8 140:12	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace * with / in Running::until	1	605:33	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace + with * in Running::told	1	556:72	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace < with <= in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace < with == in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace < with > in Running::answer	1	486:28	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace <impl Drop for Running>::drop with ()	1	640:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace <impl std::fmt::Debug for Typing>::fmt -> std::fmt::Result with Ok(Default::default())	1	258:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace == with != in missing	1	146:14	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace > with == in Running::until	1	624:31	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace > with >= in Running::until	1	624:31	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Clock::slower -> u32 with 1	1	116:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Running::cable -> Result<()> with Ok(())	1	515:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Running::reboots_in_place -> Result<()> with Ok(())	1	535:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace Running::reset -> Result<()> with Ok(())	1	525:9	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace missing -> Vec<String> with vec!["xyzzy".into()]	1	126:5	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace missing -> Vec<String> with vec![String::new()]	1	126:5	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/qemu.rs	replace missing -> Vec<String> with vec![]	1	126:5	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	delete ! in missing	2	134:8 140:12	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace * with / in Running::until	1	605:33	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace + with * in Running::told	1	556:72	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace < with <= in Running::answer	1	486:28	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace < with == in Running::answer	1	486:28	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace < with > in Running::answer	1	486:28	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace <impl Drop for Running>::drop with ()	1	640:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace <impl std::fmt::Debug for Typing>::fmt -> std::fmt::Result with Ok(Default::default())	1	258:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace == with != in missing	1	146:14	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace > with == in Running::until	1	624:31	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace > with >= in Running::until	1	624:31	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Clock::slower -> u32 with 1	1	116:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Running::cable -> Result<()> with Ok(())	1	515:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Running::reboots_in_place -> Result<()> with Ok(())	1	535:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace Running::reset -> Result<()> with Ok(())	1	525:9	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with vec!["xyzzy".into()]	1	126:5	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with vec![String::new()]	1	126:5	2026-12-09	9adf065d
+crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with vec![]	1	126:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with * in could_not	1	132:62	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with * in summed_up	1	121:62	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with - in summed_up	1	121:62	2026-12-09	9adf065d
