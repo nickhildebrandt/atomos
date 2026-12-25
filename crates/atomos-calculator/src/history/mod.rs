@@ -24,6 +24,7 @@ use atomos_calculator_model::history::{self as model, Addition, Calculation};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
+use crate::engine::Editor;
 use crate::equation::Equation;
 use crate::history_item::HistoryItem;
 
@@ -86,32 +87,19 @@ impl History {
     }
 
     /// Puts the calculations of a tape, oldest first, in the history's
-    /// place, each as it was written.
-    pub fn restore(&self, tape: Vec<(String, String)>) {
+    /// place, each as it was shown.
+    pub fn restore(&self, tape: Vec<Calculation>) {
         let imp = self.imp();
-        let restored = model::History::restored(
-            tape.into_iter()
-                .map(|(equation, answer)| Calculation::new(equation, answer)),
-        );
-        let items: Vec<HistoryItem> = restored
-            .iter()
-            .map(|calculation| HistoryItem::saved(&calculation.equation, &calculation.answer))
-            .collect();
+        let restored = model::History::restored(tape);
+        let items: Vec<HistoryItem> = restored.iter().map(HistoryItem::saved).collect();
         imp.calculations.replace(restored);
         imp.items.splice(0, imp.items.n_items(), &items);
     }
 
-    /// The tape of the history: its calculations oldest first, as
-    /// (equation, answer).
+    /// The tape of the history: its calculations oldest first.
     #[must_use]
-    pub fn tape(&self) -> Vec<(String, String)> {
-        self.imp()
-            .calculations
-            .borrow()
-            .tape()
-            .into_iter()
-            .map(|calculation| (calculation.equation, calculation.answer))
-            .collect()
+    pub fn tape(&self) -> Vec<Calculation> {
+        self.imp().calculations.borrow().tape()
     }
 
     /// Removes every calculation.
@@ -121,16 +109,45 @@ impl History {
         imp.items.remove_all();
     }
 
-    /// Writes every answer of this session anew, as the equation now
-    /// writes numbers; a restored answer stays as it was written.
+    /// Writes every answer of this session anew, in its form, as the
+    /// equation now writes numbers; a restored answer stays as it was
+    /// shown.
     pub fn rewrite(&self, equation: &Equation) {
         let imp = self.imp();
         for (position, item) in imp.items.iter::<HistoryItem>().flatten().enumerate() {
-            if let Some(answer) = item.rewrite(equation) {
-                imp.calculations.borrow_mut().set_answer(position, answer);
+            if let Some(shown) = item.rewrite(equation, item.form()) {
+                imp.calculations.borrow_mut().set_answer(position, shown);
             }
         }
         imp.filter.changed(gtk::FilterChange::Different);
+    }
+
+    /// Shows the calculation whose answer the display shows as its result
+    /// -- the one its solve made, found by the solve's number, never by its
+    /// value -- in the display's form where it is in another (Q-601), so
+    /// that the history, and the worksheet it is written in, keep the form
+    /// that was shown; whether it did.
+    #[must_use]
+    pub fn follow_form(&self, equation: &Equation) -> bool {
+        let imp = self.imp();
+        let Some(solve) = equation.with_editor(Editor::shown_solve) else {
+            return false;
+        };
+        let form = equation.form();
+        let found = imp
+            .items
+            .iter::<HistoryItem>()
+            .flatten()
+            .enumerate()
+            .find(|(_, item)| item.is_answer_of(solve));
+        if let Some((position, item)) = found.filter(|(_, item)| item.form() != form)
+            && let Some(shown) = item.rewrite(equation, form)
+        {
+            imp.calculations.borrow_mut().set_answer(position, shown);
+            imp.filter.changed(gtk::FilterChange::Different);
+            return true;
+        }
+        false
     }
 
     /// Whether a search for the query keeps an item of the list.
