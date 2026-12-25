@@ -65,8 +65,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
+use atomos_ip_address::Prefix;
 use atomos_netlink::route::{KernelKind, Observed};
-use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan, Prefix};
+use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan};
 
 use crate::control::{ElementRequest, Fact};
 use crate::hosting::reply::Neighbour;

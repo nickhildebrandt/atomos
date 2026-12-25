@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	8f229d52c622a4c0
+inputs	3f6e51e2695313da
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -133,6 +133,7 @@ workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-installer 0.1.0	-
 workspace	atomos-intake 0.1.0	-
+workspace	atomos-ip-address 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jbig2 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
@@ -731,6 +732,7 @@ workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
+workspace-tests	atomos-ip-address 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jbig2 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
@@ -1299,6 +1301,7 @@ release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
+release	atomos-ip-address 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
 release	atomos-jpeg 0.1.0	-
@@ -1735,6 +1738,7 @@ atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
+atomos-cli	atomos-ip-address 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-json 0.1.0	-
@@ -1945,6 +1949,7 @@ atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
+atomos-manual-build	atomos-ip-address 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jpeg 0.1.0	-
