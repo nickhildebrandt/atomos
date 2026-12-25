@@ -7,20 +7,25 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
+use std::cell::{RefCell, RefMut};
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::printd::PRINT_JOB_OVER;
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_printd::jobs::Patience;
+use atomos_printd::outcome;
 use atomos_printd::printers::Discovery;
 use atomos_printd::service::{Caller, Places, Service};
 use atomos_printd::serving;
@@ -78,61 +83,96 @@ pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
     }
 }
 
-/// The journal a test reads what the service said from, which wakes a
-/// test waiting for the service's next word.
-#[derive(Clone, Default)]
-pub(crate) struct Journal(Arc<Said>);
+/// The journal a test reads what the service said from, by the messages'
+/// identities: each entry heard as the service says it, on whichever
+/// thread, and kept, so that each read is everything said so far -- and a
+/// test waiting for the service's next entry hears it as it is said.
+pub(crate) struct Journal {
+    /// The end the service's journal sends its entries to.
+    sender: mpsc::Sender<Recorded>,
+    /// Where the test hears them.
+    receiver: Receiver<Recorded>,
+    /// What was heard so far.
+    kept: RefCell<Recording>,
+}
 
-/// What a journal holds: the text said, and the word of each line as it
-/// is said.
-#[derive(Default)]
-struct Said {
-    text: Mutex<Vec<u8>>,
-    line: Condvar,
+impl Default for Journal {
+    fn default() -> Self {
+        let (sender, receiver) = mpsc::channel();
+        Self {
+            sender,
+            receiver,
+            kept: RefCell::default(),
+        }
+    }
 }
 
 impl Journal {
-    /// What was said.
-    pub(crate) fn said(&self) -> String {
-        String::from_utf8_lossy(&self.0.text.lock().expect("the journal")).into_owned()
+    /// The service's journal: each entry it is told sent here.
+    pub(crate) fn sending(&self) -> Sending {
+        Sending(self.sender.clone())
     }
 
-    /// How much was said: the mark a wait for the next line starts from.
+    /// What was said.
+    pub(crate) fn said(&self) -> Recording {
+        self.heard().clone()
+    }
+
+    /// Everything said so far, kept, its borrow taken.
+    fn heard(&self) -> RefMut<'_, Recording> {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.receiver.try_iter());
+        kept
+    }
+
+    /// How much was said: the mark a wait for the next entry starts from.
     fn mark(&self) -> usize {
-        self.0.text.lock().expect("the journal").len()
+        self.heard().entries.len()
     }
 
     /// Waits until something is said past `mark`, at most until `deadline`:
     /// whether it was.
     fn said_past(&self, mark: usize, deadline: Instant) -> bool {
-        let text = self.0.text.lock().expect("the journal");
-        let (text, _) = self
-            .0
-            .line
-            .wait_timeout_while(
-                text,
-                deadline.saturating_duration_since(Instant::now()),
-                |text| text.len() <= mark,
-            )
-            .expect("the journal");
-        text.len() > mark
+        let mut kept = self.heard();
+        while kept.entries.len() <= mark {
+            match self
+                .receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(entry) => kept.entries.push(entry),
+                Err(_) => return false,
+            }
+        }
+        true
     }
 }
 
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .text
-            .lock()
-            .expect("the journal")
-            .extend_from_slice(bytes);
-        self.0.line.notify_all();
-        Ok(bytes.len())
-    }
+/// The value of the field `name` of `entry`, where it has one.
+pub(crate) fn field<'a>(entry: &'a Recorded, name: &FieldName) -> Option<&'a str> {
+    entry
+        .fields
+        .iter()
+        .find(|(field, _)| field == name.word())
+        .map(|(_, value)| value.as_str())
+}
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
+/// The outcomes `said` holds of the job `id`, by its fields: each said at
+/// the notice level.
+pub(crate) fn outcomes(said: &Recording, id: i32) -> Vec<&Recorded> {
+    said.of(&PRINT_JOB_OVER)
+        .into_iter()
+        .filter(|entry| field(entry, &outcome::JOB) == Some(id.to_string().as_str()))
+        .inspect(|entry| assert_eq!(entry.priority, Priority::Notice, "{entry:?}"))
+        .collect()
+}
+
+/// The final state the one outcome `said` holds of the job `id` names.
+pub(crate) fn ended_as(said: &Recording, id: i32) -> String {
+    let outcomes = outcomes(said, id);
+    assert_eq!(outcomes.len(), 1, "one outcome of job {id}: {said:?}");
+    field(outcomes[0], &outcome::STATE)
+        .unwrap_or_else(|| panic!("a state: {said:?}"))
+        .to_owned()
 }
 
 /// A test's patience: short pauses, a short wait on a busy printer, and a
@@ -205,7 +245,7 @@ impl Served {
                 budget: 4 * 1024 * 1024,
             },
             patience,
-            Box::new(journal.clone()),
+            Box::new(journal.sending()),
         ));
         Self {
             service,
@@ -284,7 +324,7 @@ impl Served {
     }
 
     /// What the service said.
-    pub(crate) fn said(&self) -> String {
+    pub(crate) fn said(&self) -> Recording {
         self.journal.said()
     }
 

@@ -23,6 +23,7 @@ use atomos_ipp::client;
 use atomos_ipp::job::State as Remote;
 use atomos_ipp::status::Status;
 use atomos_journal::Priority;
+use atomos_journal::message::printd::{PRINT_JOB_TAKEN, PRINT_JOB_WAITING};
 
 use crate::jobs::{Job, Patience, State, Wait};
 use crate::printers::{self, Standing};
@@ -130,13 +131,16 @@ fn send(service: &Arc<Service>, job: &Job) {
             let now = Instant::now();
             held.due.insert(id, (now + service.patience.following, now));
             drop(held);
-            service.say(
-                Priority::Info,
-                format_args!(
-                    "job {id} is printing: its printer took it as its job {}",
-                    remote.id
-                ),
-            );
+            service.journal(|journal| {
+                journal.say(
+                    Priority::Info,
+                    &PRINT_JOB_TAKEN,
+                    format_args!(
+                        "job {id} is printing: its printer took it as its job {}",
+                        remote.id
+                    ),
+                );
+            });
         }
         Err(Failed::Wait(wait, why)) => waited(service, id, wait, &why),
         Err(Failed::Abort(why)) => service.ended(id, State::Aborted(why)),
@@ -233,14 +237,17 @@ fn waited(service: &Service, id: i32, wait: Wait, why: &str) {
         }
     };
     if next == State::Waiting(wait) {
-        service.say(
-            Priority::Info,
-            // Quoted: the printer's words forge no line of the service's.
-            format_args!(
-                "job {id} waits for its printer: {}",
-                crate::outcome::quoted(why)
-            ),
-        );
+        service.journal(|journal| {
+            journal.say(
+                Priority::Info,
+                &PRINT_JOB_WAITING,
+                // Quoted: the printer's words forge no line of the service's.
+                format_args!(
+                    "job {id} waits for its printer: {}",
+                    crate::outcome::quoted(why)
+                ),
+            );
+        });
     } else {
         service.ended(id, next);
     }
