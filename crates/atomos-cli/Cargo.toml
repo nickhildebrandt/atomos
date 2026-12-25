@@ -194,6 +194,9 @@ atomos-programs = { workspace = true }
 # `atomos ledger`: the project ledger's replica, opened and verified
 # whole (decision 0349).
 atomos-project-ledger = { workspace = true }
+# What the build reads of a project, taken by the build's own reader, and
+# the files nothing reads, which `validate` says (decision 0375).
+atomos-project-store = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
