@@ -21,7 +21,8 @@ use super::workspaces::named_for;
 use super::{
     Firmware, Machine, PoweredOn, Served, asked, bench, beside, booted_from, card, connected,
     credential, deeper_than_an_address, described, emulated, enclosing, esp, failing, heard,
-    journalled, manufactured, manufacturing_took, plain, prepared, serial_number, socket_opened,
+    journalled, manufactured, manufacturing_took, plain, prepared, prepared_in, serial_number,
+    socket_opened,
     stopped, user_network, waited, whole_lines,
 };
 
@@ -313,6 +314,19 @@ fn a_machine_whose_directory_is_not_there_is_not_prepared() {
 }
 
 #[test]
+#[should_panic(expected = "could not be asked")]
+fn a_machine_whose_run_s_broker_cannot_be_asked_is_not_prepared() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let broker = temporary.path().join("no-broker");
+    let _ = prepared_in(&described(temporary.path()), |variable| {
+        Some(match variable {
+            atomos_qemu::reservation::BROKER => broker.clone().into_os_string(),
+            _ => "1".into(),
+        })
+    });
+}
+
+#[test]
 #[should_panic(expected = "and a socket's address holds 107")]
 fn a_machine_whose_socket_has_no_address_is_not_prepared() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -418,7 +432,10 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
     let serial = workspace.join("serial.log");
     std::fs::write(&serial, said).expect("what it said");
     Machine {
-        _directory: atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
+        _held: (
+            atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
+            atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+        ),
         guest,
         serial,
         secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
@@ -2419,7 +2436,10 @@ mod quitting {
             picture: directory.path().join("screen.ppm"),
             tpm: None,
             monitors: None,
-            _directory: Directory::open(directory.path()).expect("its directory"),
+            _held: (
+                Directory::open(directory.path()).expect("its directory"),
+                atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+            ),
         };
         (directory, machine, monitor)
     }
