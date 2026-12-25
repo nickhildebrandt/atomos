@@ -30,7 +30,8 @@ pub struct Digest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Hash {
     Sha256([u8; 32]),
-    Sha512([u8; 64]),
+    /// A lock's pin, which the bytes fetched are compared with.
+    Sha512(atomos_cryptography::digest::Pinned),
 }
 
 /// Why a digest or a blob was refused.
@@ -66,8 +67,13 @@ impl Digest {
     #[must_use]
     pub fn names(&self, bytes: &[u8]) -> bool {
         match &self.hash {
-            Hash::Sha256(hash) => atomos_cryptography::digest::sha256(bytes) == *hash,
-            Hash::Sha512(hash) => atomos_cryptography::digest::sha512(bytes) == *hash,
+            Hash::Sha256(hash) => {
+                atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::OciDescriptor,
+                    bytes,
+                ) == *hash
+            }
+            Hash::Sha512(pin) => pin.pins(bytes),
         }
     }
 
@@ -87,7 +93,7 @@ impl Digest {
     pub fn sha512(hash: [u8; 64]) -> Self {
         Self {
             rendered: format!("sha512:{}", hex::encode(hash)),
-            hash: Hash::Sha512(hash),
+            hash: Hash::Sha512(atomos_cryptography::digest::Pinned::read(hash)),
         }
     }
 
@@ -191,7 +197,10 @@ mod tests {
     /// digest read from its written form, and the blob it names.
     #[test]
     fn a_digest_of_its_bytes_is_the_one_read_from_its_name() {
-        let bytes = atomos_cryptography::digest::sha256(b"");
+        let bytes = atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OciDescriptor,
+            b"",
+        );
         let digest = Digest::from(bytes);
         assert_eq!(digest, Digest::read(EMPTY).expect("a digest"));
         assert_eq!(digest.to_string(), EMPTY);

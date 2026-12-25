@@ -890,6 +890,10 @@ fn load_storage_drivers(modules: &Modules, loaded: &mut BTreeSet<String>) -> Res
 /// Whether the verity partition at `verity` is the one `root` was built
 /// with: its top block, hashed with the salt by the kernel, the root hash.
 /// A partition that cannot be read is no slot of it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "PID 1 links the C library alone: the kernel's SHA-256 (decision 0039, CONTRIBUTING.md §13)"
+)]
 fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> {
     let mut top = vec![0u8; usize::try_from(atomos_init::verity::BLOCK).unwrap_or(4096)];
     let read = std::fs::File::open(verity).and_then(|mut device| {

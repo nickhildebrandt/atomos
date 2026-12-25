@@ -49,7 +49,10 @@ fn separator_event() -> Vec<u8> {
     out.extend(4u32.to_le_bytes());
     out.extend(2u32.to_le_bytes());
     out.extend(0x000Bu16.to_le_bytes());
-    out.extend(atomos_cryptography::digest::sha256(&[0; 4]));
+    out.extend(atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TcgPcClientEvent,
+        &[0; 4],
+    ));
     out.extend(0x000Cu16.to_le_bytes());
     out.extend([0x38; 48]);
     out.extend(4u32.to_le_bytes());
@@ -435,7 +438,12 @@ fn an_event_s_digest_is_found_by_its_bank() {
     let separator = event(4, Kind::Separator, &[0; 4]);
     assert_eq!(
         separator.digest(SHA256_BANK),
-        Some(&atomos_cryptography::digest::sha256(&[0; 4])[..])
+        Some(
+            &atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::TcgPcClientEvent,
+                &[0; 4]
+            )[..]
+        )
     );
     assert_eq!(separator.digest(SHA384_BANK), Some(&[0x38; 48][..]));
     assert_eq!(separator.digest(0x0004), None);
