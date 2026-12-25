@@ -203,6 +203,10 @@ mod power;
 // answered by that unit alone, ending with it (roadmap M22.366, Q-652).
 #[path = "qemu/greeter.rs"]
 mod greeter;
+// AppArmor's refusals read from the kernel's own records, and a forged one
+// named for nothing (roadmap M4.97).
+#[path = "qemu/refused.rs"]
+mod refused;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).

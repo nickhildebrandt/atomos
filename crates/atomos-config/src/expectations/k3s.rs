@@ -1016,7 +1016,8 @@ mod tests {
             .iter()
             .filter(|claim| match &claim.breaker {
                 Breaker::Commands { breaks, mends }
-                | Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }) => {
+                | Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })
+                | Breaker::Refusing { breaks, mends, .. } => {
                     takes_k3s_away(breaks) || takes_k3s_away(mends)
                 }
                 Breaker::Stopped(held) | Breaker::TakesAVoter(super::Guarded::Stopped(held)) => {
