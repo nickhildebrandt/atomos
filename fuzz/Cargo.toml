@@ -494,8 +494,9 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # state (`survey_kernel_tables`), a process's and a control group's memory
 # and time and the memory's pressure (`read_app_memory`); and what its
 # captures read: a display's EDID, scrubbed of its serial (`scrub_edid`),
-# and a TPM's public area (`read_tpm_public`); and a capture's archive held
-# to its privacy check (`check_capture`).
+# and a TPM's public area (`read_tpm_public`); what a TPM answers the
+# commands its claims of the TPM ask (`hold_tpm_answers`); and a capture's
+# archive held to its privacy check (`check_capture`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
@@ -2524,6 +2525,10 @@ path = "targets/check_capture.rs"
 [[bin]]
 name = "read_tpm_public"
 path = "targets/read_tpm_public.rs"
+
+[[bin]]
+name = "hold_tpm_answers"
+path = "targets/hold_tpm_answers.rs"
 
 [[bin]]
 name = "read_usb_descriptors"

@@ -12,16 +12,20 @@
 //! relabelled a type whose digest is not of its data, an action relabelled
 //! an authority where `SecureBoot` is 0, and the option ROM's driver and
 //! the loader relabelled -- each a refusal for the target to start from.
+//! And the policy's log after a Startup Locality event of locality 3, as a
+//! PC's firmware begins its log where the TPM was started from locality 3
+//! (the test laptop's does): the one seed with a Startup Locality event.
 
 mod common;
 
 use std::path::Path;
 
 use atomos_attestation::event_log::prediction::{Components, Error};
+use atomos_attestation::event_log::replay::STARTUP_LOCALITY;
 use atomos_attestation::event_log::{Kind, Log, read};
 use atomos_image::signature_list::{GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
 
-use common::{HeldToItself, Start, certificate, event, log, relabelled};
+use common::{HeldToItself, Start, certificate, event, log, no_action, relabelled};
 
 /// OVMF's 2011 start cut to its events of PCRs 0, 4 and 7, but the two
 /// that measure KEK and db.
@@ -54,6 +58,15 @@ fn authority_without_secure_boot() -> Vec<u8> {
         Kind::VariableAuthority,
         b"Exit Boot Services Invocation",
     ));
+    log(events).bytes()
+}
+
+/// The start of `prediction.rs` after a Startup Locality event of
+/// locality 3 (PFP section 10.4.5.3), its first event.
+fn after_startup_locality() -> Vec<u8> {
+    let start = Start::of(&certificate("project")).log();
+    let mut events = vec![no_action(&[&STARTUP_LOCALITY[..], &[3]].concat())];
+    events.extend(start.events().iter().cloned());
     log(events).bytes()
 }
 
@@ -90,6 +103,7 @@ fn the_event_log_reader_s_seeds_read_replay_and_predict() {
             relabelled(events, 6, Kind::PlatformFirmwareBlob, Some(&[0; 16])).bytes(),
             None,
         ),
+        ("startup-locality.bin", after_startup_locality(), None),
     ];
     for (file, bytes, refusal) in &seeds {
         let log =

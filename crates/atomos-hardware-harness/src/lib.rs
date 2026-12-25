@@ -73,3 +73,4 @@ pub mod record;
 pub mod resume;
 pub mod session;
 pub mod sleep;
+pub mod tpm;
