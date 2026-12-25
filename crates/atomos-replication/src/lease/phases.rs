@@ -11,7 +11,7 @@ use std::time::Duration;
 use super::{Action, Answer, Record, Refusal, Survey};
 use crate::clock::Moment;
 use crate::copies::Snapshot;
-use crate::generation::{Generation, MOST_IN_SITE};
+use crate::generation::Generation;
 use crate::timing::Timing;
 
 /// Where an agent is: each phase carries every fact that holds in it alone
@@ -210,12 +210,12 @@ impl Held {
         watchdog: Duration,
         now: Moment,
     ) -> (State, Vec<Action>) {
-        if record.transitions < self.generation.in_site {
+        if record.transitions < self.generation.transitions() {
             // A stale read: the admission policy only ever raises the
             // generation.
             return (State::Holding(self), Vec::new());
         }
-        if record.names(machine) && record.transitions == self.generation.in_site {
+        if record.names(machine) && record.transitions == self.generation.transitions() {
             self.version = Some(record.version.clone());
             let actions = asked_for_the_handover(&mut self.course, watchdog, now);
             return (State::Holding(self), actions);
@@ -243,7 +243,7 @@ impl Held {
                 (State::Holding(unsure), Vec::new())
             }
             Answer::Written(record)
-                if names_me && record.transitions == held.generation.in_site =>
+                if names_me && record.transitions == held.generation.transitions() =>
             {
                 let renewed = Held {
                     version: Some(record.version.clone()),
@@ -299,7 +299,7 @@ impl Held {
                 expected: version.clone(),
                 record: Record {
                     holder: Some(machine.to_owned()),
-                    transitions: held.generation.in_site,
+                    transitions: held.generation.transitions(),
                     version: version.clone(),
                 },
             });
@@ -452,21 +452,21 @@ pub(super) fn confirmed(
     refused: Option<Refusal>,
     now: Moment,
 ) -> (State, Vec<Action>) {
-    let (kind, written, refused) = match weighed {
-        Ok(()) => (Acquisition::Confirmation, record.clone(), refused),
+    let (kind, written, refused) = match (weighed, record.transitions.next()) {
+        (Ok(()), _) => (Acquisition::Confirmation, record.clone(), refused),
         // A takeover applied after its answers' promises lapsed, behind a
         // copy that received meanwhile -- or behind the former holder's own
         // final snapshot, which a takeover passes over and a confirmation
         // does not: the Lease is left to nobody, for the newest to take.
-        Err(refusal @ Refusal::NewerCopy { .. }) if record.transitions < MOST_IN_SITE => {
+        (Err(refusal @ Refusal::NewerCopy { .. }), Some(transitions)) => {
             let released = Record {
                 holder: None,
-                transitions: record.transitions + 1,
+                transitions,
                 version: record.version.clone(),
             };
             (Acquisition::Release, released, Some(refusal))
         }
-        Err(refusal) => {
+        (Err(refusal), _) => {
             return (
                 State::Copy {
                     seen: None,
@@ -496,7 +496,8 @@ fn handed(held: &Held, record: &Record) -> bool {
         Course::Draining(drain) => {
             drain.phase.handed()
                 && record.names(&drain.target)
-                && Some(record.transitions) == held.generation.taken_over().map(|next| next.in_site)
+                && Some(record.transitions)
+                    == held.generation.taken_over().map(Generation::transitions)
         }
         Course::Serving { .. } => false,
     }
@@ -571,7 +572,7 @@ pub(super) fn handed_or_pulled(
     };
     let handover = Record {
         holder: Some(drain.target.clone()),
-        transitions: next.in_site,
+        transitions: next.transitions(),
         version: version.clone(),
     };
     drain.phase = Phase::Handing {
