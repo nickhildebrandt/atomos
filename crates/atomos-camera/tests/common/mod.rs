@@ -4,6 +4,7 @@
 //! own, in the session's place.
 
 pub(crate) mod decoder;
+pub(crate) mod followed;
 pub(crate) mod pipewire;
 pub(crate) mod portal;
 pub(crate) mod provider;

@@ -36,7 +36,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{
-    LIVENESS, drained_on, next_frame, ran_for, until_undrained_on, waited,
+    LIVENESS, completed, next_frame, ran_for, until_undrained_on, waited,
 };
 use atomos_journal::Priority;
 use atomos_palette::Accent;
@@ -243,11 +243,25 @@ fn file_holding(directory: &tempfile::TempDir, name: &str, text: &str) -> gio::F
     gio::File::for_path(path)
 }
 
+/// Waits until each of `readings`, a face's readings of what it keeps, has
+/// ended: their ends dispatched on the main context, as each reading's
+/// last step is.
+fn ended(what: &str, readings: impl IntoIterator<Item = glib::JoinHandle<()>>) {
+    let all: Vec<glib::JoinHandle<()>> = readings.into_iter().collect();
+    completed(&format!("{what} ended"), async move {
+        for reading in all {
+            reading
+                .await
+                .unwrap_or_else(|error| panic!("a reading: {}", said(&error)));
+        }
+    });
+}
+
 /// Keeps a window's stopwatches in `file`, the boot's identity read from
 /// `boot`, once they are read.
 fn keep_in_files(window: &Window, file: &gio::File, boot: &gio::File) {
     let face = window.stopwatch();
-    face.keep_in(file.clone(), boot.clone());
+    let _reading = face.keep_in(file.clone(), boot.clone());
     until_undrained("the stopwatches read", || face.is_kept());
 }
 
@@ -936,28 +950,23 @@ fn no_boot() {
     let directory = scratch("stopwatch-no-boot");
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     let face = window.stopwatch();
-    face.keep_in(
-        file.clone(),
-        gio::File::for_path(directory.path().join("missing")),
-    );
-    face.keep_in(file, file_holding(&directory, "boot_id", "not a boot\n"));
     // A directory where the file is: there, and not readable.
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
-    face.keep_in(
-        gio::File::for_path(&unread),
-        file_holding(&directory, "good_boot_id", BOOT),
+    ended(
+        "the three readings",
+        [
+            face.keep_in(
+                file.clone(),
+                gio::File::for_path(directory.path().join("missing")),
+            ),
+            face.keep_in(file, file_holding(&directory, "boot_id", "not a boot\n")),
+            face.keep_in(
+                gio::File::for_path(&unread),
+                file_holding(&directory, "good_boot_id", BOOT),
+            ),
+        ],
     );
-    let mut waited = std::time::Duration::ZERO;
-    while waited < TENTH * 5 {
-        bus_drained();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the three reads of the boot's identity and the file to fail; the event would be the face's word that its reading ended, which it does not give"
-        )]
-        std::thread::sleep(TENTH);
-        waited += TENTH;
-    }
     assert!(!face.is_kept());
     let item = first(&window);
     item.primary();
@@ -1123,7 +1132,7 @@ fn stopwatches_alone() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unattached: StopwatchFace = glib::Object::new();
-    unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
+    let _reading = unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
     until_undrained("the stopwatches read", || unattached.is_kept());
     bus_drained();
     assert_eq!(unattached.stopwatches(), Vec::<StopwatchItem>::new());
@@ -1143,7 +1152,7 @@ fn changed_before_read() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
-    face.keep_in(
+    let _reading = face.keep_in(
         gio::File::for_path(&path),
         file_holding(&directory, "boot_id", BOOT),
     );
@@ -1190,7 +1199,7 @@ fn changed_before_full() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
-    face.keep_in(
+    let _reading = face.keep_in(
         gio::File::for_path(&path),
         file_holding(&directory, "boot_id", BOOT),
     );
@@ -1235,9 +1244,11 @@ fn write_begun_on(held: &glib::MainContext) {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// Runs `held`, the thread's own meanwhile, until nothing is pending.
-fn ran_dry(held: &glib::MainContext) {
-    held.with_thread_default(|| drained_on(held))
+/// Runs `held`, the thread's own meanwhile, until `done` holds, the
+/// liveness bound at most: woken by its own wakeup -- a step's end a worker
+/// puts there -- or by the bound (`wait::until_undrained_on`).
+fn until_on(held: &glib::MainContext, what: &str, done: impl FnMut() -> bool) {
+    held.with_thread_default(|| until_undrained_on(held, what, done))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
@@ -1264,19 +1275,11 @@ fn written_in_turn() {
         !path.exists(),
         "the second change waits for the first write"
     );
-    // The first write's steps go to `held`, which the test runs itself, the
-    // thread's own: its worker writes the file and comes back onto `held`,
-    // which that wakes. Something ready there once the file is written is
-    // the worker's return, and what it makes ready -- `held` had nothing
-    // else -- and run dry, the write is ended, and the second is scheduled
-    // on the main context.
-    held.with_thread_default(|| {
-        until_undrained_on(&held, "the first write back on its context", || {
-            path.exists() && held.pending()
-        });
-    })
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    ran_dry(&held);
+    // The first write's steps go to `held`, which the test runs itself: its
+    // end comes back there, woken by its worker. The second is begun on the
+    // main context once its change settled, and ends there.
+    until_on(&held, "the first write's end", || !face.is_writing());
+    assert_eq!(names_kept(&path), ["Tea"]);
     until_undrained("the stopwatches written", || face.is_written());
     assert_eq!(names_kept(&path), ["Coffee"]);
     window.destroy();
@@ -1304,7 +1307,7 @@ fn flush_bounded() {
     face.flush();
     assert_eq!(names_kept(&path), ["Coffee"]);
     assert!(
-        !face.is_written(),
+        face.is_writing() && !face.is_written(),
         "the write left on its own context is still under way"
     );
     window.destroy();
@@ -1349,7 +1352,7 @@ fn given_up() {
     first(&window).primary();
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
-    face.keep_in(gio::File::for_path(&unread), boot);
+    let _reading = face.keep_in(gio::File::for_path(&unread), boot);
     until_undrained("the stopwatches no longer kept", || !face.is_kept());
     settles_twice();
     assert!(!path.exists(), "nothing written once they are not kept");
