@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/identifiers.rs`; changed by atomos as the crate's
-//! `ATTRIBUTION.md` says file by file.
+//! Follows `statime-ntp`: `src/identifiers.rs`; changed by atomos as the
+//! crate's `ATTRIBUTION.md` says file by file.
 //!
 //! A packet's reference identifier (RFC 5905 section 7.3): the four bytes
 //! that name a server's own source, or, where its stratum is nought, the
@@ -16,14 +16,14 @@ pub struct ReferenceId(u32);
 impl ReferenceId {
     /// `DENY`: the server refuses this client for good (RFC 5905 section
     /// 7.4).
-    pub const KISS_DENY: Self = Self(u32::from_be_bytes(*b"DENY"));
+    pub(crate) const KISS_DENY: Self = Self(u32::from_be_bytes(*b"DENY"));
     /// `RATE`: the client asks too often.
-    pub const KISS_RATE: Self = Self(u32::from_be_bytes(*b"RATE"));
+    pub(crate) const KISS_RATE: Self = Self(u32::from_be_bytes(*b"RATE"));
     /// `RSTR`: the server restricts access to this client.
-    pub const KISS_RSTR: Self = Self(u32::from_be_bytes(*b"RSTR"));
+    pub(crate) const KISS_RSTR: Self = Self(u32::from_be_bytes(*b"RSTR"));
     /// `NTSN`: the server could not open the client's cookie, NTS's
     /// negative acknowledgement (RFC 8915 section 5.7).
-    pub const KISS_NTSN: Self = Self(u32::from_be_bytes(*b"NTSN"));
+    pub(crate) const KISS_NTSN: Self = Self(u32::from_be_bytes(*b"NTSN"));
     /// `INIT`: the server has not synchronised its clock yet (RFC 5905
     /// section 7.4), what a server of atomos's says while it keeps no
     /// time.
