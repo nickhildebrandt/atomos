@@ -31,6 +31,13 @@
 //!   [`fitness`] beyond the dimensions -- the processor's flaws
 //!   ([`vulnerability`]), judged only on a machine of its own
 //!   ([`hypervisor`]);
+//! - [`hwmon`] and [`edac`]: what the machine's own sensors and memory
+//!   controllers say of its health -- the hardware monitors' alarms and
+//!   temperatures against their critical marks, the controllers' counts of
+//!   corrected and uncorrected errors -- which the health watch
+//!   (`atomos-node-health`, roadmap M7.16) reads, and [`uevent`], the
+//!   kernel's announcement of a device that tells it a monitor came, went
+//!   or changed;
 //! - [`parts`]: what each part of a machine is -- maker, model, serial,
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
@@ -63,9 +70,11 @@ pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
 pub mod disk;
+pub mod edac;
 pub mod fact;
 pub mod fitness;
 pub mod gpu_metrics;
+pub mod hwmon;
 pub mod hypervisor;
 pub mod inventory;
 pub mod judged;
@@ -79,4 +88,5 @@ pub mod smbios;
 pub mod sysfs;
 pub mod throttling;
 pub mod transport;
+pub mod uevent;
 pub mod vulnerability;
