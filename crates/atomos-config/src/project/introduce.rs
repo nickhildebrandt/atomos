@@ -536,9 +536,16 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
     }
 }
 
-/// `machine` as the provider of `network` answers it, where it is on it:
-/// which of its attachments that is, and what the provider is told.
+/// `machine` as the provider of `network` answers it, where it is on it
+/// and is delivered: which of its attachments that is, and what the
+/// provider is told.
 fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, Neighbour)> {
+    // A machine of the test world alone is no neighbour of one that ships:
+    // its name, lease and openings would be carried into the field, where it
+    // does not exist (decision 0277 §5).
+    if !machine.target.value.delivered() {
+        return None;
+    }
     let (there, attachment) = machine
         .networks
         .iter()

@@ -327,8 +327,10 @@ fn unmade(asked: Answer) -> Option<String> {
         | Answer::Stopped(why)
         | Answer::Unasked(why)
         | Answer::Unbuilt(why)
-        | Answer::Unjudged(why) => Some(why),
+        | Answer::Unjudged(why)
+        | Answer::Skipped(why) => Some(why),
         Answer::Compared(compared) => Some(compared.why),
+        Answer::Reported(suite) => unmade(suite.answer),
         Answer::Elsewhere(whose) => Some(whose.to_owned()),
     }
 }

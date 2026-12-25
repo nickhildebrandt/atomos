@@ -214,6 +214,7 @@ pub(super) fn prepared(
         .context("an installation is of one machine: --settings names its file")?;
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let config = project.alone(name, output)?.machine.config.into_config();
+    super::of_the_field(name, &config)?;
     super::keyed_by_setup_alone(name, &config)?;
     poolless(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with
@@ -2382,6 +2383,21 @@ pub(crate) mod tests {
             atomos_error::said(undone.as_ref()).contains("putting it back failed too"),
             "{}",
             atomos_error::said(undone.as_ref())
+        );
+    }
+
+    #[test]
+    fn a_machine_of_the_test_world_alone_is_installed_onto_no_disk() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (world, settings) = laptop(
+            directory.path(),
+            "target: test_world\nusers:\n  - name: nick\n    service: false\n",
+        );
+        let disk = directory.path().join("disk.raw");
+        let alone = refusal(assigned(&world, &settings), &disk);
+        assert!(
+            alone.contains("laptop is of the test world alone, and installed onto no disk"),
+            "{alone}"
         );
     }
 

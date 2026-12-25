@@ -563,6 +563,10 @@ atomos-statistics = { workspace = true }
 # The status a booted machine's agent answers on `de.ts13.atomos.Status`,
 # read back as the tier it was told to (decision 0302, roadmap M17.45).
 atomos-status = { workspace = true }
+# A person's suite's report read as the test daemon reads it (decision 0277
+# §5): every report `atomos test` writes read back by it, a round trip of
+# the writers and the readers; a development dependency only (§5d rule 3).
+atomos-suite-report = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).
 atomos-synthetic = { workspace = true }

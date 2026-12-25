@@ -300,7 +300,7 @@ pub(crate) fn a_desktop_installed_to_log_in_to(at: &Path) -> Desktop {
 /// wrote, or one around its test image.
 fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Target) -> PathBuf {
     let fixture = match target {
-        Target::Vm => BOUNDED_CONFIGURATION,
+        Target::Vm | Target::TestWorld => BOUNDED_CONFIGURATION,
         Target::Installation => HELD_CONFIGURATION,
     };
     let configuration = changed_in_its_project(at, fixture, |fixture| {
@@ -312,7 +312,7 @@ fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Targe
     looked_up_as_recommended(at);
     let image = build_from(at, &configuration.display().to_string());
     match target {
-        Target::Vm => started_from(at),
+        Target::Vm | Target::TestWorld => started_from(at),
         Target::Installation => {
             let disk = at.join("installed.qcow2");
             around(&disk, &image, &[], Starting::Built(&output(at, "efi")));

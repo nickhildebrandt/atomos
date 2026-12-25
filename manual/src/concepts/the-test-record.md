@@ -31,7 +31,7 @@ entry says:
 
 | Field | What it holds |
 | --- | --- |
-| `id` | The claim's id, the same from one run to the next: `tests:<name>` for a test of the project's own |
+| `id` | The claim's id, the same from one run to the next: `tests:<name>` for a test of the project's own, and `tests:<name>/<case>` for each case of a suite it ran, from the report the suite wrote -- the case's name as the suite says it, a `%`, `#`, space or control character in it written as `%` and two hexadecimal digits, and `#2`, `#3` after a name said before |
 | `machine` and `whose` | The machine it is about, and whose claim it is: `project` for one of the project's own tests, `atomos` for one atomos derived |
 | `kind` | The kind of check, as the claims file names it: `port-open`, `file-equals` |
 | `place` | Where it was declared, as its origin says it: the file -- the machine's own, or the project's for what it takes from there -- the field, the line and the column; no file, line or column for a default nobody wrote; and `unread: true`, with the origin's text whole as the field and no file, where the claims file said no origin `atomos` reads -- never taken for a default |
@@ -69,6 +69,13 @@ with that round's reason. A test that by its nature cannot hold on such a
 link is not failed for it, and the summary lists it apart, as [how a
 machine is tested](how-a-machine-is-tested.md#tests-that-cannot-hold-on-a-degraded-link)
 explains.
+
+A case of a suite has an entry of its own, of its test's place and kind:
+`held` where the suite passed it, `failed` with the suite's message where it
+failed, and `not_asked` where the suite skipped it -- a TAP `# SKIP` or a
+failure it marks `# TODO`, a JUnit `<skipped>`, a CTRF `skipped`,
+`pending` or `other` -- with what the suite said. The test itself holds only where its
+command ended with 0, its report was read and no case of it failed.
 
 ## Six outcomes, each said in every format
 
