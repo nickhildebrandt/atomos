@@ -192,6 +192,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-budget | no -- every item of a budget, a generation and the store is public and held through its interface by the crate's tests | yes | yes | yes |
 | atomos-pdf-syntax | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
+| atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
+| atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |

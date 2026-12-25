@@ -629,6 +629,10 @@ http = { version = "1.5.0", default-features = false, features = ["std"] }
 # `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
+# The display list and its rasteriser, and the resampler its images go
+# through (`paint_display_list`, decision 0254 §2).
+atomos-paint = { path = "../crates/atomos-paint" }
+atomos-resample = { path = "../crates/atomos-resample" }
 
 [[bin]]
 name = "check_machine"
@@ -2270,3 +2274,7 @@ path = "targets/read_pipewire_message.rs"
 [[bin]]
 name = "read_event_log"
 path = "targets/read_event_log.rs"
+
+[[bin]]
+name = "paint_display_list"
+path = "targets/paint_display_list.rs"

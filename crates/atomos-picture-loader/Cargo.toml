@@ -37,6 +37,9 @@ atomos-confinement = { workspace = true }
 atomos-metadata = { workspace = true }
 # The protocol the helper answers in.
 atomos-picture = { workspace = true }
+# The one resampler: the frame sized in premultiplied linear light
+# (decision 0247 §8).
+atomos-resample = { workspace = true }
 # The request received with the frame's memory beside it.
 atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version

@@ -803,6 +803,9 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-PAINT-9. Technique: state transition -- the memory
+    /// made, written by the helper, sealed by the program, read. Oracle:
+    /// `fcntl(2)`'s seals and the frame's stride times its height.
     #[test]
     fn a_frame_written_into_the_programs_memory_is_sealed_by_the_program_and_handed_over_whole() {
         let pixels: Vec<u8> = (0..36).collect();
@@ -839,6 +842,10 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PAINT-9. Technique: decision table over each breach of
+    /// the protocol and of the request, a memory the program cannot seal
+    /// and one of another length among them. Oracle: the breach the
+    /// protocol names for each.
     #[test]
     fn a_frame_breaking_the_protocol_or_the_request_is_refused_with_the_breach() {
         let pixels = [0; 36];
@@ -1200,6 +1207,30 @@ mod tests {
             }
             other => panic!("not the memory's failure: {other:?}"),
         }
+    }
+
+    /// Verifies: REQ-PAINT-9. Technique: fault injection -- the program's
+    /// seal refused by the kernel (`fcntl(2)` unsupported on its thread),
+    /// of a memory one byte short of the frame. Oracle: REQ-PAINT-9's
+    /// order: the memory is sealed before its length is read, so that the
+    /// length judged is one no helper can change after, and a seal the
+    /// kernel refuses is the breach said, never the length. That the
+    /// kernel refuses `F_SEAL_WRITE` while the helper keeps a writable
+    /// shared mapping is `fcntl(2)`'s own contract (`F_ADD_SEALS`:
+    /// `EBUSY`); this test does not map the memory itself, it proves what
+    /// the program does with any refusal.
+    #[test]
+    fn a_memory_is_sealed_before_its_length_is_read_and_a_refused_seal_is_the_breach() {
+        let request = Request::fitted(4, 4, Colour::Native).expect("a box");
+        let (answered, brought) = exchanged_where_unsupported(
+            &["fcntl"],
+            request,
+            fake(&[0; 35], vec![no_metadata(), frame(header())]),
+            false,
+            Timeout::Answer.duration(),
+        );
+        assert_eq!(brought, 1);
+        assert_eq!(breach(answered), Breach::Unsealable);
     }
 
     #[test]

@@ -187,7 +187,11 @@ loaders, adopted and started through the confinement helper.
    a copy the size of the picture.
 9. **The confinement is decision 0139's**: an explicit map of
    descriptors (0 the picture, 1 the channel, 2 the program's standard
-   error), an environment of nothing but a coverage profile's path, its
+   error), an environment of nothing but a coverage profile's path and,
+   since 2026-12-25, glibc's arenas bounded to one
+   (`GLIBC_TUNABLES=glibc.malloc.arena_max=1`, set by the launcher for
+   every helper: each thread's arena otherwise reserves 64 MiB of the
+   address space below, measurement 0362), its
    limits (an address space of two of the largest frame -- a whole
    picture and its colours converted beside it -- and 1 GiB, a file size of
    the largest frame, eight descriptors, thirty seconds of processor

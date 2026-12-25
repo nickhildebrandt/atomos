@@ -21,7 +21,7 @@ use atomos_picture::protocol::{
 use atomos_picture_loader::colour::{self, TOLERANCE};
 use atomos_picture_loader::decode::{self, Description, Raster};
 use atomos_picture_loader::{
-    Answer, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resize, serve,
+    Answer, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resized, serve,
     system_calls, work,
 };
 use atomos_syscall::fs::{SealFlags, fcntl_add_seals};
@@ -507,19 +507,19 @@ fn the_bounds_hold_each_side_and_the_pixels_together() {
 }
 
 #[test]
-fn a_raster_at_its_size_is_not_resized_and_one_whose_pixels_are_short_is_refused() {
+fn a_frame_is_resized_by_the_one_resampler_in_its_memory_format_and_a_short_one_is_corrupt() {
     let raster = Raster {
         width: 2,
         height: 2,
         memory: MemoryFormat::G16a16,
         pixels: vec![7; 16],
     };
-    assert_eq!(resize::resized(raster.clone(), 2, 2), Ok(raster.clone()));
+    assert_eq!(resized(raster.clone(), 2, 2), Ok(raster.clone()));
     let short = Raster {
         pixels: vec![0; 3],
         ..raster
     };
-    assert_eq!(resize::resized(short, 1, 1), Err(Refusal::Corrupt));
+    assert_eq!(resized(short, 1, 1), Err(Refusal::Corrupt));
     for memory in MemoryFormat::ALL {
         let raster = Raster {
             width: 4,
@@ -527,7 +527,7 @@ fn a_raster_at_its_size_is_not_resized_and_one_whose_pixels_are_short_is_refused
             memory,
             pixels: vec![200; 16 * memory.pixel_bytes()],
         };
-        let resized = resize::resized(raster, 2, 2).expect("resized");
+        let resized = resized(raster, 2, 2).expect("resized");
         assert_eq!(resized.pixels.len(), 4 * memory.pixel_bytes(), "{memory:?}");
     }
 }
@@ -578,7 +578,7 @@ fn a_frame_from_a_reduced_decode_lies_within_sight_of_the_whole_decode_resized()
     let made = made(&jpeg, fitted(700, 700));
     assert_eq!((made.header.width, made.header.height), (700, 525));
     let whole = decode::decode(Format::Jpeg, &jpeg, None).expect("decoded");
-    let reference = resize::resized(whole.raster, 700, 525).expect("resized");
+    let reference = resized(whole.raster, 700, 525).expect("resized");
     let (mean, largest) = difference::differences(&reference.pixels, &made.pixels);
     println!("CIEDE2000 from the whole decode: mean {mean:.3}, largest {largest:.3}");
     assert!(mean < 1.0, "mean {mean}");
@@ -617,140 +617,6 @@ fn a_raster_whose_samples_do_not_fill_its_pixels_is_refused_its_conversion() {
 }
 
 #[test]
-fn a_resize_averages_light_and_not_the_samples_that_encode_it() {
-    // Columns of black and white, one pixel wide, halved: half of white's
-    // light, which sRGB's transfer encodes at 0.7354 of its range (188 of
-    // 255) -- not at half of it, 128, as an average of the samples would.
-    for memory in MemoryFormat::ALL {
-        let top: u16 = if memory.sixteen_bits() { u16::MAX } else { 255 };
-        let mut pixels = Vec::new();
-        for _ in 0..32 {
-            for x in 0..32_u16 {
-                for channel in 0..memory.channels() {
-                    let alpha = memory.has_alpha() && channel + 1 == memory.channels();
-                    let sample = if alpha || x % 2 == 1 { top } else { 0 };
-                    if memory.sixteen_bits() {
-                        pixels.extend(sample.to_le_bytes());
-                    } else {
-                        pixels.push(u8::try_from(sample).expect("eight bits"));
-                    }
-                }
-            }
-        }
-        let raster = Raster {
-            width: 32,
-            height: 32,
-            memory,
-            pixels,
-        };
-        let halved = resize::resized(raster, 16, 16).expect("resized");
-        // The middle pixel, away from the edges' ringing.
-        let at = (8 * 16 + 8) * memory.pixel_bytes();
-        let sample = if memory.sixteen_bits() {
-            f64::from(u16::from_le_bytes([
-                halved.pixels[at],
-                halved.pixels[at + 1],
-            ]))
-        } else {
-            f64::from(halved.pixels[at])
-        };
-        let share = sample / f64::from(top);
-        assert!((share - 0.7354).abs() < 0.01, "{memory:?}: {share}");
-    }
-}
-
-#[test]
-fn a_reduction_by_three_weighs_each_sample_by_lanczos_s_window_at_its_distance() {
-    // Lanczos3 stretched by three: a sample at the frame pixel's centre
-    // takes the window's peak, one three pixels on its first zero, one
-    // nine on its edge. Every third column white, on the frame's centres:
-    // each frame pixel sums its own column alone -- the window is nought
-    // at every other white one -- so its light is the peak's share of the
-    // window's whole sum. The oracle: the window by its definition.
-    let window = |x: f64| {
-        if x == 0.0 {
-            1.0
-        } else {
-            let x = x * std::f64::consts::PI;
-            3.0 * x.sin() * (x / 3.0).sin() / (x * x)
-        }
-    };
-    let whole: f64 = (-8..=8).map(|offset| window(f64::from(offset) / 3.0)).sum();
-    let light = 1.0 / whole;
-    let encoded = if light <= 0.003_130_8 {
-        12.92 * light
-    } else {
-        1.055 * light.powf(1.0 / 2.4) - 0.055
-    };
-    let pixels: Vec<u8> = (0..3)
-        .flat_map(|_| (0..27).map(|column| if column % 3 == 1 { 255 } else { 0 }))
-        .collect();
-    let raster = Raster {
-        width: 27,
-        height: 3,
-        memory: MemoryFormat::G8,
-        pixels,
-    };
-    let reduced = resize::resized(raster, 9, 1).expect("resized");
-    // The middle pixel, its window wholly on the picture.
-    let sample = f64::from(reduced.pixels[4]);
-    assert!(
-        (sample - encoded * 255.0).abs() <= 1.0,
-        "{sample} against {}",
-        encoded * 255.0
-    );
-}
-
-#[test]
-fn a_resize_keeps_a_flat_grey_by_black_to_its_last_bit() {
-    // A flat grey has the light of its every pixel, and is put back into
-    // the transfer as the value it was: by black too, where the transfer
-    // is steepest and a coarse table of linear light would skip values.
-    for (memory, values) in [
-        (MemoryFormat::G16, [1_u16, 2, 7, 13, 100, 333, 2_000]),
-        (MemoryFormat::G8, [1, 2, 3, 5, 9, 17, 40]),
-    ] {
-        for value in values {
-            let pixels: Vec<u8> = if memory.sixteen_bits() {
-                [value; 64 * 64]
-                    .iter()
-                    .flat_map(|v| v.to_le_bytes())
-                    .collect()
-            } else {
-                vec![u8::try_from(value).expect("eight bits"); 64 * 64]
-            };
-            let raster = Raster {
-                width: 64,
-                height: 64,
-                memory,
-                pixels,
-            };
-            let reduced = resize::resized(raster, 20, 15).expect("resized");
-            let samples: Vec<u16> = if memory.sixteen_bits() {
-                reduced
-                    .pixels
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|&pair| u16::from_le_bytes(pair))
-                    .collect()
-            } else {
-                reduced
-                    .pixels
-                    .iter()
-                    .map(|&sample| u16::from(sample))
-                    .collect()
-            };
-            assert!(
-                samples.iter().all(|&sample| sample.abs_diff(value) <= 1),
-                "{memory:?} {value}: {:?}",
-                &samples[..4]
-            );
-        }
-    }
-}
-
-#[test]
 fn the_limits_hold_the_largest_frame_and_the_list_reads() {
     assert_eq!(LARGEST_FRAME, (1 << 28) * 8);
     // A whole picture of the most pixels, its colours converted beside it,
@@ -775,6 +641,9 @@ fn the_limits_hold_the_largest_frame_and_the_list_reads() {
     );
 }
 
+/// Verifies: REQ-PAINT-10. Technique: partition -- a memory open to
+/// growing, and one sealed against it. Oracle: `pwrite(2)` and `fcntl(2)`:
+/// the bytes from the memory's start, and `EPERM` where it may not grow.
 #[test]
 fn a_frames_pixels_are_written_from_the_start_of_the_memory_its_request_brought() {
     let frame = frames::memory();

@@ -207,6 +207,8 @@ members = [
     "crates/atomos-bluetooth",
     "crates/atomos-budget",
     "crates/atomos-pdf-syntax",
+    "crates/atomos-resample",
+    "crates/atomos-paint",
     "crates/atomos-ipp",
     "crates/atomos-printd",
     "crates/atomos-cbor",
@@ -418,6 +420,12 @@ ureq = { version = "3.4.2", default-features = false }
 # response by to its end (decision 0305, roadmap M22.95): the same reader
 # as ureq's, at the version ureq takes.
 ureq-proto = { version = "0.6.4", default-features = false, features = ["client"] }
+# The PDF engine's and the drawing kit's rasteriser (decision 0254): exact
+# area anti-aliasing on sparse strips in safe Rust over fearless_simd,
+# hayro's at the adopted pin. Its eight-bit and float pipelines alone:
+# not its rayon threads (atomos-paint's pool is the helper's), not its
+# text (the glyphs are the engine's fonts'), not its PNG codec.
+vello_cpu = { version = "0.5.0", default-features = false, features = ["f32_pipeline", "std", "u8_pipeline"] }
 # The wire's types the generated protocol code is written in, for a server
 # and a client alike (atomos-wayland-protocols, roadmap M22.74).
 wayland-backend = "0.3.17"
@@ -601,6 +609,7 @@ atomos-metadata = { path = "crates/atomos-metadata", version = "0.1.0" }
 atomos-picture = { path = "crates/atomos-picture", version = "0.1.0" }
 atomos-picture-loader = { path = "crates/atomos-picture-loader", version = "0.1.0" }
 atomos-colour = { path = "crates/atomos-colour", version = "0.1.0" }
+atomos-resample = { path = "crates/atomos-resample", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
@@ -701,6 +710,13 @@ opt-level = 3
 # 0173): a test build takes 118 ms where a shipped one takes 82, and
 # unoptimised decoders would make the budget a measure of the build.
 [profile.dev.package.atomos-picture-loader]
+opt-level = 3
+
+# The helper's resize, since it moved into the one resampler (M22.191):
+# left unoptimised, the first frame took 338 ms of processor time in a
+# test build on a quiet machine against the budget of 140
+# (measurement 0362).
+[profile.dev.package.atomos-resample]
 opt-level = 3
 
 [profile.dev.package.fdeflate]
