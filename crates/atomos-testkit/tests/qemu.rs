@@ -950,7 +950,7 @@ fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) -> P
         parts,
         &fs,
         b"ID=atomos\nPRETTY_NAME=\"atomos acceptance probe\"\n",
-        b"console=ttyS0 panic=1",
+        format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING).as_bytes(),
     );
     let (system, written) = held(squashfs);
     slot_disk(parts, at, &image, (&system, &written), &[])
@@ -1215,7 +1215,8 @@ fn the_shipped_init_starting_with(
 /// panics at once.
 fn the_image_s_line(written: &atomos_image::verity::Written) -> String {
     format!(
-        "console=ttyS0 panic=1 atomos.upper_size=50% {} {}",
+        "console=ttyS0 panic=1 {} atomos.upper_size=50% {} {}",
+        atomos_testkit::qemu::FITTING,
         atomos_config::expectations::KERNEL_COMMAND_LINE.join(" "),
         written.verity.cmdline()
     )
@@ -1359,7 +1360,11 @@ fn a_boot_that_cannot_continue_says_why_and_what_comes_next_and_stops() {
     // (D-20261224-1352) and `atomos_init::boot::cannot_start`.
     let at = workspace();
     let parts = Parts::fetched();
-    build_initless_image(&parts, &at, "console=ttyS0 panic=1");
+    build_initless_image(
+        &parts,
+        &at,
+        &format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING),
+    );
 
     // Waited for the machine to stop, not for the line: what it says is to
     // stand there, the last thing on the screen.
@@ -1700,7 +1705,8 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     let mut fs = disk_guest(&parts, DISK_GUEST);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
-    let uki = uki_of(&parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1");
+    let line = format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING);
+    let uki = uki_of(&parts, &fs, b"ID=atomos\n", line.as_bytes());
     let disk = vm_disk(
         &at,
         &uki,
