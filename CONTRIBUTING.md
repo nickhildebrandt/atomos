@@ -8069,9 +8069,9 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   The headless display (`atomos-desktop-testkit`) has such a bus as its
   session bus, and a window target whose app is a system service's client
   asks its harness for a system one as well (`Harness::system_bus`: the
-  polkit agent's polkitd, the Settings' localed, timedated and
-  accountsservice): each stand-in on the bus the machine has its service
-  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests,
+  polkit agent's polkitd, the Settings' localed and accountsservice):
+  each stand-in on the bus the machine has its service on. `dbus-daemon`
+  is the oracle of `atomos-bus`'s differential tests,
   and, while the images run it (until roadmap M22.39), the reader a bus
   policy file an image ships is held on, by one helper,
   `atomos_testkit::dbus_daemon` (Debian's `system.conf` and the policy as
