@@ -90,7 +90,12 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
         &mut image,
         &sources,
         (&sandbox, None),
-        &atomos_engine::store::Cache::none(),
+        (
+            &atomos_engine::store::Cache::none(),
+            &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                "a test that reads no step's cost",
+            ),
+        ),
         &atomos_engine::progress::Silent,
     )
     .map_err(|error| format!("the build: {}", atomos_error::said(&error)))?;

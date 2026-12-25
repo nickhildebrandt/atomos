@@ -265,6 +265,11 @@ pub struct Sandbox {
     /// What the programs of every run left running as they ended, each
     /// said once: the program, and the process (roadmap M15.93, the study's D-17).
     left_running: std::sync::Mutex<Vec<String>>,
+    /// What measures the build's steps: what each run's inside spent is
+    /// counted to the step running now, and the inside is moved into that
+    /// step's group, where it has one, before it is told to go on
+    /// ([`crate::accounting`]); none for a sandbox nothing measures.
+    accounting: Option<std::sync::Arc<crate::accounting::Accounting>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -668,6 +673,7 @@ impl Sandbox {
             warden: std::sync::Mutex::new(None),
             left: Vec::new(),
             left_running: std::sync::Mutex::default(),
+            accounting: None,
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
@@ -779,6 +785,20 @@ impl Sandbox {
             .clone()
     }
 
+    /// The same, measured, and what measures the build's steps by it
+    /// ([`crate::accounting::Accounting`], this process's): what each run's
+    /// inside spent of the processor, as it is reaped, counted to the step
+    /// running now, and the inside moved into that step's group, where the
+    /// build measures memory, before it is told to go on, so that every
+    /// program it starts is born there. The two are made together, so that
+    /// no accounting counts steps no sandbox hands anything over for.
+    #[must_use]
+    pub fn measured(mut self) -> (Self, std::sync::Arc<crate::accounting::Accounting>) {
+        let accounting = std::sync::Arc::new(crate::accounting::Accounting::of_this_process());
+        self.accounting = Some(std::sync::Arc::clone(&accounting));
+        (self, accounting)
+    }
+
     /// Where the package cache is: the pool every build shares.
     fn packages(&self) -> PathBuf {
         self.packages.clone()
@@ -819,6 +839,25 @@ impl Sandbox {
         });
         let _ = std::fs::remove_file(&answer);
         said
+    }
+
+    /// The inside, `ended`, reaped by wait4, which hands over what it and
+    /// every process it waited for -- inside the namespace, every one --
+    /// spent of the processor: the step's programs' share, counted to the
+    /// step ([`crate::accounting`]). It has ended, so the call returns at
+    /// once.
+    fn reaped(
+        &self,
+        ended: Option<atomos_syscall_process::process::Pid>,
+    ) -> Result<std::process::ExitStatus, std::io::Error> {
+        use std::os::unix::process::ExitStatusExt as _;
+        let reaped = ended
+            .ok_or(atomos_syscall_process::Errno::CHILD)
+            .and_then(atomos_syscall_process::process::wait4)?;
+        if let Some(accounting) = &self.accounting {
+            accounting.spent(reaped.processor);
+        }
+        Ok(std::process::ExitStatus::from_raw(reaped.status))
     }
 
     /// Start the inside of `shape`, give it its ids, and wait for it.
@@ -880,6 +919,10 @@ impl Sandbox {
         let listening = Said::listen(&mut child);
         let helper = child.id();
         self.running_now().insert(helper);
+        // Before it is told to go on: it starts nothing until then.
+        if let Some(accounting) = &self.accounting {
+            accounting.place(helper);
+        }
 
         let mapped = map_the_ids(&ready, &child, shape.ids());
         // Whatever happened, the inside is waiting for a byte: a sandbox that
@@ -907,7 +950,7 @@ impl Sandbox {
                 .is_err_and(|error| error == atomos_syscall_process::Errno::INTR)
         }) {}
         self.running_now().remove(&helper);
-        let status = child.wait().map_err(at)?;
+        let status = self.reaped(ended).map_err(at)?;
         drop(pipe);
         let heard = listening.heard();
         self.note_what_was_left();

@@ -932,6 +932,7 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-statement",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
  "atomos-systemd-client",

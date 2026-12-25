@@ -808,7 +808,12 @@ pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sour
         &mut image,
         sources,
         (&sandbox, None),
-        &atomos_engine::store::Cache::none(),
+        (
+            &atomos_engine::store::Cache::none(),
+            &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                "a test that reads no step's cost",
+            ),
+        ),
         &atomos_engine::progress::Silent,
     )
     .unwrap_or_else(|error| panic!("the case builds: {}", atomos_error::said(&error)));
