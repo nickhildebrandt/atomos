@@ -239,8 +239,8 @@ take, and `ci/adopted/ntp-proto.units` records those units.
   writer.
 - A tie between two stretches of agreement, and two agreeing operators
   whose centres lie outside each other's intervals, set nothing. A clock
-  left alone a while is the lesser harm, and three operators by default
-  (decision 0207) make the case rare.
+  left alone a while is the lesser harm, and four operators by default
+  (decision 0207, three until 2026-12-25) make the case rare.
 
 ## Alternatives
 
