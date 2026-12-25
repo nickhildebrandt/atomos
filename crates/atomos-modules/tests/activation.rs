@@ -141,7 +141,16 @@ fn start(
             (false, _) => format!("with `{wanted}`"),
         });
     }
-    if beside.contains_key(&format!("{name}.socket")) {
+    // A template's sockets may be instances of their own, one for each
+    // network it listens on, `<name>@<network>.socket`.
+    let instance_socket = |other: &String| {
+        file.ends_with("@.service")
+            && other
+                .strip_prefix(name)
+                .and_then(|rest| rest.strip_prefix('@'))
+                .is_some_and(|rest| rest.len() > ".socket".len() && rest.ends_with(".socket"))
+    };
+    if beside.contains_key(&format!("{name}.socket")) || beside.keys().any(instance_socket) {
         ways.push(if file.ends_with("@.service") {
             "by its socket, an instance for each connection".to_owned()
         } else {
@@ -430,6 +439,8 @@ fn units_beside() -> BTreeMap<String, Option<String>> {
         ("b.socket", None),
         ("c.timer", Some("[Timer]\nOnCalendar=daily\n")),
         ("d.path", None),
+        ("i@lan.socket", None),
+        ("j@.socket", None),
         (
             "h.timer",
             Some(
@@ -446,7 +457,8 @@ fn units_beside() -> BTreeMap<String, Option<String>> {
 /// Requirement: the table reads each way a service starts as systemd does.
 /// Technique: equivalence partitioning -- a target, a service, a target of
 /// the boot and one of atomos's own in one list, a socket, a
-/// template's socket, a timer at its dates and one a span into every boot, a
+/// template's socket, a template's sockets one for each network and a
+/// socket template no instance of which is laid, a timer at its dates and one a span into every boot, a
 /// path unit, a person's bus name and target, and nothing. Oracle:
 /// `systemd.unit(5)` (`[Install]`), `systemd.socket(5)`, `systemd.timer(5)`,
 /// `systemd.path(5)` and `systemd.service(5)` (`BusName=`).
@@ -474,6 +486,16 @@ fn each_way_a_service_starts_is_read_as_systemd_reads_it() {
             "b@.service",
             "[Service]\n",
             "by its socket, an instance for each connection",
+        ),
+        (
+            "i@.service",
+            "[Service]\n",
+            "by its socket, an instance for each connection",
+        ),
+        (
+            "j@.service",
+            "[Service]\n",
+            "when another unit or a program asks for it",
         ),
         ("c.service", "[Service]\n", "by its timer"),
         ("d.service", "[Service]\n", "by its path unit"),
