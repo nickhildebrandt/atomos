@@ -150,6 +150,12 @@ atomos device wipe
     -n, --dry-run
     <MACHINE>
 
+atomos diff
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+    --baseline <PATH>  required
+    --json
+
 atomos dns
 
 atomos dns why
