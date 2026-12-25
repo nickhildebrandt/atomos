@@ -63,8 +63,9 @@ use crate::provider::{Out, Provider};
 /// link.
 pub const PROVIDER: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 1);
 
-/// The address the provider hands the machine in its first session; each
-/// session after it gets the next.
+/// The address the provider hands the machine in its first session that comes
+/// up; each session after it gets the next, and none refused before IPCP moves
+/// it.
 pub const MACHINE: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 
 /// The world beyond the provider, where there is one: the prober, which is
