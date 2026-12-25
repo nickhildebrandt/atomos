@@ -93,28 +93,26 @@ pub fn name_of(charset: &str) -> String {
     encoding::find(charset).map_or_else(|| charset.to_owned(), |encoding| name(&encoding))
 }
 
-/// The offered encodings, each with its name, ordered by their names as the
-/// person's language sorts them, a number by its value as Files sorts
-/// names ("ISO-8859-4" before "ISO-8859-13"): the one order of the
-/// encodings wherever they are listed.
+/// The offered encodings, each with its name, ordered by their names in the
+/// desktop's one order of names ([`atomos_matching::compare_names`],
+/// decision 0205), a number by its value ("ISO-8859-4" before
+/// "ISO-8859-13"): the one order of the encodings wherever they are listed.
 #[must_use]
 pub fn encodings() -> Vec<(Encoding, String)> {
-    let mut encodings: Vec<(glib::FilenameCollationKey, Encoding, String)> = encoding::OFFERED
-        .iter()
-        .map(|encoding| {
-            let shown = name(encoding);
-            (
-                glib::FilenameCollationKey::from(shown.as_str()),
-                *encoding,
-                shown,
-            )
-        })
-        .collect();
-    encodings.sort_by(|(left, ..), (right, ..)| left.cmp(right));
-    encodings
-        .into_iter()
-        .map(|(_, encoding, shown)| (encoding, shown))
-        .collect()
+    in_order_of_names(
+        encoding::OFFERED
+            .iter()
+            .map(|encoding| (*encoding, name(encoding)))
+            .collect(),
+        |(_, shown)| shown.clone(),
+    )
+}
+
+/// `items` ordered by the name each has, in the desktop's one order of
+/// names.
+fn in_order_of_names<T>(mut items: Vec<T>, name: impl Fn(&T) -> String) -> Vec<T> {
+    items.sort_by(|one, other| atomos_matching::compare_names(&name(one), &name(other)));
+    items
 }
 
 /// The messages of the encodings' names, for the translation template.
@@ -257,4 +255,34 @@ impl EncodingDialog {
 /// Opens the encoding dialog for `document` over `parent`.
 pub fn choose(parent: &impl IsA<gtk::Widget>, document: &Document) {
     EncodingDialog::new(document).present(Some(parent));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_order_of_names;
+
+    /// Verifies: R23.4. Technique: partition, names apart by case, accent
+    /// and number, and one name twice. Oracle: specification (decision
+    /// 0205 item 5: the lower case first, an accent beside its letter,
+    /// numbers by their value; GLib's collation in the C locale would put
+    /// `B` before `a`, `file10` before `file2` and `\u{C9}` last).
+    #[test]
+    fn the_encodings_are_in_the_desktop_s_one_order_of_names() {
+        let named = ["b", "B", "a", "\u{C9}", "e", "file10", "file2", "a"];
+        let items: Vec<(usize, &str)> = named.into_iter().enumerate().collect();
+        let ordered = in_order_of_names(items, |(_, name)| (*name).to_owned());
+        assert_eq!(
+            ordered,
+            [
+                (2, "a"),
+                (7, "a"),
+                (0, "b"),
+                (1, "B"),
+                (4, "e"),
+                (3, "\u{C9}"),
+                (6, "file2"),
+                (5, "file10"),
+            ]
+        );
+    }
 }

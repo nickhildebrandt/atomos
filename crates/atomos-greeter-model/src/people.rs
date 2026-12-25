@@ -8,12 +8,13 @@
 //! `UserList.addUser` shows each `AccountsService` user that is no system
 //! account and not locked. **Order.** `AccountsService` sorts its users by
 //! how often they logged in, then by name; atomos keeps no count of logins,
-//! so the list is sorted by the name shown -- its lowercase, then as
-//! written -- and then by account, one order for every machine and every
-//! start.
+//! so the list is sorted by the name shown, in the desktop's one order of
+//! names ([`atomos_matching::compare_names`], decision 0205), and then by
+//! account, one order for every machine and every start.
 
 use std::cmp::Ordering;
 
+use atomos_matching::compare_names;
 use serde::{Deserialize, Serialize};
 
 /// The longest account read, in bytes: systemd's bound on a user's name
@@ -72,16 +73,11 @@ impl std::fmt::Display for Person {
     }
 }
 
-/// The list's order: the name shown, its lowercase and then as written,
-/// then the account, and then the name as the daemon wrote it -- an order
-/// of every two persons, so that the list is the same whatever order they
-/// came in.
+/// The list's order: the name shown, in the one order of names, then the
+/// account, and then the name as the daemon wrote it -- an order of every
+/// two persons, so that the list is the same whatever order they came in.
 fn order(one: &Person, other: &Person) -> Ordering {
-    let (first, second) = (one.to_string(), other.to_string());
-    first
-        .to_lowercase()
-        .cmp(&second.to_lowercase())
-        .then_with(|| first.cmp(&second))
+    compare_names(&one.to_string(), &other.to_string())
         .then_with(|| one.account.cmp(&other.account))
         .then_with(|| one.name.cmp(&other.name))
 }
@@ -106,8 +102,11 @@ mod tests {
         }
     }
 
+    /// Verifies: R23.4. Technique: partition. Oracle: specification (the
+    /// one order of names, decision 0205: letters, then accents, then case,
+    /// lower case first).
     #[test]
-    fn the_list_is_ordered_by_the_name_shown_whatever_its_case_then_by_account() {
+    fn the_list_is_ordered_by_the_name_shown_in_the_one_order_then_by_account() {
         let listed = ordered(vec![
             person("zed", "zed"),
             person("bob", "Bob Example"),
@@ -115,6 +114,8 @@ mod tests {
             person("carol", ""),
             person("alice2", "Alice Example"),
             person("ALICE", "alice example"),
+            person("eloise", "\u{C9}lo\u{EF}se"),
+            person("eve", "Eve"),
         ]);
         let accounts: Vec<&str> = listed
             .iter()
@@ -122,7 +123,9 @@ mod tests {
             .collect();
         assert_eq!(
             accounts,
-            ["alice", "alice2", "ALICE", "bob", "carol", "zed"]
+            [
+                "ALICE", "alice", "alice2", "bob", "carol", "eloise", "eve", "zed"
+            ]
         );
     }
 
