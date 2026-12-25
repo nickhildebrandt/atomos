@@ -49,7 +49,6 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs::File;
-use std::io::Read as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -512,27 +511,24 @@ fn larger() -> std::io::Error {
     ))
 }
 
-/// Each part of what `file` holds, to its end, given to `part` in order:
-/// refused past `limit` bytes, read no further.
+/// Each part of what `file` holds, to its end, given to `part` in order
+/// ([`atomos_cryptography::digest::in_pieces`], an interrupted read read
+/// again): refused past `limit` bytes, read no further.
 fn read_within(
     file: impl std::io::Read,
     limit: u64,
     mut part: impl FnMut(&[u8]),
 ) -> Result<(), std::io::Error> {
-    let mut read = file.take(limit + 1);
-    let mut buffer = vec![0; 64 << 10];
     let mut total: u64 = 0;
-    loop {
-        let length = read.read(&mut buffer)?;
-        if length == 0 {
-            return Ok(());
-        }
-        total += length as u64;
+    atomos_cryptography::digest::in_pieces(&mut file.take(limit + 1), |piece| {
+        total += piece.len() as u64;
         if total > limit {
             return Err(larger());
         }
-        part(&buffer[..length]);
-    }
+        part(piece);
+        Ok(())
+    })
+    .map(drop)
 }
 
 /// What `file` holds, where it is no larger than [`LARGEST`] bytes: none
@@ -1588,6 +1584,50 @@ mod tests {
             let mut read = Vec::new();
             let file = std::fs::File::open(&path).expect("opened");
             super::read_within(file, limit, |part| read.extend_from_slice(part)).map(|()| read)
+        };
+        assert_eq!(parts(4).expect("within"), b"1234");
+        let said = atomos_error::said(&parts(3).expect_err("past it"));
+        assert!(said.contains("larger than"), "{said}");
+    }
+
+    /// A reader interrupted before every read it answers, a byte at a
+    /// time.
+    struct Interrupted<'a> {
+        held: &'a [u8],
+        interrupted: bool,
+    }
+
+    impl std::io::Read for Interrupted<'_> {
+        fn read(&mut self, into: &mut [u8]) -> Result<usize, std::io::Error> {
+            self.interrupted = !self.interrupted;
+            if self.interrupted {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            let length = self.held.len().min(1).min(into.len());
+            let (given, rest) = self.held.split_at(length);
+            into[..length].copy_from_slice(given);
+            self.held = rest;
+            Ok(length)
+        }
+    }
+
+    #[test]
+    fn a_read_interrupted_by_a_signal_is_read_again_and_bounded_still() {
+        // Requirement: recovery reads a file whole however often a signal
+        // interrupts its reads, and still refuses it past the bound.
+        // Technique: a reader interrupted before each byte it gives.
+        // Oracle: the bytes, and the refusal.
+        let parts = |limit: u64| {
+            let mut read = Vec::new();
+            super::read_within(
+                Interrupted {
+                    held: b"1234",
+                    interrupted: false,
+                },
+                limit,
+                |part| read.extend_from_slice(part),
+            )
+            .map(|()| read)
         };
         assert_eq!(parts(4).expect("within"), b"1234");
         let said = atomos_error::said(&parts(3).expect_err("past it"));
