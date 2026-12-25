@@ -736,6 +736,9 @@ atomos-metadata = { path = "../crates/atomos-metadata" }
 # it (`read_png`), and the chunks the metadata targets frame again with
 # their CRC-32 (`read_metadata_png`, `write_metadata`).
 atomos-png = { path = "../crates/atomos-png" }
+# The erasure codec of the S3, its parameters and its framing of shards
+# (`code_erasure_shards`, roadmap M23.9).
+atomos-erasure = { path = "../crates/atomos-erasure" }
 # The image editor's project file: an OpenRaster file whole, its layer
 # stack, a layer's PNG framing and a drawing's subset of SVG
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
@@ -3120,6 +3123,10 @@ path = "targets/read_ledger_checkpoint.rs"
 [[bin]]
 name = "read_release_index"
 path = "targets/read_release_index.rs"
+
+[[bin]]
+name = "code_erasure_shards"
+path = "targets/code_erasure_shards.rs"
 
 [[bin]]
 name = "read_ledger_tile"
