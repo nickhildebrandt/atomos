@@ -1,0 +1,112 @@
+# libffi 3.8.3, the foreign function interface libffi.so.8 (roadmap M24.18,
+# the core libraries). Consumers (debianexit-recipes.tsv needed_by,
+# checked): GLib's GObject (closures and signal marshalling) and Wayland's
+# client and server libraries. LLVM is configured without it
+# (LLVM_ENABLE_FFI off); p11-kit, Python and Firefox, Debian's other
+# users, are gone.
+#
+# Unsigned: the project publishes no signature, no checksum list and no
+# signed tag -- the release's assets on GitHub are the tarball and three
+# MSVC binary archives, and the annotated tag v3.8.3 (object 423365e0...)
+# carries no signature (GitHub's API: verification "unsigned"), checked
+# 2026-12-24. `released` is the date upstream announces: GitHub's release
+# v3.8.3, published 2026-12-04T13:14:33Z (README.md:204 "3.8.3
+# December-4-2026").
+#
+# Static trampolines stay on, as the release defaults them on x86-64 Linux
+# (configure.ac:404-423): closures then execute a code table mapped
+# PROT_READ|PROT_EXEC from libffi's own file (src/tramp.c:188-209), never
+# writable and executable memory, so GObject and Wayland work under every
+# atomos service's MemoryDenyWriteExecute (the systemd baseline,
+# crates/atomos-modules/src/systemd/mod.rs:1341). The release's own
+# hardening makes ffi_closure_alloc fail rather than fall back to
+# writable-executable memory (README.md:205-211).
+#
+# Configured in place: configure.ac:28 calls AX_ENABLE_BUILDDIR, which
+# run in its source directory moves config.log and confdefs.h into the
+# host's subdirectory and runs configure again there
+# (m4/ax_enable_builddir.m4:94-131, configure:3452-3462), leaving a log of
+# both runs whose last, the outer one's, reads every automake conditional
+# true. The recipe says so (builddir), and the plan passes
+# --disable-builddir: one run, its log /source/config.log.
+# `--disable-static` is held by libtool's logged result (LT_INIT,
+# configure.ac:58; m4/ltoptions.m4:214-245).
+# The check needs DejaGnu's runtest (testsuite/Makefile.am:3, automake's
+# `dejagnu` option), with Expect and Tcl, none on the build VMs. Without it
+# automake's check-DEJAGNU warns and exits 0 (testsuite/Makefile.in:478-488):
+# `make check` then passes having run check-dlmalloc-static.sh alone and
+# none of the 1999 DejaGnu tests. The line's toolchain (M24.5) carries
+# them; the lab run that proves the suite has them built from their
+# releases (evidence: libffi.evidence.md).
+# `--disable-multi-os-directory` (the TSV's) is not needed: the plan passes
+# --libdir, which configure.ac:436-463 takes as explicit and then never asks
+# the compiler for a multilib directory.
+name: libffi
+version: 3.8.3
+tag: v3.8.3
+released: 2026-12-04T13:14:33Z
+licence:
+  expression: MIT
+  verified_in: [LICENSE:1-21]
+source:
+  url: https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz
+  sha256: ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2
+  size: 1773474
+  unsigned:
+    reason: "libffi publishes no signature, checksum list or signed tag: the GitHub release v3.8.3 has the tarball and three MSVC binary archives only, and the annotated tag v3.8.3 is unsigned (checked 2026-12-24); the pin is atomos's own checksum of the file taken that day"
+    announced: https://github.com/libffi/libffi/releases/tag/v3.8.3
+watch:
+  github: libffi/libffi
+  fixes_in: point
+build:
+  autotools:
+    builddir:
+      verified_in: [configure.ac:28, m4/ax_enable_builddir.m4:94-131]
+    switches:
+      - enable: exec-static-tramp
+        verified_in: [configure.ac:404-423, src/tramp.c:188-209]
+        reason: {row: M24.18}
+        define: FFI_EXEC_STATIC_TRAMP
+      - disable: docs
+        verified_in: [configure.ac:345-349, Makefile.am:11-19]
+        reason: {decision: D-20261223-0309}
+        conditional: BUILD_DOCS
+      - disable: static
+        verified_in: ["configure.ac:58", "m4/ltoptions.m4:214-245"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+      - enable: symvers
+        verified_in: [acinclude.m4:255-281, acinclude.m4:379-381]
+        reason: {row: M24.18}
+        conditional: LIBFFI_BUILD_VERSIONED_SHLIB_GNU
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libffi.so.8.5.3
+      mode: "0644"
+    - link: /usr/lib/libffi.so.8
+      target: libffi.so.8.5.3
+  development:
+    - file: /usr/include/ffi.h
+      mode: "0644"
+    - file: /usr/include/ffitarget.h
+      mode: "0644"
+    - link: /usr/lib/libffi.so
+      target: libffi.so.8.5.3
+    # libtool's archive: the install leaves it and no switch omits it.
+    - file: /usr/lib/libffi.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libffi.pc
+      mode: "0644"
+    # man/Makefile.am:7 (man_MANS) installs them unconditionally; never shipped
+    # (D-20261223-0309).
+    - file: /usr/share/man/man3/ffi.3
+      mode: "0644"
+    - file: /usr/share/man/man3/ffi_call.3
+      mode: "0644"
+    - file: /usr/share/man/man3/ffi_prep_cif.3
+      mode: "0644"
+    - file: /usr/share/man/man3/ffi_prep_cif_var.3
+      mode: "0644"

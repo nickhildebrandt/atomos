@@ -1,0 +1,135 @@
+# libxcrypt 4.5.2, the password hashing library libcrypt (roadmap M24.18,
+# the core libraries). Consumers (debianexit-recipes.tsv needed_by,
+# checked): Linux-PAM's pam_unix and unix_chkpwd, shadow's passwd and
+# chpasswd, util-linux's sulogin, systemd's libsystemd-shared, OpenSSH's
+# sshd-session and sshd-auth. Their Debian 13 builds import only crypt,
+# crypt_r, crypt_ra, crypt_gensalt, crypt_gensalt_rn, crypt_gensalt_ra,
+# crypt_checksalt and crypt_preferred_method (nm -D, libxcrypt.evidence.md
+# of the corelibs lane), all of the current API; none calls the obsolete
+# one (fcrypt, encrypt, setkey, bigcrypt).
+#
+# One hash method is built: yescrypt (--enable-hashes=yescrypt, the
+# coordinator's ruling 5 of 2026-12-24). Without it the release builds
+# 'all' (configure.ac:428), md5crypt, descrypt, NT, SunMD5, GOST and SM3
+# among them -- against the cryptography policy (D-20261213-0000-9:
+# nothing outdated or weak shipped). yescrypt is lib/hashes.conf's first
+# DEFAULT method (lib/hashes.conf:42), so crypt_gensalt with no prefix --
+# pam_unix's, atomos-login's (decision 0270) -- hashes with it. configure
+# keeps the methods taken in the output variable hashes_enabled
+# (configure.ac:431-439), held below to exactly ",yescrypt,".
+#
+# The obsolete API is not built (--disable-obsolete-api): the library is
+# libcrypt.so.2 (configure.ac:355-390), which every consumer, built from
+# source by atomos, links; no <xcrypt.h> and no libxcrypt.so compatibility
+# links (--disable-xcrypt-compat-files; implied by the first,
+# configure.ac:519-521, and written so the record proves it). No static
+# archive: --disable-static, held to the answer configure logs for
+# libtool's check, `whether to build static libraries` (the release keeps
+# it in the automake conditional ENABLE_STATIC too, configure.ac:537). The release's configure is
+# GNU Autoconf 2.72's and takes all five of the line's directories
+# (configure:1313-1316), so `directories` is not written.
+#
+# Built by GCC: the release's configure adds -Wpedantic and -Werror to
+# every compile by default (build-aux/m4/zw_simple_warnings.m4:35-47,
+# 90-95), and Clang 19 refuses lib/alg-yescrypt-opt.c's GNU statement
+# expression in EXTRACT64 (lib/alg-yescrypt-opt.c:475-479;
+# -Werror,-Wgnu-statement-expression-from-macro-expansion at :681). GCC 14
+# builds the release's own configuration warning-free and its suite
+# passes. Clang with --disable-werror builds and passes as well, but that
+# switch is recorded only inside the output variable WARN_CFLAGS, whose
+# value is the list of warnings the compiler at hand accepts
+# (zw_simple_warnings.m4:105-109): holding it would pin the recipe to one
+# Clang's list. Which way is the coordinator's (open).
+#
+# make install lays the manual pages with no switch or target of the
+# release's own that leaves them out (Makefile.am:52-63), and the
+# libcrypt.pc link only through install-data-hook (Makefile.am:140-150):
+# the pages are declared development, never shipped (D-20261223-0309).
+name: libxcrypt
+version: 4.5.2
+tag: v4.5.2
+released: 2025-11-10T17:32:31Z
+licence:
+  expression: LGPL-2.1-or-later AND BSD-3-Clause AND BSD-2-Clause AND 0BSD
+  verified_in: [LICENSING:3-5, LICENSING:18-20, LICENSING:29-37, LICENSING:95-96]
+source:
+  url: https://github.com/besser82/libxcrypt/releases/download/v4.5.2/libxcrypt-4.5.2.tar.xz
+  sha256: 71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071
+  size: 669820
+  signature:
+    url: https://github.com/besser82/libxcrypt/releases/download/v4.5.2/libxcrypt-4.5.2.tar.xz.asc
+    over: file
+    key:
+      file: libxcrypt.asc
+      sha256: 3a5bb8530be69c9ed5d8a32cc86fa8bbf214fc7df6d39d0f27177a8a45b1a51c
+watch:
+  github: besser82/libxcrypt
+  fixes_in: point
+compiler:
+  gcc: {upstream: [build-aux/m4/zw_simple_warnings.m4:35-47, build-aux/m4/zw_simple_warnings.m4:90-95, lib/alg-yescrypt-opt.c:475-479]}
+build:
+  autotools:
+    switches:
+      # yescrypt alone (ruling 5): the methods taken, as configure keeps them.
+      - enable: hashes
+        value: yescrypt
+        verified_in: [configure.ac:413-439, lib/hashes.conf:42]
+        reason: {decision: D-20261213-0000-9}
+        output: hashes_enabled
+        records: ",yescrypt,"
+      - disable: obsolete-api
+        verified_in: [configure.ac:355-390, configure.ac:531]
+        reason: {decision: D-20261213-0000-9}
+        conditional: ENABLE_OBSOLETE_API
+      - disable: xcrypt-compat-files
+        verified_in: [configure.ac:342-353, configure.ac:519-521, configure.ac:533-534]
+        reason: {decision: D-20261213-0000-9}
+        conditional: ENABLE_XCRYPT_COMPAT_FILES
+      - disable: static
+        verified_in: [configure.ac:52, configure.ac:537, "build-aux/m4/ltoptions.m4:214-245"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libcrypt.so.2.0.0
+      mode: "0644"
+    - link: /usr/lib/libcrypt.so.2
+      target: libcrypt.so.2.0.0
+  development:
+    - file: /usr/include/crypt.h
+      mode: "0644"
+    - link: /usr/lib/libcrypt.so
+      target: libcrypt.so.2.0.0
+    # libtool's archive: the install leaves it and no switch omits it.
+    - file: /usr/lib/libcrypt.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libxcrypt.pc
+      mode: "0644"
+    # install-data-hook's link (Makefile.am:145-150).
+    - link: /usr/lib/pkgconfig/libcrypt.pc
+      target: libxcrypt.pc
+    # Installed unconditionally (Makefile.am:52-63); never shipped
+    # (D-20261223-0309).
+    - file: /usr/share/man/man3/crypt.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_checksalt.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_gensalt.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_gensalt_ra.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_gensalt_rn.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_preferred_method.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_r.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_ra.3
+      mode: "0644"
+    - file: /usr/share/man/man3/crypt_rn.3
+      mode: "0644"
+    - file: /usr/share/man/man5/crypt.5
+      mode: "0644"

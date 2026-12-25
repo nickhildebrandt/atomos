@@ -28,9 +28,9 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70, and `unread`, why its record is not held. |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
-| `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart`, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
+| `check` | The project's own test command, run after the build; for a `makefile` build its test `targets` with where its Makefile says them (`verified_in`), made with the build's compiler and variables, so the test builds what the library was built with -- in the build's own directory (libcap's `make test`), or in the `directory` of the release named (zstd's and lz4's `tests`, whose Makefiles build the library's sources again for their programs; there the build's directory variables are not given, as that Makefile may name them otherwise: lz4's `LIBDIR := ../lib`); or `none` with the reason. A recipe that says none of them, or more than one, does not parse, and targets of another kind's build are refused. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart` from a command, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
@@ -39,16 +39,17 @@ one `file:lines` at least, read in the release itself and said as
 `file:lines@tag` -- `configure.ac:1297-1301@v2.42.4`. An empty list does
 not parse. A
 switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
-`set`), and the build system's kind spells it:
+`set`, `clear`, `variable`), and the build system's kind spells it:
 
-| Kind | `enable: x` | `disable: x` | `set: x`, `value: v` |
-| --- | --- | --- | --- |
-| autotools | `--enable-x` | `--disable-x` | `--x=v` |
-| meson | `-Dx=enabled` | `-Dx=disabled` | `-Dx=v` |
-| cmake | `-Dx=ON` | `-Dx=OFF` | `-Dx=v` |
-| make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` |
-| cargo | feature `x` | `default` only: `--no-default-features` | -- |
-| kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` |
+| Kind | `enable: x` | `disable: x` | `set: x`, `value: v` | `variable: x`, `value: v` |
+| --- | --- | --- | --- | --- |
+| autotools | `--enable-x`, with `value: v` `--enable-x=v` | `--disable-x` | `--x=v`, an option that is no feature's or package's (GMP's `--build`) | `x=v`, a value of configure's cache |
+| meson | `-Dx=enabled` | `-Dx=disabled` | `-Dx=v` | -- |
+| cmake | `-Dx=ON` | `-Dx=OFF` | `-Dx=v` | -- |
+| make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` | -- |
+| makefile (a Makefile configured by its variables) | -- | -- | -- | `x=v`, on every make line |
+| cargo | feature `x` | `default` only: `--no-default-features` | -- | -- |
+| kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` | -- |
 
 A string option that a project reads as "nothing" -- systemd's
 `dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
@@ -56,11 +57,93 @@ A string option that a project reads as "nothing" -- systemd's
 meson and CMake spell it `-Dx=`, the record holds the empty string (shown
 `''`), and every other kind refuses it, since a value is never empty.
 
-An autotools build alone also takes `variable: x`, `value: v`, spelled
-`x=v`: a value of configure's cache given on its command line, autoconf's
-way to settle a test the project leaves to the builder (glibc's
-`libc_cv_slibdir`, which puts the C library in `/usr/lib` rather than
-x86-64's `/lib64`).
+Autotools also takes `with: x` and `without: x` (`--with-x[=v]`,
+`--without-x`); configure's feature and package options are written in
+these four kinds alone, each with its value where it takes one -- a
+`set: enable-x` is refused, and so is an `enable` or `with` given `yes`
+or `no`, which configure takes as the switch alone or its opposite -- so
+that each has one spelling and its switch says whether it turns
+something on. Autotools takes, as a
+`makefile` build does, `variable: x`, `value:
+v`, spelled `x=v`: for autotools a value of configure's cache given on its
+command line, autoconf's way to settle a test the project leaves to the
+builder (glibc's `libc_cv_slibdir`, which puts the C library in `/usr/lib`
+rather than x86-64's `/lib64`); for a `makefile` build a variable given on
+every make line (below), the only switch it takes.
+
+A name a recipe gives reaches a command line as the one name it is, never
+as another option or value. A switch's name is held at its line to what
+any of the kinds takes -- a letter, digit or `_`, then letters, digits,
+`_`, `+`, `.` and `-` -- so that none begins an option (`-`), gives a value
+(`=`), a CMake type (`:`), another cargo feature or linker option (`,`) or
+a path (`/`); a `variable`'s name, a shell's or make's (a letter or `_`,
+then letters, digits and `_`). As the build is read it is held to its own
+kind's: autoconf's option names (a letter or digit first), meson's,
+CMake's and OpenSSL's (letters, digits, `_` and `-`), a make variable, a
+Kconfig symbol (letters, digits and `_`). OpenSSL's script and platform, a
+cargo library's archive, soname and each part of its version script's path
+are a file's name (a letter or digit, then letters, digits, `_`, `+`, `.`
+and `-`: no comma for the compiler's `-Wl,` to split), and a Makefile's
+target begins with no `-` and holds no `=`, in every list of targets.
+
+Beside its switches an autotools build says, where its release needs it,
+the `autoconf` its `configure` was made by where that is older than 2.70
+(`autoconf: {version: "2.69", verified_in: [...]}`: such a script's option
+parser knows no `runstatedir` and refuses `--runstatedir`, GMP's, GCC's
+and binutils', so the plan passes the four directories it takes) and the
+Makefile's targets that install what is shipped (`install: {targets:
+[...], verified_in: [...]}`: `make install` where it says nothing). A
+release whose `configure` runs itself again in a directory of its own
+(autoconf-archive's `AX_ENABLE_BUILDDIR`, libffi's) says where it does
+(`builddir: {verified_in: [...]}`), and the plan configures it in place
+(`--disable-builddir`): such a run leaves the log of both runs, and the
+outer one's, written last, holds none of what the inner one decided. A
+`config.log` with a second run's sections is refused, so a release that
+starts to do so without its recipe saying it fails loudly. A release that
+carries no generated build (libcap-ng's tag) says how its own bootstrap
+makes it (`bootstrap: {verified_in: [...], empty: [...]}`): the plan writes
+empty the files GNU automake requires and the release lacks (`NEWS`) --
+the build refused where the release has one, so that no file of the
+release is changed -- then runs `autoreconf --force --install --verbose`
+in the source before configure, so that nothing generated comes from
+anywhere but the line's toolchain. A `configure` made by Thomas Dickey's
+autoconf says so (`dickey: {verified_in: [...]}`, ncurses's): it has no
+`--enable-option-checking`, so the plan holds the script, before it runs,
+to taking every switch asked (below).
+
+A `makefile` build is a Makefile that no script configures: zstd's,
+lz4's and libcap's take the variables on make's command line alone (GNU
+make's manual, 9.5 "Overriding Variables"). It names the directory whose
+Makefile builds what is shipped (`directory`, `make --directory`; the
+release's top where it says none; one within the release, relative to its
+top, or it does not parse), the variables the Makefile reads the line's
+directories from (`directories`), the targets that build it (`targets`;
+the default goal where it says none), the targets that install it
+(`install`), and its variables, each a switch of its own (`variable`,
+`value`) given on every make line of the build -- never a list of them
+passed as one string. The line's layout is the one source of where a
+Makefile installs, as it is of where `configure` does: each of
+`directories` names a variable, which of the line's directories it is
+(`prefix`, `libdir`, `sysconfdir`, `localstatedir`, `runstatedir`), where
+the Makefile reads it, and whether it is given relative to the prefix
+(`relative: true`, libcap's `lib`, joined as `$(lib_prefix)/$(lib)`)
+rather than absolute (zstd's and lz4's `PREFIX`, `LIBDIR`); the prefix's
+and the libraries' are named, each variable once. The plan gives each
+its directory from the layout on every make line, and holds it in make's
+data base as a switch is held. The plan gives the recipe's compiler on
+every make line too (`CC`, `CXX`), which a Makefile's own assignment does
+not override (libcap's `CC := gcc`), and the profile's flags in the
+environment; a switch that sets `CC`, `CXX`, `CFLAGS`, `CXXFLAGS`,
+`CPPFLAGS` or `LDFLAGS` is refused (a command-line `CFLAGS` would take the
+place of what a Makefile adds to it), as is a switch on one of the
+directory variables. Its check may be test targets of its Makefile
+(`check: {targets: [...], verified_in: [...]}`), made with the same
+directory, compiler, directories and variables, or in a directory of the
+release of its own (`directory: tests`) with the compiler and the
+variables. What the hold cannot see is a variable
+the Makefile never reads: make's data base keeps every command-line
+variable whatever the Makefile does with it, so each switch's citation is
+where the Makefile reads it.
 
 ## Why a switch is set
 
@@ -136,7 +219,10 @@ last in the golden as `effective /effective/switches read from <record>,
 requirements (01-kernelline), the program manifest's compiler
 (01-programmanifest) -- with no text of the plan to parse. The record
 itself is not kept: a `config.log`'s host and date would make one build's
-output differ from another's. The plan's hold step lists every entry the
+output differ from another's. Of configure's output variables and the
+answers it logged, only those a switch is held to are kept: the rest --
+every path found, every limit measured -- says the host as much as the
+build. The plan's hold step lists every entry the
 record is held to, so that a recipe's key changes with it.
 
 The plan says these steps; nothing runs them yet. They run once the
@@ -156,8 +242,10 @@ real builds wrote ("What was read back", below).
 | --- | --- | --- | --- |
 | kernel | `/source/.config` after `make olddefconfig` | its line; a symbol absent is not set | -- |
 | meson | `/build/meson-info/intro-buildoptions.json` | its option's value | `-Dauto_features=disabled`: no `auto` feature is the host's, and one a switch enables fails at configure where its dependency is missing |
-| autotools | `/source/config.log`, the output variables and `confdefs.h` its exit trap writes last | the automake conditional or the `config.h` definition the switch names (`conditional:`, `define:` -- defined as `1` where it enables, so that `#define X 0` is not taken for on; not defined where it disables; a valued switch's definition by the text it `records`, as config.log writes it), the output variable (`AC_SUBST`) it sets (`output:`, by its value: the text it `records`, the switch's own value, or `yes` and `no` where it enables or disables), or the line of the summary `configure` logs last (`summary:`, by its label: `no` where its value is empty or `no`, `yes` where it is anything else), so that every switch is held and none the build ignores passes | `--enable-option-checking=fatal`: an option the release lacks fails |
+| autotools | `/source/config.log` (`/build/config.log` for a build `apart`): the output variables and `confdefs.h` its exit trap writes last, the results it logged for its checks, and its summary | what the switch names: an automake conditional (`conditional:`); a `config.h` definition (`define:` -- defined as `1` where it enables, so that `#define X 0` is not taken for on; not defined where it disables; or the text it `records:` as config.log writes it, where the switch makes it: glibc's stack protector level and its kernel version, an expression, jemalloc's space -- a `records:` on a define whose switch turns something off is refused, as is one on an inverse definition whose switch turns something on, since neither is made); a definition made where the switch turns something off (`inverse_define:`, curl's `CURL_DISABLE_X`); the output variable (`AC_SUBST`) it sets (`output:`, by its value: the text it `records`, the switch's own value, or `yes` and `no` where it enables or disables -- glibc's `use_nscd`, libxcrypt's `hashes_enabled`); a check's logged result (`checked:` with the value it `records`: libtool's `whether to build static libraries`, `no` for `--disable-static`); or the line of the summary `configure` logs last (`summary:`, by its label: `no` where its value is empty or `no`, `yes` where it is anything else) -- so that every switch is held and none the build ignores passes. A switch that sets a value is held to an output variable, a definition with the text it records, or a check's result, which keep values; a conditional, an inverse definition, a definition said only as made and a summary line say only on or off | `--enable-option-checking=fatal`: an option the release lacks fails |
+| autotools by Thomas Dickey's autoconf (`dickey`, ncurses's) | `/source/config.log`: its `confdefs.h` (titled `## confdefs.h.  ##`) and the results it logged for its checks; it logs no output variables and no summary | a definition (`define:`, `inverse_define:`) or a check's result (`checked:`); a switch held to an output variable, a conditional or a summary line is refused where the recipe is read | before it runs, `/source/configure` held to taking every switch, read from the script (`atomos_recipe::options`): the comment autoconf writes above an `--enable-`'s or a `--with-`'s handling, its parser's pattern for `--x=v` -- the script has no `--enable-option-checking`, and takes an unknown option as quietly as a known one |
 | make (OpenSSL) | what `perl configdata.pm --options` prints, captured into `/effective/configdata-options` | its feature, enabled or disabled | -- |
+| makefile | GNU make's data base, as `make --print-data-base --dry-run` prints it with the recipe's variables for a target the plan defines empty (`--eval='atomos-record: ;'`), captured into `/effective/make-database` before anything is built | its variable, of origin `command line` with its value -- and each of the Makefile's directory variables with the layout's directory: an `override` directive of the Makefile, which takes the place of a value the command line gives, is refused there. Make takes a variable the Makefile never reads without a word, so each variable's citation is where the Makefile reads it | `LC_ALL=C` in the environment: make names a variable's origin in its locale's language |
 | cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
 
@@ -168,9 +256,7 @@ autotools switch names what of `config.log` it decides: util-linux's
 `--without-python` decides no conditional or definition of its own, so it
 is held to its line of the summary (`Python:`, empty where no Python is
 used; `configure` run without the switch on the same VM said
-`/usr/bin/python3` there, which the hold refuses). A switch that sets a
-value has no form any of the three holds, so an autotools recipe writes
-none. A meson
+`/usr/bin/python3` there, which the hold refuses). A meson
 feature no switch names stays `auto` in its record, as meson writes it;
 the build disables it, by `auto_features`, which the record holds.
 `auto_features` reaches meson's features alone: a combo or boolean option
@@ -227,8 +313,10 @@ runs one reads.
 
 Each record and log atomos reads is a parser, with a fuzz target each
 (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
-`read_openssl_options`, `read_cmake_cache`, `read_cargo_tree`,
-`read_meson_log`) seeded from the real records below; cargo tree's answer has one reader,
+`read_dickey_log`, `read_openssl_options`, `read_make_database`,
+`read_cmake_cache`, `read_cargo_tree`, `read_meson_log`) seeded from the
+real records below, and so is the reading of the options a `configure`
+script takes (`judge_configure_options`); cargo tree's answer has one reader,
 `atomos_cargo::tree`, the CI's resolved features and the recipe alike.
 
 **Who reads them.** The effective switches are read by later steps of the
@@ -535,10 +623,12 @@ Two more things the evidence build showed:
 Roadmap M24.18 lays the base's core C libraries as recipes, each built
 from its release on a build VM with its compiler and the profile, and its
 release's own tests run (2026-12-24; the evidence of each is the corelibs
-block's report). Those builds also passed what the format cannot write yet
-(below) -- `--disable-static`, MPFR's `--with-gmp`, pcre2's
-`CMAKE_DISABLE_FIND_PACKAGE_*`, a dependency's sysroot -- so each plan as
-printed differs from its evidence build by those:
+block's report, and for the recipes M24.73 laid, the recipekinds block's).
+The plan of each was run as printed -- in a sandbox without a network,
+with only the plan's places and environment -- its record and its log
+read back and held, and its installed files compared with its outputs.
+Those builds gave a dependency by a sysroot, which the format cannot say
+yet (below); MPFR's GMP and libgcrypt's libgpg-error came so:
 
 | Recipe | Kind | Its project's word | Its check on the VM |
 | --- | --- | --- | --- |
@@ -552,6 +642,16 @@ printed differs from its evidence build by those:
 | libbz2-rs 0.2.8 (`libbz2.so.1.0`) | cargo | signed tag | none until its suite's crates are pinned; the release's own `bzpipe` round trip passed |
 | libgcrypt 1.12.5 (libsecret's) | autotools | signature | `make check`: 41 passed, 2 skipped (the large-data hashes), against libgpg-error 1.62, which waits (below) |
 | MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; by Clang its `tsprintf` fails under `-fstack-clash-protection`, so GCC builds it, open for the owner |
+| zstd 1.6.0 (`libzstd.so.1`) | makefile | signature | `make check`: "All tests completed successfully", 331 test steps |
+| lz4 1.11.1 (`liblz4.so.1`) | makefile | unsigned | `make check`: 19 test sections, none failed |
+| libcap 2.78 (`libcap.so.2`, no libpsx) | makefile | signature | `make test` in `libcap`, made with the build's variables: `cap_test` passed, the library run as a program |
+| libxcrypt 4.5.2 (yescrypt alone) | autotools | signature | `make check`: 19 passed, 33 skipped (the methods not built); by GCC, as its `-Werror` warnings under Clang are the release's |
+| GMP 6.3.0 (by GCC) | autotools | signature | `make check`: 177 passed, 1 skipped |
+| curl 8.24.0 (`libcurl.so.4`, HTTP and HTTPS) | autotools | signature | `make test`: 1183 of 1183 |
+| jemalloc 5.4.0 | autotools | unsigned | `make check`: 169 programs, none failed |
+| libffi 3.8.3 | autotools | unsigned | `make check` with DejaGnu 1.6.3: 1996 passed, 3 unsupported (other targets) |
+| ncurses 6.6 (wide characters, `libtinfow` apart) | autotools (Dickey's) | signature | none: its `make check` needs a library built `--with-trace`, not the one shipped |
+| libcap-ng 1.0 | autotools, bootstrapped | unsigned | `make -C src check`: 7 of 7 |
 
 **zlib and bzip2 in Rust, as the C libraries too.** zlib-rs's
 `libz.so.1` and libbz2-rs's `libbz2.so.1.0` stand in for zlib's and
@@ -574,20 +674,68 @@ declare. Measured against zlib 1.4 as the one `libz.so.1` ([measurement
 deflating two to three and a half times and inflating 1.8 to 2.4 times as
 fast, the same memory, other compressed bytes.
 
-**What the format cannot say yet**, so that these wait as written
-recipes outside the line: a makefile configured by its variables (zstd,
-lz4, libcap, NSS); a configure that is not autoconf's (SQLite's autosetup,
-ncurses's own autoconf) or that refuses the plan's `--runstatedir` (GMP's,
-autoconf 2.69); a configure in a subdirectory (NSPR); a switch with a
-value in an autotools build (libxcrypt's `--enable-hashes`, curl's trust
-store, GMP's processor, jemalloc's page sizes); a switch libtool alone
-records (`--disable-static`: the five autotools recipes above that cannot
-say it declare the static archive the build then makes); a feature
-recorded by defining `X_DISABLED` (curl); a bootstrap step for a source
-from git (libcap-ng); and a release that configures itself again in a
-directory of its own (libffi); and a recipe that is another's input
-(libgcrypt needs libgpg-error, MPFR needs GMP), which the evidence builds
-gave by a sysroot. libgpg-error 1.62 waits for its owner: its release ends
+**What the format says since M24.73, and what still waits.** The
+recipes above that M24.73 laid each needed a form the format lacked: a
+Makefile configured by its variables (the `makefile` kind: zstd, lz4,
+libcap), the line's directories given to the variables it reads them from
+(`directories`) and its tests made with the build's variables where its
+release makes them (a check by `targets`, in a `directory` of its own for
+zstd's and lz4's `tests`); install targets that leave out what no image needs (jemalloc's);
+a switch with a value (libxcrypt's `--enable-hashes=yescrypt`, GMP's
+`--build`, jemalloc's page sizes); a setting recorded only as an output
+variable (`output:` with the value it `records`, libxcrypt's) or by the
+answer configure logs for a check (`checked:` -- libtool's
+`--disable-static`, now held in every autotools recipe whose release
+builds a static archive unless told not to, so that none ships one); a
+script of autoconf 2.69 (GMP's `autoconf`, which refuses `--runstatedir`,
+as GCC's and binutils' do); a definition made where a
+switch turns a feature off (`inverse_define:`, curl's `CURL_DISABLE_X`); a
+release that configures itself again in a directory of its own (libffi's
+`builddir`); a tag without its generated build (libcap-ng's `bootstrap`);
+and a configure made by Thomas Dickey's autoconf (ncurses's `dickey`),
+which refuses no unknown option and so is held to taking every switch,
+read from its own text, before it runs. What still waits, as written
+recipes outside the line:
+
+- NSS, and with it NSPR and SQLite, its inputs alone: NSS is decided
+  with the Chromium recipe, by what Chromium reads (the corelibs ruling
+  of 2026-12-24, item 7; decision 0300, point 3). Two forms wait with them:
+  SQLite's autosetup -- an option grammar of its own (`--x`, `--x=v`, no
+  `--with-`) and a record of its own (`config.defines.txt`, by
+  `--dump-defines`) -- and NSPR's: a `configure` in a directory of the
+  release (`nspr`), and a check of two commands (its test programs are
+  built, then run). The first is written and tested, and kept for that
+  block as a patch (`~/tcc/offload-scratch/recipekinds/autotools-directory.patch`)
+  rather than in the format with no recipe to use it.
+- jemalloc's prefix and its compiled-in configuration, which the line
+  wants empty (`--with-jemalloc-prefix=`, `--with-malloc-conf=`): a switch's
+  value is a word, never empty, and `clear`, an option set to nothing, is
+  meson's and CMake's alone, so they are the release's defaults on Linux,
+  not switches -- the record shows both.
+- Ncurses's `config.status`, whose substitutions are what each Makefile
+  received: its switches are held to its `config.log`, whose answers echo
+  what configure kept, and which is the one record a plan holds.
+- A recipe that is another's input (libgcrypt needs libgpg-error, MPFR
+  needs GMP; curl needs OpenSSL, nghttp2, libpsl, zlib-rs, brotli and
+  zstd), which the evidence builds gave by a sysroot or by the build VM's
+  own packages (curl's: Debian 13's). Of curl's, nghttp2 is no recipe of
+  the line yet: its key's DSA binding is none the verifier accepts, so it
+  is laid as a release pinned by its archive's SHA-256 in the follow-up
+  block 01-corelibs2 (the corelibs ruling of 2026-12-24, item 3); until
+  then curl as laid, `--with-nghttp2`, cannot be built from the line.
+- A tool a release's build or check needs beside the compiler: libseccomp's
+  build runs GNU gperf, libffi's check runs DejaGnu with Expect and Tcl,
+  libcap-ng's bootstrap runs autoconf, automake and libtool; ncurses's
+  and curl's configure run pkg-config, and two of ncurses's held labels
+  carry its path (`checked: if we should install .pc files for
+  /usr/bin/pkg-config`, `checked: for /usr/bin/pkg-config library
+  directory`), so the facility's pkg-config must be found as
+  `/usr/bin/pkg-config` or those labels say another path and the build
+  is refused. gperf and DejaGnu are not on the build VMs, so the
+  evidence built them from their releases; all of them belong to M24.5's
+  toolchain.
+
+libgpg-error 1.62 waits for its owner: its release ends
 structures with one-element arrays used as flexible ones
 (`src/gpg-error.h.in:982-988`, `src/argparse.c:85-90`), and under the
 profile's `-fstrict-flex-arrays=3` its fortified copies into them abort
