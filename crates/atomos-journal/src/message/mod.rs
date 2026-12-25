@@ -55,6 +55,7 @@ pub mod ingress;
 pub mod instance_listener;
 pub mod journal;
 pub mod keyring;
+pub mod lease_names;
 pub mod location;
 pub mod login;
 pub mod microphones;
@@ -215,6 +216,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-keyring",
         messages: keyring::MESSAGES,
+    },
+    Program {
+        name: "atomos-lease-names",
+        messages: lease_names::MESSAGES,
     },
     Program {
         name: "atomos-location",
