@@ -192,8 +192,9 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
         "RuntimeDirectoryMode=0750\n",
         "UMask=0077\n",
         "Wants=atomos-kiosk-program.service\n",
-        "DeviceAllow=/dev/tty1 rw\n",
-        "BindPaths=/dev/tty1\n",
+        // Its console is its holder's, which it lives no longer than
+        // (decision 0293, rule 2).
+        "BindsTo=atomos-kiosk-console.service\n",
         "WantedBy=multi-user.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
