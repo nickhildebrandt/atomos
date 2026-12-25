@@ -106,6 +106,75 @@ pub(crate) trait Units {
     ///
     /// Why they were not seen.
     fn processes(&mut self) -> Result<Vec<Process>, String>;
+
+    /// DHCP's server port at `address` held by the daemon until it is let
+    /// go ([`Units::release`]): bound, without leave to share it, so that a
+    /// Kea that binds it there fails.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not: not an address, or the port bound already.
+    fn hold(&mut self, address: &str) -> Result<Held, String>;
+
+    /// The port `held` holds let go.
+    fn release(&mut self, held: Held);
+
+    /// Where the journal ends now, for [`Units::logged`].
+    ///
+    /// # Errors
+    ///
+    /// Why the journal was not read.
+    fn cursor(&mut self) -> Result<String, String>;
+
+    /// Whether the unit of `network`'s Kea logged `needle` after `after`, a
+    /// cursor of [`Units::cursor`].
+    ///
+    /// # Errors
+    ///
+    /// Why the journal was not read.
+    fn logged(&mut self, network: &str, after: &str, needle: &str) -> Result<bool, String>;
+}
+
+/// A port the daemon holds ([`Units::hold`]): let go when it is released,
+/// or dropped.
+#[derive(Debug)]
+pub(crate) struct Held(pub(crate) Option<std::net::UdpSocket>);
+
+impl Held {
+    /// The UDP `port` at `address` held: bound without `SO_REUSEADDR`,
+    /// which a second socket on the port needs on both, so that another's
+    /// bind there fails while it is held -- Kea's at DHCP's port.
+    ///
+    /// # Errors
+    ///
+    /// `address` no IPv4 address, or the port not held, and why.
+    pub(crate) fn at(address: &str, port: u16) -> Result<Self, String> {
+        let at: std::net::Ipv4Addr = address
+            .parse()
+            .map_err(|_| format!("{address} is no address"))?;
+        std::net::UdpSocket::bind((at, port))
+            .map(|socket| Self(Some(socket)))
+            .map_err(|error| {
+                format!(
+                    "{address}:{port} was not held: {}",
+                    atomos_error::said(&error)
+                )
+            })
+    }
+}
+
+/// The cursor `journalctl --show-cursor` `printed`, after the journal's
+/// lines, to read the journal after.
+///
+/// # Errors
+///
+/// None printed.
+pub(crate) fn cursor_in(printed: &str) -> Result<String, String> {
+    printed
+        .lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .map(str::to_owned)
+        .ok_or_else(|| "the journal said no cursor".to_owned())
 }
 
 /// The unit of the machine's own a process runs in, as the one reader of
@@ -236,7 +305,7 @@ pub(crate) fn answered(checked: Result<(), String>) -> crate::answer::Answer {
 pub(crate) mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Units, answered, kea_of, machine_s_unit, undisturbed, within};
+    use super::{Held, Units, answered, cursor_in, kea_of, machine_s_unit, undisturbed, within};
     use crate::answer::Answer;
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
 
@@ -248,7 +317,7 @@ pub(crate) mod tests {
         use std::collections::{BTreeMap, VecDeque};
         use std::time::Duration;
 
-        use crate::ingress::units::{Kea, Pace, Process, Units};
+        use crate::ingress::units::{Held, Kea, Pace, Process, Units};
 
         /// Looks that end at once: what is not so at the first look fails.
         pub(crate) const AT_ONCE: Pace = Pace {
@@ -318,6 +387,12 @@ pub(crate) mod tests {
             pub(crate) active: BTreeMap<String, Result<Option<u64>, String>>,
             /// The processes of the machine's own units of atomos's.
             pub(crate) processes: Option<Result<Vec<Process>, String>>,
+            /// Whether a Kea logged what it was looked for, a look at a
+            /// time: logged where none is given.
+            pub(crate) logs: Looks<Result<bool, String>>,
+            /// What was looked for in a Kea's journal, as `<network>:
+            /// <needle>`.
+            pub(crate) looked: Vec<String>,
         }
 
         impl Units for Machine {
@@ -368,6 +443,28 @@ pub(crate) mod tests {
 
             fn processes(&mut self) -> Result<Vec<Process>, String> {
                 self.processes.clone().unwrap_or_else(|| Ok(Vec::new()))
+            }
+
+            fn hold(&mut self, address: &str) -> Result<Held, String> {
+                self.run(&format!("hold {address}")).map(|()| Held(None))
+            }
+
+            fn release(&mut self, held: Held) {
+                assert!(held.0.is_none(), "the stand-in holds no socket");
+                self.asked.push("release".to_owned());
+            }
+
+            fn cursor(&mut self) -> Result<String, String> {
+                if self.refusing == Some("cursor") {
+                    return Err("no journal".to_owned());
+                }
+                Ok("here".to_owned())
+            }
+
+            fn logged(&mut self, network: &str, after: &str, needle: &str) -> Result<bool, String> {
+                assert_eq!(after, "here", "the cursor the stand-in gave");
+                self.looked.push(format!("{network}: {needle}"));
+                self.logs.next().unwrap_or(Ok(true))
             }
         }
 
@@ -511,5 +608,39 @@ pub(crate) mod tests {
         assert_eq!(of("0::/user.slice/user-0.slice/session-1.scope\n"), None);
         assert_eq!(of("0::/atomos.slice\n"), None);
         assert_eq!(of("1:name=x:/system.slice/atomos-a.service\n"), None);
+    }
+
+    #[test]
+    fn a_port_held_is_bound_alone_and_an_address_is_asked_of_it() {
+        let held = Held::at("127.0.0.1", 0).expect("held");
+        let port = held
+            .0
+            .as_ref()
+            .and_then(|socket| socket.local_addr().ok())
+            .map(|at| at.port())
+            .expect("its port");
+        // A second bind on the port fails while it is held -- Kea's would.
+        let why = Held::at("127.0.0.1", port).expect_err("held once");
+        assert!(
+            why.starts_with(&format!("127.0.0.1:{port} was not held: ")),
+            "{why}"
+        );
+        assert_eq!(
+            Held::at("lan", 67).expect_err("no address"),
+            "lan is no address"
+        );
+    }
+
+    #[test]
+    fn the_cursor_is_the_line_journalctl_prints_after_the_journal_s() {
+        assert_eq!(
+            cursor_in("-- cursor: s=1a;i=2b\n").as_deref(),
+            Ok("s=1a;i=2b")
+        );
+        assert_eq!(
+            cursor_in("Dec 24 a line\n-- cursor: s=3\n").as_deref(),
+            Ok("s=3")
+        );
+        assert_eq!(cursor_in(""), Err("the journal said no cursor".to_owned()));
     }
 }
