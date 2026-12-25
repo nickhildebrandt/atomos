@@ -1,8 +1,9 @@
 # Specification: a service's protocols and the internet
 
 The requirements of what a service of the operator's own says it speaks
-(`services[].speaks`, M3.22, M3.28) and of how the risk analysis judges the
-internet reaching it, each once, with a stable identifier that is never
+(`services[].speaks`, M3.22, M3.28), of how the risk analysis judges the
+internet reaching it, and of the finding where no test of the project's
+asks what it does (M3.162), each once, with a stable identifier that is never
 reused (decision 0259: the test strategy's specification, a page per
 area). A test names the requirement it verifies in the first line of its
 doc comment, as `Verifies: REQ-SERVICES-<n>`. A wrong judgement lets a
@@ -23,3 +24,7 @@ to 10 were never given (claimed out of order, and passed over).
 | REQ-SERVICES-16 | Each protocol of the catalogue shall belong to one family, and the catalogue's page shall list every protocol and family as the catalogue holds them. | Q-561 (M5.124, M5.125); evening item 11.2 (a); archreview-r12 R12-8 | in force | maintainability.modifiability | major | test: exhaustive |
 | REQ-SERVICES-17 | If two entries of one service's `speaks` come to one port, then the reader shall refuse the second at its line. | CONTRIBUTING §11b; Q-331 (nothing said twice) | in force | reliability.fault-tolerance | major | test: partition |
 | REQ-SERVICES-18 | Each protocol of the catalogue shall carry, beside a server's ports, the ports the IANA registry assigns it over each transport it assigns -- the documented default where it assigns none --, a registered port of one family alone; and the registered ports of the families `legacy_lan` and `mail_transfer` shall be the owner's denylist of M5.124 exactly: 25, 135 to 139, 445, 23, 161 and 162, over TCP and UDP. | Q-561 (M5.124, M5.125); the coordinator's ruling on the review, 2026-12-23; the IANA service name and port number registry | in force | security.integrity | major | test: partition, exhaustive |
+| REQ-SERVICES-19 | While the risk analysis rates a machine elevated or above, the risk analysis shall raise `application-without-tests`, held until acknowledged, once for each service of the machine none of whose parts -- its ports by network, its unit, the paths it reads and the datasets that hold them -- a test of the machine's asks by the static map of coverage, a test that asks exactly what a derived claim asks counting for none. | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) §9, the owner's answer F5 (a) | in force | functional.correctness | major | test: decision-table, partition |
+| REQ-SERVICES-20 | When a part is declared for a service after its `application-without-tests` was acknowledged naming the service as its subject, `atomos validate` shall hold the finding again until it is acknowledged anew. | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) §9, the owner's answer F5 (a) | in force | functional.correctness | major | test: state-transition |
+| REQ-SERVICES-21 | When the risk analysis raises `application-without-tests` for a service, the finding shall name the service's parts and the test `atomos coverage show` proposes for each part that has one, or, where no part has one, why none is proposed. | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) §9, the owner's answer F5 (a) | in force | functional.correctness | major | test: partition |
+| REQ-SERVICES-22 | While the risk analysis rates a machine low, the risk analysis shall raise `application-without-tests` for no service of the machine. | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) §9, the owner's answer F5 (a) | in force | functional.correctness | major | test: decision-table |
