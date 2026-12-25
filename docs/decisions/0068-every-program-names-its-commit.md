@@ -54,6 +54,12 @@ which takes no argument -- PID 1's are the kernel's, and it never exits --
 says it as the first line it writes to the journal, so that a boot's log
 names the atomos that made its initramfs.
 
+**Amended 2026-12-25** (kitprogram): the desktop kit's
+`program::application` is the desktop programs' call of the one helper --
+the application it makes answers `--version` by `atomos_version` for
+every program whose application it is, which so need not link
+`atomos-version` itself (§5d rule 2, C-MANIFEST-1).
+
 **The commit is stated, never read by the build.** A build path runs no
 external command and reads no repository (§3). The build script of
 `atomos-version` reads two variables, `ATOMOS_COMMIT` and

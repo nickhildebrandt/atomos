@@ -2948,8 +2948,16 @@ rule.
    sentence in the §5 table, word for word. A crate whose facts give its
    program a `role` -- an image may carry it -- or install it as
    `host = "command-line"` depends on `atomos-version`, the one answer to
-   `--version` (decision 0068); a `host = "tool"` of the workspace's own
-   need not.
+   `--version` (decision 0068), or links `atomos-desktop-kit` and makes
+   its application by the kit's `program::application`, which answers by
+   it: its `main` ends in a call of its library that calls that function
+   -- itself or through at most four functions of its module -- with a
+   `static` of the kit's `Program`, as the compiler reads the code. A call
+   is read where it is written: one in a branch that not every start
+   takes counts as made, which reading the source cannot tell apart, and
+   review holds; a start followed through four functions without the call
+   is said as the rule's limit, not as a missing `--version`. A
+   `host = "tool"` of the workspace's own need not.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
