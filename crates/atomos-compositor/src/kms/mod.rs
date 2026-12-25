@@ -454,6 +454,11 @@ struct Running<C: Card, S> {
     /// Whether its surface's buffers held a picture the session let go
     /// of: its next frame is drawn into a new surface ([`Running::renew`]).
     renewing: bool,
+    /// When its last mode set's commit began and when it returned, in
+    /// microseconds of `CLOCK_MONOTONIC`, until the flip of its first frame
+    /// after it, which says how long after them it came
+    /// ([`shown_after_the_mode_set`]).
+    mode_set_us: Option<(i64, i64)>,
 }
 
 impl<C: Card, S: Surface> Running<C, S> {
@@ -495,8 +500,36 @@ impl<C: Card> Running<C, GbmTarget> {
             mode,
             head,
             renewing: false,
+            mode_set_us: None,
         }
     }
+}
+
+/// What the head `name` says at the flip of its first frame after a mode
+/// set whose commit began at `began_us` and returned at `set_us`, the flip
+/// at `flipped_us`, each in microseconds of `CLOCK_MONOTONIC`, the kernel's
+/// stamp of the flip among them: how long after the commit returned the
+/// frame was shown, and how long the commit took, each rounded up to the
+/// millisecond. The first is how long the mode set showed a picture of its
+/// own -- on QEMU's standard VGA its cleared memory, black
+/// ([`Kms::render`]) --, which the desktop's QEMU test holds to its bound,
+/// by a clock the screen's pictures, taken as fast as QEMU answers on a
+/// loaded machine, are not. From the return, not the beginning: Linux
+/// 6.12's `bochs-drm` pins the frame into video memory before the commit's
+/// hardware part, which shows it where the firmware's picture lay, and
+/// enables the display, which clears it, in that part's last step
+/// (`drm_atomic_helper_commit_tail`, `bochs_pipe_enable`); what follows
+/// before the return is its registers' writes, and no wait, as the device
+/// has no vertical blank to wait for. The commit takes 120 to 210 ms there
+/// (2026-12-25), which no black holds.
+fn shown_after_the_mode_set(name: &str, began_us: i64, set_us: i64, flipped_us: i64) -> String {
+    let milliseconds = |us: i64| us.max(0).saturating_add(999) / 1000;
+    format!(
+        "{name} flipped to its first frame since its mode set {} ms after the mode set's commit \
+         returned, which took {} ms",
+        milliseconds(flipped_us.saturating_sub(set_us)),
+        milliseconds(set_us.saturating_sub(began_us))
+    )
 }
 
 /// The device's objects, by the places the plan names them by, and their
@@ -967,14 +1000,21 @@ impl Kms {
             |error| matches!(error, session::Error::Away),
         )
         .and_then(|(count, given_up)| {
-            self.commit_first(count, &blobs, Commit::Modeset)
-                .map(|()| (count, given_up))
+            // The clock's reads are the line's alone: one refused leaves
+            // the mode set as it went, and its head says no time.
+            let began_us = now_us().ok();
+            self.commit_first(count, &blobs, Commit::Modeset)?;
+            let mode_set_us = began_us.zip(now_us().ok());
+            Ok((count, given_up, mode_set_us))
         });
         for blob in blobs {
             // The CRTCs hold the blobs they show; one never shown is freed.
             let _destroyed = self.card.destroy_blob(blob);
         }
-        let (count, given_up) = committed?;
+        let (count, given_up, mode_set_us) = committed?;
+        for running in &mut self.heads[..count] {
+            running.mode_set_us = mode_set_us;
+        }
         for (index, error) in given_up {
             self.said.push((
                 Priority::Warning,
@@ -1259,7 +1299,9 @@ impl Screen for Kms {
     /// (`hw/display/vga.c`, `VBE_DISPI_INDEX_ENABLE` without
     /// `VBE_DISPI_NOCLEARMEM`), which is black on the screen until the next
     /// frame (measurement 0187) -- and the frame after it is whole. What is
-    /// black until its flip is the kernel's to end.
+    /// black until its flip is the kernel's to end; at that flip the head
+    /// says how long after the mode set's commit it came, in the line
+    /// `shown_after_the_mode_set` words.
     fn render(
         &mut self,
         head: usize,
@@ -1435,6 +1477,17 @@ impl Screen for Kms {
                 let _moved = self.cursor_flip(flip.number(), flip.time_us());
                 continue;
             };
+            if let Some((began_us, set_us)) = self.heads[index].mode_set_us.take() {
+                self.said.push((
+                    Priority::Info,
+                    shown_after_the_mode_set(
+                        &self.heads[index].head.name,
+                        began_us,
+                        set_us,
+                        flip.time_us(),
+                    ),
+                ));
+            }
             let mut done = self.heads[index]
                 .flipping
                 .take()
@@ -1794,6 +1847,24 @@ mod tests {
             failed,
             session::Error::Kms(super::Error::Device { .. })
         ));
+    }
+
+    /// Oracle: the line the desktop's QEMU test reads, to the letter: the
+    /// flip counted from the commit's return, not its beginning, and the
+    /// commit's own time, each rounded up to the millisecond, so that a
+    /// time over a bound by less than one is never said within it.
+    #[test]
+    fn a_head_says_how_long_after_its_mode_set_its_first_frame_was_shown() {
+        assert_eq!(
+            super::shown_after_the_mode_set("Virtual-1", 10_000_000, 10_189_600, 10_789_601),
+            "Virtual-1 flipped to its first frame since its mode set 601 ms after the mode \
+             set's commit returned, which took 190 ms"
+        );
+        assert_eq!(
+            super::shown_after_the_mode_set("Virtual-1", 5_000, 5_000, 405_000),
+            "Virtual-1 flipped to its first frame since its mode set 400 ms after the mode \
+             set's commit returned, which took 0 ms"
+        );
     }
 
     /// A card of the tests' own and two heads it shows, which the screen's
@@ -2196,6 +2267,7 @@ mod tests {
                             serial: u64::try_from(index).unwrap_or_default() + 1,
                         },
                         renewing: false,
+                        mode_set_us: None,
                     }
                 })
                 .collect();
