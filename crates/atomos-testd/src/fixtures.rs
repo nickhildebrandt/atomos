@@ -477,6 +477,12 @@ pub(crate) mod tests {
     use crate::answer::Answer;
     use crate::claim::Claim;
 
+    /// A test's answer that held, with the raw answer its command gave: what
+    /// placing and removing its files hands back as it came.
+    fn held() -> Answer {
+        Answer::Ok(crate::answer::value("exit status: 0"))
+    }
+
     /// The test's claim.
     fn claim(id: &str) -> Claim {
         Claim {
@@ -575,10 +581,10 @@ pub(crate) mod tests {
             assert_eq!(placed.permissions().mode() & 0o7777, 0o640);
             let above = std::fs::metadata(machine.at("/srv/import")).expect("made");
             assert_eq!(above.permissions().mode() & 0o7777, 0o755);
-            Answer::Ok
+            held()
         });
         assert!(asked.get());
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(answer, held());
         assert!(!at.exists(), "removed after");
         assert!(
             !machine.at("/srv/import").exists(),
@@ -610,9 +616,9 @@ pub(crate) mod tests {
         // And one the test moved away itself: nothing left to remove.
         let came = placing.about(&claim("tests:imported"), |_| {
             std::fs::remove_file(machine.at("/srv/readings.csv")).expect("imported");
-            Answer::Ok
+            held()
         });
-        assert_eq!(came, Answer::Ok);
+        assert_eq!(came, held());
     }
 
     #[test]
@@ -647,7 +653,7 @@ pub(crate) mod tests {
             let asked = Cell::new(false);
             let came = placing.about(&claim("tests:imported"), |_| {
                 asked.set(true);
-                Answer::Ok
+                held()
             });
             assert!(!asked.get(), "{to}: not asked");
             let Answer::Failed(why) = came else {
@@ -683,7 +689,7 @@ pub(crate) mod tests {
             fixture("tests:imported", "/srv/a/first", "root"),
             fixture("tests:imported", "/srv/second", "root"),
         ]);
-        let came = placing.about(&claim("tests:imported"), |_| Answer::Ok);
+        let came = placing.about(&claim("tests:imported"), |_| held());
         let Answer::Failed(why) = came else {
             panic!("failed, not {came:?}");
         };
@@ -700,9 +706,9 @@ pub(crate) mod tests {
                 std::fs::read(machine.at("/srv/second")).expect("placed"),
                 b"2"
             );
-            Answer::Ok
+            held()
         });
-        assert_eq!(came, Answer::Ok);
+        assert_eq!(came, held());
     }
 
     #[test]
@@ -721,7 +727,7 @@ pub(crate) mod tests {
         ] {
             let came = machine
                 .placing(vec![fixture])
-                .about(&claim("tests:imported"), |_| Answer::Ok);
+                .about(&claim("tests:imported"), |_| held());
             let Answer::Failed(why) = came else {
                 panic!("failed, not {came:?}");
             };
@@ -735,7 +741,7 @@ pub(crate) mod tests {
             &machine.layer,
             &machine.root,
         );
-        let came = unread.about(&claim("tests:imported"), |_| Answer::Ok);
+        let came = unread.about(&claim("tests:imported"), |_| held());
         assert_eq!(
             came,
             Answer::Failed(
@@ -744,10 +750,7 @@ pub(crate) mod tests {
                     .to_owned()
             )
         );
-        assert_eq!(
-            unread.about(&claim("system:hostname"), |_| Answer::Ok),
-            Answer::Ok
-        );
+        assert_eq!(unread.about(&claim("system:hostname"), |_| held()), held());
     }
 
     /// What a test's command puts at a path.
@@ -772,7 +775,7 @@ pub(crate) mod tests {
         ];
         for (answered, expected) in [
             (
-                Answer::Ok,
+                held(),
                 "/srv/readings is another file now than the test placed, which is left as it is",
             ),
             (
@@ -897,7 +900,7 @@ pub(crate) mod tests {
                     std::fs::Permissions::from_mode(mode),
                 )
                 .expect("shut");
-                Answer::Ok
+                held()
             });
             std::fs::set_permissions(
                 machine.at("/srv/kept"),
@@ -924,9 +927,9 @@ pub(crate) mod tests {
         let came = placing.about(&claim("tests:imported"), |_| {
             std::fs::write(machine.at("/srv/import/imported.db"), b"the machine's")
                 .expect("written by what the test asked");
-            Answer::Ok
+            held()
         });
-        assert_eq!(came, Answer::Ok);
+        assert_eq!(came, held());
         assert!(!machine.at("/srv/import/readings.csv").exists());
         assert!(machine.at("/srv/import/imported.db").exists(), "kept");
     }
@@ -942,9 +945,9 @@ pub(crate) mod tests {
         let came = placing.about(&claim("tests:first"), |_| {
             assert!(machine.at("/srv/a").exists());
             assert!(!machine.at("/srv/b").exists(), "another test's");
-            Answer::Ok
+            held()
         });
-        assert_eq!(came, Answer::Ok);
+        assert_eq!(came, held());
         let came = placing.about(&claim("tests:third"), |_| {
             assert!(!machine.at("/srv/a").exists());
             Answer::Measured("3 ms".to_owned())

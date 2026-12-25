@@ -66,15 +66,17 @@ fn drawn_from(randomness: &std::path::Path) -> Result<[u8; 4], String> {
 
 /// The frame of the VLAN `vlan` judged as the network numbered `number` on
 /// every interface the network of `interface` arrives on, each sent from a
-/// hardware address of `fresh` bytes.
+/// hardware address of `fresh` bytes -- and, where it held, the cards it was
+/// judged on.
 fn judged(
     interface: &str,
     (number, vlan): (u32, u16),
     kernel: &mut dyn Kernel,
     fresh: &mut dyn FnMut() -> Result<[u8; 4], String>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let unasked = |why: String| format!("not asked: {why}");
     let port = kernel.port(interface).map_err(unasked)?;
+    let mut on = Vec::new();
     for (card, at) in kernel.cards(&port).map_err(unasked)? {
         let [a, b, c, d] = fresh().map_err(unasked)?;
         let hardware = made_up([0x02, 0x4a, a, b, c, d]);
@@ -88,8 +90,12 @@ fn judged(
                  {number}"
             ));
         }
+        on.push(format!("{card} ({at})"));
     }
-    Ok(())
+    Ok(format!(
+        "a DHCP discovery tagged {vlan} recorded under the network's number {number} on {}",
+        on.join(", ")
+    ))
 }
 
 #[cfg(test)]
@@ -168,7 +174,13 @@ mod tests {
     #[test]
     fn a_vlan_s_frame_judged_as_its_network_on_every_card_holds() {
         let mut kernel = bond(Ok(2));
-        assert_eq!(about(&["voice", "2", "30"], &mut kernel), Some(Answer::Ok));
+        assert_eq!(
+            about(&["voice", "2", "30"], &mut kernel),
+            Some(Answer::Ok(crate::answer::value(
+                "a DHCP discovery tagged 30 recorded under the network's number 2 on eth1 (5), \
+                 eth2 (6)"
+            )))
+        );
         // A tagged discovery, on each card.
         let tried: Vec<u32> = kernel.tried.iter().map(|(_, at)| *at).collect();
         assert_eq!(tried, [5, 6]);
@@ -207,7 +219,10 @@ mod tests {
         // VLAN's frames as network 1's. Oracle: the gateway's breaking test
         // of 2026-12-27, which a record of the first asking held.
         let mut kernel = bond(Ok(2));
-        assert_eq!(about(&["voice", "2", "30"], &mut kernel), Some(Answer::Ok));
+        assert!(matches!(
+            about(&["voice", "2", "30"], &mut kernel),
+            Some(Answer::Ok(_))
+        ));
         kernel.number = Ok(1);
         assert!(
             matches!(
