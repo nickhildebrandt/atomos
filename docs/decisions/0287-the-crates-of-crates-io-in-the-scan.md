@@ -13,6 +13,14 @@ roadmap M4.117 · [measurement
 0197](../measurements/0197-how-current-osv-s-crates-are.md) · [the
 scan](../build/scan.md#a-crate)
 
+**Amended 2026-12-25** (block advisorystep, roadmap M4.82): what holds an
+image back is the software-advisory step's ([decision
+0162](0162-one-software-advisory-step.md)): GitHub's rating alone is
+weighed by the risk analysis as every rating is, never urgent; malicious
+code is the step's error; an informational advisory its hint
+`component-unmaintained`. The report's `counts.blocking` is now `urgent`,
+a count that holds nothing back by itself.
+
 ## Context
 
 Since the bill of materials names the crates each program atomos lays is
