@@ -369,6 +369,17 @@ tests:
     # What the unit's line holds.
     contains: "ready to serve"
     timeout: 30s
+  - name: intranet-suite
+    # A person's own suite, compiled to a program of its own (`go test -c`):
+    # an image carries no interpreter's scripts. Its report written where its
+    # flag says.
+    command: [/srv/suite/intranet.test, -report, /var/tmp/suite.xml]
+    # Beside a program: the report it writes -- JUnit's XML, CTRF or TAP,
+    # read by what the file is -- each case of which is a result of its own,
+    # tests:<name>/<case>. A report left there is removed before the program
+    # runs. Never turned round, nor beside `logged_by`. Default: none.
+    report: /var/tmp/suite.xml
+    timeout: 5min
   - name: readings-are-imported
     # A program that reads the file the test places.
     command: [/usr/bin/cmp, /srv/reports/readings.csv, /srv/reports/expected.csv]
