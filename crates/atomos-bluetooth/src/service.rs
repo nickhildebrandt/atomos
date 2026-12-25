@@ -24,7 +24,10 @@
 //! `atomos-peer` (decision 0216): its user, and the unit of the person's
 //! service manager its process runs in. What could bond a device --
 //! `Pair`, `MakeVisible` and `Answer` -- is Settings' alone ([`SETTINGS`]),
-//! in its own unit as the image installs it, told by `atomos_peer::unit`,
+//! in a unit named as the image names Settings' own -- by its name alone
+//! today, which a unit file or drop-in the person writes under that name
+//! bears too, until block 02-oneinstalled asks the manager whether the
+//! image installed it --, told by `atomos_peer::unit`,
 //! the one reader of an app's unit, through the one reader of it that
 //! grants (`Placement::granted`): another process of the person's, the
 //! shell's quick settings and a terminal's shell among them, switches the

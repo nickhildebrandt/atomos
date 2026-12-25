@@ -102,8 +102,20 @@ pub(crate) fn every_program(command: &str) -> Vec<&'static str> {
 /// `own` names at their own paths: a command its test hands the programs so
 /// finds each one it reads where it was handed, none beside the tests'
 /// `atomos` ([`alone`]), whichever programs the table adds.
+///
+/// # Panics
+///
+/// An `own` name the command is not handed: it would be handed the stand-in
+/// unsaid, and the test stop for another reason than it asks.
 pub(crate) fn stood_in(command: &str, stand_in: &str, own: &[(&str, &str)]) -> Vec<String> {
-    every_program(command)
+    let handed = every_program(command);
+    for (name, _) in own {
+        assert!(
+            handed.contains(name),
+            "atomos {command} is handed no program {name}: {handed:?}"
+        );
+    }
+    handed
         .into_iter()
         .flat_map(|program| {
             let at = own
