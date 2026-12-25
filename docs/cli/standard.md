@@ -94,6 +94,7 @@ generated from the API (M6.19) one mechanical step.
 | `approve` | yes | Sign a statement a second administrator must consent to |
 | `scan` | no | Hold a bill of materials to the advisories |
 | `doctor` | no | Say every requirement of this host and its state (Q-318) |
+| `diff` | no | Show what a change of the project changes in each image, against its baseline |
 | `completion` | no | Write a shell's completion script |
 
 | Noun | What it names | Decided by |
@@ -113,6 +114,17 @@ generated from the API (M6.19) one mechanical step.
 | `device` | A machine's standing in the admission register: admitted, locked, revoked, wiped | decision 0379 item 15 (roadmap M18.8) |
 | `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
 
+`diff` (the owner, 2026-12-24 14:34 and 14:40: what a change does to each
+image is shown before the build, in one tool with who reaches what) acts
+on the project as its implicit object, as `validate` does, and answers the
+difference of two states of it: the word of `git diff`, `kubectl diff` and
+`nix store diff-closures`. `plan` names the build's steps already
+(`validate --plan`, CLI-060), and Azure's `what-if` is two words. The
+earlier state is the project's `--baseline` -- the configuration-management
+word (ISO 10007, IEEE 828) for the agreed state a change is measured
+against -- a directory, an earlier commit's checkout, as no crate reads a
+Git repository (CONTRIBUTING §5).
+
 `image`, in the review's noun list for `image write`, is not a noun: decision
 0133 named the medium's noun `installer`, as what is written is no image as
 the build left it.
@@ -126,7 +138,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `threats`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `threats`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
 
 ## Verbs
 

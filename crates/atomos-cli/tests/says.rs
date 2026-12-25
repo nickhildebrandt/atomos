@@ -784,6 +784,15 @@ const UNATTENDED: &[&[&str]] = &[
     // document is of a project, whose organisation and title a machine
     // read alone has none of (Q-504).
     &["doc", "show", "-p", "gw.atomos.yaml"],
+    // Ends at the project, a machine of no project: a change is of a
+    // project's machines, refused before its baseline is read.
+    &[
+        "diff",
+        "-p",
+        "gw.atomos.yaml",
+        "--baseline",
+        "gw.atomos.yaml",
+    ],
     // Ends at the configuration, a machine of no project: a version is
     // published to a machine of a project, refused before any key is
     // asked for or the machine reached.
