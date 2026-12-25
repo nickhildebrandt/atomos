@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod accounting;
 pub mod audit;
 pub mod base;
 pub mod bootstrap;
