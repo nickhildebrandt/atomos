@@ -33,15 +33,59 @@ pub enum Target {
     /// writes as the one sparse raw image every hypervisor imports
     /// (`atomos installer write <file>.img <machine>`, decision 0141, Q-427).
     Vm,
+
+    /// A machine of the project's test world alone (decision 0277 §5, F3;
+    /// roadmap M3.153): built like every machine, and booted by `atomos
+    /// test` alone, as a virtual machine of the test's QEMU on the segments
+    /// its networks are -- a client that runs a person's own suites against
+    /// the machines under test, whose images then carry none of the suites'
+    /// tools. Never delivered: `atomos publish`, `atomos installer write`
+    /// and `atomos install` refuse it ([`TEST_WORLD_ALONE`]), and nothing of
+    /// a machine that ships names it -- `validate` refuses that.
+    TestWorld,
 }
 
+/// Why a machine of the test world alone is never delivered: said by every
+/// command that delivers one, and by `validate` where a machine that ships
+/// would depend on one.
+pub const TEST_WORLD_ALONE: &str = "a machine with `target: test_world` exists in the project's \
+     test world alone (decision 0277 §5): `atomos test` builds and boots it, and nothing \
+     publishes, installs or writes it, nor depends on it in the field";
+
 impl Target {
+    /// Every target, in the order the configuration's words are listed.
+    pub const ALL: [Self; 3] = [Self::Installation, Self::Vm, Self::TestWorld];
+
     /// The name as the configuration spells it.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Self::Installation => "installation",
             Self::Vm => "vm",
+            Self::TestWorld => "test_world",
+        }
+    }
+
+    /// Whether the machine it runs on is a virtual machine -- `virtio`
+    /// hardware, the console on the serial line, its pools partitions of
+    /// its own disk, a hypervisor's clock and credentials, no processor
+    /// microcode of its own: a `vm`, and a machine of the test world, which
+    /// only the test's QEMU runs.
+    #[must_use]
+    pub fn virtual_machine(self) -> bool {
+        match self {
+            Self::Vm | Self::TestWorld => true,
+            Self::Installation => false,
+        }
+    }
+
+    /// Whether an image of it is ever delivered -- installed, written or
+    /// published: every target's but the test world's.
+    #[must_use]
+    pub fn delivered(self) -> bool {
+        match self {
+            Self::Installation | Self::Vm => true,
+            Self::TestWorld => false,
         }
     }
 }
@@ -56,14 +100,14 @@ const NETWORK_BOOT_REMOVED: &str = "network_boot is no target any more: no machi
 impl<'de> Deserialize<'de> for Target {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let word = String::deserialize(deserializer)?;
-        match word.as_str() {
-            "installation" => Ok(Self::Installation),
-            "vm" => Ok(Self::Vm),
-            "network_boot" => Err(serde::de::Error::custom(NETWORK_BOOT_REMOVED)),
-            _ => Err(serde::de::Error::unknown_variant(
-                &word,
-                &["installation", "vm"],
-            )),
+        if word == "network_boot" {
+            return Err(serde::de::Error::custom(NETWORK_BOOT_REMOVED));
         }
+        Self::ALL
+            .into_iter()
+            .find(|target| target.word() == word)
+            .ok_or_else(|| {
+                serde::de::Error::unknown_variant(&word, &["installation", "vm", "test_world"])
+            })
     }
 }

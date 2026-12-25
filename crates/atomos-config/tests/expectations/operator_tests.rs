@@ -1052,3 +1052,100 @@ fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
         assert_eq!(owner, "root");
     }
 }
+
+#[test]
+fn a_suite_s_report_is_read_by_the_daemon_after_its_command_under_the_test_s_timeout() {
+    // Requirement: decision 0277 §5 (roadmap M3.153) -- a command a person
+    // runs as a test may name its `report`, read after it by the test
+    // daemon. Technique: example of the claim a test with a report derives.
+    // Oracle: the claims file's `command-reports` (docs/boot/testd.md):
+    // the report's place, then the command run under the test's timeout --
+    // the claim the report's, as what fails is a case of it.
+    let check = test_claim(
+        "  - name: suite\n    command: [/usr/bin/pytest, --junitxml, /var/tmp/suite.xml]\n    \
+         report: /var/tmp/suite.xml\n    timeout: 5min\n",
+        "suite",
+    );
+    assert_eq!(check.origin.field, "tests.report");
+    assert_eq!(check.level, Level::Three);
+    assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
+    assert_eq!(
+        check.check,
+        Check::CommandReports {
+            argv: [
+                "timeout",
+                "300",
+                "/usr/bin/pytest",
+                "--junitxml",
+                "/var/tmp/suite.xml"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            report: "/var/tmp/suite.xml".to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_report_is_refused_beside_another_kind_outside_a_place_a_program_writes_and_turned_round() {
+    // Requirement: decision 0277 §5 and the rulebook's one-meaning fields
+    // (docs/schema/rules.md). Technique: equivalence partition over where
+    // `report` is written -- beside no command, a relative path, the system
+    // the image verifies, the kernel's file systems, a test turned round, a
+    // line logged -- one refusal each. Oracle: the field's specification in
+    // docs/schema/README.md ("Where your own assertions fit").
+    for (block, field, problem) in [
+        (
+            "  - name: t\n    file: /etc/hostname\n    report: /var/tmp/r.xml\n",
+            "tests.report",
+            "a field of another kind",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: r.xml\n",
+            "tests.report",
+            "not a path on the machine",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /usr/share/r.xml\n",
+            "tests.report",
+            "a file placed inside the system the image verifies",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /proc/r\n",
+            "tests.report",
+            "a file placed where the kernel presents itself",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /\n",
+            "tests.report",
+            "a place that names no file",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /var/tmp/r.xml\n    holds: \
+             false\n",
+            "tests.holds",
+            "a suite's report turned round",
+        ),
+        (
+            "  - name: t\n    command: [/usr/bin/true]\n    report: /var/tmp/r.xml\n    \
+             logged_by: unbound.service\n    contains: x\n",
+            "tests.logged_by",
+            "a suite's report beside a line logged",
+        ),
+    ] {
+        let parsed = alone(&format!("tests:\n{block}"));
+        let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(
+            (refused.field.as_str(), refused.problem.as_str()),
+            (field, problem),
+            "{block}"
+        );
+    }
+    // Written as the field says, it is taken.
+    assert!(
+        alone("tests:\n  - name: t\n    command: [/usr/bin/true]\n    report: /var/tmp/r.tap\n")
+            .is_ok()
+    );
+}

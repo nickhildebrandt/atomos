@@ -446,7 +446,20 @@ pub(super) fn addresses_from_names(
                 (own && attachment.pppoe.is_none()).then_some((index, there, *entry))
             })
             .collect();
-        named.sort_by(|(.., one), (.., other)| one.name.value.cmp(&other.name.value));
+        // The machines of the field before those of the test world alone
+        // (decision 0277 §5): what a machine that ships is derived is the
+        // same with them or without them.
+        let of_the_test_world = |index: usize| {
+            machines[index]
+                .2
+                .target
+                .as_ref()
+                .is_some_and(|target| !target.value.delivered())
+        };
+        named.sort_by(|(one_index, _, one), (other_index, _, other)| {
+            (of_the_test_world(*one_index), &one.name.value)
+                .cmp(&(of_the_test_world(*other_index), &other.name.value))
+        });
         for (index, there, entry) in named {
             let name = entry.name.value.host_name();
             let Some((led, host)) = hosts.for_name(name, &taken) else {

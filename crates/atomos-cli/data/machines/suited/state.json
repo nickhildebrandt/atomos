@@ -1,0 +1,8 @@
+{
+  "state": "up",
+  "calibration": { "offset": 0.5, "done": true },
+  "sensors": [
+    { "name": "hall-1", "state": "ok" },
+    { "name": "roof", "state": "ok" }
+  ]
+}

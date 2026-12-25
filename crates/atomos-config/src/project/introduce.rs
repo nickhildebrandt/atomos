@@ -191,10 +191,14 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
             // Every other machine on it, and whether it is a single one --
             // which the router answers by name; a class's devices it
             // answers by their leases alone.
+            // A machine of the test world alone is no neighbour of one that
+            // ships: its name, lease and openings would be carried into the
+            // field, where it does not exist (decision 0277 §5).
             let neighbours: Vec<(usize, usize, bool, Neighbour)> = machines
                 .iter()
                 .enumerate()
                 .filter(|(other, _)| *other != index)
+                .filter(|(_, (_, _, machine))| machine.target.value.delivered())
                 .filter_map(|(other, (entry, _, machine))| {
                     let single = entry.instances.value != Instances::Many;
                     let (there, told) = neighbour(entry, machine, on)?;

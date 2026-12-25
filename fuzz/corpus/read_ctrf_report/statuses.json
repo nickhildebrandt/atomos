@@ -1,0 +1,6 @@
+{"reportFormat": "CTRF", "specVersion": "0.4.0", "results": {"tool": {"name": "t"}, "summary": {"tests": 5},
+"tests": [{"name": "p", "status": "passed", "duration": 1},
+{"name": "f", "status": "failed", "duration": 2.5, "message": "expected 1"},
+{"name": "s", "status": "skipped", "duration": 0, "message": null},
+{"name": "w", "status": "pending", "duration": 0, "message": "later"},
+{"name": "o", "status": "other", "duration": 3, "extra": {"a": [1]}}]}}
