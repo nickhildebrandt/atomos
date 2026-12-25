@@ -508,11 +508,11 @@ the time servers asked by NTS -- a name does not tell a public one from
 another -- asked as `classical_key_agreement`, the post-quantum groups
 first still, by `tls::NtsClient`, which reads no exception any more, and
 an exception naming a time server, or a server atomos approves, is
-refused by `validate`; measured 2026-12-29, the six defaults and 19 more
+refused by `validate`; measured 2026-12-29, the seven defaults and 19 more
 public NTS servers agree X25519 alone, two run by private persons agree
 SecP384r1MLKEM1024. A check of the CI's
 (`crates/atomos-cryptography/tests/public_time.rs`, behind `network`)
-asks the six again and fails the day the first agrees a post-quantum
+asks the seven again and fails the day the first agrees a post-quantum
 exchange: then the minimum rises. An exception stays what a person adds
 -- a printer, a foreign S3, a provider of their own -- with a reason and
 an end, shown, and theirs to take out (decision 7 of the coordinator's
