@@ -51,7 +51,7 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
     let reading::Located {
         places, reminders, ..
     } = reading::located(project.as_deref())?;
-    let places = chosen(places, machines)?;
+    let places = reading::chosen(places, machines)?;
     let mut proposals = String::new();
     let mut hosts = Vec::new();
     for place in &places {
@@ -82,39 +82,6 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
         atomos_output::answer(&proposals);
     }
     Ok(())
-}
-
-/// Of `places`, the machines `machines` names -- each, where it names any.
-///
-/// # Errors
-///
-/// A name that is no machine's of the project, which says the names.
-fn chosen(places: Vec<reading::Place>, machines: &[String]) -> Result<Vec<reading::Place>, Error> {
-    if machines.is_empty() {
-        return Ok(places);
-    }
-    let named = |place: &reading::Place| match place {
-        reading::Place::Machine { name, .. } => Some(name.clone()),
-        reading::Place::File(_) => None,
-    };
-    if let Some(unknown) = machines.iter().find(|machine| {
-        !places
-            .iter()
-            .any(|place| named(place).as_ref() == Some(*machine))
-    }) {
-        anyhow::bail!(
-            "the project has no machine called {unknown:?}; its machines are {}",
-            places
-                .iter()
-                .filter_map(named)
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-    }
-    Ok(places
-        .into_iter()
-        .filter(|place| named(place).is_some_and(|name| machines.contains(&name)))
-        .collect())
 }
 
 /// For each test of `record`'s whose connections on `coverage`'s machine
@@ -272,8 +239,7 @@ mod tests {
     use atomos_config::coverage::{Coverage, Covered, Item, Proposal, Repeated, Unproposed};
     use atomos_config::schema::firewall::Port;
 
-    use super::{chosen, proposed, said, summary, uncounted, unmatched};
-    use crate::reading::Place;
+    use super::{proposed, said, summary, uncounted, unmatched};
 
     /// A part of the release page's surface, asked by `claims` and `tests`.
     fn part(item: Item, claims: &[&str], tests: &[&str]) -> Covered {
@@ -360,29 +326,6 @@ mod tests {
             )
         );
         assert_eq!(unmatched(&Record::default(), &shown[1..]), None);
-    }
-
-    #[test]
-    fn the_machines_named_are_chosen_of_the_project_s_and_one_it_lacks_refused() {
-        // Technique: equivalence partitioning over `-m`: none, every
-        // machine; one of the project's; one it lacks -- beside an image
-        // named alone, which is no machine of a project. Oracle: the
-        // command-line standard's scope (CLI-023) and the refusal's text.
-        let machine = |name: &str| Place::Machine {
-            project: "atomos.project.yaml".into(),
-            name: name.to_owned(),
-            file: format!("{name}.atomos.yaml").into(),
-        };
-        let places = || vec![machine("gw"), machine("nas"), Place::File("gw.efi".into())];
-        assert_eq!(chosen(places(), &[]).expect("every one").len(), 3);
-        let one = chosen(places(), &["nas".to_owned()]).expect("one");
-        assert_eq!(one.len(), 1);
-        assert_eq!(one[0].file(), std::path::Path::new("nas.atomos.yaml"));
-        let refused = chosen(places(), &["printer".to_owned()]).expect_err("refused");
-        assert_eq!(
-            atomos_error::said(refused.as_ref()),
-            "the project has no machine called \"printer\"; its machines are gw, nas"
-        );
     }
 
     #[test]

@@ -212,6 +212,9 @@ pub(crate) fn validate(
         crate::machine::bind(&mut read.config, &settings, false)
             .with_context(|| format!("{display} on the sockets it names"))?;
     }
+    // Its claims and protection matrix, derived once, of the configuration
+    // as bound.
+    let claimed = reading::derived(&display, &read.config)?;
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the
@@ -238,7 +241,7 @@ pub(crate) fn validate(
     // refuses the configuration was said there, with the file's line.
     let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
 
-    let claims = expectations::derive(config);
+    let claims = &claimed.claims;
     let mut summary = Summary::new("Configuration valid");
     summary.row(["File", display.as_str()]);
     summary.row(["Name", config.name.value.as_str()]);
@@ -251,7 +254,7 @@ pub(crate) fn validate(
     // Always, rather than only on request: a configuration that plans no
     // steps builds nothing, and that is worth seeing without asking for it.
     summary.row(["Build steps", &plan.len().to_string()]);
-    read.told(&mut summary);
+    read.told(&claimed, &mut summary);
     risk(&mut summary, config);
     // What the machine's modules need on it comes with them (Q-464), and
     // is said with why, never silently: a module nothing in the file asked
@@ -293,7 +296,7 @@ pub(crate) fn validate(
     }
 
     if show_expectations {
-        listed(&mut summary, &claims);
+        listed(&mut summary, claims);
     }
     output.summary(&summary);
 

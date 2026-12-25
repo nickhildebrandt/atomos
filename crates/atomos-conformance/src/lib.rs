@@ -79,6 +79,7 @@ mod places;
 mod preconditions;
 mod processor;
 mod properties;
+mod protection_claims;
 pub mod quarantine;
 mod records;
 mod registry;
@@ -337,7 +338,8 @@ pub enum Set {
     /// written, the inventory of the tests held to the tables and lists that
     /// name it, one public path an item, no file longer than the limit and no
     /// path of the test build's directory but those listed, the macros held to
-    /// their list, generated code in its one directory, the suppressions'
+    /// their list, generated code in its one directory, every claim the
+    /// protection matrix names one the derivation makes, the suppressions'
     /// reasons, the attributes and macros that hide nothing, the modules' and
     /// items' docs, the names of §5d rules 14 to 19, the helpers written once,
     /// the hardening of the units atomos writes, and the rules of the licence
@@ -384,6 +386,7 @@ pub const RULES: &[Rule] = &[
     binaries::RULE,
     macros::RULE,
     generated_code::RULE,
+    protection_claims::RULE,
     attributes::SUPPRESSIONS,
     attributes::EXPLICIT,
     rustdoc::MODULE_DOCS,
@@ -608,6 +611,7 @@ mod tests {
         "C-BINARIES-1",
         "C-MACROS-1",
         "C-GENERATED-2",
+        "C-PROTECTION-1",
         "C-LINTS-1",
         "C-FORM-5",
         "C-RUSTDOC-1",

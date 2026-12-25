@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How atomos protects each network (manual/src/concepts/how-atomos-protects-each-network.md):
+// a frame's path through the machine that provides its network, each layer
+// with what it stops. A planned layer is drawn as planned.
+
+digraph "A frame's path through the machine that provides its network" {
+    port [label="The port\na device admitted by its certificate, planned (M5.72)", class="planned"];
+    xdp [label="Ingress program (XDP)\nforged and bogon frames, a newcomer's DHCP,\nstorms held to their budgets", class="accent"];
+    bridge [label="Bridge, on an atomos switch\nisolation and snooping, planned (M5.71)", class="planned"];
+    early [label="Early chain\nforged senders, bogons, reverse path"];
+    routing [label="Routing"];
+    forward [label="Forward chain\nroutes, the hairpin's allowances,\nthreat lists, ceilings per client", class="accent"];
+    tap [label="Intrusion detection\none tenant per network, planned (M5.58)", class="planned"];
+    input [label="Input chain\nthe openings, their limits, the SYN proxy", class="accent"];
+    service [label="A service of this machine"];
+    out [label="Out of another port"];
+    early_drop [label="Dropped before the stack", class="refused"];
+    forward_drop [label="Dropped, and counted", class="refused"];
+    input_drop [label="Dropped", class="refused"];
+
+    port -> xdp;
+    xdp -> bridge;
+    bridge -> early;
+    early -> routing;
+    routing -> forward [label="to another machine"];
+    routing -> input [label="to this machine"];
+    forward -> tap;
+    tap -> out;
+    input -> service;
+    xdp -> early_drop [label="over a budget"];
+    early -> early_drop [label="forged"];
+    forward -> forward_drop [label="no route, or\na client to a client"];
+    input -> input_drop [label="not opened"];
+}

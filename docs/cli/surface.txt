@@ -122,6 +122,12 @@ atomos dns why
     <NAME>
     [CONFIG]
 
+atomos doc
+
+atomos doc protection
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+
 atomos doctor
     --image <IMAGE>
     --json

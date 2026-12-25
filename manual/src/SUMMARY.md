@@ -169,6 +169,7 @@
   - [XDP before the network stack](concepts/xdp-before-the-stack.md)
   - [DNS threat protection](concepts/dns-threat-protection.md)
   - [IP reputation and countries](concepts/ip-reputation-and-countries.md)
+  - [How atomos protects each network](concepts/how-atomos-protects-each-network.md)
 - [Data and availability](concepts/data-and-availability.md)
   - [Backups](concepts/backups.md)
   - [Journal integrity](concepts/journal-integrity.md)

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How atomos protects each network (manual/src/concepts/how-atomos-protects-each-network.md):
+// T3, a router and two atomos switches, chained or in a star: each switch's
+// bridge rule lets a client's frame go toward the router alone, planned.
+
+digraph "T3: a router and two atomos switches" {
+    rankdir=LR;
+    a [label="Client A", class="external"];
+    b [label="Client B", class="external"];
+    first [label="atomos switch 1\nplanned (M5.71)", class="planned"];
+    second [label="atomos switch 2\nplanned (M5.71)", class="planned"];
+    router [label="Router\nits firewall decides", class="atomos"];
+
+    a -> second;
+    b -> first;
+    second -> first [label="chained: toward\nthe router alone"];
+    first -> router;
+}

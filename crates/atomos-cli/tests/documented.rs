@@ -177,7 +177,10 @@ fn runnable(command: &[String]) -> bool {
             let words = rest.iter().map(String::as_str).collect::<Vec<_>>();
             matches!(
                 words.as_slice(),
-                ["validate" | "module", ..] | ["settings", "check", ..] | ["coverage", "show", ..]
+                ["validate" | "module", ..]
+                    | ["settings", "check", ..]
+                    | ["coverage", "show", ..]
+                    | ["doc", "protection", ..]
             ) || (matches!(words.as_slice(), ["--version" | "-V"])
                 && atomos_version::COMMIT.is_some())
         }

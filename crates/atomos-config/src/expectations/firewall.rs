@@ -1494,14 +1494,19 @@ fn clients(config: &Config) -> Vec<Expectation> {
         if isolation == Isolation::None {
             continue;
         }
+        // The drop that keeps the network's clients apart, its sender
+        // counted: broken by taking out that one rule, every other kept, so
+        // that what fails is the drop between clients and nothing else (the
+        // coordinator's ruling on protectionmatrix's review, 2026-12-25).
+        let dropped = format!("update @{} {{ ip saddr counter", peer_attempts_set(name));
         out.push(Expectation {
-            breaker: flushed(),
+            breaker: without_rules("forward", &dropped),
             id: format!("networks:peers_counted/{name}"),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
-                needle: format!("update @{} {{ ip saddr counter", peer_attempts_set(name)),
+                needle: dropped,
             },
         });
         for hairpin in hairpins.iter().filter(|hairpin| &hairpin.network == name) {
@@ -1512,18 +1517,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
                 .map(|neighbour| neighbour.entered.line);
             out.push(Expectation {
                 breaker: flushed(),
-                // A backup hub pulls from several sources on one network,
-                // each let through alone: the sender is part of the claim.
-                id: format!(
-                    "firewall:hairpin/{name}/{}/{}/{}{}",
-                    hairpin.machine,
-                    hairpin.protocol.word(),
-                    hairpin.port,
-                    hairpin
-                        .source
-                        .as_ref()
-                        .map_or_else(String::new, |source| format!("/from/{source}"))
-                ),
+                id: hairpin.claim(),
                 level: Level::Two,
                 origin: Origin::in_the_project("machines.name", entered),
                 check: Check::CommandOutputContains {

@@ -1018,6 +1018,26 @@ fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_pr
             needle: "update @network.lan.peer_attempts { ip saddr counter".to_owned(),
         }
     );
+    // Broken by the one rule that keeps the clients apart taken out of the
+    // forward chain, by its handle -- never the whole ruleset flushed, which
+    // would prove only that the check can fail, not that this drop acts
+    // (the coordinator's ruling on protectionmatrix's review).
+    let counted = claims
+        .iter()
+        .find(|expectation| expectation.id == "networks:peers_counted/lan")
+        .expect("the claim");
+    let Breaker::Commands { breaks, mends } = &counted.breaker else {
+        panic!("{:?}", counted.breaker);
+    };
+    assert!(
+        breaks.contains(
+            "nft -a list chain inet atomos forward | grep -F -- 'update @network.lan.peer_attempts \
+             { ip saddr counter'"
+        ) && breaks.contains("nft delete rule inet atomos forward handle"),
+        "{breaks}"
+    );
+    assert!(!breaks.contains("nft flush ruleset"), "{breaks}");
+    assert!(mends.contains("nft -f "), "{mends}");
     let proxied: Vec<&str> = claims
         .iter()
         .map(|expectation| expectation.id.as_str())

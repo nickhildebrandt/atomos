@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How atomos protects each network (manual/src/concepts/how-atomos-protects-each-network.md):
+// T5, a router and an unmanaged switch: the switch carries a frame from one
+// client to the other directly, and the router never sees it.
+
+digraph "T5: a router and an unmanaged switch" {
+    rankdir=LR;
+    a [label="Client A", class="external"];
+    b [label="Client B", class="external"];
+    switch [label="Unmanaged switch\nkeeps no port apart", class="external"];
+    router [label="Router\nsees only what reaches it;\nthe switch found at run time,\nplanned (M5.74)", class="atomos"];
+
+    a -> switch;
+    switch -> b [label="A to B, directly", class="refused"];
+    switch -> router;
+}

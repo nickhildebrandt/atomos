@@ -102,6 +102,8 @@ fn built_from(
 struct Ready {
     display: String,
     read: Read,
+    /// What it claims, and its protection matrix, as bound.
+    claimed: reading::Claimed,
     /// The init, and the atomos Manual and Desktop for a machine with a
     /// desktop session.
     booted: Booted,
@@ -187,7 +189,7 @@ impl Carried {
 
 /// [`bound`], as a step of `route`, where the build was handed a settings
 /// file or the configuration has a network to bind: nothing otherwise.
-fn bound_where_asked(
+pub(crate) fn bound_where_asked(
     route: &Route,
     display: &str,
     read: &mut Read,
@@ -441,6 +443,10 @@ fn ready(
     let wants = atomos_engine::material::Material::wanted(&read.config);
     let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
     bound_where_asked(route, &display, &mut read, asked.settings)?;
+    // What the image claims, and the build report's matrix, derived once,
+    // of the configuration as bound: a host certificate, a VLAN its socket
+    // carries untagged, change both.
+    let claimed = reading::derived(&display, &read.config)?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
@@ -491,6 +497,7 @@ fn ready(
     Ok(Ready {
         display,
         read,
+        claimed,
         booted,
         programs,
         vaulted,
@@ -738,6 +745,7 @@ pub(crate) fn build(
     let Ready {
         display,
         read,
+        claimed,
         booted,
         programs,
         vaulted,
@@ -822,7 +830,7 @@ pub(crate) fn build(
                 path: place.home(),
                 display: &display,
                 named: &named,
-                read: &read,
+                read: (&read, &claimed),
                 built: &built,
                 kept_in: &kept_in,
                 derived: &derived,
@@ -893,7 +901,9 @@ struct Done<'a> {
     path: &'a Path,
     display: &'a str,
     named: &'a placing::Named,
-    read: &'a Read,
+    /// What it read, and what that claims with its protection matrix, as
+    /// bound: the two the summary says together.
+    read: (&'a Read, &'a reading::Claimed),
     built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
     /// What the project derives that the build made.
@@ -1003,11 +1013,11 @@ fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
 /// Say what a build made: its [`tables`], and after them its notes. Its
 /// warnings are the command's to say, at the end of everything.
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
-    let Done { path, read, .. } = done;
     for said in tables(done, route) {
         output.summary(&said);
     }
-    read.noted(path, output);
+    let (read, _) = done.read;
+    read.noted(done.path, output);
 }
 
 /// The tables a build ends with, in the order they are said: what it stood
@@ -1027,7 +1037,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         lock,
         ..
     } = done;
-    let mut said = summary(display, named, read, built, kept_in, route);
+    let mut said = summary(display, named, *read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
@@ -1185,7 +1195,7 @@ fn sized(bytes: u64) -> String {
 fn summary(
     display: &str,
     named: &placing::Named,
-    read: &Read,
+    (read, claimed): (&Read, &reading::Claimed),
     built: &atomos_engine::build::Built,
     kept_in: &Path,
     route: &Route,
@@ -1222,7 +1232,7 @@ fn summary(
         &format!("signed with the db key in {}", kept_in.display()),
     ]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
-    read.told(&mut summary);
+    read.told(claimed, &mut summary);
 
     // Each file the build wrote.
     summary.section("Files");
@@ -1434,6 +1444,57 @@ mod tests {
         );
     }
 
+    /// A machine bound on the sockets it names is claimed, and its
+    /// protection matrix read, as it is bound: a VLAN its socket carries
+    /// untagged is judged by no tag, a tagged one still is (Q-052, Q-494).
+    #[test]
+    fn a_machine_bound_on_its_sockets_is_claimed_and_its_matrix_read_as_bound() {
+        // Technique: state transition, read then bound. Oracle: the
+        // gateway fixture's file, which carries `dmz` untagged and `voice`
+        // tagged; the ingress program judges a frame by its tag alone
+        // (`ingress:judged`). Its `updates` line is left out: the project
+        // admits no administrator here, which a push needs.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-bound-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/gateway");
+        std::fs::copy(
+            fixture.join("atomos.project.yaml"),
+            directory.path().join("atomos.project.yaml"),
+        )
+        .expect("the project");
+        let machine: String = std::fs::read_to_string(fixture.join("gateway.atomos.yaml"))
+            .expect("the machine")
+            .lines()
+            .filter(|line| !line.starts_with("updates:"))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        std::fs::write(directory.path().join("gateway.atomos.yaml"), machine)
+            .expect("the machine written");
+        let located = crate::reading::located(Some(directory.path())).expect("the project");
+        let places =
+            crate::reading::chosen(located.places, &["gateway".to_owned()]).expect("its machine");
+        let route = atomos_output::Output::new(false).route("Build gateway");
+        let reading = crate::reading::Reading::on(&route);
+        let (display, mut read) =
+            crate::reading::checked(&places[0], &route, &reading).expect("it reads");
+        let judged = |read: &crate::reading::Read, network: &str| {
+            let id = format!("ingress:judged/{network}");
+            let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
+            (
+                claimed.claims.iter().any(|claim| claim.id == id),
+                claimed.protection.said().contains(&format!("`{id}`")),
+            )
+        };
+        // Unbound, every VLAN is a tag on its socket.
+        assert_eq!(judged(&read, "dmz"), (true, true));
+        super::bound_where_asked(&route, &display, &mut read, None).expect("it binds");
+        assert_eq!(judged(&read, "dmz"), (false, false));
+        assert_eq!(judged(&read, "voice"), (true, true));
+    }
+
     /// A build's tables end with the hardware its image needs, as the
     /// record's requirements say it, and say it nowhere else (C-DOCS-4;
     /// state: a build with key material made and one without).
@@ -1453,6 +1514,7 @@ mod tests {
         let (display, read) =
             crate::reading::checked(&crate::reading::Place::File(file.clone()), &route, &reading)
                 .expect("it reads");
+        let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let mut built = built();
         let mut expected = Summary::new(super::NEEDS);
@@ -1475,7 +1537,7 @@ mod tests {
                 path: &file,
                 display: &display,
                 named: &named,
-                read: &read,
+                read: (&read, &claimed),
                 built: &built,
                 kept_in: std::path::Path::new("keys"),
                 derived: &[],
@@ -2097,13 +2159,14 @@ mod tests {
         let (display, read) =
             crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
                 .expect("it reads");
+        let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let said = format!(
             "{:?}",
             super::summary(
                 &display,
                 &named,
-                &read,
+                (&read, &claimed),
                 &built(),
                 std::path::Path::new("keys"),
                 &route,

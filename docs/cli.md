@@ -660,6 +660,17 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ built         uki                             because `target: installation`, line 98: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
+├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
+│ Admission            22 not built (M5.72)                                                        │
+│ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
+│ Firewall             21 held, 4 not built (M5.71)                                                │
+│ Threat lists         6 held, 6 by design or another machine's                                    │
+│ Ingress program      20 held, 2 not built (M5.71), 1 by design or another machine's              │
+│ Intrusion detection  18 not built (M5.58), 2 by design or another machine's                      │
+│ Decoys               5 not built (M5.128)                                                        │
+│ Rate limits          21 held, 2 not built (M5.71), 2 by design or another machine's              │
+│ Destination host     14 by design or another machine's                                           │
+│ Each cell            atomos doc protection                                                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
 │ reach    the internet reaches nothing                                                            │
@@ -2856,6 +2867,70 @@ which no machine's surface counts yet. A run that keeps no capture -- an
 image that claims nothing of what crosses its wires -- says so, and so does
 a class's device, whose name is made at boot: the record holds nothing of
 either.
+
+## `atomos doc protection`
+
+Shows each machine's **protection matrix** ([Q-494](QUESTIONS.md#settled),
+roadmap M5.69): for every class of flow through every network the machine
+runs or stands on -- a client to another client of its network, one network
+to another along a route or with none, the internet reaching a service or
+anything else, a client to its provider's openings, the link's control
+plane, discovery, a WireGuard peer, a link between sites -- each protection
+layer the class requires (the fixed table of the manual's chapter "How
+atomos protects each network"), and what that layer is there. `-p` names the
+project, as every command's scope does, and `-m` a machine of it, given
+again for each; every machine of the project where none is.
+
+A cell is **held** by the one claim that proves it on the running machine,
+a claim the machine's configuration derives and its test breaks to show it
+can fail (`held`); **absent by design**, with why (`design`); held by
+**another machine** -- the network's provider, the machine a flow reaches --
+in its own matrix (`other`); known only **at run time**, judged there by its
+roadmap row (`run M5.74`: whether the switch on a wire keeps its ports
+apart); **not built** yet, by the roadmap row that builds it (`M5.58`); or a
+**gap** a weakening the configuration writes opens (`GAP`), whose finding --
+`clients-not-isolated` for `isolation: none`, `threat-feed-left-out` for a
+free feed left out -- names every cell it opens, and which the build holds
+until it is acknowledged. A cell a class requires that none of these
+accounts for is atomos's own fault, and three commands refuse the
+configuration for it, naming the cell, each once it has bound the machine as
+it binds it: this command on the sockets its file names, as a build with no
+settings file binds it; `validate` on those sockets too, and to the root it
+trusts and the host certificate kept for it; and a build to all of these and
+to its settings file. `coverage show` reads no matrix. The matrix shown is of the
+machine bound so, so that a VLAN its socket carries untagged is said as the
+image has it; the build report's section `Protection` counts the cells of the
+machine that build bound, by layer, and names this command for the cells. The
+table comes first, then every cell said in full under its flow, on standard
+output.
+
+```
+$ atomos doc protection -p examples/office -m gw01
+Show the protection matrix of examples/office/gw01.atomos.yaml · 5 steps
+ ✓ [1/5] Read configuration and resolve variables                                             [..] s
+ ✓ [2/5] Check schema and coherence                                                           [..] s
+ ✓ [3/5] Check build inputs on this machine                                                   [..] s
+ ✓ [4/5] Check secret references against the vault                                            [..] s
+ ✓ [5/5] Bind networks to their sockets                                                       [..] s
+# examples/office/gw01.atomos.yaml
+
+Flow                                       ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C1 private: its other clients              M5.72     run M5.74 held      -         held      M5.58     M5.128    held      -
+C3 private: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
+C5 private: admin                          M5.72     -         held      -         held      M5.58     M5.128    held      -
+C6 private: external                       M5.72     -         held      held      held      M5.58     -         held      -
+...
+C1 private: its other clients (client to client, same network, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  ISO  known only at run time, judged there by M5.74
+  NFT  the drop between its clients, each attempt counted, held by `networks:peers_counted/private`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/private`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+...
+```
 
 ## `atomos installer write <destination> [config]`
 
