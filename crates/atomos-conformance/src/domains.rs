@@ -289,11 +289,6 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
     },
     NamedEdge {
         from: "atomos-modules",
-        to: "atomos-wake",
-        why: "a module reads the program's public constants: the status and the paths its units name (repo-standards §3.3)",
-    },
-    NamedEdge {
-        from: "atomos-modules",
         to: "atomos-realtime",
         why: "a module reads the program's public constants: the bus name its policy and activation file name (decision 0253; repo-standards §3.3)",
     },

@@ -34,7 +34,7 @@ use atomos_search::follower;
 use atomos_search::index::{Index, OwnGroup};
 use atomos_search::names::Names;
 use atomos_search::{serving, store};
-use atomos_search_feed::client;
+use atomos_search_feed_interface::client;
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::Errno;
@@ -160,7 +160,7 @@ fn served() -> Result<(), Error> {
         path: home_path.clone(),
         source,
     })?;
-    let asked = client::requested(Path::new(atomos_search_feed::SOCKET), &opened);
+    let asked = client::requested(Path::new(atomos_search_feed_interface::SOCKET), &opened);
     let (home, source) = follower::followed(opened, asked, OwnGroup::new, &say);
     let kept = home_path.join(KEPT);
     let threads = std::thread::available_parallelism()
