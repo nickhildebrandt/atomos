@@ -11,6 +11,8 @@ use atomos_metadata::{Location, Orientation, Privacy, Record};
 use proptest::prelude::*;
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     #[test]
     fn turns_and_mirrors_are_the_squares_symmetries(turns in 0_u8..4, mirrored in any::<bool>()) {
         let orientation = Orientation::new(turns, mirrored);

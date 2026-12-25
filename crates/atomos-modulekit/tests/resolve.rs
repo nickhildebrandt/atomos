@@ -652,6 +652,8 @@ fn a_tree() -> impl Strategy<Value = BTreeMap<String, Entry>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Verifies: REQ-ENGINE-4, REQ-ENGINE-5. Technique: property,
     /// differential. Oracle: reference.
     #[test]

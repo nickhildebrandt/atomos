@@ -17,6 +17,9 @@ atomos-png = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Records written and read back, and any bytes read without a panic (§7).
 proptest = { workspace = true }
 
