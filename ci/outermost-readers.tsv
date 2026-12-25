@@ -88,6 +88,7 @@ atomos_monitor::edid::read	read_edid	-	a monitor's EDID, as the monitor sends it
 atomos_usb::descriptor::read	read_usb_descriptors	-	a USB device's descriptors, as the device sends them
 atomos_syscall::drm::Flip::read	read_drm_events	-	the kernel's DRM events
 atomos_syscall::fs::fanotify::read	read_fanotify_events	-	the kernel's fanotify events, which any file's change sends
+atomos_syscall::fs::inotify::read	read_inotify_events	-	the kernel's inotify events, which any change in a watched directory sends, its names anybody's who may make a file there
 atomos_network_manager::wifi::rfkill::read	read_rfkill_event	-	the kernel's rfkill events, which a switch sends
 atomos_syscall::net::netlink::uevent::Announcement::read	read_kernel_uevent	-	the kernel's announcements of devices, which any device plugged in sends
 atomos_pulseaudio::frame	read_settings_answers	-	a PulseAudio server, pipewire-pulse, answering the Settings and the settings daemon: each frame's descriptor and then its packet (atomos_pulseaudio::read), the target's first byte 4 choosing them
