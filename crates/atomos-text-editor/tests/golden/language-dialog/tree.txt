@@ -40,16 +40,6 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "ANS-Forth94" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "ASP" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "ActionScript" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -60,12 +50,27 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "ANS-Forth94" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "AsciiDoc" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "ASP" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Automake" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "awk" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -125,12 +130,22 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "ChangeLog" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "CMake" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "COBOL" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Common Lisp" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -150,32 +165,7 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "ChangeLog" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "Common Lisp" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "D" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "DOS Batch" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "DPatch" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "DTD" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -205,6 +195,31 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "DOS Batch" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "DPatch" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "DTD" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Eiffel" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Elixir" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "ERB" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -216,16 +231,6 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "ERB (JavaScript)" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "Eiffel" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "Elixir" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -285,6 +290,11 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "gettext translation" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Go" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -315,17 +325,17 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "HTML" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "Haskell" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Haxe" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "HTML" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -350,16 +360,6 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "JSON" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "JSX" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "Jade" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -375,17 +375,22 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "JSON" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "JSX" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Julia" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Kotlin" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "LLVM IR" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -410,7 +415,22 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "libtool" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Literate Haskell" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "LLVM IR" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "logcat" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -425,7 +445,7 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "MXML" [named]
+                                        Label GtkLabel "m4" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -470,7 +490,7 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "NSIS" [named]
+                                        Label GtkLabel "MXML" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -485,22 +505,17 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "nftables" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Nix" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "OCL" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "OCaml" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "OOC" [named]
+                                        Label GtkLabel "NSIS" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -515,7 +530,22 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "OCaml" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "OCL" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Octave" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "OOC" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -540,11 +570,6 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "PHP" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "Pascal" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -555,7 +580,17 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "PHP" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Pig" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "pkg-config" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -595,12 +630,17 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "RPM spec" [named]
+                                        Label GtkLabel "Reason" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Reason" [named]
+                                        Label GtkLabel "reStructuredText" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "RPM spec" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -611,31 +651,6 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Rust" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "SCSS" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "SPARQL" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "SPICE" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "SQL" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "STAR" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -655,12 +670,42 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "SCSS" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "sh" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Solidity" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "SPARQL" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "SPICE" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "SQL" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Standard ML" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "STAR" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -675,12 +720,12 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "SystemVerilog" [named]
+                                        Label GtkLabel "systemd" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "TOML" [named]
+                                        Label GtkLabel "SystemVerilog" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -700,6 +745,11 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "testv1" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Texinfo" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -710,7 +760,22 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "todo.txt" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "TOML" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Twig" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "txt2tags" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -725,22 +790,22 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "VB.NET" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "VHDL" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "Vala" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "VB.NET" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "Verilog" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "VHDL" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
@@ -760,6 +825,11 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "Yacc" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "YAML" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -770,77 +840,7 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Yacc" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
                                         Label GtkLabel "Zig" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "awk" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "gettext translation" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "libtool" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "logcat" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "m4" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "nftables" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "pkg-config" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "reStructuredText" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "sh" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "systemd" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "testv1" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "todo.txt" [named]
-                                      Generic GtkBox
-                                  ListItem AtomosTextEditorLanguageRow [named] [described]
-                                    Generic GtkBox
-                                      Generic GtkBox
-                                        Label GtkLabel "txt2tags" [named]
                                       Generic GtkBox
                     Scrollbar GtkScrollbar
                       Generic GtkRange
