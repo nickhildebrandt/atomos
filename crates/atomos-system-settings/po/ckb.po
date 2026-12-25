@@ -210,6 +210,9 @@ msgstr "پەیوەندی دەگرێت"
 msgid "Disabled"
 msgstr "ناچالاککراو"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr "دۆخ نەزانراوە"
 

@@ -10,8 +10,10 @@
 //! each network, the state of its link and its addresses, and says that
 //! the configuration owns them, where upstream offers to edit a
 //! connection. A network is a row under **Wired**, its status upstream's
-//! words for the device's state (`panel_device_state_to_localized_string`,
-//! `panels/network/panel-common.c`), its addresses at its end.
+//! words for the device's state (`panel_device_status_to_localized_string`,
+//! `panels/network/panel-common.c`) -- "Cable unplugged" for a link the
+//! plan holds up without a carrier that carries a cable, as the Network
+//! Manager's link model says it --, its addresses at its end.
 //!
 //! The stream is followed as the interface says: a snapshot is the whole
 //! truth of the kinds asked for; a later answer of the same lineage, at a
@@ -20,7 +22,7 @@
 //! generation, follows a restart that lost what was seen, and the page
 //! subscribes again ([`Applied::Resubscribe`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_gettext::Message;
 use serde::Deserialize;
@@ -49,10 +51,12 @@ pub mod messages {
     pub const CONNECTING: Message = Message::new("Connecting");
     /// A link the plan holds administratively down.
     pub const DISABLED: Message = Message::new("Disabled");
-    /// A link up as the plan declares, its network not configured on it:
-    /// the Network Manager's link model says no more -- not whether a
-    /// cable is in, which upstream's "Cable unplugged" says (roadmap
-    /// M21.35 gives it the carrier).
+    /// A link the plan holds up without a carrier that carries a cable:
+    /// upstream's words for an Ethernet device without one in any managed
+    /// state (`panel_device_status_to_localized_string`).
+    pub const CABLE_UNPLUGGED: Message = Message::new("Cable unplugged");
+    /// A link up as the plan declares, its network not configured on it,
+    /// and no cable said to be out.
     pub const STATUS_UNKNOWN: Message = Message::new("Status unknown");
     /// A link the machine does not have.
     pub const UNAVAILABLE: Message = Message::new("Unavailable");
@@ -88,10 +92,19 @@ pub struct Network {
 pub struct Link {
     /// Its name.
     pub name: String,
-    /// Whether it is administratively up: the plan's word, not whether
-    /// it has a carrier, which the Network Manager does not report yet
-    /// (roadmap M21.35).
+    /// What it is: the plan's word for a link it declares, the kernel's
+    /// for one it does not.
+    pub kind: String,
+    /// Whether it is administratively up, as the kernel says it
+    /// (`IFF_UP`), not whether it has a carrier.
     pub up: bool,
+    /// Whether it has a carrier, as the kernel says it: on where a driver
+    /// tracks none, and none where the kernel does not have the link.
+    pub carrier: Option<bool>,
+    /// The bond or bridge it is in.
+    pub master: Option<String>,
+    /// The link it is on, for a VLAN device or a macvlan link.
+    pub parent: Option<String>,
     /// Its state as the reconciler compares it.
     pub state: String,
 }
@@ -223,12 +236,67 @@ impl Networks {
         }
     }
 
-    /// A network's status: configured, or what its link is.
+    /// The link of the name `name`.
+    fn link(&self, name: &str) -> Option<&Link> {
+        self.links.values().find(|link| link.name == name)
+    }
+
+    /// Whether `link` carries a cable, so that its carrier is a cable's: a
+    /// card (the plan's `ethernet`) does; a bond or a bridge does where a
+    /// member or port that carries one names it as its master; a VLAN
+    /// device or a macvlan link does where the link it is on carries one.
+    /// A wireless link's carrier is its association, which the Wi-Fi page
+    /// says (M22.77); a dummy, a `WireGuard` link, a bridge without such a
+    /// port and a link the plan does not declare carry none. Each link is
+    /// looked at once, whatever an answer says of masters and parents.
+    fn cabled(&self, link: &Link) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![link];
+        while let Some(link) = pending.pop() {
+            if !seen.insert(link.name.as_str()) {
+                continue;
+            }
+            match link.kind.as_str() {
+                "ethernet" => return true,
+                "bond" | "bridge" => pending.extend(
+                    self.links
+                        .values()
+                        .filter(|member| member.master.as_deref() == Some(link.name.as_str())),
+                ),
+                "vlan" | "macvlan" => {
+                    pending.extend(link.parent.as_deref().and_then(|parent| self.link(parent)));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Whether `link` is one the plan holds up whose cable is out: upstream
+    /// says "Cable unplugged" of an Ethernet device managed and without a
+    /// carrier (`panel-common.c`), and here of every link that carries a
+    /// cable ([`Networks::cabled`]). A link held down is "Disabled", never
+    /// unplugged: a card's driver stops it, and with it the carrier.
+    fn unplugged(&self, link: &Link) -> bool {
+        link.up
+            && link.carrier == Some(false)
+            && matches!(link.state.as_str(), "held" | "settling")
+            && self.cabled(link)
+    }
+
+    /// A network's status: its cable out, configured, or what its link
+    /// is. A cable out is said first, as upstream says it: the kernel
+    /// keeps a network's addresses on a card whose cable is pulled, so
+    /// "configured" alone cannot be trusted to say that the cable is in.
     fn status(&self, network: &Network) -> Message {
+        let link = self.link(&network.link);
+        if link.is_some_and(|link| self.unplugged(link)) {
+            return messages::CABLE_UNPLUGGED;
+        }
         if network.configured {
             return messages::CONNECTED;
         }
-        let Some(link) = self.links.values().find(|link| link.name == network.link) else {
+        let Some(link) = link else {
             return messages::UNAVAILABLE;
         };
         match link.state.as_str() {
@@ -252,6 +320,7 @@ pub fn all() -> Vec<Message> {
         messages::CONNECTED,
         messages::CONNECTING,
         messages::DISABLED,
+        messages::CABLE_UNPLUGGED,
         messages::STATUS_UNKNOWN,
         messages::UNAVAILABLE,
         messages::UNMANAGED,
@@ -281,8 +350,8 @@ mod tests {
          "network": {"name": "lab", "link": "enp2s0", "addressing": "fixed", "wayOut": false,
                      "configured": false, "addresses": []}},
         {"kind": "link", "key": "enp2s0", "generation": 4,
-         "link": {"name": "enp2s0", "index": 3, "kind": "ether", "managed": true, "up": false,
-                  "master": null, "state": "held", "addresses": []}}
+         "link": {"name": "enp2s0", "index": 3, "kind": "ethernet", "managed": true, "up": false,
+                  "carrier": false, "master": null, "state": "held", "addresses": []}}
     ]}"#;
 
     #[test]
@@ -332,7 +401,8 @@ mod tests {
         let change = r#"{"generation": 8, "lineage": "aa", "snapshot": false, "objects": [
             {"kind": "network", "key": "wan", "generation": 8},
             {"kind": "link", "key": "enp2s0", "generation": 8,
-             "link": {"name": "enp2s0", "up": true, "state": "settling"}},
+             "link": {"name": "enp2s0", "kind": "ethernet", "up": true, "carrier": null,
+                      "state": "settling"}},
             {"kind": "lease", "key": "lab", "generation": 8}
         ]}"#;
         assert_eq!(applied(&mut networks, change), Applied::Taken);
@@ -369,34 +439,230 @@ mod tests {
         assert_eq!(none.groups[0].rows[0].title, Text::of(messages::NONE));
     }
 
+    /// Verifies: M21.35. Technique: decision-table. Oracle: specification.
     #[test]
-    fn a_link_s_state_becomes_upstream_s_words() {
-        for (state, up, said) in [
-            ("absent", true, messages::UNAVAILABLE),
-            ("missing", false, messages::UNAVAILABLE),
-            ("conflict", true, messages::FAILED),
-            ("foreign", true, messages::UNMANAGED),
-            ("held", false, messages::DISABLED),
-            ("settling", false, messages::DISABLED),
-            ("settling", true, messages::CONNECTING),
-            // Up, and its network not there: unplugged, or a lease not
-            // come yet -- which the link model does not tell apart.
-            ("held", true, messages::STATUS_UNKNOWN),
+    fn a_network_s_status_is_upstream_s_words_for_its_link() {
+        use super::messages::{
+            CABLE_UNPLUGGED, CONNECTED, CONNECTING, DISABLED, FAILED, STATUS_UNKNOWN, UNAVAILABLE,
+            UNMANAGED,
+        };
+        // Decision 0217's table, and upstream's
+        // `panel_device_status_to_localized_string`: an Ethernet device
+        // managed and without a carrier says "Cable unplugged" in any
+        // managed state, connected included -- here every link that carries
+        // a cable (the next test); a link held down is "Disabled" here,
+        // whatever its carrier (F17). A carrier `null` is none in the
+        // answer: the model says none only of a link the kernel does not
+        // have. Columns: configured, the link's state, up, carrier, kind.
+        for (configured, state, up, carrier, kind, said) in [
+            // A wired card the plan holds up, its cable out.
+            (false, "held", true, "false", "ethernet", CABLE_UNPLUGGED),
+            (true, "held", true, "false", "ethernet", CABLE_UNPLUGGED),
+            (
+                false,
+                "settling",
+                true,
+                "false",
+                "ethernet",
+                CABLE_UNPLUGGED,
+            ),
+            // Held down: disabled, never unplugged.
+            (false, "held", false, "false", "ethernet", DISABLED),
+            (false, "settling", false, "null", "ethernet", DISABLED),
+            // Configured, its cable in or its carrier not in the answer.
+            (true, "held", true, "true", "ethernet", CONNECTED),
+            (true, "held", true, "null", "ethernet", CONNECTED),
+            // Up, its network not there, the cable in or the carrier not in
+            // the answer: a lease not come yet, or nothing known.
+            (false, "held", true, "true", "ethernet", STATUS_UNKNOWN),
+            (false, "held", true, "null", "ethernet", STATUS_UNKNOWN),
+            // A link whose carrier is no cable's: never unplugged.
+            (true, "held", true, "false", "wireless", CONNECTED),
+            (false, "held", true, "false", "wireguard", STATUS_UNKNOWN),
+            (false, "held", true, "false", "dummy", STATUS_UNKNOWN),
+            (false, "settling", true, "true", "ethernet", CONNECTING),
+            (false, "settling", true, "null", "ethernet", CONNECTING),
+            // Another link under its name: its carrier is not the plan's.
+            (false, "conflict", true, "false", "ethernet", FAILED),
+            (false, "absent", true, "null", "ethernet", UNAVAILABLE),
+            (false, "missing", false, "null", "ethernet", UNAVAILABLE),
+            (false, "foreign", true, "false", "device", UNMANAGED),
         ] {
             let mut networks = Networks::default();
             applied(&mut networks, SNAPSHOT);
             let change = format!(
                 r#"{{"generation": 8, "lineage": "aa", "snapshot": false, "objects": [
+                {{"kind": "network", "key": "lab", "generation": 8,
+                 "network": {{"name": "lab", "link": "enp2s0", "configured": {configured},
+                             "addresses": []}}}},
                 {{"kind": "link", "key": "enp2s0", "generation": 8,
-                 "link": {{"name": "enp2s0", "up": {up}, "state": "{state}"}}}}]}}"#
+                 "link": {{"name": "enp2s0", "kind": "{kind}", "up": {up}, "carrier": {carrier},
+                          "state": "{state}"}}}}]}}"#
             );
-            applied(&mut networks, &change);
+            assert_eq!(applied(&mut networks, &change), Applied::Taken);
             assert_eq!(
                 networks.view().groups[0].rows[0].subtitle,
                 Some(Text::of(said)),
-                "{state} {up}"
+                "{configured} {state} {up} {carrier} {kind}"
             );
         }
+    }
+
+    /// Verifies: M21.35. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_link_over_links_is_unplugged_only_where_a_cable_is_beneath_it() {
+        use super::messages::{CABLE_UNPLUGGED, CONNECTED};
+        // The coordinator's ruling on M21.35 (2026-12-25): a bridge or a
+        // bond is unplugged only where a port or member that carries a
+        // cable names it as master, a VLAN device or a macvlan link only
+        // where the link it is on carries one. The network is configured on
+        // `enp2s0`, held up without a carrier. Columns: its kind, the link
+        // it is on, the links beneath, what is said.
+        // A link object of `name`, of `kind`, in `master`, on `parent`.
+        let of = |name: &str, kind: &str, master: &str, parent: &str| {
+            format!(
+                r#"{{"kind": "link", "key": "{name}", "link": {{"name": "{name}", "kind": "{kind}",
+                    "up": true, "carrier": false, "master": {master}, "parent": {parent},
+                    "state": "held"}}}}"#
+            )
+        };
+        let card = |name: &str, master: &str| of(name, "ethernet", master, "null");
+        for (kind, parent, beneath, said) in [
+            // A bond or a bridge with a card that names it as master.
+            (
+                "bond",
+                "null",
+                vec![card("enp9s0", r#""enp2s0""#)],
+                CABLE_UNPLUGGED,
+            ),
+            (
+                "bridge",
+                "null",
+                vec![card("enp9s0", r#""enp2s0""#)],
+                CABLE_UNPLUGGED,
+            ),
+            // A bridge with no port, with a port no cable is in (a link the
+            // plan does not declare, said by the kernel's word), or a card
+            // that names another master: no cable is its.
+            ("bridge", "null", vec![], CONNECTED),
+            (
+                "bridge",
+                "null",
+                vec![of("vnet0", "veth", r#""enp2s0""#, "null")],
+                CONNECTED,
+            ),
+            (
+                "bond",
+                "null",
+                vec![card("enp9s0", r#""bond1""#)],
+                CONNECTED,
+            ),
+            // A bridge over a bond of cards: a cable beneath both.
+            (
+                "bridge",
+                "null",
+                vec![
+                    of("bond0", "bond", r#""enp2s0""#, "null"),
+                    card("enp9s0", r#""bond0""#),
+                ],
+                CABLE_UNPLUGGED,
+            ),
+            // A VLAN device or a macvlan link on a card, or on a bond of
+            // cards.
+            (
+                "vlan",
+                r#""enp9s0""#,
+                vec![card("enp9s0", "null")],
+                CABLE_UNPLUGGED,
+            ),
+            (
+                "macvlan",
+                r#""enp9s0""#,
+                vec![card("enp9s0", "null")],
+                CABLE_UNPLUGGED,
+            ),
+            (
+                "vlan",
+                r#""bond0""#,
+                vec![
+                    of("bond0", "bond", "null", "null"),
+                    card("enp9s0", r#""bond0""#),
+                ],
+                CABLE_UNPLUGGED,
+            ),
+            // On a wireless card, on a link the answer does not have, or on
+            // none: no cable.
+            (
+                "vlan",
+                r#""wlan0""#,
+                vec![of("wlan0", "wireless", "null", "null")],
+                CONNECTED,
+            ),
+            ("macvlan", r#""enp9s0""#, vec![], CONNECTED),
+            ("vlan", "null", vec![], CONNECTED),
+            // Two VLANs on each other: each looked at once, no cable.
+            (
+                "vlan",
+                r#""vlan1""#,
+                vec![of("vlan1", "vlan", "null", r#""enp2s0""#)],
+                CONNECTED,
+            ),
+        ] {
+            assert_eq!(
+                status_over(kind, parent, &beneath),
+                Some(Text::of(said)),
+                "{kind} on {parent} over {beneath:?}"
+            );
+        }
+    }
+
+    /// The status of the network `lab`, configured on `enp2s0`, a link of
+    /// `kind` held up without a carrier on `parent`, with the link objects
+    /// `beneath` beside it.
+    fn status_over(kind: &str, parent: &str, beneath: &[String]) -> Option<Text> {
+        let mut networks = Networks::default();
+        applied(&mut networks, SNAPSHOT);
+        let mut objects = vec![
+            r#"{"kind": "network", "key": "lab", "network": {"name": "lab", "link": "enp2s0",
+                "configured": true, "addresses": []}}"#
+                .to_owned(),
+            format!(
+                r#"{{"kind": "link", "key": "enp2s0", "link": {{"name": "enp2s0", "kind": "{kind}",
+                    "up": true, "carrier": false, "parent": {parent}, "state": "held"}}}}"#
+            ),
+        ];
+        objects.extend(beneath.iter().cloned());
+        let change = format!(
+            r#"{{"generation": 8, "lineage": "aa", "snapshot": false, "objects": [{}]}}"#,
+            objects.join(",")
+        );
+        assert_eq!(applied(&mut networks, &change), Applied::Taken);
+        networks.view().groups[0].rows[0].subtitle.clone()
+    }
+
+    /// Verifies: M21.35. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_link_said_without_its_carrier_has_none_and_without_its_kind_is_refused() {
+        // The interface's `carrier: ?bool` may be left out, as Varlink lets
+        // a null field be; `kind: string` may not.
+        let link = |fields: &str| {
+            read(
+                format!(
+                    r#"{{"generation": 1, "lineage": "aa", "snapshot": true, "objects": [
+                    {{"kind": "link", "key": "enp2s0", "link": {{"name": "enp2s0", {fields}}}}}]}}"#
+                )
+                .as_bytes(),
+            )
+            .map(|answer| answer.objects[0].link.clone())
+        };
+        let without = link(r#""kind": "ethernet", "up": true, "state": "held""#)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(without.map(|link| link.carrier), Some(None));
+        // Well-formed JSON whose data is not a link's: no kind.
+        assert!(matches!(
+            link(r#""up": true, "carrier": false, "state": "held""#),
+            Err(super::Error::Malformed(error)) if error.is_data()
+        ));
     }
 
     #[test]
@@ -408,7 +674,7 @@ mod tests {
         ] {
             assert!(read(json.as_bytes()).is_err(), "{json}");
         }
-        assert_eq!(all().len(), 10);
+        assert_eq!(all().len(), 11);
     }
 
     proptest! {

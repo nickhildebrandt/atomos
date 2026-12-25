@@ -66,8 +66,9 @@ pub struct Facts {
 pub struct Card {
     /// Whether a wireless driver made it.
     pub wireless: bool,
-    /// Whether it has a carrier (`IFLA_CARRIER`): a cable plugged in, or a
-    /// radio associated with a network.
+    /// Whether it has a carrier (`IFF_LOWER_UP`, the one carrier
+    /// `atomos-netlink` reads): a cable plugged in, or a radio associated
+    /// with a network.
     pub carrier: bool,
 }
 

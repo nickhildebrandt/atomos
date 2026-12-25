@@ -210,6 +210,9 @@ msgstr "সংযোগ করা হচ্ছে"
 msgid "Disabled"
 msgstr "নিষ্ক্রিয়"
 
+msgid "Cable unplugged"
+msgstr "কেবল বিচ্ছিন্ন করা হয়েছে"
+
 msgid "Status unknown"
 msgstr "স্ট্যাটাস অজানা"
 

@@ -210,6 +210,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "अक्षम"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

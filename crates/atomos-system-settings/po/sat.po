@@ -209,6 +209,9 @@ msgstr "ᱡᱚᱯᱲᱟᱣ"
 msgid "Disabled"
 msgstr "ᱞᱮᱝᱨᱟ"
 
+msgid "Cable unplugged"
+msgstr "ᱠᱮᱵᱩᱞ ᱟᱱᱯᱞᱟᱜᱽ ᱮᱱᱟ"
+
 msgid "Status unknown"
 msgstr "ᱥᱴᱮᱴᱟᱥ ᱵᱟᱝ ᱵᱟᱰᱟᱭᱚᱜ ᱠᱟᱱᱟ"
 

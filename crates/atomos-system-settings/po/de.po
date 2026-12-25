@@ -209,6 +209,9 @@ msgstr "Verbindung wird hergestellt"
 msgid "Disabled"
 msgstr "Deaktiviert"
 
+msgid "Cable unplugged"
+msgstr "Kabel nicht angeschlossen"
+
 msgid "Status unknown"
 msgstr "Status unbekannt"
 

@@ -207,6 +207,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "የተበላሸ"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

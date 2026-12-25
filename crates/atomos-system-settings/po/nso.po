@@ -208,6 +208,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "Paledišitšwe"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

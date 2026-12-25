@@ -208,6 +208,9 @@ msgstr "Konektatzen"
 msgid "Disabled"
 msgstr "Desgaituta"
 
+msgid "Cable unplugged"
+msgstr "Kablea deskonektatuta"
+
 msgid "Status unknown"
 msgstr "Egoera ezezaguna"
 

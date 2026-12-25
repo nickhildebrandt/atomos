@@ -209,6 +209,9 @@ msgstr "Łączenie"
 msgid "Disabled"
 msgstr "Wyłączone"
 
+msgid "Cable unplugged"
+msgstr "Kabel jest niepodłączony"
+
 msgid "Status unknown"
 msgstr "Stan nieznany"
 
