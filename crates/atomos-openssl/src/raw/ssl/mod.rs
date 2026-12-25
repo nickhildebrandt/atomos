@@ -260,7 +260,7 @@ fn alpn_panic_index() -> Result<Index<Ssl, Selection>, ErrorStack> {
 /// # Errors
 ///
 /// OpenSSL's, where it cannot make the index (out of memory).
-fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
+pub(crate) fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
     new_index::<Ssl, T>(ffi::CRYPTO_EX_INDEX_SSL)
 }
 
@@ -373,7 +373,7 @@ impl SslContextBuilder {
     }
 
     /// The context's pointer, still the builder's.
-    fn as_ptr(&self) -> *mut ffi::SSL_CTX {
+    pub(crate) fn as_ptr(&self) -> *mut ffi::SSL_CTX {
         self.0.as_ptr()
     }
 
@@ -878,6 +878,14 @@ impl fmt::Debug for SslRef {
 }
 
 impl SslRef {
+    /// The panic the session's verification or its choice of a protocol
+    /// raised during the call into OpenSSL that has just returned, taken:
+    /// for a caller that drives the handshake itself (`quic::QuicTls`) to
+    /// resume, as a stream's handshake does.
+    pub(crate) fn take_callback_panic(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        callbacks::take_panic(self)
+    }
+
     /// The session's BIO, which `SslStream::new` set.
     fn get_raw_rbio(&self) -> *mut ffi::BIO {
         // SAFETY: OS-3: the session is live; the BIO is only read.

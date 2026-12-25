@@ -94,6 +94,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::Identifiers,
             Purpose::PasswordDerivation,
             Purpose::Randomness,
+            Purpose::LinkKeyAgreement,
+            Purpose::QuicPacketProtection,
         ]
     );
     // What a planned row's code does today is said too, and is not the

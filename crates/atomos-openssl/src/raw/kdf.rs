@@ -5,9 +5,11 @@
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
 //! Key derivation functions of OpenSSL 3's providers (`EVP_KDF`): HKDF
-//! (RFC 5869), which stretches a secret into keys, and Argon2id
-//! (RFC 9106), which makes a key of a password at a cost in memory and
-//! time.
+//! (RFC 5869), which stretches a secret into keys, its extraction alone,
+//! TLS 1.3's expansion of a secret under a label (RFC 8446 section 7.1),
+//! which QUIC's packet keys are made by (RFC 9001 section 5.1), and
+//! Argon2id (RFC 9106), which makes a key of a password at a cost in memory
+//! and time.
 
 use std::ffi::CStr;
 use std::ptr;
@@ -53,6 +55,12 @@ const OSSL_KDF_PARAM_THREADS: &CStr = c"threads";
 const OSSL_KDF_PARAM_ARGON2_AD: &CStr = c"ad";
 const OSSL_KDF_PARAM_ARGON2_LANES: &CStr = c"lanes";
 const OSSL_KDF_PARAM_ARGON2_MEMCOST: &CStr = c"memcost";
+const OSSL_KDF_PARAM_PREFIX: &CStr = c"prefix";
+const OSSL_KDF_PARAM_LABEL: &CStr = c"label";
+
+/// The prefix of every label of TLS 1.3's key schedule (RFC 8446 section
+/// 7.1, `HkdfLabel`).
+const TLS13_LABEL_PREFIX: &[u8] = b"tls13 ";
 
 /// Fills `out` with the KDF named `kdf_identifier`, fetched from the
 /// default library context's providers, under `params`.
@@ -111,6 +119,56 @@ pub fn hkdf(
     kdf_digest(c"HKDF", &params, out)
 }
 
+/// Fills `out` with HKDF's first step over `digest` (RFC 5869 section
+/// 2.2, HKDF-Extract): the pseudorandom key of the input keying material
+/// `key` under the salt `salt`, as long as the digest's output.
+///
+/// # Errors
+///
+/// If `out` is not the digest's length, or the digest is unknown to the
+/// provider.
+pub fn hkdf_extract(
+    digest: &MdRef,
+    salt: &[u8],
+    key: &[u8],
+    out: &mut [u8],
+) -> Result<(), ErrorStack> {
+    let mut builder = OsslParamBuilder::new()?;
+    let name = digest.type_().short_name()?;
+    builder.add_utf8_string(OSSL_KDF_PARAM_DIGEST, name.as_bytes())?;
+    builder.add_octet_string(OSSL_KDF_PARAM_KEY, key)?;
+    builder.add_octet_string(OSSL_KDF_PARAM_SALT, salt)?;
+    builder.add_int(OSSL_KDF_PARAM_MODE, ffi::EVP_KDF_HKDF_MODE_EXTRACT_ONLY)?;
+    let params = builder.finish()?;
+    kdf_digest(c"HKDF", &params, out)
+}
+
+/// Fills `out` with TLS 1.3's `HKDF-Expand-Label(secret, label, "",
+/// out.len())` over `digest` (RFC 8446 section 7.1; OpenSSL's `TLS13-KDF`,
+/// expansion alone): the label after the prefix "tls13 ", and an empty
+/// context, as QUIC derives its packet keys (RFC 9001 section 5.1).
+///
+/// # Errors
+///
+/// If `out` is longer than 255 times the digest's output, the label longer
+/// than 249 bytes, or the digest unknown to the provider.
+pub fn tls13_expand_label(
+    digest: &MdRef,
+    secret: &[u8],
+    label: &[u8],
+    out: &mut [u8],
+) -> Result<(), ErrorStack> {
+    let mut builder = OsslParamBuilder::new()?;
+    let name = digest.type_().short_name()?;
+    builder.add_utf8_string(OSSL_KDF_PARAM_DIGEST, name.as_bytes())?;
+    builder.add_octet_string(OSSL_KDF_PARAM_KEY, secret)?;
+    builder.add_octet_string(OSSL_KDF_PARAM_PREFIX, TLS13_LABEL_PREFIX)?;
+    builder.add_octet_string(OSSL_KDF_PARAM_LABEL, label)?;
+    builder.add_int(OSSL_KDF_PARAM_MODE, ffi::EVP_KDF_HKDF_MODE_EXPAND_ONLY)?;
+    let params = builder.finish()?;
+    kdf_digest(c"TLS13-KDF", &params, out)
+}
+
 /// Fills `out` with Argon2id (RFC 9106) of the password `pass` and the
 /// salt `salt`, with the associated data `ad` and the secret `secret` if
 /// any, `iter` passes over `memcost` KiB in `lanes` lanes. The lanes are
@@ -158,7 +216,7 @@ pub fn argon2id(
 
 #[cfg(test)]
 mod tests {
-    use super::{argon2id, hkdf, kdf_digest};
+    use super::{argon2id, hkdf, hkdf_extract, kdf_digest, tls13_expand_label};
     use crate::md::Md;
     use crate::ossl_param::OsslParamBuilder;
 
@@ -210,6 +268,57 @@ mod tests {
     fn hkdf_refuses_more_than_255_blocks() {
         let mut out = vec![0; 255 * 32 + 1];
         assert!(hkdf(Md::sha256(), b"key", None, None, &mut out).is_err());
+    }
+
+    #[test]
+    fn the_initial_secrets_of_rfc_9001_appendix_a_1_are_extracted_and_expanded() {
+        // RFC 9001 appendix A.1: QUIC version 1's salt, the client's
+        // Destination Connection ID, and what is derived from them.
+        let salt = hex::decode("38762cf7f55934b34d179ae6a4c80cadccbb7f0a").expect("hex");
+        let id = hex::decode("8394c8f03e515708").expect("hex");
+        let mut initial = [0; 32];
+        hkdf_extract(Md::sha256(), &salt, &id, &mut initial).expect("extracted");
+        assert_eq!(
+            hex::encode(initial),
+            "7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44"
+        );
+        let expand = |secret: &[u8], label: &[u8], length: usize| {
+            let mut out = vec![0; length];
+            tls13_expand_label(Md::sha256(), secret, label, &mut out).expect("expanded");
+            hex::encode(out)
+        };
+        let client = hex::decode(expand(&initial, b"client in", 32)).expect("hex");
+        assert_eq!(
+            hex::encode(&client),
+            "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea"
+        );
+        assert_eq!(
+            expand(&client, b"quic key", 16),
+            "1f369613dd76d5467730efcbe3b1a22d"
+        );
+        assert_eq!(expand(&client, b"quic iv", 12), "fa044b2f42a3fd3b46fb255c");
+        assert_eq!(
+            expand(&client, b"quic hp", 16),
+            "9f50449e04a0e810283a1e9933adedd2"
+        );
+        assert_eq!(
+            expand(&initial, b"server in", 32),
+            "3c199828fd139efd216c155ad844cc81fb82fa8d7446fa7d78be803acdda951b"
+        );
+    }
+
+    #[test]
+    fn an_extraction_or_expansion_of_the_wrong_length_is_refused() {
+        assert!(hkdf_extract(Md::sha256(), b"salt", b"key", &mut [0; 16]).is_err());
+        assert!(
+            tls13_expand_label(
+                Md::sha256(),
+                &[1; 32],
+                b"quic key",
+                &mut vec![0; 255 * 32 + 1]
+            )
+            .is_err()
+        );
     }
 
     #[test]

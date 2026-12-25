@@ -503,3 +503,23 @@ by RSA's key transport in none, which the checker says as "agreed in no
 group". No ClientHello of atomos's own making was taken for decision
 0066's checks (block recipeeffective had not started at the time), so no
 strict wire reader is kept.
+
+## Amendment (2026-12-24, block quicprovider): QUIC, where a component asked
+
+The grant's item 2 named "QUIC where a component asks for it"; the link
+attestation between two atomos devices asked (the owner, 2026-12-24,
+D-20261224-1337; roadmap M4.189). The binding gained, through the
+generator and `bindings.list`, OpenSSL 3.5's interface for the QUIC stacks
+of others (`SSL_set_quic_tls_cbs`, `SSL_set_quic_tls_transport_params`),
+TLS 1.3's external pre-shared keys (`SSL_CTX_set_psk_find_session_callback`,
+`SSL_CTX_set_psk_use_session_callback` and the session they hand over),
+AES-128-GCM and AES-256-GCM, and HKDF's two halves with TLS 1.3's
+`HKDF-Expand-Label` (`TLS13-KDF`). The callbacks live in `raw/quic/`, each
+`unsafe` with its `SAFETY:` comment and a test pinning its preconditions;
+`quic::QuicTls` hands the handshake's bytes and secrets to safe code, and
+AES-ECB is reachable only as header protection's one-block mask
+(`quic::HeaderProtection`). ALPN, the exporter and the agreed group are
+`raw/ssl`'s, the same wrappers NTS and the TLS checker use
+(`set_alpn_protos`, `set_alpn_select_callback`, `export_keying_material`,
+`group_name`), not twins of them. No type of OpenSSL's leaves for
+any crate but `atomos-cryptography`, whose `quic` module is the provider.
