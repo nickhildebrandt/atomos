@@ -5,10 +5,13 @@
 # the packages they are -- separated by spaces, a column a leaf has none of;
 # then why. Every member of the workspace is a row, and every row a member. The
 # development dependencies are in no build and not held to it (§5d rule 3).
-# atomos-revision is only ever a build dependency, for the build script that
-# reads it. Held by the deps stage (atomos-conformance's rule of §5's
-# direction, which reads this list and the manifests from the index), a
-# target's tables and a renamed dependency among them.
+# atomos-revision and atomos-epoch are only ever build dependencies, for the
+# build scripts that read them (§5d rule 8). Held by the deps stage
+# (atomos-conformance's rule of §5's direction, which reads this list and
+# the manifests from the index), a target's tables and a renamed dependency
+# among them. What the CI's driver reaches through these edges, from
+# atomos-xtask, is held to decision 0200's table by the rule of the
+# driver's closure beside it.
 #
 # atomos-testkit is on the right-hand side of one line, the other
 # harness's: the harness is only ever a development dependency (§5d rule
@@ -117,7 +120,7 @@ atomos-pooler	links: atomos-pgwire atomos-error atomos-secret	The pooler's engin
 atomos-hardware	What an image needs of a machine's hardware and what a machine has, read from its kernel, and the one comparison of the two (Q-318): the build derives the one, the installer, the updater and doctor hold a machine to it. A leaf, depending on nothing of this project.
 atomos-epoch	links: atomos-cargo atomos-graph atomos-error	What the build scripts share (§5d rule 8): only ever a build dependency, of atomos-engine, atomos-modules and atomos-scan; its closures on the one dependency model's engine (decision 0159), over the workspace as atomos-cargo reads it.
 atomos-cargo	Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration -- the resolved features written, and FNV-1a (R9-4): a leaf, which the cache epochs' crate, the CI's driver and the image programs' build read with.
-atomos-toolchain-file	links: atomos-cargo	The one reader of the toolchain's pin, rustup's file and none of Cargo's: on the line reading of TOML's basic string of atomos-cargo's configuration alone, which the image programs' build and the CI's deps stage both read the pin with.
+atomos-toolchain-file	links: atomos-cargo	The one reader of the toolchain's pin, rustup's file and none of Cargo's: on atomos-cargo's one reading of TOML (`document`) alone, which the image programs' build and the CI's deps stage both read the pin with.
 atomos-version	links: atomos-revision atomos-error	What every program says to --version (decision 0068): a leaf, so that every program may say it; its build script alone reads the revision the tooling states, through atomos-revision -- only ever a build dependency, and a leaf -- and says the error it stops on as every program does, through atomos-error (§5d rule 39).
 atomos-revision	The revision a build is made from, read by a build script only: a leaf.
 atomos-programs	atomos's own programs, each declared once with its crate, and the one table derived from the workspace's manifests (decision 0264 point 2: below a root nothing is listed by hand): who starts each and so where it lives, the data it carries, what it needs. A leaf, so that every program may link it -- the desktop's GPL ones too (§11) -- and the reader of the manifests only its test's.

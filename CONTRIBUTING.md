@@ -1187,7 +1187,7 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on the one reading of TOML, the `toml` crate's document, which Cargo reads them with, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -2056,9 +2056,9 @@ inherited from the workspace, each by the crate it is:
   and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
-- `atomos-toolchain-file` depends on `atomos-cargo` alone, whose reading
-  of TOML's basic string and of an array of them it takes -- a crate of
-  its own, as the pin is rustup's file and none of Cargo's:
+- `atomos-toolchain-file` depends on `atomos-cargo` alone, whose one
+  reading of TOML (`document`) it reads the pin on -- a crate of its own,
+  as the pin is rustup's file and none of Cargo's:
   the one reader of the toolchain's pin, an allow-list of what the
   repository's says, by which `atomos-ci`'s deps stage holds the index's
   pin before any job starts a program rustup chooses by it, and
@@ -2086,12 +2086,20 @@ inherited from the workspace, each by the crate it is:
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
-  build in (§5d rule 39), and is never linked into anything shipped: it is
-  what the build scripts of `atomos-engine`, `atomos-modules` and
-  `atomos-scan` share to work out their cache epochs (§5d rule 8), which
-  take it as a build dependency.
-- `atomos-cargo` depends on nothing of this project: the workspace's one
-  reader of a manifest and of a `Cargo.lock`, the one reader and writer of
+  build in (§5d rule 39), and is only ever a build dependency: it is what
+  the build scripts of `atomos-engine`, `atomos-modules` and `atomos-scan`
+  share to work out their cache epochs (§5d rule 8), which link it into
+  the build script and never into a program ([decision
+  0252](docs/decisions/0252-folding-a-batch-three-way.md)'s amendment of
+  2026-12-25).
+- `atomos-cargo` depends on nothing of this project, and outside it on
+  `thiserror` and on the `toml` crate, whose document, keeping the place
+  of every key and value, is its one reading of TOML (module `document`,
+  beneath every reader here and `atomos-toolchain-file`'s): the reader of
+  a manifest and of a `Cargo.lock` for what a build links and pins -- the
+  repository's rules in `atomos-conformance` and `atomos-ci`'s deps stage
+  still read the tables they judge themselves, which roadmap M0.423 puts
+  on a lenient model here -- the one reader and writer of
   the resolved features and the one reader of `cargo tree`'s answer they
   are made of, which a cargo recipe's effective features are read with
   too, and FNV-1a (§5d rule 28) -- what the cache epochs
@@ -2119,9 +2127,8 @@ inherited from the workspace, each by the crate it is:
   build dependency: it reads the statement and checks its form, and no
   crate reads a Git repository -- the tooling computes the revision with
   Git itself (`ci/revision.py`), where running a program is allowed. The
-  `deps` stage's rule of §5's direction holds it to `[build-dependencies]`,
-  and the `contract` stage holds `atomos-epoch` to its purpose: no program a release ships links it,
-  through whatever crate between (`check_epoch_unshipped`).
+  `deps` stage's rule of §5's direction holds it and `atomos-epoch` to
+  `[build-dependencies]`.
 - `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
   `atomos-conformance`, whose rules it runs over the index, on
   `atomos-output` and `atomos-error`, as every tool shows what it does
@@ -2144,7 +2151,11 @@ inherited from the workspace, each by the crate it is:
   the product, so that the driver compiles in seconds after a change of it
   and builds while a product crate does not, as the commit-msg hook needs
   (decisions 0059 and 0200), and nothing but `atomos-xtask` depends on
-  `atomos-ci`. The
+  `atomos-ci`. That the driver reaches nothing else, through whatever crate
+  between, is held by the `deps` stage's rule of the driver's closure: the
+  crates a build of `atomos-xtask` links, read from the manifests, are the
+  crates decision 0200's table lists for it, from its row through every
+  row it reaches. The
   program runs in the repository, or copied into a test guest to record a
   trace there, never on a machine atomos builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
@@ -2825,7 +2836,10 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    row to the source, not a sample.
 8. **Code two build scripts share is written once**, in a build-dependency
    crate of the workspace's own, named for what it holds: `atomos-epoch`,
-   whose `Epochs` every build script that works out a cache epoch asks.
+   whose `Epochs` every build script that works out a cache epoch asks. It
+   is only ever a build dependency, which the `deps` stage's rule of §5's
+   direction holds in every manifest: what a build script links never
+   reaches the program it builds.
 
 **Enforcement:** the `lint` stage's rule §5d rule 5 (`atomos-conformance`)
 fails a source file of `src/` without its `//!` (a file another `include!`s,

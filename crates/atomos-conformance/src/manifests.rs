@@ -1677,8 +1677,9 @@ mod tests {
         ),
         (
             "§5 direction",
-            "the harness and the revision linked by a build",
-            "atomos-a depends on atomos-testkit, which §5 does not permit",
+            "the harness, the revision and the cache epochs' crate linked by a build",
+            "atomos-a depends on atomos-epoch under [dependencies], and atomos-epoch is only ever \
+             a build dependency",
         ),
         (
             "§5 direction",
@@ -1690,6 +1691,38 @@ mod tests {
             "§5 direction",
             "the table moved away",
             "is not in the index, so nothing says which way the crates may depend",
+        ),
+        (
+            "§5 the driver's closure",
+            "a crate of the product reached through a leaf's build script",
+            "the CI's driver links atomos-product (atomos-xtask -> atomos-ci -> atomos-leaf -> \
+             atomos-product), which decision 0200's table does not list for it",
+        ),
+        (
+            "§5 the driver's closure",
+            "a leaf the table lists that no build of the driver links",
+            "lists atomos-leaf for the CI's driver",
+        ),
+        (
+            "§5 the driver's closure",
+            "a crate the driver links that has no row",
+            "has no row for atomos-leaf",
+        ),
+        (
+            "§5 the driver's closure",
+            "the decision without its table",
+            "has no table headed",
+        ),
+        (
+            "§5 the driver's closure",
+            "the decision moved away",
+            "is not in the index, so nothing says which crates the CI's driver links",
+        ),
+        (
+            "§5 the driver's closure",
+            "the entry the table names gone from the workspace",
+            "holds the CI's driver's closure from atomos-xtask, its one entry, and the workspace \
+             has no such member",
         ),
         (
             "§5d.1",

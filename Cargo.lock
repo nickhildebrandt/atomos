@@ -365,8 +365,10 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "proptest",
+ "serde_json",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -979,6 +981,7 @@ dependencies = [
  "syn 3.0.10",
  "tempfile",
  "thiserror",
+ "toml",
  "tracing",
 ]
 

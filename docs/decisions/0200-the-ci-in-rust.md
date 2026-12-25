@@ -58,13 +58,15 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
 | `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
-| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written, and FNV-1a | `thiserror` |
+| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24), on the one reading of TOML (amendment of 2026-12-25) -- the resolved features written, and FNV-1a | `thiserror`, `toml` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
-| `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
-| `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
+| `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-output` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
+| `atomos-output` | how every tool shows what it does and asks (§6b): the route, its steps, the log and the summary | `atomos-catalogue`, `atomos-error`, `atomos-syscall-process`; `serde`, `serde_json`, `thiserror`, `tracing`, `tracing-subscriber` |
+| `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | nothing |
+| `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`, `thiserror` |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
@@ -552,3 +554,53 @@ refusal on the one reading.
 `atomos-toolchain-file` stays a crate of its own: `rust-toolchain.toml` is
 rustup's file, not Cargo's. M0.369 puts its reading, too, on the one
 reading of TOML (the coordinator, 2026-12-24).
+
+## Amendment of 2026-12-25: the driver's closure held to the table, and one reading of TOML (M0.369, block cargoleaf)
+
+**The table is the driver's closure.** The crates of the workspace a
+build of the driver links, from `atomos-xtask` through every crate
+between, are the crates this decision's table lists for it, from
+`atomos-xtask`'s row through the `Links` of every row it reaches: the
+`deps` stage's rule of the driver's closure (`atomos-conformance`'s
+`closure`, REQ-CI-783) computes both enumerations from the index and
+holds them equal, naming a crate linked beyond the table with the way it
+is reached by, a crate listed that no build links by its row, and a
+crate linked without a row. The direction table holds each crate's own
+edges; a leaf that took on a crate of the product would have brought it
+into the driver without a line of the driver changing (the architecture
+review's R16-3), and now fails the stage. To make the two equal, the
+table lists what the driver has linked since before this amendment and
+did not say: `atomos-output`, with `atomos-catalogue` beneath it, and
+`atomos-toolchain-file` (amendment of 2026-12-24); `atomos-frametrace`
+links `atomos-output`. `atomos-epoch`'s row is gone: since R9-4 the
+driver links `atomos-cargo` in its stead, and `atomos-epoch` is a build
+dependency alone again ([decision
+0252](0252-folding-a-batch-three-way.md)'s amendment of 2026-12-25), so
+the amendment of 2026-12-22 above names a crate the driver no longer
+links. `atomos-manual-build`'s row stays beside the closure: the driver
+starts it, never links it.
+
+**One reading of TOML.** `atomos-cargo` reads a manifest, the lock and
+Cargo's configuration through the `toml` crate's document, which keeps
+each key's and value's span (decision 0286), and its own reading of a
+part of TOML is gone; the refusals of Cargo's configuration by spelling
+are read from those spans, its refusals by meaning from the table.
+`atomos-toolchain-file` reads the toolchain's pin on the same reading,
+and the image programs' build reads Rust's release manifest on it, the
+workspace's lock and its members through `atomos-cargo`. So TOML has one
+reading. Cargo's files have one reader each for the cache epochs, a
+fold, the resolved features and the image programs' build; the
+repository's rules -- `atomos-conformance`'s over the manifests and the
+lock, among them the direction and this closure, and `atomos-ci`'s deps
+stage over the shipped programs' manifests and an adopted crate's lock --
+still read their tables themselves on the same reading, to judge
+manifests of every form rather than refuse them. Roadmap M0.423 puts
+them on a lenient model of a manifest and of the lock in `atomos-cargo`,
+beneath both the strict reading and the rules, so that each of Cargo's
+files has one reader: `atomos-conformance`'s `manifests.rs` (`toml_of`,
+beneath `workspace.rs`, `closure.rs`, `form.rs`, `licences.rs`,
+`owners/dependencies.rs`, `errors/chains.rs`,
+`cryptography/fences.rs` and `testing/helpers.rs`), and `atomos-ci`'s
+`deps/shipped.rs`, `deps/sources.rs` and `snapshot/adopted.rs`. Rust's
+channel manifest, rustup's file, has two readers as well, the image
+programs' build's and the advisories' snapshot's; M0.423 gives it one.

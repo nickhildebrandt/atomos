@@ -11,8 +11,12 @@
 //! `[build-dependencies]` names -- a target's among them, by the package it
 //! is, whatever the entry or the workspace renamed it to, which the shell's
 //! parser let through (defect D6) -- is on its row. A development dependency is
-//! in no build and not held to it (§5d rule 3). `atomos-revision` is only
-//! ever a build dependency, for the build script that reads it.
+//! in no build and not held to it (§5d rule 3). `atomos-revision` and
+//! `atomos-epoch` are only ever build dependencies, for the build scripts
+//! that read them (§5d rule 8): what a build script links is linked into
+//! the build script and never into the program it builds, so neither
+//! reaches anything shipped, nor the CI's driver (decision 0252's
+//! amendment of 2026-12-25).
 
 use std::collections::BTreeMap;
 
@@ -29,8 +33,9 @@ const TABLE: &str = "ci/dependency-direction.tsv";
 /// row has none of.
 const LINKS: &str = "links:";
 
-/// The crate a build script alone links.
-const BUILD_ONLY: &str = "atomos-revision";
+/// The crates a build script alone links: the revision a build is made
+/// from, and what the build scripts share to work out a cache epoch.
+const BUILD_ONLY: [&str; 2] = ["atomos-epoch", "atomos-revision"];
 
 /// The harness, which a development dependency alone names.
 const HARNESS: &str = "atomos-testkit";
@@ -114,7 +119,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         };
         for (kind, linked) in workspace.edges(member) {
-            if linked == BUILD_ONLY && kind != "build" {
+            if BUILD_ONLY.contains(&linked) && kind != "build" {
                 findings.push(finding(
                     &member.path(),
                     0,
@@ -252,15 +257,15 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "the harness and the revision linked by a build",
+            name: "the harness, the revision and the cache epochs' crate linked by a build",
             files: &[
                 (
                     ROOT,
-                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-testkit\", \"crates/atomos-revision\"]\n",
+                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-testkit\", \"crates/atomos-revision\", \"crates/atomos-epoch\"]\n",
                 ),
                 (
                     "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n[dependencies]\natomos-testkit = \"0\"\natomos-revision = \"0\"\n",
+                    "[package]\nname = \"atomos-a\"\n[dependencies]\natomos-testkit = \"0\"\natomos-revision = \"0\"\natomos-epoch = \"0\"\n",
                 ),
                 (
                     "crates/atomos-testkit/Cargo.toml",
@@ -271,8 +276,12 @@ pub(crate) const RULE: Rule = Rule {
                     "[package]\nname = \"atomos-revision\"\n",
                 ),
                 (
+                    "crates/atomos-epoch/Cargo.toml",
+                    "[package]\nname = \"atomos-epoch\"\n",
+                ),
+                (
                     TABLE,
-                    "atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\natomos-revision\twhy\n",
+                    "atomos-a\tlinks: atomos-revision atomos-epoch\twhy\natomos-testkit\twhy\natomos-revision\twhy\natomos-epoch\twhy\n",
                 ),
             ],
             links: &[],
@@ -328,7 +337,8 @@ mod tests {
     /// (CONTRIBUTING §5's table and its remedies).
     /// Each way a crate departs from the table is said with its remedy: the
     /// edge by the package it is and its kind, the harness to the
-    /// development dependencies, the revision to the build dependencies,
+    /// development dependencies, the revision and the cache epochs' crate to
+    /// the build dependencies,
     /// and each side of the table without the other.
     #[test]
     fn each_departure_from_the_table_is_said_with_its_remedy() {
@@ -359,12 +369,16 @@ mod tests {
         );
         assert_eq!(said(3), said(2));
         let harness = said(4);
-        assert_eq!(harness.len(), 2, "{harness:?}");
+        assert_eq!(harness.len(), 3, "{harness:?}");
         assert!(harness[0].contains(
+            "depends on atomos-epoch under [dependencies], and atomos-epoch is only ever a build \
+             dependency"
+        ));
+        assert!(harness[1].contains(
             "depends on atomos-revision under [dependencies], and atomos-revision is only ever a \
              build dependency"
         ));
-        assert!(harness[1].contains(
+        assert!(harness[2].contains(
             "atomos-a depends on atomos-testkit, which §5 does not permit (a normal dependency): \
              list it under [dev-dependencies]"
         ));
