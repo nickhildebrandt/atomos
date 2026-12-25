@@ -77,6 +77,8 @@
 //! consoles, kept whether it passed or failed.
 //! And the configuration every property test runs by, its failing cases
 //! kept beside the test that finds them again: [`properties`].
+//! And a program of the workspace a test runs as an image carries it, built
+//! by cargo from the checkout alone: [`workspace`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -133,4 +135,5 @@ pub mod transcript;
 pub mod variants;
 pub mod watched;
 pub mod wire;
+pub mod workspace;
 pub mod zfs_answers;

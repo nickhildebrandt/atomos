@@ -111,6 +111,14 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
+
+-- de4a8ce0c49f4e2c92ccdf02eb38600d
+Subject: A lease refused the name its client asked for
+Defined-By: atomos
+
+A client asked this machine's DHCP server for a name, and its address is answered by no name: the name is one no client is given (wpad, isatap, localhost), one the network publishes already, the name of a machine of the project that its file binds to another hardware address or to none, or one another lease holds while that lease lasts. ATOMOS_LEASE_NAME names the name, ATOMOS_HARDWARE the hardware address that asked, ATOMOS_ADDRESS the address it was leased and ATOMOS_REASON why: never, published, reserved or held. It is said once, and again only after the client stopped asking and came back.
+
+What to do: Nothing, where the client is not the one the name belongs to: the name stays its owner's. Where it is, give the machine another name, or its hardware address in the project's file of machines; a name held by another lease is free once that lease ends.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

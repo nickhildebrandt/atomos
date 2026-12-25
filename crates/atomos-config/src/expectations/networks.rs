@@ -1339,7 +1339,7 @@ fn nmcli(args: &[&str]) -> Vec<String> {
 
 /// Where what a network's leases may be named is kept, a file per network,
 /// which the service that names the leases reads.
-pub const LEASE_NAMES: &str = "/etc/atomos/lease-names";
+pub const LEASE_NAMES: &str = atomos_lease_names::names::DIRECTORY;
 
 /// Where a served network's part of Kea's configuration is kept, a file per
 /// network, which Kea's configuration includes by name: the domain a

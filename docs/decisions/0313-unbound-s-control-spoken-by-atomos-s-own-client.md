@@ -121,6 +121,16 @@ test that holds it (STRIDE):
   client with it, and takes `unbound-control` out of the image. Until then
   `unbound-control` is in every image that runs Unbound, and nothing
   claims it absent.
+- **Amended 2026-12-25** (leasenames): the lease names are Rust,
+  `atomos-lease-names`, and tell Unbound over this client's `local_datas`
+  and `local_datas_remove`; no program of atomos's starts `unbound-control`
+  any more. Unbound's own reload still does (the departure above, its end
+  unchanged): taking it over needs a program of atomos's in every image
+  that runs Unbound, where the lease names are in those that hand out
+  addresses alone, and the claims and breakers that ask Unbound through
+  `unbound-control` (`view_local_zone`, the neighbours' breakers) moved
+  onto this client with it -- the block unboundreload (roadmap M4.200), ruled
+  by the coordinator on 2026-12-25, before 2027-01-15.
 - An oracle holds the client to Unbound itself: the pinned Unbound told
   each command by this client and by its own `unbound-control`, which
   answer alike word for word, and the zone read again as asked.

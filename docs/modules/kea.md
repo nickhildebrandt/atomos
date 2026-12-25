@@ -19,8 +19,7 @@ client is told is decided once, here. Names are [`unbound`](unbound.md)'s.
 | `/etc/atomos/lease-names/<network>.conf` | Once per such network | What a lease there may be named ([below](#the-names-of-the-leases)): Kea's number for the network, its first address and prefix length, and its domain; the labels never given there (`refused`: `wpad`, `isatap`, `localhost`); the names the network publishes already (`taken`); each project machine on DHCP there, its name bound to its hardware address or to none (`reserved`), and the names it is answered by besides its lease's (`alias`) |
 | `/etc/systemd/system/atomos-kea@<network>.service` | The same | The network's Kea, atomos's own unit ([below](#prerequisites), [hardening](#hardening)): bound to the network's unit of the XDP ingress program and wanted by it, started again after every failure; on a member of a router pair also after the keyring and wanting it, never requiring it, given `failover.pem`, `failover.key` and `failover-authority.pem` by the keyring's socket (`LoadCredential=`), each with an empty default (`SetCredential=<name>:`), and started through `/bin/sh -c` with a script that decides what it serves ([below](#a-router-pair)) |
 | `/etc/atomos/credentials.d/kea-<network>` | Once per such network, on a member of a router pair | The keyring's `peer` line: the member's certificate for its own name under the instance's domain, its key and the pair's authority, issued at every start from the pair's own root ([below](#a-router-pair)) |
-| `/usr/lib/atomos/lease-names` | Where any network has `dhcp` | The program that reads every network's Kea's leases and tells Unbound their names |
-| `/etc/systemd/system/atomos-lease-names.service` | The same | Its service, as a user systemd makes up for it, in Kea's group and Unbound's; started, stopped and restarted with Unbound |
+| `/etc/systemd/system/atomos-lease-names.service` | Where any network has `dhcp` | The service of `atomos-lease-names`, atomos's own program (`/usr/lib/atomos/atomos-lease-names`, laid where a machine hands addresses out), started with the networks it names: as a user systemd makes up for it, in Kea's group and Unbound's; started after Unbound is ready, stopped with it, reloaded by systemd's `SIGHUP` once Unbound's own reload is done (`Type=notify-reload`), and started again after a failure |
 
 The call that writes them installs `kea-dhcp4-server` through [`apt`](apt.md)
 for Kea's program and its account, and enables none of its unit: Debian's
@@ -42,15 +41,21 @@ them -- as a user
 systemd makes up for it, in Kea's group to read it (Kea writes it under
 `UMask=0027`: its group reads it, nobody else does) and in Unbound's to reach
 Unbound's control socket, on local sockets alone and writing nothing but its
-own state directory -- every time a Kea adds a line, and every ten seconds
-besides. It reads, for each network, the files its Kea reads at its start, in Kea's order, keeps
-the last line of each address, and holds every lease to what a client may be
-called there -- as dnsmasq held it -- answering nothing for a lease that asks
-for more:
+own state directory -- every time a Kea writes its state directory (inotify,
+across its cleanup's renames), and when the first lease it read ends by its
+time; nothing else wakes it, and it starts no process for a write
+([measurement 0386](../measurements/0386-what-wakes-an-idle-router-after-lease-names-in-rust.md):
+the long run holds and loses what it did with the shell daemon before it;
+its pace before and after is still owed). It reads, for each network, the files its Kea
+reads at its start, in Kea's order, by the one reader of Kea's files (the
+ingress program's, which takes each lease whole), keeps the last line of
+each address, and holds every lease to what a client may be called there --
+as dnsmasq held it -- answering nothing for a lease that asks for more:
 
 - a lease Kea still holds: its state default, its lifetime not over, on a
   network this machine serves, at an address inside that network;
-- one label of letters, digits and hyphens, at most 63, lower-cased, under its
+- one label of letters, digits and hyphens, at most 63, neither first nor
+  last a hyphen, lower-cased, alone or under its
   network's own subdomain and nothing else -- the one the network declares,
   or its name: `laptop.office.example.com` on a network `office` under
   `example.com`. Never directly under the project's domain, where a client
@@ -70,28 +75,55 @@ for more:
   (`socket:`, [Q-119](../QUESTIONS.md)) -- on that network; where the file
   names none, the name is no client's at all;
 - one lease's: the one that holds a name keeps it while its lease lasts, and
-  a free name goes to the first to ask for it. No two networks share a
+  a free name goes to the first to ask for it -- the lease renewed least
+  recently (Kea's `expire` less its `valid_lifetime`, the client's last
+  transmission), and of two renewed in one second the lower address. No two networks share a
   subdomain (coherence, at the machine and across the project), so a name is
   one network's.
 
-Each refusal of the last four is said in the journal once, at warning, with
-the name, the hardware address that asked and the address it was handed --
+Each refusal of the last four is said in the journal once, at warning, as
+the catalogue's message `lease-name-refused` (decision 0256) with the name,
+the hardware address that asked and the address it was handed in fields of
+their own (`ATOMOS_LEASE_NAME`, `ATOMOS_HARDWARE`, `ATOMOS_ADDRESS`,
+`ATOMOS_REASON`) --
 `refused wpad.private.home.arpa to 02:00:00:00:4e:04 at 192.168.10.120: a name no
 client is given` -- and said again only once it has stopped and come back.
 
 What it tells Unbound is a record it writes itself, never a byte of the file:
 an `A` record, the `PTR` record for the address, and the aliases below, each
-with the resolver's TTL, over the control socket (`unbound-control
-local_datas`, and `local_datas_remove` for what no lease names any more). It
-keeps what it told in its state directory, so that a name whose lease ended
--- released, expired, or taken while it was not running -- is taken back,
-and which lease holds which name is known at the next reading. It
-is bound to Unbound: Unbound forgets what it was told when it stops, so the
-service stops with it and starts again with it, telling every name again; a
-reload forgets too, and the next tick, ten seconds later at most, tells them
-again. A project machine that takes its address by DHCP has its whole name
+with the resolver's TTL, over the control socket by atomos's own client
+([decision 0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md);
+`local_datas`, and `local_datas_remove` for a name no lease has any more or
+another lease has now) -- only what changed. It keeps what it told in its
+state directory, so that a name whose lease ended -- released, expired, or
+taken while it was not running -- is taken back, and which lease holds which
+name is known at its next start: by its address and its client's card, so
+that another client given the address since holds nothing. Kea's cleanup
+renaming a file between its listing and its reading has the files read
+again, so that no round sees part of the leases alone. It is bound to Unbound, which forgets what
+it was told whenever it reads its configuration again: the service starts
+once Unbound is ready and tells every name, stops with it, and is reloaded
+with it -- systemd hands Unbound's reload on to it once Unbound's own is done,
+by `SIGHUP`, and the reload is done once it told every name again
+(`Type=notify-reload`: `RELOADING=1`, then `READY=1`). That reload is a
+job of its own, which systemd queues once Unbound's is done:
+`systemctl reload unbound` returns when Unbound's job ends, before the
+service's, so for one round of the service -- no clock: the time it takes
+to tell every name -- a question finds the names gone; once systemd's job
+queue is empty they are all answered again (a claim of it waits for the
+test harness's seam: roadmap M4.73). A reload past systemd --
+`unbound-control reload` -- is propagated to nobody: the names stay gone
+until the service's next start or reload. Nothing
+waits on a clock. A resolver that does not take what it is told ends it, and
+systemd starts it again after a wait that grows. A project machine that takes its address by DHCP has its whole name
 and its sites answered as its lease's address, from the `alias` lines: an
 alias is an address record of its own, which goes when the lease does.
+
+Its source of leases is one part of the program, apart from what names them
+and what tells Unbound: Kea's files today; the Network Manager's model's
+served leases, a snapshot and then each lease whole or a tombstone
+([decision 0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md)),
+once atomos serves DHCP itself (roadmap M21.21).
 
 ### A router pair
 
@@ -298,11 +330,10 @@ over can do is write its own lease file, and what that file can make Unbound
 answer is an address record of one label under the network's domain for an
 address of that network -- what any client may already ask to be called.
 `atomos-lease-names` is a unit of atomos's own, under the baseline from the
-start: a user systemd makes up for it, `AF_UNIX` and `AF_NETLINK` --
-over which `unbound-control` lists the machine's addresses to resolve
-Unbound's `control-interface:`, and stops where it cannot -- no capability,
-64 MB and 16 tasks; it scores 1.0, under a ceiling of 1.3
-(`hardening:confined/atomos-lease-names.service`).
+start: a user systemd makes up for it, `AF_UNIX` alone -- atomos's own
+client reaches Unbound's control socket by its path and asks for no
+address of the machine's -- no capability, 64 MB and 4 tasks; under a
+ceiling of 1.3 (`hardening:confined/atomos-lease-names.service`).
 
 `kea-common` links Kea's MySQL and PostgreSQL backends, so `libmariadb3` and
 `libpq5` come with it, loaded and never used. Kea takes 23 MB at rest
@@ -341,7 +372,7 @@ What was decided:
 | Security | The failover over mutual TLS from the partner's address alone, the pair's own root its only anchor, `restrict-commands` | Kea checks no name: any other anchor would admit any certificate chained to it |
 | Stability | A pair member's Kea wanting the keyring, its credentials defaulting to empty, the primary serving alone and the standby nothing without them | DHCP never waits on the vault or the keyring (F11); one pool is never served twice by that path |
 | Speed | Multi-threading written on every Kea; the failover's HA threads pinned to four each way | Kea's own default since 2.4, said; a thread count by cores would open a connection per core to the partner, which its firewall counts ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)) |
-| Cost | Kea's 23 MB at rest, and the lease file read whole every ten seconds, off the server's path | Against dnsmasq's 4.4 MB for both jobs: the price of the two tools decision 0047 chose ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
+| Cost | Kea's 23 MB at rest, and the lease files read whole each time a Kea writes them, off the server's path | Against dnsmasq's 4.4 MB for both jobs: the price of the two tools decision 0047 chose ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
 
 ## Tests
 
@@ -438,14 +469,28 @@ in the journal once; a name answered again after a reload of Unbound and
 after Unbound and the service start again; and a name taken back as its
 lease is released while the service was not running.
 `the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`
-feeds the program a lease file written by an adversary -- every state, a
+feeds the program's reader and policy a lease file written by an adversary,
+with the network's file of names as the build writes it -- every state, a
 lease ended, another network's number, addresses outside the network or no
 address at all, names of two labels, of other domains, names taken, too long
 or of other characters, quotes and the record grammar itself, a short line,
 names never given, published, a project machine's from another card or from
 no card, two leases of one name -- and asserts that nothing but records of
 its own grammar reaches Unbound, that a name goes to the first to ask or to
-the lease that held it before, and that each refusal is said once.
+the lease that held it before, and what each refusal says. The program's
+own tests (`crates/atomos-lease-names`) hold the rest: its policy by
+property tests (a name answered for one address at most, a holder keeping
+its name, a refused lease never answered), its readers of the file of
+names and of what it told by round trips and fuzz targets
+(`read_lease_names`, `read_lease_names_told`; Kea's files are
+`read_kea_leases`'), each refusal said once across rounds and starts, a
+reload telling every name again, and, against Debian's Unbound, a name
+forgotten by Unbound's reload and answered by the first question after the
+program's; and the lease zone the sink was weighed against, measured: an
+authority zone beneath the network's static zone, and a /24's reverse zone
+beneath Unbound's default zone for 192.168.0.0/16 (RFC 6303), never
+answered, where one beneath no local zone is
+(`a_zone_unbound_reads_beneath_a_local_zone_is_never_answered`).
 `systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling`
 holds its unit to 1.3.
 
