@@ -2,10 +2,11 @@
 
 //! The item's subclass.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 
 use adw::subclass::prelude::*;
+use atomos_matching::NameKey;
 use glib::prelude::*;
 
 /// The item's subclass.
@@ -59,6 +60,9 @@ pub struct Item {
     pub(super) starred: Cell<bool>,
     /// Its path.
     pub(super) path: RefCell<PathBuf>,
+    /// Its name's key in the one order of names, made once, when the view
+    /// first sorts it.
+    pub(super) name_key: OnceCell<NameKey>,
 }
 
 #[glib::object_subclass]

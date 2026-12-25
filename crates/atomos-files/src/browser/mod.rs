@@ -570,10 +570,11 @@ impl Browser {
 
 /// What the model sorts of `item`, whose name and type description are
 /// `name` and `kind`.
-fn sorted<'a>(item: &Item, name: &'a str, kind: &'a str) -> Sorted<'a> {
+fn sorted<'a>(item: &'a Item, name: &'a str, kind: &'a str) -> Sorted<'a> {
     let modified = item.modified();
     Sorted {
         name,
+        name_key: item.name_key(),
         folder: item.folder(),
         size: item.size(),
         modified: (modified != i64::MIN).then_some(modified),

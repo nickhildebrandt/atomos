@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use adw::subclass::prelude::*;
 use atomos_files_model::listing::{Entry, Kind};
+use atomos_matching::NameKey;
 
 use crate::format;
 
@@ -66,5 +67,14 @@ impl Item {
     #[must_use]
     pub fn path(&self) -> PathBuf {
         self.imp().path.borrow().clone()
+    }
+
+    /// Its name's key in the one order of names, which the view sorts by:
+    /// made once, at the first sort, and kept, as the name is.
+    #[must_use]
+    pub fn name_key(&self) -> &NameKey {
+        self.imp()
+            .name_key
+            .get_or_init(|| NameKey::of(&self.name()))
     }
 }
