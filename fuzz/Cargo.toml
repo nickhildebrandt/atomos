@@ -383,6 +383,10 @@ atomos-feeds = { path = "../crates/atomos-feeds" }
 # Unbound's answer over its control socket, as the threat feeds' loader
 # reads it (`read_unbound_control_reply`, decision 0313).
 atomos-unbound-control = { path = "../crates/atomos-unbound-control" }
+# A wave plan's text, as the executor and a person resuming a rollout read
+# it, and a rollout's record, as a driver started again reads it
+# (`read_wave_plan`, `read_rollout_record`, decision 0359).
+atomos-rollout = { path = "../crates/atomos-rollout" }
 # The kernel's trace of the display, and the compositor's frame records
 # (`read_frame_trace`, `read_frame_records`, decision 0225).
 atomos-frametrace = { path = "../crates/atomos-frametrace" }
@@ -2309,6 +2313,14 @@ path = "targets/read_restore_order.rs"
 [[bin]]
 name = "read_unbound_control_reply"
 path = "targets/read_unbound_control_reply.rs"
+
+[[bin]]
+name = "read_wave_plan"
+path = "targets/read_wave_plan.rs"
+
+[[bin]]
+name = "read_rollout_record"
+path = "targets/read_rollout_record.rs"
 
 [[bin]]
 name = "read_kernel_uevent"

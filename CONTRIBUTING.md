@@ -1456,7 +1456,14 @@ by job), which moved the configuration editor of [decision
 `atomos-config`, whose schema it never used, into `atomos-yaml-edit` beside
 the reader it lays a file out from (decision 0126): a crate of its own, not
 a module of `atomos-yaml`, because the editor writes files and the reader
-reaches no file, process or clock.
+reaches no file, process or clock;
+and [decision
+0359](docs/decisions/0359-the-wave-plan-as-data.md), which made an
+update's rollout across a project's machines -- the wave plan derived as
+data, its one text and its course halted at any deviation from it -- a
+pure crate of its own, `atomos-rollout`, so that `atomos publish` without a
+Management Server and the executor of `atomos-migrate` with one carry out
+one plan one way, and the updater on the machine links none of it.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1687,6 +1694,7 @@ can test.
 | `atomos-polkit-agent` | The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked |
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
+| `atomos-rollout` | An update's rollout across a project's machines in waves (Q-385, decision 0359): the wave plan derived as data from the version, the attested inventory and the project, the same inputs giving the same plan byte for byte, and its course halted at any deviation from it, which it warns of and never repairs |
 | `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
 | `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
@@ -2821,6 +2829,19 @@ inherited from the workspace, each by the crate it is:
   leaf, so that both may link it and the driver still links nothing of
   the product; severe is no word of its own, but the finding's predicate
   it asks (`Finding::urgent`).
+- `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
+  a plan, and on `atomos-update` for the grammar of a machine's name and
+  a version, which the updater's manifest is written in -- one grammar,
+  read once (decisions 0067 and 0098). That link brings the updater's own
+  dependencies with it -- `atomos-init`, `atomos-vault`, `atomos-image`,
+  `atomos-syscall` and the crates below them -- so the crate is pure, but
+  no leaf, and a driver that links it links them too, until the grammar
+  stands in a crate of its own. It reads, writes, pushes and waits
+  for nothing: its drivers, `atomos publish` without a Management Server
+  and `atomos-migrate`'s executor with one (M16.7), do, and hand it what
+  they saw, so that what halts a rollout is decided in one place, the
+  same for one machine as for a fleet; nothing on a machine links it
+  ([decision 0359](docs/decisions/0359-the-wave-plan-as-data.md)).
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
