@@ -23,9 +23,9 @@
 //! machine (D-20261223-0828):
 //!
 //! - **the perimeter**: a machine the internet reaches, or that serves a
-//!   network to others, is where an attack arrives first (Q-345's
-//!   precedent) -- no place for the plane's keys, for builds that run
-//!   foreign maintainers' scripts, or for restored production data;
+//!   network to others, is where an attack arrives first -- no place for
+//!   the plane's keys, for builds that run foreign maintainers' scripts, or
+//!   for restored production data;
 //! - **a desktop session**: the people working at it are no place for the
 //!   project's management (Q-622), for foreign code, or for its data;
 //! - **a redundant pool**, for the plane alone, which repairs what it
