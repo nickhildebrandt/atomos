@@ -687,3 +687,234 @@ fn every_kind_says_the_key_it_is_written_under() {
         assert_eq!(test.kind().map(Kind::key), Some(key));
     }
 }
+
+#[test]
+fn a_test_of_steps_is_written_as_its_checks_and_acts_one_an_item() {
+    // Decision 0277 §3: each step a check written as a test is, but its
+    // name, or one act -- a unit restarted, a disturbance by its word, a
+    // machine upgraded -- and a journal asked not to log a line before an
+    // act, never after one.
+    let config = alone(
+        "tests:\n  - name: restarted\n    steps:\n\
+         \x20     - journal: readings.service\n        severity: err\n        holds: false\n\
+         \x20     - restart: readings.service\n\
+         \x20     - unit: readings.service\n\
+         \x20     - disturb: disk\n\
+         \x20     - command: [/usr/bin/curl, -fsS, http://localhost/seed]\n        timeout: 30s\n\
+         \x20     - journal: readings.service\n        contains: seeded\n        holds: true\n\
+         \x20     - upgrade: readings\n\
+         \x20     - file: /srv/readings/seed\n        contains: seeded\n",
+    )
+    .expect("steps, each as the page writes it");
+    // Each check reads as the test it is: named by the test's name and its
+    // place among the steps; the acts are no checks.
+    let names: Vec<String> = config.tests[0]
+        .checks()
+        .iter()
+        .map(|check| check.name.value.clone())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "restarted/1",
+            "restarted/3",
+            "restarted/5",
+            "restarted/6",
+            "restarted/8"
+        ]
+    );
+    // A test of one kind is its own check.
+    let one = alone("tests:\n  - name: one\n    unit: a.service\n").expect("one kind");
+    assert_eq!(one.tests[0].checks()[0].name.value, "one");
+}
+
+/// Requirement decision 0277 §3: partition of the invalid classes of a
+/// test of steps, each refused at its field. Oracle: docs/schema/README.md.
+#[test]
+fn a_test_of_steps_says_each_step_and_nothing_of_a_check_beside_them() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        ("  - name: x\n    steps: []\n", "tests.steps", "no step"),
+        (
+            "  - name: x\n    file: /a\n    steps:\n      - file: /b\n",
+            "tests.file",
+            "a check written on a test of steps",
+        ),
+        (
+            "  - name: x\n    timeout: 5s\n    steps:\n      - file: /b\n",
+            "tests",
+            "a check written on a test of steps",
+        ),
+        (
+            "  - name: x\n    steps:\n      - holds: false\n",
+            "tests.steps",
+            "no kind and no act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - file: /a\n        unit: a.service\n",
+            "tests.steps",
+            "more than one kind or act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - restart: a.service\n        disturb: dhcp\n",
+            "tests.steps",
+            "more than one kind or act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - restart: a.service\n        unit: a.service\n",
+            "tests.steps",
+            "more than one kind or act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - restart: a.service\n        timeout: 5s\n      \
+             - unit: a.service\n",
+            "tests.steps",
+            "a check's field beside an act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - restart: a.service\n      - disturb: dhcp\n",
+            "tests.steps",
+            "ask nothing",
+        ),
+        (
+            "  - name: x\n    steps:\n      - restart: readings\n      - unit: a.service\n",
+            "tests.steps.restart",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    steps:\n      - disturb: lightning\n      - unit: a.service\n",
+            "tests.steps.disturb",
+            "not a disturbance",
+        ),
+        (
+            "  - name: x\n    steps:\n      - upgrade: Readings_1\n      - unit: a.service\n",
+            "tests.steps.upgrade",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    steps:\n      - file: srv/a\n",
+            "tests.steps.file",
+            "not a path",
+        ),
+        (
+            "  - name: x\n    steps:\n      - unit: a.service\n        contains: y\n",
+            "tests.steps.contains",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    steps:\n      - restart: a.service\n      - journal: a.service\n        \
+             severity: err\n        holds: false\n",
+            "tests.steps.holds",
+            "asked not to be logged after an act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - command: [/bin/true]\n      - journal: a.service\n        \
+             contains: done\n        holds: false\n",
+            "tests.steps.holds",
+            "asked not to be logged after an act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - command: [/usr/bin/journalctl, --boot]\n",
+            "tests.steps.command",
+            "reads the journal itself",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}: {refused:?}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}
+
+/// Requirement decision 0277 §3: partition of the invalid classes of a
+/// test of steps beyond its shape -- a page that acts before a journal
+/// asked not to log, files on the test of steps, an act beside a check's
+/// field. Oracle: docs/schema/README.md.
+#[test]
+fn a_test_of_steps_refuses_what_its_acts_and_files_cannot_say() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        // A page asked with a method that changes what it reaches is an act.
+        (
+            "  - name: x\n    steps:\n      - http: http://gw.example.com/r\n        method: PUT\n        \
+             from: lan\n      - journal: a.service\n        severity: err\n        holds: false\n",
+            "tests.steps.holds",
+            "asked not to be logged after an act",
+        ),
+        (
+            "  - name: x\n    files:\n      - from: a\n        to: /srv/a\n    steps:\n      - file: \
+             /srv/a\n",
+            "tests.files",
+            "a check written on a test of steps",
+        ),
+        // A step of nothing at all, said where the steps are.
+        (
+            "  - name: x\n    steps:\n      - {}\n",
+            "tests.steps",
+            "no kind and no act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - disturb: dhcp\n        holds: false\n",
+            "tests.steps",
+            "a check's field beside an act",
+        ),
+        (
+            "  - name: x\n    steps:\n      - upgrade: gw\n        timeout: 5s\n",
+            "tests.steps",
+            "a check's field beside an act",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}: {refused:?}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}
+
+/// Requirement decision 0277 §3: partition, every valid word -- of what
+/// every machine has, and of what a machine on no network has none of.
+/// Oracle: the words `atomos test --leave-out` takes (docs/cli.md), and the
+/// refusal docs/schema/README.md lists.
+#[test]
+fn every_disturbance_a_step_names_is_a_word_leave_out_takes() {
+    // The words a step disturbs by are the run's: each refused but these.
+    // A machine alone is on no network, so of those that take a network's
+    // away there is nothing to do: the step is refused at its word.
+    let networked = ["provider", "air", "uplink", "dhcp", "dns"];
+    for word in atomos_config::schema::operator_tests::steps::DISTURBANCES {
+        let read = alone(&format!(
+            "tests:\n  - name: x\n    steps:\n      - disturb: {word}\n      - unit: a.service\n"
+        ));
+        if networked.contains(&word) {
+            let Err(Error::Contradiction(refused)) = read else {
+                panic!("{word}: {read:?}");
+            };
+            assert_eq!(refused.primary.field, "tests.steps.disturb", "{word}");
+            assert!(
+                refused.problem.contains("nothing to take away"),
+                "{word}: {refused:?}"
+            );
+        } else {
+            read.unwrap_or_else(|refused| panic!("{word}: {refused:?}"));
+        }
+    }
+}
+
+/// Requirement decision 0277 §3: error guessing, a command that races the
+/// journal. Oracle: the refusal docs/schema/README.md lists.
+#[test]
+fn a_command_that_reads_the_journal_itself_is_refused_and_steps_are_said() {
+    let refused =
+        expect_invalid("tests:\n  - name: t\n    command: [/usr/bin/journalctl, --boot]\n");
+    assert_eq!(refused.field, "tests.command");
+    assert!(
+        refused.remedy.contains("write the test as `steps:`"),
+        "{}",
+        refused.remedy
+    );
+    let refused = expect_invalid(
+        "tests:\n  - name: t\n    command: [/usr/bin/sh, -c, \"journalctl -u unbound.service | \
+         grep -q rpz\"]\n",
+    );
+    assert_eq!(refused.problem, "a command that reads the journal itself");
+    alone("tests:\n  - name: t\n    command: [/usr/bin/journalctl, --sync]\n")
+        .expect("a command that writes the journal");
+}
