@@ -688,6 +688,169 @@ fn a_header_with_nothing_after_it_is_refused() {
     }
 }
 
+/// The headers that describe the member `README` as `first` and then as
+/// `second` -- two pax headers, two long names or two long links -- each
+/// beside the error that refuses them; and those that describe the member
+/// after a global header by headers before it. Each is read otherwise by
+/// GNU tar than by others (`gnu_tar_and_bsdtar_read_a_member_described_twice_or_across_a_global_header`).
+fn described_otherwise() -> Vec<(&'static str, Vec<u8>)> {
+    let pax_of = |keyword: &str, value: &str| {
+        let records = record(&format!("{keyword}={value}"));
+        [
+            block(b"PaxHeaders/x", b'x', records.len() as u64),
+            padded(records.as_bytes()),
+        ]
+        .concat()
+    };
+    let pax = |path: &str| pax_of("path", path);
+    let long = |flag: u8, name: &str| {
+        let data = format!("{name}\0");
+        [
+            block(b"././@LongLink", flag, data.len() as u64),
+            padded(data.as_bytes()),
+        ]
+        .concat()
+    };
+    let global = {
+        let records = record("comment=21db70be62061aceded28ef1aa62606fde934463");
+        [
+            block(b"pax_global_header", b'g', records.len() as u64),
+            padded(records.as_bytes()),
+        ]
+        .concat()
+    };
+    let member = [block(b"README", b'0', 6), padded(b"hello\n")].concat();
+    let link = block(b"link", b'2', 0);
+    let ended = |parts: &[&[u8]]| [parts.concat(), vec![0; 1024]].concat();
+    vec![
+        (
+            "two pax headers",
+            ended(&[&pax("first"), &pax("second"), &member]),
+        ),
+        (
+            "two long names",
+            ended(&[&long(b'L', "first"), &long(b'L', "second"), &member]),
+        ),
+        (
+            "two long links",
+            ended(&[&long(b'K', "first"), &long(b'K', "second"), &link]),
+        ),
+        (
+            "a pax header before a global header",
+            ended(&[&pax("first"), &global, &member]),
+        ),
+        (
+            "a long name before a global header",
+            ended(&[&long(b'L', "first"), &global, &member]),
+        ),
+        (
+            "a long link before a global header",
+            ended(&[&long(b'K', "first"), &global, &link]),
+        ),
+        (
+            "a long name, then a pax path",
+            ended(&[&long(b'L', "first"), &pax("second"), &member]),
+        ),
+        (
+            "a pax path, then a long name",
+            ended(&[&pax("first"), &long(b'L', "second"), &member]),
+        ),
+        (
+            "a long link, then a pax linkpath",
+            ended(&[&long(b'K', "first"), &pax_of("linkpath", "second"), &link]),
+        ),
+        (
+            "a pax linkpath, then a long link",
+            ended(&[&pax_of("linkpath", "first"), &long(b'K', "second"), &link]),
+        ),
+    ]
+}
+
+/// Verifies: REQ-SIGN-202. Technique: decision-table. Oracle: specification.
+///
+/// A member is described by one pax header, one long name and one long
+/// link at most, its name or its link's target by a pax record or a GNU
+/// header but not both, and a global header by none of them; anything else
+/// is refused by what it is (block contentstrict), one breaker per kind and
+/// place. What decides each is what GNU tar and bsdtar make of it
+/// (`gnu_tar_and_bsdtar_read_a_member_described_twice_or_across_a_global_header`):
+/// each its own reading, where this reader merged two pax headers, spent
+/// one before a global header on the global header, and took a pax record
+/// over a GNU header.
+#[test]
+fn a_member_described_twice_or_across_a_global_header_is_refused() {
+    let found: Vec<(&str, String)> = described_otherwise()
+        .into_iter()
+        .map(|(what, bytes)| {
+            (
+                what,
+                atomos_error::said(&refused(&bytes, Limits::default())),
+            )
+        })
+        .collect();
+    let second = |what: &str| format!("the tar archive has a second {what} for one member");
+    let before = |what: &str| {
+        format!("the tar archive has a {what} before a global header, which describes no member")
+    };
+    let both = |what: &str| {
+        format!("the tar archive says one member's {what} in a pax header and a GNU header both")
+    };
+    assert_eq!(
+        found,
+        [
+            ("two pax headers", second("pax header")),
+            ("two long names", second("long name")),
+            ("two long links", second("long link")),
+            ("a pax header before a global header", before("pax header")),
+            ("a long name before a global header", before("long name")),
+            ("a long link before a global header", before("long link")),
+            ("a long name, then a pax path", both("name")),
+            ("a pax path, then a long name", both("name")),
+            ("a long link, then a pax linkpath", both("link's target")),
+            ("a pax linkpath, then a long link", both("link's target")),
+        ]
+    );
+    // One of each kind, the global header first, a name and a link's
+    // target each said once: read, each as it says.
+    let global = {
+        let records = record("comment=x");
+        [
+            block(b"pax_global_header", b'g', records.len() as u64),
+            padded(records.as_bytes()),
+        ]
+        .concat()
+    };
+    let path = record("path=named");
+    let linkpath = record("linkpath=aimed");
+    let one_each = [
+        global,
+        block(b"PaxHeaders/x", b'x', path.len() as u64),
+        padded(path.as_bytes()),
+        block(b"././@LongLink", b'K', 7),
+        padded(b"target\0"),
+        block(b"link", b'2', 0),
+        block(b"PaxHeaders/y", b'x', linkpath.len() as u64),
+        padded(linkpath.as_bytes()),
+        block(b"././@LongLink", b'L', 5),
+        padded(b"long\0"),
+        block(b"other", b'2', 0),
+        vec![0; 1024],
+    ]
+    .concat();
+    let read: Vec<(Vec<u8>, Vec<u8>)> = read(&one_each)
+        .into_iter()
+        .map(|(member, _)| (member.name, member.link))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (b"pax_global_header".to_vec(), Vec::new()),
+            (b"named".to_vec(), b"target".to_vec()),
+            (b"long".to_vec(), b"aimed".to_vec()),
+        ]
+    );
+}
+
 #[test]
 fn a_size_no_stream_holds_is_refused_not_overflowed() {
     // A pax record's, and a header's own in base-256.
@@ -774,14 +937,11 @@ fn the_headers_before_a_member_are_held_to_the_metadata_bound_together() {
         ]
         .concat()
     };
+    // One of each kind a member may have before it, together past the
+    // bound though each is within it.
+    let long = |flag: u8| [block(b"././@LongLink", flag, 9_000), padded(&[b'n'; 9_000])].concat();
     let large = record(&format!("comment={}", "c".repeat(9_000)));
-    let chained = [
-        header(&large),
-        header(&large),
-        header(&large),
-        block(b"x", b'0', 0),
-    ]
-    .concat();
+    let chained = [long(b'L'), long(b'K'), header(&large), block(b"x", b'0', 0)].concat();
     let limits = Limits {
         metadata_bytes: 20_000,
         ..Limits::default()
@@ -1042,4 +1202,124 @@ fn what_gnu_tar_and_bsdtar_write_now_reads_as_the_tree_it_was_made_from() {
         assert!(read[&b"tree/sparse.img"[..]].1 == file, "{said}");
         std::fs::remove_file(place.path().join("made.tar")).expect("removed");
     }
+}
+
+/// What `program` lays of each archive of [`described_otherwise`]: whether
+/// it ended well, and the names it lays, each a link's with its target.
+fn laid_by(program: &common::oracle::Program) -> Vec<(&'static str, bool, Vec<String>)> {
+    let place = common::place("tar-described");
+    described_otherwise()
+        .into_iter()
+        .enumerate()
+        .map(|(at, (what, bytes))| {
+            let out = place.path().join(format!("out-{at}"));
+            std::fs::create_dir(&out).expect("made");
+            std::fs::write(place.path().join(format!("{at}.tar")), bytes).expect("written");
+            let output = common::oracle::tried(program, &["-xf", &format!("../{at}.tar")], &out);
+            let (ended, complained) = (output.status, String::from_utf8_lossy(&output.stderr));
+            // A failure is the program's own refusal, said in its name --
+            // never the namespace's or the overlay's.
+            assert!(
+                ended.success() || complained.starts_with(&format!("{}: ", program.name)),
+                "{} on {what}: {ended}: {complained}",
+                program.name
+            );
+            let mut laid: Vec<String> = std::fs::read_dir(&out)
+                .expect("listed")
+                .map(|entry| {
+                    let path = entry.expect("an entry").path();
+                    let name = path
+                        .file_name()
+                        .expect("a name")
+                        .to_string_lossy()
+                        .into_owned();
+                    match std::fs::read_link(&path) {
+                        Ok(target) => format!("{name} -> {}", target.display()),
+                        Err(_) => name,
+                    }
+                })
+                .collect();
+            laid.sort();
+            (what, ended.success(), laid)
+        })
+        .collect()
+}
+
+/// Verifies: REQ-SIGN-202. Technique: differential. Oracle: reference.
+///
+/// What this reader refuses as a member described twice, by a pax record
+/// and a GNU header both, or across a global header, the extractors read
+/// each their own way (block contentstrict): GNU tar takes the last of two
+/// headers of a kind, a pax record over a GNU header, and carries what
+/// comes before a global header over it to the member after it; bsdtar
+/// fails on a second pax header, takes the first of a pax path and a long
+/// name, and lays no link of a long link's target given twice, beside a
+/// pax linkpath or before a global header. Each archive of
+/// [`described_otherwise`] extracted by GNU tar and libarchive's bsdtar,
+/// Debian's.
+#[test]
+#[ignore = "an oracle: needs the pinned GNU tar and bsdtar, and unshare, and the mechanism stage runs it"]
+fn gnu_tar_and_bsdtar_read_a_member_described_twice_or_across_a_global_header() {
+    let gnu = laid_by(&common::oracle::TAR);
+    let bsd = laid_by(&common::oracle::BSDTAR);
+    let laid = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        gnu,
+        [
+            ("two pax headers", true, laid(&["second"])),
+            ("two long names", true, laid(&["second"])),
+            ("two long links", true, laid(&["link -> second"])),
+            (
+                "a pax header before a global header",
+                true,
+                laid(&["first"])
+            ),
+            ("a long name before a global header", true, laid(&["first"])),
+            (
+                "a long link before a global header",
+                true,
+                laid(&["link -> first"])
+            ),
+            ("a long name, then a pax path", true, laid(&["second"])),
+            ("a pax path, then a long name", true, laid(&["first"])),
+            (
+                "a long link, then a pax linkpath",
+                true,
+                laid(&["link -> second"])
+            ),
+            (
+                "a pax linkpath, then a long link",
+                true,
+                laid(&["link -> first"])
+            ),
+        ]
+    );
+    // bsdtar refuses a second pax header, though it lays what the last
+    // says, takes the first of a pax record and a GNU long name, and lays
+    // no link of the target a long link names twice, beside a pax
+    // linkpath, or before a global header.
+    assert_eq!(
+        bsd,
+        [
+            ("two pax headers", false, laid(&["second"])),
+            ("two long names", true, laid(&["second"])),
+            ("two long links", true, laid(&["link"])),
+            (
+                "a pax header before a global header",
+                true,
+                laid(&["first"])
+            ),
+            ("a long name before a global header", true, laid(&["first"])),
+            ("a long link before a global header", true, laid(&["link"])),
+            ("a long name, then a pax path", true, laid(&["first"])),
+            ("a pax path, then a long name", true, laid(&["first"])),
+            ("a long link, then a pax linkpath", true, laid(&["link"])),
+            ("a pax linkpath, then a long link", true, laid(&["link"])),
+        ]
+    );
 }
