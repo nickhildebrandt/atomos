@@ -60,8 +60,17 @@ pub mod atomos_clipboard_history;
 /// The protocol `pointer_gestures_unstable_v1`.
 pub mod pointer_gestures;
 
+/// The protocol `fifo_v1`.
+pub mod fifo;
+
+/// The protocol `commit_timing_v1`.
+pub mod commit_timing;
+
+/// The protocol `tearing_control_v1`.
+pub mod tearing_control;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 89] = [
+pub static ERRORS: [(&str, u32, &str); 96] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -151,6 +160,13 @@ pub static ERRORS: [(&str, u32, &str); 89] = [
     ("ext_data_control_device_v1", 1, "used_source"),
     ("ext_data_control_source_v1", 1, "invalid_offer"),
     ("atomos_clipboard_history_v1", 0, "used_source"),
+    ("wp_fifo_manager_v1", 0, "already_exists"),
+    ("wp_fifo_v1", 0, "surface_destroyed"),
+    ("wp_commit_timing_manager_v1", 0, "commit_timer_exists"),
+    ("wp_commit_timer_v1", 0, "invalid_timestamp"),
+    ("wp_commit_timer_v1", 1, "timestamp_exists"),
+    ("wp_commit_timer_v1", 2, "surface_destroyed"),
+    ("wp_tearing_control_manager_v1", 0, "tearing_control_exists"),
 ];
 
 /// The name the XML gives the error `code` of `interface`: `role` for `xdg_wm_base`'s 0; none where the interface defines no such error.
