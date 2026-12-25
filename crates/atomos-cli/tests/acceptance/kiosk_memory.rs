@@ -21,7 +21,12 @@
 //! The page says when each of its colours is on the screen: it fetches the
 //! colour's name from the server it came from once the browser tells it the
 //! frame that first shows it was presented. The test waits for that request,
-//! told by the server as it answers it, and then looks at the screen once.
+//! told by the server as it answers it, and then for the colour on the
+//! screen: the browser's word comes with the presentation of the frame before
+//! the one that carries the colour, a second earlier where a frame of the
+//! test machine's processor-drawn screen takes one (measured 2026-12-25: each
+//! feedback the compositor answered belonged to the commit its flipped frame
+//! drew, and the colour came with the next flip).
 
 #![expect(
     clippy::print_stdout,
@@ -39,6 +44,7 @@ use super::booted::tail;
 use super::desktop_memory::{
     READ, cgroup_number, event, events_between, kills_since, lines_said, readout,
 };
+use super::kiosk::on_the_screen;
 use super::kiosk_session::{OneProgram, a_kiosk_of, reachable};
 use crate::common::fixtures::ROOT_OVER_SSH;
 
@@ -194,11 +200,12 @@ pub(crate) fn a_kiosk_of_a_heavy_page(at: &Path) -> PageKiosk {
 }
 
 /// Waits for the page's word, since `since`, that it shows `shown` on the
-/// screen -- the frame that first showed it presented -- within `patience`;
-/// then looks at the screen once, and answers how long it took from
-/// `since`. Fails where the page said nothing within the patience, where
-/// the screen is not mostly its colour, and at once where the page says
-/// the browser refused it memory.
+/// screen -- the frame before the one that shows it presented -- within
+/// `patience`; then waits for its colour on the screen, as the kiosk's own
+/// test waits for its page ([`on_the_screen`]), and answers how long the
+/// word took from `since`. Fails where the page said nothing within the
+/// patience, where the screen does not come to be mostly its colour, and at
+/// once where the page says the browser refused it memory.
 fn painted(
     page: &PageKiosk,
     since: &Since,
@@ -216,26 +223,19 @@ fn painted(
         Some(REFUSED.name),
         "the browser refused the page a piece of memory before any bound of the machine's"
     );
-    let picture = kiosk.machine.screen();
-    match (&said, &picture) {
-        (Some(_), Ok(picture)) if picture.share_of(shown.colour, 2) > 0.9 => took,
-        _ => {
-            let showing = picture.map_or_else(
-                |error| atomos_error::said(&error),
-                |picture| format!("mostly {:?}", picture.commonest()),
-            );
-            let word = if said.is_some() {
-                "the page said it is shown"
-            } else {
-                "the page said nothing of it"
-            };
-            panic!(
-                "{what} is not on the screen after {took:?}: {word}, and the screen shows \
-                 {showing}\n{}",
-                tail(&plain(&kiosk.machine.said()))
-            );
-        }
+    if said.is_none() {
+        let showing = kiosk.machine.screen().map_or_else(
+            |error| atomos_error::said(&error),
+            |picture| format!("mostly {:?}", picture.commonest()),
+        );
+        panic!(
+            "{what} is not on the screen after {took:?}: the page said nothing of it, and the \
+             screen shows {showing}\n{}",
+            tail(&plain(&kiosk.machine.said()))
+        );
     }
+    on_the_screen(&kiosk.machine, shown.colour, what, "");
+    took
 }
 
 /// `keys` pressed on the kiosk's keyboard.
