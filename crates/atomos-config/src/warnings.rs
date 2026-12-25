@@ -484,6 +484,14 @@ entries! {
     /// hard rule, 2026-12-23; `atomos_config::makeshift`).
     MAKESHIFT_IN_A_DECLARED_SERVICE = "makeshift-in-a-declared-service", Security, Operational, Tree, None,
         "A service the project declares runs a makeshift";
+    /// The image's systemd is older than 263, under which a unit confined
+    /// by `ProtectSystem=strict` can still write `/run` -- the host's,
+    /// where it shares it -- and `/sys` where it has no `PrivateNetwork=`:
+    /// one finding for the one cause, said until the image takes the
+    /// line's systemd (roadmap M24.78; the coordinator's ruling of
+    /// 2026-12-25 on systemdrecipe's review, decision 1).
+    SYSTEMD_WALLS_OPEN = "systemd-walls-open", Security, Operational, Tree, None,
+        "The image's systemd leaves /run writable to the services it confines";
     /// The initramfs carries no rescue shell (Q-094).
     NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
         "The initramfs carries no rescue shell";

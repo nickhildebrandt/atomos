@@ -1842,6 +1842,7 @@ dependencies = [
  "atomos-pools",
  "atomos-programs",
  "atomos-realtime",
+ "atomos-recipe",
  "atomos-reflect",
  "atomos-ruleset",
  "atomos-scand",

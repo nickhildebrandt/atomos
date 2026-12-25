@@ -206,6 +206,10 @@ atomos-oci = { workspace = true }
 # carries, whose own reader and parameter are what the module writes: the
 # two held together, as the dyndns module's are.
 atomos-pools = { workspace = true }
+# The line's systemd recipe, whose build's sysusers.d(5) files layer zero
+# lays the accounts from that the account module takes over (decision 0026
+# as amended).
+atomos-recipe = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

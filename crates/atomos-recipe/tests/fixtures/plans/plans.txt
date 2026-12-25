@@ -584,6 +584,414 @@ output development file /usr/share/man/man3/pcre2_substring_number_from_name.3 0
 output development file /usr/share/man/man3/pcre2syntax.3 0644
 output development file /usr/share/man/man3/pcre2unicode.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== systemd 263 (v263, meson build, check: meson test)
+switch -Dmode=release -- meson_options.txt:12-13@v263 meson.build:58-59,647-652@v263 -- row M24.78 -- held: mode release
+switch -Dexperimental=disabled -- meson_options.txt:14-15@v263 meson.build:61-65@v263 -- row M24.78 -- held: experimental disabled
+switch -Dsplit-bin=true -- meson_options.txt:142-143@v263 meson.build:104-110,140,785-803@v263 -- row M24.78 -- held: split-bin true
+switch -Dinitrd=false -- meson_options.txt:123-124@v263 meson.build:119-121,1825-1835@v263 -- decision D-20261223-0713 -- held: initrd false
+switch -Dcompat-sysv-interfaces=false -- meson_options.txt:81-82@v263 -- decision D-20261223-0713 -- held: compat-sysv-interfaces false
+switch -Ddefault-user-shell=/bin/sh -- meson_options.txt:103-104@v263 -- decision D-20261223-0254 -- held: default-user-shell /bin/sh
+switch -Dinstall-sysconfdir=false -- meson_options.txt:201-202@v263 meson.build:151-152@v263 -- row M24.78 -- held: install-sysconfdir false
+switch -Dstatus-unit-format-default=description -- meson_options.txt:144-146@v263 meson.build:263-266@v263 -- row M24.78 -- held: status-unit-format-default description
+switch -Dsysupdated=disabled -- meson_options.txt:269-271@v263 meson.build:1742-1752@v263 -- decision D-20261223-0713 -- held: sysupdated disabled
+switch -Dbinfmt=false -- meson_options.txt:169-170@v263 -- decision D-20261223-0713 -- held: binfmt false
+switch -Dcoredump=false -- meson_options.txt:173-174@v263 -- decision D-20261223-0713 -- held: coredump false
+switch -Denvironment-d=false -- meson_options.txt:181-182@v263 -- decision D-20261223-0802 -- held: environment-d false
+switch -Dfirstboot=false -- meson_options.txt:183-184@v263 -- decision D-20261223-0713 -- held: firstboot false
+switch -Dhibernate=false -- meson_options.txt:187-188@v263 -- decision D-20261223-0713 -- held: hibernate false
+switch -Dhostnamed=false -- meson_options.txt:191-192@v263 -- decision D-20261223-0713 -- held: hostnamed false
+switch -Dkernel-install=false -- meson_options.txt:205-206@v263 -- decision D-20261223-0745 -- held: kernel-install false
+switch -Dldconfig=false -- meson_options.txt:207-208@v263 -- decision D-20261223-0713 -- held: ldconfig false
+switch -Dmachined=false -- meson_options.txt:213-214@v263 -- decision 0047 -- held: machined false
+switch -Dnetworkd=false -- meson_options.txt:221-222@v263 -- decision 0121 -- held: networkd false
+switch -Dnss-myhostname=false -- meson_options.txt:227-228@v263 -- decision D-20261223-0713 -- held: nss-myhostname false
+switch -Doomd=false -- meson_options.txt:235-236@v263 -- decision 0354 -- held: oomd false
+switch -Dportabled=false -- meson_options.txt:237-238@v263 -- decision D-20261223-0713 -- held: portabled false
+switch -Dquotacheck=false -- meson_options.txt:243-244@v263 -- decision D-20261223-0713 -- held: quotacheck false
+switch -Dstoragetm=false -- meson_options.txt:261-262@v263 -- decision D-20261223-0713 -- held: storagetm false
+switch -Dsysext=false -- meson_options.txt:263-264@v263 -- decision D-20261223-0713 -- held: sysext false
+switch -Dsysinstall=false -- meson_options.txt:265-266@v263 -- decision D-20261223-0713 -- held: sysinstall false
+switch -Dtimesyncd=false -- meson_options.txt:276-277@v263 -- decision Q-632 -- held: timesyncd false
+switch -Duserdb=false -- meson_options.txt:282-283@v263 -- decision 0270 -- held: userdb false
+switch -Dutmp=false -- meson_options.txt:286-287@v263 -- decision Q-145 -- held: utmp false
+switch -Dvarlink-monitord=false -- meson_options.txt:290-291@v263 -- decision D-20261223-0713 -- held: varlink-monitord false
+switch -Dxdg-autostart=false -- meson_options.txt:300-301@v263 -- decision D-20261223-0802 -- held: xdg-autostart false
+switch -Dima=false -- meson_options.txt:478-479@v263 -- decision Q-576 -- held: ima false
+switch -Dipe=false -- meson_options.txt:480-481@v263 -- departure from Q-578, open -- held: ipe false
+switch -Dsmack=false -- meson_options.txt:488-489@v263 -- decision Q-576 -- held: smack false
+switch -Didn=false -- meson_options.txt:514-515@v263 -- decision D-20261223-0713 -- held: idn false
+switch -Dresolve=true -- meson_options.txt:253-254@v263 -- decision Q-574 -- held: resolve true
+switch -Dmountfsd=true -- meson_options.txt:219-220@v263 -- decision D-20261223-0652 -- held: mountfsd true
+switch -Dnsresourced=true -- meson_options.txt:225-226@v263 src/nsresourced/nsresourced-manager.c:245-255@v263 -- decision D-20261223-0652 -- held: nsresourced true
+switch -Dacl=enabled -- meson_options.txt:496-497@v263 -- row M24.78 -- held: acl enabled
+switch -Dapparmor=enabled -- meson_options.txt:472-473@v263 meson.build:1279-1282@v263 -- decision Q-576 -- held: apparmor enabled
+switch -Dblkid=enabled -- meson_options.txt:500-501@v263 -- decision D-20261223-0720 -- held: blkid enabled
+switch -Dbootloader=enabled -- meson_options.txt:580-581@v263 -- row M24.78 -- held: bootloader enabled
+switch -Dbpf-framework=enabled -- meson_options.txt:476-477@v263 meson.build:1213-1222@v263 src/bpf/meson.build:1-81@v263 -- decision D-20261223-0720 -- held: bpf-framework enabled
+switch -Dkmod=enabled -- meson_options.txt:516-517@v263 -- row M24.78 -- held: kmod enabled
+switch -Dlibcrypt=enabled -- meson_options.txt:520-521@v263 -- row M24.78 -- held: libcrypt enabled
+switch -Dlibmount=enabled -- meson_options.txt:532-533@v263 -- decision D-20261223-0720 -- held: libmount enabled
+switch -Dmeasure=enabled -- meson_options.txt:215-216@v263 meson.build:1698-1703@v263 -- row M24.78 -- held: measure enabled
+switch -Dnss-resolve=enabled -- meson_options.txt:231-232@v263 -- decision Q-574 -- held: nss-resolve enabled
+switch -Dopenssl=enabled -- meson_options.txt:536-537@v263 -- row M24.78 -- held: openssl enabled
+switch -Dpam=enabled -- meson_options.txt:540-541@v263 -- row M24.78 -- held: pam enabled
+switch -Dpcre2=enabled -- meson_options.txt:544-545@v263 -- row M24.78 -- held: pcre2 enabled
+switch -Dpolkit=enabled -- meson_options.txt:482-483@v263 meson.build:1299-1307@v263 src/login/logind-polkit.c:8-29@v263 -- decision 0293 -- held: polkit enabled
+switch -Dreport=enabled -- meson_options.txt:251-252@v263 meson.build:1710@v263 -- decision D-20261223-1738 -- held: report enabled
+switch -Dseccomp=enabled -- meson_options.txt:484-485@v263 -- row M24.78 -- held: seccomp enabled
+switch -Dsleep=enabled -- meson_options.txt:257-258@v263 -- row M24.78 -- held: sleep enabled
+switch -Dtpm2=enabled -- meson_options.txt:552-553@v263 meson.build:1474-1477@v263 -- row M24.78 -- held: tpm2 enabled
+switch -Dxkbcommon=enabled -- meson_options.txt:562-563@v263 -- row M24.78 -- held: xkbcommon enabled
+switch -Dzstd=enabled -- meson_options.txt:574-575@v263 meson.build:1543-1547@v263 -- row M24.78 -- held: zstd enabled
+switch -Ddefault-compression=zstd -- meson_options.txt:576-577@v263 meson.build:1554-1564@v263 -- row M24.78 -- held: default-compression zstd
+switch -Ddns-over-tls=false -- meson_options.txt:461-463@v263 meson.build:1666-1677@v263 -- decision Q-574 -- held: dns-over-tls false
+switch -Ddefault-mdns=resolve -- meson_options.txt:453-456@v263 meson.build:1688-1691@v263 -- decision Q-574 -- held: default-mdns resolve
+switch -Ddefault-llmnr=no -- meson_options.txt:457-460@v263 meson.build:1693-1696@v263 -- decision Q-574 -- held: default-llmnr no
+switch -Ddns-servers= -- meson_options.txt:464-466@v263 meson.build:1100-1104@v263 -- decision Q-574 -- held: dns-servers ''
+switch -Dvmlinux-h=disabled -- meson_options.txt:556-557@v263 src/bpf/meson.build:246-315@v263 src/nsresourced/meson.build:38-44@v263 -- departure from D-20261223-0720, open -- held: vmlinux-h disabled
+switch -Dsbat-distro= -- meson_options.txt:582-583@v263 src/boot/meson.build:108-128@v263 -- row M24.78 -- held: sbat-distro ''
+switch -Dbashcompletiondir=no -- meson_options.txt:611-612@v263 shell-completion/bash/meson.build:3-13@v263 -- decision D-20261223-0254 -- held: bashcompletiondir no
+switch -Dzshcompletiondir=no -- meson_options.txt:613-614@v263 -- decision D-20261223-0254 -- held: zshcompletiondir no
+switch -Drpmmacrosdir=no -- meson_options.txt:338-339@v263 meson.build:160-163@v263 -- decision D-20261223-0713 -- held: rpmmacrosdir no
+switch -Dsshconfdir=no -- meson_options.txt:340-341@v263 meson.build:233-237@v263 -- decision D-20261223-0713 -- held: sshconfdir no
+switch -Dsshdconfdir=no -- meson_options.txt:342-343@v263 meson.build:239-243@v263 -- decision D-20261223-0713 -- held: sshdconfdir no
+switch -Dshellprofiledir=no -- meson_options.txt:346-347@v263 meson.build:254-260@v263 -- decision D-20261223-0713 -- held: shellprofiledir no
+switch -Ddbus-interfaces-dir=no -- meson_options.txt:324-325@v263 meson.build:1653-1662@v263 -- decision D-20261223-0713 -- held: dbus-interfaces-dir no
+switch -Dadm-gid=4 -- meson_options.txt:384-385@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: adm-gid 4
+switch -Daudio-gid=29 -- meson_options.txt:386-387@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: audio-gid 29
+switch -Dcdrom-gid=24 -- meson_options.txt:388-389@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: cdrom-gid 24
+switch -Dclock-gid=16 -- meson_options.txt:390-391@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: clock-gid 16
+switch -Ddialout-gid=20 -- meson_options.txt:392-393@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: dialout-gid 20
+switch -Ddisk-gid=6 -- meson_options.txt:394-395@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: disk-gid 6
+switch -Dempower-gid=14 -- meson_options.txt:396-397@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: empower-gid 14
+switch -Dinput-gid=17 -- meson_options.txt:398-399@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: input-gid 17
+switch -Dkmem-gid=15 -- meson_options.txt:400-401@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: kmem-gid 15
+switch -Dkvm-gid=18 -- meson_options.txt:402-403@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: kvm-gid 18
+switch -Dlp-gid=7 -- meson_options.txt:404-405@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: lp-gid 7
+switch -Drender-gid=19 -- meson_options.txt:406-407@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: render-gid 19
+switch -Dsgx-gid=23 -- meson_options.txt:408-409@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: sgx-gid 23
+switch -Dtape-gid=26 -- meson_options.txt:410-411@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: tape-gid 26
+switch -Dtty-gid=5 -- meson_options.txt:412-413@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: tty-gid 5
+switch -Dusers-gid=100 -- meson_options.txt:414-415@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: users-gid 100
+switch -Dutmp-gid=43 -- meson_options.txt:416-417@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: utmp-gid 43
+switch -Dvideo-gid=44 -- meson_options.txt:418-419@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: video-gid 44
+switch -Dwheel-gid=11 -- meson_options.txt:420-421@v263 meson.build:1039-1072@v263 -- decision 0026 -- held: wheel-gid 11
+switch -Dsystem-alloc-uid-min=100 -- meson_options.txt:352-353@v263 meson.build:936-959@v263 -- decision Q-125 -- held: system-alloc-uid-min 100
+switch -Dsystem-uid-max=999 -- meson_options.txt:356-357@v263 meson.build:936-959@v263 -- decision Q-125 -- held: system-uid-max 999
+switch -Dsystem-alloc-gid-min=100 -- meson_options.txt:354-355@v263 meson.build:936-959@v263 -- decision Q-125 -- held: system-alloc-gid-min 100
+switch -Dsystem-gid-max=999 -- meson_options.txt:358-359@v263 meson.build:936-959@v263 -- decision Q-125 -- held: system-gid-max 999
+switch -Dsystemd-journal-gid=921 -- meson_options.txt:422-423@v263 meson.build:1039-1072@v263 -- decision Q-125 -- held: systemd-journal-gid 921
+switch -Dsystemd-resolve-uid=127 -- meson_options.txt:426-427@v263 meson.build:1039-1072@v263 -- decision Q-125 -- held: systemd-resolve-uid 127
+environment SOURCE_DATE_EPOCH=1797518573
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    auto_features disabled
+    mode release
+    experimental disabled
+    split-bin true
+    initrd false
+    compat-sysv-interfaces false
+    default-user-shell /bin/sh
+    install-sysconfdir false
+    status-unit-format-default description
+    sysupdated disabled
+    binfmt false
+    coredump false
+    environment-d false
+    firstboot false
+    hibernate false
+    hostnamed false
+    kernel-install false
+    ldconfig false
+    machined false
+    networkd false
+    nss-myhostname false
+    oomd false
+    portabled false
+    quotacheck false
+    storagetm false
+    sysext false
+    sysinstall false
+    timesyncd false
+    userdb false
+    utmp false
+    varlink-monitord false
+    xdg-autostart false
+    ima false
+    ipe false
+    smack false
+    idn false
+    resolve true
+    mountfsd true
+    nsresourced true
+    acl enabled
+    apparmor enabled
+    blkid enabled
+    bootloader enabled
+    bpf-framework enabled
+    kmod enabled
+    libcrypt enabled
+    libmount enabled
+    measure enabled
+    nss-resolve enabled
+    openssl enabled
+    pam enabled
+    pcre2 enabled
+    polkit enabled
+    report enabled
+    seccomp enabled
+    sleep enabled
+    tpm2 enabled
+    xkbcommon enabled
+    zstd enabled
+    default-compression zstd
+    dns-over-tls false
+    default-mdns resolve
+    default-llmnr no
+    dns-servers ''
+    vmlinux-h disabled
+    sbat-distro ''
+    bashcompletiondir no
+    zshcompletiondir no
+    rpmmacrosdir no
+    sshconfdir no
+    sshdconfdir no
+    shellprofiledir no
+    dbus-interfaces-dir no
+    adm-gid 4
+    audio-gid 29
+    cdrom-gid 24
+    clock-gid 16
+    dialout-gid 20
+    disk-gid 6
+    empower-gid 14
+    input-gid 17
+    kmem-gid 15
+    kvm-gid 18
+    lp-gid 7
+    render-gid 19
+    sgx-gid 23
+    tape-gid 26
+    tty-gid 5
+    users-gid 100
+    utmp-gid 43
+    video-gid 44
+    wheel-gid 11
+    system-alloc-uid-min 100
+    system-uid-max 999
+    system-alloc-gid-min 100
+    system-gid-max 999
+    systemd-journal-gid 921
+    systemd-resolve-uid 127
+run in /source: meson compile -C /build
+run in /build: meson test
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/bin/bootctl 0755
+output runtime file /usr/bin/busctl 0755
+output runtime file /usr/bin/journalctl 0755
+output runtime file /usr/bin/localectl 0755
+output runtime file /usr/bin/loginctl 0755
+output runtime file /usr/bin/resolvectl 0755
+output runtime link /usr/bin/run0 -> systemd-run
+output runtime file /usr/bin/systemctl 0755
+output runtime file /usr/bin/systemd-ac-power 0755
+output runtime file /usr/bin/systemd-analyze 0755
+output runtime file /usr/bin/systemd-ask-password 0755
+output runtime file /usr/bin/systemd-cat 0755
+output runtime file /usr/bin/systemd-cgls 0755
+output runtime file /usr/bin/systemd-cgtop 0755
+output runtime file /usr/bin/systemd-creds 0755
+output runtime file /usr/bin/systemd-delta 0755
+output runtime file /usr/bin/systemd-detect-virt 0755
+output runtime file /usr/bin/systemd-dissect 0755
+output runtime file /usr/bin/systemd-escape 0755
+output runtime file /usr/bin/systemd-hwdb 0755
+output runtime file /usr/bin/systemd-id128 0755
+output runtime file /usr/bin/systemd-inhibit 0755
+output runtime file /usr/bin/systemd-machine-id-setup 0755
+output runtime file /usr/bin/systemd-manifest 0755
+output runtime file /usr/bin/systemd-mount 0755
+output runtime file /usr/bin/systemd-mstack 0755
+output runtime file /usr/bin/systemd-mute-console 0755
+output runtime file /usr/bin/systemd-notify 0755
+output runtime file /usr/bin/systemd-path 0755
+output runtime file /usr/bin/systemd-pty-forward 0755
+output runtime link /usr/bin/systemd-resolve -> resolvectl
+output runtime file /usr/bin/systemd-run 0755
+output runtime file /usr/bin/systemd-socket-activate 0755
+output runtime file /usr/bin/systemd-stdio-bridge 0755
+output runtime file /usr/bin/systemd-sysusers 0755
+output runtime file /usr/bin/systemd-tmpfiles 0755
+output runtime file /usr/bin/systemd-tty-ask-password-agent 0755
+output runtime link /usr/bin/systemd-umount -> systemd-mount
+output runtime file /usr/bin/systemd-vpick 0755
+output runtime file /usr/bin/timedatectl 0755
+output runtime file /usr/bin/udevadm 0755 licence GPL-2.0-or-later
+output runtime file /usr/bin/varlinkctl 0755
+output runtime directory /usr/lib/credstore
+output runtime file /usr/lib/libnss_resolve.so.2 0755
+output runtime file /usr/lib/libnss_systemd.so.2 0755
+output runtime link /usr/lib/libsystemd.so.0 -> libsystemd.so.0.46.0
+output runtime file /usr/lib/libsystemd.so.0.46.0 0755
+output runtime link /usr/lib/libudev.so.1 -> libudev.so.1.7.16
+output runtime file /usr/lib/libudev.so.1.7.16 0755
+output runtime file /usr/lib/modprobe.d/systemd.conf 0644
+output runtime directory /usr/lib/modules-load.d
+output runtime file /usr/lib/nvpcr/cryptsetup.nvpcr 0644
+output runtime file /usr/lib/nvpcr/hardware.nvpcr 0644
+output runtime file /usr/lib/nvpcr/login.nvpcr 0644
+output runtime file /usr/lib/nvpcr/verity.nvpcr 0644
+output runtime file /usr/lib/pam.d/systemd-run0 0644
+output runtime file /usr/lib/pam.d/systemd-user 0644
+output runtime directory /usr/lib/pcrlock.d
+output runtime file /usr/lib/security/pam_systemd.so 0755
+output runtime file /usr/lib/security/pam_systemd_loadkey.so 0755
+output runtime file /usr/lib/sysctl.d/50-default.conf 0644
+output runtime file /usr/lib/sysctl.d/50-pid-max.conf 0644
+output runtime directory /usr/lib/systemd licence LGPL-2.1-or-later AND GPL-2.0-or-later
+output runtime file /usr/lib/sysusers.d/basic.conf 0644
+output runtime file /usr/lib/sysusers.d/systemd-journal.conf 0644
+output runtime file /usr/lib/sysusers.d/systemd-resolve.conf 0644
+output runtime file /usr/lib/tmpfiles.d/20-systemd-stub.conf 0644
+output runtime file /usr/lib/tmpfiles.d/20-systemd-varlink.conf 0644
+output runtime file /usr/lib/tmpfiles.d/credstore.conf 0644
+output runtime file /usr/lib/tmpfiles.d/etc.conf 0644
+output runtime file /usr/lib/tmpfiles.d/home.conf 0644
+output runtime file /usr/lib/tmpfiles.d/journal-nocow.conf 0644
+output runtime file /usr/lib/tmpfiles.d/provision.conf 0644
+output runtime file /usr/lib/tmpfiles.d/root.conf 0644
+output runtime file /usr/lib/tmpfiles.d/static-nodes-permissions.conf 0644
+output runtime file /usr/lib/tmpfiles.d/systemd-nologin.conf 0644
+output runtime file /usr/lib/tmpfiles.d/systemd-pstore.conf 0644
+output runtime file /usr/lib/tmpfiles.d/systemd-resolve.conf 0644
+output runtime file /usr/lib/tmpfiles.d/systemd-tmp.conf 0644
+output runtime file /usr/lib/tmpfiles.d/systemd.conf 0644
+output runtime file /usr/lib/tmpfiles.d/tmp.conf 0644
+output runtime file /usr/lib/tmpfiles.d/var.conf 0644
+output runtime file /usr/lib/tmpfiles.d/x11.conf 0644
+output runtime directory /usr/lib/udev licence LGPL-2.1-or-later AND GPL-2.0-or-later
+output runtime link /usr/sbin/halt -> ../bin/systemctl
+output runtime link /usr/sbin/init -> ../lib/systemd/systemd
+output runtime link /usr/sbin/mount.ddi -> ../bin/systemd-dissect
+output runtime link /usr/sbin/mount.mstack -> ../bin/systemd-mstack
+output runtime link /usr/sbin/poweroff -> ../bin/systemctl
+output runtime link /usr/sbin/reboot -> ../bin/systemctl
+output runtime link /usr/sbin/resolvconf -> ../bin/resolvectl
+output runtime link /usr/sbin/shutdown -> ../bin/systemctl
+output runtime link /usr/share/dbus-1/services/org.freedesktop.systemd1.service -> ../system-services/org.freedesktop.systemd1.service
+output runtime file /usr/share/dbus-1/system-services/org.freedesktop.locale1.service 0644
+output runtime file /usr/share/dbus-1/system-services/org.freedesktop.login1.service 0644
+output runtime file /usr/share/dbus-1/system-services/org.freedesktop.resolve1.service 0644
+output runtime file /usr/share/dbus-1/system-services/org.freedesktop.systemd1.service 0644
+output runtime file /usr/share/dbus-1/system-services/org.freedesktop.timedate1.service 0644
+output runtime file /usr/share/dbus-1/system.d/org.freedesktop.locale1.conf 0644
+output runtime file /usr/share/dbus-1/system.d/org.freedesktop.login1.conf 0644
+output runtime file /usr/share/dbus-1/system.d/org.freedesktop.resolve1.conf 0644
+output runtime file /usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf 0644
+output runtime file /usr/share/dbus-1/system.d/org.freedesktop.timedate1.conf 0644
+output runtime file /usr/share/factory/etc/issue 0644
+output runtime file /usr/share/factory/etc/locale.conf 0644
+output runtime file /usr/share/factory/etc/vconsole.conf 0644
+output runtime file /usr/share/locale/ar/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/be/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/be@latin/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/bg/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/bo/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ca/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/cs/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/da/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/de/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/el/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/eo/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/es/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/et/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/eu/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/fi/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/fr/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/gl/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/he/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/hi/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/hr/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/hu/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ia/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/id/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/it/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ja/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ka/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/kab/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/kk/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/km/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/kn/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ko/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/kw/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/lo/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/lt/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/lv/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/mn_CN/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/nb_NO/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/nl/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/nn/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/pa/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/pl/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/pt/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/pt_BR/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ro/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ru/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/si/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/sk/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/sl/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/sr/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/sr@latin/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/sv/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/tr/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/ug/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/uk/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/zh_CN/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/locale/zh_TW/LC_MESSAGES/systemd.mo 0644
+output runtime file /usr/share/polkit-1/actions/io.systemd.ask-password.policy 0644
+output runtime file /usr/share/polkit-1/actions/io.systemd.credentials.policy 0644
+output runtime file /usr/share/polkit-1/actions/io.systemd.mount-file-system.policy 0644
+output runtime file /usr/share/polkit-1/actions/io.systemd.namespace-resource.policy 0644
+output runtime file /usr/share/polkit-1/actions/org.freedesktop.locale1.policy 0644
+output runtime file /usr/share/polkit-1/actions/org.freedesktop.login1.policy 0644
+output runtime file /usr/share/polkit-1/actions/org.freedesktop.resolve1.policy 0644
+output runtime file /usr/share/polkit-1/actions/org.freedesktop.systemd1.policy 0644
+output runtime file /usr/share/polkit-1/actions/org.freedesktop.timedate1.policy 0644
+output runtime file /usr/share/polkit-1/rules.d/empower.rules 0644
+output runtime directory /usr/share/systemd
+output runtime file /usr/share/user-tmpfiles.d/20-systemd-varlink.conf 0644
+output runtime directory /var/log/journal
+output development file /usr/include/libudev.h 0644
+output development directory /usr/include/systemd
+output development link /usr/lib/libsystemd.so -> libsystemd.so.0
+output development link /usr/lib/libudev.so -> libudev.so.1
+output development file /usr/lib/modprobe.d/README 0644
+output development file /usr/lib/pkgconfig/libsystemd.pc 0644
+output development file /usr/lib/pkgconfig/libudev.pc 0644
+output development file /usr/lib/sysctl.d/README 0644
+output development file /usr/lib/sysusers.d/README 0644
+output development file /usr/lib/tmpfiles.d/README 0644
+output development directory /usr/share/doc/systemd
+output development file /usr/share/pkgconfig/systemd.pc 0644
+output development file /usr/share/pkgconfig/udev.pc 0644
+output development file /usr/share/polkit-1/rules.d/10-systemd-logind-root-ignore-inhibitors.rules.example 0644
+output left out /usr/share/factory/etc/pam.d
+output left out /usr/share/factory/etc/nsswitch.conf
+output left out /usr/lib/systemd/systemd-mountfsd
+output left out /usr/lib/systemd/systemd-mountwork
+output left out /usr/lib/systemd/system/systemd-mountfsd.service
+output left out /usr/lib/systemd/system/systemd-mountfsd.socket
+output left out /usr/lib/systemd/systemd-nsresourced
+output left out /usr/lib/systemd/systemd-nsresourcework
+output left out /usr/lib/systemd/system/systemd-nsresourced.service
+output left out /usr/lib/systemd/system/systemd-nsresourced.socket
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
 switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261223-0251 -- held: conditional BUILD_MOUNT false
 switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
