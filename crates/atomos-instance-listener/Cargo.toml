@@ -1,0 +1,47 @@
+[package]
+name = "atomos-instance-listener"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The node's listener of the instance channel (decision 0374): on the vsock socket systemd hands it, unprivileged, each request a virtual machine instance of the cluster sends read as a frame of the channel, named by the context ID the host's kernel reports for the connection, and asked of the node's issuer over its Varlink interface, the answer back; it holds no TPM device and no credential of the cluster"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, whether an image carries
+# it yet -- not before the module of a KubeVirt node (roadmap M11.1).
+[package.metadata.atomos]
+carried = false
+role = "service"
+
+[dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The frames it reads and writes, and the port and the issuer's socket
+# (decision 0374).
+atomos-instance-channel = { workspace = true }
+# A line for the journal, at its priority.
+atomos-journal = { workspace = true }
+# The vsock socket systemd hands it, each connection accepted with the
+# peer's address the kernel wrote, and the bounds of its waits (decision
+# 0125).
+atomos-syscall = { workspace = true }
+# The error number those calls fail with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The client it asks the issuer over, within the exchange's deadline
+# (decision 0136).
+atomos-varlink = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against, and how long a test waits.
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the issuer's socket a test stands in for.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

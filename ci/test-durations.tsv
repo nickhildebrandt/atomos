@@ -475,6 +475,7 @@ crates/atomos-bus/tests/budgets.rs	Duration::from_secs(10)	the patience handed t
 crates/atomos-bus/tests/budgets.rs	Duration::from_secs(1)	a second, which the test's own clock is moved by
 crates/atomos-bus/tests/bus.rs	Duration::from_secs(2)	the patience handed to the bus under test, which the ending is asserted to come after
 crates/atomos-forecasts/tests/program.rs	Duration::from_millis(300)	the longest run handed to the loop under test, the bound whose end the test expects
+crates/atomos-instance-listener/tests/program.rs	Duration::from_millis(300)	the deadline of the exchange handed to the connection under test, the bound whose end the test expects
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(150)	a phase's delay the policy is expected to give: the dim at half of five minutes
 crates/atomos-settingsd/src/idle.rs	Duration::from_mins(5)	a phase's delay the policy is expected to give: the lock at GNOME's idle delay
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(330)	a phase's delay the policy is expected to give: the blank thirty seconds after the lock
