@@ -535,6 +535,11 @@ entries! {
     /// the build goes on.
     SANDBOX_LEFTOVER = "sandbox-leftover", Build, Operational, Operation, None,
         "What a killed build left beside the sandbox could not be taken away";
+    /// A file of the project's directory nothing the build reads, which a
+    /// version of the project leaves out (decision 0375): said by
+    /// `validate` of every machine of the project.
+    PROJECT_FILE_UNREFERENCED = "project-file-unreferenced", Build, Information, Configuration, None,
+        "A file in the project's directory is read by nothing";
     /// Something built was not kept in the cache: the next build makes it
     /// again.
     NOT_KEPT = "not-kept", Build, Information, Operation, None,

@@ -29,6 +29,7 @@ pub mod filtering;
 pub mod ingress;
 pub mod inputs;
 pub mod layers;
+pub mod links;
 pub mod machine;
 pub mod media;
 pub mod memory;
