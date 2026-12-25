@@ -34,6 +34,14 @@ pub enum Fitting {
     /// The journal on that console: a service that failed says why there,
     /// where a harness that cannot log in reads it (Q-184).
     JournalOnTheConsole,
+    /// Every record of the kernel's audit in its log: with no audit daemon,
+    /// `kauditd` prints each record under the printk rate limit -- ten lines
+    /// in five seconds, for every caller at once -- and drops the rest
+    /// uncounted, so that a refusal of `AppArmor`'s could pass unseen behind
+    /// a burst of profiles loaded. The test's daemon fails
+    /// `hardening:apparmor/nothing_denied` where the limit is on (roadmap
+    /// M4.97); the kernel takes the word before its first program starts.
+    KernelLogUnlimited,
     /// The assertion daemon, the claims it answers, the networks, the world
     /// and the breakers it reads, and its unit (Q-184, Q-230); and the unit
     /// that hands the machine's journal to the harness on the port it gives
@@ -105,10 +113,11 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Breaking,
         Self::Console,
         Self::JournalOnTheConsole,
+        Self::KernelLogUnlimited,
         Self::Daemon,
         Self::Devices,
         Self::WorldTrust,
@@ -132,6 +141,7 @@ impl Fitting {
             Self::Breaking => "Q-230",
             Self::ShortPeriods => "Q-266",
             Self::Console | Self::JournalOnTheConsole | Self::Daemon => "Q-184",
+            Self::KernelLogUnlimited => "roadmap M4.97",
             Self::CommandLine => "decision 0102, decision 0260",
             Self::Policy => "decision 0065",
             Self::Devices => "Q-251",
@@ -155,6 +165,7 @@ impl Fitting {
             Self::Breaking => Some(atomos_image_names::BREAK),
             Self::Console => Some("console=ttyS0"),
             Self::JournalOnTheConsole => Some("systemd.journald.forward_to_console=1"),
+            Self::KernelLogUnlimited => Some("sysctl.kernel.printk_ratelimit=0"),
             Self::Daemon
             | Self::Devices
             | Self::WorldTrust
@@ -182,6 +193,7 @@ impl Fitting {
             | Self::ShortPeriods
             | Self::Console
             | Self::JournalOnTheConsole
+            | Self::KernelLogUnlimited
             | Self::Daemon
             | Self::Devices
             | Self::WorldTrust
@@ -204,9 +216,10 @@ impl Fitting {
 /// world's key and clock, which every machine asks, the directory the
 /// operator's files are placed from, there where a test places none, the
 /// test's line where `atomos-init` reads it, and no policy of the machine's.
-pub const ALWAYS: [Fitting; 7] = [
+pub const ALWAYS: [Fitting; 8] = [
     Fitting::Console,
     Fitting::JournalOnTheConsole,
+    Fitting::KernelLogUnlimited,
     Fitting::Daemon,
     Fitting::WorldTrust,
     Fitting::Fixtures,
@@ -513,9 +526,9 @@ mod tests {
     /// Verifies: REQ-TESTIMAGE-2. Technique: decision-table. Oracle: specification.
     ///
     /// Every rule of the two switches a test asks for; the parameters are
-    /// the ones Q-184 and Q-230 name, in the order the line has always had
-    /// them. The long run's short periods (Q-266) are no word of the line:
-    /// they are the keyring's configuration, in the layer.
+    /// the ones Q-184, Q-230 and roadmap M4.97 name, in the order the line
+    /// has always had them. The long run's short periods (Q-266) are no
+    /// word of the line: they are the keyring's configuration, in the layer.
     #[test]
     fn the_command_line_adds_exactly_the_fittings_asked_for() {
         let image = "atomos.upper_size=50% roothash=x";
@@ -533,7 +546,10 @@ mod tests {
             let line = fitting.command_line(image);
             assert_eq!(
                 line,
-                format!("{image}{said} console=ttyS0 systemd.journald.forward_to_console=1")
+                format!(
+                    "{image}{said} console=ttyS0 systemd.journald.forward_to_console=1 \
+                     sysctl.kernel.printk_ratelimit=0"
+                )
             );
             assert!(fitted_for_a_test(&line), "{line}");
             // A virtual machine's consoles are the test's one console.
@@ -553,20 +569,21 @@ mod tests {
             Fitting::Breaking => 0,
             Fitting::Console => 1,
             Fitting::JournalOnTheConsole => 2,
-            Fitting::Daemon => 3,
-            Fitting::Devices => 4,
-            Fitting::WorldTrust => 5,
-            Fitting::ShortPeriods => 6,
-            Fitting::UpdatesSaid => 7,
-            Fitting::VaultOpenedLate => 8,
-            Fitting::Vault => 9,
-            Fitting::Radios => 10,
-            Fitting::SetupStandIn => 11,
-            Fitting::Laid => 12,
-            Fitting::Fixtures => 13,
-            Fitting::Measured => 14,
-            Fitting::CommandLine => 15,
-            Fitting::Policy => 16,
+            Fitting::KernelLogUnlimited => 3,
+            Fitting::Daemon => 4,
+            Fitting::Devices => 5,
+            Fitting::WorldTrust => 6,
+            Fitting::ShortPeriods => 7,
+            Fitting::UpdatesSaid => 8,
+            Fitting::VaultOpenedLate => 9,
+            Fitting::Vault => 10,
+            Fitting::Radios => 11,
+            Fitting::SetupStandIn => 12,
+            Fitting::Laid => 13,
+            Fitting::Fixtures => 14,
+            Fitting::Measured => 15,
+            Fitting::CommandLine => 16,
+            Fitting::Policy => 17,
         }
     }
 
@@ -640,12 +657,17 @@ mod tests {
             [
                 Fitting::Breaking,
                 Fitting::Console,
-                Fitting::JournalOnTheConsole
+                Fitting::JournalOnTheConsole,
+                Fitting::KernelLogUnlimited
             ]
         );
         assert_eq!(
             TestFitting::alone(b"a daemon").on_the_command_line(),
-            [Fitting::Console, Fitting::JournalOnTheConsole]
+            [
+                Fitting::Console,
+                Fitting::JournalOnTheConsole,
+                Fitting::KernelLogUnlimited
+            ]
         );
         assert!(ALWAYS.iter().all(|fitting| Fitting::ALL.contains(fitting)));
     }
