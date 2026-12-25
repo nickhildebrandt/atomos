@@ -288,6 +288,9 @@ msgstr "Сінхранізавана"
 msgid "Not synchronised"
 msgstr "Не сінхранізавана"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Невядома"
 

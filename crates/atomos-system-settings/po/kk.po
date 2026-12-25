@@ -288,6 +288,9 @@ msgstr "Синхрондалған"
 msgid "Not synchronised"
 msgstr "Синхрондалмаған"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Белгісіз"
 
