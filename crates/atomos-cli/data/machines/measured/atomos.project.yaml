@@ -1,0 +1,22 @@
+# The project of the virtual machine whose services a coverage run
+# measures (roadmap M3.155): that machine alone.
+
+name: measured
+
+sites:
+  - name: lab
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+
+networks:
+  - name: lan
+    internet: none
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: measured
+    instances: one
+plane: measured  # where the atomos Management Plane runs, whole

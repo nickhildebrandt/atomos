@@ -48,6 +48,13 @@
 //! prober, is a line `atomos test` reads its record of the run from; that
 //! line is held here too ([`answer`]).
 //!
+//! ## A service's coverage
+//!
+//! What the daemon answers of a service's code coverage in a coverage run
+//! of `atomos test`, and where the service's runtime writes it, which the
+//! build of a test image tells the service and the daemon reads
+//! ([`coverage`]).
+//!
 //! ## The claims a test selects
 //!
 //! How a test names the claims it selects of a machine: those it says fail
@@ -70,6 +77,7 @@
 
 pub mod answer;
 pub mod clock;
+pub mod coverage;
 pub mod selection;
 
 /// A kind of line the world holds.

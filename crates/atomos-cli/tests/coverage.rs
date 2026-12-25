@@ -58,7 +58,10 @@ fn recorded(at: &Path, lines: &[&str]) -> String {
     let file = at.join("run.json");
     std::fs::write(
         &file,
-        format!("{{\"connections\": [\n  {}\n]}}\n", lines.join(",\n  ")),
+        format!(
+            "{{\"connections\": [\n  {}\n], \"services\": []}}\n",
+            lines.join(",\n  ")
+        ),
     )
     .expect("written");
     file.display().to_string()

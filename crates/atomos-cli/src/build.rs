@@ -599,6 +599,10 @@ pub(crate) struct Made {
     /// configuration the build read names it: what a test of it lays in the
     /// test's layer, and which the image never holds (Q-146).
     pub(crate) sources: Vec<atomos_config::inputs::TestSource>,
+    /// What a coverage run of it measures (decision 0277 §9): its own
+    /// services, and where each file it copies from the project lies on
+    /// it, as the configuration the build read says.
+    pub(crate) measured: crate::testing::measuring::Measured,
 }
 
 /// Keep a build's key material in `kept_in`: the machine's own, then the
@@ -884,6 +888,10 @@ impl Made {
             record: named.record(),
             cached,
             sources: atomos_config::inputs::test_sources(config, place.file(), place.project()),
+            measured: crate::testing::measuring::Measured::of(
+                config,
+                (place.file(), place.project()),
+            ),
         }
     }
 }

@@ -1221,6 +1221,7 @@ mod tests {
     /// What a build that left `lock` made, and nothing else.
     fn made(lock: Option<Lock>) -> crate::build::Made {
         crate::build::Made {
+            measured: crate::testing::measuring::Measured::default(),
             uki: std::path::PathBuf::new(),
             warnings: Vec::new(),
             vault: None,

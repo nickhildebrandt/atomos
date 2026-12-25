@@ -287,8 +287,9 @@ pub enum Command {
 
         /// A report of the test for a CI or an agent to read, as `atomos
         /// test` writes one -- among them `coverage=<file>`, what the run
-        /// saw of the machine's surface. Given again for each; refused
-        /// without `--test`.
+        /// saw of the machine's surface; never `lcov` or `cobertura`, which
+        /// only `atomos test --coverage` writes. Given again for each;
+        /// refused without `--test`.
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
         report: Vec<Report>,
 
@@ -1277,10 +1278,22 @@ pub struct TestArguments {
     /// `tap=<file>` (TAP 14), `events=<file>` (CTRF Stream's JSON lines,
     /// each event as it happens) or `coverage=<file>` (what the run saw of
     /// the machine's surface -- each port of its that took a connection
-    /// while a test of the project's was asked -- for `atomos coverage show
-    /// --record`). Given again for each.
+    /// while a test of the project's was asked -- and, with `--coverage`,
+    /// how much of each service's code ran, for `atomos coverage show
+    /// --record`); and with `--coverage`, `lcov=<file>` (the code that ran,
+    /// an LCOV tracefile) and `cobertura=<file>` (the same as Cobertura's
+    /// XML, which forges read). Given again for each.
     #[arg(long, value_name = "FORMAT=FILE")]
     pub report: Vec<Report>,
+
+    /// A coverage run: the machine's own services measured as they answer
+    /// the tests -- each service's runtime told where to write what of its
+    /// code ran, each stopped once every claim was asked, and how much of
+    /// the project's own files ran said for each, or why no coverage was
+    /// recorded. Only for a machine the test builds from its configuration;
+    /// Node.js is measured, other runtimes not yet. It changes no verdict.
+    #[arg(long)]
+    pub coverage: bool,
 
     /// Leave out what the test does to the machine once every claim held
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
@@ -1678,17 +1691,31 @@ pub enum ReportFormat {
     /// JSON, which `atomos coverage show --record` reads beside the
     /// configuration (decision 0277 §9): `coverage`.
     Coverage,
+    /// A coverage run's code that ran, of the project's own files, as an
+    /// LCOV tracefile (decision 0277 §9): `lcov`.
+    Lcov,
+    /// The same as Cobertura's XML, which the forges' coverage views read:
+    /// `cobertura`.
+    Cobertura,
 }
 
 impl ReportFormat {
     /// Every format, in the order `--help` lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Ctrf,
         Self::Junit,
         Self::Tap,
         Self::Events,
         Self::Coverage,
+        Self::Lcov,
+        Self::Cobertura,
     ];
+
+    /// Whether only a coverage run writes it: the code that ran.
+    #[must_use]
+    pub const fn of_code(self) -> bool {
+        matches!(self, Self::Lcov | Self::Cobertura)
+    }
 
     /// The word `--report` names it by.
     #[must_use]
@@ -1699,6 +1726,8 @@ impl ReportFormat {
             Self::Tap => "tap",
             Self::Events => "events",
             Self::Coverage => "coverage",
+            Self::Lcov => "lcov",
+            Self::Cobertura => "cobertura",
         }
     }
 }

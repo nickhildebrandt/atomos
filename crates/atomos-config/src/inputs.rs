@@ -56,7 +56,7 @@ pub fn check(
     let display = config_path.display().to_string();
 
     for file in &config.files {
-        let resolved = resolve(base, &file.from.value);
+        let resolved = source(config_path, &file.from.value);
         let location = Location {
             line: file.from.defined.line(),
             column: file.from.defined.column(),
@@ -500,6 +500,14 @@ fn unreadable(display: &str, location: Location, path: &Path, error: &std::io::E
             .to_owned(),
     }
     .at()
+}
+
+/// Where the configuration at `config_path` takes the source its `files:`
+/// entry declares, `declared`, from: as the build reads it -- relative to
+/// the configuration's directory, an absolute path as written.
+#[must_use]
+pub fn source(config_path: &Path, declared: &str) -> PathBuf {
+    resolve(directory_of(config_path), declared)
 }
 
 /// Resolve a declared source against the configuration's directory.

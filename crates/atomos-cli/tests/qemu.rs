@@ -98,6 +98,11 @@ mod slot_reads;
 // `atomos coverage show` (decision 0277 §9).
 #[path = "qemu/covered.rs"]
 mod covered;
+// A coverage run: a Node.js service's code measured as the project's test
+// asks it, and why no coverage was recorded of the others (decision 0277
+// §9, roadmap M3.155).
+#[path = "qemu/measured.rs"]
+mod measured;
 
 // A machine started with its real-time clock off, stepped once and slewed
 // after (decision 0207, amended 2026-12-22).

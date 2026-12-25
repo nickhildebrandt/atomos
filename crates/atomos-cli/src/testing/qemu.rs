@@ -722,17 +722,34 @@ impl Running {
         patience: Duration,
         answered: impl Fn(&str) -> bool,
     ) -> Result<String, Error> {
+        let found = |since: &str| since.lines().find(|line| answered(line)).map(str::to_owned);
+        let since = self.told_through(line, patience, &|since| found(since).is_some())?;
+        found(&since).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+    }
+
+    /// Say `line` to its daemon, and wait until the whole lines it says
+    /// after it was said hold what `answered` recognises -- an answer of
+    /// several lines among them: those lines.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::told`].
+    pub(crate) fn told_through(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String, Error> {
         let from = self.said()?.len();
         self.tell(line)?;
-        let found = |said: &str| -> Option<String> {
-            let since = said.get(from..)?;
-            let whole = &since[..since.rfind('\n').map_or(0, |end| end + 1)];
-            whole.lines().find(|line| answered(line)).map(str::to_owned)
+        let since = |said: &str| -> String {
+            let since = said.get(from..).unwrap_or_default();
+            since[..since.rfind('\n').map_or(0, |end| end + 1)].to_owned()
         };
         let said = self.until(&format!("an answer to {line:?}"), patience, |said| {
-            found(said).is_some()
+            answered(&since(said))
         })?;
-        found(&said).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+        Ok(since(&said))
     }
 
     /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line").

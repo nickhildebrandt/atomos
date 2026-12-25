@@ -712,6 +712,10 @@ pub(crate) struct Recording {
     /// What the run saw of each machine's surface: the ports that took a
     /// connection while a test of the project's was asked, by the test.
     surface: RefCell<surface::Record>,
+    /// What a coverage run recorded of the code of every service it
+    /// measured, the project's own files joined over every machine
+    /// (decision 0277 §9): what the LCOV and Cobertura reports say.
+    code: RefCell<atomos_code_coverage::Coverage>,
     streams: RefCell<Vec<stream::Stream>>,
     /// What the streams said of a claim as it was heard, not yet taken into
     /// the record, by its test's id: the entry its last attempt said, and
@@ -782,6 +786,7 @@ impl Recording {
             reports: reports.to_vec(),
             record: RefCell::new(Record::begun(&run, started)),
             surface: RefCell::new(surface::Record::default()),
+            code: RefCell::new(atomos_code_coverage::Coverage::default()),
             streams: RefCell::new(streams),
             pending: RefCell::new(BTreeMap::new()),
             ended: RefCell::new(BTreeSet::new()),
@@ -971,6 +976,25 @@ impl Recording {
         self.written()
     }
 
+    /// `services` a coverage run measured on a machine, taken into the
+    /// coverage record, and `code`, what they ran of the project's files,
+    /// joined to every earlier machine's; every report written again.
+    ///
+    /// # Errors
+    ///
+    /// A report that cannot be written.
+    pub(crate) fn measured(
+        &self,
+        services: Vec<surface::Measured>,
+        code: &atomos_code_coverage::Coverage,
+    ) -> Result<(), Error> {
+        let held = std::mem::take(&mut *self.surface.borrow_mut());
+        *self.surface.borrow_mut() = held.measured(services);
+        let joined = self.code.borrow().join(code);
+        *self.code.borrow_mut() = joined;
+        self.written()
+    }
+
     /// Every report but the event stream, written whole from the record.
     fn written(&self) -> Result<(), Error> {
         let record = self.record.borrow();
@@ -980,6 +1004,18 @@ impl Recording {
                 ReportFormat::Junit => junit::document(&record),
                 ReportFormat::Tap => tap::document(&record),
                 ReportFormat::Coverage => self.surface.borrow().json(),
+                ReportFormat::Lcov => atomos_code_coverage::lcov::tracefile(&self.code.borrow())
+                    .with_context(|| {
+                        format!("writing the lcov report to {}", report.file.display())
+                    })?,
+                ReportFormat::Cobertura => atomos_code_coverage::cobertura::document(
+                    &self.code.borrow(),
+                    atomos_version::STATED,
+                    record.started_ms,
+                )
+                .with_context(|| {
+                    format!("writing the cobertura report to {}", report.file.display())
+                })?,
                 ReportFormat::Events => continue,
             };
             report_written(&report.file, report.format, &text)?;
@@ -1039,6 +1075,22 @@ impl<'a> Recorder<'a> {
     pub(crate) fn connected(&self, connections: Vec<Connection>) -> Result<(), Error> {
         self.recording
             .map_or(Ok(()), |recording| recording.connected(connections))
+    }
+
+    /// `services` a coverage run measured on the machine, and `code`, what
+    /// they ran of the project's files, taken into the record, where a
+    /// report is asked for.
+    ///
+    /// # Errors
+    ///
+    /// A report that cannot be written.
+    pub(crate) fn measured(
+        &self,
+        services: Vec<surface::Measured>,
+        code: &atomos_code_coverage::Coverage,
+    ) -> Result<(), Error> {
+        self.recording
+            .map_or(Ok(()), |recording| recording.measured(services, code))
     }
 
     /// `entries` taken into the record, where a report is asked for.

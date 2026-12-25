@@ -1,0 +1,4 @@
+greeter.service
+coverage greeter.service	/srv/greeter
+/srv/greeter
+/srv/lib

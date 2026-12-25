@@ -65,6 +65,11 @@ pub(crate) enum Command {
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// `coverage <unit>`, and after a tab each place of the project's files:
+    /// the code coverage of a service of the machine's own of its scripts
+    /// there, in a coverage run -- the service stopped, what its runtime
+    /// wrote converted and answered (decision 0277 §9).
+    Coverage(atomos_test_world::coverage::Ask),
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -121,6 +126,9 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             } else {
                 Command::Back(service)
             })
+        }
+        Some((atomos_test_world::coverage::WORD, _)) => {
+            atomos_test_world::coverage::read_ask(line).map(Command::Coverage)
         }
         Some((word, id)) if !id.is_empty() && !id.contains(char::is_whitespace) => {
             let id = id.to_owned();
@@ -195,20 +203,24 @@ mod tests {
     use super::{Command, Service, command};
 
     /// The lines the specification shows, read from it.
-    fn documented() -> Vec<&'static str> {
+    fn documented() -> Vec<String> {
         include_str!("../../../docs/boot/testd.md")
             .lines()
             .skip_while(|line| *line != "### Asked on its line")
             .skip_while(|line| *line != "```")
             .skip(1)
             .take_while(|line| *line != "```")
+            .map(|line| line.replace("<TAB>", "\t"))
             .collect()
     }
 
     #[test]
     fn the_lines_the_specification_shows_are_read_as_what_it_says_they_ask() {
         assert_eq!(
-            documented().into_iter().map(command).collect::<Vec<_>>(),
+            documented()
+                .iter()
+                .map(|line| command(line))
+                .collect::<Vec<_>>(),
             [
                 Some(Command::Round),
                 Some(Command::Breaking),
@@ -230,6 +242,10 @@ mod tests {
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Tracked),
+                Some(Command::Coverage(atomos_test_world::coverage::Ask {
+                    unit: "greeter.service".to_owned(),
+                    places: vec!["/srv/greeter".to_owned()],
+                })),
             ]
         );
     }
@@ -253,6 +269,9 @@ mod tests {
             "touch a",
             "reboot now",
             "tracked now",
+            "coverage",
+            "coverage a.service now",
+            "coverage a.service\tsrv/greeter",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

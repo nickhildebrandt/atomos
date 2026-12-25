@@ -1,16 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a run of `atomos test` saw of the surface, which only the run can
-//! see: each declared port that took a connection while one of the
-//! project's tests was asked, by the test. `atomos test --report
+//! What a run of `atomos test` saw, which only the run can see: each
+//! declared port that took a connection while one of the project's tests
+//! was asked, by the test; and, in a coverage run (`--coverage`), how much
+//! of each service's own code ran, or why no coverage was recorded of it
+//! (decision 0277 §9, roadmap M3.155). `atomos test --report
 //! coverage=<file>` writes it as JSON; `atomos coverage show --record
 //! <file>` reads it beside the configuration.
 //!
 //! ```json
 //! {"connections": [{"machine": "sensor01", "test": "tests:readings-are-current",
-//!                   "network": "plant", "port": "tcp/8080"}]}
+//!                   "network": "plant", "port": "tcp/8080"}],
+//!  "services": [{"machine": "sensor01", "service": "readings",
+//!                "recorded": {"lines": {"covered": 7, "of": 9},
+//!                             "functions": {"covered": 2, "of": 3}}},
+//!               {"machine": "sensor01", "service": "export",
+//!                "unrecorded": "the service does not exit on SIGTERM"}]}
 //! ```
 //!
+//! A service's coverage counts the lines and functions of the project's own
+//! files that it ran -- those its machine's `files:` entries copy from the
+//! project -- and a service no coverage was recorded of says why, never 0 %.
 //! The file is the run's evidence, not a configuration: no version member
 //! (decision 0082), every member required, no other member taken.
 
@@ -32,11 +42,52 @@ pub struct Connection {
     pub port: Port,
 }
 
-/// Every connection a run saw.
+/// A service of a machine's own, as a coverage run measured it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Measured {
+    /// The machine, by its host name.
+    pub machine: String,
+    /// The service, by its name.
+    pub service: String,
+    /// What was recorded of its code, or why nothing was.
+    #[serde(flatten)]
+    pub outcome: Outcome,
+}
+
+/// What a coverage run recorded of a service's code.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// Of the project's own files it ran: its lines that ran, of those that
+    /// hold code, and its functions called, of those it has.
+    Recorded {
+        /// Lines.
+        lines: Share,
+        /// Functions.
+        functions: Share,
+    },
+    /// Why no coverage was recorded of it: the sentence a person reads
+    /// after "no coverage recorded: ".
+    Unrecorded(String),
+}
+
+/// How many of a kind of thing ran, of how many there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Share {
+    /// How many ran.
+    pub covered: u64,
+    /// Of how many.
+    pub of: u64,
+}
+
+/// Every connection a run saw, and each service it measured.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Record {
     /// Each, once, in order.
     pub connections: Vec<Connection>,
+    /// Each, once, in order: none but in a coverage run.
+    pub services: Vec<Measured>,
 }
 
 /// Why a record could not be read.
@@ -49,9 +100,11 @@ pub enum Error {
         why: String,
     },
     /// A member's value is not of its kind.
-    #[error("the record's connection {index} has {found:?} as its {member}, which is {expected}")]
+    #[error("the record's {list} {index} has {found:?} as its {member}, which is {expected}")]
     Unfit {
-        /// Which connection, counted from 1.
+        /// Whose: `connection` or `service`.
+        list: &'static str,
+        /// Which of them, counted from 1.
         index: usize,
         /// Its member.
         member: &'static str,
@@ -72,16 +125,40 @@ struct Written {
     port: String,
 }
 
-/// The file as it holds the connections.
+/// A service measured, as the file holds it: exactly one of what was
+/// recorded and why nothing was.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenMeasured {
+    machine: String,
+    service: String,
+    #[serde(default)]
+    recorded: Option<WrittenRecorded>,
+    #[serde(default)]
+    unrecorded: Option<String>,
+}
+
+/// What was recorded of a service's code, as the file holds it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenRecorded {
+    lines: Share,
+    functions: Share,
+}
+
+/// The file as it holds the connections and the services.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Whole {
     connections: Vec<Written>,
+    services: Vec<WrittenMeasured>,
 }
 
 /// A record, from the JSON `atomos test` wrote: each machine and network a
 /// name, each test a claim of the project's, each port `tcp/<n>` or
-/// `udp/<n>` -- put in order, each once.
+/// `udp/<n>`; each service a name, with its shares -- none more covered
+/// than there are -- or why none was recorded, said -- put in order, each
+/// once.
 ///
 /// # Errors
 ///
@@ -94,6 +171,7 @@ pub fn read(input: &[u8]) -> Result<Record, Error> {
     let mut connections = Vec::with_capacity(whole.connections.len());
     for (index, written) in (1..).zip(whole.connections) {
         let unfit = |member: &'static str, found: &str, expected: &'static str| Error::Unfit {
+            list: "connection",
             index,
             member,
             found: found.to_owned(),
@@ -124,7 +202,73 @@ pub fn read(input: &[u8]) -> Result<Record, Error> {
     }
     connections.sort();
     connections.dedup();
-    Ok(Record { connections })
+    let mut services = Vec::with_capacity(whole.services.len());
+    for (index, written) in (1..).zip(whole.services) {
+        services.push(measured(index, written)?);
+    }
+    services.sort();
+    services.dedup();
+    Ok(Record {
+        connections,
+        services,
+    })
+}
+
+/// The `index`th service of a record, read from what the file holds.
+fn measured(index: usize, written: WrittenMeasured) -> Result<Measured, Error> {
+    let unfit = |member: &'static str, found: &str, expected: &'static str| Error::Unfit {
+        list: "service",
+        index,
+        member,
+        found: found.to_owned(),
+        expected,
+    };
+    if !named(&written.machine) {
+        return Err(unfit("machine", &written.machine, "a machine's name"));
+    }
+    if !named(&written.service) {
+        return Err(unfit("service", &written.service, "a service's name"));
+    }
+    let outcome = match (written.recorded, written.unrecorded) {
+        (Some(WrittenRecorded { lines, functions }), None) => {
+            for (member, share) in [("lines", lines), ("functions", functions)] {
+                if share.covered > share.of {
+                    return Err(unfit(
+                        member,
+                        &format!("{} of {}", share.covered, share.of),
+                        "no more covered than there are",
+                    ));
+                }
+            }
+            Outcome::Recorded { lines, functions }
+        }
+        (None, Some(why)) if !why.trim().is_empty() && !why.contains(['\n', '\r']) => {
+            Outcome::Unrecorded(why)
+        }
+        (None, Some(why)) => {
+            return Err(unfit(
+                "unrecorded",
+                &why,
+                "a sentence that says why, on one line",
+            ));
+        }
+        (recorded, _) => {
+            return Err(unfit(
+                if recorded.is_some() {
+                    "unrecorded"
+                } else {
+                    "recorded"
+                },
+                "",
+                "exactly one of recorded and unrecorded",
+            ));
+        }
+    };
+    Ok(Measured {
+        machine: written.machine,
+        service: written.service,
+        outcome,
+    })
 }
 
 impl Record {
@@ -148,6 +292,26 @@ impl Record {
         self.connections.sort();
         self.connections.dedup();
         self
+    }
+
+    /// The record with `services` added: what a coverage run that tests
+    /// several machines takes in as each machine's services are measured.
+    #[must_use]
+    pub fn measured(mut self, services: Vec<Measured>) -> Self {
+        self.services.extend(services);
+        self.services.sort();
+        self.services.dedup();
+        self
+    }
+
+    /// What the run measured of `machine`'s service `service`, where it
+    /// measured it.
+    #[must_use]
+    pub fn of_service(&self, machine: &str, service: &str) -> Option<&Outcome> {
+        self.services
+            .iter()
+            .find(|measured| measured.machine == machine && measured.service == service)
+            .map(|measured| &measured.outcome)
     }
 }
 

@@ -654,6 +654,7 @@ fn a_run_s_connections_reach_their_port_and_take_its_proposal_away() {
             },
             gone.clone(),
         ],
+        services: Vec::new(),
     };
     assert_eq!(coverage.uncounted(&record), [&gone]);
     let seen = coverage.with(&record);
@@ -672,12 +673,13 @@ fn a_record_is_read_as_it_is_written_put_in_order_each_once() {
             connection("pages", "lab", Port::udp(5683)),
             connection("pages", "home", Port::tcp(80)),
         ],
+        services: Vec::new(),
     };
     let read = record::read(record.json().as_bytes()).expect("read");
     let mut sorted = record.connections.clone();
     sorted.sort();
     assert_eq!(read.connections, sorted);
-    let documented = br#"{"connections": [{"machine": "sensor01", "test": "tests:readings-are-current", "network": "plant", "port": "tcp/8080"}, {"machine": "sensor01", "test": "tests:readings-are-current", "network": "plant", "port": "tcp/8080"}]}"#;
+    let documented = br#"{"connections": [{"machine": "sensor01", "test": "tests:readings-are-current", "network": "plant", "port": "tcp/8080"}, {"machine": "sensor01", "test": "tests:readings-are-current", "network": "plant", "port": "tcp/8080"}], "services": []}"#;
     let read = record::read(documented).expect("read");
     assert_eq!(read.connections.len(), 1);
     assert_eq!(read.connections[0].port, Port::tcp(8080));
@@ -689,14 +691,14 @@ fn a_record_is_read_as_it_is_written_put_in_order_each_once() {
         read.json(),
         "{\n  \"connections\": [\n    {\n      \"machine\": \"sensor01\",\n      \"test\": \
          \"tests:readings-are-current\",\n      \"network\": \"plant\",\n      \"port\": \
-         \"tcp/8080\"\n    }\n  ]\n}\n"
+         \"tcp/8080\"\n    }\n  ],\n  \"services\": []\n}\n"
     );
     assert_eq!(
         read.connections[0].test,
         atomos_config::expectations::operators_test("readings-are-current")
     );
     assert_eq!(
-        record::read(b"{\"connections\": []}").expect("read"),
+        record::read(b"{\"connections\": [], \"services\": []}").expect("read"),
         Record::default()
     );
     // Joined machine by machine, as a command that tests several writes
@@ -721,7 +723,7 @@ fn a_record_that_is_not_one_is_refused_naming_what_is_wrong() {
     // Technique: one equivalence partition per refusal -- not JSON, a
     // member unknown or missing, and each value not of its kind. Oracle:
     // the record's documented form, and the member each refusal names.
-    let one = |members: &str| format!("{{\"connections\": [{{{members}}}]}}");
+    let one = |members: &str| format!("{{\"connections\": [{{{members}}}], \"services\": []}}");
     let fine = "\"machine\": \"gw\", \"test\": \"tests:t\", \"network\": \"home\", \"port\": \
                 \"tcp/80\"";
     assert!(matches!(
@@ -733,7 +735,7 @@ fn a_record_that_is_not_one_is_refused_naming_what_is_wrong() {
         Err(record::Error::Malformed { .. })
     ));
     assert!(matches!(
-        record::read(b"{\"connections\": [{\"machine\": \"gw\"}]}"),
+        record::read(b"{\"connections\": [{\"machine\": \"gw\"}], \"services\": []}"),
         Err(record::Error::Malformed { .. })
     ));
     for (member, bad) in [
@@ -752,9 +754,108 @@ fn a_record_that_is_not_one_is_refused_naming_what_is_wrong() {
         );
         let error = record::read(one(&members).as_bytes()).expect_err(member);
         assert!(
-            matches!(&error, record::Error::Unfit { index: 1, member: named, .. } if *named == member),
+            matches!(&error, record::Error::Unfit { list: "connection", index: 1, member: named, .. } if *named == member),
             "{member}: {}",
             atomos_error::said(&error)
         );
     }
+}
+
+#[test]
+fn a_coverage_run_s_services_are_read_as_written_each_with_its_shares_or_why_none() {
+    // Decision 0277 §9, roadmap M3.155. Technique: the record's documented
+    // example (the module's), a round trip through the writer, and the join
+    // of two machines' services. Oracle: the documented form -- a service's
+    // shares, or the sentence that says why no coverage was recorded,
+    // never a share of 0.
+    let documented = br#"{"connections": [],
+        "services": [{"machine": "sensor01", "service": "readings",
+                      "recorded": {"lines": {"covered": 7, "of": 9},
+                                   "functions": {"covered": 2, "of": 3}}},
+                     {"machine": "sensor01", "service": "export",
+                      "unrecorded": "the service does not exit on SIGTERM"}]}"#;
+    let read = record::read(documented).expect("read");
+    let recorded = record::Outcome::Recorded {
+        lines: record::Share { covered: 7, of: 9 },
+        functions: record::Share { covered: 2, of: 3 },
+    };
+    assert_eq!(read.of_service("sensor01", "readings"), Some(&recorded));
+    assert_eq!(
+        read.of_service("sensor01", "export"),
+        Some(&record::Outcome::Unrecorded(
+            "the service does not exit on SIGTERM".to_owned()
+        ))
+    );
+    assert_eq!(read.of_service("sensor02", "readings"), None);
+    assert_eq!(
+        record::read(read.json().as_bytes()).expect("read again"),
+        read
+    );
+    assert!(
+        read.json().contains(
+            "\"service\": \"export\",\n      \"unrecorded\": \"the service does not exit on \
+             SIGTERM\""
+        ),
+        "{}",
+        read.json()
+    );
+    let joined = Record::default().measured(vec![read.services[1].clone()]);
+    let joined = joined.measured(read.services.clone());
+    assert_eq!(joined.services, read.services, "each once, in order");
+}
+
+#[test]
+fn a_service_measured_that_is_not_one_is_refused_naming_what_is_wrong() {
+    // Technique: one equivalence partition per refusal of a service: its
+    // names, more covered than there are, both outcomes or neither, a
+    // reason empty or on two lines, a member unknown. Oracle: the record's
+    // documented form, and the member each refusal names.
+    let one = |members: &str| format!("{{\"connections\": [], \"services\": [{{{members}}}]}}");
+    let named = "\"machine\": \"gw\", \"service\": \"pages\"";
+    let recorded = "\"recorded\": {\"lines\": {\"covered\": 1, \"of\": 2}, \"functions\": \
+                    {\"covered\": 0, \"of\": 0}}";
+    let unrecorded = "\"unrecorded\": \"Python is not measured yet\"";
+    for (member, members) in [
+        (
+            "machine",
+            format!("\"machine\": \"Gw\", \"service\": \"pages\", {unrecorded}"),
+        ),
+        (
+            "service",
+            format!("\"machine\": \"gw\", \"service\": \"-\", {unrecorded}"),
+        ),
+        (
+            "lines",
+            format!(
+                "{named}, {}",
+                recorded.replace("\"covered\": 1", "\"covered\": 3")
+            ),
+        ),
+        (
+            "functions",
+            format!(
+                "{named}, {}",
+                recorded.replace("\"covered\": 0", "\"covered\": 1")
+            ),
+        ),
+        ("unrecorded", format!("{named}, {recorded}, {unrecorded}")),
+        ("recorded", named.to_owned()),
+        ("unrecorded", format!("{named}, \"unrecorded\": \" \"")),
+        ("unrecorded", format!("{named}, \"unrecorded\": \"a\\nb\"")),
+    ] {
+        let error = record::read(one(&members).as_bytes()).expect_err(&members);
+        assert!(
+            matches!(&error, record::Error::Unfit { list: "service", index: 1, member: refused, .. } if *refused == member),
+            "{member}: {}",
+            atomos_error::said(&error)
+        );
+    }
+    assert!(matches!(
+        record::read(one(&format!("{named}, {unrecorded}, \"percent\": 0")).as_bytes()),
+        Err(record::Error::Malformed { .. })
+    ));
+    assert!(matches!(
+        record::read(b"{\"connections\": []}"),
+        Err(record::Error::Malformed { .. })
+    ));
 }

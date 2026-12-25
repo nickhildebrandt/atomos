@@ -51,6 +51,7 @@ mod asked;
 mod breaking;
 mod claim;
 mod confinement;
+mod coverage;
 mod desktop;
 mod dhcp;
 mod disc;
@@ -215,6 +216,10 @@ fn main() -> ExitCode {
         // How full the connection table is, around a flood (measurement
         // 0097).
         asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
+        // A service's code coverage, at the end of a coverage run: the
+        // service stopped, and what its runtime wrote answered (decision
+        // 0277 §9). Said whole, a line of the answer each.
+        asked::Command::Coverage(ask) => println!("{}", coverage::answer(&ask)),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),

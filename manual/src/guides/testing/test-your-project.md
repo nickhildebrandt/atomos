@@ -87,6 +87,42 @@ port 23 is closed on the router's LAN, as a run wrote it (its project in
 What each field and each outcome means, in each format, is explained in
 [the test record and its reports](../../concepts/the-test-record.md).
 
+## Measure your code
+
+Add `--coverage` to measure the code of your services as your tests ask
+them, and `--report lcov=coverage.info` or `--report cobertura=coverage.xml`
+to write it for your forge's coverage view: the lines and functions of your
+project's own files that ran -- the files your machine's `files:` entries
+copy from the project, each by its path in the project. Measured or not,
+the run passes or fails as without it: how much ran holds nothing back. A
+coverage run leaves out the two disturbances that start your machine again,
+`reset` and `reboot`, as each would lose what ran before it, and says so:
+run once more without `--coverage` for their claims.
+
+The image the run boots tells each service where its runtime writes what
+ran. Once every claim was asked, each service is stopped -- runtimes write
+as their process exits -- and what it wrote is read. A service of which
+nothing was recorded says why, never 0 %:
+
+- A **Node.js** service is measured where it exits on `SIGTERM`, as a
+  service's graceful stop should: a handler of its own that ends the
+  process, `process.on('SIGTERM', () => process.exit(0))`. Without one,
+  Node.js writes nothing, and the run says the service does not exit on
+  `SIGTERM`.
+- A **Python** or a **Java** service is not measured yet.
+- What cannot be measured is said so: **compiled software atomos does not
+  build** -- a Debian or a vendor's package -- which carries no counters; a
+  **binary without its source** or a **foreign image**, whose code is
+  addresses, never lines; **a browser's code** without a bundle built to be
+  measured, which runs in the browser, not in your service; and **a
+  workload in k3s**, which the run does not reach yet.
+
+With `--report coverage=coverage.json` each service's share is in the
+coverage record, and `atomos coverage show --record coverage.json` shows it
+beside the surface your tests reach and the claims atomos asks of it. The
+reports are explained in [the test record and its
+reports](../../concepts/the-test-record.md#the-reports).
+
 ## Read what failed
 
 A claim that did not hold is a test whose `status` is `failed`. Its
@@ -106,7 +142,9 @@ claim cannot be asked alone yet.
 ## Verify
 
 The run ends with `Test passed` for each machine, the command exits with 0,
-and the CTRF report's summary counts no failed test.
+and the CTRF report's summary counts no failed test. In a coverage run, each
+service is said in the summary of its machine's code, with its share or why
+no coverage was recorded.
 
 ## Related
 

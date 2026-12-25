@@ -1,0 +1,47 @@
+# A virtual machine with three services of its operator's, which a coverage
+# run measures (decision 0277 §9, roadmap M3.155): a Node.js service the
+# project's test asks over HTTP and that exits on SIGTERM; a Node.js
+# service that does not, whose coverage Node.js never writes; and socat,
+# Debian's, compiled software atomos does not build. Node.js runs without
+# its compiler (`--jitless`): the baseline's MemoryDenyWriteExecute leaves
+# it no page both writable and executable, and the interpreter needs none.
+
+target: vm
+
+networks:
+  - network: lan
+    role: consumer
+    address: dhcp
+    socket: pci-0000:00:10.0
+    tagged: false
+
+files:
+  - from: greeter.js
+    to: /srv/greeter/server.js
+  - from: stubborn.js
+    to: /srv/stubborn/server.js
+
+services:
+  - name: greeter
+    package: nodejs
+    command: [/usr/bin/node, --jitless, /srv/greeter/server.js]
+    speaks: [tcp/8080]
+    reachable_from: [lan]
+  - name: stubborn
+    package: nodejs
+    command: [/usr/bin/node, --jitless, /srv/stubborn/server.js]
+  - name: answers
+    package: socat
+    command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
+    speaks: [tcp/8081]
+    reachable_from: [lan]
+
+# The project's test of the greeter: the one request whose path through
+# greeter.js is known, `/hello`, never `/never`.
+tests:
+  - name: greets
+    http: http://measured:8080/hello
+    contains: hello prober
+    from: lan
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it

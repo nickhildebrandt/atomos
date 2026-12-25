@@ -1,0 +1,2 @@
+stubborn.service
+TESTD coverage stubborn.service unrecorded	the service does not exit on SIGTERM
