@@ -470,6 +470,10 @@ fn an_account_the_image_already_has_is_refused_by_name() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_file_with_a_line_that_is_no_entry_is_refused_and_left_as_it_was() {
     // A line cut short that begins with the name would hide the account the
     // module looks for, and a second `ada` would be appended after it.
@@ -585,6 +589,10 @@ fn a_group_a_package_creates_names_the_package_when_it_did_not_come() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
     // Service ids are 100 to 999, which is a range a machine can genuinely
     // run out of -- a few hundred services and every one of them wanting an
@@ -605,6 +613,10 @@ fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_group_range_with_nothing_left_in_it_is_said_though_a_user_id_is_free() {
     // The user's id is free, but every service group id is taken: the
     // account's group has none to get, and the refusal names the groups.
@@ -653,6 +665,10 @@ fn a_group_id_that_is_taken_is_not_handed_out_twice() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_file_that_does_not_end_in_a_newline_still_gets_its_line() {
     // A last line without a newline is a file somebody edited by hand, and an
     // account appended to it would otherwise land on the end of somebody
@@ -672,12 +688,18 @@ fn a_file_that_does_not_end_in_a_newline_still_gets_its_line() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_that_refuses_the_write_says_which_file() {
     // /etc as a symbolic link is what a package would have to ship for an
     // account to be written somewhere else, and it is refused rather than
     // followed.
     let mut rootfs = Rootfs::new();
-    rootfs.link("/etc", "usr/etc").expect("a link");
+    rootfs
+        .undergo(&[], vec![("etc".to_owned(), Entry::symlink("usr/etc"))])
+        .expect("laid as a package lays it");
 
     let error =
         account::install(&mut rootfs, &Account::person("ada")).expect_err("nothing can be written");

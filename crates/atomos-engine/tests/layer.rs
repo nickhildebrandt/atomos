@@ -11,9 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::layer;
 use atomos_modulekit::packages::Built;
-use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, UnitGrant};
 
 /// An image with something already in it, as a laid root would be.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn before() -> Rootfs {
     Rootfs::seeded(
         [
@@ -139,6 +143,205 @@ fn the_packages_a_step_noted_are_noted_again_when_its_layer_is_applied() {
     );
 }
 
+/// Requirement: archreview-r16 R16-5 -- a step from the cache leaves the
+/// image's record of units as the step that ran left it: what the unit
+/// builder placed is the builder's again, and what something else changed
+/// after it placed it is not. Technique: state transition over a step that
+/// places a unit and a link, writes beside them, and has the sandbox
+/// change one of its own placings. Oracle: the worked image's record
+/// ([`Rootfs::placed_units`]), which applying the layer reproduces.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn what_the_unit_builder_placed_is_its_record_again_when_its_layer_is_applied() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of a layer's record of units places as the unit builder places \
+                  (ci/owners.tsv)"
+    )]
+    let granted = UnitGrant::issue();
+    let (worked, restored) = round_trip(|image| {
+        image
+            .place_unit(
+                "/etc/systemd/system/thing.service",
+                Entry::file("[Service]\n", 0o644),
+                granted,
+            )
+            .expect("placed");
+        image
+            .place_unit(
+                "/etc/systemd/system/multi-user.target.wants/thing.service",
+                Entry::symlink("../thing.service"),
+                granted,
+            )
+            .expect("placed");
+        image
+            .place_unit(
+                "/etc/systemd/system/other.service",
+                Entry::file("[Service]\n", 0o644),
+                granted,
+            )
+            .expect("placed");
+        image
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system/other.service".to_owned(),
+                    Entry::file("[Service]\nUser=root\n", 0o644),
+                )],
+            )
+            .expect("changed by the sandbox");
+        image.write("/etc/motd", b"new\n", 0o644).expect("written");
+    });
+    same(&worked, &restored);
+    let placed: Vec<&str> = restored.placed_units().keys().map(String::as_str).collect();
+    assert_eq!(
+        placed,
+        [
+            "etc/systemd/system/multi-user.target.wants/thing.service",
+            "etc/systemd/system/thing.service"
+        ]
+    );
+    assert_eq!(restored.placed_units(), worked.placed_units());
+}
+
+/// Requirement: archreview-r16 R16-5 -- a layer says the unit builder
+/// placed only a file or a link in systemd's directories: a mark on a path
+/// taken away, on a directory, or on a file outside them is no layer this
+/// version wrote, refused before anything is put back. Technique: error
+/// guessing over forged layers. Oracle: the layer's format (a placed entry
+/// is a file or a link, kept, in systemd's directories) and
+/// [`layer::apply`]'s contract, which changes nothing for a layer it does
+/// not read.
+#[test]
+fn a_layer_marking_as_placed_what_no_builder_places_is_refused_and_changes_nothing() {
+    const PLACED: u8 = 0x40;
+    const FILE: u8 = 1;
+    const DIRECTORY: u8 = 2;
+    let owned = {
+        let mut tail = Vec::new();
+        tail.extend_from_slice(&0o644u32.to_le_bytes());
+        tail.extend_from_slice(&0u32.to_le_bytes());
+        tail.extend_from_slice(&0u32.to_le_bytes());
+        tail
+    };
+    let mut file = owned.clone();
+    file.extend_from_slice(&1u64.to_le_bytes());
+    file.push(b'x');
+    file.extend_from_slice(&0u64.to_le_bytes());
+    let mut directory = owned;
+    directory.extend_from_slice(&0u64.to_le_bytes());
+    for (path, kind, tail) in [
+        (&b"etc/systemd/system/x.service"[..], PLACED, &[][..]),
+        (
+            b"etc/systemd/system/x.service.d",
+            PLACED | DIRECTORY,
+            &directory,
+        ),
+        (b"etc/thing", PLACED | FILE, &file),
+    ] {
+        let mut image = before();
+        let refused = layer::apply(&mut image, &forged(path, kind, tail))
+            .expect_err("no placing of the builder's");
+        assert!(
+            matches!(&refused, layer::Error::Unusable { why, .. }
+                if why.contains("no file or link in systemd's directories")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(image.take_changes().is_empty(), "nothing put back");
+        assert!(image.placed_units().is_empty());
+    }
+}
+
+/// Requirement: archreview-r16 R16-5 -- a step from the cache that took
+/// back what the unit builder placed takes it back again, as the builder
+/// did, where nothing else may. Technique: state transition -- placed by
+/// one step, taken away by the next, the second's layer applied over the
+/// first's state. Oracle: the worked image, and the record without it.
+#[test]
+fn what_the_unit_builder_took_back_is_taken_back_again_when_its_layer_is_applied() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of a layer's record of units places and takes back as the unit builder \
+                  does (ci/owners.tsv)"
+    )]
+    let granted = UnitGrant::issue();
+    let link = "/etc/systemd/system/multi-user.target.wants/thing.service";
+    let placed = |image: &mut Rootfs| {
+        image
+            .place_unit(link, Entry::symlink("../thing.service"), granted)
+            .expect("placed");
+        image.take_changes();
+    };
+    let mut worked = before();
+    placed(&mut worked);
+    worked.remove_unit(link, granted).expect("taken back");
+    let changed = worked.take_changes();
+    let bytes = layer::encode(&worked, &changed, &changed);
+    let mut restored = before();
+    placed(&mut restored);
+    layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
+    same(&worked, &restored);
+    assert!(restored.placed_units().is_empty());
+}
+
+/// Requirement: archreview-r16 R16-5 (its review's fix round) -- a step
+/// from the cache that took away what a package laid in systemd's
+/// directories -- a link its script made, which the package facility took
+/// back, a unit dpkg took away -- takes it away again, though no module's
+/// removal reaches there. Technique: state transition -- laid by a package,
+/// taken away by the next step, its layer applied over the first state; a
+/// package's unit file, which the builder's grant does not take, taken by
+/// the step's programs. Oracle: the worked image.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn what_a_step_took_away_of_a_package_s_in_systemd_s_directories_goes_again() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of a layer's record of units takes back as the unit builder \
+                  does (ci/owners.tsv)"
+    )]
+    let granted = UnitGrant::issue();
+    let link = "etc/systemd/system/multi-user.target.wants/thing.service";
+    let unit = "usr/lib/systemd/system/gone.service";
+    let laid = |image: &mut Rootfs| {
+        image
+            .undergo(
+                &[],
+                vec![
+                    (
+                        link.to_owned(),
+                        Entry::symlink("/usr/lib/systemd/system/thing.service"),
+                    ),
+                    (unit.to_owned(), Entry::file("[Service]\n", 0o644)),
+                ],
+            )
+            .expect("laid as a package lays it");
+        image.take_changes();
+    };
+    let mut worked = before();
+    laid(&mut worked);
+    worked
+        .remove_unit(&format!("/{link}"), granted)
+        .expect("a script's link, taken back");
+    worked
+        .undergo(&[unit.to_owned()], Vec::new())
+        .expect("dpkg took the package away");
+    let changed = worked.take_changes();
+    let bytes = layer::encode(&worked, &changed, &changed);
+    let mut restored = before();
+    laid(&mut restored);
+    layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
+    same(&worked, &restored);
+    assert!(!restored.exists(&format!("/{link}")) && !restored.exists(&format!("/{unit}")));
+}
+
 #[test]
 fn a_link_that_replaced_a_link_is_restored_over_it() {
     // The case that says why applying a layer is not the same as a module
@@ -192,6 +395,10 @@ fn a_directory_a_step_made_is_a_directory_afterwards() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_hard_link_is_restored_as_a_hard_link() {
     let (worked, restored) = round_trip(|image| {
         image
@@ -488,6 +695,10 @@ fn a_note_no_record_could_name_a_package_by_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
     // Every way a mode enters a tree holds it to the twelve permission bits;
     // one past them is a damaged layer, and packed it would have been written
@@ -515,6 +726,10 @@ fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_layer_is_exactly_as_long_as_was_worked_out_before_it_was_written() {
     // Worked out first so that a few hundred megabytes are written into one
     // buffer of the right size: a file, a link, a directory, an attribute and

@@ -31,6 +31,30 @@
 //! argument §11b makes about the configuration, one level down: a check that a
 //! path stays inside the root can be forgotten at the next call site, and a
 //! handle that cannot leave cannot be forgotten.
+//!
+//! ## systemd's directories are the unit builder's
+//!
+//! A file or a link in a directory systemd reads units, presets or
+//! programs to run at shutdown or sleep from, or runs generators from
+//! ([`atomos_config::schema::in_systemd_s_directories`]), is something
+//! systemd starts, so it is the unit builder's typed record rendered with
+//! the baseline (§12), a package's, or not in the image at all. Every
+//! writer a module calls refuses such a path, and one above it
+//! ([`Rootfs::admits`], [`Error::UnitDirectory`]), and [`Rootfs::remove`]
+//! refuses to take one away; the unit builder's doors,
+//! [`Rootfs::place_unit`] and its kin, take a [`UnitGrant`] the builder
+//! alone holds, and note what it placed in the tree's record of units
+//! ([`Rootfs::placed_units`]), which anything else that changes the path
+//! takes it out of (archreview-r16 R16-5). What the sandbox brings -- a
+//! package's units, and the links its scripts make -- is somebody else's
+//! software's, not a module's decision, and comes in as the package
+//! manager leaves it ([`Rootfs::undergo`]); a package's own tree, which
+//! atomos builds to be installed by the package manager like any other,
+//! holds its units as a package does ([`Rootfs::payload`]). Those doors,
+//! and the two that put back a tree as it was ([`Rootfs::restore`],
+//! [`Rootfs::seeded`]), ask nothing of what they put in, so no module writes
+//! through them: Clippy refuses each but in the files `ci/owners.tsv` grants
+//! it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -116,6 +140,19 @@ impl Entry {
         }
     }
 
+    /// A symbolic link to `target`, owned by root, `0777`: the mode of a link
+    /// is not consulted by anything, and 0777 is what every tool writes and
+    /// what Debian's own links carry.
+    #[must_use]
+    pub fn symlink(target: impl Into<String>) -> Self {
+        Self {
+            content: Content::Symlink(target.into()),
+            mode: 0o777,
+            owner: Owner::ROOT,
+            xattrs: BTreeMap::new(),
+        }
+    }
+
     /// The same entry, owned by somebody else.
     #[must_use]
     pub fn owned_by(mut self, owner: Owner) -> Self {
@@ -190,6 +227,44 @@ pub struct Rootfs {
     /// what is not what it wrote.
     revision: u64,
     revised: BTreeMap<String, u64>,
+
+    /// The unit builder's record of this tree: each path in one of
+    /// systemd's directories at which the builder placed what is there now
+    /// ([`Self::place_unit`]), with the entry it placed. A path changed by
+    /// anything else afterwards -- a module's other write, the sandbox, a
+    /// removal -- leaves it, so the record holds exactly the builder's
+    /// entries the tree still has (archreview-r16 R16-5). Held beside the
+    /// tree, as [`Self::built`] is: nothing a step runs in the sandbox adds
+    /// to it.
+    placed: BTreeMap<String, Entry>,
+
+    /// Whether this is a package's tree ([`Self::payload`]) rather than an
+    /// image: one whose units are the package's own.
+    payload: bool,
+}
+
+/// The grant to write in systemd's directories
+/// ([`atomos_config::schema::in_systemd_s_directories`]): what
+/// [`Rootfs::place_unit`] takes, and what nothing else in a tree writes
+/// there without.
+///
+/// A unit, a drop-in, a link that enables or masks one and a generator's
+/// link are what systemd starts, so each is the unit builder's typed
+/// record rendered with the baseline (§12), or the image does not carry
+/// it. [`Self::issue`] is the one way to a grant, and Clippy refuses it
+/// everywhere but the files `ci/owners.tsv` grants it to -- the unit
+/// builder, and the cache's reader of a layer, which puts back what the
+/// builder placed -- each with an `expect` that says why (§7a rule 17).
+#[derive(Debug, Clone, Copy)]
+pub struct UnitGrant(());
+
+impl UnitGrant {
+    /// A grant: the unit builder's, or the cache's for what the builder
+    /// placed (`ci/owners.tsv`).
+    #[must_use]
+    pub const fn issue() -> Self {
+        Self(())
+    }
 }
 
 /// One tree among all the trees this process holds.
@@ -269,6 +344,19 @@ pub enum Error {
         what: &'static str,
     },
 
+    /// A unit, a drop-in or a link in one of systemd's directories, or a link
+    /// or a file above one, written or taken away other than by the unit
+    /// builder.
+    #[error(
+        "rootfs: {path:?} lies in or above a directory systemd reads units or presets from, or \
+         runs generators or programs from, which is written by the unit builder alone: it \
+         renders each unit with the baseline (§12) and notes it in the image's record of units"
+    )]
+    UnitDirectory {
+        /// The path as the module gave it.
+        path: String,
+    },
+
     /// A hard link to something that is not a file in the image.
     #[error(
         "rootfs: {path:?} is a hard link to {target:?}, which is not a file in the image. \
@@ -290,6 +378,21 @@ impl Rootfs {
         Self::default()
     }
 
+    /// An empty package's tree: what a package atomos builds ships, which
+    /// reaches an image only by the package manager in the sandbox, as
+    /// every package's does ([`Self::undergo`]). Its own units are a
+    /// package's, so systemd's directories are open in it, as they are in
+    /// Debian's packages, and nothing in it is ever the unit builder's.
+    /// Clippy refuses it but where `ci/owners.tsv` grants it: a module that
+    /// held one could write a unit into it and copy it over an image.
+    #[must_use]
+    pub fn payload() -> Self {
+        Self {
+            payload: true,
+            ..Self::default()
+        }
+    }
+
     /// An image that already contains something: a tree read back from the
     /// build sandbox, or a cached step's result put back.
     ///
@@ -299,6 +402,9 @@ impl Rootfs {
     /// else's tar file — and the tree is later written out onto the build
     /// machine as it stands: every name is one the image can hold, nothing is
     /// below a link or a file, and a hard link names a file that is there.
+    /// Nothing else: systemd's directories are open to it, and the tree it
+    /// makes has an empty record of units, so Clippy refuses it but where
+    /// `ci/owners.tsv` grants it ([`Self::undergo`]).
     ///
     /// # Errors
     ///
@@ -341,6 +447,11 @@ impl Rootfs {
             tree: Tree::default(),
             revision: 0,
             revised: BTreeMap::new(),
+            // What a layer or the sandbox brings is no unit of the
+            // builder's: a package's, or a step's put back with its own
+            // record ([`Self::restore_unit`]).
+            placed: BTreeMap::new(),
+            payload: false,
         })
     }
 
@@ -444,11 +555,145 @@ impl Rootfs {
     }
 
     /// A path whose entry is not what it was: a change of the step's, and
-    /// one a [`Mark`] taken before it does not include.
+    /// one a [`Mark`] taken before it does not include -- and no longer what
+    /// the unit builder placed there, unless it is the builder placing it
+    /// ([`Self::place_unit`], which notes it after).
     fn changed(&mut self, key: &str) {
         self.changed.insert(key.to_owned());
         self.revision += 1;
         self.revised.insert(key.to_owned(), self.revision);
+        self.placed.remove(key);
+    }
+
+    /// The unit builder's record of this tree, by the path the image keys
+    /// each entry by: what it placed in systemd's directories
+    /// ([`Self::place_unit`]) that is still there as it placed it.
+    #[must_use]
+    pub fn placed_units(&self) -> &BTreeMap<String, Entry> {
+        &self.placed
+    }
+
+    /// Place `entry` -- a unit, a drop-in, or a link that enables, masks or
+    /// names one, or links a generator -- at `path` in one of systemd's
+    /// directories, and note it in the tree's record of units
+    /// ([`Self::placed_units`]): the one way anything is written there, and
+    /// the unit builder's alone ([`UnitGrant`]).
+    ///
+    /// A file goes as [`Self::put`] puts one; a link as [`Self::link`]
+    /// makes one, in the place of a link that is there, with the mode and
+    /// owner `entry` gives it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] for a path outside systemd's directories, or an
+    /// entry that is neither a file nor a link -- a grant to place a unit
+    /// places nothing else -- and otherwise as [`Self::put`] and
+    /// [`Self::link`].
+    pub fn place_unit(&mut self, path: &str, entry: Entry, _: UnitGrant) -> Result<(), Error> {
+        Self::placeable(path, &entry)?;
+        let placed = entry.clone();
+        let key = if matches!(entry.content, Content::Symlink(_)) {
+            self.link_entry(path, entry)?
+        } else {
+            self.put_entry(path, entry)?
+        };
+        self.placed.insert(key, placed);
+        Ok(())
+    }
+
+    /// Whether `entry` at `path` is what a unit builder places: a file or a
+    /// link, in systemd's directories.
+    fn placeable(path: &str, entry: &Entry) -> Result<(), Error> {
+        let why = if !atomos_config::schema::in_systemd_s_directories(path) {
+            "a path outside systemd's directories: the grant to place a unit places nothing else"
+        } else if matches!(entry.content, Content::Directory | Content::HardLink(_)) {
+            "neither a file nor a link, which are what a unit builder places"
+        } else {
+            return Ok(());
+        };
+        Err(Error::Unusable {
+            path: path.to_owned(),
+            why,
+        })
+    }
+
+    /// Take a path in systemd's directories out of the image, with
+    /// everything under it: [`Self::remove`] for the unit builder, which
+    /// takes back what it placed and the links a package's script made to
+    /// start a unit, and for the cache's layer of a step that did. A
+    /// package's unit or drop-in -- a file the builder did not place -- is
+    /// the package manager's to take away, not the grant's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::remove`]; [`Error::Unusable`] for a path outside
+    /// systemd's directories, and [`Error::UnitDirectory`] where it would
+    /// take a file the builder did not place.
+    pub fn remove_unit(&mut self, path: &str, _: UnitGrant) -> Result<usize, Error> {
+        if !atomos_config::schema::in_systemd_s_directories(path) {
+            return Err(Error::Unusable {
+                path: path.to_owned(),
+                why: "a path outside systemd's directories: the grant to place a unit takes \
+                      away nothing else",
+            });
+        }
+        let key = self.reachable(path)?;
+        if self.doomed(&key).any(|(at, entry)| {
+            matches!(entry.content, Content::File(_) | Content::HardLink(_))
+                && !self.placed.contains_key(at)
+        }) {
+            return Err(Error::UnitDirectory {
+                path: path.to_owned(),
+            });
+        }
+        self.remove_entries(path)
+    }
+
+    /// Put back an entry the unit builder placed, exactly as a step left it,
+    /// and note it in the tree's record of units again: [`Self::restore`]
+    /// for the cache's layer of a step that placed it, which says so.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::restore`]; and [`Error::Unusable`] for a path outside
+    /// systemd's directories, or an entry neither a file nor a link, which
+    /// no builder placed.
+    pub fn restore_unit(&mut self, path: &str, entry: Entry, _: UnitGrant) -> Result<(), Error> {
+        Self::placeable(path, &entry)?;
+        let key = self.restored(path, entry.clone())?;
+        self.placed.insert(key, entry);
+        Ok(())
+    }
+
+    /// Whether a writer of this tree's other than the unit builder may put
+    /// `content` at `path`: not where it is in one of systemd's directories,
+    /// or above one, and `content` is no directory. What is there is the
+    /// unit builder's to write ([`Self::place_unit`]), and a link above one
+    /// -- `/usr/local/lib/systemd` to a directory of the module's -- would
+    /// decide where what systemd reads there is. A directory is no unit, and
+    /// the one a unit's drop-in or a target's links go in is made as a write
+    /// below it makes any directory -- but not over what is there, a unit or
+    /// a link, which it would take away. [`Self::write`], [`Self::put`] and
+    /// [`Self::link`] ask it first; a writer that takes something away
+    /// before it puts the new entry asks it before it takes anything.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnitDirectory`] where it may not.
+    pub fn admits(&self, path: &str, content: &Content) -> Result<(), Error> {
+        if self.payload || !a_unit_s_place(path) {
+            return Ok(());
+        }
+        let over_an_entry = key_of(path)
+            .ok()
+            .and_then(|key| self.entries.get(&key))
+            .is_some_and(|there| !matches!(there.content, Content::Directory));
+        if !matches!(content, Content::Directory) || over_an_entry {
+            return Err(Error::UnitDirectory {
+                path: path.to_owned(),
+            });
+        }
+        Ok(())
     }
 
     /// Everything in the image, in path order, for the packer -- and for a
@@ -544,7 +789,16 @@ impl Rootfs {
     /// As [`Self::write`]. A directory already at the path is refused rather
     /// than replaced: a module that turns a directory into a file has almost
     /// certainly misunderstood what is there.
+    /// A file, a link or a hard link in one of systemd's directories is
+    /// refused ([`Error::UnitDirectory`]): what is there is the unit
+    /// builder's to place ([`Self::place_unit`]).
     pub fn put(&mut self, path: &str, entry: Entry) -> Result<(), Error> {
+        self.admits(path, &entry.content)?;
+        self.put_entry(path, entry).map(drop)
+    }
+
+    /// [`Self::put`] in any directory, answering the key it put `entry` at.
+    fn put_entry(&mut self, path: &str, entry: Entry) -> Result<String, Error> {
         let key = self.reachable(path)?;
         match self.entries.get(&key).map(|existing| &existing.content) {
             // A module that turns a directory into a file has almost certainly
@@ -574,8 +828,8 @@ impl Rootfs {
         }
         self.parents(&key);
         self.wrote(&key);
-        self.entries.insert(key, entry);
-        Ok(())
+        self.entries.insert(key.clone(), entry);
+        Ok(key)
     }
 
     /// What programs did to this tree somewhere else -- in the
@@ -584,10 +838,21 @@ impl Rootfs {
     ///
     /// `gone` names what is not there any more, each path with everything
     /// under it; `kept` is what is at each path the programs left something
-    /// at, a directory before what is in it. Where that is what was there
-    /// already, nothing changes; where it is not, it is a change of the
-    /// step's, and nobody's module's: what somebody else's software produced
-    /// is not something a module decided to write (§12).
+    /// at, a directory before what is in it -- a directory above it that
+    /// neither the tree nor `kept` has is made as [`Self::write`] makes one.
+    /// Where that is what was there already, nothing changes; where it is
+    /// not, it is a change of the step's, and nobody's module's: what
+    /// somebody else's software produced is not something a module decided
+    /// to write (§12).
+    ///
+    /// **Systemd's directories are open to it**, as they are to the package
+    /// manager whose work it puts in: no module writes through it. Clippy
+    /// refuses it but where `ci/owners.tsv` grants it -- the sandbox's
+    /// read-back, the root's unpacking, the build's tools, the cache, the
+    /// package module's emulation of dpkg's filters -- as it refuses the
+    /// tree's other
+    /// doors that ask nothing of what they put in ([`Self::restore`],
+    /// [`Self::seeded`], [`Self::payload`]).
     ///
     /// **A file's other names are as that filesystem keeps them.** The
     /// sandbox's is an overlay, which copies a file up to change it: the name
@@ -631,6 +896,26 @@ impl Rootfs {
             after.insert(path.clone(), Some(entry.clone()));
         }
         self.names_left(&mut after);
+        // A directory above what is kept that neither the tree nor the
+        // record names is made as a write makes one ([`Self::parents`]): a
+        // package's archive need not name the directories it unpacks into.
+        // One the record takes away stays away, and what is kept below it is
+        // refused below. Only a name written as the image writes one implies
+        // any: a badly written one is refused below by its own name, not by
+        // the part above it -- `/` for a name written as a path.
+        let implied: Vec<String> = after
+            .iter()
+            .filter(|(key, entry)| {
+                entry.is_some() && key_of(&format!("/{key}")).is_ok_and(|well| well == **key)
+            })
+            .flat_map(|(key, _)| key.match_indices('/').map(|(at, _)| key[..at].to_owned()))
+            .filter(|ancestor| {
+                !after.contains_key(ancestor) && !self.entries.contains_key(ancestor)
+            })
+            .collect();
+        for ancestor in implied {
+            after.insert(ancestor, Some(Entry::directory(IMPLIED_DIRECTORY_MODE)));
+        }
 
         // Held to what a tree is, before any of it is put in.
         let at = |path: &str| -> Option<&Entry> {
@@ -733,17 +1018,24 @@ impl Rootfs {
     /// legitimately replaced `/etc/localtime` cannot have its own result put
     /// back, because what is there now is the link it wrote.
     ///
-    /// The path is still checked for being one an image can hold.
+    /// The path is still checked for being one an image can hold, and
+    /// nothing else: systemd's directories are open to it, so Clippy refuses
+    /// it but where `ci/owners.tsv` grants it ([`Self::undergo`]).
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] for a path that is not one.
     pub fn restore(&mut self, path: &str, entry: Entry) -> Result<(), Error> {
+        self.restored(path, entry).map(drop)
+    }
+
+    /// [`Self::restore`], answering the key it put `entry` at.
+    fn restored(&mut self, path: &str, entry: Entry) -> Result<String, Error> {
         let key = key_of(path)?;
         self.parents(&key);
         self.changed(&key);
-        self.entries.insert(key, entry);
-        Ok(())
+        self.entries.insert(key.clone(), entry);
+        Ok(key)
     }
 
     /// Make a directory, with the directories above it.
@@ -785,8 +1077,19 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// As [`Self::write`].
+    /// As [`Self::write`]: a link in one of systemd's directories enables,
+    /// masks or names a unit, or runs a generator, and is refused
+    /// ([`Error::UnitDirectory`]).
     pub fn link(&mut self, path: &str, target: &str) -> Result<(), Error> {
+        let entry = Entry::symlink(target);
+        self.admits(path, &entry.content)?;
+        self.link_entry(path, entry).map(drop)
+    }
+
+    /// [`Self::link`] in any directory, the link `entry` -- a
+    /// [`Content::Symlink`] -- with its mode and owner, answering the key it
+    /// made it at.
+    fn link_entry(&mut self, path: &str, entry: Entry) -> Result<String, Error> {
         // The path above the link is checked; the last component is not, for
         // the same reason it is replaced -- on a second build it is this
         // link.
@@ -807,19 +1110,8 @@ impl Rootfs {
         }
         self.parents(&key);
         self.wrote(&key);
-        self.entries.insert(
-            key,
-            Entry {
-                content: Content::Symlink(target.to_owned()),
-                // The mode of a symbolic link is not consulted by anything;
-                // 0777 is what every tool writes and what Debian's own links
-                // carry.
-                mode: 0o777,
-                owner: Owner::ROOT,
-                xattrs: BTreeMap::new(),
-            },
-        );
-        Ok(())
+        self.entries.insert(key.clone(), entry);
+        Ok(key)
     }
 
     /// Read a file the image already has.
@@ -862,24 +1154,48 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// As [`Self::write`].
+    /// As [`Self::write`]; and [`Error::UnitDirectory`] where it would take
+    /// away a file or a link in or above one of systemd's directories --
+    /// what the unit builder placed ([`Self::placed_units`]), a drop-in
+    /// that holds a package's unit to the baseline, or a package's own: a
+    /// mask a package ships (`sudo.service` to `/dev/null`) taken away
+    /// starts what it held back, and a package's drop-in taken away loosens
+    /// its unit. What the builder placed is its own to take back
+    /// ([`Self::remove_unit`]); a package's is the package manager's.
     pub fn remove(&mut self, path: &str) -> Result<usize, Error> {
         let key = self.reachable(path)?;
+        if !self.payload
+            && self.doomed(&key).any(|(at, entry)| {
+                !matches!(entry.content, Content::Directory) && a_unit_s_place(at)
+            })
+        {
+            return Err(Error::UnitDirectory {
+                path: path.to_owned(),
+            });
+        }
+        self.remove_entries(path)
+    }
+
+    /// The entry at `key` and everything under it: the path itself, and then
+    /// everything from `key/` on -- not one scan from `key`, because a
+    /// sibling such as `doc-base` sorts between `doc` and `doc/`, and a scan
+    /// that stopped at it would leave the contents.
+    fn doomed<'tree>(
+        &'tree self,
+        key: &str,
+    ) -> impl Iterator<Item = (&'tree String, &'tree Entry)> {
         let under = format!("{key}/");
-        // The path itself, and then everything from `key/` on: not one scan
-        // from `key`, because a sibling such as `doc-base` sorts between `doc`
-        // and `doc/`, and a scan that stopped at it would leave the contents.
-        let doomed: Vec<String> = self
-            .entries
-            .get_key_value(&key)
-            .into_iter()
-            .chain(
-                self.entries
-                    .range(under.clone()..)
-                    .take_while(|(path, _)| path.starts_with(&under)),
-            )
-            .map(|(path, _)| path.clone())
-            .collect();
+        self.entries.get_key_value(key).into_iter().chain(
+            self.entries
+                .range(under.clone()..)
+                .take_while(move |(path, _)| path.starts_with(&under)),
+        )
+    }
+
+    /// [`Self::remove`], whatever was placed there.
+    fn remove_entries(&mut self, path: &str) -> Result<usize, Error> {
+        let key = self.reachable(path)?;
+        let doomed: Vec<String> = self.doomed(&key).map(|(path, _)| path.clone()).collect();
         for path in &doomed {
             self.entries.remove(path);
             self.wrote(path);
@@ -940,6 +1256,14 @@ impl Rootfs {
             }
         }
     }
+}
+
+/// Whether a file or a link at `path` is in one of systemd's directories or
+/// above one, where only the unit builder writes and only the package
+/// manager lays a package's ([`Rootfs::admits`]).
+fn a_unit_s_place(path: &str) -> bool {
+    atomos_config::schema::in_systemd_s_directories(path)
+        || atomos_config::schema::leads_into_systemd_s_directories(path)
 }
 
 /// The map key for a path a module wrote: absolute in, no leading slash out.

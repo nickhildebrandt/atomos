@@ -565,14 +565,24 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_unit_that_cannot_be_written_says_which_unit() {
     // A tree the unit cannot be written into: `/etc/systemd` as a symbolic
     // link, which is what a package would have to ship for a unit to be
     // written somewhere else -- and is refused rather than followed.
     let mut blocked = Rootfs::new();
     blocked
-        .link("/etc/systemd", "../run/systemd")
-        .expect("a link");
+        .undergo(
+            &[],
+            vec![(
+                "etc/systemd".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("../run/systemd"),
+            )],
+        )
+        .expect("laid as a package lays it");
 
     let error =
         systemd::install(&mut blocked, BUILDER, &plain()).expect_err("nothing can be written");
@@ -592,6 +602,10 @@ fn a_service_that_starts_nothing_is_given_no_start_line() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
     // Each `.wants` directory a file, which a package would have to ship:
     // nothing is linked through it, and each refusal names what it enables.
@@ -599,12 +613,16 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         let mut rootfs = Rootfs::new();
         for target in ["multi-user", "local-fs", "timers"] {
             rootfs
-                .write(
-                    &format!("/etc/systemd/system/{target}.target.wants"),
-                    b"a file",
-                    0o644,
+                .undergo(
+                    &[],
+                    vec![(
+                        format!("/etc/systemd/system/{target}.target.wants")
+                            .trim_start_matches('/')
+                            .to_owned(),
+                        atomos_modulekit::rootfs::Entry::file("a file", 0o644),
+                    )],
                 )
-                .expect("a file");
+                .expect("laid as a package lays it");
         }
         rootfs
     };
@@ -632,10 +650,15 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
     // section asks.
     let mut shipped = blocked();
     shipped
-        .write(
-            "/usr/lib/systemd/system/ssh.service",
-            b"[Install]\nWantedBy=multi-user.target\n",
-            0o644,
+        .undergo(
+            &[],
+            vec![(
+                "usr/lib/systemd/system/ssh.service".to_owned(),
+                atomos_modulekit::rootfs::Entry::file(
+                    "[Install]\nWantedBy=multi-user.target\n",
+                    0o644,
+                ),
+            )],
         )
         .expect("the package's unit");
     let error = systemd::presets::enable(&mut shipped, atomos_modules::ssh::ID, "ssh.service")
@@ -2557,6 +2580,10 @@ fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_mount_that_cannot_be_written_says_which() {
     // A tree where the unit, or the device's drop-in, would go is taken by
     // something else: the refusal names it rather than a mount half written.
@@ -2571,8 +2598,14 @@ fn a_mount_that_cannot_be_written_says_which() {
                 .expect("a directory in the way");
         } else {
             rootfs
-                .write(taken, b"in the way", 0o644)
-                .expect("a file in the way");
+                .undergo(
+                    &[],
+                    vec![(
+                        taken.trim_start_matches('/').to_owned(),
+                        atomos_modulekit::rootfs::Entry::file("in the way", 0o644),
+                    )],
+                )
+                .expect("laid as a package lays it");
         }
         let said = systemd::mount(&mut rootfs, BUILDER, &mount_at("/srv"))
             .expect_err(taken)

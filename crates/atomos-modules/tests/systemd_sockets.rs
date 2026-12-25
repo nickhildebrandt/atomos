@@ -170,6 +170,10 @@ fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     let mut occupied = Rootfs::new();
     occupied
@@ -192,8 +196,14 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     );
     let mut blocked = Rootfs::new();
     blocked
-        .write("/etc/systemd/system/sockets.target.wants", b"", 0o644)
-        .expect("a file");
+        .undergo(
+            &[],
+            vec![(
+                "etc/systemd/system/sockets.target.wants".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("", 0o644),
+            )],
+        )
+        .expect("laid as a package lays it");
     let error = systemd::install(
         &mut blocked,
         atomos_modules::systemd::ID,

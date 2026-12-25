@@ -106,6 +106,8 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
 | `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | enabled, as systemd's script enables them: systemd's own lines in the preset; `systemd-pstore` told to write a panic's record into the journal and take it out of the firmware's store | [`systemd-unit`](../modules/systemd-unit.md), [`health`](../modules/health.md) |
 | every other unit a package ships to be enabled | disabled by the preset's last line, `disable *`: a service runs only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
+| every unit a package's script enabled for every person's service manager (`/etc/systemd/user`: `ssh-agent.socket`, PipeWire's filter chain) | disabled, its link taken back: a unit runs in a session only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
+| `pipewire.socket`, `pipewire-pulse.socket`, `pipewire.service`, `pipewire-pulse.service`, `wireplumber.service` | enabled for every person, by the unit builder, under `/usr/lib/systemd/user`, wherever there is sound: Debian's own links taken back as every package's are | [`media`](../modules/media.md) |
 | every unit `invoke-rc.d` and `deb-systemd-invoke` start | not forbidden: no `/usr/sbin/policy-rc.d` is in the image, which `system:services/no_start_policy` asks; atomos's own forbids them only while dpkg runs in the sandbox (M15.30) | [`apt`](../modules/apt.md) |
 
 ### The boot

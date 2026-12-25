@@ -1054,6 +1054,10 @@ impl Sandbox {
     }
 
     /// [`Sandbox::run`], the programs seeing the tree at `times`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run_at(
         &self,
         image: &mut Rootfs,

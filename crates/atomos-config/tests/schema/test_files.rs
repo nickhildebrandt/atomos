@@ -375,3 +375,22 @@ fn a_project_s_test_of_a_machine_says_its_files_are_the_project_s() {
     assert!(test.in_the_project, "its files are the project file's");
     assert_eq!(test.files[0].from.value, "tests/readings.csv");
 }
+
+/// Requirement: archreview-r16 R16-5 (review finding 3, "and above") -- a
+/// test's file is placed nowhere a copy may not land: above systemd's
+/// directories under `/etc`, which no place of the system's own covers, it
+/// decides what systemd finds below. Technique: error guessing. Oracle:
+/// the copy's refusal of the same place (`files.to`).
+#[test]
+fn a_test_s_file_above_systemd_s_directories_is_refused_as_a_copy_is() {
+    let refused = expect_invalid(&an_import(
+        "      - from: readings.csv\n        to: /etc/systemd\n",
+    ));
+    assert_eq!(refused.field, "tests.files.to");
+    assert!(
+        refused
+            .problem
+            .contains("a place above a directory systemd reads"),
+        "{refused:?}"
+    );
+}

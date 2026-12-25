@@ -25,7 +25,9 @@
 //! Before the paths, the packages atomos built that the step installed
 //! ([`Built`]): what the build's record names each by, which the image holds
 //! beside its tree rather than in it, so a step from the cache has to bring
-//! them back as a step that ran would have noted them.
+//! them back as a step that ran would have noted them. The image's record of
+//! units ([`Rootfs::placed_units`]) is held beside the tree too, and comes
+//! back the same way, by a mark on each path the unit builder placed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
@@ -52,6 +54,15 @@ const HARD_LINK: u8 = 4;
 /// these (§11c), and a step from the cache has to say the same as one that
 /// ran.
 const BY_A_MODULE: u8 = 0x80;
+
+/// Set in an entry's kind when the unit builder placed what is at the path
+/// ([`Rootfs::placed_units`]): a step from the cache puts it back into the
+/// image's record of units, as the step that ran placed it there, and a
+/// layer that sets it on anything but a file or a link in systemd's
+/// directories is refused as
+/// it is read. Read only from what the cache keeps: what the sandbox hands
+/// back notes nothing ([`read_from`]).
+const BY_THE_UNIT_BUILDER: u8 = 0x40;
 
 /// Why a layer could not be read back.
 ///
@@ -261,6 +272,10 @@ fn encoded(
             BY_A_MODULE
         } else {
             0
+        } | if image.placed_units().contains_key(path) {
+            BY_THE_UNIT_BUILDER
+        } else {
+            0
         };
         match image.entries().get(path) {
             None => out.put(&[GONE | mark]),
@@ -324,6 +339,10 @@ pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error
 /// # Errors
 ///
 /// As [`apply`], and [`Error::Unread`] when `from` could not be read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a cached step's result is put back exactly as the step left it, a package's units included, which only the cache does (ci/owners.tsv)"
+)]
 pub fn apply_from(
     image: &mut Rootfs,
     from: impl Read,
@@ -334,20 +353,54 @@ pub fn apply_from(
         gone,
         kept,
         by_module,
+        placed,
     } = read(Reader { from, left: length })?;
     for built in built {
         image.note_built(built);
     }
     for path in gone.iter().rev() {
-        midway(path, image.remove(&absolute(path)))?;
+        // What the unit builder placed and the step took back is the
+        // builder's to take away. What else the step took away in or above
+        // systemd's directories, which no module removes -- a link a
+        // package's script made and the package facility took back, a
+        // package dpkg took away -- goes as the step's programs left it.
+        let removed = if image.placed_units().contains_key(path) {
+            image.remove_unit(&absolute(path), placing())
+        } else {
+            match image.remove(&absolute(path)) {
+                Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. }) => image
+                    .undergo(std::slice::from_ref(path), Vec::new())
+                    .map(|()| 0),
+                removed => removed,
+            }
+        };
+        midway(path, removed)?;
     }
     for (path, entry) in kept {
         // Restored rather than written: this is a state that already existed,
         // and the checks a module's write goes through are about deciding
-        // where to write, which nothing is deciding here.
-        midway(&path, image.restore(&absolute(&path), entry))?;
+        // where to write, which nothing is deciding here. What the unit
+        // builder placed goes back into the image's record of units.
+        let restored = if placed.contains(&path) {
+            image.restore_unit(&absolute(&path), entry, placing())
+        } else {
+            image.restore(&absolute(&path), entry)
+        };
+        midway(&path, restored)?;
     }
     Ok(by_module)
+}
+
+/// The grant to put back what the unit builder placed, for a step from the
+/// cache.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a step from the cache puts back what the unit builder placed into the image's \
+              record of units, as the step that ran placed it (ci/owners.tsv, archreview-r16 \
+              R16-5)"
+)]
+const fn placing() -> atomos_modulekit::rootfs::UnitGrant {
+    atomos_modulekit::rootfs::UnitGrant::issue()
 }
 
 /// What the image made of one path of a layer being put back: refused, it is
@@ -390,6 +443,8 @@ struct Said {
     kept: Vec<(String, Entry)>,
     /// Which of either the step's module wrote itself.
     by_module: BTreeSet<String>,
+    /// Which of the entries the unit builder placed.
+    placed: BTreeSet<String>,
 }
 
 fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
@@ -404,6 +459,7 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         built.push(noted(&mut reader)?);
     }
     let (mut gone, mut kept, mut by_module) = (Vec::new(), Vec::new(), BTreeSet::new());
+    let mut placed = BTreeSet::new();
 
     while !reader.done() {
         let path = reader.string("a path")?;
@@ -416,9 +472,27 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
             });
         }
         let marked = reader.byte("a kind")?;
-        let kind = marked & !BY_A_MODULE;
+        let kind = marked & !(BY_A_MODULE | BY_THE_UNIT_BUILDER);
+        if !matches!(kind, GONE | FILE | DIRECTORY | SYMLINK | HARD_LINK) {
+            return Err(Error::Foreign);
+        }
         if marked & BY_A_MODULE != 0 {
             by_module.insert(path.clone());
+        }
+        if marked & BY_THE_UNIT_BUILDER != 0 {
+            // What the builder places: a file or a link, in systemd's
+            // directories -- asked now, so that nothing is put back first.
+            if !matches!(kind, FILE | SYMLINK)
+                || !atomos_config::schema::in_systemd_s_directories(&path)
+            {
+                return Err(Error::Unusable {
+                    path,
+                    why: "marked as the unit builder's, and no file or link in systemd's \
+                          directories, which are all it places"
+                        .to_owned(),
+                });
+            }
+            placed.insert(path.clone());
         }
         if kind == GONE {
             gone.push(path);
@@ -428,12 +502,12 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         let mode = reader.number("a mode")?;
         let uid = reader.number("an owner")?;
         let gid = reader.number("a group")?;
+        // A kind known above, and not GONE: what is left is a hard link.
         let content = match kind {
             FILE => Content::File(reader.bytes("a file's contents")?),
             DIRECTORY => Content::Directory,
             SYMLINK => Content::Symlink(reader.string("a link's target")?),
-            HARD_LINK => Content::HardLink(reader.string("a link's target")?),
-            _ => return Err(Error::Foreign),
+            _ => Content::HardLink(reader.string("a link's target")?),
         };
 
         let count = reader.count("the attributes")?;
@@ -458,6 +532,7 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         gone,
         kept,
         by_module,
+        placed,
     })
 }
 

@@ -413,6 +413,10 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_that_will_not_take_the_packages_says_so() {
     // `/etc` as a link is the way a tree makes a write land somewhere else,
     // which is what the package module refuses -- and the drivers module says
@@ -423,7 +427,15 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
     image
         .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
         .expect("it says which release it is");
-    image.link("/etc", "usr/etc").expect("a link");
+    image
+        .undergo(
+            &[],
+            vec![(
+                "etc".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("usr/etc"),
+            )],
+        )
+        .expect("laid as a package lays it");
 
     let Err(error) = atomos_modules::drivers::support(
         &mut Build {
@@ -839,6 +851,10 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
     // As the country: the file refused, said, and nothing after it -- no
     // daemon started without its policy.
@@ -851,7 +867,15 @@ fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
     // The image's preset, which the root's step begins before any package
     // is installed.
     image
-        .write(atomos_modules::systemd::presets::PRESET, b"", 0o644)
+        .undergo(
+            &[],
+            vec![(
+                atomos_modules::systemd::presets::PRESET
+                    .trim_start_matches('/')
+                    .to_owned(),
+                atomos_modulekit::rootfs::Entry::file("", 0o644),
+            )],
+        )
         .expect("the image's preset");
     image
         .link("/etc/bluetooth", "../usr/lib/bluetooth")

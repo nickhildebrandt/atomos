@@ -172,6 +172,39 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     );
 }
 
+/// Requirement: archreview-r16 R16-5 (review finding 3, "and above") -- a
+/// file deep in a tree landing above systemd's directories is refused as
+/// one copied alone there, and a directory there is no harm: the tree's
+/// own files below it are held to the rules where they land. Technique:
+/// equivalence partitioning -- a file above, a directory above with a file
+/// beside systemd's directories. Oracle: the copy of one file to the same
+/// place (`files.to`), refused.
+#[test]
+fn a_tree_that_would_land_a_file_above_systemd_s_directories_is_refused() {
+    let ws = Workspace::new("tree-above-systemd");
+    fs::create_dir_all(ws.path().join("over/lib")).expect("create dirs");
+    fs::write(ws.path().join("over/lib/systemd"), "x").expect("write");
+    let invalid = expect_invalid_inputs(&ws.config(
+        "files:\n  - from: ./over\n    to: /usr/local\n    \
+         recursive: true\n    dot_files: false\n",
+    ));
+    assert_eq!(invalid.field, "files.from");
+    assert!(
+        invalid
+            .found
+            .ends_with("would land at /usr/local/lib/systemd"),
+        "{}",
+        invalid.found
+    );
+
+    fs::create_dir_all(ws.path().join("beside/systemd/network")).expect("create dirs");
+    fs::write(ws.path().join("beside/systemd/network/10-lan.network"), "x").expect("write");
+    ws.passes(
+        "files:\n  - from: ./beside\n    to: /etc\n    \
+         recursive: true\n    dot_files: false\n",
+    );
+}
+
 #[test]
 fn a_tree_that_would_land_a_file_of_keys_in_a_home_is_refused() {
     // Decision 0229: a tree copied into ~/.ssh with an authorized_keys in it

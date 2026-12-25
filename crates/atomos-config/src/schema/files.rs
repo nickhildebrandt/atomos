@@ -224,7 +224,7 @@ pub fn parse_mode(value: &str) -> Option<u32> {
 pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
     for file in files {
         validate_source(path, &file.from, "files.from")?;
-        validate_destination(path, &file.to, "files.to")?;
+        validate_destination(path, &file.to, "files.to", !file.is_recursive())?;
         validate_recursion(path, file)?;
         if let Some(replaces) = file
             .replaces_atomos
@@ -256,8 +256,9 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
 }
 
 /// Where a copy goes -- a copy's `to`, and a test's file's (roadmap M3.151),
-/// each its block's `field`: an absolute path, out of the hardening, and no
-/// file of SSH keys in a home.
+/// each its block's `field`: an absolute path, out of the hardening -- and,
+/// for `a_file` rather than a tree, nowhere above systemd's directories --
+/// and no file of SSH keys in a home.
 ///
 /// # Errors
 ///
@@ -266,9 +267,15 @@ pub(super) fn validate_destination(
     path: &str,
     to: &Spanned<String>,
     field: &str,
+    a_file: bool,
 ) -> Result<(), Error> {
     super::validate_absolute_path(path, to, field)?;
-    if let Some(place) = where_the_hardening_lives(&to.value) {
+    let landing = if a_file {
+        where_no_file_lands(&to.value)
+    } else {
+        where_the_hardening_lives(&to.value)
+    };
+    if let Some(place) = landing {
         return Err(out_of_the_hardening(
             path,
             at(to),
@@ -318,9 +325,21 @@ pub(crate) struct HardeningPlace {
     pub(crate) place: &'static str,
     /// What reads it, and how that turns a copy into a switch.
     pub(crate) read_by: &'static str,
-    /// The field a configuration says what is wanted there with, when there is
-    /// one.
-    pub(crate) instead: Option<&'static str>,
+    /// What a configuration writes instead.
+    pub(crate) instead: Instead,
+}
+
+/// What a configuration writes instead of a copy into a place the
+/// hardening lives.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Instead {
+    /// Nothing yet: what a machine legitimately needs there becomes a field
+    /// of the module that owns the place.
+    Unwritten,
+    /// The field that says what is wanted there.
+    Field(&'static str),
+    /// What is written instead, said whole: a field and how it is used.
+    Said(&'static str),
 }
 
 /// Every directory systemd reads units from, in an image: the ones its own
@@ -347,6 +366,109 @@ pub const UNIT_DIRECTORIES: &[&str] = &[
     "/usr/share/systemd/user",
 ];
 
+/// Every directory systemd runs generators from, in an image: a system
+/// manager's and a person's, those under `/usr/local` and `/lib` included,
+/// and those of the generators of the managers' environment
+/// (systemd.generator(7), systemd.environment-generator(7)). A generator
+/// runs at every start and every reload, before any unit is loaded --
+/// a system manager's as root -- and what it writes is a unit, or the
+/// environment every unit starts in: a link here is a unit's writer as much
+/// as a file in [`UNIT_DIRECTORIES`] is a unit.
+pub const GENERATOR_DIRECTORIES: &[&str] = &[
+    "/etc/systemd/system-generators",
+    "/usr/local/lib/systemd/system-generators",
+    "/usr/lib/systemd/system-generators",
+    "/lib/systemd/system-generators",
+    "/etc/systemd/user-generators",
+    "/usr/local/lib/systemd/user-generators",
+    "/usr/lib/systemd/user-generators",
+    "/lib/systemd/user-generators",
+    "/etc/systemd/system-environment-generators",
+    "/usr/local/lib/systemd/system-environment-generators",
+    "/usr/lib/systemd/system-environment-generators",
+    "/lib/systemd/system-environment-generators",
+    "/etc/systemd/user-environment-generators",
+    "/usr/local/lib/systemd/user-environment-generators",
+    "/usr/lib/systemd/user-environment-generators",
+    "/lib/systemd/user-environment-generators",
+];
+
+/// Every directory systemd reads presets from, in an image: a system
+/// manager's and a person's (systemd.preset(5)). `systemctl preset` and
+/// `preset-all` enable what an `enable` line there names -- a package's
+/// script asks for it as it installs, and systemd applies them all at a
+/// first boot, which an image's empty `/etc/machine-id` says this is not
+/// (machine-id(5)) and a machine whose identity is made again would be --
+/// so a preset is a link that enables a unit, written later and in no
+/// build's record.
+pub const PRESET_DIRECTORIES: &[&str] = &[
+    "/etc/systemd/system-preset",
+    "/usr/local/lib/systemd/system-preset",
+    "/usr/lib/systemd/system-preset",
+    "/lib/systemd/system-preset",
+    "/etc/systemd/user-preset",
+    "/usr/local/lib/systemd/user-preset",
+    "/usr/lib/systemd/user-preset",
+    "/lib/systemd/user-preset",
+];
+
+/// Every directory systemd runs programs from at shutdown or around sleep,
+/// in an image (systemd-shutdown(8), systemd-suspend.service(8)): each runs
+/// as root, outside every unit and so without the baseline, as a generator
+/// does.
+pub const SHUTDOWN_AND_SLEEP_DIRECTORIES: &[&str] = &[
+    "/etc/systemd/system-shutdown",
+    "/usr/local/lib/systemd/system-shutdown",
+    "/usr/lib/systemd/system-shutdown",
+    "/lib/systemd/system-shutdown",
+    "/etc/systemd/system-sleep",
+    "/usr/local/lib/systemd/system-sleep",
+    "/usr/lib/systemd/system-sleep",
+    "/lib/systemd/system-sleep",
+];
+
+/// Whether `path` -- absolute, or as an image keys it, without its leading
+/// slash -- is in, or is, one of systemd's directories: one it reads units
+/// from ([`UNIT_DIRECTORIES`]), runs generators from
+/// ([`GENERATOR_DIRECTORIES`]), reads presets from
+/// ([`PRESET_DIRECTORIES`]) or runs programs from at shutdown or around
+/// sleep ([`SHUTDOWN_AND_SLEEP_DIRECTORIES`]). What the build's tree keeps
+/// for the unit builder alone: anything else that wrote there would start
+/// something without the baseline (§12).
+#[must_use]
+pub fn in_systemd_s_directories(path: &str) -> bool {
+    let path = path.trim_start_matches('/');
+    systemd_s_directories().any(|directory| {
+        path.strip_prefix(directory)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    })
+}
+
+/// Whether `path` -- absolute, or as an image keys it -- is a directory
+/// above one of systemd's directories ([`in_systemd_s_directories`]):
+/// `/usr/lib`, `/etc/systemd`, `/lib`. A link or a file there decides where
+/// what systemd reads from below it is, so it is kept as one of them is.
+#[must_use]
+pub fn leads_into_systemd_s_directories(path: &str) -> bool {
+    let path = path.trim_start_matches('/');
+    !path.is_empty()
+        && systemd_s_directories().any(|directory| {
+            directory
+                .strip_prefix(path)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+}
+
+/// Systemd's directories as an image keys them, without the leading slash.
+fn systemd_s_directories() -> impl Iterator<Item = &'static str> {
+    UNIT_DIRECTORIES
+        .iter()
+        .chain(GENERATOR_DIRECTORIES)
+        .chain(PRESET_DIRECTORIES)
+        .chain(SHUTDOWN_AND_SLEEP_DIRECTORIES)
+        .map(|directory| directory.trim_start_matches('/'))
+}
+
 /// The directories, as a path is under them.
 const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
     (
@@ -355,7 +477,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "/etc/ssh/sshd_config.d",
             read_by: "sshd takes the first value it reads for a setting, so a file that sorts \
                       before atomos's undoes it",
-            instead: Some("ssh"),
+            instead: Instead::Field("ssh"),
         },
     ),
     (
@@ -369,7 +491,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a sysctl.d directory",
             read_by: "sysctl takes the last value it reads, so a file that sorts after \
                       atomos's undoes it",
-            instead: None,
+            instead: Instead::Unwritten,
         },
     ),
     (
@@ -383,7 +505,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a modprobe.d directory",
             read_by: "modprobe reads every file there, and runs an `install` line's command \
                       through a shell for the module it names",
-            instead: Some("hardware"),
+            instead: Instead::Field("hardware"),
         },
     ),
     (
@@ -400,7 +522,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a directory udev reads rules from",
             read_by: "udev reads every file there in name order, so a rule after atomos's \
                       grants a graphics card to the person in front again",
-            instead: None,
+            instead: Instead::Unwritten,
         },
     ),
     (
@@ -409,27 +531,60 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a directory systemd reads units from",
             read_by: "systemd starts what it finds there, so a unit is a service without the \
                       baseline and a drop-in can lift the baseline from one that had it",
-            instead: None,
+            instead: Instead::Unwritten,
         },
     ),
     (
-        &[
-            "/etc/systemd/system-generators",
-            "/usr/local/lib/systemd/system-generators",
-            "/usr/lib/systemd/system-generators",
-            "/lib/systemd/system-generators",
-            "/etc/systemd/user-generators",
-            "/usr/local/lib/systemd/user-generators",
-            "/usr/lib/systemd/user-generators",
-        ],
+        GENERATOR_DIRECTORIES,
         HardeningPlace {
             place: "a directory systemd runs generators from",
             read_by: "systemd runs every program there at boot, as root and before any unit, \
                       and what it writes is a unit without the baseline",
-            instead: None,
+            instead: Instead::Unwritten,
+        },
+    ),
+    (
+        PRESET_DIRECTORIES,
+        HardeningPlace {
+            place: "a directory systemd reads presets from",
+            read_by: "`systemctl preset` -- a package's script, a machine's first boot -- \
+                      enables what an `enable` line there names, so it starts a unit no build \
+                      wrote with the baseline",
+            instead: Instead::Said(
+                "A service runs where the configuration declares it: say what is wanted with \
+                 `services` instead, whose unit atomos writes with the baseline and enables",
+            ),
+        },
+    ),
+    (
+        SHUTDOWN_AND_SLEEP_DIRECTORIES,
+        HardeningPlace {
+            place: "a directory systemd runs programs from at shutdown or around sleep",
+            read_by: "systemd runs every program there as root, outside every unit and so \
+                      without the baseline",
+            instead: Instead::Said(
+                "What runs at shutdown or around sleep is a unit's: a unit whose `ExecStop=` \
+                 runs it as the unit stops -- at shutdown, or before sleep for a unit bound to \
+                 `sleep.target` -- written by the unit builder with the baseline. atomos has no \
+                 field for one of a configuration's own yet: what a machine needs there \
+                 becomes a field of the module that owns it",
+            ),
         },
     ),
 ];
+
+/// Above systemd's directories: `/usr/lib/systemd`, `/etc/systemd`, `/lib`
+/// ([`leads_into_systemd_s_directories`]). A file or a link a copy puts
+/// there -- not a directory -- decides where systemd reads from below it.
+const ABOVE_SYSTEMD_S_DIRECTORIES: HardeningPlace = HardeningPlace {
+    place: "a place above a directory systemd reads units, presets or programs from",
+    read_by: "a file or a link there decides what systemd finds below it, so it is one of \
+              those directories as much as what is in them",
+    instead: Instead::Said(
+        "Copy the file somewhere of its own, below a directory that is no ancestor of \
+         systemd's",
+    ),
+};
 
 /// The files that say what is read: one that replaced them could leave out the
 /// directory the hardening is in.
@@ -440,7 +595,7 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
             place: "/etc/ssh/sshd_config",
             read_by: "sshd reads it first, and it is what includes the directory the \
                       hardening is in",
-            instead: Some("ssh"),
+            instead: Instead::Field("ssh"),
         },
     ),
     (
@@ -449,7 +604,7 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
             place: "/etc/sysctl.conf",
             read_by: "sysctl reads it after its directories, so a value in it undoes \
                       atomos's",
-            instead: None,
+            instead: Instead::Unwritten,
         },
     ),
     (
@@ -458,7 +613,7 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
             place: "/etc/udisks2/mount_options.conf",
             read_by: "udisks reads it at every mount, and a list there lets a person mount UDF \
                       read and written, which Q-636 rules out",
-            instead: None,
+            instead: Instead::Unwritten,
         },
     ),
     ("/etc/passwd", ACCOUNTS),
@@ -475,7 +630,7 @@ const ACCOUNTS: HardeningPlace = HardeningPlace {
     place: "the account database",
     read_by: "every login and every program that asks who somebody is reads it, so a copy \
               decides who can log in and as whom",
-    instead: Some("users"),
+    instead: Instead::Field("users"),
 };
 
 /// systemd's own daemons read a `*.conf.d` directory beside their configuration
@@ -484,7 +639,7 @@ const SYSTEMD_CONF_D: HardeningPlace = HardeningPlace {
     place: "a .conf.d directory of systemd's",
     read_by: "systemd and its daemons read every file there in name order, and the last \
               word wins",
-    instead: None,
+    instead: Instead::Unwritten,
 };
 
 /// Where in the image the hardening lives, if `path` is one of those places or
@@ -521,6 +676,18 @@ pub(crate) fn where_the_hardening_lives(path: &str) -> Option<&'static Hardening
         .then_some(&SYSTEMD_CONF_D)
 }
 
+/// [`where_the_hardening_lives`], for a file or a link a copy puts at
+/// `path` rather than a directory: above systemd's directories too
+/// ([`ABOVE_SYSTEMD_S_DIRECTORIES`]), where a directory is no harm and the
+/// tree a copy brings lands in it.
+#[must_use]
+pub(crate) fn where_no_file_lands(path: &str) -> Option<&'static HardeningPlace> {
+    where_the_hardening_lives(path).or_else(|| {
+        leads_into_systemd_s_directories(path.trim_end_matches('/'))
+            .then_some(&ABOVE_SYSTEMD_S_DIRECTORIES)
+    })
+}
+
 /// The refusal for a copy that would land where the hardening lives.
 pub(crate) fn out_of_the_hardening(
     path: &str,
@@ -539,13 +706,14 @@ pub(crate) fn out_of_the_hardening(
         remedy: format!(
             "{}. The hardening has no switch, and a copy there would be one (§12). {}",
             place.read_by,
-            place.instead.map_or_else(
-                || "atomos has no field for what is wanted there yet: what a machine \
-                    legitimately needs in one of these places becomes a field of the module \
-                    that owns it"
+            match place.instead {
+                Instead::Unwritten => "atomos has no field for what is wanted there yet: what a \
+                                       machine legitimately needs in one of these places \
+                                       becomes a field of the module that owns it"
                     .to_owned(),
-                |field| format!("Say what is wanted with `{field}` instead"),
-            )
+                Instead::Field(field) => format!("Say what is wanted with `{field}` instead"),
+                Instead::Said(said) => said.to_owned(),
+            }
         ),
     }
     .at()

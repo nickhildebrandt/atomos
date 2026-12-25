@@ -69,6 +69,24 @@ module writes — `/lib` pointing at `usr/lib`, which is exactly what a Debian
 root filesystem has — and that is a decision the image would be making about
 the build.
 
+A file or a link in one of **systemd's directories** — those it reads units
+and presets from, runs generators from, and runs programs from at shutdown
+or around sleep — or above one, such as `/usr/local/lib/systemd`, is refused
+to every one of these writers, and `remove` takes none away. What is there
+is something systemd starts, so it is the
+[unit module](../modules/systemd-unit.md#only-this-module-writes-a-unit)'s
+typed record rendered with the §12 baseline, or a package's. The unit
+module alone holds the grant `place_unit` takes, and what it places is
+noted in the tree's record of units, which the build's tests hold every unit
+of an image to (archreview-r16 R16-5). What a package ships there comes in
+as the package manager lays it, through the tree's doors that ask nothing of
+what they put in: `undergo` for what the sandbox leaves, `restore` and
+`seeded` for a tree put back as it was, and `payload` for a package's own
+tree. Those four are open to systemd's directories, so no module writes through them:
+Clippy refuses each everywhere but in the files `ci/owners.tsv` grants it —
+the sandbox, the root's unpacking, the cache, the build's tools — and a
+module that wrote a unit through one would have to name itself there.
+
 ## What a step reads
 
 A module is handed the image and the **tree the configuration came with**, and

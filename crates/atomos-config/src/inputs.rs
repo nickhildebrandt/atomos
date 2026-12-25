@@ -440,12 +440,16 @@ fn check_tree(
             }
             // Where it lands: the copy's own place was refused before this,
             // and something deep in the tree landing where the hardening lives
-            // is the same switch, out of sight (Q-099).
+            // is the same switch, out of sight (Q-099) -- a file or a link
+            // above systemd's directories too, where a directory is none.
             let landing =
                 Path::new(&file.to.value).join(child.strip_prefix(root).unwrap_or(&child));
-            if let Some(place) =
-                crate::schema::files::where_the_hardening_lives(&landing.to_string_lossy())
-            {
+            let landing_as = if metadata.is_dir() {
+                crate::schema::files::where_the_hardening_lives
+            } else {
+                crate::schema::files::where_no_file_lands
+            };
+            if let Some(place) = landing_as(&landing.to_string_lossy()) {
                 return Err(crate::schema::files::out_of_the_hardening(
                     display,
                     location,

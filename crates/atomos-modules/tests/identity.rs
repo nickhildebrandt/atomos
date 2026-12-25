@@ -398,6 +398,10 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
             Some(&common::sandboxes::Chooses)
         }
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn run(
             &self,
             image: &mut Rootfs,
@@ -445,6 +449,10 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
             Some(&common::sandboxes::Chooses)
         }
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn run(
             &self,
             image: &mut Rootfs,

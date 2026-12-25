@@ -10,12 +10,17 @@
 use std::collections::BTreeSet;
 
 use atomos_modulekit::preset::{self, Install, Presets};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Rootfs, UnitGrant};
 
 /// One run: the input split at its first nought into a preset file and a
 /// unit's text -- where it has none, the same text both -- the preset read
 /// and said back, the unit's `[Install]` read, and the preset applied to the
-/// unit in an image that holds both.
+/// unit in an image that holds both: a tree open to systemd's directories,
+/// as a package's is, whose links the unit builder's grant makes and takes.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a package's preset and unit are laid as a package's tree lays them, and applied with the unit builder's grant (ci/owners.tsv)"
+)]
 fn exercise(data: &[u8]) {
     let (preset_text, unit_text) = match data.iter().position(|byte| *byte == 0) {
         Some(at) => (&data[..at], &data[at + 1..]),
@@ -33,7 +38,7 @@ fn exercise(data: &[u8]) {
     }
     let install = Install::read(&unit_text);
     let _ = install.links();
-    let mut image = Rootfs::new();
+    let mut image = Rootfs::payload();
     let unit = install
         .alias
         .first()
@@ -58,7 +63,12 @@ fn exercise(data: &[u8]) {
     }
     if let Ok(presets) = Presets::of_image(&image) {
         let _ = presets.verdict(&unit);
-        let _ = preset::apply(&mut image, &presets, &BTreeSet::from([unit]));
+        let _ = preset::apply(
+            &mut image,
+            &presets,
+            &BTreeSet::from([unit]),
+            UnitGrant::issue(),
+        );
     }
 }
 
