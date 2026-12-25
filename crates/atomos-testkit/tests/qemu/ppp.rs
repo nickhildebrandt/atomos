@@ -19,7 +19,7 @@ use atomos_syscall_process::Errno;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::drivers::measured;
+use super::drivers::measured_script;
 use super::{Parts, add_with_its_libraries, disk_guest, machine, reported, uki_of, vm_disk};
 
 /// PPP's modules, below the kernel's `kernel/` directory, in the order
@@ -72,7 +72,7 @@ fn ppp_guest_image(parts: &Parts) -> Vec<u8> {
             .expect("atomos-testd is readable"),
     );
     // Measured in a measured run: the guest runs `atomos-testd`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured_script(parts, &mut fs, "console=ttyS0 panic=1");
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
