@@ -983,8 +983,8 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
 
     struct Essential;
     impl Packages for Essential {
-        fn root(&self) -> Result<Root, Refusal> {
-            Chooses.root()
+        fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+            Chooses.root(variant)
         }
         fn resolve(&self, image: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
             Chooses.resolve(image, names)
@@ -1039,12 +1039,15 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
     }
 
     let mut image = Rootfs::new();
-    atomos_modules::apt::lay(&mut Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &Essential,
-        written: &atomos_modulekit::written::Written::default(),
-    })
+    atomos_modules::apt::lay(
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Essential,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+        Variant::Required,
+    )
     .expect("laid");
     assert!(!image.exists("/etc/systemd/system/timers.target.wants/dpkg-db-backup.timer"));
     assert!(image.exists("/etc/systemd/system/timers.target.wants/fstrim.timer"));
