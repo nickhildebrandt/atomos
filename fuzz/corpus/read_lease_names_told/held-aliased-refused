@@ -1,0 +1,4 @@
+held laptop.lan.example.com 192.168.10.100 02:00:00:00:00:01
+alias desk.example.com 192.168.10.101
+said desk.lan.example.com - 192.168.10.103 reserved
+said wpad.lan.example.com 02:00:00:00:00:4e 192.168.10.102 never
