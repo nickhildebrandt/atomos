@@ -21,5 +21,6 @@ outstanding: skip
 package: 
 readme: 
 replay: 
+sanitizers: 
 secrets: 
 unsafe: check_gtk_macros

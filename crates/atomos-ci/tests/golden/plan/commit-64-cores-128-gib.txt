@@ -56,3 +56,4 @@ left out, not in the commit tier:
   budgets          run in: release
   mutation         in no tier: the router's VM runs it, by its name
   candidate        in no tier: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
+  sanitizers       in no tier: the router's VM runs it, by its name
