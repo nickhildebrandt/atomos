@@ -284,6 +284,9 @@ msgstr "Synchronisée"
 msgid "Not synchronised"
 msgstr "Non synchronisée"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Inconnu"
 
