@@ -287,10 +287,12 @@ pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 pub const CLOSE_WINDOW: &str = "window.close";
 
 /// The names the about dialog gives the libraries some apps link beyond
-/// [`TOOLKIT`], each by its Debian package. Which an app links is not
-/// written here but in its manifest (`packages`), as atomos's table of
-/// programs declares it ([`Program::libraries`]).
-pub const NAMES: [Library; 11] = [
+/// [`TOOLKIT`], each by its Debian package, and of the data of theirs
+/// some read (libgweather's places and catalogues, the Clocks' and the
+/// Weather's). Which an app links is not written here but in its manifest
+/// (`packages`), as atomos's table of programs declares it
+/// ([`Program::libraries`]).
+pub const NAMES: [Library; 12] = [
     Library {
         name: "GMP",
         package: "libgmp10",
@@ -318,6 +320,10 @@ pub const NAMES: [Library; 11] = [
     Library {
         name: "GStreamer Base Plugins",
         package: "libgstreamer-plugins-base1.0-0",
+    },
+    Library {
+        name: "libgweather",
+        package: "libgweather-4-common",
     },
     Library {
         name: "liblzma",
