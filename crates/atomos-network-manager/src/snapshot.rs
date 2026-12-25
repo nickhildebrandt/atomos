@@ -43,7 +43,6 @@ use atomos_network_plan::{InterfaceName, Prefix};
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use serde::{Deserialize, Serialize};
 
-use crate::control::is_host_name;
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Enforced, Kind, LINEAGE_DIGITS, Model, Object, is_lineage, lineage_of};
 use crate::transaction::Layers;
@@ -182,7 +181,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
                 if served
                     .hostname
                     .as_deref()
-                    .is_some_and(|name| !is_host_name(name))
+                    .is_some_and(|name| !atomos_dns::name::is_ldh_name(name))
                     || crate::model::served_key(network.word(), address) != *key
                 {
                     return Err(refused());

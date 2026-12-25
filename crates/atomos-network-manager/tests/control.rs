@@ -17,7 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_error::said;
 use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
-    REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_host_name, is_set_name, read,
+    REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
 };
 use atomos_network_manager::intended::{Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::Kind;
@@ -378,6 +378,23 @@ fn a_served_lease_is_read_with_its_name_or_without() {
             },
         ])
     );
+    // A client's own name is one the network's domain completes (RFC 2132
+    // section 3.14): a number is one too.
+    assert_eq!(
+        request(
+            "Ingest",
+            json!({ "facts": [served_fields(json!({ "hostname": "12345" }))] })
+        ),
+        Request::Ingest(vec![Fact::ServedLease {
+            network: name("lan"),
+            address: Ipv4Addr::new(192, 168, 10, 50),
+            served: Served {
+                hardware: Hardware([2, 0, 0, 0, 0, 1]),
+                hostname: Some("12345".to_owned()),
+                expires: 1_800_003_600,
+            },
+        }])
+    );
 }
 
 #[test]
@@ -561,25 +578,6 @@ fn a_set_s_name_is_what_nftables_names_one_with() {
     assert!(!is_set_name("a-b"));
     assert!(!is_set_name("a b"));
     assert!(!is_set_name("\u{e4}"));
-}
-
-#[test]
-fn a_host_name_is_rfc_1123_s() {
-    let label = "a".repeat(63);
-    assert!(is_host_name("printer"));
-    assert!(is_host_name("printer-2.lan"));
-    assert!(is_host_name("9printer"));
-    assert!(is_host_name(&label));
-    assert!(!is_host_name(&"a".repeat(64)));
-    let longest = [label.as_str(), &label, &label, &"a".repeat(61)].join(".");
-    assert_eq!(longest.len(), 253);
-    assert!(is_host_name(&longest));
-    assert!(!is_host_name(&format!("{longest}a")));
-    for refused in [
-        "", ".", "printer.", ".printer", "a..b", "-a", "a-", "a_b", "a b", "\u{e4}",
-    ] {
-        assert!(!is_host_name(refused), "{refused:?}");
-    }
 }
 
 #[test]

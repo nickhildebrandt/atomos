@@ -7,6 +7,8 @@ changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 §7, §11d · roadmap M5.151 · amended 2026-12-25, a starting filter's
 uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197) ·
+amended 2026-12-25, its upstream, the server half, RFC 8915's server rules
+and the first setting (ntpsound, M5.183; *Amendment of 2026-12-25* below) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -17,9 +19,12 @@ Decision 0207 replaces chrony with a time service of atomos's own,
 separate, confined process to set the clock. It needs the protocol: NTP
 version 4's packets (RFC 5905), NTS's extension fields and key exchange
 (RFC 8915), and a filter, selection and control of the clock that are
-known to keep good time. ntpd-rs has them in its crate `ntp-proto`, which
-two audits have read; its daemon around them is what atomos does not
-take (decision 0207 says why).
+known to keep good time. ntpd-rs has them in its crate `ntp-proto`; its
+daemon around them is what atomos does not take (decision 0207 says why).
+(Amended 2026-12-25: the one public audit found, Radically Open Security's
+of 2023, read ntpd-rs's code of that year -- not ntp-proto 1.9.0, not this
+rewrite of it and not the server atomos wrote beside it; the first text
+said "which two audits have read".)
 
 `ntp-proto` 1.9.0 is 22,481 lines. Most of it is what atomos's client
 does not do: the server and its key set, NTP version 5 and its draft
@@ -37,9 +42,13 @@ one operator outvote a third.
 **`atomos-ntp` is a crate of atomos's own, adopted from `ntp-proto` 1.9.0
 under decision 0125's rules**: held to every rule of the project, not
 offered back, not kept compatible; its upstream watched through
-`ci/adopted.tsv` and `ci/adopted/ntp-proto.sha256`, the 21 files it
-follows named in its `ATTRIBUTION.md`. It is Apache-2.0, as ntp-proto
-allows. It depends on `atomos-cryptography` and `thiserror` alone.
+`ci/adopted.tsv` and `ci/adopted/statime-ntp.sha256`, the 13 files it
+follows named in its `ATTRIBUTION.md` (amended 2026-12-25, item 10: the
+first text followed 21 files of ntp-proto 1.9.0). It is Apache-2.0, as ntp-proto
+allows. It depends on `atomos-cryptography`, `atomos-secret` (the box a
+session's keys are wiped in), `atomos-dns` (the one rule of a host's
+name) and `thiserror` alone (amended 2026-12-25; the first text named the
+first and the last).
 
 1. **Pure: no process, no socket, no clock, no thread.** The crate takes
    bytes and moments and gives bytes and actions. The time service reads
@@ -63,14 +72,19 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
    NTP version 3 and 5, the message authentication code and MD5 are not
    taken: a packet that ends in a message authentication code is refused
    as framing it cannot read, and so is any version but 4.
-3. **A server's answer, written by the same types.** `NtpPacket::answer`
+3. **A server's answer, written by the same types.** `Packet::answer`
    writes the answer to a request read under the client-to-server key, its
    unique identifier back and new cookies sealed under the
    server-to-client key (RFC 8915 section 5.7); `negative_acknowledgement`
    writes the kiss `NTSN`; `packet::read_unopened` reads a request before
    the key is known, for its cookie. The time service's tests answer their
-   client with them, and the serve slice (M5.155) will; the server's key
-   set, its cookies' contents and its key exchange are that slice's.
+   client with them, and the serve slice (M5.155) does. (Amended
+   2026-12-25: the serve slice put the server's half into this crate, of
+   atomos's own, not ntp-proto's -- `server::cookie`, the master keys and
+   RFC 8915 section 6's cookies; `server::key_exchange`, the key exchange
+   answered; `server::request`, an NTP request read and answered over NTS
+   or plain (Q-263) -- some 1,900 lines; the first text left them to the
+   slice.)
 4. **Agreement counted by operator, by RFC 5905's clock select.** Every
    source belongs to an operator (`configuration::Operator`, which the time
    service derives from the server's name, its registrable domain), to no
@@ -106,9 +120,15 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
    second is inserted or deleted at the end of (ITU-R TF.460-6): servers
    announce one up to a month ahead, and the kernel would take it at the
    first midnight after it is told.
-5. **No panic threshold, and a step above a second.** The controller steps
-   where the correction exceeds a second -- at the start or later, once a
-   quorum agrees -- and slews below it; it never ends the process.
+5. **No panic threshold, and one step, before the clock is set.** The
+   controller steps only before the clock is first set after the boot --
+   the whole offset the estimate is sure of, of any size and with no
+   floor, once a quorum agrees -- and slews every offset after it, however
+   large; it never ends the process (amended 2026-12-25, after decision
+   0207's amendments of 2026-12-22 and 2026-12-24 and f10521da7d "fix(time):
+   the first step sets the clock whole, then it is synchronised"; the first
+   text stepped "where the correction exceeds a second -- at the start or
+   later").
    Upstream's startup and running panic thresholds, its accepted-step
    counts and its `process::exit` are gone: the steerer's bounds are the
    limit (decision 0207). Nothing is done before a quorum agrees. A step
@@ -116,7 +136,7 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
    whose outcome is not known -- the steerer was asked and never answered
    -- is neither put back nor built on (`System::handle_step_unknown`):
    every snapshot is dropped and every source's filter starts again
-   (`KalmanControllerMessage::Restart`), so that no estimate of the clock
+   (`ControllerMessage::Restart`), so that no estimate of the clock
    before it can ask for the same step twice. The error estimates carry
    the offset still to be corrected, which the clock is off by until a
    slew has taken it away.
@@ -198,7 +218,7 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
      `source.rs` lines 270 and 834 to 835); its 2.0 line's estimator has
      neither (`ci/adopted.tsv`).
 7. **A negative acknowledgement counts.** A source asks for a new key
-   exchange (`NtpSourceAction::Reset`) when its cookies are gone, when
+   exchange (`SourceAction::Reset`) when its cookies are gone, when
    three polls in a row went unanswered -- as upstream -- and after two
    negative acknowledgements in a row, which upstream passes over and
    leaves to the unanswered polls: one may be forged, as no key seals it,
@@ -215,14 +235,20 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
 
 ## Consequences
 
-- The crate is 9 modules, each with its tests: every packet reads back as
-  written, a changed byte of a sealed packet never reads as an answer, the
-  readers of packets and of the key exchange never panic on any bytes, a
-  filter's uncertainty is never negative and grows without measurements,
-  and the selection's properties above. An integration test drives two
-  sources and the system through the public interface alone, answered by
-  the crate's own server writer. Two fuzz targets, `read_ntp_packet` and
-  `read_nts_key_exchange`, feed its readers.
+- The crate is 10 modules, 9 of them public (`algorithm`, `configuration`,
+  `identifiers`, `key_exchange`, `packet`, `server`, `source`, `system`,
+  `time`) and the private `cookies`, each with its tests: every packet
+  reads back as written, a changed byte of a sealed packet never reads as
+  an answer, the readers of packets and of the key exchange never panic on
+  any bytes, a filter's uncertainty is never negative and grows without
+  measurements, and the selection's properties above. An integration test
+  drives two sources and the system through the public interface alone;
+  recorded packets of independent implementations, read by the RFCs'
+  layout, are known answers beside it (amended 2026-12-25). Four fuzz
+  targets feed its readers: `read_ntp_packet` and `read_ntp_request`, each
+  past the authenticator as well, `read_nts_key_exchange` and
+  `read_nts_key_exchange_request` (amended 2026-12-25; the first text
+  counted 9 modules and two targets).
 - The time service's synchronising process is what holds sockets and
   timers: `System::new`, a source per server and one for the hypervisor's
   clock; each source's timer gives a request to send and an update for the
@@ -236,6 +262,64 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
   whose centres lie outside each other's intervals, set nothing. A clock
   left alone a while is the lesser harm, and three operators by default
   (decision 0207) make the case rare.
+
+## Amendment of 2026-12-25 (ntpsound, roadmap M5.183)
+
+The builder's, within the owner's decisions D-20261223-0713 (the newest
+stable version of all software atomos builds) and D-20261222-1959 (time
+tested against no other implementation):
+
+10. **Its upstream moved, and the crate follows it where it still can.**
+    ntpd-rs was renamed Statime; its protocol crate is `statime-ntp`, of
+    which 2.0.0 (2026-12-22) follows ntp-proto 1.9.0 -- the last release
+    under that name, after which ntp-proto published only
+    `2.0.0-alpha.20261113`. Every file the protocol half follows was read
+    against 2.0.0, entry by entry: none of its fixes applies to atomos's
+    code (its stratum 16 sent as 0 is in `atomos-time serve` already; its
+    padding field, key-set file and address filter are code atomos did not
+    take), and `ci/adopted.tsv` follows `statime-ntp` 2.0.0 for the 13
+    files still there. The algorithm half did not move with them:
+    `statime-algo` 0.3.0 is a new filter for a network of clocks -- link
+    noise, an estimator, storage -- with no file that follows 1.9.0's
+    Kalman filter, its configuration, matrices, selection or combiner, nor
+    `clock.rs`. So `algorithm` and the clock's actions follow no upstream
+    now: atomos's own, ntp-proto 1.9.0 their origin, kept in
+    `ATTRIBUTION.md` as history. One difference of 2.0.0 is taken: a
+    root dispersion is a bound (RFC 5905 sections 4 and 7.3 -- the most a
+    clock may be off by besides half its root delay, which a client's root
+    distance and `MAXDIST` read as one), where a filter's estimate is a
+    standard deviation; a server said one deviation, which a client of
+    chrony or of statime-ntp 2.0.0 took for a bound five times tighter
+    than the clock's. So a server says
+    `atomos_ntp::system::ROOT_DISPERSION_DEVIATIONS`, five, of its
+    deviations -- PHI's growth, a bound already, once -- and a client
+    reads a server's root dispersion as that many of the server's, as
+    statime-ntp 2.0.0 does (`NTP_ROOT_DISPERSION_SD`, CHANGELOG
+    beta.20261222, after NTPv5's definition); the kernel's estimated error
+    stays the deviation (2026-12-25, the review's ruling on finding 2).
+    One is not taken: upstream's stratum 16 while nothing is selected,
+    where atomos keeps its last and RFC 5905's hold-over grows its
+    dispersion to `MAXDIST`.
+11. **RFC 8915's server rules, by construction.** `packet::read` gives a
+    packet only where an authenticator opened under the key and none
+    failed (`packet::Error::Unsealed` where there is none,
+    `Unauthenticated` where one did not open); NTS's negative
+    acknowledgement, which carries none, is read unopened by the one source
+    that takes it. A client's authenticator whose nonce and additional
+    padding give fewer than 16 octets is discarded (section 5.6,
+    `Unpadded`). A placeholder's contents are ignored and its length must
+    be the cookie's (section 5.5); placeholders inside the seal count as
+    well as those before it (section 5.7). Any of NTS's fields -- an
+    authenticator alone among them -- makes a request NTS's, answered over
+    NTS or not at all, never plain. A key exchange's answer naming port 0
+    or a cookie of no byte is refused (sections 4.1.8, 4.1.6), and a server
+    it names is an IP address or a host name by the one rule of one,
+    `atomos_dns::name::is_host_name`, whose top label is never a number
+    (RFC 1123 section 2.1, RFC 3696 section 2): `127.1` and `0x7f.1` name no
+    host. Every crate that takes a host's whole name calls it; a name the
+    rule cannot hold to that -- a DHCP client's own, which its network's
+    domain completes, the kernel's host name, a TSIG key's -- is held to
+    its syntax alone, `atomos_dns::name::is_ldh_name`.
 
 ## Alternatives
 
