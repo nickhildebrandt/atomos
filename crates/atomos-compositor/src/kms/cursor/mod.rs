@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The pointer on each head's cursor plane (desktop-quality FL-8, roadmap
-//! M22.9): its image drawn once into a buffer of the plane's size
-//! (`DRM_CAP_CURSOR_WIDTH`, `DRM_CAP_CURSOR_HEIGHT`), and each move an
+//! M22.9): its image drawn once into a buffer of the first size the planes
+//! recommend that it fits (`SIZE_HINTS`, Linux 6.8; the device's
+//! `DRM_CAP_CURSOR_WIDTH` and `_HEIGHT` where a plane recommends none),
+//! and each move an
 //! atomic commit of the plane alone -- its corner -- outside any frame's
 //! drawing, as Mutter, `KWin` and wlroots move theirs. A move is committed
 //! at the latest point before the blank that latches it, or carried by the
@@ -11,6 +13,15 @@
 //! Where the device refuses the plane -- at its test, with a move, or with
 //! a frame, which is then shown without it --, the pointer is drawn into
 //! the frames again.
+//!
+//! The size is the power's as much as the picture's: on the test laptop
+//! a plane of i915's 256x256 kept the idle package out of its deepest
+//! state and cost 267 to 277 mW against one of 64x64 or none
+//! (measurement 0391). An image that outgrows the size, at a larger scale
+//! or a larger pointer, gets buffers of the next size the planes take, made
+//! and tested while the old one is shown and shown by the plane's next
+//! commit, set whole in one commit, so that the pointer never leaves the
+//! screen; the old buffers go once that commit is taken.
 //!
 //! The planes are used where every head has one that scans ARGB8888; a
 //! plane carries the head's own pixels: the image drawn for its head's
@@ -84,8 +95,22 @@ struct Drawn {
 /// it, and the moves measured from their input to their latch.
 #[derive(Debug)]
 pub(super) struct Pointer {
-    /// The size of every head's cursor buffers.
+    /// The size of every head's cursor buffers: of [`Pointer::sizes`], the
+    /// first the image fits ([`plan::size_for`]).
     size: Size,
+    /// The sizes the heads' planes all take, in their order of preference:
+    /// the sizes every plane recommends (`SIZE_HINTS`), or the device's
+    /// where one recommends none.
+    sizes: Vec<(u32, u32)>,
+    /// The device's size of a cursor plane (`DRM_CAP_CURSOR_WIDTH` and
+    /// `_HEIGHT`), the one size where a plane recommends none.
+    device: (u32, u32),
+    /// The sizes of the images last placed on the heads' planes, which the
+    /// buffers made at a mode set are sized for: none before the first.
+    images: Vec<atomos_wayland::geometry::Size<Logical>>,
+    /// The smaller size the buffers are to take once the images have
+    /// fitted it long enough ([`plan::resized`]).
+    shrink: Option<plan::Shrink>,
     /// The images the heads' planes are to show, drawn: one for each scale
     /// a head shows the pointer at, in that head's pixels, made anew only
     /// where the pointer's image changed.
@@ -146,8 +171,8 @@ fn rectangle(rect: Rect) -> Rectangle<Logical> {
 /// Where the pointer is shown, as the journal is told once it changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shows {
-    /// On every head's cursor plane.
-    OnPlanes,
+    /// On every head's cursor plane, in buffers of this width and height.
+    OnPlanes(u32, u32),
     /// In the frames: a head has no cursor plane that scans ARGB8888.
     NoPlane,
     /// In the frames while its image, of this width and height, is larger
@@ -156,6 +181,29 @@ enum Shows {
 }
 
 impl Pointer {
+    /// The largest of the sizes the planes take, by its pixels: an image
+    /// larger than it is drawn into the frames.
+    fn largest(&self) -> (u32, u32) {
+        self.sizes
+            .iter()
+            .copied()
+            .max_by_key(|&(width, height)| u64::from(width) * u64::from(height))
+            .unwrap_or(self.device)
+    }
+
+    /// The buffers made `size` from now on: each image drawn kept, in its
+    /// top left corner of a picture of the new size ([`plan::reframed`]),
+    /// so that a plane shows it in new buffers with no frame drawn; the
+    /// picture an image is drawn in made anew at the size.
+    fn resize(&mut self, (width, height): (u32, u32)) {
+        let from = (self.size.width, self.size.height);
+        for (_, drawn) in &mut self.drawn {
+            drawn.pixels = plan::reframed(&drawn.pixels, from, (width, height));
+        }
+        self.size = Size { width, height };
+        self.offscreen = None;
+    }
+
     /// The image drawn for a head of `scale`, where one is.
     fn drawn_at(&self, scale: Scale) -> Option<&Drawn> {
         self.drawn
@@ -164,11 +212,16 @@ impl Pointer {
             .map(|(_, drawn)| drawn)
     }
 
-    /// The pointer of a device whose cursor buffers are `width` by
-    /// `height`, none drawn yet.
-    pub(super) const fn new(width: u32, height: u32) -> Self {
+    /// The pointer of a device whose cursor planes are `width` by
+    /// `height`, none drawn yet: its buffers of that size until the planes
+    /// recommend others ([`Kms::prepare_cursors`]).
+    pub(super) fn new(width: u32, height: u32) -> Self {
         Self {
             size: Size { width, height },
+            sizes: vec![(width, height)],
+            device: (width, height),
+            images: Vec::new(),
+            shrink: None,
             drawn: Vec::new(),
             offscreen: None,
             given_up: false,
@@ -201,6 +254,13 @@ pub(super) struct Plane<C: Card> {
     /// Its two buffers, made when its head is set ([`Kms::prepare_cursors`]),
     /// each with its framebuffer.
     buffers: Vec<(CursorBuffer<C::Cursors>, FramebufferId)>,
+    /// The buffers of another size it may still show, each with its
+    /// framebuffer: removed once a commit of the plane in its new buffers
+    /// was taken, or as the plane lets go of its buffers.
+    retired: Vec<(CursorBuffer<C::Cursors>, FramebufferId)>,
+    /// The sizes it recommends, in its order of preference (`SIZE_HINTS`):
+    /// none where it names none.
+    hints: Vec<(u32, u32)>,
     /// The device's open the framebuffers were made on, which removes them
     /// when the plane goes.
     card: Option<C>,
@@ -216,11 +276,13 @@ pub(super) struct Plane<C: Card> {
 
 impl<C: Card> Plane<C> {
     /// The cursor plane at `index` of the device's list, off, taking the
-    /// image's hotspot where `hotspot`.
-    const fn new(index: usize, hotspot: bool) -> Self {
+    /// image's hotspot where `hotspot`, recommending the sizes `hints`.
+    const fn new(index: usize, hotspot: bool, hints: Vec<(u32, u32)>) -> Self {
         Self {
             index,
             buffers: Vec::new(),
+            retired: Vec::new(),
+            hints,
             card: None,
             hotspot,
             state: State::new(),
@@ -273,6 +335,14 @@ impl<C: Card> Plane<C> {
             .drawn_at(self.scale)
             .filter(|_| self.hotspot)
             .map(|drawn| drawn.image.hotspot);
+        // Buffers of another size are shown by setting the plane whole --
+        // its framebuffer, source and size together --, in one commit; a
+        // plane that still shows an old one is turned off as any other.
+        let from = if self.retired.is_empty() || to == Shown::Off {
+            from
+        } else {
+            Shown::Off
+        };
         plan::assignments(
             self.index,
             crtc,
@@ -291,13 +361,43 @@ impl<C: Card> Plane<C> {
     /// buffers once they are made ([`Kms::prepare_cursors`]). Failing to
     /// remove a framebuffer leaks it until the device is closed.
     fn let_go(&mut self) {
-        if let Some(card) = self.card.take() {
+        self.remove_retired();
+        self.remove_buffers();
+        self.card = None;
+        self.state.let_go();
+    }
+
+    /// Its buffers removed, their framebuffers with them: none of them may
+    /// be on the screen any more. Failing to remove one leaks it until the
+    /// device is closed.
+    fn remove_buffers(&mut self) {
+        if let Some(card) = &self.card {
             for (_, framebuffer) in &self.buffers {
                 let _removed = card.remove_framebuffer(*framebuffer);
             }
         }
         self.buffers.clear();
-        self.state.let_go();
+    }
+
+    /// The buffers of another size let go of, their framebuffers removed:
+    /// none of them is on the screen any more. Failing to remove one leaks
+    /// it until the device is closed.
+    fn remove_retired(&mut self) {
+        if let Some(card) = &self.card {
+            for (_, framebuffer) in &self.retired {
+                let _removed = card.remove_framebuffer(*framebuffer);
+            }
+        }
+        self.retired.clear();
+    }
+
+    /// It was committed as `shown` by the commit numbered `number` at
+    /// `now_us` ([`State::commit`]): the buffers of another size it showed
+    /// before are on the screen no more -- the kernel holds the one being
+    /// scanned out until the commit's flip -- and are let go of.
+    fn commit(&mut self, shown: Shown, number: u64, now_us: i64) {
+        self.state.commit(shown, number, now_us);
+        self.remove_retired();
     }
 }
 
@@ -318,7 +418,8 @@ impl super::Objects {
             .map(|plane| {
                 let names = self.properties.get(&Object::Plane(plane));
                 let has = |name| names.is_some_and(|names| names.contains_key(name));
-                Plane::new(plane, has("HOTSPOT_X") && has("HOTSPOT_Y"))
+                let hints = self.size_hints.get(plane).cloned().unwrap_or_default();
+                Plane::new(plane, has("HOTSPOT_X") && has("HOTSPOT_Y"), hints)
             })
     }
 }
@@ -367,6 +468,27 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
         views: &[View],
         input_us: Option<i64>,
     ) -> Vec<bool> {
+        // The size the images need, of those the planes take: buffers of
+        // another are made, and shown with the next commit of each plane.
+        let largest = self.pointer.largest();
+        let images: Vec<atomos_wayland::geometry::Size<Logical>> = views
+            .iter()
+            .take(self.heads.len())
+            .filter_map(|view| match planned(desktop, view, largest) {
+                Planned::Fits(on) => Some(rectangle(on.destination).size),
+                Planned::TooLarge(across, down) => {
+                    Some(atomos_wayland::geometry::Size::<Logical>::new(across, down))
+                }
+                Planned::Nothing => None,
+            })
+            .collect();
+        self.pointer.images = images;
+        if self
+            .resize_when_due(crate::time::now_us().unwrap_or(0))
+            .is_err()
+        {
+            return vec![false; self.heads.len()];
+        }
         let size = self.pointer.size;
         let planned: Vec<Planned> = views
             .iter()
@@ -378,7 +500,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             _ => None,
         });
         if planned.iter().any(|plan| !matches!(plan, Planned::Nothing)) {
-            self.tell(too_large.unwrap_or(Shows::OnPlanes));
+            self.tell(too_large.unwrap_or(Shows::OnPlanes(size.width, size.height)));
         }
         let mut on = vec![false; self.heads.len()];
         for (head, (view, plan)) in views.iter().zip(planned).enumerate() {
@@ -498,6 +620,116 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
         Ok(())
     }
 
+    /// The planes' buffers made the size the pointer's images need at
+    /// `now_us` ([`plan::resized`]): larger at once, smaller once they
+    /// have fitted it for [`plan::SHRINK_AFTER_US`], which waits till then;
+    /// off the device, nothing, the next mode set sizing them. Refused
+    /// where the new buffers cannot be had, which gives the planes up.
+    fn resize_when_due(&mut self, now_us: i64) -> Result<(), ()> {
+        if self.standing != super::Standing::Set {
+            // The heads' next mode set sizes them ([`Kms::prepare_cursors`]).
+            self.pointer.shrink = None;
+            return Ok(());
+        }
+        let pointer = &self.pointer;
+        let (size, shrink) = plan::resized(
+            &pointer.sizes,
+            &pointer.images,
+            (pointer.size.width, pointer.size.height),
+            pointer.shrink,
+            now_us,
+        );
+        self.pointer.shrink = shrink;
+        size.map_or(Ok(()), |size| self.resize_cursors(size))
+    }
+
+    /// Every head's cursor plane given buffers of `size` for the pointer,
+    /// tested shown ([`Kms::fit_buffers`]); each shows its old buffer
+    /// until its next commit sets it whole in a new one, so that the
+    /// pointer is on the screen throughout. Refused where a plane's cannot
+    /// be had or the device refuses them, which gives the planes up; a plane
+    /// refused for want of DRM's master lets its buffers go instead, until
+    /// the session is back in front.
+    fn resize_cursors(&mut self, size: (u32, u32)) -> Result<(), ()> {
+        self.pointer.resize(size);
+        for head in 0..self.heads.len() {
+            let crtc = self.heads[head].plan.crtc;
+            // Every head has a plane here: the pointer is placed on the
+            // planes, and so sized, only where each has one.
+            let (cursor, made) = self.heads[head]
+                .cursor
+                .take()
+                .map(|mut cursor| {
+                    let made = self.fit_buffers(&mut cursor, crtc);
+                    if matches!(made, Err(session::Error::Away)) {
+                        // The device is another session's now: the plane's
+                        // buffers are made and tested again with the heads'
+                        // next mode set.
+                        cursor.let_go();
+                    }
+                    (cursor, made)
+                })
+                .unzip();
+            self.heads[head].cursor = cursor;
+            match made {
+                None | Some(Ok(()) | Err(session::Error::Away)) => {}
+                Some(Err(error)) => {
+                    self.give_up_cursor("its buffers of another size cannot be had", &error);
+                    return Err(());
+                }
+            }
+        }
+        if matches!(self.pointer.shows, Some(Shows::OnPlanes(..))) {
+            self.tell(Shows::OnPlanes(size.0, size.1));
+        }
+        Ok(())
+    }
+
+    /// `cursor`, the plane of the CRTC at `crtc` carried out of its head,
+    /// given two buffers of the pointer's size and its showing them tested
+    /// (`TEST_ONLY`); the buffers it may still show kept until a commit
+    /// shows a new one, those it never showed removed at once. A plane
+    /// whose buffers are not made yet is left to its head's mode set
+    /// ([`Kms::prepare_cursors`]).
+    ///
+    /// # Errors
+    ///
+    /// [`session::Error::Away`] where the test is refused for want of
+    /// DRM's master; the failure otherwise.
+    fn fit_buffers(&self, cursor: &mut Plane<C>, crtc: usize) -> Result<(), session::Error> {
+        if cursor.buffers.is_empty() {
+            return Ok(());
+        }
+        let on_screen = cursor.state.committed() != Shown::Off;
+        if on_screen && cursor.retired.is_empty() {
+            cursor.retired = std::mem::take(&mut cursor.buffers);
+        } else {
+            // Not on the screen: off, or made for a size before and never
+            // shown, while the ones before them still are.
+            cursor.remove_buffers();
+        }
+        cursor.state.forget_images();
+        for _ in 0..2 {
+            let buffer = self
+                .card
+                .cursor_buffer(&self.renderer, self.pointer.size)
+                .map_err(Error::from)?;
+            let framebuffer = cursor_framebuffer(&self.card, &buffer)?;
+            // Held at once, so that a later failure removes it.
+            cursor.buffers.push((buffer, framebuffer));
+        }
+        let shown = Shown::On {
+            buffer: 0,
+            x: 0,
+            y: 0,
+        };
+        let set = cursor.assignments(crtc, &self.pointer, Shown::Off, shown);
+        let test = self.request(&set, &[])?;
+        self.card
+            .atomic_commit(&test, Commit::Test)
+            .map_err(|source| refusal("show the pointer on a cursor plane", source))
+    }
+
     /// The journal told where the pointer is shown, `shows`, where that
     /// changed: a line once, not one a move.
     fn tell(&mut self, shows: Shows) {
@@ -505,9 +737,8 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             return;
         }
         self.pointer.shows = Some(shows);
-        let Size { width, height } = self.pointer.size;
         let line = match shows {
-            Shows::OnPlanes => format!(
+            Shows::OnPlanes(width, height) => format!(
                 "the pointer is shown on the heads' cursor planes, in buffers of {width}x{height}"
             ),
             Shows::NoPlane => {
@@ -523,10 +754,13 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
                     lacking.join(", ")
                 )
             }
-            Shows::TooLarge(across, down) => format!(
-                "the pointer is drawn into the frames while its image of {across}x{down} is \
-                 larger than the cursor planes' {width}x{height}"
-            ),
+            Shows::TooLarge(across, down) => {
+                let (width, height) = self.pointer.largest();
+                format!(
+                    "the pointer is drawn into the frames while its image of {across}x{down} is \
+                     larger than the cursor planes' {width}x{height}"
+                )
+            }
         };
         self.said.push((Priority::Info, line));
     }
@@ -635,7 +869,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             |error| matches!(error, session::Error::Away),
         )?;
         match (carried, pointer) {
-            (plan::Carried::Taken, Some(shown)) => cursor.state.commit(shown, number, now_us()?),
+            (plan::Carried::Taken, Some(shown)) => cursor.commit(shown, number, now_us()?),
             (plan::Carried::Taken, None) => {}
             (plan::Carried::WithoutPlane(error), _) => {
                 self.give_up_carried(cursor, "the device refused it with a frame", &error);
@@ -660,11 +894,27 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
                 running.cursor = self.objects.cursor_plane(planned);
             }
             if let Some(cursor) = &mut running.cursor {
+                // The mode set turned the plane off: no buffer is shown.
+                cursor.remove_retired();
                 cursor.state.set_off();
             }
         }
         if self.pointer.given_up {
             return;
+        }
+        self.pointer.sizes = plan::sizes_of(
+            self.heads
+                .iter()
+                .filter_map(|running| running.cursor.as_ref())
+                .map(|cursor| cursor.hints.as_slice()),
+            self.pointer.device,
+        );
+        // Sized for the images last placed; the first size before any.
+        self.pointer.shrink = None;
+        if let Some(size) = plan::size_for(&self.pointer.sizes, &self.pointer.images)
+            && size != (self.pointer.size.width, self.pointer.size.height)
+        {
+            self.pointer.resize(size);
         }
         if self.heads.iter().any(|running| running.cursor.is_none()) {
             self.tell(Shows::NoPlane);
@@ -689,7 +939,15 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
                 continue;
             };
             if cursor.buffers.len() == 2 {
-                continue;
+                if cursor
+                    .buffers
+                    .iter()
+                    .all(|(buffer, _)| buffer.size() == size)
+                {
+                    continue;
+                }
+                // Of another size, and off since the mode set.
+                cursor.let_go();
             }
             let shared = self.card.try_clone().map_err(|source| Error::Device {
                 what: "share its open with a cursor plane",
@@ -781,11 +1039,17 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             // Nothing is committed until the heads are set again.
             return None;
         }
+        let shrink = self
+            .pointer
+            .shrink
+            .filter(|_| !self.pointer.given_up)
+            .map(|shrink| shrink.due_us());
         self.heads
             .iter()
             .filter(|running| running.flipping.is_none())
             .filter_map(|running| running.cursor.as_ref())
             .filter_map(|cursor| cursor.state.due())
+            .chain(shrink)
             .min()
     }
 
@@ -806,6 +1070,12 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
     ) -> Result<bool, session::Error> {
         if self.standing != super::Standing::Set {
             return Ok(!self.pointer.given_up);
+        }
+        // A smaller size the images have fitted long enough: its buffers
+        // shown by the commits below. Refused, it gives the planes up
+        // ([`Kms::give_up_cursor`]), which the answer says.
+        if self.pointer.shrink.is_some() && !self.pointer.given_up {
+            let _given_up = self.resize_when_due(now_us);
         }
         for head in 0..self.heads.len() {
             // Carried out of its head through the device's call, and put
@@ -867,7 +1137,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             });
         match committed {
             Ok(()) => {
-                cursor.state.commit(target, number, crate::time::now_us()?);
+                cursor.commit(target, number, crate::time::now_us()?);
                 cursor.state.flip(number);
             }
             Err(session::Error::Away) => return Err(session::Error::Away),
@@ -1137,6 +1407,57 @@ mod tests {
                 )
             )]
         );
+    }
+
+    /// Verifies: R22.29. Technique: a scenario of a screen left alone, the
+    /// pointer shown on its plane (the laptop's idle-lit claim, roadmap
+    /// M22.419). Oracle: once the pointer's move latched and each head drew
+    /// its frame, with the CRTC's blank known -- so that a move would wait
+    /// for its point before the latch --, an input that leaves the pointer
+    /// where it is, placed again, the planes asked to commit and each head
+    /// to draw, commits nothing to the card, writes no cursor buffer, draws
+    /// no frame, arms no deadline and measures no move: at rest the KMS
+    /// side asks nothing of the display. Three rounds, as the first left
+    /// nothing pending that a later one could find.
+    #[test]
+    fn a_still_pointer_on_its_plane_and_an_unchanged_screen_commit_nothing() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        let moved = now();
+        assert!(kms.commit_cursors(moved, &[None, None]).expect("committed"));
+        assert_eq!(kms.cursor_flip(3, moved + 16_000), Some(0));
+        assert_eq!(kms.take_cursor_measures().len(), 1, "the move, measured");
+        for head in 0..2 {
+            assert!(
+                frame_pixel(&mut kms, &mut desktop, head, (0, 0)).is_some(),
+                "head {head}'s first frame"
+            );
+        }
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 1,
+            time_ns: (now() - 4_000) * 1_000,
+            active: true,
+        });
+        let before = script.borrow().commits.len();
+        assert_eq!(before, 3, "the mode set's two tests and the move");
+        let writes = script.borrow().writes;
+        for _ in 0..3 {
+            assert!(
+                place(&mut kms, &mut desktop, Some(now())),
+                "still on the planes"
+            );
+            assert!(kms.commit_cursors(now(), &[None, None]).expect("asked"));
+            assert_eq!(kms.cursor_deadline(), None, "no point waited for");
+            for head in 0..2 {
+                assert_eq!(
+                    frame_pixel(&mut kms, &mut desktop, head, (0, 0)),
+                    None,
+                    "head {head} draws nothing"
+                );
+            }
+        }
+        assert_eq!(script.borrow().commits.len(), before, "nothing committed");
+        assert_eq!(script.borrow().writes, writes, "no buffer written");
+        assert_eq!(kms.take_cursor_measures(), [], "no move measured");
     }
 
     /// Technique: a state transition by the CRTC's blank. Oracle: a move
@@ -2039,5 +2360,546 @@ mod tests {
         );
         // No plane holds an image of the scale it cannot show.
         assert!(kms.pointer.drawn_at(scale(240)).is_none());
+    }
+
+    /// The screen of [`screen`] whose cursor planes each recommend `hints`
+    /// (`SIZE_HINTS`), as i915 lists them: the planes made again with them.
+    fn hinted(hints: &[(u32, u32)]) -> (Screen, std::rc::Rc<std::cell::RefCell<Script>>) {
+        let (mut kms, script) = screen([true, true]);
+        kms.objects.size_hints = vec![hints.to_vec(); 4];
+        for running in &mut kms.heads {
+            running.cursor = kms.objects.cursor_plane(running.plan.cursor);
+        }
+        (kms, script)
+    }
+
+    /// The sizes of the framebuffers made of the pointer's buffers, in the
+    /// order they were made.
+    fn made(script: &std::rc::Rc<std::cell::RefCell<Script>>) -> Vec<(u32, u32)> {
+        script
+            .borrow()
+            .framebuffers
+            .iter()
+            .map(|buffer| (buffer.width, buffer.height))
+            .collect()
+    }
+
+    /// Requirement: the kernel's `SIZE_HINTS` (Linux 6.8), the first size
+    /// the image fits being the one to take (roadmap M22.419). Technique: partition of the planes'
+    /// recommendations -- i915's 64, 128 and 256 against an image of 8.
+    /// Oracle: the buffers are made, tested and shown at 64, the plane set
+    /// whole at that size, and the journal says it.
+    #[test]
+    fn the_planes_buffers_are_the_first_size_they_recommend_that_the_image_fits() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128), (256, 256)]);
+        script.borrow_mut().cursor_size = Some((256, 256));
+        kms.pointer = Pointer::new(256, 256);
+        set(&mut kms);
+        assert_eq!(made(&script), [(64, 64); 4], "two buffers a plane, of 64");
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(place(&mut kms, &mut desktop, Some(now() - 1_000)));
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        let on = shown(101, (9, 18), true, false);
+        assert_eq!(
+            script.borrow().commits[2],
+            (Commit::Flip(3), request(&[(1, &on)])),
+            "SRC_W, SRC_H, CRTC_W and CRTC_H of 64"
+        );
+        assert_eq!(
+            said(&kms),
+            [(
+                Priority::Info,
+                String::from(
+                    "the pointer is shown on the heads' cursor planes, in buffers of 64x64"
+                )
+            )]
+        );
+    }
+
+    /// The framebuffers removed, by their IDs.
+    fn removed(script: &std::rc::Rc<std::cell::RefCell<Script>>) -> Vec<u64> {
+        script
+            .borrow()
+            .removed
+            .iter()
+            .map(|id| id.value())
+            .collect()
+    }
+
+    /// The properties that set the first head's plane -- the second's on
+    /// CRTC 41 where `second` -- whole in framebuffer `framebuffer` of
+    /// `side` pixels, with the hotspot `hotspot`, its corner at `corner`.
+    fn whole(
+        framebuffer: u64,
+        side: u64,
+        second: bool,
+        hotspot: (u64, u64),
+        corner: (u64, u64),
+    ) -> Vec<(&'static str, u64)> {
+        vec![
+            ("FB_ID", framebuffer),
+            ("HOTSPOT_X", hotspot.0),
+            ("HOTSPOT_Y", hotspot.1),
+            ("CRTC_ID", 40 + u64::from(second)),
+            ("SRC_X", 0),
+            ("SRC_Y", 0),
+            ("SRC_W", side << 16),
+            ("SRC_H", side << 16),
+            ("CRTC_W", side),
+            ("CRTC_H", side),
+            ("CRTC_X", corner.0),
+            ("CRTC_Y", corner.1),
+        ]
+    }
+
+    /// What [`grown`] gives: the screen, its card's script, the views of
+    /// scale 1, and the desktop with the display it serves.
+    type Grown = (
+        Screen,
+        std::rc::Rc<std::cell::RefCell<Script>>,
+        [View; 2],
+        (wayland_server::Display<Desktop>, Desktop),
+    );
+
+    /// A screen whose planes recommend i915's sizes, its pointer -- the
+    /// theme's 48 pixels at [`POINTED`] -- shown on the first head's plane
+    /// at scale 1 in buffers of 64, latched, and then placed at scale 2,
+    /// 96 pixels, which reach the second head too.
+    fn grown() -> Grown {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128), (256, 256)]);
+        set(&mut kms);
+        let (display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        let one = views_at(scale(120));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &one, Some(now())),
+            [true, true]
+        );
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        assert_eq!(kms.cursor_flip(3, now()), Some(0));
+        assert_eq!(made(&script), [(64, 64); 4]);
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(240)), Some(now())),
+            [true, true],
+            "on the planes while they are made larger"
+        );
+        (kms, script, one, (display, desktop))
+    }
+
+    /// Requirement: as above, and the coordinator's condition of
+    /// 2026-12-25: a change of the planes' size neither flickers nor
+    /// leaves the pointer to the frames for a frame. Technique: a state
+    /// transition by the head's scale -- an image of 48 at scale 1 (48,
+    /// in 64), then at 2 (96, in 128). Oracle: buffers of the new size are
+    /// made and tested while the old one is shown, the off plane's old
+    /// ones removed at once; the next commit sets the plane whole in a new
+    /// buffer -- framebuffer, source and size in one commit, none turning
+    /// it off --, after which the shown plane's old ones are removed; the
+    /// journal says each size once.
+    #[test]
+    fn a_pointer_that_outgrows_its_buffers_moves_into_larger_ones_in_one_commit() {
+        let (mut kms, script, _one, _desktop) = grown();
+        assert_eq!(made(&script)[4..], [(128, 128); 4], "two of 128 a plane");
+        assert_eq!(
+            removed(&script),
+            [103, 104],
+            "the shown ones kept, the off plane's not"
+        );
+        // Tested with the image drawn at scale 1 kept, its hotspot (1, 2).
+        let tested = script.borrow().commits[3..].to_vec();
+        assert_eq!(
+            tested,
+            [
+                (
+                    Commit::Test,
+                    request(&[(1, &whole(105, 128, false, (1, 2), (0, 0)))])
+                ),
+                (
+                    Commit::Test,
+                    request(&[(3, &whole(107, 128, true, (1, 2), (0, 0)))])
+                ),
+            ]
+        );
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        // The hotspot (2, 4) at scale 2, from the point at (20, 40).
+        let corner = [2 * POINTED.0 - 2, 2 * POINTED.1 - 4]
+            .map(|side| u64::try_from(side).unwrap_or_default());
+        assert_eq!(
+            script.borrow().commits[5],
+            (
+                Commit::Flip(4),
+                request(&[(1, &whole(106, 128, false, (2, 4), corner.into()))])
+            ),
+            "one commit, the plane set whole in the buffer not shown"
+        );
+        assert_eq!(
+            removed(&script),
+            [103, 104, 101, 102],
+            "the first plane's old buffers, once the commit was taken"
+        );
+        let lines: Vec<String> = said(&kms).into_iter().map(|(_, line)| line).collect();
+        assert_eq!(
+            lines,
+            [64, 128].map(|side| format!(
+                "the pointer is shown on the heads' cursor planes, in buffers of {side}x{side}"
+            ))
+        );
+    }
+
+    /// Requirement: as above. Technique: a state transition over time, the
+    /// image of 48 back at scale 1. Oracle: the buffers stay of 128 until
+    /// the smaller size has held for its time -- the screen's deadline,
+    /// not a microsecond before --, then are made 64 and shown by one
+    /// commit that sets the plane whole, the image kept from before; the
+    /// off plane's old buffers removed at once, the shown plane's once
+    /// taken; nothing waits after it, and the journal says the size.
+    #[test]
+    fn buffers_larger_than_the_pointer_needs_shrink_once_the_smaller_size_held() {
+        let (mut kms, script, one, (_display, mut desktop)) = grown();
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        assert_eq!(kms.cursor_flip(4, now()), Some(0));
+        assert_eq!(kms.cursor_flip(5, now()), Some(1), "the second head's");
+        assert_eq!(kms.place_cursor(&mut desktop, &one, None), [true, true]);
+        assert!(
+            kms.commit_cursors(now(), &[None, None])
+                .expect("moved back")
+        );
+        assert_eq!(made(&script).len(), 8, "a smaller size waits");
+        assert_eq!(kms.cursor_flip(6, now()), Some(0));
+        assert_eq!(kms.cursor_flip(7, now()), Some(1), "turned off");
+        let due = kms.cursor_deadline().expect("the shrink's time");
+        assert!(due > now(), "ahead");
+        let commits = script.borrow().commits.len();
+        assert!(kms.commit_cursors(due - 1, &[None, None]).expect("waiting"));
+        assert_eq!(made(&script).len(), 8, "not before its time");
+        assert_eq!(script.borrow().commits.len(), commits);
+        assert!(kms.commit_cursors(due, &[None, None]).expect("shrunk"));
+        assert_eq!(made(&script)[8..], [(64, 64); 4], "back to 64, at its time");
+        assert_eq!(
+            script.borrow().commits.last().cloned(),
+            Some((
+                Commit::Flip(8),
+                request(&[(1, &shown(110, (9, 18), true, false))])
+            )),
+            "set whole at 64 in the buffer the old one's place did not show"
+        );
+        assert_eq!(
+            removed(&script),
+            [103, 104, 101, 102, 107, 108, 105, 106],
+            "the off plane's at once, the shown plane's once taken"
+        );
+        assert_eq!(kms.cursor_deadline(), None, "nothing waits after it");
+        assert_eq!(
+            said(&kms).last().map(|(_, line)| line.as_str()),
+            Some("the pointer is shown on the heads' cursor planes, in buffers of 64x64")
+        );
+    }
+
+    /// Technique: a fault of the device at the new size. Oracle: buffers
+    /// of the new size the device refuses give the planes up -- the
+    /// pointer is drawn into the frames, said once.
+    #[test]
+    fn buffers_of_a_new_size_the_device_refuses_give_the_planes_up() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128)]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(120)), None),
+            [true, true]
+        );
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(240)), None),
+            [false, false]
+        );
+        assert!(kms.pointer.given_up);
+        let warned = said(&kms);
+        assert_eq!(warned.len(), 2, "{warned:?}");
+        assert!(
+            warned[1].1.starts_with(&format!(
+                "{GIVEN_UP}its buffers of another size cannot be had: "
+            )),
+            "{warned:?}"
+        );
+    }
+
+    /// Technique: a fault of the device at the new size: DRM's master taken
+    /// by logind before the session heard of it. Oracle: the planes are not
+    /// given up, the refused plane lets its new buffers go -- made and
+    /// tested again by the heads' next mode set, at the size the image
+    /// needs -- and no warning is said.
+    #[test]
+    fn a_new_size_refused_for_want_of_drm_s_master_keeps_the_planes() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128)]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        let two = views_at(scale(240));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(120)), None),
+            [true, true]
+        );
+        script.borrow_mut().answers.push_back(Err(Errno::ACCESS));
+        assert_eq!(kms.place_cursor(&mut desktop, &two, None), [true, true]);
+        assert!(!kms.pointer.given_up);
+        assert!(
+            kms.heads[0]
+                .cursor
+                .as_ref()
+                .is_some_and(|c| c.buffers.is_empty())
+        );
+        let lines: Vec<String> = said(&kms).into_iter().map(|(_, line)| line).collect();
+        assert_eq!(
+            lines,
+            [64, 128].map(|side| format!(
+                "the pointer is shown on the heads' cursor planes, in buffers of {side}x{side}"
+            )),
+            "no warning: the size the next mode set makes"
+        );
+        set(&mut kms);
+        assert_eq!(made(&script)[8..], [(128, 128); 2], "made again, of 128");
+    }
+
+    /// Technique: a state transition after a refusal for want of DRM's
+    /// master -- the image of 48 at scale 2 (96, in 128) refused on the
+    /// first plane, then at 3 (144, in 256). Oracle: the plane let go is
+    /// not made again by the second size -- the heads' next mode set makes
+    /// it, at the size the image needs --, the other plane is.
+    #[test]
+    fn a_plane_let_go_for_want_of_drm_s_master_waits_for_the_mode_set() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128), (256, 256)]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(120)), None),
+            [true, true]
+        );
+        script.borrow_mut().answers.push_back(Err(Errno::ACCESS));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(240)), None),
+            [true, true]
+        );
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(360)), None),
+            [true, true]
+        );
+        assert!(!kms.pointer.given_up);
+        assert_eq!(
+            made(&script)[8..],
+            [(256, 256); 2],
+            "the second plane's alone"
+        );
+        assert!(
+            kms.heads[0]
+                .cursor
+                .as_ref()
+                .is_some_and(|cursor| cursor.buffers.is_empty())
+        );
+        set(&mut kms);
+        assert_eq!(made(&script)[10..], [(256, 256); 2], "the first's, of 256");
+    }
+
+    /// Technique: a state transition through an image no plane takes, on
+    /// planes of at most 128 -- the image of 48 at scale 1 (in 64), at 4
+    /// (192, larger than 128, the largest scale a monitor is shown at),
+    /// then at 2 (96). Oracle: the image too large leaves the buffers their
+    /// size and is drawn into the frames; the one of 96 makes them 128 and
+    /// shows the pointer on the planes again; the journal says each once.
+    #[test]
+    fn an_image_too_large_for_the_planes_leaves_their_size_to_the_next() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128)]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(120)), None),
+            [true, true]
+        );
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(480)), None),
+            [false, false]
+        );
+        assert_eq!(made(&script), [(64, 64); 4], "kept for none it takes");
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(240)), None),
+            [true, true]
+        );
+        assert_eq!(made(&script)[4..], [(128, 128); 4]);
+        let lines: Vec<String> = said(&kms).into_iter().map(|(_, line)| line).collect();
+        let on = |side: u32| {
+            format!("the pointer is shown on the heads' cursor planes, in buffers of {side}x{side}")
+        };
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert_eq!((&lines[0], &lines[2]), (&on(64), &on(128)));
+        assert!(
+            lines[1].starts_with("the pointer is drawn into the frames while its image of ")
+                && lines[1].ends_with("larger than the cursor planes' 128x128"),
+            "{lines:?}"
+        );
+    }
+
+    /// Technique: a state transition off the device -- the image of 48 at
+    /// scale 2 (96) placed while the session is away, then the heads' mode
+    /// set. Oracle: nothing is made off the device; the mode set lets the
+    /// buffers of 64 go and makes them anew at 128.
+    #[test]
+    fn a_size_needed_while_away_is_made_by_the_mode_set() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128)]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(120)), None),
+            [true, true]
+        );
+        kms.standing = Standing::Away;
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(240)), None),
+            [false, false],
+            "larger than the buffers it has"
+        );
+        assert_eq!(made(&script), [(64, 64); 4], "none made off the device");
+        set(&mut kms);
+        assert_eq!(made(&script)[4..], [(128, 128); 4]);
+        assert_eq!(removed(&script), [101, 102, 103, 104]);
+        assert!(!kms.pointer.given_up);
+    }
+
+    /// Technique: a fault of the device at the smaller size, once it is
+    /// due. Oracle: the planes are given up at the shrink's time -- the
+    /// commit says the pointer is not on them, and the warning is said.
+    #[test]
+    fn a_smaller_size_the_device_refuses_gives_the_planes_up_at_its_time() {
+        let (mut kms, script, one, (_display, mut desktop)) = grown();
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        assert_eq!(kms.cursor_flip(4, now()), Some(0));
+        assert_eq!(kms.cursor_flip(5, now()), Some(1), "the second head's");
+        assert_eq!(kms.place_cursor(&mut desktop, &one, None), [true, true]);
+        assert!(
+            kms.commit_cursors(now(), &[None, None])
+                .expect("moved back")
+        );
+        assert_eq!(kms.cursor_flip(6, now()), Some(0));
+        assert_eq!(kms.cursor_flip(7, now()), Some(1), "turned off");
+        let due = kms.cursor_deadline().expect("the shrink's time");
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        assert!(!kms.commit_cursors(due, &[None, None]).expect("given up"));
+        assert!(kms.pointer.given_up);
+        assert!(
+            said(&kms)
+                .last()
+                .is_some_and(|(_, line)| line.starts_with(&format!(
+                    "{GIVEN_UP}its buffers of another size cannot be had: "
+                ))),
+            "{:?}",
+            said(&kms)
+        );
+    }
+
+    /// Technique: a state transition between a size change and its
+    /// commit: the pointer leaves both heads. Oracle: the plane that still
+    /// shows its old buffer is turned off by a commit that says so --
+    /// framebuffer and CRTC nought, never an empty commit, which the kernel
+    /// refuses --, and only then are its old buffers removed.
+    #[test]
+    fn a_plane_turned_off_before_its_new_buffers_show_is_turned_off_whole() {
+        let (mut kms, script, _one, (_display, mut desktop)) = grown();
+        desktop.place_pointer(0, 100.0, 20.0);
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(240)), None),
+            [true, true]
+        );
+        let before = script.borrow().commits.len();
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        let commits = script.borrow().commits[before..].to_vec();
+        assert_eq!(
+            commits,
+            [(
+                Commit::Flip(4),
+                request(&[(1, &[("FB_ID", 0), ("CRTC_ID", 0)])])
+            )]
+        );
+        assert!(!kms.pointer.given_up);
+        assert_eq!(removed(&script), [103, 104, 101, 102]);
+    }
+
+    /// Technique: two size changes before a commit shows either -- the
+    /// image of 48 at scale 2 (96, in 128), then at 3 (144, in 256), the
+    /// pointer at the head's corner. Oracle: the buffers of the first,
+    /// never shown, are removed at the second, as an off plane's are;
+    /// those still shown stay until the commit, which sets the plane whole
+    /// at the second size.
+    #[test]
+    fn a_second_size_before_the_first_shows_removes_the_first_s_buffers() {
+        let (mut kms, script, _one, (_display, mut desktop)) = grown();
+        desktop.place_pointer(0, 1.0, 2.0);
+        assert_eq!(
+            kms.place_cursor(&mut desktop, &views_at(scale(360)), None),
+            [true, true]
+        );
+        assert_eq!(made(&script)[8..], [(256, 256); 4]);
+        assert_eq!(removed(&script), [103, 104, 105, 106, 107, 108]);
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+        let hotspot = (u64::from(at(1, 360)), u64::from(at(2, 360)));
+        // The mode set's two tests, the move, each size's two tests, then
+        // the first head's commit.
+        assert_eq!(
+            script.borrow().commits[7],
+            (
+                Commit::Flip(4),
+                request(&[(1, &whole(110, 256, false, hotspot, (0, 0)))])
+            )
+        );
+        assert_eq!(
+            removed(&script),
+            [103, 104, 105, 106, 107, 108, 101, 102],
+            "the first plane's shown ones, once taken"
+        );
+    }
+
+    /// Requirement: the coordinator's condition of 2026-12-25 -- a pointer
+    /// whose image changes size with every frame, by its animation or on
+    /// purpose, costs a bounded number of buffers and is always shown.
+    /// Technique: a scenario of an image alternating between 48 and 192
+    /// pixels (48 at the scales 1 and 4, as a client's alternating images
+    /// would reach the planes), 51 times, each a frame apart.
+    /// Oracle: the buffers grow to 256 once, at the first 192, and stay
+    /// while the sizes alternate, every placing showing the pointer on the
+    /// planes; once 48 holds, they shrink to 64 once, at its time.
+    #[test]
+    fn a_pointer_alternating_in_size_grows_once_and_shrinks_once_it_holds() {
+        let (mut kms, script) = hinted(&[(64, 64), (128, 128), (256, 256)]);
+        set(&mut kms);
+        let (_display, mut desktop) = desktop(Some(48));
+        desktop.place_pointer(0, 1.0, 2.0);
+        let small = views_at(scale(120));
+        let large = views_at(scale(480));
+        for round in 0..51 {
+            let views = if round % 2 == 0 { &small } else { &large };
+            assert_eq!(
+                kms.place_cursor(&mut desktop, views, Some(now())),
+                [true, true],
+                "round {round}: on the planes"
+            );
+            assert!(kms.commit_cursors(now(), &[None, None]).expect("committed"));
+            if let Some(number) = kms.heads[0]
+                .cursor
+                .as_ref()
+                .and_then(|cursor| cursor.state.flipping())
+            {
+                assert_eq!(kms.cursor_flip(number, now()), Some(0));
+            }
+        }
+        assert_eq!(made(&script), [[(64, 64); 4], [(256, 256); 4]].concat());
+        let due = kms.cursor_deadline().expect("the 48's shrink waits");
+        assert!(kms.commit_cursors(due, &[None, None]).expect("shrunk"));
+        assert_eq!(
+            made(&script),
+            [[(64, 64); 4], [(256, 256); 4], [(64, 64); 4]].concat(),
+            "buffers made three times, of two sizes, in fifty-one changes"
+        );
     }
 }
