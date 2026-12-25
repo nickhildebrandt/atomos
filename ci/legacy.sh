@@ -6849,7 +6849,7 @@ stage_measurements() {
             # module or a test renamed or moved fails here, not unrun.
             if ! listed="$(tests_to_run "$binary" --measured "$crate" "$name")"; then
                 fail "$what: its measurements could not be listed"
-                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world ($directory/tests/qemu/real_world.rs), and those run by their names are listed in crates/atomos-ci/src/listing.rs"
+                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world of $directory's test target $name, and those run by their names are listed in crates/atomos-ci/src/listing.rs"
                 failed=$((failed + 1))
                 continue
             fi
