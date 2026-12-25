@@ -40,21 +40,44 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
     atomos_testkit::measured::program(program)
 }
 
-/// `--program <name>=<path>` for every program a release puts beside
-/// `atomos` that `atomos <command>` is handed ([`released::every_program`]),
-/// each as it ships ([`shipped`]). Every program, whatever the machine carries: what
-/// a machine needs of them is the command's to work out, and one not handed
-/// is looked for beside the tests' `atomos` -- alone in a directory of its
-/// own ([`released::alone`]), where there is none.
-pub(crate) fn every_program(command: &str) -> Vec<std::ffi::OsString> {
-    released::every_program(command)
+/// Everything a release puts beside `atomos` that `atomos <command>` is
+/// handed, the one place the tests hand it: `--program <name>=<path>` for
+/// each program of [`released::every_program`], as it ships ([`shipped`]),
+/// and `--<tree> <path>` for each tree of [`released::TREES`], as the effect
+/// stage lays it ([`released_tree`]). All of it, whatever the machine
+/// carries: what a machine needs of it is the command's to work out, and
+/// what is not handed is looked for beside the tests' `atomos` -- alone in
+/// a directory of its own ([`released::alone`]), where there is nothing.
+pub(crate) fn everything_beside(command: &str) -> Vec<std::ffi::OsString> {
+    let programs = released::every_program(command)
         .into_iter()
         .flat_map(|program| {
             let mut named = std::ffi::OsString::from(format!("{program}="));
             named.push(shipped(program));
             ["--program".into(), named]
-        })
-        .collect()
+        });
+    let trees = released::TREES.into_iter().flat_map(|tree| {
+        [
+            format!("--{tree}").into(),
+            released_tree(tree).into_os_string(),
+        ]
+    });
+    programs.chain(trees).collect()
+}
+
+/// One of the trees a release lays beside its programs ([`released::TREES`]),
+/// where the effect stage lays it, beside the programs it builds
+/// ([`atomos_testkit::measured::programs`]) -- a measured run's beside the
+/// programs it builds for measuring.
+fn released_tree(tree: &str) -> PathBuf {
+    let path = atomos_testkit::measured::programs().join(tree);
+    assert!(
+        path.is_dir(),
+        "{} is not there. The effect stage lays it; running this test by hand needs\n  {}",
+        path.display(),
+        released::LAY
+    );
+    path
 }
 
 /// The flagship's project in `at` ([`flagship_in`]) with each network of its
@@ -288,72 +311,12 @@ pub(crate) fn built_answering(
     )
 }
 
-/// [`built`] for a test, of a configuration with a desktop session, handed
-/// the atomos Manual and the atomos Desktop as a release lays them beside
-/// `atomos` (M12.16, M12.1): the effect stage builds them into
-/// `target/release/manual` and `target/release/desktop`, beside the
-/// programs it builds there -- and a measured run beside the programs it
-/// builds for measuring ([`atomos_testkit::measured::programs`]), the
-/// desktop's among them.
-pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> {
-    let release = atomos_testkit::measured::programs();
-    let manual = release.join("manual");
-    assert!(
-        manual.join("index.html").is_file(),
-        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         {}",
-        manual.display(),
-        released::LAY
-    );
-    let desktop = the_desktop();
-    let build = atomos_build(at, configuration, None).args([
-        "--manual".as_ref(),
-        manual.as_os_str(),
-        "--desktop".as_ref(),
-        desktop.as_os_str(),
-    ]);
-    built_by(
-        build,
-        (at, configuration),
-        true,
-        passphrase_typed(configuration, &[]),
-    )
-}
-
-/// [`build_from`], for the one machine these settings describe (Q-052),
-/// handed the atomos Desktop as [`built_with_its_desktop`] is: for a kiosk
-/// on a graphical display, whose compositor is the desktop's and the one
-/// part of it the image carries (M22.15).
-pub(crate) fn build_for_with_its_compositor(
-    at: &Path,
-    configuration: &str,
-    settings: &str,
-) -> Vec<u8> {
+/// [`built`] for a test, for the one machine `settings` describe (Q-052),
+/// written into `at` as `machine.settings.yaml`.
+pub(crate) fn built_for(at: &Path, configuration: &str, settings: &str) -> Vec<u8> {
     let file = at.join("machine.settings.yaml");
     std::fs::write(&file, settings).expect("a writable settings file");
-    let desktop = the_desktop();
-    let build = atomos_build(at, configuration, Some(&file))
-        .args(["--desktop".as_ref(), desktop.as_os_str()]);
-    built_by(
-        build,
-        (at, configuration),
-        true,
-        passphrase_typed(configuration, &[]),
-    )
-}
-
-/// The atomos Desktop as the effect stage lays it beside the programs it
-/// builds ([`atomos_testkit::measured::programs`]), its compositor there.
-pub(crate) fn the_desktop() -> PathBuf {
-    let desktop = atomos_testkit::measured::programs().join("desktop");
-    assert!(
-        desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
-        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         {}",
-        desktop.display(),
-        released::LAY
-    );
-    desktop
+    built(at, configuration, true, Some(&file))
 }
 
 /// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
@@ -957,8 +920,9 @@ fn laid_around(
     .expect("a disk around the test image");
 }
 
-/// `atomos build` of `configuration` into `at`, as the image ships, with the
-/// programs a release puts beside it, done within [`Timeout::Build`].
+/// `atomos build` of `configuration` into `at`, as the image ships, with
+/// everything a release puts beside it ([`everything_beside`]), done within
+/// [`Timeout::Build`].
 ///
 /// Into a cache of its own, so every step runs and the root is laid again:
 /// a build from nothing but its downloads, rather than from whatever the
@@ -978,7 +942,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     let build = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["build".as_ref(), source.as_os_str()])
-        .args(every_program("build"));
+        .args(everything_beside("build"));
     let build = match settings {
         Some(settings) => build.args(["--settings".as_ref(), settings.as_os_str()]),
         None => build,
