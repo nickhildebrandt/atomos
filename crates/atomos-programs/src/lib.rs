@@ -215,6 +215,10 @@ pub enum HomeBase {
     Config,
     /// The person's caches: `$XDG_CACHE_HOME`, `~/.cache`.
     Cache,
+    /// What a program keeps of its own between its runs, and nothing the
+    /// person would back up or carry to another machine as settings:
+    /// `$XDG_STATE_HOME`, `~/.local/state`.
+    State,
 }
 
 impl HomeBase {
@@ -224,6 +228,7 @@ impl HomeBase {
         match self {
             Self::Config => ".config",
             Self::Cache => ".cache",
+            Self::State => ".local/state",
         }
     }
 
@@ -233,6 +238,7 @@ impl HomeBase {
         match self {
             Self::Config => "XDG_CONFIG_HOME",
             Self::Cache => "XDG_CACHE_HOME",
+            Self::State => "XDG_STATE_HOME",
         }
     }
 
@@ -243,6 +249,7 @@ impl HomeBase {
         match self {
             Self::Config => "config",
             Self::Cache => "cache",
+            Self::State => "state",
         }
     }
 }
@@ -265,6 +272,28 @@ impl HomePlace {
     pub fn path(self, home: &str) -> String {
         format!("{home}/{}/{}", self.base.directory(), self.name)
     }
+
+    /// The directories of `home` made for it, each in the one before: every
+    /// directory of its base's path below the home, then the place itself
+    /// -- `~/.local`, `~/.local/state` and the place, for one below the
+    /// state's base -- so that none is made by another than the person.
+    #[must_use]
+    pub fn made(self, home: &str) -> Vec<String> {
+        let mut made: Vec<String> = Vec::new();
+        for directory in self.base.directory().split('/') {
+            let above = made.last().map_or(home, String::as_str);
+            made.push(format!("{above}/{directory}"));
+        }
+        made.push(self.path(home));
+        made
+    }
+
+    /// Where a program that sees it below `at`, a directory of its own,
+    /// finds it: `<at>/<base's word>/<name>`.
+    #[must_use]
+    pub fn seen_below(self, at: &str) -> String {
+        format!("{at}/{}/{}", self.base.word(), self.name)
+    }
 }
 
 /// The places of the person's home [`SHELL_PARTS`] see: dconf's database of
@@ -282,6 +311,23 @@ pub const SHELL_HOME_PLACES: [HomePlace; 1] = [HomePlace {
     name: "dconf",
     writes: false,
 }];
+
+/// The places of the person's home [`COMPOSITOR`] sees: the directory it
+/// keeps the places of the person's windows in, written (decision 0361) --
+/// below the state's base, what a program keeps of its own between its
+/// runs. Its unit's bind and the rule that makes it, the person's and
+/// `0700`, before the session starts are written from this list, as the
+/// shell's parts' are from theirs ([`SESSION_HOME_PLACES`]).
+pub const COMPOSITOR_HOME_PLACES: [HomePlace; 1] = [HomePlace {
+    base: HomeBase::State,
+    name: "atomos-compositor",
+    writes: true,
+}];
+
+/// Every list of the places of a person's home a program of the person's
+/// session sees, one a program: the places the storage module makes, the
+/// person's and `0700`, before the session starts.
+pub const SESSION_HOME_PLACES: [&[HomePlace]; 2] = [&SHELL_HOME_PLACES, &COMPOSITOR_HOME_PLACES];
 
 impl Program {
     /// Whether the effect stage builds it for a machine's test, the way it
@@ -409,8 +455,8 @@ pub fn every_image() -> [&'static Program; 2] {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, beside, closure, desktop,
-        program,
+        CLOCKS, COMPOSITOR_HOME_PLACES, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, beside,
+        closure, desktop, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -489,6 +535,34 @@ mod tests {
                 HomeBase::Cache.word()
             ),
             (".cache", "XDG_CACHE_HOME", "cache")
+        );
+        // The compositor's own, below the state's base, written; each
+        // directory of its path made, the base's two among them, and found
+        // below a directory of the program's own by the base's word.
+        let [state] = COMPOSITOR_HOME_PLACES;
+        assert_eq!(
+            (state.path("/home/ada"), state.base.variable(), state.writes),
+            (
+                "/home/ada/.local/state/atomos-compositor".to_owned(),
+                "XDG_STATE_HOME",
+                true
+            )
+        );
+        assert_eq!(
+            state.made("/home/ada"),
+            [
+                "/home/ada/.local",
+                "/home/ada/.local/state",
+                "/home/ada/.local/state/atomos-compositor"
+            ]
+        );
+        assert_eq!(
+            SHELL_HOME_PLACES[0].made("/home/ada"),
+            ["/home/ada/.config", "/home/ada/.config/dconf"]
+        );
+        assert_eq!(
+            state.seen_below("/run/atomos-desktop"),
+            "/run/atomos-desktop/state/atomos-compositor"
         );
     }
 

@@ -2,10 +2,9 @@
 
 //! A login session on one of the machine's consoles, as a program runs in
 //! it (Q-109): what the session is, how its program meets the screen
-//! ([`Screen`]), the directory of the person's it keeps its state in
-//! ([`PersonState`]), and what its confinement holds of the machine -- its
-//! devices and that directory, in a mount namespace of its own (Q-154),
-//! and, for a compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and
+//! ([`Screen`]), and what its confinement holds of the machine -- its
+//! devices, in a mount namespace of its own (Q-154), and, for a
+//! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and
 //! the person's bus a program of the person's session is shown
 //! ([`PersonBus`]), a session's or not, and what else of the person's own
 //! it sees ([`PersonsOwn`]).
@@ -30,9 +29,6 @@ pub struct Session {
     /// What draws on the screen, and so what of the seat's devices its
     /// `/dev` holds.
     pub screen: Screen,
-    /// The directory of the person's the program keeps its state in:
-    /// `None` for one that keeps nothing past its run.
-    pub state: Option<PersonState>,
 }
 
 /// The person's session bus in a unit's confinement
@@ -49,20 +45,6 @@ pub struct Session {
 pub struct PersonBus {
     /// The person's user id, whose runtime directory the socket is in.
     pub uid: u32,
-    /// Where the program finds it.
-    pub at: String,
-}
-
-/// A directory of the person's own that a session's program keeps its
-/// state in, past its run and the machine's: under the person's home --
-/// which `ProtectHome` hides, every other file of the person's with it --
-/// bound in writable at a path of the unit's own, and nothing else of the
-/// home (`BindPaths=`). Left out where it is not there as the session
-/// starts: the program then keeps nothing, and says so.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PersonState {
-    /// The directory, where it is in the person's home.
-    pub from: String,
     /// Where the program finds it.
     pub at: String,
 }
@@ -143,8 +125,8 @@ pub const MESA_ENVIRONMENT: [(&str, &str); 1] = [("MESA_SHADER_CACHE_DISABLE", "
 
 impl Session {
     /// What its confinement holds of the machine, as its unit says it: its
-    /// devices, the person's state where it is given ([`PersonState`]), and,
-    /// for a compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]).
+    /// devices, and, for a compositor, how Mesa draws in it
+    /// ([`MESA_ENVIRONMENT`]).
     pub(crate) fn confined(&self) -> Vec<String> {
         // A session's console is the one device it opens itself: the screen
         // and the input are handed over by logind, opened by logind, and
@@ -179,9 +161,6 @@ impl Session {
             }
             Screen::Text => {}
         }
-        if let Some(state) = &self.state {
-            lines.push(format!("BindPaths=-{}:{}", state.from, state.at));
-        }
         lines
     }
 }
@@ -195,10 +174,11 @@ impl PersonBus {
 }
 
 /// What of a person's own a program of the person's session -- one the
-/// system's manager runs as the person, the shell's parts among them --
-/// sees, where the baseline hides the person's runtime directory and home
-/// from it (`ProtectHome=`): the runtime directory, bound in below the
-/// unit's own (`BindPaths=`), which holds the person's bus and the
+/// system's manager runs as the person, the shell's parts and the
+/// compositor among them -- sees, where the baseline hides the person's
+/// runtime directory and home from it (`ProtectHome=`): the runtime
+/// directory, where it sees it ([`PersonsOwn::runtime`]), bound in below
+/// the unit's own (`BindPaths=`), which holds the person's bus and the
 /// settings' notification file; and the places of the home it reads or
 /// writes ([`PersonsOwn::places`]), each bound in below the unit's own --
 /// read-only where it only reads (`BindReadOnlyPaths=`) -- and made, the
@@ -215,21 +195,31 @@ pub struct PersonsOwn {
     pub home: String,
     /// The places of the home it sees.
     pub places: &'static [HomePlace],
+    /// Whether it sees the person's runtime directory: a shell's part,
+    /// which finds the person's bus and the settings' notification file
+    /// there; not the compositor, a session's program, which PAM tells the
+    /// runtime directory and is shown the person's bus alone
+    /// ([`ProgramManifest::person_bus`](crate::ProgramManifest::person_bus)).
+    pub runtime: bool,
 }
 
 impl PersonsOwn {
     /// The variables a program of the session finds what it sees by, below
-    /// `at`, the unit's own runtime directory: its runtime directory, its
-    /// bus, and the base directory of each place's, once.
+    /// `at`, the unit's own runtime directory: its runtime directory and its
+    /// bus, where it sees them, and the base directory of each place's,
+    /// once.
     #[must_use]
     pub fn environment(&self, at: &str) -> Vec<(String, String)> {
-        let mut variables = vec![
-            ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
-            (
-                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
-                format!("unix:path={at}/runtime/bus"),
-            ),
-        ];
+        let mut variables = Vec::new();
+        if self.runtime {
+            variables.extend([
+                ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
+                (
+                    "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                    format!("unix:path={at}/runtime/bus"),
+                ),
+            ]);
+        }
         for place in self.places {
             let variable = (
                 place.base.variable().to_owned(),
@@ -250,18 +240,19 @@ impl PersonsOwn {
     /// docs/modules/desktop.md).
     #[must_use]
     pub fn binds(&self, at: &str) -> Vec<String> {
-        std::iter::once(format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
+        self.runtime
+            .then(|| format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
+            .into_iter()
             .chain(self.places.iter().map(|place| {
                 format!(
-                    "{}=-{}:{at}/{}/{}",
+                    "{}=-{}:{}",
                     if place.writes {
                         "BindPaths"
                     } else {
                         "BindReadOnlyPaths"
                     },
                     place.path(&self.home),
-                    place.base.word(),
-                    place.name
+                    place.seen_below(at)
                 )
             }))
             .collect()
