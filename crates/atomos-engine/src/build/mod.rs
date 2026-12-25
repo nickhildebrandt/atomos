@@ -23,7 +23,7 @@ pub mod udisks;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations;
-use atomos_config::schema::{Config, Target};
+use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::download::Pin;
@@ -962,7 +962,7 @@ fn bootable(
             .as_ref()
             .map(|shell| shell.program.as_slice()),
         deliver::Booted {
-            virtual_machine: config.target.value == Target::Vm,
+            virtual_machine: config.target.value.virtual_machine(),
             screen: config.desktop.is_some(),
             verity: &named,
         },

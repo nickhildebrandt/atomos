@@ -90,7 +90,7 @@ No field of its own. Two fields reach it:
 
 | Field | Type | Default | Required | What it changes here |
 | --- | --- | --- | --- | --- |
-| `target` | `installation` or `vm` | none: a choice | yes | `vm` leaves out the microcode and the general firmware |
+| `target` | `installation`, `vm` or `test_world` | none: a choice | yes | `vm` and `test_world` leave out the microcode and the general firmware |
 | the project's `proprietary` | `true` or `false` | none: a choice | yes | `false` leaves out the microcode and the general firmware; the build then refuses any package of Debian's `non-free` components, of a codec under a patent pool, or of no provenance it can tell ([the warning](../warnings/proprietary-left-out.md)) |
 
 The step carries `proprietary: taken` or `proprietary: left out` as an input,

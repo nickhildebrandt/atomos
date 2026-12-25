@@ -1,0 +1,46 @@
+[package]
+name = "atomos-suite-report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What people's own test suites report, read: JUnit's XML, CTRF 0.4 and TAP 14, each by what the document is and never by its file's name, each total -- every input read or refused"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A JUnit report, read by atomos's one XML reader under the bounds a
+# document from anyone is held to.
+atomos-xml = { workspace = true }
+# A TAP test point's YAML diagnostic block, read by atomos's one YAML
+# reader.
+atomos-yaml = { workspace = true }
+# The fields of a TAP block the reader takes, named once for atomos-yaml's
+# reader through serde.
+serde = { features = ["derive"], workspace = true }
+# A CTRF report, read as JSON: serde_json is the workspace's JSON reader
+# until atomos's own, atomos-json (roadmap M3.104), is built.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 CTRF's vendored examples are pinned by (decision 0074).
+atomos-cryptography = { workspace = true }
+# The strict readers of TAP 14 and CTRF 0.4, which atomos's own reports are
+# held to: what they take, these readers read alike (the differential).
+atomos-report-oracles = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# That SHA-256 written as hexadecimal, as SHA256SUMS keeps it.
+hex = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

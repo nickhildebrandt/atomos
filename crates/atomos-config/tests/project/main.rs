@@ -22,6 +22,7 @@ mod pair;
 mod plane;
 mod pushed;
 mod routes;
+mod test_world;
 mod wireguard;
 
 use atomos_config::error::Error;

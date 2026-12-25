@@ -77,6 +77,10 @@ pub(crate) fn answers(
 ) -> Vec<Claim> {
     let from_the_image = heard(image, Speaker::Machine);
     let from_the_prober = heard(prober, Speaker::Prober);
+    let image_said: Vec<Line> = image
+        .lines()
+        .filter_map(|line| one(line, Speaker::Machine))
+        .collect();
     claims
         .lines()
         .filter_map(|line| {
@@ -94,10 +98,10 @@ pub(crate) fn answers(
                 ..Claim::new(id, origin, answer)
             };
             if let Some(why) = left.get(id) {
-                return Some(claim(Answer::Unasked(why.clone()), None));
+                return Some(vec![claim(Answer::Unasked(why.clone()), None)]);
             }
             if let Some(answer) = here.get(id) {
-                return Some(claim(answer.clone(), None));
+                return Some(vec![claim(answer.clone(), None)]);
             }
             // The prober's answer where it asked, and otherwise the image's.
             let said = match from_the_prober.get(id) {
@@ -110,6 +114,9 @@ pub(crate) fn answers(
                 (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::Held,
                 (Some(Verdict::Failed), _) => Answer::Failed(reason(said)),
                 (Some(Verdict::Unbuilt), _) => Answer::Unbuilt(reason(said)),
+                // A suite not asked, as its daemon says why: the report held
+                // no case.
+                (Some(Verdict::Skipped), _) => Answer::Unasked(reason(said)),
                 (Some(Verdict::Elsewhere), false) => {
                     Answer::Unasked(format!("{}, and the prober did not ask it", reason(said)))
                 }
@@ -118,9 +125,83 @@ pub(crate) fn answers(
             // The line an answer of the machines' came from, and none for
             // what nobody asked.
             let said = said.filter(|said| said.verdict != Verdict::Elsewhere);
-            Some(claim(answer, said))
+            let answered = claim(answer, said);
+            // A person's suite: each case its report held, after it.
+            let cases = if kind.as_deref() == Some(SUITE) && said.is_some() {
+                cases(&image_said, &answered)
+            } else {
+                Vec::new()
+            };
+            Some(std::iter::once(answered).chain(cases).collect::<Vec<_>>())
+        })
+        .flatten()
+        .collect()
+}
+
+/// The kind of a claim that runs a person's suite and reads its report
+/// (`docs/boot/testd.md`, `command-reports`).
+pub(crate) const SUITE: &str = "command-reports";
+
+/// The claim whose suite the case `id` is of, where it is a case of one --
+/// `tests:<name>/<case>` (decision 0277 §5): a test's name holds no `/`.
+pub(crate) fn suite_of(id: &str) -> Option<&str> {
+    let rest = id.strip_prefix(OPERATORS_TEST)?;
+    let (name, _) = rest.split_once('/')?;
+    Some(&id[..OPERATORS_TEST.len() + name.len()])
+}
+
+/// Each case of the suite `suite` ran, as the image said it after the
+/// suite's own last line -- the round its answer is of, not an earlier one
+/// a disturbance asked it again after -- in the order said, of the suite's
+/// origin and kind.
+fn cases(said: &[Line], suite: &Claim) -> Vec<Claim> {
+    let after = said
+        .iter()
+        .rposition(|line| line.id == suite.id)
+        .map_or(0, |at| at + 1);
+    said[after..]
+        .iter()
+        .filter(|line| suite_of(&line.id) == Some(suite.id.as_str()))
+        .filter_map(|line| {
+            Some(Claim {
+                kind: suite.kind.clone(),
+                said: Some(Box::new(line.clone())),
+                ..Claim::new(&line.id, &suite.origin, of_a_case(line)?)
+            })
         })
         .collect()
+}
+
+/// What a case's line says of it: held, failed, or skipped by the suite --
+/// not asked, and what the suite said. None for a line no case is said by.
+fn of_a_case(line: &Line) -> Option<Answer> {
+    Some(match line.verdict {
+        Verdict::Ok => Answer::Held,
+        Verdict::Failed => Answer::Failed(line.reason.clone()),
+        Verdict::Skipped => Answer::Unasked(skipped(&line.reason)),
+        Verdict::Unbuilt | Verdict::Elsewhere => return None,
+    })
+}
+
+/// Why a case the suite skipped was not asked: the suite's words, where it
+/// said any.
+pub(crate) fn skipped(said: &str) -> String {
+    if said.is_empty() {
+        "the suite skipped it".to_owned()
+    } else {
+        format!("the suite skipped it: {said}")
+    }
+}
+
+/// Why the claim a `skipped` line is of was not asked: a case's, by the
+/// suite's words ([`skipped`]); a suite's own, by its daemon's -- its report
+/// held no case.
+pub(crate) fn unasked(said: &Line) -> String {
+    if suite_of(&said.id).is_some() {
+        skipped(&said.reason)
+    } else {
+        said.reason.clone()
+    }
 }
 
 /// Why a line says what it says: its reason.
@@ -319,6 +400,7 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
         Verdict::Ok => Answer::Held,
         Verdict::Failed => Answer::Failed(said.reason.clone()),
         Verdict::Unbuilt => Answer::Unbuilt(said.reason.clone()),
+        Verdict::Skipped => Answer::Unasked(unasked(&said)),
         Verdict::Elsewhere => return None,
     };
     Some(Claim {
@@ -512,6 +594,125 @@ mod tests {
         assert_eq!(
             (quiet.said.as_ref(), quiet.kind.as_deref()),
             (None, Some("command-succeeds"))
+        );
+    }
+
+    #[test]
+    fn each_case_of_a_suite_s_last_round_is_a_claim_after_its_suite_in_its_order() {
+        // Requirement: decision 0277 §5 -- each case of a suite's report a
+        // sub-result `tests:<name>/<case>` with its own outcome, message and
+        // duration. Technique: partition over a case's verdicts (ok, failed,
+        // skipped), an earlier round a disturbance asked the suite again
+        // after (none of its cases), a case of another suite, and a suite
+        // left out. Oracle: the
+        // specification's case lines (docs/boot/testd.md, "A suite's
+        // cases").
+        let claims = "tests:suite\t3\ttests.command:9:7\tcommand-reports\t/var/tmp/r.tap\ttimeout\t10\tpytest\n\
+            tests:other\t3\ttests.command:20:7\tcommand-reports\t/var/tmp/o.tap\ttimeout\t10\tgo\n\
+            tests:left\t3\ttests.command:30:7\tcommand-reports\t/var/tmp/l.tap\ttimeout\t10\tk6\n";
+        let image = "TESTD failed tests:suite [tests.command:9:7]\tan earlier round\n\
+            TESTD failed tests:suite/gone [tests.command:9:7]\tof the earlier round\n\
+            TESTD failed tests:suite [tests.command:9:7]\t1 of 3 cases failed\ttook=900\n\
+            TESTD ok tests:suite/login%20page [tests.command:9:7]\t\ttook=12\n\
+            TESTD failed tests:suite/health [tests.command:9:7]\texpected 200\ttook=93\n\
+            TESTD skipped tests:suite/slow [tests.command:9:7]\tnightly only\n\
+            TESTD ok tests:other [tests.command:20:7]\n\
+            TESTD ok tests:other/a [tests.command:20:7]\n\
+            TESTD ok tests:left/a [tests.command:30:7]\n";
+        let left = BTreeMap::from([("tests:left".to_owned(), "left out".to_owned())]);
+        let answered = answers(claims, (image, ""), (&left, &BTreeMap::new()));
+        let said: Vec<(&str, &Answer, Option<&str>)> = answered
+            .iter()
+            .map(|claim| (claim.id.as_str(), &claim.answer, claim.kind.as_deref()))
+            .collect();
+        let suite = Some("command-reports");
+        assert_eq!(
+            said,
+            [
+                (
+                    "tests:suite",
+                    &Answer::Failed("1 of 3 cases failed".to_owned()),
+                    suite
+                ),
+                ("tests:suite/login%20page", &Answer::Held, suite),
+                (
+                    "tests:suite/health",
+                    &Answer::Failed("expected 200".to_owned()),
+                    suite
+                ),
+                (
+                    "tests:suite/slow",
+                    &Answer::Unasked("the suite skipped it: nightly only".to_owned()),
+                    suite
+                ),
+                ("tests:other", &Answer::Held, suite),
+                ("tests:other/a", &Answer::Held, suite),
+                ("tests:left", &Answer::Unasked("left out".to_owned()), suite),
+            ]
+        );
+        // Each case of its suite's place, its time its own line's.
+        let health = &answered[2];
+        assert_eq!(health.origin, "tests.command:9:7");
+        assert_eq!(health.said.as_deref().and_then(|line| line.took), Some(93));
+        assert_eq!(super::suite_of("tests:suite/a/b"), Some("tests:suite"));
+        assert_eq!(super::suite_of("dns:reaches/9.9.9.9"), None);
+        assert_eq!(super::suite_of("tests:suite"), None);
+    }
+
+    #[test]
+    fn a_suite_s_line_no_case_is_said_by_is_no_case() {
+        // Requirement: decision 0277 §5 -- a case is held, failed or
+        // skipped. Technique: the partition of the verdicts no case says
+        // (`unbuilt`, `elsewhere`), and a suite the daemon skipped. Oracle:
+        // docs/boot/testd.md, "A suite's cases".
+        let claims = "tests:suite\t3\ttests.report:9:7\tcommand-reports\t/var/tmp/r.tap\tpytest\n";
+        let image = "TESTD skipped tests:suite [tests.report:9:7]\tthe report holds no case\n\
+            TESTD unbuilt tests:suite/a [tests.report:9:7]\tlater\n\
+            TESTD elsewhere tests:suite/b [tests.report:9:7]\tfrom a network\n";
+        let answered = answers(claims, (image, ""), (&BTreeMap::new(), &BTreeMap::new()));
+        let said: Vec<(&str, &Answer)> = answered
+            .iter()
+            .map(|claim| (claim.id.as_str(), &claim.answer))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "tests:suite",
+                &Answer::Unasked("the report holds no case".to_owned())
+            )]
+        );
+    }
+
+    #[test]
+    fn a_case_the_suite_skipped_is_not_asked_as_it_arrives() {
+        // Requirement: a skipped case neither passes nor fails (decision
+        // 0277 §6's `not_asked`). Technique: the skipped partition, with and
+        // without the suite's words. Oracle: docs/boot/testd.md's `skipped`.
+        let line = |reason: &str| {
+            answered(
+                &format!("TESTD skipped tests:suite/slow [tests.command:9:7]{reason}"),
+                Speaker::Machine,
+            )
+            .map(|claim| claim.answer)
+        };
+        assert_eq!(
+            line("\tnightly only"),
+            Some(Answer::Unasked(
+                "the suite skipped it: nightly only".to_owned()
+            ))
+        );
+        assert_eq!(
+            line(""),
+            Some(Answer::Unasked("the suite skipped it".to_owned()))
+        );
+        // A suite not asked is said by its daemon's words alone.
+        assert_eq!(
+            answered(
+                "TESTD skipped tests:suite [tests.report:9:7]\tthe report holds no case",
+                Speaker::Machine,
+            )
+            .map(|claim| claim.answer),
+            Some(Answer::Unasked("the report holds no case".to_owned()))
         );
     }
 

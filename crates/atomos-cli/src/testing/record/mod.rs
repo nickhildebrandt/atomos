@@ -672,21 +672,28 @@ impl Subject {
         line: &str,
         kinds: &BTreeMap<String, String>,
     ) -> Option<Entry> {
-        let kind = |id: &str| kinds.get(id).map(String::as_str);
+        // A case of a person's suite is of its suite's kind.
+        let kind = |id: &str| {
+            kinds
+                .get(id)
+                .or_else(|| report::suite_of(id).and_then(|suite| kinds.get(suite)))
+                .map(String::as_str)
+        };
         if phase == Phase::Breaking {
             let claim = report::broken(line)?;
             return Some(self.came((&claim.id, &claim.origin, kind(&claim.id)), &claim.broken));
         }
         let said = Line::read(line)?;
-        let outcome = match said.verdict {
-            Verdict::Ok => Outcome::Held,
-            Verdict::Failed => Outcome::Failed,
-            Verdict::Unbuilt => Outcome::NotBuilt,
+        let (outcome, reason) = match said.verdict {
+            Verdict::Ok => (Outcome::Held, said.reason.clone()),
+            Verdict::Failed => (Outcome::Failed, said.reason.clone()),
+            Verdict::Unbuilt => (Outcome::NotBuilt, said.reason.clone()),
+            Verdict::Skipped => (Outcome::NotAsked, report::unasked(&said)),
             Verdict::Elsewhere => return None,
         };
         let entry = Entry {
             outcome,
-            reason: said.reason.clone(),
+            reason,
             ..self.entry((&said.id, &said.origin, kind(&said.id)), phase)
         };
         Some(self.evidenced(Self::said(entry, &said)))
@@ -1867,6 +1874,40 @@ mod tests {
                 ),
                 None
             );
+            // A case of a person's suite, of its suite's kind, as each of
+            // its verdicts says it (decision 0277 §5).
+            let suite = BTreeMap::from([("tests:suite".to_owned(), report::SUITE.to_owned())]);
+            for (line, outcome, reason) in [
+                (
+                    "TESTD ok tests:suite/a [tests.report:9:7]\t\ttook=12",
+                    Outcome::Held,
+                    "",
+                ),
+                (
+                    "TESTD failed tests:suite/b [tests.report:9:7]\texpected 200\ttook=93",
+                    Outcome::Failed,
+                    "expected 200",
+                ),
+                (
+                    "TESTD skipped tests:suite/c [tests.report:9:7]\tnightly only",
+                    Outcome::NotAsked,
+                    "the suite skipped it: nightly only",
+                ),
+                (
+                    "TESTD skipped tests:suite [tests.report:9:7]\tthe report holds no case",
+                    Outcome::NotAsked,
+                    "the report holds no case",
+                ),
+            ] {
+                let entry = subject
+                    .heard(Phase::First, line, &suite)
+                    .expect("a case's line");
+                assert_eq!(
+                    (entry.outcome, entry.reason.as_str(), entry.kind.as_deref()),
+                    (outcome, reason, Some(report::SUITE)),
+                    "{line}"
+                );
+            }
         }
 
         #[test]
@@ -2574,6 +2615,7 @@ mod tests {
     mod formats {
         use std::collections::BTreeMap;
 
+        use atomos_suite_report::Outcome as Imported;
         use proptest::prelude::proptest;
         use proptest::test_runner::TestCaseError;
         use serde_json::Value;
@@ -2767,6 +2809,96 @@ mod tests {
             #[test]
             fn every_format_says_the_same_ids_outcomes_and_places(record in records()) {
                 agreed(&record)?;
+            }
+        }
+
+        /// What a person's suite's report says of each case once atomos's
+        /// own readers read it back (`atomos-suite-report`, decision 0277
+        /// §5): its name and outcome, in the order the document holds them,
+        /// and whether it says the run was incomplete.
+        fn imported(document: &str) -> (Vec<(String, Imported)>, bool) {
+            let read = atomos_suite_report::read(document.as_bytes())
+                .unwrap_or_else(|refusal| panic!("{}\n{document}", atomos_error::said(&refusal)));
+            (
+                read.cases
+                    .into_iter()
+                    .map(|case| (case.name, case.outcome))
+                    .collect(),
+                read.incomplete.is_some(),
+            )
+        }
+
+        /// An outcome as a format's status says it, imported: passed, failed,
+        /// or -- skipped, or neither (CTRF's `other`) -- skipped.
+        fn as_imported(outcome: crate::testing::record::Outcome) -> Imported {
+            match outcome.status() {
+                "passed" => Imported::Passed,
+                "failed" => Imported::Failed,
+                _ => Imported::Skipped,
+            }
+        }
+
+        /// The record written in each format a suite's report may be and
+        /// read back by the readers a suite's report is imported with.
+        fn round_tripped(record: &Record) -> Result<(), TestCaseError> {
+            // CTRF: one test an entry, in the record's order, by its name.
+            let (cases, incomplete) = imported(&ctrf::document(record));
+            let expected: Vec<(String, Imported)> = record
+                .entries
+                .iter()
+                .map(|entry| (entry.name(), as_imported(entry.outcome)))
+                .collect();
+            proptest::prop_assert_eq!(&cases, &expected);
+            proptest::prop_assert!(!incomplete);
+            // TAP: a point an entry, by its test's id; a fault bails out,
+            // which leaves the run incomplete.
+            let (cases, incomplete) = imported(&tap::document(record));
+            let expected: Vec<(String, Imported)> = record
+                .entries
+                .iter()
+                .map(|entry| (entry.test_id(), as_imported(entry.outcome)))
+                .collect();
+            proptest::prop_assert_eq!(&cases, &expected);
+            proptest::prop_assert_eq!(incomplete, !record.faults.is_empty());
+            // JUnit: a case an entry, by its class and name, a suite a
+            // machine in the machines' order -- and an error case a fault.
+            let (mut cases, incomplete) = imported(&junit::document(record));
+            let mut expected: Vec<(String, Imported)> = record
+                .entries
+                .iter()
+                .map(|entry| {
+                    (
+                        format!("{}.{}.{}", entry.machine, entry.family(), entry.name()),
+                        as_imported(entry.outcome),
+                    )
+                })
+                .chain(
+                    record
+                        .faults
+                        .iter()
+                        .map(|fault| (format!("{0}.{0}", fault.machine), Imported::Failed)),
+                )
+                .collect();
+            cases.sort_by(|one, other| one.0.cmp(&other.0));
+            expected.sort_by(|one, other| one.0.cmp(&other.0));
+            proptest::prop_assert_eq!(&cases, &expected);
+            proptest::prop_assert!(!incomplete);
+            Ok(())
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Requirement: decision 0277 §5 and §6 -- a suite's report in
+            /// JUnit's XML, CTRF or TAP is read by atomos's own readers, and
+            /// atomos's record writes the same three. Technique: property
+            /// over generated records, a round trip. Oracle: the invariant
+            /// that each format's own words for an outcome (CTRF's status,
+            /// JUnit's `failure`/`skipped`, TAP's `not ok`/`# SKIP`) are what
+            /// is read back, for every entry and fault.
+            #[test]
+            fn every_report_atomos_writes_reads_back_as_a_suite_s_report(record in records()) {
+                round_tripped(&record)?;
             }
         }
 

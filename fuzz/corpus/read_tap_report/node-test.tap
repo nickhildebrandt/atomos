@@ -1,0 +1,23 @@
+TAP version 13
+# Subtest: login
+    # Subtest: accepts
+    ok 1 - accepts
+      ---
+      duration_ms: 0.4
+      ...
+    1..1
+ok 1 - login
+  ---
+  duration_ms: 1.25
+  type: 'suite'
+  ...
+not ok 2 - refuses
+  ---
+  duration_ms: 2
+  error: |-
+    Expected 1
+    to be 2
+  code: 'ERR_ASSERTION'
+  ...
+1..2
+# tests 3
