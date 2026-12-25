@@ -265,6 +265,10 @@ const DAY: i64 = 24 * 60 * 60;
 
 /// Say `text` to the journal at `priority`.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
@@ -274,7 +278,7 @@ pub fn say(
     // receiver answered is in some of them, and a line break in it would
     // begin a line of the receiver's own, at a priority it chose.
     let text = text.to_string().replace(['\n', '\r'], " ");
-    journal.record(&atomos_journal::entry::Entry::new(
+    journal.record(&atomos_journal::entry::Entry::unidentified(
         priority,
         &format!("atomos-node: {text}"),
     ));

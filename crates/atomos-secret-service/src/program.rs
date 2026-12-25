@@ -246,12 +246,16 @@ impl Places {
 /// Says `text` to the journal at `priority`, from the line that calls it:
 /// the one place the provider says an entry (§5d rule 27, decision 0256).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
     text: impl std::fmt::Display,
 ) {
-    journal.record(&atomos_journal::entry::Entry::new(
+    journal.record(&atomos_journal::entry::Entry::unidentified(
         priority,
         &format!("atomos-secret-service: {text}"),
     ));
@@ -273,9 +277,13 @@ fn said_of(outcome: &Outcome, journal: &mut dyn atomos_journal::Journal) {
 /// from the line that calls it: a secret handed out or kept, said whole
 /// however often a client asks, never left out for its number.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 fn audit(journal: &mut dyn atomos_journal::Journal, line: &str) {
     journal.record(
-        &atomos_journal::entry::Entry::new(
+        &atomos_journal::entry::Entry::unidentified(
             Priority::Info,
             &format!("atomos-secret-service: {line}"),
         )

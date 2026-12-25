@@ -17,6 +17,8 @@ use std::time::Instant;
 
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{NTS_PROTOCOL, NtsClient, Server, Uninterrupted};
+use atomos_journal::message::time::NTS_KEYS_AGREED;
+use atomos_journal::{Priority, Recording};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
 use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
@@ -150,7 +152,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         &context,
         0.0,
     );
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let deadline = Instant::now() + Timeout::Answer.duration();
 
     // The NTP server answers the first request the moment it comes, with
@@ -186,11 +188,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
 
     // Rounds until the answer is measured and the record written.
     let recorded = loop {
-        assert!(
-            Instant::now() < deadline,
-            "{}",
-            String::from_utf8_lossy(&journal)
-        );
+        assert!(Instant::now() < deadline, "{journal:?}");
         synchroniser.round(&mut Bare, Timeout::Answer.duration() / 100, &mut journal);
         let record = std::fs::read_to_string(&context.status).expect("the record");
         let record = atomos_time_record::Status::read(&record).expect("a record");
@@ -199,12 +197,13 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         }
     };
     answering.join().expect("answered");
-    let said = String::from_utf8(journal).expect("text");
-    assert!(
-        said.contains(
-            "<6>atomos-time: keys agreed with localhost, 8 cookie(s); asking the time at 127.0.0.1:"
-        ),
-        "{said}"
+    let [agreed] = journal.of(&NTS_KEYS_AGREED)[..] else {
+        panic!("keys agreed once: {journal:?}");
+    };
+    assert_eq!(agreed.priority, Priority::Info);
+    assert_eq!(
+        agreed.fields,
+        [("ATOMOS_TIME_SERVER".to_owned(), "localhost".to_owned())]
     );
     let source = &recorded.sources[0];
     // `localhost` is a name of no known operator: none to count, its own

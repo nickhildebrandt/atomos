@@ -55,18 +55,32 @@ pub mod watch;
 /// journal (decision 0256), from the line that calls it: the one place the
 /// keyring writes a line (§5d rule 27).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::say(priority, &format!("atomos-keyring: {text}"));
+    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
+        priority,
+        &format!("atomos-keyring: {text}"),
+    ));
 }
 
 /// Says `record` at info as an audit record (decision 0256 §3), from the
 /// line that calls it: a credential given or kept, said whole however many
 /// a unit asks for, never left out for its number.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn audit(record: impl std::fmt::Display) {
     atomos_journal::record(
-        &atomos_journal::entry::Entry::new(Priority::Info, &format!("atomos-keyring: {record}"))
-            .audited(),
+        &atomos_journal::entry::Entry::unidentified(
+            Priority::Info,
+            &format!("atomos-keyring: {record}"),
+        )
+        .audited(),
     );
 }
 

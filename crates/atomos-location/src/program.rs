@@ -280,13 +280,17 @@ type Answered = (Ask, Result<Answer, crate::asking::Error>);
 
 /// A line for the journal, as every program of atomos says it.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
     text: impl std::fmt::Display,
 ) {
     // A journal that cannot be written to has nobody to tell.
-    journal.record(&atomos_journal::entry::Entry::new(
+    journal.record(&atomos_journal::entry::Entry::unidentified(
         priority,
         &format!("atomos-location: {text}"),
     ));

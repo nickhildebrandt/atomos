@@ -107,6 +107,11 @@ use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::pools::{
+    POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_NOT_ANSWERED,
+};
+use atomos_journal::{Journal, Priority};
+
 use configuration::Identity;
 use tables::{Shown, shown};
 
@@ -1080,35 +1085,25 @@ fn recorded(guid: u64, devices: &[String]) -> String {
 pub fn told(
     noticed: &Noticed,
     answered: Result<String, Unanswered>,
-    journal: &mut dyn atomos_journal::Journal,
+    journal: &mut dyn Journal,
 ) -> (String, i32) {
     for line in &noticed.passed {
-        say(journal, atomos_journal::Priority::Warning, line);
+        journal.say(Priority::Warning, &POOL_MEMBER_PASSED_OVER, line);
     }
     for line in &noticed.transported {
-        say(journal, atomos_journal::Priority::Notice, line);
+        journal.say(Priority::Notice, &POOL_MEMBER_EXTERNAL, line);
     }
     match answered {
         Ok(line) => (format!("{line}\n"), 0),
         Err(why) => {
-            say(
-                journal,
-                atomos_journal::Priority::Error,
-                &atomos_error::said(&why),
+            journal.say(
+                Priority::Error,
+                &POOL_NOT_ANSWERED,
+                atomos_error::said(&why),
             );
             (String::new(), 1)
         }
     }
-}
-
-/// Says `line` in `journal` at `priority`, from the line that calls it: the
-/// one place the program says a line (§5d rule 27).
-#[track_caller]
-fn say(journal: &mut dyn atomos_journal::Journal, priority: atomos_journal::Priority, line: &str) {
-    journal.record(&atomos_journal::entry::Entry::new(
-        priority,
-        &format!("atomos-pools: {line}"),
-    ));
 }
 
 #[cfg(test)]
@@ -2104,7 +2099,7 @@ mod tests {
         let (out, error, code) = told(&none, Err(Unanswered::Refused("no".to_owned())));
         assert_eq!(
             (out.as_str(), error.as_str(), code),
-            ("", "<3>atomos-pools: no\n", 1)
+            ("", "<3>[pool-not-answered] no\n", 1)
         );
         // What was passed, at the warning level, and what was taken from a
         // disk anybody can put in, at the notice level, before either.
@@ -2116,14 +2111,17 @@ mod tests {
             told(&passed, Ok("create /dev/vda2".to_owned())),
             (
                 "create /dev/vda2\n".to_owned(),
-                "<4>atomos-pools: a\n<4>atomos-pools: b\n<5>atomos-pools: c\n".to_owned(),
+                "<4>[pool-member-passed-over] a\n<4>[pool-member-passed-over] b\n\
+                 <5>[pool-member-external] c\n"
+                    .to_owned(),
                 0
             )
         );
         let (_, error, _) = told(&passed, Err(Unanswered::Refused("no".to_owned())));
         assert_eq!(
             error,
-            "<4>atomos-pools: a\n<4>atomos-pools: b\n<5>atomos-pools: c\n<3>atomos-pools: no\n"
+            "<4>[pool-member-passed-over] a\n<4>[pool-member-passed-over] b\n\
+             <5>[pool-member-external] c\n<3>[pool-not-answered] no\n"
         );
     }
 
@@ -2421,7 +2419,10 @@ mod tests {
             },
             Ok(answered),
         );
-        assert!(said.starts_with("<5>atomos-pools: /dev/sdap1 "), "{said}");
+        assert!(
+            said.starts_with("<5>[pool-member-external] /dev/sdap1 "),
+            "{said}"
+        );
     }
 
     #[test]
@@ -2538,7 +2539,10 @@ mod tests {
         assert_eq!(why.to_string(), said);
         assert_eq!(faked.recorded(), "");
         let (_, error, code) = told(&super::Noticed::default(), Err(why));
-        assert_eq!((error, code), (format!("<3>atomos-pools: {said}\n"), 1));
+        assert_eq!(
+            (error, code),
+            (format!("<3>[pool-not-answered] {said}\n"), 1)
+        );
         // Created already, by an image that said external: imported by none
         // that does not.
         std::fs::write(faked.machine().record, "data 17\n").expect("written");

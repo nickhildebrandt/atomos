@@ -27,15 +27,27 @@ const MACHINE_ID: &str = "/etc/machine-id";
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its status, its usage and its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard output -- `status` its record -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    // The roles that end once their work is done -- the wait for the clock,
+    // the journal's retention, a check and the status, each a oneshot's or
+    // a command's -- keep the stream, so that `journalctl -u` finds every
+    // entry of theirs (decision 0256 §1): the units of the first two take
+    // no socket at all (`RestrictAddressFamilies=none`). The long-running
+    // roles say theirs natively, with their messages' fields.
+    if !matches!(
+        words.first().map(String::as_str),
+        Some("synchronise" | "steer" | "serve")
+    ) {
+        let _ = atomos_journal::keep_the_stream();
+    }
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
     let context = Context::of_the_machine();
-    let journal = &mut std::io::stderr();
+    let journal = &mut atomos_journal::Process;
     match words
         .iter()
         .map(String::as_str)
@@ -101,10 +113,6 @@ fn main() -> ExitCode {
 /// `atomos-time serve`, answering with the time the record at `record`
 /// says: systemd's sockets taken first, before the program opens any
 /// descriptor of its own, and its credentials' directory read.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the server's journal lines go to standard error, which its unit reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
-)]
 fn serve(record: &Path) -> ExitCode {
     let handed = atomos_time::serve::handed(
         std::env::var("LISTEN_PID").ok().as_deref(),
@@ -112,7 +120,7 @@ fn serve(record: &Path) -> ExitCode {
         std::process::id(),
     );
     let credentials = atomos_secret::credential::directory();
-    let journal = Arc::new(Journal::new(Box::new(std::io::stderr())));
+    let journal = Arc::new(Journal::new(Box::new(atomos_journal::Process)));
     atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
 }
 

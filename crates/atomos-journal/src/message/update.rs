@@ -1,0 +1,847 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-update, the updater: what an administrator reads
+//! the morning after -- a version written or refused, a trial fallen back,
+//! the minimum version raised or held -- and what each of its modes met.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// The program was started with arguments that name none of its modes.
+    MODE_UNKNOWN = Message {
+        id: 0x1b41_815a_cf0d_493f_b0c8_4d67_5022_ba7b,
+        name: "update-mode-unknown",
+        subject: "The updater was started in no mode it has",
+        explanation: "atomos-update was started with arguments that name none of its modes, \
+                      and did nothing. The entry says the arguments and the modes it is \
+                      started in by its units, by udev and by a person.",
+        remedy: "Start it as the entry says. Where a unit of atomos's started it so, the \
+                 image and the program are of different builds: install the machine's \
+                 image again.",
+        finding: None,
+    };
+
+    /// What a mode answers its caller on its standard output could not be
+    /// written there.
+    ANSWER_NOT_WRITTEN = Message {
+        id: 0xc122_0135_24f5_49eb_be9c_e74f_f286_e443,
+        name: "update-answer-not-written",
+        subject: "The updater's answer could not be written",
+        explanation: "A mode of atomos-update could not write its answer to whoever asked: \
+                      the velocity brake's counts, a device's link for udev, the count the \
+                      minimum is raised to, the machine's report, or the verdict on a push \
+                      to the administrator's command. The entry says which, and what the \
+                      system said. At the error level the answer was for a unit or for \
+                      udev, which go without it; at the warning level it was for a \
+                      command that went before it was written, and the work is done \
+                      all the same.",
+        remedy: "At the warning level nothing: the command that asked says the \
+                 connection was cut. At the error level, see why the standard output \
+                 the unit or udev reads was closed or full.",
+        finding: None,
+    };
+
+    /// The writer or the receiver was started with no connection it can
+    /// hold as its standard input.
+    CONNECTION_UNUSABLE = Message {
+        id: 0x2478_fd0d_27a2_4b1a_831f_0226_3fb3_e47b,
+        name: "update-connection-unusable",
+        subject: "A push's connection could not be held",
+        explanation: "The writer of a push or the receiver is started by systemd for a \
+                      connection it accepted, as its standard input, and could not hold \
+                      it as a socket; nothing was read or written. The entry says what \
+                      the system said, such as too many files open.",
+        remedy: "Where the process ran out of descriptors, see what holds them; a \
+                 program started by hand rather than by its socket unit has no \
+                 connection to hold.",
+        finding: None,
+    };
+
+    /// The machine's hardware was not read or not recorded for the writer.
+    HARDWARE_UNRECORDED = Message {
+        id: 0x0d88_4038_3c2b_4f54_9290_5973_e211_a4de,
+        name: "hardware-unrecorded",
+        subject: "The machine's hardware is not on record for the writer",
+        explanation: "The hardware the machine has -- its processor's capabilities, its \
+                      memory, disks and network ports -- could not be read or recorded by \
+                      atomos-update-hardware.service, or the writer could not read the \
+                      record. The writer then holds each version to what the version that \
+                      runs needs alone, and writes it past anything more it needs. The \
+                      entry says why it was not read.",
+        remedy: "See the unit atomos-update-hardware.service and `atomos doctor` on the \
+                 machine, and mend what they say; the unit records the hardware again at \
+                 its next start.",
+        finding: None,
+    };
+
+    /// The machine's hardware was read and recorded for the writer.
+    HARDWARE_RECORDED = Message {
+        id: 0xb01c_1cd2_084c_460e_b1e9_e54e_c844_94fe,
+        name: "hardware-recorded",
+        subject: "The machine's hardware is recorded for the writer",
+        explanation: "atomos-update-hardware.service read the hardware the machine has and \
+                      recorded it for the writer, which holds every version pushed to what \
+                      it needs. The entry says the memory, the processors, the disks and \
+                      the wired ports read.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Secure Boot is off or in setup mode in the machine's firmware.
+    SECURE_BOOT_OFF = Message {
+        id: 0x2ca2_d309_854a_4d2e_a167_87c3_12f1_fe8e,
+        name: "secure-boot-off",
+        subject: "Secure Boot is not enforced by the firmware",
+        explanation: "atomos-update-hardware.service read the firmware's Secure Boot state \
+                      as off or in setup mode at this start, and its unit fails. Updates \
+                      are written all the same, as refusing them would leave the machine \
+                      unpatched.",
+        remedy: "Turn Secure Boot on in the firmware's setup, with the platform key \
+                 enrolled.",
+        finding: Some("secure-boot-not-enforced"),
+    };
+
+    /// The machine was read to lack what the version that runs needs.
+    HARDWARE_BELOW_RUNNING = Message {
+        id: 0xd64f_b2ae_682b_4e02_b15d_81c8_40b2_df11,
+        name: "hardware-below-running-version",
+        subject: "The machine lacks what the version that runs needs",
+        explanation: "The machine's hardware was read to lack what the version that runs \
+                      needs, as the manifest that proves the version signs it -- yet that \
+                      version runs here, so a reader of atomos's misread the machine, or \
+                      the machine changed under it. Said by atomos-update-hardware.service \
+                      at every start, which fails, and by the writer of each version it \
+                      writes; no update is refused for it. The entry names the shortfall.",
+        remedy: "Run `atomos doctor` on the machine and compare what it reads with the \
+                 hardware; report a misreading as a fault of atomos.",
+        finding: Some("below-image-minimum"),
+    };
+
+    /// A version written recommends more of the machine than it has.
+    HARDWARE_BELOW_RECOMMENDED = Message {
+        id: 0xd655_7eef_c97f_41e7_b17e_1eda_1357_cc9c,
+        name: "update-recommends-more",
+        subject: "An update recommends more than the machine has",
+        explanation: "The version written recommends more of the machine than it has in \
+                      one dimension -- memory, processors, disks or ports -- and was \
+                      written all the same: the machine has what it needs at the minimum, \
+                      and the version runs. The entry names the version and the dimension.",
+        remedy: "Give the machine what the version recommends, or acknowledge the finding \
+                 of that dimension in the machine's configuration: below-recommended-memory, \
+                 below-recommended-processors, below-recommended-disks or \
+                 below-recommended-ports.",
+        finding: None,
+    };
+
+    /// What the version that runs needs of the machine was not compared
+    /// with what it has.
+    HARDWARE_NOT_COMPARED = Message {
+        id: 0xc86a_2a40_4c77_4caf_82a2_0fc6_bfba_6b79,
+        name: "hardware-not-compared",
+        subject: "The machine is not compared with what its version needs",
+        explanation: "atomos-update-hardware.service recorded the machine's hardware, and \
+                      did not hold it to what the version that runs needs. At the notice \
+                      level no manifest proves that version, which the check of the boot \
+                      says on its own; at the critical level the version that runs could \
+                      not be read, and the unit fails. The entry says why.",
+        remedy: "At the critical level, see why the version that runs did not read: the \
+                 entry names the file. At the notice level, see the entries of \
+                 atomos-update-floor.service on this start.",
+        finding: None,
+    };
+
+    /// The reasons to start the machine again an earlier run left could not
+    /// be taken away.
+    RESTART_REASONS_NOT_CLEARED = Message {
+        id: 0xa32f_a824_2176_45d3_b153_e6d4_333c_9595,
+        name: "restart-reasons-not-cleared",
+        subject: "An earlier reason to start the machine again was not taken away",
+        explanation: "A run that decides whether the machine starts again -- the trial's \
+                      unit, or the writer of a push -- takes away first every reason an \
+                      earlier run left in /run/atomos-update-restart, and could not: it \
+                      decided nothing, and its unit failed. The entry says what the \
+                      system said.",
+        remedy: "See why /run/atomos-update-restart cannot be written; the unit that \
+                 starts the machine again acts on what is left there.",
+        finding: None,
+    };
+
+    /// The reason to start the machine again could not be left.
+    RESTART_NOT_LEFT = Message {
+        id: 0x32b8_63f4_4580_4e64_bf06_4b5f_a106_a389,
+        name: "restart-reason-not-left",
+        subject: "The machine is not started again",
+        explanation: "atomos-update decided that the machine starts again -- into a version \
+                      it wrote, or for a trial whose boot did not complete -- and could \
+                      not leave the reason for the unit that starts it again. A version \
+                      written is in place, and starts at the machine's next start; a \
+                      trial is decided again at its next run. The entry names the \
+                      version and what the system said.",
+        remedy: "See why /run/atomos-update-restart cannot be written, and start the \
+                 machine again by hand where it is to start the version now.",
+        finding: None,
+    };
+
+    /// A version on trial did not complete its boot: the machine starts
+    /// again, a try counted off.
+    TRIAL_FALL_BACK = Message {
+        id: 0x1456_637a_b9f5_4113_9f9f_bfc4_9ab0_33c5,
+        name: "trial-fall-back",
+        subject: "A version on trial did not complete its boot",
+        explanation: "The version that runs is on trial, and its boot did not complete \
+                      within the trial window, or a check of the boot's assessment failed \
+                      for good: the machine starts again, a try counted off, into this \
+                      version's next try or the version before it.",
+        remedy: "Read the entries of this boot before this one: the failed unit says why \
+                 the version did not complete its boot. Publish a version that mends it.",
+        finding: None,
+    };
+
+    /// No version on the ESP has a try left: the machine stays where it is.
+    TRIAL_NO_TRY_LEFT = Message {
+        id: 0x0950_91cb_3eb0_4b53_a7ac_a53d_682a_6bca,
+        name: "trial-no-try-left",
+        subject: "No version on the ESP has a try left",
+        explanation: "The version that runs is on trial and its boot did not complete, and \
+                      no version on the ESP has a try left: starting the machine again \
+                      would start this version again, or one no better, so the machine \
+                      stays where it is, and the unit fails.",
+        remedy: "A person decides: read why the boots failed, then choose a version from \
+                 the boot menu, or publish one that mends it.",
+        finding: None,
+    };
+
+    /// The trial's unit could not read the boot's state on trial.
+    TRIAL_UNDECIDED = Message {
+        id: 0xf174_3c14_6cef_47db_91c3_1486_ed96_4025,
+        name: "trial-undecided",
+        subject: "Whether the machine starts again is not decided",
+        explanation: "The trial's unit could not read the boot's state on trial -- the \
+                      firmware's variables or the ESP -- and the machine is not started \
+                      again. The entry says what did not read.",
+        remedy: "See why the ESP or the firmware's variables do not read: the unit \
+                 decides again at its next run.",
+        finding: None,
+    };
+
+    /// Whether the version that runs is marked good cannot be said: the
+    /// minimum is not raised.
+    MARKED_GOOD_UNKNOWN = Message {
+        id: 0xa3b3_038c_7718_4d6f_b913_6fbe_5645_969a,
+        name: "marked-good-unknown",
+        subject: "Whether the version that runs is marked good is not known",
+        explanation: "The boot's assessment could not be read -- the firmware's variable or \
+                      the ESP unread, or the boot counted in a file the ESP holds under \
+                      none of its names -- so the minimum version is not raised, and \
+                      atomos-update-raise.service fails rather than skip: a minimum never \
+                      raised with nobody told would be no minimum. The entry says what \
+                      was read.",
+        remedy: "Mend what the entry names; the raise runs again at the next start.",
+        finding: None,
+    };
+
+    /// Whether the clock is set could not be read: it is taken as not set.
+    CLOCK_STATE_UNREAD = Message {
+        id: 0x240e_447c_b398_4c20_bf31_2005_3028_2b13,
+        name: "clock-state-unread",
+        subject: "Whether the clock is set could not be read",
+        explanation: "The kernel would not say whether the wall clock is set, and \
+                      atomos-update takes it as not set: a minimum is not told ahead of \
+                      the clock, and a push is not judged. The entry says the kernel's \
+                      answer.",
+        remedy: "See whether the unit's confinement grants reading the clock; it is a \
+                 fault of the image where it does not.",
+        finding: None,
+    };
+
+    /// The minimum version or the version that runs could not be read.
+    MINIMUM_UNREAD = Message {
+        id: 0x8cfd_93f0_1225_4725_aace_458b_7799_9e04,
+        name: "minimum-unread",
+        subject: "The minimum version could not be read",
+        explanation: "The minimum version the TPM holds, or the version that runs, could \
+                      not be read, and the version that runs is not held to the minimum, \
+                      or the minimum not raised: the unit fails, and a version on trial \
+                      falls back. The entry says what did not read.",
+        remedy: "Mend what the entry names -- the TPM out of reach, its owner \
+                 authorization set by another system, the ESP unread -- and start the \
+                 unit again.",
+        finding: None,
+    };
+
+    /// The minimum version the TPM holds, and the version that runs held to
+    /// it.
+    MINIMUM_IN_FORCE = Message {
+        id: 0x4dee_7fa4_e23d_42ac_b3ac_0750_6d9f_7c0e,
+        name: "minimum-in-force",
+        subject: "The version that runs is held to the minimum version",
+        explanation: "The minimum version the machine's TPM holds is in force, and the \
+                      version that runs is of its day or later. The entry names the \
+                      minimum's day, the version, and whether a manifest proves it.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The minimum version is ahead of the clock, and not enforced.
+    MINIMUM_AHEAD = Message {
+        id: 0x1c8d_c0a7_edcc_4068_a696_59dd_5d49_508f,
+        name: "minimum-ahead-of-clock",
+        subject: "The minimum version is ahead of the clock",
+        explanation: "The TPM holds a minimum version after tomorrow, by a clock its keeper \
+                      set: its counter was counted ahead, by a process that may open the \
+                      TPM or another system's counter. The minimum is not enforced, nor \
+                      raised; a version is held to the last version proven and marked good \
+                      instead, as the TPM records it. The state ends by itself on the \
+                      minimum's day. The entry names the day.",
+        remedy: "Find what counted the TPM's counter ahead. Nothing lowers it: wait for \
+                 its day, or install the machine again with another TPM.",
+        finding: None,
+    };
+
+    /// The minimum version was raised to the day of the version that runs.
+    MINIMUM_RAISED = Message {
+        id: 0xd500_d8e7_c773_4d19_bf53_8ad6_c3c0_c134,
+        name: "minimum-raised",
+        subject: "The minimum version is raised",
+        explanation: "The version that runs is marked good, and the minimum version the \
+                      machine's TPM holds is raised to its day: no version of an earlier \
+                      day is taken again. The entry names the version, the minimum's day \
+                      before, and the days it is raised by.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// No manifest proves the version that runs, and the minimum is not
+    /// anchored: the version is held by its name alone.
+    VERSION_HELD_BY_NAME = Message {
+        id: 0x564d_4512_4cf2_4eea_8fa1_2b56_c388_d8ca,
+        name: "version-held-by-name",
+        subject: "The version that runs is held to the minimum by its name alone",
+        explanation: "No manifest an administrator signed lies beside the UKI of the version \
+                      that runs, and no proven version raised the minimum yet -- the \
+                      manifest was taken away before the first boot was marked good, or \
+                      the disk was laid by an older build. The version is held to the \
+                      minimum by the name it was started under alone, which an older UKI \
+                      renamed newer would pass; it raises no minimum, and an update is held \
+                      to the minimum and that name. The entry names the version and where \
+                      its manifest would lie.",
+        remedy: "Push an update, which brings its manifest, or install the machine again \
+                 from a build of this atomos, which lays the manifest at once.",
+        finding: None,
+    };
+
+    /// No manifest proves the version that runs, and the minimum is
+    /// anchored: the version is refused.
+    VERSION_MANIFEST_MISSING = Message {
+        id: 0xd06a_c923_542d_4a92_b734_ece6_5c8f_bf49,
+        name: "version-manifest-missing",
+        subject: "The version that runs has no manifest beside it",
+        explanation: "No manifest an administrator signed lies beside the UKI of the version \
+                      that runs, and the minimum was raised by a version a manifest proved: \
+                      every disk a build lays and every update carries its manifest, so \
+                      this UKI's was taken away, and an older UKI renamed is not told from \
+                      a newer one by its name. The version is refused as a version whose \
+                      manifest is refused: the check of the boot fails, a version on trial \
+                      falls back, and the minimum is not raised. The entry names the \
+                      version and where its manifest would lie.",
+        remedy: "Find who changed the ESP. Choose the version before from the boot menu, \
+                 or push an update.",
+        finding: None,
+    };
+
+    /// The manifest beside the version that runs does not prove it.
+    VERSION_UNPROVEN = Message {
+        id: 0xdc93_7167_947a_4c8c_95e2_ba3f_a3e7_4b76,
+        name: "version-unproven",
+        subject: "The version that runs is not proven by its manifest",
+        explanation: "The manifest beside the UKI of the version that runs does not prove \
+                      it: it does not read, is not signed by an administrator of the \
+                      image, is for another machine or another version, or another system \
+                      was started. The check of the boot fails, a version on trial falls \
+                      back, and the minimum is not raised to it. The entry names the \
+                      version and why.",
+        remedy: "Find who changed the ESP. Choose the version before from the boot menu, \
+                 or push an update.",
+        finding: None,
+    };
+
+    /// The version that runs is below the minimum version.
+    VERSION_BELOW_MINIMUM = Message {
+        id: 0xcdec_99d9_3ceb_4553_b3d9_a824_247c_3c54,
+        name: "version-below-minimum",
+        subject: "The version that runs is below the minimum version",
+        explanation: "The version that runs is of a day before the minimum version the TPM \
+                      holds; at the critical level the clock was not set when asked, so \
+                      the minimum could not be told ahead of it. A version marked good is \
+                      never gone back from: one on trial falls back, and one started by \
+                      hand from the boot menu is said so, its check failed. The entry \
+                      names the version and the minimum's day.",
+        remedy: "Start a version of the minimum's day or later. Where the clock was not \
+                 set, see `atomos-time status`; the check is judged again once it is.",
+        finding: None,
+    };
+
+    /// The version that runs is below the last version proven, which holds
+    /// while the minimum is ahead of the clock.
+    VERSION_BELOW_PROVEN = Message {
+        id: 0x8986_6f2b_681c_4033_aa75_9b45_5e02_1e1a,
+        name: "version-below-last-proven",
+        subject: "The version that runs is below the last version proven",
+        explanation: "The version that runs is of a day before the last version a manifest \
+                      proved and this machine marked good, as the TPM records it beside the \
+                      minimum; or the minimum is ahead of the clock, the TPM holds no such \
+                      record, and no manifest still taken proves the version, so it is held \
+                      closed. One on trial falls back; one started by hand from the boot \
+                      menu is said so, its check failed. The entry names the version and \
+                      the record, or why there is none.",
+        remedy: "Start the version recorded or a later one. Where the record was taken \
+                 away, the next update published for this machine passes its trial and \
+                 records itself once it is marked good.",
+        finding: None,
+    };
+
+    /// The version that runs is of no day, or of a day after tomorrow.
+    VERSION_UNDATED = Message {
+        id: 0x65ec_10bb_7912_4c1c_88f9_a39d_dd9c_2398,
+        name: "version-undated",
+        subject: "The version that runs is of no day the minimum takes",
+        explanation: "The version that runs is named for no moment, or for a day after \
+                      tomorrow -- its build host's clock ahead -- and is neither held to \
+                      the minimum nor raises it, which would put it above every release \
+                      before it. The entry names the version.",
+        remedy: "Start a version a build named; set the build host's clock and build \
+                 again where its version is of a day to come.",
+        finding: None,
+    };
+
+    /// A version passes, with the minimum ahead and no record beside it,
+    /// by a manifest still taken.
+    ADMITTED_BY_MANIFEST = Message {
+        id: 0xb568_76ba_9fc5_4def_83fa_9f93_3125_b665,
+        name: "admitted-by-its-manifest",
+        subject: "The version that runs passes by its manifest's days",
+        explanation: "The minimum is ahead of the clock and the TPM holds no record of the \
+                      last version proven and marked good to hold the version that runs to \
+                      in its place. It passes, as a manifest an administrator signed for \
+                      this machine proves it -- an update to its last day, or a build's \
+                      proof on the day it was signed -- and records itself once it is \
+                      marked good. The entry names the version, why there is no record, \
+                      and the manifest's last day.",
+        remedy: "Nothing, once the version is marked good; see the record's cause where \
+                 it was taken away.",
+        finding: None,
+    };
+
+    /// The record of the last version proven and marked good could not be
+    /// read.
+    PROVEN_RECORD_UNREAD = Message {
+        id: 0x664f_071c_20d1_4e5b_a458_dc94_08a2_c19e,
+        name: "proven-record-unread",
+        subject: "The record of the last version proven could not be read",
+        explanation: "The TPM's record of the last version proven and marked good, beside \
+                      the minimum, could not be read this start. At the warning level the \
+                      version is held to the minimum alone; at the critical level the \
+                      minimum could not hold it -- the clock is not synchronised, the \
+                      minimum is ahead of it, or the version is below or without the \
+                      record -- and the entry after it says what follows. The entry says \
+                      why the record was not read.",
+        remedy: "See whether another program's index is at the record's handle, or the \
+                 TPM refused; the next start reads it again.",
+        finding: None,
+    };
+
+    /// The version that runs is recorded as the last version proven and
+    /// marked good.
+    PROVEN_RECORDED = Message {
+        id: 0x103e_4d83_4c8b_478f_ab2b_7d86_29d6_8bf4,
+        name: "proven-recorded",
+        subject: "The version that runs is recorded as the last proven",
+        explanation: "The version that runs, proven by its manifest and marked good, is \
+                      recorded in the TPM beside the minimum as the last version proven, \
+                      which a version is held to while the minimum is ahead of the clock. \
+                      The entry names the version.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The version that runs is not recorded as the last version proven.
+    PROVEN_NOT_RECORDED = Message {
+        id: 0xb6d7_6b4b_42af_4208_b707_4c4d_2b28_cb92,
+        name: "proven-not-recorded",
+        subject: "The version that runs is not recorded as the last proven",
+        explanation: "The version that runs, marked good, is not recorded in the TPM as the \
+                      last version proven: it is of no day or a day after tomorrow, the \
+                      record or the version did not read, or the record was not left for \
+                      the TPM. A version is held to the earlier record while the minimum \
+                      is ahead of the clock; the raise goes on. The entry says why.",
+        remedy: "Mend what the entry names; the next start marked good records it.",
+        finding: None,
+    };
+
+    /// What the velocity brake counts could not be read for a person or
+    /// monitoring.
+    BRAKE_UNREAD = Message {
+        id: 0x6e21_eb14_9759_4e49_9146_fabd_4e33_2482,
+        name: "brake-unread",
+        subject: "What the velocity brake counts could not be read",
+        explanation: "`atomos-update brake` could not read the ledger on the ESP, what the \
+                      image carries, or the boot's clock, and showed nothing. The ledger is \
+                      read and never written here. The entry says what did not read.",
+        remedy: "Mend what the entry names; the writer puts a ledger that does not read \
+                 aside at the next push, and says so.",
+        finding: None,
+    };
+
+    /// The velocity brake's ledger did not read: put aside, a new one
+    /// begun.
+    BRAKE_LEDGER_PUT_ASIDE = Message {
+        id: 0x9106_5583_789c_4390_8fed_98ce_0c2f_7df3,
+        name: "brake-ledger-put-aside",
+        subject: "The velocity brake's ledger was put aside",
+        explanation: "The velocity brake's ledger on the ESP did not read: it is put aside, \
+                      a new one begun, and every act is held for an approval for a day, as \
+                      no count is known. The entry says why it did not read.",
+        remedy: "Approve what is to pass within the day with `atomos approve`, and find \
+                 what changed the ESP.",
+        finding: None,
+    };
+
+    /// The velocity brake begins an epoch.
+    BRAKE_EPOCH = Message {
+        id: 0x439e_979e_02a8_4d94_a5ec_ea9f_32cf_f1ce,
+        name: "brake-epoch-begun",
+        subject: "The velocity brake begins an epoch",
+        explanation: "The velocity brake begins an epoch: no count of earlier acts is known \
+                      -- the ledger lost, rolled back or not anchored where it was -- so \
+                      every act is held for an approval for a day, and the ledger is never \
+                      taken for one with nothing in it (decision 0097). The entry says the \
+                      cause.",
+        remedy: "Approve what is to pass within the day with `atomos approve`, and find \
+                 the cause the entry names.",
+        finding: None,
+    };
+
+    /// The boot's identifier and the TPM's clock were not read.
+    BRAKE_UNSENSED = Message {
+        id: 0x281f_b8a4_6bc9_44cd_a5b1_c86b_be3c_9ac5,
+        name: "brake-boot-unsensed",
+        subject: "The velocity brake counts without the TPM's clock",
+        explanation: "The boot's identifier and the TPM's clock were not read, and the \
+                      velocity brake holds every act of an earlier boot in its windows: it \
+                      blocks sooner, never later. The entry says why they were not read.",
+        remedy: "See the unit that reads them before the writer, and the TPM's state.",
+        finding: None,
+    };
+
+    /// The velocity brake's ledger is not held to its anchor in the TPM.
+    BRAKE_UNANCHORED = Message {
+        id: 0x2a3e_80e2_e35f_410f_a1ad_3a80_a546_1c21,
+        name: "brake-ledger-unanchored",
+        subject: "The velocity brake's ledger is not held to its anchor",
+        explanation: "The velocity brake's ledger is held to the machine's history alone at \
+                      this pass, not to its anchor in the TPM, which was not read. The \
+                      entry says why.",
+        remedy: "See the brake's unit and the TPM's state; the next pass reads the anchor \
+                 again.",
+        finding: None,
+    };
+
+    /// A version passes the velocity brake by an approval.
+    BRAKE_APPROVED = Message {
+        id: 0x4b14_c01c_2c50_4cad_ae51_2831_10c3_3040,
+        name: "brake-passed-approved",
+        subject: "An update passes the velocity brake approved",
+        explanation: "A version passes the velocity brake by an approval of its acts, which \
+                      are recorded as approved and counted. The entry names the version \
+                      and who approved it.",
+        remedy: "Nothing, where the approvers named meant it.",
+        finding: None,
+    };
+
+    /// The recovery key approved a version.
+    RECOVERY_KEY_APPROVED = Message {
+        id: 0x540e_a79a_86ab_49be_b711_a327_0fb8_64da,
+        name: "recovery-key-approved",
+        subject: "The recovery key approved an update",
+        explanation: "The project's recovery key approved a version past the velocity \
+                      brake. It gives every consent alone, so every use of it is said \
+                      (Q-384). The entry names the version.",
+        remedy: "Confirm with every administrator that the use was meant; where it was \
+                 not, the paper is in someone else's hands -- replace the recovery key.",
+        finding: None,
+    };
+
+    /// A version written reaches half a limit of the velocity brake.
+    BRAKE_HALF_LIMIT = Message {
+        id: 0x035c_81d1_33e2_402a_8fb9_b94e_ac05_d230,
+        name: "brake-half-limit",
+        subject: "An update reaches half a limit of the velocity brake",
+        explanation: "A version written reaches half a limit of the velocity brake: it is \
+                      written, and every administrator is told; the next act past the \
+                      limit is blocked. The entry names the version and the counts.",
+        remedy: "Nothing, where the acts were meant; plan known bulk work as an approved \
+                 plan.",
+        finding: None,
+    };
+
+    /// The velocity brake blocks a version pushed.
+    BRAKE_BLOCKED = Message {
+        id: 0xc720_1145_62c9_4f4e_aa5e_876f_c3db_a2f1,
+        name: "brake-blocked",
+        subject: "The velocity brake blocks an update",
+        explanation: "A version pushed is not written: its acts go past a limit of the \
+                      velocity brake, or want a consent, and the machine keeps the version \
+                      it runs. The entry names the version, its signer, the counts, and \
+                      the statement an approval names.",
+        remedy: "Where the acts were meant, release them with `atomos approve` and the \
+                 statement the entry names, signed as the entry says; where they were \
+                 not, revoke the signer's key.",
+        finding: None,
+    };
+
+    /// The velocity brake blocks a version it blocked at an earlier pass.
+    BRAKE_STILL_BLOCKED = Message {
+        id: 0xce88_898d_0962_43d7_88da_a726_359c_bf66,
+        name: "brake-still-blocked",
+        subject: "The velocity brake still blocks an update",
+        explanation: "A version pushed again is not written: the velocity brake blocked it \
+                      at an earlier pass, and it stays blocked until approved, as waiting \
+                      is no release. The entry names the version, its signer, the counts, \
+                      and the statement an approval names.",
+        remedy: "Where the acts were meant, release them with `atomos approve` and the \
+                 statement the entry names, signed as the entry says; where they were \
+                 not, revoke the signer's key.",
+        finding: None,
+    };
+
+    /// An approval offered with a version does not release it.
+    APPROVAL_NOT_RELEASING = Message {
+        id: 0x7129_4572_161c_4bd9_a8c8_c1e3_91f8_ce25,
+        name: "approval-not-releasing",
+        subject: "An approval does not release an update",
+        explanation: "The approval offered with a version the velocity brake blocks does \
+                      not release it: signed by someone who may not consent, or for other \
+                      acts. The entry names the version and why.",
+        remedy: "Have the approval signed as the brake's entry says, and push again.",
+        finding: None,
+    };
+
+    /// A version pushed is written into the free slot.
+    UPDATE_WRITTEN = Message {
+        id: 0xba3f_c07e_c93f_4711_b379_1025_09d9_69fb,
+        name: "update-written",
+        subject: "An update is written",
+        explanation: "A version an administrator pushed and signed is written into the free \
+                      slot and its UKI onto the ESP: the machine starts it next, on trial, \
+                      and keeps it once it starts with no unit failed. The entry names the \
+                      version, its signer and where it was written.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The ESP was left untidy after a write.
+    ESP_NOT_TIDIED = Message {
+        id: 0x2b89_cd38_f203_4dbf_8624_c708_2fed_81e0,
+        name: "esp-not-tidied",
+        subject: "A file on the ESP was not taken away",
+        explanation: "The writer could not take away a file of an earlier version from the \
+                      ESP; the version pushed is written all the same, and the file takes \
+                      room the next update may need. The entry names the file and what \
+                      the system said.",
+        remedy: "See why the ESP refused; the next write tidies it again.",
+        finding: None,
+    };
+
+    /// A manifest pushed is refused for its signature.
+    UPDATE_SIGNATURE_REFUSED = Message {
+        id: 0x24c9_4e0e_9a46_4f04_b354_3b63_74fe_3f59,
+        name: "update-signature-refused",
+        subject: "An update is refused for its signature",
+        explanation: "The manifest pushed is not written: its signature does not hold, it is \
+                      not signed by an administrator of the project, it is signed by \
+                      another scheme than updates are, or it is a build's proof rather \
+                      than an update. Nothing is wrong with the machine, which keeps the \
+                      version it runs. The entry says which.",
+        remedy: "Publish the version with `atomos publish`, signed by an administrator \
+                 the machine admits; where nobody of the project pushed it, find who \
+                 holds a way to the receiver.",
+        finding: None,
+    };
+
+    /// A manifest pushed is refused: not for this machine, or not of now.
+    UPDATE_MANIFEST_REFUSED = Message {
+        id: 0x5744_3b86_1495_4779_818e_d1ca_31b8_cc90,
+        name: "update-manifest-refused",
+        subject: "An update is refused for its manifest",
+        explanation: "The manifest pushed is not written: it does not read, it is for \
+                      another machine or project, it expired, or it brings a version built \
+                      after tomorrow. Nothing is wrong with the machine, which keeps the \
+                      version it runs. The entry says which.",
+        remedy: "Publish the version again with `atomos publish` for this machine; set \
+                 the build host's clock where its version is of a day to come.",
+        finding: None,
+    };
+
+    /// A version pushed is refused as older than the minimum version.
+    UPDATE_BELOW_MINIMUM = Message {
+        id: 0x5f25_b4ad_d483_4e4f_89f7_f62b_d43d_0b32,
+        name: "update-below-minimum",
+        subject: "An update is refused below the minimum version",
+        explanation: "The version pushed was built before the day of the minimum version \
+                      the machine's TPM holds: a version marked good is never gone back \
+                      from, and nothing is written. The entry names the version and the \
+                      minimum's day.",
+        remedy: "Publish a version built on the minimum's day or later.",
+        finding: None,
+    };
+
+    /// A version pushed is refused as older than the version that runs.
+    UPDATE_OLDER = Message {
+        id: 0x48a3_7bfe_b0c8_4954_a584_d1f5_5008_39e9,
+        name: "update-older",
+        subject: "An update is refused as older than the version that runs",
+        explanation: "The version pushed is older than the version that runs: a machine is \
+                      never taken back to an older version, and nothing is written. The \
+                      entry names both versions.",
+        remedy: "Publish a version newer than the one the machine runs.",
+        finding: None,
+    };
+
+    /// A version pushed is refused as it does not suit the machine.
+    UPDATE_UNSUITED = Message {
+        id: 0xc885_8a80_b703_4def_a8f1_9d1b_932f_2ab6,
+        name: "update-unsuited",
+        subject: "An update is refused as it does not suit the machine",
+        explanation: "The version pushed needs more of the machine's hardware than it has, \
+                      or is taken only from a later version than the one that runs, as a \
+                      component steps one generation at a time. Nothing is written, and \
+                      the version that runs stays. The entry says what it needs.",
+        remedy: "Push the version it is taken from first, and mark it good; or give the \
+                 machine what the version needs.",
+        finding: None,
+    };
+
+    /// A push is not taken: nothing is written now, and nothing is wrong.
+    UPDATE_NOT_TAKEN = Message {
+        id: 0x5167_f9a1_c00e_476e_9065_3939_72f5_8e67,
+        name: "update-not-taken",
+        subject: "A push is not taken",
+        explanation: "The writer took nothing of a push, and nothing is wrong with the \
+                      machine: the version that runs is on trial, there is nothing newer, \
+                      the boot loader is told to start a pinned entry, the slot asked for \
+                      is the one the machine runs from, the clock is not set by a source \
+                      that proved who it is, or the connection was cut and what was \
+                      written cleared. The entry says which.",
+        remedy: "Mend what the entry names and push again; a version on trial is marked \
+                 good once its boot completes.",
+        finding: None,
+    };
+
+    /// Writing a version pushed failed.
+    UPDATE_NOT_WRITTEN = Message {
+        id: 0x8502_f0dd_08bf_496d_b9f3_ba94_7707_74cf,
+        name: "update-not-written",
+        subject: "An update could not be written",
+        explanation: "Writing the version pushed failed for a fault of the machine's -- a \
+                      device refused, the ESP is full, what was written does not read back, \
+                      the TPM refused -- and the free slot is left cleared; the machine \
+                      keeps the version it runs. The entry says what failed.",
+        remedy: "Mend what the entry names -- a failing disk, a full ESP -- and push \
+                 again.",
+        finding: None,
+    };
+
+    /// The receiver could not serve a connection.
+    RECEIVER_FAILED = Message {
+        id: 0xe2d6_7590_4c04_4f7a_80aa_b4a3_d1e4_3334,
+        name: "receiver-failed",
+        subject: "The update's receiver could not serve a connection",
+        explanation: "The receiver, started for a connection on its port, could not serve \
+                      it for a fault of the machine's: its credentials, the machine's \
+                      settings, its administrators or its key did not read, or the writer \
+                      or the report could not be reached. The entry says what.",
+        remedy: "Mend what the entry names; where the receiver's key is missing, see that \
+                 the machine's vault opened at boot.",
+        finding: None,
+    };
+
+    /// The receiver refused a connection.
+    RECEIVER_REFUSED = Message {
+        id: 0xfc4e_438e_82dd_439e_92d0_5be9_65b1_dad6,
+        name: "receiver-refused-connection",
+        subject: "The update's receiver refused a connection",
+        explanation: "The receiver refused a connection before reading anything of it: its \
+                      client said nothing within the handshake's deadline, or showed no \
+                      certificate an admitted administrator's key issued for the machine's \
+                      update or report principal. The entry names the peer and why.",
+        remedy: "Nothing for a stray connection. Where an administrator's push was \
+                 refused, see that their key is admitted and their certificate for this \
+                 machine; where they are many, find who tries the port.",
+        finding: None,
+    };
+
+    /// An administrator pushes a version, handed to the writer.
+    PUSH_RECEIVED = Message {
+        id: 0x0401_58d2_cee0_4716_8fe0_2ede_4335_8c29,
+        name: "push-received",
+        subject: "An administrator pushes an update",
+        explanation: "An administrator's command connected to the receiver under their \
+                      certificate and pushes a version, handed to the writer of the free \
+                      slot. The entry names the administrator, the peer and the slot.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A push ended.
+    PUSH_ENDED = Message {
+        id: 0x1f4a_c987_d9f8_4ab3_ba82_9a45_ebfe_04ed,
+        name: "push-ended",
+        subject: "A push ended",
+        explanation: "A push the receiver relayed ended: the writer's verdict, as the \
+                      administrator's command was told it, or the cause where it ended \
+                      before the writer said what it did. The entry names the \
+                      administrator and the peer.",
+        remedy: "Nothing; the writer's own entries say what was written or refused.",
+        finding: None,
+    };
+
+    /// The report was asked for, and the administrator's command went.
+    REPORT_CUT_SHORT = Message {
+        id: 0x3ae6_07a8_e618_4809_bf38_e6f7_2cd9_9b16,
+        name: "report-cut-short",
+        subject: "A report was cut short",
+        explanation: "An administrator's command asked for the machine's report and went \
+                      before the whole report was written. The entry names the \
+                      administrator, the peer and the cause.",
+        remedy: "Nothing; the command asks again.",
+        finding: None,
+    };
+
+    /// The machine's report could not be read.
+    REPORT_UNREAD = Message {
+        id: 0x6d13_fc2a_26e5_4141_acc7_e165_d265_26ad,
+        name: "report-unread",
+        subject: "The machine's report could not be read",
+        explanation: "What the machine is -- its settings, the version that runs, its root \
+                      hash, its boot's state -- could not be read for the report, and none \
+                      was given. The entry says what did not read.",
+        remedy: "Mend what the entry names; where the settings are missing, the machine \
+                 is not one an update reaches.",
+        finding: None,
+    };
+
+    /// A device's link to its slot could not be read for udev.
+    SLOT_LINK_UNREAD = Message {
+        id: 0x2a6b_f394_9c4e_4fde_823d_e959_41ec_0823,
+        name: "slot-link-unread",
+        subject: "A device is linked to no slot",
+        explanation: "udev asked which slot a disk or partition is, and the disk the machine \
+                      started from or its table could not be read: the device is linked to \
+                      none. On a machine that does not start from a slot -- a test's, a \
+                      container -- this is so for every device. The entry says why.",
+        remedy: "Nothing, where the machine does not start from a slot; otherwise see the \
+                 disk the entry names.",
+        finding: None,
+    };
+}

@@ -26,8 +26,15 @@ const USAGE: &str =
 /// journal (decision 0256), from the line that calls it: the one place the
 /// program writes a line (§5d rule 27).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::say(priority, &format!("atomos-search-feed: {text}"));
+    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
+        priority,
+        &format!("atomos-search-feed: {text}"),
+    ));
 }
 
 fn main() -> ExitCode {

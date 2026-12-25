@@ -11,7 +11,8 @@ use std::path::Path;
 use std::process::{Child, Stdio};
 
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::{ENTRIES_LEFT_OUT, catalogue};
+use atomos_journal::message::catalogue;
+use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal as _, Priority, System};
 use atomos_testkit::timeout::Timeout;
 
@@ -109,9 +110,12 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
     let mut journal =
         System::to(&socket.join("socket"), "atomos-oracle").expect("journald takes entries");
     let own = [(UNIT, "a.service")];
-    let entry = Entry::new(Priority::Warning, "two lines\nof one entry")
-        .of(&ENTRIES_LEFT_OUT)
-        .with(&own);
+    let entry = Entry::new(
+        Priority::Warning,
+        &ENTRIES_LEFT_OUT,
+        "two lines\nof one entry",
+    )
+    .with(&own);
     journal.record(&entry);
     std::fs::write(out.join("sent"), "").expect("the mark written");
     let ended = child.wait_with_output().expect("journald ended");

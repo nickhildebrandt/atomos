@@ -39,11 +39,11 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::admission::{Admission, Admitted};
 use atomos_cryptography::tls::{Receiver, Uninterrupted};
-use atomos_journal::Priority;
+use atomos_journal::message::update;
+use atomos_journal::{Priority, say};
 
 use crate::machine::Machine;
 use crate::program::RECEIVER_KEY;
-use crate::program::say;
 use crate::push;
 
 /// How long a client has for the whole handshake, from the moment the
@@ -118,7 +118,11 @@ pub fn served<S: Read + Write + Bounded>(
     match serving(machine, credentials, (stream, peer)) {
         Ok(()) => 0,
         Err(error) => {
-            say(Priority::Error, atomos_error::said(&error));
+            say(
+                Priority::Error,
+                &update::RECEIVER_FAILED,
+                atomos_error::said(&error),
+            );
             1
         }
     }
@@ -192,7 +196,11 @@ fn begun<S: Read>(mut stream: S, peer: &str) -> Option<Begun<S>> {
         Ok(_) => "it went without a word".to_owned(),
         Err(error) => format!("it said nothing: {}", atomos_error::said(&error)),
     };
-    say(Priority::Warning, format_args!("refused {peer}: {silent}"));
+    say(
+        Priority::Warning,
+        &update::RECEIVER_REFUSED,
+        format_args!("refused {peer}: {silent}"),
+    );
     None
 }
 
@@ -225,6 +233,7 @@ fn serving<S: Read + Write + Bounded>(
         Err(refused) => {
             say(
                 Priority::Warning,
+                &update::RECEIVER_REFUSED,
                 format_args!("refused {peer}: {}", atomos_error::said(&refused)),
             );
             return Ok(());
@@ -245,6 +254,7 @@ fn serving<S: Read + Write + Bounded>(
             Ok(()) => tls.close(),
             Err(error) => say(
                 Priority::Notice,
+                &update::REPORT_CUT_SHORT,
                 format_args!(
                     "{administrator} at {peer} asked for the report, and went: {}",
                     atomos_error::said(&error)
@@ -257,6 +267,7 @@ fn serving<S: Read + Write + Bounded>(
     let socket = machine.path(&format!("{}{free}", crate::program::PUSHED_AT));
     say(
         Priority::Notice,
+        &update::PUSH_RECEIVED,
         format_args!(
             "{administrator} at {peer} pushes a version, handed to the writer of slot {free}"
         ),
@@ -273,6 +284,7 @@ fn serving<S: Read + Write + Bounded>(
         Ok(verdict) => {
             say(
                 Priority::Notice,
+                &update::PUSH_ENDED,
                 format_args!(
                     "the push of {administrator} at {peer} ended: {}",
                     verdict.line().trim_end()
@@ -282,6 +294,7 @@ fn serving<S: Read + Write + Bounded>(
         }
         Err(error) => say(
             Priority::Notice,
+            &update::PUSH_ENDED,
             format_args!(
                 "the push of {administrator} at {peer} ended before the writer said what it did: \
                  {}",

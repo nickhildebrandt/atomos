@@ -11,6 +11,11 @@ use std::os::fd::OwnedFd;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_journal::message::time::{
+    CLOCK_CHANGE_REFUSED, CLOCK_STATUS_SET, CLOCK_STEPPED, STEERING_PEER_REFUSED,
+    STEERING_REQUEST_FAILED, TIME_CONFIGURATION_CHECKED, TIME_SERVICE_ENDED,
+};
+use atomos_journal::{Priority, Recorded, Recording};
 use atomos_syscall::net::{RecvFlags, recv, send};
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
@@ -22,6 +27,25 @@ use atomos_time_record::{Source, State, Status};
 
 use common::directory::workspace;
 use common::steering::{Model, NANOSECONDS, connected, listening};
+
+/// The one entry `journal` holds, of the message named `name` at
+/// `priority`.
+fn the_one(journal: &Recording, name: &str, priority: Priority) -> Recorded {
+    let [entry] = journal.entries.as_slice() else {
+        panic!("one entry: {journal:?}");
+    };
+    assert_eq!(journal.said(), [name], "{journal:?}");
+    assert_eq!(entry.priority, priority, "{journal:?}");
+    entry.clone()
+}
+
+/// The numbers `text` holds, in order: the data an entry said on a stream
+/// carries in its text alone.
+fn numbers(text: &str) -> Vec<u64> {
+    text.split(|character: char| !character.is_ascii_digit())
+        .filter_map(|number| number.parse().ok())
+        .collect()
+}
 
 fn context(directory: &std::path::Path) -> Context {
     Context {
@@ -54,26 +78,21 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
         epoch: 1_765_843_200,
     };
     std::fs::write(&context.configuration, configuration.written()).expect("written");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::check(&context.configuration, &context.suffixes, &mut journal),
         ExitCode::SUCCESS
     );
-    let said = String::from_utf8(journal).expect("text");
-    assert!(said.starts_with("<6>atomos-time: "), "{said}");
-    assert!(
-        said.contains(
-            "2 server(s) of 2 known operator(s), 0 of none known, 2 known operator(s) and 0 of \
-             none known to agree"
-        ),
-        "{said}"
+    let unread = the_one(&journal, TIME_CONFIGURATION_CHECKED.name, Priority::Info);
+    // Its servers, of how many operators, none of none known, the quorum of
+    // known operators and of none known, and the image's dates: its own,
+    // and its horizon five years on.
+    let said = numbers(&unread.text);
+    assert_eq!(
+        said[said.len().saturating_sub(7)..],
+        [2, 2, 0, 2, 0, 1_765_843_200, 1_923_696_000],
+        "{unread:?}"
     );
-    // The image's dates: its own, and its horizon five years on.
-    assert!(
-        said.contains("no clock before 1765843200 or after 1923696000"),
-        "{said}"
-    );
-    assert!(said.contains("the hypervisor's clock unread"), "{said}");
 
     // A hypervisor's clock read is said so.
     let guest = Configuration {
@@ -81,41 +100,34 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
         ..configuration
     };
     std::fs::write(&context.configuration, guest.written()).expect("written");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::check(&context.configuration, &context.suffixes, &mut journal),
         ExitCode::SUCCESS
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("clock read")
-    );
+    let read = the_one(&journal, TIME_CONFIGURATION_CHECKED.name, Priority::Info);
+    assert_eq!(numbers(&read.text), numbers(&unread.text));
+    assert_ne!(read.text, unread.text);
 }
 
 #[test]
 fn a_configuration_missing_or_wrong_is_refused_with_its_cause() {
     let directory = workspace();
     let context = context(directory.path());
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::check(&context.configuration, &context.suffixes, &mut journal),
         ExitCode::FAILURE
     );
-    let said = String::from_utf8(journal).expect("text");
-    assert!(said.starts_with("<3>atomos-time: "), "{said}");
-    assert!(said.contains("could not be read"), "{said}");
+    let missing = the_one(&journal, "time-configuration-unreadable", Priority::Error);
+    assert!(missing.text.contains("time.yaml"), "{missing:?}");
     std::fs::write(&context.configuration, "epoch: -1\n").expect("written");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::check(&context.configuration, &context.suffixes, &mut journal),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("before 1970")
-    );
+    the_one(&journal, "time-configuration-unreadable", Priority::Error);
 }
 
 #[test]
@@ -125,54 +137,43 @@ fn a_public_suffix_list_missing_or_none_is_refused_with_its_cause() {
     let context = context(directory.path());
     std::fs::write(&context.configuration, "epoch: 1\n").expect("written");
     let missing = directory.path().join("missing.dat");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::check(&context.configuration, &missing, &mut journal),
         ExitCode::FAILURE
     );
-    let said = String::from_utf8(journal).expect("text");
-    assert!(said.contains("missing.dat could not be read"), "{said}");
+    let said = the_one(&journal, "time-configuration-unreadable", Priority::Error);
+    assert!(said.text.contains("missing.dat"), "{said:?}");
     let empty = directory.path().join("empty.dat");
     std::fs::write(&empty, "// no rule\n").expect("written");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::check(&context.configuration, &empty, &mut journal),
         ExitCode::FAILURE
     );
-    let said = String::from_utf8(journal).expect("text");
-    assert!(
-        said.contains("empty.dat is no Public Suffix List"),
-        "{said}"
-    );
+    let said = the_one(&journal, "time-configuration-unreadable", Priority::Error);
+    assert!(said.text.contains("empty.dat"), "{said:?}");
 }
 
 #[test]
 fn the_status_is_printed_whole_or_its_absence_said() {
     let directory = workspace();
     let context = context(directory.path());
-    let (mut out, mut journal) = (Vec::new(), Vec::new());
+    let (mut out, mut journal) = (Vec::new(), Recording::default());
     assert_eq!(
         program::status(&context, &mut out, &mut journal),
         ExitCode::FAILURE
     );
     assert_eq!(out, b"");
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("no status of the time service")
-    );
+    the_one(&journal, "time-status-unreadable", Priority::Error);
 
     std::fs::write(&context.status, "synchronised perhaps\n").expect("written");
-    let (mut out, mut journal) = (Vec::new(), Vec::new());
+    let (mut out, mut journal) = (Vec::new(), Recording::default());
     assert_eq!(
         program::status(&context, &mut out, &mut journal),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("is no status record")
-    );
+    the_one(&journal, "time-status-unreadable", Priority::Error);
 
     let record = Status {
         synchronised: true,
@@ -190,13 +191,13 @@ fn the_status_is_printed_whole_or_its_absence_said() {
         ..Status::default()
     };
     std::fs::write(&context.status, record.written()).expect("written");
-    let (mut out, mut journal) = (Vec::new(), Vec::new());
+    let (mut out, mut journal) = (Vec::new(), Recording::default());
     assert_eq!(
         program::status(&context, &mut out, &mut journal),
         ExitCode::SUCCESS
     );
     assert_eq!(String::from_utf8(out).expect("text"), record.written());
-    assert_eq!(journal, b"");
+    assert!(journal.entries.is_empty(), "{journal:?}");
 }
 
 /// Standard output that takes nothing.
@@ -218,7 +219,7 @@ fn a_status_that_cannot_be_printed_fails() {
     let context = context(directory.path());
     std::fs::write(&context.status, Status::default().written()).expect("written");
     assert_eq!(
-        program::status(&context, &mut Full, &mut Vec::new()),
+        program::status(&context, &mut Full, &mut Recording::default()),
         ExitCode::FAILURE
     );
 }
@@ -260,7 +261,7 @@ fn the_wait_ends_at_the_first_look_where_the_kernel_says_synchronised_already() 
     // The marker made, and the clock synchronised, before the waiter
     // watched: the first look releases it, no waking asked.
     let mut wakings = Wakings::of(&[]);
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Timeout::Answer.duration(),
@@ -287,7 +288,7 @@ fn the_wait_looks_again_at_each_waking_until_the_kernel_says_synchronised() {
         })
     };
     let mut wakings = Wakings::of(&[Ok(true), Ok(true)]);
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Timeout::Answer.duration(),
@@ -298,11 +299,8 @@ fn the_wait_looks_again_at_each_waking_until_the_kernel_says_synchronised() {
         ExitCode::SUCCESS
     );
     assert_eq!((asked, wakings.asked), (3, 2));
-    let said = String::from_utf8(journal).expect("text");
-    assert!(
-        said.contains("synchronised, within 2000 microseconds"),
-        "{said}"
-    );
+    let said = the_one(&journal, "clock-synchronised", Priority::Info);
+    assert_eq!(numbers(&said.text), [2000], "{said:?}");
 }
 
 #[test]
@@ -315,7 +313,7 @@ fn a_marker_without_the_kernel_s_word_releases_no_waiter() {
         Ok((true, 16_000_000))
     };
     let mut wakings = Wakings::of(&[Ok(true), Ok(true), Ok(false)]);
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Timeout::Answer.duration(),
@@ -333,7 +331,7 @@ fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised(
     // The kernel looked at first: a clock synchronised still releases it.
     let mut unsettable = Wakings::of(&[]);
     unsettable.settable = false;
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Timeout::Answer.duration(),
@@ -345,7 +343,7 @@ fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised(
     );
     // Not synchronised, and nothing can set it: ended as its time ran out,
     // at once, with no waking asked, and said why.
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let started = std::time::Instant::now();
     assert_eq!(
         program::wait(
@@ -358,17 +356,13 @@ fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised(
     );
     assert!(started.elapsed() < Timeout::Answer.duration());
     assert_eq!(unsettable.asked, 0);
-    let said = String::from_utf8(journal).expect("text");
-    assert!(
-        said.contains("nothing this machine reaches can set it"),
-        "{said}"
-    );
+    the_one(&journal, "clock-not-synchronised", Priority::Warning);
     // On the machine: the synchroniser's marker beside its record.
     let root = workspace();
     let directory = root.path().join("atomos-time");
     std::fs::create_dir(&directory).expect("made");
     std::fs::write(directory.join(atomos_time::waiting::UNSETTABLE), "").expect("marked");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait_on(
             &directory,
@@ -382,7 +376,7 @@ fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised(
 
 #[test]
 fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Duration::ZERO,
@@ -392,12 +386,9 @@ fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
         ),
         ExitCode::from(atomos_time::waiting::NOT_YET)
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("not synchronised after 0 s")
-    );
-    let mut journal = Vec::new();
+    let said = the_one(&journal, "clock-not-synchronised", Priority::Warning);
+    assert_eq!(numbers(&said.text), [0], "{said:?}");
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Timeout::Answer.duration(),
@@ -407,12 +398,8 @@ fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
         ),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("would not say")
-    );
-    let mut journal = Vec::new();
+    the_one(&journal, "clock-state-unreadable", Priority::Error);
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait(
             Timeout::Answer.duration(),
@@ -422,11 +409,7 @@ fn the_wait_gives_up_when_its_time_is_up_or_the_kernel_will_not_say() {
         ),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("the clock's changes could not be waited for")
-    );
+    the_one(&journal, "clock-changes-unwatched", Priority::Error);
 }
 
 #[test]
@@ -441,7 +424,7 @@ fn a_waiter_on_the_machine_is_released_by_the_service_started_again_and_marking(
     let started = std::time::Instant::now();
     let (waited, journal) = std::thread::scope(|scope| {
         let waiter = scope.spawn(|| {
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let waited = program::wait_on(
                 &directory,
                 Timeout::Answer.duration(),
@@ -465,17 +448,13 @@ fn a_waiter_on_the_machine_is_released_by_the_service_started_again_and_marking(
     });
     assert_eq!(waited, ExitCode::SUCCESS);
     assert!(started.elapsed() < Timeout::Answer.duration());
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("the clock is synchronised")
-    );
+    the_one(&journal, "clock-synchronised", Priority::Info);
 }
 
 #[test]
 fn a_waiter_on_the_machine_runs_out_or_fails_where_nothing_can_be_watched() {
     let root = workspace();
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait_on(
             &root.path().join("atomos-time"),
@@ -485,7 +464,7 @@ fn a_waiter_on_the_machine_runs_out_or_fails_where_nothing_can_be_watched() {
         ),
         ExitCode::from(atomos_time::waiting::NOT_YET)
     );
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         program::wait_on(
             &root.path().join("missing").join("atomos-time"),
@@ -495,11 +474,7 @@ fn a_waiter_on_the_machine_runs_out_or_fails_where_nothing_can_be_watched() {
         ),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("the clock's changes could not be watched")
-    );
+    the_one(&journal, "clock-changes-unwatched", Priority::Error);
 }
 
 /// What the steerer answers `request` on `client`, as bytes go.
@@ -522,7 +497,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
         },
         Bounds::of_the_image(1_700_000_000),
     );
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let answered = std::thread::scope(|scope| {
         let steering = scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut journal));
         let client = connected(&opened);
@@ -556,24 +531,33 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
     assert!(matches!(answers[3], Some(Reply::Applied(_))));
     assert_eq!(answers[4], Some(Reply::Refused(Refusal::Malformed)));
     assert_eq!(ended, ExitCode::FAILURE);
-    let said = String::from_utf8(journal).expect("text");
-    assert!(
-        said.contains("<5>atomos-time: the clock stepped by 2000000000"),
-        "{said}"
+    // The frequency refused, the step and the status recorded with their
+    // data, the request that is none, the stranger, and the end.
+    assert_eq!(
+        journal.said(),
+        [
+            CLOCK_CHANGE_REFUSED.name,
+            CLOCK_STEPPED.name,
+            CLOCK_STATUS_SET.name,
+            STEERING_REQUEST_FAILED.name,
+            TIME_SERVICE_ENDED.name
+        ],
+        "{journal:?}"
     );
-    assert!(
-        said.contains("refused a frequency correction of 1000000.000 ppm"),
-        "{said}"
+    let stepped = journal.of(&CLOCK_STEPPED);
+    assert_eq!(stepped[0].priority, Priority::Notice);
+    assert_eq!(
+        stepped[0].fields,
+        [(
+            "ATOMOS_STEP_NANOSECONDS".to_owned(),
+            "2000000000".to_owned()
+        )]
     );
-    assert!(
-        said.contains("synchronised, no leap second ahead"),
-        "{said}"
+    assert_eq!(
+        journal.of(&CLOCK_STATUS_SET)[0].fields,
+        [("ATOMOS_CLOCK_STATUS".to_owned(), "synchronised".to_owned())]
     );
-    assert!(
-        said.contains("a request that is none, of 3 bytes"),
-        "{said}"
-    );
-    assert!(said.contains("no connection can be taken"), "{said}");
+    assert_eq!(journal.of(&TIME_SERVICE_ENDED)[0].priority, Priority::Error);
     assert_eq!(
         steerer.kernel().changes,
         vec![
@@ -590,7 +574,7 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
     let (listener, opened) = listening(directory.path());
     let owner = program::owner(&directory.path().join("steer")).expect("the owner");
     let mut steerer = Steerer::new(Model::default(), Bounds::of_the_image(0));
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let answer = std::thread::scope(|scope| {
         let steering = scope
             .spawn(|| program::steer(&listener, owner.wrapping_add(1), &mut steerer, &mut journal));
@@ -611,8 +595,12 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
         "{answer:?}"
     );
     assert_eq!(steerer.kernel().changes, []);
-    let said = String::from_utf8(journal).expect("text");
-    assert!(said.contains("not the socket's owner"), "{said}");
+    assert_eq!(
+        journal.said(),
+        [STEERING_PEER_REFUSED.name, TIME_SERVICE_ENDED.name],
+        "{journal:?}"
+    );
+    assert_eq!(journal.entries[0].priority, Priority::Warning);
 }
 
 #[test]
@@ -674,20 +662,16 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
         wall: 1_800_000_000 * NANOSECONDS,
         changes: Vec::new(),
     };
-    let ended = |listened, journal: &mut Vec<u8>| {
+    let ended = |listened, journal: &mut Recording| {
         program::steer_handed(&context, listened, model(), journal)
     };
     // No configuration: nothing taken.
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         ended(Err(std::io::Error::from_raw_os_error(9)), &mut journal),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("could not be read")
-    );
+    the_one(&journal, "time-configuration-unreadable", Priority::Error);
     let configuration = Configuration {
         servers: Vec::new(),
         hypervisor: None,
@@ -695,44 +679,33 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     };
     std::fs::write(&context.configuration, configuration.written()).expect("written");
     // What systemd handed could not be taken.
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(
         ended(Err(std::io::Error::from_raw_os_error(9)), &mut journal),
         ExitCode::FAILURE
     );
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("the socket systemd hands the steerer")
-    );
+    the_one(&journal, "time-service-not-started", Priority::Error);
     // A socket whose file is gone has no owner to answer.
     let elsewhere = directory.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).expect("a directory");
     let (unnamed, held) = listening(&elsewhere);
     drop(held);
     std::fs::remove_file(elsewhere.join("steer")).expect("removed");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert_eq!(ended(Ok(unnamed), &mut journal), ExitCode::FAILURE);
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("steer could not be read")
-    );
+    let unnamed = the_one(&journal, "time-service-not-started", Priority::Error);
+    assert!(unnamed.text.contains("steer"), "{unnamed:?}");
 
     // The socket's file there, and what was handed no listening socket.
     let (listener, opened) = listening(directory.path());
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let file = OwnedFd::from(std::fs::File::open(&context.configuration).expect("a file"));
     assert_eq!(ended(Ok(file), &mut journal), ExitCode::FAILURE);
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("no connection can be taken")
-    );
+    the_one(&journal, "time-service-ended", Priority::Error);
 
     // One socket, its file there: a step back before the epoch refused.
     let shut = listener.try_clone().expect("a second descriptor");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let (answer, ended) = std::thread::scope(|scope| {
         let steering = scope.spawn(|| ended(Ok(listener), &mut journal));
         let client = connected(&opened);

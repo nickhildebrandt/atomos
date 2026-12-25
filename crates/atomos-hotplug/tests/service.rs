@@ -9,17 +9,24 @@ mod common;
 
 use std::cell::Cell;
 
-use atomos_hotplug::service::Service;
+use atomos_hotplug::service::{Service, USB_NAME, USB_STATE};
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
+use atomos_journal::message::Message;
+use atomos_journal::message::hotplug::{
+    USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
+    USB_GATES_KEPT, USB_GATES_OPENED, USB_HELD, USB_INTERFACE_NOT_ADMITTED, USB_MARK_NOT_REMOVED,
+    USB_MARK_NOT_WRITTEN, USB_MEMORY_NOT_KEPT, USB_REFUSED, USB_STATE_SEEN,
+};
+use atomos_journal::{Priority, Recording};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-use common::{COMPOSITE, HUB, KEYBOARD, LYING, LYING_HUB, Machine, STICK};
+use common::{COMPOSITE, HUB, KEYBOARD, LYING, LYING_HUB, Machine, STICK, said};
 
 /// The service for `machine`, and what it said starting.
-fn started(machine: &Machine) -> (Service, String) {
-    let mut journal = Vec::new();
+fn started(machine: &Machine) -> (Service, Recording) {
+    let mut journal = Recording::default();
     let service = Service::start(
         Bus::under(&machine.sys()),
         Families::read(&machine.modules()).expect("the tables"),
@@ -27,17 +34,41 @@ fn started(machine: &Machine) -> (Service, String) {
         &mut journal,
     )
     .expect("started");
-    (service, String::from_utf8(journal).expect("text"))
+    (service, journal)
 }
 
 /// Two rounds in `state`: one that configures what was plugged in, one
 /// that decides its interfaces. What they said.
-fn rounds(service: &mut Service, state: State) -> String {
-    let mut journal = Vec::new();
+fn rounds(service: &mut Service, state: State) -> Recording {
+    let mut journal = Recording::default();
     for _ in 0..2 {
         service.reconcile(&mut || state, &mut journal);
     }
-    String::from_utf8(journal).expect("text")
+    journal
+}
+
+/// Whether `journal` says the verdict `message` -- admitted, held or
+/// refused, each at its priority -- of the USB device or interface `name`
+/// while the machine is `state`.
+fn told(journal: &Recording, message: &Message, name: &str, state: &str) -> bool {
+    let priority = if message.id == USB_ADMITTED.id {
+        Priority::Info
+    } else if message.id == USB_HELD.id {
+        Priority::Notice
+    } else {
+        Priority::Warning
+    };
+    said(
+        &journal.entries,
+        message,
+        priority,
+        &[(USB_NAME, name), (USB_STATE, state)],
+    )
+}
+
+/// Whether `journal` says `message` at `priority`.
+fn says(journal: &Recording, message: &Message, priority: Priority) -> bool {
+    said(&journal.entries, message, priority, &[])
 }
 
 /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-3, REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
@@ -56,7 +87,7 @@ fn a_locked_machine_admits_input_and_what_is_built_in_and_holds_a_stick() {
     machine.plug("1-6", LYING_HUB, false);
     machine.plug_interfaces("1-7", &COMPOSITE, false);
     let (mut service, _) = started(&machine);
-    let said = rounds(&mut service, State::Absent);
+    let journal = rounds(&mut service, State::Absent);
     let ports = ["1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7"];
     assert_eq!(
         ports.map(|port| machine.switch(port, port)),
@@ -78,21 +109,35 @@ fn a_locked_machine_admits_input_and_what_is_built_in_and_holds_a_stick() {
         .trim_ascii_end(),
         "0"
     );
-    for line in [
-        "<6>atomos-hotplug: the machine is locked\n",
-        "<6>atomos-hotplug: the USB 1-1:1.0 is admitted while the machine is locked: nothing holds it\n",
-        "<5>atomos-hotplug: the USB 1-2:1.0 is held while the machine is locked: a new device gets no driver while the machine is locked\n",
-        "<4>atomos-hotplug: the USB 1-3:1.0 is refused while the machine is locked: it says it is an input device, and a driver of another kind would take it\n",
-        "<6>atomos-hotplug: the USB 1-4:1.0 is admitted while the machine is locked: it is fixed in the machine\n",
-        "<6>atomos-hotplug: the USB 1-5:1.0 is admitted while the machine is locked: it is a hub\n",
-        "<4>atomos-hotplug: the USB 1-6:1.0 is refused while the machine is locked: it says it is a hub, and a driver of another kind would take it\n",
-        "<5>atomos-hotplug: the USB 1-7:1.0 is held while the machine is locked: another interface of its device is refused\n",
-        "<4>atomos-hotplug: the USB 1-7:1.1 is refused while the machine is locked: it says it is an input device, and a driver of another kind would take it\n",
+    assert!(
+        said(
+            &journal.entries,
+            &USB_STATE_SEEN,
+            Priority::Info,
+            &[(USB_STATE, "locked")]
+        ),
+        "{journal:?}"
+    );
+    for (message, name) in [
+        (&USB_ADMITTED, "1-1:1.0"),
+        (&USB_HELD, "1-2:1.0"),
+        (&USB_REFUSED, "1-3:1.0"),
+        (&USB_ADMITTED, "1-4:1.0"),
+        (&USB_ADMITTED, "1-5:1.0"),
+        (&USB_REFUSED, "1-6:1.0"),
+        (&USB_HELD, "1-7:1.0"),
+        (&USB_REFUSED, "1-7:1.1"),
     ] {
-        assert!(said.contains(line), "{line:?} in {said}");
+        assert!(
+            told(&journal, message, name, "locked"),
+            "{} {name} in {journal:?}",
+            message.name
+        );
     }
+    // One verdict each, and the state: nothing else.
+    assert_eq!(journal.entries.len(), 9, "{journal:?}");
     // Said once: a third round says nothing.
-    assert_eq!(rounds(&mut service, State::Absent), "");
+    assert_eq!(rounds(&mut service, State::Absent), Recording::default());
 }
 
 /// Verifies: REQ-PERIPHERAL-2. Technique: partition. Oracle: specification.
@@ -126,12 +171,13 @@ fn what_came_while_locked_waits_after_unlocking_until_it_is_plugged_again() {
     machine.plug("1-2", STICK, false);
     machine.plug("1-1", KEYBOARD, false);
     rounds(&mut service, State::Absent);
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Present);
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
     assert_eq!(machine.switch("1-1", "1-1:1.0"), "1");
+    // Held while unlocked: it came while the machine was locked.
     assert!(
-        said.contains("the USB 1-2:1.0 is held while the machine is unlocked: it came while the machine was locked, and waits for the person's answer"),
-        "{said}"
+        told(&journal, &USB_HELD, "1-2:1.0", "unlocked"),
+        "{journal:?}"
     );
     machine.unplug("1-2");
     rounds(&mut service, State::Present);
@@ -155,11 +201,12 @@ fn what_was_there_at_the_lock_comes_back_and_a_stranger_on_its_port_does_not() {
     // Re-enumerated after sleep: the same device, held again by the kernel.
     machine.unplug("1-2");
     machine.plug("1-2", STICK, false);
-    let said = rounds(&mut service, State::Absent);
+    let journal = rounds(&mut service, State::Absent);
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "1");
+    // A stick admitted while locked: it was there when the machine was.
     assert!(
-        said.contains("it was there when the machine was locked"),
-        "{said}"
+        told(&journal, &USB_ADMITTED, "1-2:1.0", "locked"),
+        "{journal:?}"
     );
     // Another device on the same port is new.
     machine.unplug("1-2");
@@ -183,7 +230,7 @@ fn a_lock_during_a_round_is_heard_before_the_next_admission() {
     let machine = Machine::new();
     machine.plug("1-2", STICK, false);
     let (mut service, _) = started(&machine);
-    service.reconcile(&mut || State::Present, &mut Vec::new());
+    service.reconcile(&mut || State::Present, &mut Recording::default());
     let asked = Cell::new(0);
     let mut now = || {
         asked.set(asked.get() + 1);
@@ -193,7 +240,7 @@ fn a_lock_during_a_round_is_heard_before_the_next_admission() {
             State::Absent
         }
     };
-    service.reconcile(&mut now, &mut Vec::new());
+    service.reconcile(&mut now, &mut Recording::default());
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
     assert!(asked.get() >= 2);
 }
@@ -207,11 +254,11 @@ fn a_device_being_admitted_when_the_service_ended_is_refused_from_its_next_start
     let machine = Machine::new();
     machine.plug("1-2", STICK, false);
     let (mut service, _) = started(&machine);
-    service.reconcile(&mut || State::Present, &mut Vec::new());
+    service.reconcile(&mut || State::Present, &mut Recording::default());
     // The mark the service writes before it admits, left as a crash leaves it.
     let marks = machine.runtime().join("refused");
     let mut left = None;
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     service.reconcile(
         &mut || {
             left = std::fs::read_dir(&marks)
@@ -233,18 +280,18 @@ fn a_device_being_admitted_when_the_service_ended_is_refused_from_its_next_start
         "0\n",
     )
     .expect("held again");
-    let (mut service, said) = started(&machine);
-    assert!(
-        said.starts_with("<2>atomos-hotplug: the service ended while it admitted the USB device"),
-        "{said}"
+    let (mut service, journal) = started(&machine);
+    assert_eq!(
+        journal.said(),
+        [USB_DEVICE_ENDED_THE_SERVICE.name],
+        "{journal:?}"
     );
-    let said = rounds(&mut service, State::Present);
+    assert_eq!(journal.entries[0].priority, Priority::Critical);
+    let journal = rounds(&mut service, State::Present);
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
     assert!(
-        said.contains(
-            "the USB 1-2 is refused while the machine is unlocked: it ended the service before"
-        ),
-        "{said}"
+        told(&journal, &USB_REFUSED, "1-2", "unlocked"),
+        "{journal:?}"
     );
 }
 
@@ -262,11 +309,11 @@ fn a_controller_that_cannot_be_held_configures_nothing() {
     )
     .expect("removed");
     let (mut service, _) = started(&machine);
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Present);
     assert_eq!(machine.switch("1-2", "1-2"), "0");
     assert!(
-        said.contains("<3>atomos-hotplug: a USB controller's interfaces could not be held"),
-        "{said}"
+        says(&journal, &USB_CONTROLLER_NOT_HELD, Priority::Error),
+        "{journal:?}"
     );
 }
 
@@ -281,7 +328,7 @@ fn a_service_without_its_runtime_directory_does_not_start() {
         Bus::under(&machine.sys()),
         Families::read(&machine.modules()).expect("the tables"),
         &machine.runtime(),
-        &mut Vec::new(),
+        &mut Recording::default(),
     );
     assert!(started.is_err());
 }
@@ -293,7 +340,7 @@ fn a_service_without_its_runtime_directory_does_not_start() {
 fn opening_admits_every_device_and_says_so_as_critical() {
     let machine = Machine::new();
     machine.plug("1-2", STICK, false);
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert!(atomos_hotplug::opening::open(
         &Bus::under(&machine.sys()),
         &machine.runtime(),
@@ -301,11 +348,8 @@ fn opening_admits_every_device_and_says_so_as_critical() {
     ));
     assert_eq!(machine.switch("1-2", "1-2"), "1");
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "1");
-    let said = String::from_utf8(journal).expect("text");
-    assert_eq!(
-        said,
-        "<2>atomos-hotplug: the service that decides which USB device gets a driver could not run, so every USB device is admitted, also while the machine is locked, until it starts again\n"
-    );
+    assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
+    assert_eq!(journal.entries[0].priority, Priority::Critical);
     std::fs::remove_file(
         machine
             .sys()
@@ -318,16 +362,16 @@ fn opening_admits_every_device_and_says_so_as_critical() {
             .join("module/usbcore/parameters/authorized_default"),
     )
     .expect("a directory");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert!(!atomos_hotplug::opening::open(
         &Bus::under(&machine.sys()),
         &machine.runtime(),
         &mut journal
     ));
+    // Said all the same, and the switch refused made it false.
     assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("; one switch was refused: ")
+        says(&journal, &USB_GATES_OPENED, Priority::Critical),
+        "{journal:?}"
     );
 }
 
@@ -345,7 +389,7 @@ fn opening_after_a_device_ended_the_service_opens_nothing() {
         "1-2",
     )
     .expect("a mark");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert!(atomos_hotplug::opening::open(
         &Bus::under(&machine.sys()),
         &machine.runtime(),
@@ -362,25 +406,20 @@ fn opening_after_a_device_ended_the_service_opens_nothing() {
         .trim_ascii_end(),
         "0"
     );
-    assert_eq!(
-        String::from_utf8(journal).expect("text"),
-        "<2>atomos-hotplug: the service that decides which USB device gets a driver could not run after a USB device may have ended it (0123456789abcdef.deciding), so no gate is opened: no USB device new to the machine gets a driver until it starts again\n"
-    );
+    assert_eq!(journal.said(), [USB_GATES_KEPT.name], "{journal:?}");
+    assert_eq!(journal.entries[0].priority, Priority::Critical);
     // Marks that cannot be read may hold one: nothing is opened either.
     std::fs::remove_dir_all(machine.runtime().join("refused")).expect("removed");
     std::fs::write(machine.runtime().join("refused"), "").expect("a file in its place");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     assert!(atomos_hotplug::opening::open(
         &Bus::under(&machine.sys()),
         &machine.runtime(),
         &mut journal
     ));
     assert_eq!(machine.switch("1-2", "1-2"), "0");
-    assert!(
-        String::from_utf8(journal)
-            .expect("text")
-            .contains("(whether one did cannot be read: "),
-    );
+    assert_eq!(journal.said(), [USB_GATES_KEPT.name], "{journal:?}");
+    assert_eq!(journal.entries[0].priority, Priority::Critical);
 }
 
 /// Verifies: REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-11. Technique: state-transition. Oracle: specification.
@@ -400,12 +439,13 @@ fn what_came_while_locked_is_known_after_a_restart() {
     drop(service);
     let (mut service, _) = started(&machine);
     rounds(&mut service, State::Absent);
-    let said = rounds(&mut service, State::Present);
-    assert_eq!(machine.switch("1-2", "1-2:1.0"), "0", "{said}");
-    assert_eq!(machine.switch("1-3", "1-3:1.1"), "0", "{said}");
+    let journal = rounds(&mut service, State::Present);
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "0", "{journal:?}");
+    assert_eq!(machine.switch("1-3", "1-3:1.1"), "0", "{journal:?}");
+    // Held while unlocked: it came while the machine was locked.
     assert!(
-        said.contains("the USB 1-3:1.1 is held while the machine is unlocked: it came while the machine was locked"),
-        "{said}"
+        told(&journal, &USB_HELD, "1-3:1.1", "unlocked"),
+        "{journal:?}"
     );
 }
 
@@ -425,11 +465,12 @@ fn what_was_there_at_the_lock_is_known_after_a_restart() {
     let (mut service, _) = started(&machine);
     machine.unplug("1-2");
     machine.plug("1-2", STICK, false);
-    let said = rounds(&mut service, State::Absent);
-    assert_eq!(machine.switch("1-2", "1-2:1.0"), "1", "{said}");
+    let journal = rounds(&mut service, State::Absent);
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "1", "{journal:?}");
+    // A stick admitted while locked: it was there when the machine was.
     assert!(
-        said.contains("it was there when the machine was locked"),
-        "{said}"
+        told(&journal, &USB_ADMITTED, "1-2:1.0", "locked"),
+        "{journal:?}"
     );
     rounds(&mut service, State::Present);
     assert!(!machine.runtime().join("at-the-lock").exists(), "forgotten");
@@ -456,12 +497,10 @@ fn a_lock_that_cannot_be_kept_is_said_and_remembered_by_the_run() {
     rounds(&mut service, State::Present);
     let kept = machine.runtime().join("at-the-lock");
     std::fs::write(&kept, "").expect("a file in its place");
-    let said = rounds(&mut service, State::Absent);
+    let journal = rounds(&mut service, State::Absent);
     assert!(
-        said.contains(
-            "<3>atomos-hotplug: what was there when the machine was locked cannot be kept"
-        ),
-        "{said}"
+        says(&journal, &USB_MEMORY_NOT_KEPT, Priority::Error),
+        "{journal:?}"
     );
     machine.unplug("1-2");
     machine.plug("1-2", STICK, false);
@@ -471,12 +510,10 @@ fn a_lock_that_cannot_be_kept_is_said_and_remembered_by_the_run() {
         "1",
         "remembered by the run"
     );
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Present);
     assert!(
-        said.contains(
-            "<3>atomos-hotplug: what was there when the machine was last locked cannot be forgotten"
-        ),
-        "{said}"
+        says(&journal, &USB_MEMORY_NOT_KEPT, Priority::Error),
+        "{journal:?}"
     );
     rounds(&mut service, State::Absent);
     drop(service);
@@ -495,13 +532,13 @@ fn a_lock_that_cannot_be_kept_is_said_and_remembered_by_the_run() {
             std::fs::write(device.join("identity"), "stick").expect("its identity");
             std::fs::write(device.join("interfaces"), [0]).expect("its interfaces");
         }
-        let (mut service, said) = started(&machine);
-        assert!(
-            said.contains(
-                "<3>atomos-hotplug: what was there when the machine was locked cannot be read, so it is held while the lock lasts: "
-            ),
-            "{unreadable}: {said}"
+        let (mut service, journal) = started(&machine);
+        assert_eq!(
+            journal.said(),
+            [USB_MEMORY_NOT_KEPT.name],
+            "{unreadable}: {journal:?}"
         );
+        assert_eq!(journal.entries[0].priority, Priority::Error);
         machine.unplug("1-2");
         machine.plug("1-2", STICK, false);
         rounds(&mut service, State::Absent);
@@ -565,7 +602,7 @@ fn a_device_plugged_before_the_round_of_the_lock_came_while_locked() {
     rounds(&mut service, State::Present);
     machine.plug("1-2", STICK, false);
     // Configured while unlocked; its interface not yet decided.
-    service.reconcile(&mut || State::Present, &mut Vec::new());
+    service.reconcile(&mut || State::Present, &mut Recording::default());
     assert_eq!(machine.switch("1-2", "1-2"), "1");
     rounds(&mut service, State::Absent);
     assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
@@ -585,10 +622,14 @@ fn a_refusal_while_locked_lasts_for_the_lock_alone() {
     rounds(&mut service, State::Absent);
     machine.plug("1-3", LYING, false);
     machine.plug("1-4", LYING_HUB, false);
-    let said = rounds(&mut service, State::Absent);
-    assert!(said.contains("the USB 1-3:1.0 is refused"), "{said}");
-    assert!(said.contains("the USB 1-4:1.0 is refused"), "{said}");
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Absent);
+    for name in ["1-3:1.0", "1-4:1.0"] {
+        assert!(
+            told(&journal, &USB_REFUSED, name, "locked"),
+            "{name}: {journal:?}"
+        );
+    }
+    let journal = rounds(&mut service, State::Present);
     assert_eq!(machine.switch("1-3", "1-3:1.0"), "0");
     assert_eq!(
         machine.switch("1-4", "1-4:1.0"),
@@ -596,8 +637,8 @@ fn a_refusal_while_locked_lasts_for_the_lock_alone() {
         "a lying hub asks too"
     );
     assert!(
-        said.contains("the USB 1-3:1.0 is held while the machine is unlocked"),
-        "{said}"
+        told(&journal, &USB_HELD, "1-3:1.0", "unlocked"),
+        "{journal:?}"
     );
     machine.unplug("1-3");
     rounds(&mut service, State::Present);
@@ -617,19 +658,31 @@ fn a_mark_that_cannot_be_written_holds_its_device() {
     let (mut service, _) = started(&machine);
     std::fs::remove_dir_all(machine.runtime().join("refused")).expect("removed");
     std::fs::write(machine.runtime().join("refused"), "").expect("a file in its place");
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Present);
     assert_eq!(machine.switch("1-1", "1-1"), "0");
     assert!(
-        said.contains("<3>atomos-hotplug: the USB device 1-1 is held, as the mark that would refuse it should its driver end the service cannot be written: "),
-        "{said}"
+        said(
+            &journal.entries,
+            &USB_MARK_NOT_WRITTEN,
+            Priority::Error,
+            &[(USB_NAME, "1-1")]
+        ),
+        "{journal:?}"
     );
     std::fs::remove_dir_all(machine.runtime().join("while-locked")).expect("removed");
     std::fs::write(machine.runtime().join("while-locked"), "").expect("a file in its place");
     machine.plug("1-2", STICK, false);
-    let said = rounds(&mut service, State::Absent);
+    let journal = rounds(&mut service, State::Absent);
+    // That it came while the machine was locked, of this device: the
+    // memory of the lock, not its mark, which the same fault fails too.
     assert!(
-        said.contains("<3>atomos-hotplug: that the USB device 1-2 came while the machine was locked cannot be kept"),
-        "{said}"
+        said(
+            &journal.entries,
+            &USB_MEMORY_NOT_KEPT,
+            Priority::Error,
+            &[(USB_NAME, "1-2")]
+        ),
+        "{journal:?}"
     );
     // Kept by the run all the same: unlocked, it still waits.
     std::fs::remove_file(machine.runtime().join("refused")).expect("removed");
@@ -669,7 +722,7 @@ fn what_the_kernel_refuses_is_passed_by_and_said() {
     .expect("read-only");
     std::fs::remove_file(device(&machine, "1-3").join("1-3:1.0/modalias")).expect("removed");
     let (mut service, _) = started(&machine);
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Present);
     assert_eq!(
         machine.switch("1-1", "1-1"),
         "0",
@@ -677,8 +730,13 @@ fn what_the_kernel_refuses_is_passed_by_and_said() {
     );
     assert_eq!(machine.switch("1-2", "1-2"), "0");
     assert!(
-        said.contains("<4>atomos-hotplug: the USB device 1-2 could not be configured: "),
-        "{said}"
+        said(
+            &journal.entries,
+            &USB_DEVICE_NOT_CONFIGURED,
+            Priority::Warning,
+            &[(USB_NAME, "1-2")]
+        ),
+        "{journal:?}"
     );
     assert_eq!(
         machine.switch("1-3", "1-3:1.0"),
@@ -690,10 +748,15 @@ fn what_the_kernel_refuses_is_passed_by_and_said() {
     let probe = machine.sys().join("bus/usb/drivers_probe");
     std::fs::remove_file(&probe).expect("removed");
     std::fs::create_dir(&probe).expect("a directory");
-    let said = rounds(&mut service, State::Present);
+    let journal = rounds(&mut service, State::Present);
     assert!(
-        said.contains("<4>atomos-hotplug: the USB interface 1-5:1.0 could not be admitted: "),
-        "{said}"
+        said(
+            &journal.entries,
+            &USB_INTERFACE_NOT_ADMITTED,
+            Priority::Warning,
+            &[(USB_NAME, "1-5:1.0")]
+        ),
+        "{journal:?}"
     );
 }
 
@@ -707,9 +770,9 @@ fn a_mark_that_cannot_be_removed_refuses_its_device_at_the_next_start() {
     let machine = Machine::new();
     machine.plug("1-1", KEYBOARD, false);
     let (mut service, _) = started(&machine);
-    service.reconcile(&mut || State::Present, &mut Vec::new());
+    service.reconcile(&mut || State::Present, &mut Recording::default());
     let marks = machine.runtime().join("refused");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let asked = Cell::new(0);
     service.reconcile(
         &mut || {
@@ -725,21 +788,30 @@ fn a_mark_that_cannot_be_removed_refuses_its_device_at_the_next_start() {
         &mut journal,
     );
     std::fs::set_permissions(&marks, std::fs::Permissions::from_mode(0o700)).expect("writable");
-    let said = String::from_utf8(journal).expect("text");
     assert!(
-        said.contains("<3>atomos-hotplug: the mark of the USB device 1-1 cannot be removed, so it is refused once the service starts again: "),
-        "{said}"
-    );
-    let (_, said) = started(&machine);
-    assert!(said.starts_with("<2>"), "{said}");
-    let (mut service, said) = started(&machine);
-    assert_eq!(said, "", "said once, at the start that found it");
-    let said = rounds(&mut service, State::Present);
-    assert!(
-        said.contains(
-            "the USB 1-1 is refused while the machine is unlocked: it ended the service before"
+        said(
+            &journal.entries,
+            &USB_MARK_NOT_REMOVED,
+            Priority::Error,
+            &[(USB_NAME, "1-1")]
         ),
-        "{said}"
+        "{journal:?}"
+    );
+    let (_, journal) = started(&machine);
+    assert!(
+        says(&journal, &USB_DEVICE_ENDED_THE_SERVICE, Priority::Critical),
+        "{journal:?}"
+    );
+    let (mut service, journal) = started(&machine);
+    assert_eq!(
+        journal,
+        Recording::default(),
+        "said once, at the start that found it"
+    );
+    let journal = rounds(&mut service, State::Present);
+    assert!(
+        told(&journal, &USB_REFUSED, "1-1", "unlocked"),
+        "{journal:?}"
     );
 }
 

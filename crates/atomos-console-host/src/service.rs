@@ -377,6 +377,13 @@ fn failed(error: &dyn std::error::Error) -> Refused {
 /// A line for the journal, through the process's journal (§5d rule 27,
 /// decision 0256), from the line that calls it.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(priority: Priority, line: &str) {
-    atomos_journal::say(priority, &format!("atomos-console-host: {line}"));
+    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
+        priority,
+        &format!("atomos-console-host: {line}"),
+    ));
 }

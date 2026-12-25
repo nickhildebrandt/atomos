@@ -151,7 +151,6 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("lint", "check_protocol_code_generated", "rules", "M22.74"),
     ("lint", "check_text_methods", "rules", "\u{a7}5d rule 18"),
     ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 8"),
-    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 27"),
     ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 28"),
     (
         "lint",

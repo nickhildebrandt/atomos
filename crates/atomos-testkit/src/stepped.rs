@@ -28,15 +28,17 @@ pub const STEPPED_AT: u64 = 1_797_978_554_334_872;
 pub const SET_AT: u64 = 1_796_083_200_500_000;
 
 /// A boot whose clock the time service found right and told synchronised:
-/// a kernel line, the steerer's `the clock is now synchronised, no leap
-/// second ahead`, a line of another unit.
+/// a kernel line, the steerer's record of the clock's status,
+/// synchronised (`clock-status-set`), a line of another unit.
 pub const SET: &[u8] = include_bytes!("../data/journal/set.journal");
 
 /// A boot whose clock started at [`RAISED`] and which the time service
 /// stepped by [`STEP`]: a kernel line and a unit's line stamped before the
-/// step, another unit's line saying a step back that never was, the
-/// steerer's step and state, a refusal of the steerer's that records
-/// nothing, and a line after them.
+/// step, another unit's entry of the step's message saying a step back
+/// that never was, the steerer's records of its step and the clock's
+/// status, a refusal of the steerer's that records nothing, an entry of
+/// the steerer's of the step's message without the field of its step,
+/// which records nothing either, and a line after them.
 pub const STEPPED: &[u8] = include_bytes!("../data/journal/stepped.journal");
 
 /// [`STEPPED`]'s boot's first two entries alone, stamped before its step,

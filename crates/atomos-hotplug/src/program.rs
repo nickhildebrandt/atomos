@@ -10,7 +10,6 @@
 //! that the round that remembers what is admitted at the sleep runs before
 //! the machine sleeps.
 
-use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -19,7 +18,13 @@ use atomos_error::said;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::hotplug::{
+    LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE, MODULE_TABLES_UNFORMED,
+    PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE, SLEEP_DELAY_REFUSED,
+    USB_ANNOUNCEMENTS_UNHEARD, USB_RUNTIME_DIRECTORY_UNUSABLE, USB_SERVICE_WORDS_REFUSED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
@@ -27,12 +32,14 @@ use crate::kernel;
 use crate::opening;
 use crate::presence::Latch;
 use crate::presence::logind::Logind;
-use crate::say;
 use crate::service::Service;
 
 /// How long the service waits before it asks for logind again, where the
 /// bus could not be reached.
 pub const AGAIN: Duration = Duration::from_secs(2);
+
+/// The field a [`LOGIND_SIGNALS_LOST`] entry counts the signals lost in.
+pub const SIGNALS_LOST: FieldName = FieldName::new("ATOMOS_SIGNALS_LOST");
 
 /// Where, in the runtime directory, the latch is kept.
 pub const PRESENCE: &str = "presence";
@@ -88,7 +95,7 @@ pub fn started<A: Announcements>(
     root: &Path,
     listen: impl FnOnce() -> Result<A, kernel::Error>,
     notify: Option<&str>,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> u8 {
     let sys = root.join("sys");
     let runtime = root.join(RUNTIME);
@@ -97,9 +104,9 @@ pub fn started<A: Announcements>(
         ["serve"] => None,
         ["serve", "--seat", seat] => Some(*seat),
         _ => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &USB_SERVICE_WORDS_REFUSED,
                 "it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`",
             );
             return 2;
@@ -108,7 +115,7 @@ pub fn started<A: Announcements>(
     let announcements = match listen() {
         Ok(announcements) => announcements,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
             return 1;
         }
     };
@@ -138,12 +145,12 @@ pub fn serve(
     seat: Option<&str>,
     announcements: &impl Announcements,
     ready: &mut dyn FnMut(),
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) {
     let families = Families::read(&places.modules).unwrap_or_else(|unformed| {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &MODULE_TABLES_UNFORMED,
             format_args!(
                 "the kernel's tables of its modules in {} are not of their form, so no driver \
                  counts as one of a family, and a keyboard, mouse or screen new while the \
@@ -158,9 +165,9 @@ pub fn serve(
     let service = match Service::start(bus, families, &places.runtime, journal) {
         Ok(service) => service,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &USB_RUNTIME_DIRECTORY_UNUSABLE,
                 format_args!(
                     "its runtime directory {} cannot be used: {}",
                     places.runtime.display(),
@@ -172,9 +179,9 @@ pub fn serve(
     };
     let presence = places.runtime.join(PRESENCE);
     let latch = Latch::kept(&presence).unwrap_or_else(|error| {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &PRESENCE_LATCH_UNREADABLE,
             format_args!(
                 "the latch kept cannot be read, so the person's session counts as locked until \
                  its lock is shown and taken away: {}",
@@ -219,7 +226,7 @@ pub fn serve(
         due = match wait(announcements, run.logind.as_ref(), seat.is_some()) {
             Ok(due) => due,
             Err(error) => {
-                say(journal, Priority::Error, said(&error));
+                journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
                 return;
             }
         };
@@ -247,7 +254,7 @@ struct Run {
 impl Run {
     /// One round, the state asked of logind before every admission; logind
     /// failing makes nobody present, and is said.
-    fn round(&mut self, journal: &mut dyn Write) {
+    fn round(&mut self, journal: &mut dyn Journal) {
         let mut lost = None;
         {
             let (logind, latch) = (&mut self.logind, &mut self.latch);
@@ -275,7 +282,7 @@ impl Run {
 
     /// What logind sent heard; a failure, said, makes nobody present.
     /// Whether a round is due for it: anything came, or logind was lost.
-    fn hear(&mut self, journal: &mut dyn Write) -> bool {
+    fn hear(&mut self, journal: &mut dyn Journal) -> bool {
         let due = match self
             .logind
             .as_mut()
@@ -301,16 +308,16 @@ impl Run {
     }
 
     /// The latch kept, and any signal of logind's lost said.
-    fn keep(&mut self, journal: &mut dyn Write) {
+    fn keep(&mut self, journal: &mut dyn Journal) {
         let lost = self.logind.as_mut().map_or(0, Logind::take_lost);
         said_lost(lost, journal);
         match self.latch.keep(&self.presence) {
             Ok(()) => self.unkept = false,
             Err(error) if !self.unkept => {
                 self.unkept = true;
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &PRESENCE_LATCH_NOT_KEPT,
                     format_args!(
                         "the latch cannot be kept, so a restart of the service would forget a \
                          lock it heard: {}",
@@ -325,7 +332,7 @@ impl Run {
     /// The `delay` inhibitor of sleep let go once the round that runs as
     /// the machine goes to sleep is done -- whatever logind said makes a
     /// round due, and this runs after it -- and taken again once it woke.
-    fn hold_sleep(&mut self, journal: &mut dyn Write) {
+    fn hold_sleep(&mut self, journal: &mut dyn Journal) {
         if self.latch.sleeping() {
             self.inhibitor = None;
             return;
@@ -340,9 +347,9 @@ impl Run {
             }
             Err(error) if !self.refused => {
                 self.refused = true;
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SLEEP_DELAY_REFUSED,
                     format_args!(
                         "logind lets nothing delay the sleep, so a device that comes back as the \
                          machine wakes may not be known for what was there: {}",
@@ -357,25 +364,26 @@ impl Run {
 
 /// That `count` of logind's signals were lost, said where any was: the
 /// session counts as locked until its lock is shown and taken away.
-pub fn said_lost(count: u64, journal: &mut dyn Write) {
+pub fn said_lost(count: u64, journal: &mut dyn Journal) {
     if count == 0 {
         return;
     }
-    say(
-        journal,
-        Priority::Warning,
-        format_args!(
-            "{count} of logind's signals were lost to a full connection, so the person's session \
-             counts as locked until its lock is shown and taken away"
-        ),
+    let text = format!(
+        "{count} of logind's signals were lost to a full connection, so the person's session \
+         counts as locked until its lock is shown and taken away"
+    );
+    let count = count.to_string();
+    journal.record(
+        &Entry::new(Priority::Warning, &LOGIND_SIGNALS_LOST, &text)
+            .with(&[(SIGNALS_LOST, count.as_str())]),
     );
 }
 
 /// That logind can no longer be heard, said.
-fn heard_no_more(error: &crate::presence::logind::Error, journal: &mut dyn Write) {
-    say(
-        journal,
+fn heard_no_more(error: &crate::presence::logind::Error, journal: &mut dyn Journal) {
+    journal.say(
         Priority::Warning,
+        &LOGIND_LOST,
         format_args!(
             "logind cannot be heard, so nobody counts as present until it is again: {}",
             said(error)
@@ -385,12 +393,12 @@ fn heard_no_more(error: &crate::presence::logind::Error, journal: &mut dyn Write
 
 /// logind on the bus at `address` for `seat`; none, said, where it cannot
 /// be reached.
-fn connected(address: &str, seat: &str, journal: &mut dyn Write) -> Option<Logind> {
+fn connected(address: &str, seat: &str, journal: &mut dyn Journal) -> Option<Logind> {
     Logind::connect(address, seat)
         .map_err(|error| {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &LOGIND_UNREACHABLE,
                 format_args!(
                     "logind cannot be reached, so nobody counts as present until it is: {}",
                     said(&error)

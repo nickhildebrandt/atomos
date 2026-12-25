@@ -21,6 +21,20 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).expect("text")
 }
 
+/// The entries the program said on its standard error, as text says them
+/// where no journal listens: each first line's priority and the name of
+/// the catalogue's message it is an instance of, `<N>[name]`.
+fn said(output: &Output) -> Vec<String> {
+    stderr(output)
+        .lines()
+        .filter_map(|line| {
+            let end = line.find("] ")?;
+            let head = &line[..=end];
+            (head.starts_with('<') && head[3..].starts_with('[')).then(|| head.to_owned())
+        })
+        .collect()
+}
+
 #[test]
 fn a_call_that_names_no_role_is_refused_with_its_usage() {
     for words in [
@@ -72,7 +86,7 @@ fn a_configuration_file_named_is_checked() {
     std::fs::write(&file, configuration.written()).expect("written");
     let output = called(&["check", file.to_str().expect("a path of text")]);
     assert!(output.status.success(), "{}", stderr(&output));
-    assert!(stderr(&output).starts_with("<6>atomos-time: "));
+    assert_eq!(said(&output), ["<6>[time-configuration-checked]"]);
 }
 
 #[test]
@@ -107,17 +121,20 @@ fn the_machine_s_roles_read_the_machine_s_places() {
     }
     let output = called(&["retain-journal", "90", "unsettable", path]);
     assert!(output.status.success(), "{}", stderr(&output));
-    assert!(
-        stderr(&output).starts_with(&format!("<4>atomos-time: {path}/"))
-            && stderr(&output).contains(" is not there, where this machine's journal is kept"),
+    assert_eq!(
+        said(&output),
+        ["<4>[journal-unread]"],
         "{}",
         stderr(&output)
     );
+    assert!(stderr(&output).contains(path), "{}", stderr(&output));
     // The steerer outside systemd was handed no socket, and ends.
     let output = called(&["steer"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(
-        stderr(&output).starts_with("<3>atomos-time: "),
+        said(&output)
+            .first()
+            .is_some_and(|first| first.starts_with("<3>[")),
         "{}",
         stderr(&output)
     );
@@ -129,7 +146,13 @@ fn the_machine_s_roles_read_the_machine_s_places() {
     {
         Ok(output) => {
             assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-            assert!(stderr(&output).contains("/etc/atomos/time.yaml could not be read"));
+            assert_eq!(
+                said(&output),
+                ["<3>[time-configuration-unreadable]"],
+                "{}",
+                stderr(&output)
+            );
+            assert!(stderr(&output).contains("/etc/atomos/time.yaml"));
         }
         Err(error) => assert!(
             matches!(error, Error::TimedOut { .. }),

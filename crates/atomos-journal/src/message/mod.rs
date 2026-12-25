@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The catalogue of the journal's messages atomos says (decision 0256):
+//! every entry that matters to whoever reads the journal after the fact --
+//! a person at the machine, an administrator, `atomos doctor`, a test --
+//! is an instance of a [`Message`], which names it by a 128-bit identifier
+//! (`MESSAGE_ID`, as `sd-id128(3)` writes one), a name, a subject, what it
+//! means and what to do about it.
+//!
+//! The catalogue is written once, here, a module for each program that says
+//! messages, and said three ways: as systemd's message catalogue
+//! ([`catalogue`]; `journalctl(1)`, `--catalog`; systemd's "Journal Message
+//! Catalogs"), which every image carries under `/usr/lib/systemd/catalog/`,
+//! so that `journalctl -x` explains an entry of atomos's as it explains one
+//! of systemd's; as the documentation's page of the messages ([`page`]), in
+//! the form of a finding's page, which `cargo xtask generate messages`
+//! writes to [`PAGE`]; and as the identities a test or a reader matches an
+//! entry by, never by its prose, which may be reworded (M0.112).
+//!
+//! A message is something that happened on a running machine; a finding of
+//! the configuration's catalogue (`atomos_catalogue::Entry`) is something a
+//! command found about a configuration, weighed and acknowledged. They stay
+//! two types, as they answer two questions, and share one name space: no
+//! message is named as a finding is, and where a running machine sees the
+//! state a build finds, the message names the finding ([`Message::finding`])
+//! instead of explaining it again (decision 0256 §2, as amended 2026-12-25).
+
+use std::fmt::Write as _;
+
+pub mod confinement;
+pub mod connection_table;
+mod declaration;
+pub mod hardware_harness;
+pub mod hotplug;
+pub mod ingress;
+pub mod journal;
+pub mod pools;
+pub mod printd;
+pub mod realtime;
+pub mod reflect;
+pub mod time;
+pub mod update;
+
+/// One message of the catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Message {
+    /// Its identifier, 128 bits drawn at random once and never reused.
+    pub id: u128,
+    /// Its name, in kebab case, as a terminal shows it beside the text: one
+    /// name space with the configuration's findings.
+    pub name: &'static str,
+    /// What it is about, in a line: the catalogue's `Subject`.
+    pub subject: &'static str,
+    /// What it means.
+    pub explanation: &'static str,
+    /// What to do about it.
+    pub remedy: &'static str,
+    /// The finding of the configuration's catalogue that says the same
+    /// state before the machine runs, by its identifier, where there is
+    /// one: the message names it rather than explaining it again.
+    pub finding: Option<&'static str>,
+}
+
+impl Message {
+    /// The identifier as the journal writes it: 32 lower-case hexadecimal
+    /// digits.
+    #[must_use]
+    pub fn id(&self) -> String {
+        format!("{:032x}", self.id)
+    }
+}
+
+/// The messages one program says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Program {
+    /// The program, as its unit runs it; or what says the message where
+    /// every program does.
+    pub name: &'static str,
+    /// Its messages.
+    pub messages: &'static [&'static Message],
+}
+
+/// Every program's messages, in the order of their names.
+pub static PROGRAMS: &[Program] = &[
+    Program {
+        name: "atomos-confinement",
+        messages: confinement::MESSAGES,
+    },
+    Program {
+        name: "atomos-connection-table",
+        messages: connection_table::MESSAGES,
+    },
+    Program {
+        name: "atomos-hardware-harness",
+        messages: hardware_harness::MESSAGES,
+    },
+    Program {
+        name: "atomos-hotplug",
+        messages: hotplug::MESSAGES,
+    },
+    Program {
+        name: "atomos-ingress",
+        messages: ingress::MESSAGES,
+    },
+    Program {
+        name: "atomos-pools",
+        messages: pools::MESSAGES,
+    },
+    Program {
+        name: "atomos-printd",
+        messages: printd::MESSAGES,
+    },
+    Program {
+        name: "atomos-realtime",
+        messages: realtime::MESSAGES,
+    },
+    Program {
+        name: "atomos-reflect",
+        messages: reflect::MESSAGES,
+    },
+    Program {
+        name: "atomos-time",
+        messages: time::MESSAGES,
+    },
+    Program {
+        name: "atomos-update",
+        messages: update::MESSAGES,
+    },
+    Program {
+        name: "every program",
+        messages: journal::MESSAGES,
+    },
+];
+
+/// Every message of the catalogue, each with the program that says it, in
+/// the order of [`PROGRAMS`].
+pub fn all() -> impl Iterator<Item = (&'static Program, &'static Message)> {
+    PROGRAMS.iter().flat_map(|program| {
+        program
+            .messages
+            .iter()
+            .map(move |message| (program, *message))
+    })
+}
+
+/// The catalogue as systemd's message catalogue writes it: for each
+/// message, `-- ` and its identifier, its headers, an empty line and its
+/// text. Every image carries it as `/usr/lib/systemd/catalog/atomos.catalog`.
+#[must_use]
+pub fn catalogue() -> String {
+    let mut text = String::from(
+        "#  SPDX-License-Identifier: Apache-2.0\n#\n\
+         #  atomos's messages, as journalctl -x explains them (decision 0256).\n",
+    );
+    for (_, message) in all() {
+        let _ = write!(
+            text,
+            "\n-- {}\nSubject: {}\nDefined-By: atomos\n\n{}\n",
+            message.id(),
+            message.subject,
+            message.explanation,
+        );
+        if let Some(finding) = message.finding {
+            let _ = write!(
+                text,
+                "\nThe build says the same as the finding {finding}, \
+                 which atomos's documentation explains.\n"
+            );
+        }
+        let _ = writeln!(text, "\nWhat to do: {}", message.remedy);
+    }
+    text
+}
+
+/// Where the documentation's page of the messages lies, from the
+/// repository's root: beneath the findings' pages, whose form it takes.
+pub const PAGE: &str = "docs/warnings/journal/README.md";
+
+/// The documentation's page of every message, as `cargo xtask generate
+/// messages` writes it to [`PAGE`]: a table of them, then a section for
+/// each in the one page form -- its name, its subject, its kind, what it
+/// says and what to do -- linked to the finding it names. The findings'
+/// own pages take this form once they are generated from their catalogue
+/// too (roadmap M3.290).
+#[must_use]
+pub fn page() -> String {
+    let mut text = String::from(
+        "<!-- @generated by `cargo xtask generate messages` from crates/atomos-journal/src/message/ \
+         (decision 0256); never edited by hand. -->\n\n\
+         # The journal's messages\n\n\
+         Every entry of the journal that matters to whoever reads it afterwards -- a \
+         person, an administrator, `atomos doctor`, a test -- is a message of atomos's \
+         catalogue ([decision 0256](../../decisions/0256-one-standard-of-logging-and-diagnosis.md)): \
+         found by its `MESSAGE_ID`, explained by `journalctl -x`, and described here in the \
+         one page form, which the findings' pages take once they are generated from their \
+         catalogue too (roadmap M3.290). A message is a finding of the \
+         [operational](../README.md#four-kinds) kind: recorded and shown, never \
+         acknowledged. Its name is used once among the messages and the \
+         [findings](../README.md) together.\n\n\
+         | Message | Said by | What it says |\n| --- | --- | --- |\n",
+    );
+    for (program, message) in all() {
+        let _ = writeln!(
+            text,
+            "| [`{name}`](#{name}) | {} | {} |",
+            program_name(program),
+            message.subject,
+            name = message.name,
+        );
+    }
+    for (program, message) in all() {
+        let _ = write!(
+            text,
+            "\n## {}\n\n**{}.** · Said by {} · Kind: [operational](../README.md#four-kinds) -- \
+             recorded in the journal and shown, never acknowledged · `MESSAGE_ID={}`\n",
+            message.name,
+            message.subject,
+            program_name(program),
+            message.id(),
+        );
+        if let Some(finding) = message.finding {
+            let _ = write!(
+                text,
+                "\nThe build says the same state as the finding [`{finding}`](../{finding}.md).\n"
+            );
+        }
+        let _ = write!(
+            text,
+            "\n### What it says\n\n{}\n\n### What to do\n\n{}\n",
+            message.explanation, message.remedy
+        );
+    }
+    text
+}
+
+/// A program's name as the page writes it: a program's in code, what says
+/// a message where every program does as it is.
+fn program_name(program: &Program) -> String {
+    if program.name.starts_with("atomos-") {
+        format!("`{}`", program.name)
+    } else {
+        program.name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::journal::ENTRIES_LEFT_OUT;
+    use super::{PROGRAMS, all, catalogue, page};
+
+    /// Requirement: an identifier and a name name one message (decision
+    /// 0256 §2, `sd-id128(3)`); a name is kebab case and every text one
+    /// line, as the catalogue's format and a terminal take it. Technique:
+    /// every message of every program.
+    #[test]
+    fn each_message_has_an_identifier_and_a_name_of_its_own() {
+        let all: Vec<_> = all().map(|(_, message)| message).collect();
+        let ids: BTreeSet<u128> = all.iter().map(|message| message.id).collect();
+        let names: BTreeSet<&str> = all.iter().map(|message| message.name).collect();
+        assert_eq!(ids.len(), all.len());
+        assert_eq!(names.len(), all.len());
+        for message in &all {
+            assert_ne!(message.id, 0, "{}", message.name);
+            let kebab = |name: &str| {
+                !name.is_empty()
+                    && !name.starts_with('-')
+                    && !name.ends_with('-')
+                    && !name.contains("--")
+                    && name.bytes().all(|byte| {
+                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+                    })
+            };
+            assert!(kebab(message.name), "{}", message.name);
+            assert!(message.finding.is_none_or(kebab), "{}", message.name);
+            for text in [message.subject, message.explanation, message.remedy] {
+                assert!(!text.is_empty() && !text.contains('\n'), "{}", message.name);
+            }
+            assert!(
+                !message.subject.ends_with('.'),
+                "{}: a subject is a heading, without a full stop",
+                message.name
+            );
+        }
+    }
+
+    /// The programs are in the order of their names, each with a message.
+    #[test]
+    fn the_programs_are_in_the_order_of_their_names() {
+        let names: Vec<&str> = PROGRAMS.iter().map(|program| program.name).collect();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        assert_eq!(names, sorted);
+        assert!(PROGRAMS.iter().all(|program| !program.messages.is_empty()));
+    }
+
+    #[test]
+    fn an_identifier_is_said_as_thirty_two_hexadecimal_digits() {
+        assert_eq!(ENTRIES_LEFT_OUT.id(), "fdace22a75b84508b6bb5001fb225e10");
+    }
+
+    #[test]
+    fn the_catalogue_is_said_as_systemd_s_message_catalogue() {
+        let text = catalogue();
+        assert!(text.contains(
+            "\n-- fdace22a75b84508b6bb5001fb225e10\nSubject: Entries left out for their number\nDefined-By: atomos\n\nOne line of"
+        ));
+        assert_eq!(text.matches("\n-- ").count(), all().count());
+        assert_eq!(text.matches("\nWhat to do: ").count(), all().count());
+    }
+
+    /// A message that names a finding says so in the catalogue and on the
+    /// page, linked to the finding's own page; one that names none says
+    /// nothing of one (equivalence: with and without).
+    #[test]
+    fn a_message_that_names_a_finding_points_to_it_and_explains_no_more() {
+        let named: Vec<_> = all().filter_map(|(_, message)| message.finding).collect();
+        let (text, page) = (catalogue(), page());
+        for finding in &named {
+            assert!(
+                text.contains(&format!("the finding {finding},")),
+                "{finding}"
+            );
+            assert!(
+                page.contains(&format!("[`{finding}`](../{finding}.md)")),
+                "{finding}"
+            );
+        }
+        assert_eq!(text.matches("The build says the same").count(), named.len());
+        assert_eq!(page.matches("The build says the same").count(), named.len());
+    }
+
+    /// The page is the catalogue's form of a finding's page: its mark, a
+    /// row and a section for each message, each section with its subject,
+    /// its program, its kind and identifier, what it says and what to do.
+    #[test]
+    fn the_page_holds_a_row_and_a_section_for_every_message() {
+        let page = page();
+        assert!(page.starts_with("<!-- @generated by `cargo xtask generate messages`"));
+        // The findings' pages are not yet in this form: the page names the
+        // row that brings them to it.
+        assert!(page.contains("(roadmap M3.290)"));
+        for (program, message) in all() {
+            assert!(
+                page.contains(&format!("| [`{0}`](#{0}) |", message.name)),
+                "{}",
+                message.name
+            );
+            let section = format!(
+                "\n## {}\n\n**{}.** · Said by {}",
+                message.name,
+                message.subject,
+                if program.name.starts_with("atomos-") {
+                    format!("`{}`", program.name)
+                } else {
+                    program.name.to_owned()
+                }
+            );
+            assert!(page.contains(&section), "{section}");
+            assert!(page.contains(&format!("`MESSAGE_ID={}`", message.id())));
+            assert!(page.contains(&format!("\n### What it says\n\n{}\n", message.explanation)));
+            assert!(page.contains(&format!("\n### What to do\n\n{}\n", message.remedy)));
+        }
+        assert_eq!(page.matches("\n## ").count(), all().count());
+    }
+}

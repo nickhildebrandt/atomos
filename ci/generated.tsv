@@ -25,6 +25,7 @@ crates/atomos-wayland-protocols/tests/golden/every-construct/	cargo xtask genera
 docs/requirements.md	cargo xtask generate requirements	crates/atomos-config/src/requirements.rs	part: tail	what each part of a machine needs, from the one place the code derives it from (Q-318, STD-UNI-05)
 manual/styles/atomos/Terminology.yml	cargo xtask generate vocabulary	manual/terminology.yaml	the words to avoid, as the rule Vale reads (decision 0073)
 manual/styles/config/vocabularies/atomos/accept.txt	cargo xtask generate vocabulary	manual/terminology.yaml	the terms, as the vocabulary Vale reads (decision 0073)
+docs/warnings/journal/README.md	cargo xtask generate messages	crates/atomos-journal/src/message/	the journal's messages as the documentation's page, in the form of a finding's page, from the one catalogue (decision 0256)
 
 # Written by a test through `cargo xtask bless`; the test holds the file whenever it is not blessing.
 crates/atomos-confinement/tests/golden/probe/system-calls	cargo xtask bless atomos-confinement confinement	crates/atomos-confinement/tests/	the system calls of the probe, from its trace (decision 0139)

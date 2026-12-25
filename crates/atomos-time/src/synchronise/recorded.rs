@@ -4,10 +4,11 @@
 //! clock and every source as they stand, what a server of this clock says
 //! of it, and the file written.
 
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::time::TIME_STATUS_UNWRITTEN;
+use atomos_journal::{Journal, Priority};
 use atomos_ntp::configuration::SourceId;
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::source::OneWaySource;
@@ -16,7 +17,6 @@ use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_time_record::{LeapSecond, State, Status};
 
 use super::{Standing, Synchroniser, nanoseconds, timestamp};
-use crate::program::say;
 
 impl Synchroniser {
     /// The status record, as the system and every source stand.
@@ -111,11 +111,11 @@ impl Synchroniser {
 
     /// The status record written as [`atomos_time_record::write`] writes it: whole,
     /// and everyone's to read.
-    pub(super) fn recorded(&self, journal: &mut dyn Write) {
+    pub(super) fn recorded(&self, journal: &mut dyn Journal) {
         if let Err(error) = atomos_time_record::write(&self.status, &self.status()) {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &TIME_STATUS_UNWRITTEN,
                 format_args!(
                     "the status record {}: {}",
                     self.status.display(),
@@ -131,14 +131,14 @@ impl Synchroniser {
     /// this machine reaches can set it ([`Self::unsettable`]). Each is made
     /// where it is not there yet, so that a waiter is woken once, not every
     /// round, and taken away where it no longer holds.
-    pub(super) fn marked(&self, synchronised: bool, journal: &mut dyn Write) {
+    pub(super) fn marked(&self, synchronised: bool, journal: &mut dyn Journal) {
         self.marker(crate::waiting::MARKER, synchronised, journal);
         self.marker(crate::waiting::UNSETTABLE, self.unsettable(), journal);
     }
 
     /// Both markers taken away, as the process stops: it holds the clock
     /// no longer, and the next to start finds out anew what can set it.
-    pub(super) fn unmarked(&self, journal: &mut dyn Write) {
+    pub(super) fn unmarked(&self, journal: &mut dyn Journal) {
         self.marker(crate::waiting::MARKER, false, journal);
         self.marker(crate::waiting::UNSETTABLE, false, journal);
     }
@@ -157,7 +157,7 @@ impl Synchroniser {
 
     /// The marker `name` beside the status record: made where it is to be
     /// `there` and is not, taken away where it is not to be; a failure said.
-    pub(super) fn marker(&self, name: &str, there: bool, journal: &mut dyn Write) {
+    pub(super) fn marker(&self, name: &str, there: bool, journal: &mut dyn Journal) {
         let marker = self.status.with_file_name(name);
         let kept = if there {
             match std::fs::File::create_new(&marker) {
@@ -171,9 +171,9 @@ impl Synchroniser {
             }
         };
         if let Err(error) = kept {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &TIME_STATUS_UNWRITTEN,
                 format_args!("the marker {}: {}", marker.display(), said(&error)),
             );
         }
@@ -214,6 +214,8 @@ const fn leap_second(indicator: NtpLeapIndicator) -> LeapSecond {
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use atomos_journal::message::time::TIME_STATUS_UNWRITTEN;
+    use atomos_journal::{Priority, Recording};
     use atomos_ntp::packet::NtpLeapIndicator;
     use atomos_time_record::{LeapSecond, State};
 
@@ -241,7 +243,7 @@ mod tests {
     fn the_root_dispersion_recorded_holds_the_offset_still_to_be_slewed() {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (status, _, _) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], true, directory.path());
             let mut hypervisor = Ahead {
@@ -275,13 +277,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.recorded(&mut journal);
-        assert!(
-            said(&journal).contains("<4>atomos-time: the status record "),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(said(&journal), ["time-status-unwritten"]);
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
     }
 
     #[test]
@@ -290,7 +289,7 @@ mod tests {
         // A server to ask: the clock can be set, and no other marker made.
         let synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
         let marker = directory.path().join(crate::waiting::MARKER);
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         // Taken away where none is: nothing to say.
         synchroniser.marked(false, &mut journal);
         assert!(!marker.exists());
@@ -311,7 +310,7 @@ mod tests {
         synchroniser.marked(false, &mut journal);
         assert!(!marker.exists());
         assert!(!directory.path().join(crate::waiting::UNSETTABLE).exists());
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     #[test]
@@ -321,7 +320,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let synchroniser = synchroniser(&[], false, directory.path());
         let unsettable = directory.path().join(crate::waiting::UNSETTABLE);
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert!(synchroniser.unsettable());
         synchroniser.marked(false, &mut journal);
         assert!(unsettable.exists());
@@ -329,7 +328,7 @@ mod tests {
         synchroniser.unmarked(&mut journal);
         assert!(!unsettable.exists());
         assert!(!directory.path().join(crate::waiting::MARKER).exists());
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     #[test]
@@ -337,18 +336,14 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.status = directory.path().join("missing").join("status");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.marker(crate::waiting::MARKER, true, &mut journal);
         // A directory where the marker would be is no file to take away.
         synchroniser.status = directory.path().join("status");
         std::fs::create_dir(directory.path().join(crate::waiting::MARKER)).expect("made");
         synchroniser.marker(crate::waiting::MARKER, false, &mut journal);
-        let said = said(&journal);
-        assert_eq!(
-            said.matches("<4>atomos-time: the marker ").count(),
-            2,
-            "{said}"
-        );
+        assert_eq!(journal.of(&TIME_STATUS_UNWRITTEN).len(), 2, "{journal:?}");
+        assert_eq!(said(&journal).len(), 2, "{journal:?}");
     }
 
     #[test]

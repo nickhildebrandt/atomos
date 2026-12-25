@@ -2231,11 +2231,13 @@ inherited from the workspace, each by the crate it is:
   `atomos-gettext`, by which it writes the desktop's message catalogues and
   merges them into each app's desktop entry (decision 0105), and on
   `atomos-jinja`, the template engine the website's pages are rendered with
-  (decision 0030, §8b), and on `atomos-wayland-scanner` and
-  `atomos-archive`, by which it generates the Wayland protocols' code and
-  takes a release's XML out of its tarball (roadmap M22.74); nothing
-  depends on it. It runs in the repository, never on a
-  machine atomos builds, and nothing it links is shipped.
+  (decision 0030, §8b), and on `atomos-journal`, whose catalogue of
+  messages the documentation's page of them is generated from (decision
+  0256), and on `atomos-wayland-scanner` and `atomos-archive`, by which it
+  generates the Wayland protocols' code and takes a release's XML out of
+  its tarball (roadmap M22.74); nothing depends on it. It runs in the
+  repository, never on a machine atomos builds, and nothing it links is
+  shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
@@ -3079,13 +3081,18 @@ grammars: for the Wayland scanner, review: until M22.74
     `#[macro_use]`: a macro is re-exported after its definition with
     `pub(crate) use` and imported by its path, as any item is. An
     `unreachable!` says in its message why the code cannot get there.
-27. **A program inside an image writes a journal line through one function**,
-    `say(Priority, …)`, with the priority named, and nowhere else -- its
-    own, `#[track_caller]`, over `atomos_journal::say` or a
-    `&mut dyn atomos_journal::Journal` it hands through its code, so that
-    every entry reaches journald with its fields and its caller's place, and
-    an entry that matters is an instance of the catalogue's message
-    ([decision 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md)).
+27. **A program inside an image says a journal entry through one `say`, as
+    an instance of a message of the journal's catalogue** --
+    `atomos_journal::say(priority, &MESSAGE, text)`, or `say` of the
+    `&mut dyn atomos_journal::Journal` it hands through its code, with the
+    priority named -- and nowhere else: no `say` of its own, no `<N>` of its
+    own (`Priority` writes none), so that every entry reaches journald with
+    its fields, its caller's place and its `MESSAGE_ID`, and a test or a
+    reader matches its identity, never its prose. A line is a message, with
+    its identifier, its explanation and its remedy, or it goes; the
+    messages are declared once, per program, in `atomos_journal::message`
+    ([decision 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md),
+    as amended 2026-12-25).
 28. **A helper two modules need is written once**, in the lowest crate both may
     depend on. Where §5 leaves no crate both may reach, a widely used crate
     that does exactly that (§4, `hex`) is taken; where none does, a leaf
@@ -3101,13 +3108,13 @@ trait, naming the form that says its error; in `lint`,
 `atomos-conformance`'s rules §5d rule 22 strings fail a `Result<…, String>`
 or `Result<…, &str>` in non-test library code against
 `ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
-message prints what it returns as `source()`, and §5d rule 27 and §5d
-rule 28 a journal priority written as the digits `<N>` at the
-start of a string, an `eprint!` of the keyring, `atomos-dyndns` or the
-login daemon outside its `say` (rule 27), bytes written as hexadecimal by
-hand -- a format of one byte as two digits and nothing else, a table of the
+message prints what it returns as `source()`, and §5d rule 28 bytes
+written as hexadecimal by hand -- a format of one byte as two digits and nothing else, a table of the
 sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
-28); §5d rule 23 fails an `allow` or an `expect` without its reason -- an
+28); §5d rule 27 is a construction: an entry of no message,
+`Entry::unidentified`, is refused by Clippy everywhere but in the files of
+`ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule 17), debts that
+only shrink (C-LISTS-2); §5d rule 23 fails an `allow` or an `expect` without its reason -- an
 `expect` and one a `cfg_attr` applies too, which Clippy's lint does not hold
 -- and §3's `allow(unsafe_code)` without its comment; §5d rule 26 fails
 `#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its
@@ -8463,9 +8470,12 @@ It follows that:
 Every program inside an image says its entries through `atomos-journal`:
 journald's native protocol where its standard error is journald's stream,
 with `PRIORITY`, `SYSLOG_IDENTIFIER`, the caller's `CODE_FILE` and
-`CODE_LINE`, and a `MESSAGE_ID` where the entry is an instance of
-atomos's catalogue of messages, which every image carries for `journalctl
--x`; text with its priority elsewhere. A message a test or a reader matches
+`CODE_LINE`, and the `MESSAGE_ID` of the message of atomos's catalogue the
+entry is an instance of -- every entry is one, the programs not yet
+converted being debts that only shrink (§5d rule 27) -- which every image
+carries for `journalctl -x` and the documentation as
+[a page](docs/warnings/journal/README.md); text with its priority
+elsewhere. A message a test or a reader matches
 is matched by its identity, never by its prose. Each line of the source says
 at most 1,000 entries in 30 seconds, and what it leaves out is counted and
 said as `entries-left-out`: a loop fills its share and no more; an audit

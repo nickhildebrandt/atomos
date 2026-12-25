@@ -395,7 +395,7 @@ pub(crate) fn say(priority: Priority, message: &str) {
             .write(true)
             .open("/dev/kmsg")
             // One write is one record; the number before it its priority.
-            .and_then(|mut log| log.write_all(format!("{priority}{line}").as_bytes()))
+            .and_then(|mut log| log.write_all(priority.kernel_log_record(line).as_bytes()))
             .is_ok();
     if logged
         && boot::echoed(

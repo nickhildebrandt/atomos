@@ -131,7 +131,24 @@ enum Error {
 /// program writes a line (§5d rule 27).
 #[track_caller]
 fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::say(priority, &format!("atomos-dyndns: {text}"));
+    say_to(&mut atomos_journal::Process, priority, text);
+}
+
+/// [`say`] to `journal`, from the line that calls it.
+#[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
+fn say_to(
+    journal: &mut dyn atomos_journal::Journal,
+    priority: Priority,
+    text: impl std::fmt::Display,
+) {
+    journal.record(&atomos_journal::entry::Entry::unidentified(
+        priority,
+        &format!("atomos-dyndns: {text}"),
+    ));
 }
 
 /// [`say`], the words written as `format!` takes them; `to journal;`
@@ -139,13 +156,7 @@ fn say(priority: Priority, text: impl std::fmt::Display) {
 /// the line that says them.
 macro_rules! say {
     (to $journal:expr; $priority:expr, $($words:tt)+) => {
-        atomos_journal::Journal::record(
-            $journal,
-            &atomos_journal::entry::Entry::new(
-                $priority,
-                &format!("atomos-dyndns: {}", format_args!($($words)+)),
-            ),
-        )
+        say_to($journal, $priority, format_args!($($words)+))
     };
     ($priority:expr, $($words:tt)+) => {
         say($priority, format_args!($($words)+))
@@ -558,7 +569,8 @@ mod tests {
 
     impl atomos_journal::Journal for Heard {
         fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-            self.0.push(format!("{}{}", entry.priority, entry.message));
+            self.0
+                .push(format!("<{}>{}", entry.priority.level(), entry.message));
         }
     }
 

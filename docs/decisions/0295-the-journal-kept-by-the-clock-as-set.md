@@ -69,9 +69,12 @@ boot's monotonic clock, which no step moves; and numbers it in its
 sequence, which goes on from boot to boot (measured on systemd 257.13: one
 `seqnum_id` across three boots of a persistent journal). The steerer says
 each step it makes and each state of the clock it is told in the journal,
-one line each (`atomos_time::record`): `atomos-time: the clock stepped by
-N nanoseconds`, `atomos-time: the clock is now synchronised, ...`.
-journald gives each line the unit it came from (`_SYSTEMD_UNIT=`), which no
+one entry each (`atomos_time::record`): of the journal's message
+`clock-stepped`, the step in its field `ATOMOS_STEP_NANOSECONDS`, and of
+`clock-status-set`, the state in its field `ATOMOS_CLOCK_STATUS` (decision
+0256 as amended 2026-12-25: every entry an instance of a message, its
+datum read by field).
+journald gives each entry the unit it came from (`_SYSTEMD_UNIT=`), which no
 process outside that unit can set, so the retention takes as records only
 the lines of `atomos-time-steer.service`, found through the files' own data
 hash tables (`atomos_journal::reader`). Each step, and the first state of a
