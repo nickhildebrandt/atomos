@@ -203,6 +203,21 @@ pub const COVERAGE: Job = Job {
     place: Place::ReleaseVm,
 };
 
+/// The tests and the fuzz targets under the sanitizers, once a day
+/// (decision 0259 §10 and §13): its share of the router's VM measured
+/// first, the round's builds and runs about 6.2 hours of a processor there
+/// for AddressSanitizer and 0.2 for ThreadSanitizer of the VM's 144 a day
+/// (measurement 0390; roadmap M0.135).
+pub const SANITIZERS: Job = Job {
+    name: "sanitizers",
+    title: "Sanitizers",
+    does: "the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS`",
+    work: Work::Stage("sanitizers"),
+    schedule: Schedule::Every { hours: 24 },
+    needs: "the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`)",
+    place: Place::RouterVm,
+};
+
 /// The advisory snapshot (Q-625).
 pub const ADVISORY_SNAPSHOT: Job = Job {
     name: "advisory-snapshot",
@@ -276,10 +291,11 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 9] = [
+pub const JOBS: [Job; 10] = [
     FUZZING,
     MUTATION,
     COVERAGE,
+    SANITIZERS,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     TECHNOLOGY_CHOICES,
