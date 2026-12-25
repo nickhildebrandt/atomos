@@ -259,6 +259,7 @@ entered by the block that adds it.
 | [0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md) | - | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-4, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9, REQ-RATES-10, REQ-RATES-11, REQ-RATES-12, REQ-RATES-13, REQ-RATES-14 |
 | [0371](../decisions/0371-the-image-store.md) | - | in force | REQ-SIGN-41, REQ-SIGN-43, REQ-SIGN-44; owed: CONTAINER, CLUSTER, FLEET, SCAN, TEST |
 | [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | - | in force | REQ-DEVICEPLUGIN-1, REQ-DEVICEPLUGIN-2, REQ-DEVICEPLUGIN-3, REQ-DEVICEPLUGIN-4, REQ-NAMESPACE-15 |
+| [0357](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md) | - | in force | none: no page states the archive mirror's requirements yet; owed to the build's and the documentation's pages (mirrorrace, M15.58) |
 | [0389](../decisions/0389-one-client-of-kubernetes-api.md) | - | in force | REQ-KUBERNETES-1, REQ-KUBERNETES-2, REQ-KUBERNETES-3, REQ-KUBERNETES-4, REQ-KUBERNETES-6, REQ-KUBERNETES-7 |
 
 ## Settled questions
@@ -1985,7 +1986,7 @@ entered by the block that adds it.
 | M15.55 | amended 2026-12-22 | in force | REQ-BUILD-519, REQ-BUILD-520, REQ-BUILD-521, REQ-BUILD-522, REQ-CLI-145 |
 | M15.56 | amended 2026-12-22 | in force | REQ-BUILD-486, REQ-BUILD-523, REQ-BUILD-524 |
 | M15.57 | amended 2026-12-23 | in force | REQ-IMAGE-133, REQ-IMAGE-163, REQ-IMAGE-164, REQ-IMAGE-171, REQ-IMAGE-175, REQ-IMAGE-176, REQ-IMAGE-216, REQ-IMAGE-217, REQ-IMAGE-218, REQ-IMAGE-219, REQ-IMAGE-220, REQ-IMAGE-221, REQ-IMAGE-280, REQ-LOGIN-64 |
-| M15.58 | amended 2026-12-23 | superseded by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-409, REQ-BUILD-525, REQ-BUILD-526, REQ-CONFIG-447, REQ-DOCS-159 |
+| M15.58 | amended 2026-12-25 | superseded by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-409, REQ-BUILD-525, REQ-BUILD-526, REQ-CONFIG-447, REQ-DOCS-159 |
 | M15.60 | amended 2026-12-23 | in force | REQ-BUILD-287, REQ-BUILD-289, REQ-BUILD-527, REQ-BUILD-528, REQ-IMAGE-222 |
 | M15.61 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-528, REQ-BUILD-529 |
 | M15.62 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-530, REQ-BUILD-531, REQ-BUILD-532, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-4, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8 |
