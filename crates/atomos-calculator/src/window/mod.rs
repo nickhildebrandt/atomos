@@ -499,6 +499,10 @@ impl Window {
                 .bind_property("can-redo", self, "can-redo")
                 .sync_create()
                 .build(),
+            equation
+                .bind_property("switchable", self, "can-switch-form")
+                .sync_create()
+                .build(),
         ];
         imp.bound.replace(bound);
         let handler = sheet.connect_view_notify(glib::clone!(
@@ -758,6 +762,17 @@ impl Window {
         }
     }
 
+    /// Switches the selected tab's result to its next form, and its
+    /// calculation in the history with it, outside the Conversion view,
+    /// which shows no display.
+    fn switch_form(&self) {
+        if self.view() != View::Conversion
+            && let Some(sheet) = self.sheet()
+        {
+            sheet.switch_form();
+        }
+    }
+
     /// Undoes in the text entry with the focus, or the display outside the
     /// Conversion view.
     fn undo(&self) {
@@ -765,7 +780,7 @@ impl Window {
             && self.view() != View::Conversion
             && let Some(sheet) = self.sheet()
         {
-            sheet.equation().undo();
+            sheet.undo();
         }
     }
 
@@ -776,7 +791,7 @@ impl Window {
             && self.view() != View::Conversion
             && let Some(sheet) = self.sheet()
         {
-            sheet.equation().redo();
+            sheet.redo();
         }
     }
 
