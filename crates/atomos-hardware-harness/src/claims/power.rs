@@ -198,7 +198,7 @@ fn battery(record: &mut Record, before: &[Battery], after: &[Battery], milliseco
 mod tests {
     use std::time::Duration;
 
-    use super::{SUPPLIES, measured};
+    use super::{SECONDS, SUPPLIES, measured};
     use crate::command::Settings;
     use crate::energy::PACKAGE;
     use crate::machine::Machine;
@@ -426,8 +426,19 @@ mod tests {
             },
         );
         assert_eq!(record.verdict, Verdict::Unmet);
+        let left_alone: i64 = record.evidence[0]
+            .strip_prefix("the machine was left alone for ")
+            .and_then(|said| said.strip_suffix(" ms"))
+            .and_then(|milliseconds| milliseconds.parse().ok())
+            .expect("the time left alone said first");
+        // The wall clock's pause of the second given, and not of the minute
+        // asked where none is: the record says the time that passed, at
+        // least that second -- a lower bound, which load only lengthens --
+        // and short of the minute. How far past the second the claim was
+        // given a processor again is the machine's load, and no part of
+        // what the claim was asked.
         assert!(
-            record.evidence[0].starts_with("the machine was left alone for 10"),
+            (1_000..i64::from(SECONDS) * 1_000).contains(&left_alone),
             "{:?}",
             record.evidence
         );
