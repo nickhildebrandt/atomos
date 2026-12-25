@@ -254,7 +254,7 @@ fn encrypted(path: &str, config: &Config, hub: &str) -> Result<(), Error> {
 /// the first network of `source`'s that both are on with one.
 fn shared(source: &Config, hub: &Config) -> Option<(String, String, String)> {
     source.networks.iter().find_map(|network| {
-        let mine = network.address.value.fixed()?.host().to_string();
+        let mine = network.own_address()?;
         let theirs = hub
             .networks
             .iter()

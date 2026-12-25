@@ -213,7 +213,7 @@ entered by the block that adds it.
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
 | [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | owed: TEST |
-| [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | amended 2026-12-24 | in force | REQ-CI-528, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8, REQ-MIGRATIONS-55; owed: BUILD |
+| [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | amended 2026-12-24 | in force | REQ-CI-528, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8, REQ-MIGRATIONS-55, REQ-SEC-237; owed: BUILD |
 | [0267](../decisions/0267-one-overview-shape.md) | - | in force | owed: DESKTOP |
 | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | - | in force | REQ-LOGIN-106, REQ-LOGIN-107, REQ-LOGIN-108, REQ-LOGIN-109, REQ-LOGIN-110, REQ-LOGIN-111, REQ-LOGIN-112, REQ-LOGIN-113, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-13, REQ-VAULT-14, REQ-VAULT-218, REQ-VAULT-219, REQ-VAULT-220, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223, REQ-VAULT-224, REQ-VAULT-225, REQ-VAULT-226, REQ-VAULT-227, REQ-VAULT-228, REQ-VAULT-230, REQ-VAULT-253; owed: IDENTITY |
 | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | - | in force | REQ-LOGIN-1, REQ-LOGIN-2, REQ-LOGIN-3, REQ-LOGIN-5, REQ-LOGIN-6, REQ-LOGIN-7, REQ-LOGIN-8, REQ-LOGIN-9, REQ-LOGIN-12, REQ-LOGIN-13, REQ-LOGIN-14, REQ-LOGIN-15, REQ-LOGIN-16, REQ-LOGIN-21, REQ-LOGIN-22, REQ-LOGIN-23, REQ-LOGIN-24, REQ-LOGIN-25, REQ-LOGIN-27, REQ-LOGIN-28, REQ-LOGIN-29, REQ-LOGIN-30, REQ-LOGIN-31, REQ-LOGIN-32, REQ-LOGIN-34, REQ-LOGIN-35, REQ-LOGIN-39, REQ-LOGIN-46, REQ-LOGIN-90, REQ-LOGIN-130, REQ-LOGIN-136, REQ-LOGIN-137, REQ-PERM-47, REQ-PERM-132, REQ-VAULT-168, REQ-VAULT-171, REQ-VAULT-173, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-177, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-194, REQ-VAULT-196, REQ-VAULT-197, REQ-VAULT-199, REQ-VAULT-200, REQ-VAULT-201, REQ-VAULT-202, REQ-VAULT-203, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-212, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217, REQ-VAULT-272 |
@@ -1313,6 +1313,7 @@ entered by the block that adds it.
 | M4.100 | - | in force | owed: TEST, PERIPHERAL, DOCS |
 | M4.103 | - | in force | REQ-UPDATE-7, REQ-VAULT-256; owed: MODULE |
 | M4.117 | - | in force | owed: SCAN |
+| M4.113 | - | in force | REQ-SEC-236 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |
 | M5.2 | 2026-12-20 | superseded by M1.6 | owed: CONTAINER, CLUSTER |
 | M5.3 | 2026-12-22 | in force | owed: CLUSTER, IDENTITY |
@@ -1915,7 +1916,7 @@ entered by the block that adds it.
 | M15.66 | - | in force | owed: BUILD, IMAGE |
 | M15.67 | - | in force | owed: BUILD |
 | M15.68 | - | in force | owed: TEST, BUILD |
-| M15.69 | - | in force | owed: BUILD, DEP |
+| M15.69 | - | in force | REQ-SEC-237; owed: BUILD, DEP |
 | M15.70 | - | in force | owed: BUILD, CONFIG |
 | M15.71 | - | in force | REQ-BOOT-25; owed: BUILD |
 | M15.72 | - | in force | owed: DOCS, BUILD |

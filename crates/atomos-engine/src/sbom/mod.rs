@@ -9,7 +9,12 @@
 //! wrote it into, every package the image holds and the initramfs carries
 //! -- each with its version, a package URL, and, where it is known, its
 //! SHA-256 and where it came from -- and what atomos laid itself, each
-//! program with the crates it is built from ([`crates`]). The package
+//! program with the crates it is built from ([`crates`]) -- and what it
+//! answers on, its services (roadmap M4.113): every opening of its
+//! configuration's, as the record keeps it, with its zone of trust, whether
+//! its callers prove who they are and the machine of the project it is
+//! opened for, so that whoever receives the image knows its surface of
+//! attack without taking it apart (decision 0281, Q10). The package
 //! tooling the build installed to lay the image and took out before it was
 //! packed (decision 0064) is no component of the image: it is named as what
 //! the image was formed with, CycloneDX's `formulation`. CycloneDX because
@@ -21,7 +26,8 @@
 
 pub mod crates;
 
-use atomos_security_documents::cyclonedx::{CRATES, PART, RELATION, Relation, UNKNOWN};
+use atomos_config::openings::Direction;
+use atomos_security_documents::cyclonedx::{CRATES, PART, PORT, RELATION, Relation, UNKNOWN};
 use serde::Serialize;
 
 use crate::manifest::{Kind, Laid, Manifest};
@@ -40,9 +46,43 @@ struct Document {
     version: u32,
     metadata: Metadata,
     components: Vec<Component>,
+    services: Vec<Service>,
     dependencies: Vec<Dependency>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     formulation: Vec<Formula>,
+}
+
+/// A service of the image: one port it answers on, on one network
+/// (roadmap M4.113).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Service {
+    #[serde(rename = "bom-ref")]
+    reference: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<Supplier>,
+    name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    endpoints: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    authenticated: Option<bool>,
+    #[serde(rename = "x-trust-boundary")]
+    trust_boundary: bool,
+    trust_zone: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    data: Vec<DataFlow>,
+    properties: Vec<Property>,
+}
+
+/// What flows through a service, and with whom.
+#[derive(PartialEq, Serialize)]
+struct DataFlow {
+    flow: Direction,
+    classification: &'static str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    source: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    destination: Vec<String>,
 }
 
 /// How the image was formed, beside what it holds: the package tooling the
@@ -125,7 +165,7 @@ struct ExternalReference {
     url: String,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 struct Property {
     name: &'static str,
     value: String,
@@ -260,6 +300,7 @@ pub fn cyclonedx(record: &Manifest) -> String {
             },
         },
         components,
+        services: services(record),
         dependencies,
         formulation,
     };
@@ -267,6 +308,109 @@ pub fn cyclonedx(record: &Manifest) -> String {
     let mut text = serde_json::to_string_pretty(&bom).unwrap_or_default();
     text.push('\n');
     text
+}
+
+/// What the image answers on (the record's `services`, one port of a
+/// service on one network each), as CycloneDX's services: one for each
+/// service on each network, in the order the record first names it.
+fn services(record: &Manifest) -> Vec<Service> {
+    // Each service on a network, by its first port, with all of its ports.
+    let mut grouped: Vec<(&crate::manifest::Service, Vec<&crate::manifest::Service>)> = Vec::new();
+    for served in &record.services {
+        let key = (&served.name, served.runs_from_atomos, &served.network);
+        if let Some((_, ports)) = grouped
+            .iter_mut()
+            .find(|(first, _)| (&first.name, first.runs_from_atomos, &first.network) == key)
+        {
+            ports.push(served);
+        } else {
+            grouped.push((served, vec![served]));
+        }
+    }
+    grouped.iter().enumerate().map(service).collect()
+}
+
+/// A service of the image on one network, from every port the record says
+/// it answers on there: by the service's name -- provided by atomos where
+/// atomos runs it, by no one named where the operator's entry names its
+/// program -- the network as its zone of trust; whether using it crosses a
+/// boundary of trust, as it does unless every port of it is opened for
+/// other machines of the project alone; whether its callers prove who
+/// they are, the weakest its ports say -- unknown where any is, no where
+/// any port takes anyone; each port as an endpoint where the machine's
+/// address on the network is written, and as the property `atomos:port`,
+/// `<transport>/<port>`, always, the address being handed out where it is
+/// not; and what flows between it and each other machine of the project it
+/// is opened for. Which components run it is the dependency model's to say
+/// (roadmap M15.69, REQ-SEC-237).
+fn service(
+    (number, (first, ports)): (
+        usize,
+        &(&crate::manifest::Service, Vec<&crate::manifest::Service>),
+    ),
+) -> Service {
+    let mut endpoints = Vec::new();
+    let mut properties = Vec::new();
+    let mut data = Vec::new();
+    for served in ports {
+        endpoints.extend(
+            served
+                .address
+                .iter()
+                .map(|address| format!("{}://{address}:{}", served.protocol, served.port)),
+        );
+        properties.push(Property {
+            name: PORT,
+            value: format!("{}/{}", served.protocol, served.port),
+        });
+        data.extend(served.peer.iter().map(|peer| {
+            let other = vec![format!("{}://{}", served.protocol, peer.address)];
+            // Seen from the service: what leaves it goes to the other
+            // machine, and what goes both ways comes from it too.
+            let source = match peer.flow {
+                Direction::Outbound => Vec::new(),
+                Direction::BiDirectional => other.clone(),
+            };
+            DataFlow {
+                flow: peer.flow,
+                classification: peer.data,
+                source,
+                destination: other,
+            }
+        }));
+    }
+    Service {
+        reference: format!(
+            "service-{number}-{}-{}",
+            identifier(&first.name),
+            identifier(&first.network)
+        ),
+        provider: first
+            .runs_from_atomos
+            .then_some(Supplier { name: "atomos" }),
+        name: first.name.clone(),
+        endpoints: once_each(endpoints),
+        authenticated: ports
+            .iter()
+            .map(|served| served.authenticated)
+            .min()
+            .flatten(),
+        trust_boundary: ports.iter().any(|served| served.trust_boundary),
+        trust_zone: first.network.clone(),
+        data: once_each(data),
+        properties: once_each(properties),
+    }
+}
+
+/// `items`, each once, in the order they first come.
+fn once_each<T: PartialEq>(items: Vec<T>) -> Vec<T> {
+    let mut out: Vec<T> = Vec::with_capacity(items.len());
+    for item in items {
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
+    out
 }
 
 /// The commit the atomos that built the image was built from, as a

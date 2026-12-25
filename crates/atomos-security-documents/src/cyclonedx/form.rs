@@ -149,6 +149,7 @@ pub(super) struct Service {
     pub(super) authenticated: Option<bool>,
     #[serde(rename = "x-trust-boundary")]
     pub(super) trust_boundary: Option<bool>,
+    pub(super) trust_zone: Option<String>,
     #[serde(default)]
     pub(super) properties: Vec<Property>,
     #[serde(default)]

@@ -1710,12 +1710,7 @@ fn openings(config: &Config) -> Vec<Opening> {
         .map(|opening| {
             let flood = flood(&opening);
             let proxied = filtering::is_proxied(config, &opening);
-            let peer = match opening.of() {
-                atomos_config::openings::Of::Backup(address)
-                | atomos_config::openings::Of::Failover(address)
-                | atomos_config::openings::Of::Cluster(address) => Some(address.clone()),
-                _ => None,
-            };
+            let peer = opening.of().peer().map(str::to_owned);
             let countries = match opening.of() {
                 Of::Service(_) => atomos_config::threats::narrowed_on(
                     config,

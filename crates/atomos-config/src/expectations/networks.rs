@@ -560,11 +560,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     // services: claims' to ask.
     let served = format!("/etc/unbound/atomos.d/10-{name}.conf");
     let pooled = format!("/etc/kea/subnets/{name}.json");
-    let own = network
-        .address
-        .value
-        .fixed()
-        .map_or_else(String::new, |fixed| fixed.host().to_string());
+    let own = network.own_address().unwrap_or_default();
 
     // The first network this machine hands addresses out on, whose Kea the
     // breaker of a joined network's claim makes serve that one too.

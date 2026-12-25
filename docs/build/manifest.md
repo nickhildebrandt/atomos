@@ -46,6 +46,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `laid` | What atomos laid into the image itself, beside every package (roadmap M4.102): each with its `name`, its `kind` -- `program`, a program of the workspace's, named as its crate and its file are; `object`, a program a step compiled from atomos's own source, the XDP ingress program's, named as the kernel names it (`atomos_ingress`); `tree`, every file of `atomos-manual` or of `atomos-desktop`, the Desktop's entries, icons, catalogues and settings schemas -- its `part`, `initramfs` for `atomos-init` and `null` for the system, and its `files`, each by its `path` and the `sha256` of the bytes the finished tree holds there, read once every step has run (`atomos-init`'s, the program the initramfs is made with) -- and a program's `crates`, each by its `name`, `version`, `sha256` and `scope`, as the list handed beside it names them, absent where none was. In name order. What a module writes -- units, configuration -- is not here: it is the module's, in the step's result |
 | `warnings` | What the build had to tell a person about the image — the same warnings it said about what is not built yet, the archive's answer and what was not checked (§6a): each its `id` in [the catalogue](../warnings/README.md), its `text`, its `subject` where the entry raises one for each pool, network, account or the like, and `acknowledged`, the configuration's reason, where it acknowledged it ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)). Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 | `hardware_warnings` | What the configuration acknowledges of the hardware it is installed on: `reasons`, each `below-recommended-*` it acknowledges by its identifier, with its reason -- what `atomos doctor`, which reads this record and no configuration, holds a machine to as the installer does ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)) |
+| `services` | What the image answers on, one port of a service on one network at a time: every opening of the configuration's one list (`atomos_config::openings`, what the firewall opens and the claims hold the machine to), in its order -- each with the service's `name` (`ssh`, `resolver`, `dhcp`, `clock`, `receiver`, `reflector`, `backup`, `dhcp-failover`, `cluster`, `wireguard-<network>`, `link-<name>`, or an operator's service by its entry's name), `runs_from_atomos` -- whether atomos runs it rather than a program an entry of `services` names --, the `network`, `protocol` and `port`, the machine's `address` on the network where the configuration writes it (`null` where DHCP or a dialled session hands it out), `authenticated` -- whether whoever uses it proves who it is first, by a key or a certificate of the project's (not a cluster's ports, whose API port answers some paths to anyone); `null` for an operator's service, whose protocol atomos does not speak --, `trust_boundary` -- whether using it crosses the machine's boundary of trust, as every use does but that of the one other machine of the project it is opened for -- and `peer`, that machine, by its `address`, with the `flow` (`outbound`, `bi-directional`) and the `data` (`backups`, `address-leases`, `control-plane`, `pod-network`); what the bill of materials describes as the image's services (roadmap M4.113) |
 
 The packages are read from the image, not from the configuration: what was
 asked for is a list of names, and what is installed is those and everything they
@@ -143,6 +144,20 @@ the one advisory step reads it ([decision
   `cargo build` made -- names no crate and carries the property
   `atomos:crates` `unknown`, which a scan reports as not assessed. The
   workspace's own crates are atomos, named by the program.
+- **What the image answers on** (the record's `services`, roadmap M4.113,
+  [decision 0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md)
+  Q10): each service on each network as one CycloneDX service -- its name,
+  its `provider` `atomos` where atomos runs it; the network as its
+  `trustZone`; `x-trust-boundary` unless every port of it is opened for
+  other machines of the project alone; `authenticated` as the weakest of
+  its ports says it, and left out where atomos does not know; each port as
+  an endpoint `<transport>://<address>:<port>` where the machine's address
+  there is written, and as the property `atomos:port`, `<transport>/<port>`,
+  always; and, for each other machine of the project it is opened for,
+  what flows between the two as its `data`, that machine by its address.
+  An image that answers on nothing has `services` empty. So whoever
+  receives the image knows what of it is reachable, from where and by
+  whom, without taking it apart.
 - **The package tooling taken out** ([decision
   0064](../decisions/0064-the-package-free-image.md)) is no component of
   the image: it is what formed it, the document's `formulation`, one
@@ -160,9 +175,10 @@ absent where it was taken out, every file atomos laid by its SHA-256, and
 no program in `/usr/lib/atomos` the record does not name. The serial number is a UUID made from the image's
 hash, so the same image gives the same document but for when it was made.
 
-Not yet in it: package-to-package dependencies, a bill per artefact and
-CycloneDX's `compositions` -- what the dependency model's research proposes
-as roadmap M15.69, which this writer is to grow into -- and what a test
+Not yet in it: package-to-package dependencies, which components run each
+service, a bill per artefact and CycloneDX's `compositions` -- what the
+dependency model's research proposes as roadmap M15.69, which this writer
+is to grow into -- and what a test
 image carries beside the shipped one, `atomos-testd`, which is laid after
 the build.
 

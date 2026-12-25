@@ -88,6 +88,87 @@ pub struct Manifest {
     /// the record and no configuration, holds a machine to as the installer
     /// does (decisions 0099, 0154).
     pub hardware_warnings: atomos_config::requirements::Acknowledged,
+    /// What the image answers on, one port of a service on one network at
+    /// a time: every opening of the configuration's one list
+    /// (`atomos_config::openings`), in its order -- which the bill of
+    /// materials describes as the image's services (roadmap M4.113).
+    pub services: Vec<Service>,
+}
+
+/// One port a service of the image answers on, on one network: an opening
+/// of the configuration's, as the bill of materials describes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Service {
+    /// The service, by its name (`atomos_config::openings::Of::service`):
+    /// `ssh`, `resolver`, or an operator's service by its entry's.
+    pub name: String,
+    /// Whether atomos runs it, rather than a program an entry of the
+    /// configuration's `services` names.
+    pub runs_from_atomos: bool,
+    /// The network it is reached from, which is also its interface.
+    pub network: String,
+    /// `tcp` or `udp`.
+    pub protocol: &'static str,
+    /// The port.
+    pub port: u16,
+    /// The machine's address on that network, where the configuration
+    /// writes it: none where the network's DHCP or a dialled session hands
+    /// it out, which no build knows.
+    pub address: Option<String>,
+    /// Whether whoever uses it proves who it is first; none where atomos
+    /// does not know (an operator's service).
+    pub authenticated: Option<bool>,
+    /// Whether using it crosses a boundary of trust: every use but that of
+    /// the one other machine of the project it is opened for -- a client
+    /// of any network, the internet's, a guest's or a tunnel's, is outside
+    /// the machine's trust.
+    pub trust_boundary: bool,
+    /// The one other machine of the project it is opened for, and what
+    /// flows between them; none where any client of the network may ask.
+    pub peer: Option<Peer>,
+}
+
+/// The one other machine of the project a service is opened for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Peer {
+    /// Its address.
+    pub address: String,
+    /// Which way what flows goes, seen from the service.
+    pub flow: atomos_config::openings::Direction,
+    /// What flows, by its name: `backups`, `address-leases`,
+    /// `control-plane`, `pod-network`.
+    pub data: &'static str,
+}
+
+/// What the machine `config` describes answers on, as the record keeps it:
+/// each opening ([`atomos_config::openings::openings`]) with what it is
+/// for, how its callers are known and where it is reached.
+fn services(config: &atomos_config::schema::Config) -> Vec<Service> {
+    atomos_config::openings::openings(config)
+        .iter()
+        .map(|opening| {
+            let of = opening.of();
+            Service {
+                name: of.service(),
+                runs_from_atomos: of.runs_from_atomos(),
+                network: opening.network().to_owned(),
+                protocol: opening.protocol().word(),
+                port: opening.port(),
+                address: config
+                    .networks
+                    .iter()
+                    .find(|network| network.name.value == opening.network())
+                    .and_then(atomos_config::schema::networks::Network::own_address),
+                authenticated: of.authenticated(),
+                trust_boundary: of.peer().is_none(),
+                peer: of.exchange(opening.protocol()).map(|exchange| Peer {
+                    address: exchange.peer.to_owned(),
+                    flow: exchange.direction,
+                    data: exchange.data,
+                }),
+            }
+        })
+        .collect()
 }
 
 /// A warning the build raised.
@@ -372,8 +453,9 @@ impl Manifest {
     /// `version`, the UKI `uki` and the system its command line holds to
     /// `verity`, every file `outputs` names -- and what the image needs of a
     /// machine's hardware and how a machine below its recommended level is
-    /// told so, derived here from the configuration and the UKI and nowhere
-    /// else (decision 0099). How it was made -- the release, the archive,
+    /// told so (decision 0099), and what it answers on (roadmap M4.113),
+    /// derived here from the configuration and the UKI and nowhere else.
+    /// How it was made -- the release, the archive,
     /// the variables, the steps, the packages and the warnings -- is the
     /// build's to add; each is empty here.
     ///
@@ -417,6 +499,7 @@ impl Manifest {
             warnings: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),
+            services: services(config),
         }
     }
 
@@ -892,6 +975,112 @@ pub(crate) mod tests {
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
             ])
         );
+    }
+
+    /// Verifies: REQ-SEC-236. Technique: partition -- as a build begins
+    /// its record, a service of atomos's at a written address, an
+    /// operator's on a way out whose address is handed out, and the
+    /// backup's endpoint opened for one other machine of the project, both
+    /// ways of the project's backups (the machine pulled, the hub). Oracle:
+    /// the configuration's one list of openings, each written down by hand
+    /// from the file: the networks it names, the address it writes, the
+    /// backup's port and its peer (Q-454).
+    #[test]
+    fn what_the_image_answers_on_is_recorded_from_its_openings() {
+        use super::{Peer, Service};
+        let gateway = atomos_config::recommended::on(
+            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n  \
+             - name: lab\n    range: 192.168.30.0/24\n    internet: none\n",
+            "networks:\n  - network: home\n  - network: lab\n    address: 192.168.30.5\n\
+             users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [lab]\n  \
+             users:\n    - user: nick\n      keys: [generate]\nservices:\n  - name: releases\n    \
+             package: nginx\n    command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    \
+             speaks: [tcp/80]\n    reachable_from: [home]\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let service =
+            |name: &str, atomos: bool, network: &str, port, address: Option<&str>| Service {
+                name: name.to_owned(),
+                runs_from_atomos: atomos,
+                network: network.to_owned(),
+                protocol: "tcp",
+                port,
+                address: address.map(str::to_owned),
+                authenticated: atomos.then_some(true),
+                trust_boundary: true,
+                peer: None,
+            };
+        // As a build begins its record.
+        let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
+            .expect("held");
+        let version = "20261209T0130Z";
+        let moment = crate::moment::of_version(version).expect("a version");
+        let begun = super::Manifest::of(
+            &gateway,
+            (moment, version),
+            (b"MZ, the UKI", &held.verity),
+            Vec::new(),
+        );
+        assert_eq!(
+            begun.services,
+            [
+                service("releases", false, "home", 80, None),
+                service("ssh", true, "lab", 22, Some("192.168.30.5")),
+            ]
+        );
+        assert_eq!(
+            begun.services.len(),
+            atomos_config::openings::openings(&gateway).len(),
+            "one entry for every opening"
+        );
+        // The backups: of the machine pulled, for its hub; of the hub, for
+        // the machine that fetches its own back.
+        let file = |address: &str, holds: &str| {
+            format!(
+                "networks:\n  - network: lan\n    address: {address}\nvault:\n  unlock: \
+                 passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                 encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
+            )
+        };
+        let (keeper, files) = (
+            file("192.168.10.2", "    holds: backups\n"),
+            file("192.168.10.20", ""),
+        );
+        let site = atomos_config::recommended::by_name(
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+             - name: lan\n    range: 192.168.10.0/24\n    internet: none\nmachines:\n  - name: \
+             keeper\n    instances: one\n  - name: files\n    instances: one\n",
+            &[("keeper", &keeper), ("files", &files)],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for (machine, address, peer) in [
+            ("files", "192.168.10.20", "192.168.10.2"),
+            ("keeper", "192.168.10.2", "192.168.10.20"),
+        ] {
+            let config = site
+                .iter()
+                .find(|config| config.name.value == machine)
+                .expect("assembled");
+            assert_eq!(
+                super::services(config),
+                [Service {
+                    name: "backup".to_owned(),
+                    runs_from_atomos: true,
+                    network: "lan".to_owned(),
+                    protocol: "tcp",
+                    port: atomos_config::schema::backup::PORT,
+                    address: Some(address.to_owned()),
+                    authenticated: Some(true),
+                    trust_boundary: false,
+                    peer: Some(Peer {
+                        address: peer.to_owned(),
+                        flow: atomos_config::openings::Direction::Outbound,
+                        data: "backups",
+                    }),
+                }],
+                "{machine}"
+            );
+        }
     }
 
     #[test]

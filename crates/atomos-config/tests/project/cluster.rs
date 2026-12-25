@@ -645,3 +645,38 @@ fn a_member_read_without_the_others_is_refused() {
         ("sites.cluster.machines", "a member read without the others")
     );
 }
+
+#[test]
+fn a_member_s_ports_are_let_through_by_the_router_from_the_other_members_alone() {
+    // Verifies: REQ-SEC-236
+    // Technique: partition of the senders of a member's cluster ports
+    // through the provider of their network, whose clients are kept apart
+    // (Q-492): each other member, and nobody else. Oracle: decision 0148,
+    // "from that member's address alone" -- the openings' own narrowing,
+    // carried over as the backup's and the failover's are (Q-454, 0128).
+    let files = members();
+    let router = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n",
+    );
+    let tagged = LAB
+        .replace("    internet: none\n", "    internet: none\n    vlan: 9\n")
+        .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");
+    let machines = cluster_lab(&tagged, [&files[0], &router, &files[2]]).expect("assembles");
+    let mut through: Vec<(String, Option<String>)> =
+        atomos_config::openings::hairpins(&machines[1])
+            .into_iter()
+            .filter(|hairpin| hairpin.port == project::ETCD_PEER_PORT)
+            .map(|hairpin| (hairpin.machine, hairpin.source))
+            .collect();
+    through.sort();
+    assert_eq!(
+        through,
+        [
+            ("node1".to_owned(), Some("10.9.1.12".to_owned())),
+            ("node1".to_owned(), Some("10.9.1.13".to_owned())),
+            ("node3".to_owned(), Some("10.9.1.11".to_owned())),
+            ("node3".to_owned(), Some("10.9.1.12".to_owned())),
+        ]
+    );
+}

@@ -655,6 +655,153 @@ impl Of {
             (Self::Cluster(_), Protocol::Udp) => "The pods' tunnel from another member",
         }
     }
+
+    /// The service an opening of this kind is a port of, by the name a bill
+    /// of materials gives it (roadmap M4.113): a service of the operator's
+    /// by the name its entry gives it; a `WireGuard` access by the network
+    /// it makes and a link by its name, each a tunnel of its own; every
+    /// other by one word, whatever its transport -- the resolver over UDP
+    /// and TCP is one `resolver`, the clock and its keys one `clock`.
+    #[must_use]
+    pub fn service(&self) -> String {
+        match self {
+            Self::Resolver | Self::ResolverOverTcp => "resolver".to_owned(),
+            Self::Dhcp => "dhcp".to_owned(),
+            Self::Clock | Self::ClockKeys => "clock".to_owned(),
+            Self::Ssh => "ssh".to_owned(),
+            Self::Receiver => "receiver".to_owned(),
+            Self::Backup(_) => "backup".to_owned(),
+            Self::Failover(_) => "dhcp-failover".to_owned(),
+            Self::WireGuard(network) => format!("wireguard-{network}"),
+            Self::Link(name) => format!("link-{name}"),
+            Self::Service(name) => name.clone(),
+            Self::Reflector => "reflector".to_owned(),
+            Self::Cluster(_) => "cluster".to_owned(),
+        }
+    }
+
+    /// Whether atomos runs what answers here, rather than a program the
+    /// operator's entry of `services` names.
+    #[must_use]
+    pub const fn runs_from_atomos(&self) -> bool {
+        !matches!(self, Self::Service(_))
+    }
+
+    /// Whether whoever uses it has to say who it is first, as each
+    /// protocol does it: by a key (SSH, `WireGuard`, the backup's login),
+    /// by a certificate of the project's (the receiver's mutual TLS, the
+    /// failover's) -- or not on every port, where any client of the
+    /// network may ask (DNS, DHCP, NTP and NTS's key exchange, which proves
+    /// the server to the client and never the client, the reflector's
+    /// multicast) or where a port answers some of its paths unproven: a
+    /// cluster's API port, whose `/ping` and `/cacerts` k3s's supervisor
+    /// serves to anyone, which the bill's one service of the cluster takes
+    /// as its weakest. None for a service of the operator's, whose protocol
+    /// atomos does not speak.
+    #[must_use]
+    pub const fn authenticated(&self) -> Option<bool> {
+        match self {
+            Self::Ssh
+            | Self::Receiver
+            | Self::Backup(_)
+            | Self::Failover(_)
+            | Self::WireGuard(_)
+            | Self::Link(_) => Some(true),
+            Self::Resolver
+            | Self::ResolverOverTcp
+            | Self::Dhcp
+            | Self::Clock
+            | Self::ClockKeys
+            | Self::Reflector
+            | Self::Cluster(_) => Some(false),
+            Self::Service(_) => None,
+        }
+    }
+
+    /// The one other machine of the project an opening of this kind is
+    /// made for and accepted from, by its address: the hub that pulls the
+    /// backups or the machine that fetches its own back (Q-454), a pair's
+    /// partner (decision 0128), another member of the cluster (decision
+    /// 0148). None where any client of the network may ask, and none for a
+    /// link, which names its other end by its site, never by an address.
+    #[must_use]
+    pub fn peer(&self) -> Option<&str> {
+        self.peered().map(|(peer, ..)| peer)
+    }
+
+    /// What flows between the service and its [`Of::peer`] over
+    /// `protocol`: the backups, which leave for the other machine; a
+    /// pair's address leases, both ways; a cluster's control plane over TCP
+    /// -- the API server, etcd and the kubelet -- and its pods' network
+    /// through the tunnel over UDP, both ways. None where the opening has
+    /// no peer.
+    #[must_use]
+    pub fn exchange(&self, protocol: Protocol) -> Option<Exchange<'_>> {
+        self.peered()
+            .map(|(peer, direction, (over_tcp, over_udp))| Exchange {
+                peer,
+                direction,
+                data: match protocol {
+                    Protocol::Tcp => over_tcp,
+                    Protocol::Udp => over_udp,
+                },
+            })
+    }
+
+    /// The one decision of which kinds are opened for one other machine of
+    /// the project: that machine, which way data goes, and what flows over
+    /// TCP and over UDP -- what [`Of::peer`] and [`Of::exchange`] read, so
+    /// that a kind has a peer exactly where it has an exchange.
+    fn peered(&self) -> Option<(&str, Direction, (&'static str, &'static str))> {
+        match self {
+            Self::Backup(peer) => Some((peer, Direction::Outbound, ("backups", "backups"))),
+            Self::Failover(peer) => Some((
+                peer,
+                Direction::BiDirectional,
+                ("address-leases", "address-leases"),
+            )),
+            Self::Cluster(peer) => Some((
+                peer,
+                Direction::BiDirectional,
+                ("control-plane", "pod-network"),
+            )),
+            Self::Resolver
+            | Self::ResolverOverTcp
+            | Self::Dhcp
+            | Self::Clock
+            | Self::ClockKeys
+            | Self::Ssh
+            | Self::Receiver
+            | Self::WireGuard(_)
+            | Self::Link(_)
+            | Self::Service(_)
+            | Self::Reflector => None,
+        }
+    }
+}
+
+/// What flows between a service and the one other machine of the project
+/// it is opened for ([`Of::exchange`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Exchange<'a> {
+    /// The other machine, by its address.
+    pub peer: &'a str,
+    /// Which way the data goes, seen from the service.
+    pub direction: Direction,
+    /// What flows, by its name: `backups`, `address-leases`,
+    /// `control-plane`, `pod-network`.
+    pub data: &'static str,
+}
+
+/// Which way data goes, seen from the service it flows through, by the
+/// words CycloneDX's `dataFlowDirection` says it with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Direction {
+    /// Out of it, to the other machine: `outbound`.
+    Outbound,
+    /// Both ways: `bi-directional`.
+    BiDirectional,
 }
 
 /// How often another member of the cluster may begin a connection to one
@@ -1274,6 +1421,117 @@ mod tests {
         }
         // Every row of the manual's table is a kind's, and the echo.
         assert_eq!(table().len(), kinds().len() + 1);
+    }
+
+    /// Every kind of opening, on each transport it is opened on ([`kinds`]),
+    /// with a peer for the kinds that carry one.
+    fn walked() -> Vec<(Of, Protocol)> {
+        let peer = |of: Of| match of {
+            Of::Backup(_) => Of::Backup(PEER.to_owned()),
+            Of::Failover(_) => Of::Failover(PEER.to_owned()),
+            Of::Cluster(_) => Of::Cluster(PEER.to_owned()),
+            Of::WireGuard(_) => Of::WireGuard("roaming".to_owned()),
+            Of::Link(_) => Of::Link("branch".to_owned()),
+            Of::Service(_) => Of::Service("wiki".to_owned()),
+            other => other,
+        };
+        kinds()
+            .into_iter()
+            .map(|(of, protocol)| (peer(of), protocol))
+            .collect()
+    }
+
+    /// The other machine of the project [`walked`]'s kinds are opened for.
+    const PEER: &str = "192.0.2.7";
+
+    #[test]
+    fn every_kind_of_opening_names_its_service_and_whether_its_callers_prove_who_they_are() {
+        // Verifies: REQ-SEC-236
+        // Class: C.
+        // Technique: exhaustive enumeration over the kinds and their
+        // transports, against a table written from the protocols (oracle:
+        // whether a client proves itself before it is served -- SSH's user
+        // authentication, RFC 4252; WireGuard's static keys, its whitepaper
+        // section 5; TLS's client certificate, RFC 8446 section 4.4.2, for
+        // the receiver and the failover; none in DNS, RFC 1035, DHCP, RFC
+        // 2131, NTP, RFC 5905, or NTS's key exchange, which proves the
+        // server alone, RFC 8915 section 4; and not on every path of a
+        // cluster's API port, where k3s's supervisor serves `/ping` and
+        // `/cacerts` to a client with no certificate).
+        let expected = [
+            ("resolver", Some(false)),
+            ("resolver", Some(false)),
+            ("dhcp", Some(false)),
+            ("clock", Some(false)),
+            ("clock", Some(false)),
+            ("ssh", Some(true)),
+            ("receiver", Some(true)),
+            ("backup", Some(true)),
+            ("dhcp-failover", Some(true)),
+            ("wireguard-roaming", Some(true)),
+            ("link-branch", Some(true)),
+            ("wiki", None),
+            ("wiki", None),
+            ("reflector", Some(false)),
+            ("cluster", Some(false)),
+            ("cluster", Some(false)),
+        ];
+        let walked = walked();
+        assert_eq!(walked.len(), expected.len());
+        for ((of, protocol), (service, authenticated)) in walked.iter().zip(expected) {
+            assert_eq!(
+                (of.service().as_str(), of.authenticated()),
+                (service, authenticated),
+                "{of:?} over {protocol:?}"
+            );
+            assert_eq!(
+                of.runs_from_atomos(),
+                service != "wiki",
+                "{of:?}: the operator's service alone is not atomos's"
+            );
+        }
+    }
+
+    #[test]
+    fn every_kind_of_opening_names_the_one_machine_it_is_for_and_what_flows_between_them() {
+        // Verifies: REQ-SEC-236
+        // Class: C.
+        // Technique: exhaustive enumeration over the kinds and their
+        // transports (oracle: the peers the openings are made for and what
+        // passes between them -- the backups pulled or fetched back, Q-454;
+        // a pair's leases, decision 0128; a cluster's control plane and its
+        // pods' tunnel, decision 0148 -- and CycloneDX 1.7's
+        // `dataFlowDirection` for the words).
+        use super::Direction::{BiDirectional, Outbound};
+        let exchanged = |of: &Of, protocol| match (of, protocol) {
+            (Of::Backup(_), _) => Some((Outbound, "backups")),
+            (Of::Failover(_), _) => Some((BiDirectional, "address-leases")),
+            (Of::Cluster(_), Protocol::Tcp) => Some((BiDirectional, "control-plane")),
+            (Of::Cluster(_), Protocol::Udp) => Some((BiDirectional, "pod-network")),
+            _ => None,
+        };
+        let mut peered = 0;
+        for (of, protocol) in walked() {
+            let expected = exchanged(&of, protocol);
+            peered += usize::from(expected.is_some());
+            assert_eq!(of.peer(), expected.map(|_| PEER), "{of:?}");
+            assert_eq!(
+                of.exchange(protocol),
+                expected.map(|(direction, data)| super::Exchange {
+                    peer: PEER,
+                    direction,
+                    data
+                }),
+                "{of:?} over {protocol:?}"
+            );
+        }
+        assert_eq!(peered, 4, "the backup, the failover and the cluster's two");
+        for (direction, word) in [(Outbound, "outbound"), (BiDirectional, "bi-directional")] {
+            assert_eq!(
+                serde_json::to_value(direction).ok(),
+                Some(serde_json::json!(word))
+            );
+        }
     }
 
     #[test]
