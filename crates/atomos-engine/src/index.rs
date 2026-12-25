@@ -37,10 +37,10 @@ pub enum Error {
     #[error(transparent)]
     Unfetched(#[from] Unfetched),
     /// What was fetched is not the file the release file names.
-    #[error("{url} is not the file its release file names")]
+    #[error("{path} is not the file its release file names")]
     NotNamed {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the archives' root.
+        path: String,
     },
     /// Its release file says it is larger unpacked than an index is.
     #[error("{dists}/{path} is {size} bytes unpacked, past what an index is")]
@@ -53,18 +53,18 @@ pub enum Error {
         size: u64,
     },
     /// It does not unpack.
-    #[error("{url} does not unpack: {why}")]
+    #[error("{path} does not unpack: {why}")]
     Unpacking {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the archives' root.
+        path: String,
         /// What unpacking it said.
         why: std::io::Error,
     },
     /// It unpacks to other bytes than the release file names.
-    #[error("{url} unpacks to something other than the index its release file names")]
+    #[error("{path} unpacks to something other than the index its release file names")]
     UnpacksOtherwise {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the archives' root.
+        path: String,
     },
     /// It unpacks, and is not an index.
     #[error("{dists}/{path}: {why}")]
@@ -127,10 +127,11 @@ pub enum Malformed {
 /// One package index a verified release file names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Index {
-    /// The archive's root, which a package's file is under:
-    /// `http://deb.debian.org/debian`.
+    /// The archive, by its name below the root of Debian's archives, which
+    /// a package's file is under: `debian`.
     pub archive: String,
-    /// Where the release file named it from: `<archive>/dists/<suite>`.
+    /// Where the release file named it from: `<archive>/dists/<suite>`, a
+    /// path below the same root.
     pub dists: String,
     /// Its path there: `main/binary-amd64/Packages`.
     pub path: String,
@@ -184,8 +185,9 @@ impl Index {
 pub struct Entry {
     /// The SHA-256 of its `.deb`.
     pub sha256: String,
-    /// Where the `.deb` is.
-    pub url: String,
+    /// Where the `.deb` is below the root of Debian's archives:
+    /// `debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb`.
+    pub path: String,
     /// The size of its `.deb`, in bytes; nought where the index does not say.
     pub size: u64,
     /// What it takes unpacked, in kibibytes (`Installed-Size`); nought where
@@ -330,10 +332,10 @@ impl Catalogue {
             })
     }
 
-    /// The package whose file is at `url`, if an index names one there.
+    /// The package whose file is at `path`, if an index names one there.
     #[must_use]
-    pub fn at(&self, url: &str) -> Option<&Entry> {
-        self.at.get(url).and_then(|key| self.entries.get(key))
+    pub fn at(&self, path: &str) -> Option<&Entry> {
+        self.at.get(path).and_then(|key| self.entries.get(key))
     }
 
     /// The newest version of a package any index names for this
@@ -601,13 +603,13 @@ fn compressed(
         .path
         .rsplit_once('/')
         .map_or("", |(directory, _)| directory);
-    let url = format!(
+    let path = format!(
         "{}/{directory}/by-hash/SHA256/{}",
         index.dists, index.xz_sha256
     );
-    let digest = xz_digest(index).map_err(|_| Error::NotNamed { url: url.clone() })?;
+    let digest = xz_digest(index).map_err(|_| Error::NotNamed { path: path.clone() })?;
     match cache.download(Retention::Collected, &digest, Some(index.xz_size), || {
-        fetch(&url)
+        fetch(&path)
     }) {
         Ok(Downloaded { bytes, unkept }) => Ok((
             bytes,
@@ -617,7 +619,7 @@ fn compressed(
             }),
         )),
         Err(Undownloaded::Unfetched(error)) => Err(error.into()),
-        Err(Undownloaded::Mismatched { .. }) => Err(Error::NotNamed { url }),
+        Err(Undownloaded::Mismatched { .. }) => Err(Error::NotNamed { path }),
     }
 }
 
@@ -644,16 +646,16 @@ fn unpacked(
         });
     }
     let (compressed, unkept) = compressed(index, cache, fetch)?;
-    let url = format!("{}/{}.xz", index.dists, index.path);
+    let path = format!("{}/{}.xz", index.dists, index.path);
     let mut unpacked = Vec::new();
     if let Err(error) = liblzma::read::XzDecoder::new(compressed.as_slice())
         .take(index.size + 1)
         .read_to_end(&mut unpacked)
     {
-        return Err(Error::Unpacking { url, why: error });
+        return Err(Error::Unpacking { path, why: error });
     }
     if unpacked.len() as u64 != index.size || crate::manifest::digest(&unpacked) != index.sha256 {
-        return Err(Error::UnpacksOtherwise { url });
+        return Err(Error::UnpacksOtherwise { path });
     }
     Ok((unpacked, unkept.into_iter().collect()))
 }
@@ -821,14 +823,14 @@ impl Catalogue {
                 (*version).to_owned(),
                 (*architecture).to_owned(),
             );
-            let url = format!("{archive}/{file}");
+            let path = format!("{archive}/{file}");
             if !self.entries.contains_key(&key) {
-                self.at.insert(url.clone(), key.clone());
+                self.at.insert(path.clone(), key.clone());
                 self.entries.insert(
                     key,
                     Entry {
                         sha256: (*sha256).to_owned(),
-                        url,
+                        path,
                         size,
                         installed,
                         pre_depends,
@@ -929,13 +931,13 @@ mod tests {
         catalogue
             .add(
                 &derived(index).expect("an index"),
-                "http://deb.debian.org/debian",
+                "debian",
                 Some(Component::Main),
             )
             .expect("a table");
         let (version, entry) = catalogue.newest("busybox-static", "amd64").expect("named");
         assert_eq!(version, "1:1.37.0-6+deb13u1");
-        assert!(entry.url.ends_with("new.deb"), "{}", entry.url);
+        assert!(entry.path.ends_with("new.deb"), "{}", entry.path);
         assert_eq!(catalogue.newest("busybox", "amd64"), None);
     }
 
@@ -952,11 +954,7 @@ mod tests {
         let table = derived(index).expect("an index");
         let mut catalogue = Catalogue::default();
         catalogue
-            .add(
-                &table,
-                "http://deb.debian.org/debian",
-                Some(Component::Main),
-            )
+            .add(&table, "debian", Some(Component::Main))
             .expect("a table");
         let busybox = catalogue
             .entry("busybox", "1:1.37.0-6+b9", "amd64")
@@ -965,10 +963,7 @@ mod tests {
             busybox.sha256,
             "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
         );
-        assert_eq!(
-            busybox.url,
-            "http://deb.debian.org/debian/pool/main/b/busybox/b.deb"
-        );
+        assert_eq!(busybox.path, "debian/pool/main/b/busybox/b.deb");
         let written = |relations: &[Relation]| {
             relations
                 .iter()

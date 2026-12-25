@@ -645,7 +645,7 @@ fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
     );
     assert!(
         packages.iter().all(|package| package["sha256"].is_string()
-            && (package["url"].is_string() != package["built_from"].is_string())),
+            && (package["path"].is_string() != package["built_from"].is_string())),
         "every package by the file the index names, or atomos built: {packages:?}"
     );
     assert!(
@@ -666,8 +666,8 @@ fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str)
     let mut unnamed = Vec::new();
     for package in packages {
         let sha256 = package["sha256"].as_str().unwrap_or_default();
-        let from_the_archive = package["url"].as_str().is_some_and(|url| {
-            std::path::Path::new(url)
+        let from_the_archive = package["path"].as_str().is_some_and(|path| {
+            std::path::Path::new(path)
                 .extension()
                 .is_some_and(|ending| ending == "deb")
         });
@@ -677,7 +677,7 @@ fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str)
         let checksummed = sha256.len() == 64 && (from_the_archive || built);
         if !checksummed {
             assert!(
-                package["sha256"].is_null() && package["url"].is_null(),
+                package["sha256"].is_null() && package["path"].is_null(),
                 "a checksum or an address that is none: {package}"
             );
             unnamed.push(package["name"].as_str().unwrap_or_default().to_owned());

@@ -119,6 +119,11 @@ starts. It is for two builds that must be two versions however fast they
 follow each other, such as an update and the version it updates, in a test
 of the update. The record still says when the build was made.
 
+Debian's archive is reached at the mirror the build machine names in
+`ATOMOS_MIRROR`, or else at the fastest mirror that serves verified bytes;
+the summary's `Mirror` row says which, and how it was chosen ([from the
+nearest mirror](how-a-build-fetches.md#from-the-nearest-mirror)).
+
 ## Built, then tested
 
 `atomos build --test` builds the image and then tests the first file it

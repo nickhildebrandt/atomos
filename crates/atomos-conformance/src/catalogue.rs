@@ -709,14 +709,14 @@ const MEASURER: &str = "MEASUREMENT = 1\n";
 /// A lock of one release file.
 const LOCKED: &str = "# The lock.\n\
                       archive aaaa\n\
-                      release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                      release debian/dists/trixie/InRelease 1\n\
                       index main/binary-amd64/Packages bbbb 1\n\
                       package base-files 13.8 cccc\n";
 
 /// A table of the lock's state, one run, its programs without an attempt.
 const QUIET: &str = "# The table.\n\
                      archive aaaa\n\
-                     release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                     release debian/dists/trixie/InRelease 1\n\
                      index main/binary-amd64/Packages bbbb 1\n\
                      run\tr1\t2026-12-22T00:00:00Z\taaaa\t6.0\t1\tdddd\n\
                      # package\tversion\tprogram\tfact\tvalue\trun\n\
@@ -727,7 +727,7 @@ const QUIET: &str = "# The table.\n\
 /// and one that takes none.
 const MEASURED: &str = "# The table.\n\
                         archive aaaa\n\
-                        release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                        release debian/dists/trixie/InRelease 1\n\
                         index main/binary-amd64/Packages bbbb 1\n\
                         run\tr1\t2026-12-22T00:00:00Z\taaaa\t6.0\t1\tdddd\n\
                         # package\tversion\tprogram\tfact\tvalue\trun\n\
@@ -765,9 +765,9 @@ const BREAKERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
-                 release http://deb.debian.org/debian/dists/trixie-updates/InRelease 2\n\
+                 release debian/dists/trixie-updates/InRelease 2\n\
                  # package\tversion\tprogram\tfact\tvalue\trun\n",
             ),
             (CONTROLS, ""),
@@ -861,7 +861,7 @@ const BREAKERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
                  # package\tversion\tprogram\tfact\tvalue\trun\n\
@@ -882,7 +882,7 @@ const BREAKERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
@@ -912,7 +912,7 @@ const BREAKERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
                  run\tr9\t-\taaaa\t6.0\t0\t-\n\
@@ -959,7 +959,7 @@ const BREAKERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
                  run\tr\\x4\t-\taaaa\t6.0\t1\t-\n\
@@ -1005,7 +1005,7 @@ const PASSERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr0\t-\teeee\t6.0\t1\t-\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
@@ -1024,7 +1024,7 @@ const PASSERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
                  # package\tversion\tprogram\tfact\tvalue\trun\n\
@@ -1045,7 +1045,7 @@ const PASSERS: &[Case] = &[
             (
                 TABLE,
                 "archive aaaa\n\
-                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 release debian/dists/trixie/InRelease 1\n\
                  index main/binary-amd64/Packages bbbb 1\n\
                  run\tr1\t-\taaaa\t6.0\t1\t-\n\
                  # package\tversion\tprogram\tfact\tvalue\trun\n\

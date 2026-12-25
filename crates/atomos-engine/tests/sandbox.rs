@@ -1882,13 +1882,13 @@ fn handed_over_from_the_pool(work: &Path) {
     let digest = hex::encode(atomos_cryptography::digest::sha256(DEB));
     let catalogue = atomos_engine::index::Catalogue::of(
         &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\t\t\tno\t\t\t\t\n"),
-        "http://archive/debian",
+        "debian",
         Some(atomos_engine::index::Component::Main),
     )
     .expect("a kept table");
     let asked = Mutex::new(0);
-    let fetch = |url: &str, _: u64| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
-        assert_eq!(url, "http://archive/debian/pool/main/o/one/one_1_all.deb");
+    let fetch = |path: &str, _: u64| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        assert_eq!(path, "debian/pool/main/o/one/one_1_all.deb");
         *asked.lock().expect("held by nobody") += 1;
         Ok(DEB.to_vec())
     };
@@ -1904,7 +1904,7 @@ fn handed_over_from_the_pool(work: &Path) {
         usage: &atomos_cache::usage::Usage::new(),
     };
     let wanted = Wanted {
-        url: "http://archive/debian/pool/main/o/one/one_1_all.deb".to_owned(),
+        path: "debian/pool/main/o/one/one_1_all.deb".to_owned(),
         file: "one_1_all.deb".to_owned(),
         size: DEB.len() as u64,
     };

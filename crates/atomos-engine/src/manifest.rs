@@ -211,10 +211,11 @@ pub struct Package {
     /// or, for a package atomos built, of the file dpkg installed; absent
     /// for a package neither names (Q-084).
     pub sha256: Option<String>,
-    /// Where that `.deb` is in the archive.
-    pub url: Option<String>,
+    /// Where that `.deb` is below the root of Debian's archives -- the same
+    /// whichever mirror served it.
+    pub path: Option<String>,
     /// For a package atomos built, which no archive has, the source it was
-    /// built from, in place of [`Package::url`]: an address its module pins
+    /// built from, in place of [`Package::path`]: an address its module pins
     /// by its digest. Left out of the record for every other package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_from: Option<String>,
@@ -597,9 +598,9 @@ pub fn installed(
                 built_using,
                 static_built_using,
             } = installed;
-            let (sha256, url, built_from) =
+            let (sha256, path, built_from) =
                 if let Some(entry) = catalogue.entry(&name, &version, &architecture) {
-                    (Some(entry.sha256.clone()), Some(entry.url.clone()), None)
+                    (Some(entry.sha256.clone()), Some(entry.path.clone()), None)
                 } else {
                     let ours = built.iter().find(|built| {
                         (&built.name, &built.version, &built.architecture)
@@ -616,7 +617,7 @@ pub fn installed(
                 version,
                 architecture,
                 sha256,
-                url,
+                path,
                 built_from,
                 source: Some(source),
                 built_using,
