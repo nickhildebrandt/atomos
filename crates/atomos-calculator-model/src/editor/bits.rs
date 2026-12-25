@@ -17,9 +17,10 @@ const ALL: u64 = u64::MAX;
 
 impl Editor {
     /// Sets the word size of the bitwise operations (`word_size`), and
-    /// masks an integer the display shows to it.
+    /// masks an integer the display shows to it; a setting, which the bound
+    /// does not judge (the editor's bound).
     pub fn set_word_size(&mut self, word_size: u32) {
-        self.command(|editor| {
+        self.setting(|editor| {
             if editor.settings.word_size == word_size {
                 return;
             }
