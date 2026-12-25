@@ -435,9 +435,10 @@ verified at may not be the time, so:
 
 The server a key exchange names for NTP (RFC 8915 section 4.1.7) reaches
 the journal and the resolver. It is checked where it is read: an IP
-address, or a host name by the rule the configuration names its own
-servers by (`atomos_ntp::key_exchange::host_name`), and the answer is
-refused otherwise.
+address, or a host name by the one rule every crate holds a host's name
+to (`atomos_dns::name::is_host_name`, whose top label is never a number,
+so that neither `127.1` nor `0x7f.1` names a host; amended 2026-12-25,
+ntpsound), and the answer is refused otherwise.
 
 The owner decided this on 2026-12-22 (voice: "no Roughtime"), against the
 alternative put to him the same morning, a Roughtime bootstrap
@@ -535,8 +536,10 @@ before, the status record `/run/atomos-time/status`, read again at most
 once a second): `Watch` says, besides the clock's standing and sources,
 what a server says of its clock by RFC 5905 section 7.3 -- the stratum it
 answers with, the reference ID of its system peer, the root delay and the
-root dispersion at the last update (the estimate's own standard deviation
-at its moment, grown by PHI to the record's -- its moment a reading of the
+root dispersion at the last update (five of the estimate's own standard
+deviations at its moment, a bound as RFC 5905 has it -- one deviation
+until 2026-12-25, decision 0153's amendment -- grown by PHI to the
+record's -- its moment a reading of the
 clock, moved with a step, so that a step never counts as time elapsed;
 the estimate's frequency variance is not extrapolated, as that of filters
 still starting is no bound: grown so, the record said 7.07 times every

@@ -17,10 +17,10 @@ domain = "foundation"
 kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
-checksum = "f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0"
-follows = "1.9.0"
+checksum = "78290d7066f10e040cb1527f6c75b23c48cba209b42a81f7e5b014ace6935150"
+follows = "2.0.0"
 licence = "Apache-2.0 OR MIT"
-name = "ntp-proto"
+name = "statime-ntp"
 source = "crates.io"
 version = "1.9.0"
 
@@ -28,6 +28,10 @@ version = "1.9.0"
 # NTS's cipher, AES-SIV through OpenSSL, the randomness a request's
 # identifier, nonce and transmit timestamp are drawn from (decision 0074).
 atomos-cryptography = { workspace = true }
+# The one rule of a host's name (RFC 1123 section 2.1, a top-level label no
+# number), which a key exchange's answer names its NTP server by: DNS's
+# leaf (decision 0271).
+atomos-dns = { workspace = true }
 # The box a cookie's session keys are held in, wiped when they go (decision
 # 0156).
 atomos-secret = { workspace = true }

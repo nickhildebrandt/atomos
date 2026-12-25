@@ -41,6 +41,35 @@
 //! observation socket of ntpd-rs, everyone's and unbounded, was its audit
 //! finding NTP-041.)
 //!
+//! ```
+//! use atomos_time_interface::{Source, Standing, State, Synchronisation};
+//!
+//! let synchronisation = Synchronisation {
+//!     standing: Standing::Synchronised,
+//!     offset: Some(-123_456),
+//!     uncertainty: Some(456_789),
+//!     quorum: 2,
+//!     stratum: 2,
+//!     sources: vec![Source {
+//!         name: "ptbtime1.ptb.de".to_owned(),
+//!         operator: Some("ptb.de".to_owned()),
+//!         state: State::Agreeing,
+//!         offset: Some(12_000),
+//!         uncertainty: Some(300_000),
+//!         reason: None,
+//!     }],
+//!     ..Synchronisation::default()
+//! };
+//! // The reply the interface carries it in, read back as itself.
+//! let reply = synchronisation.reply(false);
+//! assert_eq!(Synchronisation::replied(&reply.parameters)?, synchronisation);
+//! // As `atomos-time status` prints it, one fact a line.
+//! let written = synchronisation.written();
+//! assert!(written.lines().any(|line| line == "clock synchronised"));
+//! assert!(written.lines().any(|line| line == "source ptbtime1.ptb.de ptb.de agreeing 12000 300000"));
+//! # Ok::<(), atomos_time_interface::wire::Malformed>(())
+//! ```
+//!
 //! ## Why it is a crate of its own
 //!
 //! The interface has two servers -- the time service's synchronising
@@ -113,8 +142,10 @@ pub struct Synchronisation {
     /// The round trip to the primary reference, in nanoseconds, where
     /// synchronised.
     pub root_delay: Option<i64>,
-    /// The uncertainty against it at `updated`, in nanoseconds, where
-    /// synchronised.
+    /// The most the clock is off from it by at `updated` besides half the
+    /// root delay, in nanoseconds, where synchronised: RFC 5905's root
+    /// dispersion, a bound -- five standard deviations and the offset
+    /// still to be slewed, as `atomos-time` says it.
     pub root_dispersion: Option<i64>,
     /// When the synchronisation was taken, in nanoseconds since 1970,
     /// where synchronised: the moment `root_dispersion` held at.
