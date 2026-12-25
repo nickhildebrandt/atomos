@@ -5,7 +5,7 @@
 //! `0x00`, an interior node behind `0x01`, so that no leaf can pass for a
 //! node (the second-preimage defence of RFC 9162 section 2.1.1).
 
-use atomos_cryptography::digest::{SHA256, Sha256};
+use atomos_cryptography::digest::SHA256;
 
 /// A hash of the tree: a leaf's, a node's or a root's.
 pub type Hash = [u8; SHA256];
@@ -23,7 +23,9 @@ pub const EMPTY: Hash = [
 /// The hash of the leaf `entry`: `SHA-256(0x00 || entry)`.
 #[must_use]
 pub fn leaf(entry: &[u8]) -> Hash {
-    let mut digest = Sha256::new();
+    let mut digest = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::MerkleTreeHash,
+    );
     digest.update(&[0x00]);
     digest.update(entry);
     digest.finish()
@@ -33,7 +35,9 @@ pub fn leaf(entry: &[u8]) -> Hash {
 /// `SHA-256(0x01 || left || right)`.
 #[must_use]
 pub fn node(left: &Hash, right: &Hash) -> Hash {
-    let mut digest = Sha256::new();
+    let mut digest = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::MerkleTreeHash,
+    );
     digest.update(&[0x01]);
     digest.update(left);
     digest.update(right);
@@ -42,13 +46,17 @@ pub fn node(left: &Hash, right: &Hash) -> Hash {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::digest::sha256;
-
     use super::{EMPTY, leaf, node};
 
     #[test]
     fn the_empty_tree_s_root_is_the_digest_of_nothing() {
-        assert_eq!(EMPTY, sha256(b""));
+        assert_eq!(
+            EMPTY,
+            atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::MerkleTreeHash,
+                b""
+            )
+        );
     }
 
     #[test]

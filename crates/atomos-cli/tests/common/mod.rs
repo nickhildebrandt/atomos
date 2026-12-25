@@ -382,7 +382,7 @@ pub(crate) fn stand_ins(at: &Path, names: &[&str]) -> String {
 /// holds, far below the 255 bytes a name may have (`NAME_MAX`).
 pub(crate) fn stand_ins_named(names: &[&str]) -> String {
     let lines = names.join("\n");
-    let digest = atomos_cryptography::digest::sha256(lines.as_bytes());
+    let digest = atomos_cryptography::digest::content(lines.as_bytes());
     format!("programs-{}", hex::encode(&digest[..8]))
 }
 
