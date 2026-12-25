@@ -13,10 +13,10 @@ use atomos_journal::message::update;
 use atomos_journal::{Priority, Recording};
 
 use super::{
-    EXHAUSTED, MODES, Mode, NOT_RAISED, REFUSED, RESTARTED, Starter, Unbraked, Unsaid,
-    blocked_by_the_brake, clock, decided, ledger_kept_said, marked_good_judged, not_held,
-    outstanding_judged, passed_late, passed_the_brake, refusal, restart_by_word, said_held,
-    started_by, stayed_said, unconnected, unmarked_said, unwritten,
+    EXHAUSTED, MODES, Mode, NOT_RAISED, REFUSED, RESTARTED, Starter, Unbraked, Unsaid, at_its_room,
+    blocked_by_the_brake, decided, floor_clocked_judged, ledger_kept_said, marked_good_judged,
+    not_held, outstanding_judged, passed_late, passed_the_brake, patience, refusal,
+    restart_by_word, said_held, started_by, stayed_said, unconnected, unmarked_said, unwritten,
 };
 use crate::braked::{Blocked, Kept, Passed};
 use crate::machine::Restart;
@@ -377,6 +377,42 @@ fn a_push_ended_unwritten_is_said_after_what_the_pass_kept() {
     assert_eq!(status, 1);
 }
 
+/// Verifies: REQ-UPDATE-103 as amended 2026-12-31. Technique: boundary --
+/// the velocity brake's ledger at its one bound, the ESP's room. Oracle:
+/// the coordinator's word of 2026-12-31 -- where the keeper takes nothing
+/// away for a clock not believed, no disk fills unsaid: the ESP full for
+/// the ledger is said at an alert, by the writer's pass that could not
+/// record its act and by the keeper's round, and any other failure of the
+/// ledger at an error.
+#[test]
+fn the_ledger_at_its_room_is_said_at_an_alert() {
+    use crate::written::Error;
+    let room = || crate::ledger::Error::Room {
+        path: "/efi/EFI/ATOMOS/brake".into(),
+    };
+    assert_eq!(at_its_room(&room()), Priority::Alert);
+    let other = crate::ledger::Error::Io {
+        what: "keeping the velocity brake's ledger in",
+        path: "/efi/EFI/ATOMOS/brake".into(),
+        source: std::io::Error::other("a device that failed"),
+    };
+    assert_eq!(at_its_room(&other), Priority::Error);
+    let mut said = Recording::default();
+    let (verdict, status) = unwritten(
+        &Error::Braked(crate::braked::Error::Ledger(room())),
+        &mut said,
+    );
+    assert_eq!(
+        identities(&said),
+        [(update::UPDATE_NOT_WRITTEN.id, Priority::Alert)]
+    );
+    assert!(
+        matches!(&verdict, Verdict::Failed { said } if said.contains("no act passes until room is made")),
+        "{verdict:?}"
+    );
+    assert_eq!(status, 1);
+}
+
 /// Requirement: decision 0067 -- the program is started in a mode by
 /// its words alone, each mode by words no other takes, each word its
 /// starter gives handed to it. Technique: each mode's words, those it
@@ -415,26 +451,72 @@ fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
         .collect();
     assert_eq!(udev, [["slot-of", "<device>"]]);
     assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
-    assert_eq!(started_by(Starter::Person), "`brake`, `clock`");
+    assert_eq!(started_by(Starter::Person), "`brake`");
 }
 
-/// Requirement: decisions 0098 and 0207 -- `clock` says the kernel's
-/// word on the clock as the program's judgements read it, telling a
-/// clock not set apart from a reading the kernel refused, as the claim
-/// `updates:writer_clock` asks it in the writer's sandbox. Technique:
-/// equivalence partitioning over the kernel's three answers. Oracle:
-/// the statuses `atomos-time wait` ends with (0, 3) and the program's
-/// failure (1).
+/// Requirement: decision 0078, D-20261224-1329-4 -- the raise judges a
+/// version's day only by a clock the time service says is set: it runs
+/// where it says so, skips -- said -- where it says nothing can set the
+/// clock or the time ran out, and fails at an alert's priority where it
+/// would not say, as a minimum never raised and nobody told would be no
+/// minimum. Technique: equivalence partitioning over the service's three
+/// answers. Oracle: systemd.service(5) (`ExecCondition=`: 1 to 254 skip,
+/// 255 fails) and sd-daemon(3) (`<1>`, `SD_ALERT`).
 #[test]
-fn the_clock_is_said_set_not_set_or_unread() {
-    for (asked, said, status) in [
-        (Ok(true), "set\n", 0),
-        (Ok(false), "not set\n", 3),
-        (Err(atomos_syscall_process::Errno::PERM), "", 1),
-    ] {
-        let mut output = Vec::new();
-        assert_eq!(clock(asked, &mut output), status);
-        assert_eq!(String::from_utf8_lossy(&output), said);
+fn the_raise_runs_by_a_clock_set_skips_without_one_and_fails_unanswered() {
+    use crate::floor::Clock;
+    let today = "2026-12-25".parse().expect("a day");
+    let within = patience(true, atomos_image::floor::RAISE_CLOCK_PATIENCE);
+    let (status, priority, _) = floor_clocked_judged(Ok(Clock::Synchronised(today)), within);
+    assert_eq!((status, priority), (0, Priority::Info));
+    let (status, priority, said) = floor_clocked_judged(Ok(Clock::Unsynchronised), within);
+    assert_eq!((status, priority), (1, Priority::Notice));
+    assert!(
+        said.starts_with("the clock is not synchronised within 300 s")
+            && said.ends_with(
+                "and the minimum is not raised on this pass: the raise judges a version's \
+                 day by it"
+            ),
+        "{said}"
+    );
+    // Asked once, as on a machine nothing can set the clock of.
+    let (status, _, said) =
+        floor_clocked_judged(Ok(Clock::Unsynchronised), std::time::Duration::ZERO);
+    assert_eq!(status, 1);
+    assert!(
+        said.starts_with("the clock is not synchronised, as the time service first answered"),
+        "{said}"
+    );
+    let unanswered = crate::clock::Error {
+        at: "/run/x".into(),
+        source: atomos_time_interface::client::Error::Unanswered {
+            within: atomos_time_interface::client::ANSWERED_WITHIN,
+        },
+    };
+    assert_eq!(
+        floor_clocked_judged(Err(unanswered), within),
+        (
+            255,
+            Priority::Alert,
+            "the time service at /run/x would not say how the clock stands: the time service \
+             gave no answer within 10 s: whether the clock is set is not known, so the minimum \
+             is not raised"
+                .to_owned()
+        )
+    );
+}
+
+/// Requirement: decision 0078 -- the judgements of the minimum follow the
+/// time service as long as the decision lets them wait where something can
+/// set the clock, and for its first answer alone where nothing can.
+/// Technique: equivalence partitioning over the two words. Oracle: the
+/// decision's two and five minutes.
+#[test]
+fn a_clock_nothing_can_set_is_asked_once_and_one_that_can_waited_for() {
+    use atomos_image::floor::{CLOCK_PATIENCE, RAISE_CLOCK_PATIENCE};
+    for seconds in [CLOCK_PATIENCE, RAISE_CLOCK_PATIENCE] {
+        assert_eq!(patience(true, seconds).as_secs(), u64::from(seconds));
+        assert!(patience(false, seconds).is_zero());
     }
 }
 

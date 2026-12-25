@@ -335,14 +335,10 @@ impl Server {
         let mut taken = Vec::new();
         if let Err(error) = self.accepting.dispatch(Some(Duration::ZERO), &mut taken) {
             self.failed = true;
-            self.notes.push((
-                Priority::Error,
-                &TIME_INTERFACE_UNSERVED,
-                format!(
-                    "{INTERFACE}: its connections are taken no more: {}",
-                    said(&error)
-                ),
-            ));
+            self.notes.push(unserved(format!(
+                "{INTERFACE}: its connections are taken no more: {}",
+                said(&error)
+            )));
         }
         let mut any = false;
         for served in taken {
@@ -363,14 +359,10 @@ impl Server {
         let uid = match atomos_peer::User::of(&stream) {
             Ok(user) => user.uid(),
             Err(error) => {
-                self.notes.push((
-                    Priority::Warning,
-                    &TIME_INTERFACE_CONNECTION_ENDED,
-                    format!(
-                        "{INTERFACE}: a connection was ended at once: {}",
-                        said(&error)
-                    ),
-                ));
+                self.notes.push(connection_ended(format!(
+                    "{INTERFACE}: a connection was ended at once: {}",
+                    said(&error)
+                )));
                 return;
             }
         };
@@ -399,14 +391,10 @@ impl Server {
             // waits for it, as far as its socket takes it now.
             let _ = caller.connection.flush();
             if let Some(why) = why {
-                self.notes.push((
-                    Priority::Warning,
-                    &TIME_INTERFACE_CONNECTION_ENDED,
-                    format!(
-                        "{INTERFACE}: a connection of uid {} was ended: {why}",
-                        caller.uid
-                    ),
-                ));
+                self.notes.push(connection_ended(format!(
+                    "{INTERFACE}: a connection of uid {} was ended: {why}",
+                    caller.uid
+                )));
             }
         }
     }
@@ -471,6 +459,25 @@ fn answer(call: &Call, info: &Info, published: &Synchronisation) -> Reply {
         return Failure::ExpectedMore.reply();
     }
     published.reply(true)
+}
+
+/// What the interface not served says, `why`, an error: the one place
+/// `TIME_INTERFACE_UNSERVED` is said (C-WARNINGS-2) -- for the server's
+/// core, the thread that serves it, and a process that could not begin to
+/// serve it.
+#[must_use]
+pub fn unserved(why: impl std::fmt::Display) -> Said {
+    (Priority::Error, &TIME_INTERFACE_UNSERVED, why.to_string())
+}
+
+/// What a connection ended says, `why`, a warning: the one place
+/// `TIME_INTERFACE_CONNECTION_ENDED` is said (C-WARNINGS-2).
+fn connection_ended(why: impl std::fmt::Display) -> Said {
+    (
+        Priority::Warning,
+        &TIME_INTERFACE_CONNECTION_ENDED,
+        why.to_string(),
+    )
 }
 
 #[cfg(test)]
