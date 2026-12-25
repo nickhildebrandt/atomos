@@ -52,9 +52,11 @@ The namespace has the namespaces that go with it:
   machine's root is detached, not merely out of sight.
 - **PID:** a `/proc` of its own; the build's own processes are not in it.
 - **UTS and IPC:** its own name, and no shared memory with the machine.
-- **Network:** a namespace with nothing in it. The packages are fetched
-  before the programs run, so the programs reach nothing: not the mirror,
-  not the build machine.
+- **Network:** a namespace with nothing in it but its loopback, which is
+  brought up before the programs start: a program that serves and asks
+  itself reaches itself. The packages are fetched before the programs run,
+  so the programs reach nothing else: not the mirror, not the build
+  machine.
 
 **Where the range cannot be mapped**, no program runs: under
 `no_new_privs` the helpers lose `CAP_SETUID`, and a machine may lack them or
@@ -87,6 +89,25 @@ narrowed in two ways:
 - **On Ubuntu, by AppArmor:** the programs run under a profile of their own,
   stacked on the sandbox's, that has no `userns`, no `mount`, and only the
   capabilities owners need ([residual R5](#residuals)).
+- **On every machine, by the confinement of a program action** (roadmap
+  M15.93, [residual R18](#residuals)): last before the first program starts,
+  the programs' process lays on itself what every program inherits --
+  limits of each process's data, a file's size and its user's processes,
+  and no dump; a Landlock domain that lets the programs read and run
+  everything in the tree and write beneath what they may write -- today
+  the whole tree -- and make no device anywhere; and a seccomp filter that
+  answers the calls that reach past the sandbox without a capability --
+  io_uring's, the kernel's keyrings, `bpf`, `perf_event_open`,
+  `userfaultfd`, another process's memory, `ptrace`, a file's handle -- as
+  calls the kernel does not have, and a socket or a pair of them of any
+  family but `AF_UNIX`, `AF_INET`, `AF_INET6` and route netlink as one of
+  a family or a netlink protocol the kernel does not have
+  (`EAFNOSUPPORT`, `EPROTONOSUPPORT`), which programs go on from: shadow's
+  `groupadd` without the kernel's audit. The calls the withheld capabilities refuse already --
+  mounts and namespaces -- the filter leaves to them, so that each refusal
+  is held the one way it is, and `chroot` too: a root of its own beneath
+  the tree, which the Landlock domain holds as it holds every path
+  (`atomos_confinement::program`).
 
 ### A recipe's namespace: the builder's own id
 
@@ -194,6 +215,7 @@ with it.
 | R15 | The range is the person building's, and their rootless containers use the same one | A program in the sandbox and a container of the same person share ids on the machine | Accepted, the builder's decision: neither reaches the other's files, each confined to a root of its own and the build's behind a 0700 directory, and both belong to one person, who can reach both anyway; a range of atomos's own would separate nothing that person cannot already reach |
 | R16 | A package reads the build machine's devices through `/sys` -- its maker, model and firmware's version, its disks, its processors, its network's interfaces -- and writes them into an image | The image depends on the machine it was built on (§13), and a little of the builder's hardware is published with it | Closed: the sandbox's `/sys` is an empty read-only tmpfs, which holds nothing of any machine's; the images of four representative configurations are the same bytes with it as with a sysfs and with the machine's `/sys` ([measurement 0099](../measurements/0099-an-empty-sys-in-the-build-sandbox.md)). Tested: `devices_of_its_own`, and the oracle `a_sys_of_its_own_mounts_where_the_machine_s_cannot_be_bound_or_shown` |
 | R17 | In a recipe's namespace the caller's supplementary groups cannot be dropped: the kernel denies `setgroups` there before an unprivileged map is written | A program keeps them for whatever it can reach of the machine | Accepted, as in every rootless sandbox without a set-user-ID helper (Bubblewrap without one, for instance): what the programs can reach is the root and the binds the build made, all the person building's own, and the sandbox's own `/dev` with six of the machine's devices, every one of which is any user's; the groups reach nothing more there. Tested: `a_recipe_under_no_new_privs` reads `setgroups` as `deny` |
+| R18 | Code atomos did not write gets the kernel's whole system-call surface, and no bound on what it takes (the study `foreignsoftware`'s S-1 and S-16) | A kernel bug reached through io_uring, the keyrings, `AF_ALG` or another call no build needs; a fork bomb, or a file that fills the disk | Reduced, for every program action (roadmap M15.93): the deny filter answers those calls as calls the kernel does not have, a socket or a pair of any family but `AF_UNIX`, `AF_INET`, `AF_INET6` and route netlink as a family or a netlink protocol it does not have, and ends a call of another ABI; each process holds at most 16 GiB of data and makes no file above 16 GiB, and each user of the sandbox has at most 8,192 processes, or the build machine's own hard limits where they are lower. **What the Landlock domain adds today is little:** it lets the programs write the whole tree, as dpkg's scripts, a recipe's tools and the cache builders write anywhere in it, and refuses a device, which the kernel refuses the sandbox already but for a whiteout (`0:0`); it narrows when a project's command writes beneath the paths it claims (roadmap M3.147). **Not bounded, residual:** the bounds are each process's and each user's, never the sandbox's in total -- the namespace's root keeps `CAP_SETUID`, so a fork bomb that changes its user across the subordinate range has 8,192 processes for each, each of them 16 GiB of data, bounded by the builder's own `RLIMIT_NPROC` alone, and a builder who is root on the machine is not bounded by `RLIMIT_NPROC` at all; a bound over the whole sandbox is a delegated cgroup scope with `pids.max` and `memory.max` (roadmap M15.129). The space and inodes of the tree are the upper layer's bound (Q-308, roadmap M15.11), not yet built. Tested: `program`'s breakers, each beside its control (atomos-confinement), and `confined_limited_and_fixed`, `answered_unsupported`, `no_device_made` |
 
 ## Related
 
