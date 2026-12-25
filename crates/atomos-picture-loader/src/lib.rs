@@ -51,7 +51,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixDatagram;
 
 use atomos_confinement::layers::{self, Confinement, Limits};
-use atomos_confinement::system_calls::{AllowList, Condition, Restriction};
+use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_image_viewer_model::metadata::{self, Record};
 use atomos_image_viewer_model::picture::MOST_PIXELS;
 use atomos_image_viewer_model::saving::Location;
@@ -59,7 +59,6 @@ use atomos_picture::protocol::{
     self, Format, Header, MAXIMUM_IMAGE_BYTES, REQUEST_LENGTH, Refusal, Request, Size,
 };
 use atomos_syscall::net::{Received, RecvFlags, recvmsg};
-use atomos_syscall::seccomp::{Argument, SystemCall};
 
 /// The bytes of the largest frame: the most pixels a picture may have, at
 /// sixteen bits a sample with alpha.
@@ -97,17 +96,10 @@ pub const SYSTEM_CALLS: &str = include_str!("../data/system-calls");
 /// call ends the helper -- and the tests read it, so that none ships.
 #[must_use]
 pub fn system_calls() -> AllowList {
-    let flags_read = |fcntl| Restriction {
-        call: fcntl,
-        conditions: vec![Condition {
-            argument: Argument::Second,
-            values: [u64::from(atomos_syscall::io::F_GETFD.unsigned_abs())].into(),
-        }],
-    };
     AllowList::read(SYSTEM_CALLS)
         .ok()
-        .zip("fcntl".parse::<SystemCall>().ok())
-        .and_then(|(list, fcntl)| list.restricted([flags_read(fcntl)]).ok())
+        .zip(Restriction::descriptor_flags_read())
+        .and_then(|(list, flags_read)| list.restricted([flags_read]).ok())
         .unwrap_or_else(|| AllowList::of([]))
 }
 
