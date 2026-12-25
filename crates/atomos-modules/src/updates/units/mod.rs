@@ -28,39 +28,53 @@ use atomos_program_manifest::{
     Shown, Succeeding, User,
 };
 
-use crate::systemd::{Accepting, Address, Answers, Deadline, Ordering, Service, Stage, Starts};
+use crate::systemd::{
+    Accepting, Address, Answers, Deadline, Ordering, Service, Stage, Starts, Together,
+};
 
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`ProgramManifest::boot_in`]).
 const BOOT: &str = "ATOMOS_BOOT";
 
-/// The memory one instance of the receiver may take: the program, OpenSSL
-/// and a piece of a file in flight are a few megabytes; a connection that
-/// makes it take more is cut, and no other's is.
-const RECEIVER_MEMORY: &str = "64M";
+/// The memory one instance of the receiver may take, in mebibytes: the
+/// program, OpenSSL and a piece of a file in flight are a few megabytes; a
+/// connection that makes it take more is cut, and no other's is.
+const RECEIVER_MEBIBYTES: u32 = 64;
 
 /// The tasks one instance of the receiver may run: it runs one, and starts
 /// none.
 const RECEIVER_TASKS: u32 = 4;
 
+/// What all the receiver's instances hold at once, on every interface it
+/// listens on together: what [`RECEIVER_CONNECTIONS`] of them hold, 1 GiB
+/// and 64 tasks -- decision 0098's total, whatever the number of networks
+/// `updates.reachable_from` names (roadmap M9.61).
+const RECEIVER_TOGETHER: Together = Together {
+    mebibytes: RECEIVER_MEBIBYTES * RECEIVER_CONNECTIONS.0,
+    tasks: RECEIVER_TASKS * RECEIVER_CONNECTIONS.0,
+};
+
 /// How long a push's writer and the receiver relaying it may run: a day,
 /// the free slot without a version meanwhile.
 const A_PUSH: &str = "1d";
 
-/// The updater's services where the machine `pushed` -- versions pushed,
-/// not taken by stick alone -- but the timed one that keeps the brake's
-/// ledger ([`brake_keep`]), which its timer writes; and each unit that
-/// waits for the clock to be set waits for it where something can set it,
-/// `settable` ([`atomos_config::schema::time::settable`]), and asks once
-/// where nothing the machine reaches can: a wait would delay that verdict
-/// and never change it. On a server of a site's cluster, `clustered`, a
-/// restart into a version written -- or the trial's into the version before
-/// -- is admitted first, a start holds the cluster's turn it restarted on
-/// again, and gives it back once marked good (roadmap M5.244).
-pub(super) fn services(pushed: bool, settable: bool, clustered: bool) -> Vec<Service> {
+/// The updater's services where versions are pushed to the machine, its
+/// receiver listening on the interfaces `listened` alone
+/// ([`atomos_config::openings::received_on`]) -- none where versions are
+/// taken by stick alone -- but the timed one that keeps the brake's ledger
+/// ([`brake_keep`]), which its timer writes; and each unit that waits for
+/// the clock to be set waits for it where something can set it, `settable`
+/// ([`atomos_config::schema::time::settable`]), and asks once where nothing
+/// the machine reaches can: a wait would delay that verdict and never
+/// change it. On a server of a site's cluster, `clustered`, a restart into
+/// a version written -- or the trial's into the version before -- is
+/// admitted first, a start holds the cluster's turn it restarted on again,
+/// and gives it back once marked good (roadmap M5.244).
+pub(super) fn services(listened: &[String], settable: bool, clustered: bool) -> Vec<Service> {
+    let pushed = !listened.is_empty();
     let mut services = Vec::new();
     if pushed {
-        services.push(receiver());
+        services.push(receiver(listened));
         services.extend(SLOTS.into_iter().map(|slot| slot_writer(slot, clustered)));
         services.push(brake_clock());
         services.push(reporter(clustered));
@@ -179,9 +193,12 @@ fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramMan
     program
 }
 
-/// The receiver and its socket (decision 0098): on [`RECEIVE_PORT`], open
-/// on the networks `updates.reachable_from` says alone (the firewall's
-/// opening), as many at once as [`RECEIVER_CONNECTIONS`] says. The receiver
+/// The receiver and its sockets (decision 0098): on [`RECEIVE_PORT`] of the
+/// interfaces `listened` alone, those of the networks
+/// `updates.reachable_from` names (roadmap M9.61) -- a socket on each, bound
+/// to it -- and open there alone besides (the firewall's opening), as many
+/// at once on each as [`RECEIVER_CONNECTIONS`] says, all of them together
+/// held to [`RECEIVER_TOGETHER`]. The receiver
 /// runs as its account with no capability and none to gain, in a network
 /// namespace of its own -- the connection systemd accepted is the one it
 /// serves -- and a PID namespace of its own, so that one taken over before
@@ -192,7 +209,7 @@ fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramMan
 /// push is written. Its own, [`RECEIVING`], kept past each instance's run
 /// and shared by all, holds the lock one publication at a time is carried
 /// under (decision 0098, amended 2026-12-26).
-fn receiver() -> Service {
+fn receiver(listened: &[String]) -> Service {
     let (connections, per_source) = RECEIVER_CONNECTIONS;
     let name = name_of(RECEIVER, "@.service");
     let mut program = ProgramManifest::new(
@@ -212,16 +229,18 @@ fn receiver() -> Service {
     program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.limits.time = Some(A_PUSH.to_owned());
-    program.limits.memory = Some(RECEIVER_MEMORY.to_owned());
+    program.limits.memory = Some(format!("{RECEIVER_MEBIBYTES}M"));
     program.limits.tasks = Some(RECEIVER_TASKS);
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
         at: Address::Port {
             port: RECEIVE_PORT,
             per_source,
+            interfaces: listened.to_vec(),
         },
         connections,
         answers: Answers::InTheJournal,
+        together: Some(RECEIVER_TOGETHER),
     });
     // The key it answers with is the vault's, which the keyring gives once
     // the vault is open: it waits for that, and does not start without it.
@@ -299,6 +318,7 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
         },
         connections: 1,
         answers: Answers::OverTheConnection,
+        together: None,
     });
     service.wants = vec![HARDWARE.to_owned()];
     // The anchor kept and read before the pass, or no pass.
@@ -470,6 +490,7 @@ fn reporter(clustered: bool) -> Service {
         },
         connections: 4,
         answers: Answers::OverTheConnection,
+        together: None,
     });
     service.after = vec![FLOOR.to_owned()];
     service
