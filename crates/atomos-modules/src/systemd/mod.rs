@@ -1206,9 +1206,12 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
             Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
-            Kind::Simple | Kind::Exec | Kind::Batch | Kind::Notify | Kind::Forking => {
-                "RuntimeMaxSec"
-            }
+            Kind::Simple
+            | Kind::Exec
+            | Kind::Batch
+            | Kind::Notify
+            | Kind::NotifyReload
+            | Kind::Forking => "RuntimeMaxSec",
         };
         part.directive(directive, time);
     }
