@@ -635,17 +635,20 @@ mod tests {
         }
     }
 
-    /// A [`Context`]'s wait for the clock where no step may wait for it: the
-    /// quorum's steps hold their verdict to the cluster's answers alone, and
-    /// a wait asked fails the test.
     /// What a step is told where no client was had: `why`, at the step's
     /// own priority.
     fn unhad(why: &str) -> Unhad<'_> {
         Unhad { why, at: None }
     }
 
-    fn never_waited(within: Duration) -> (atomos_journal::Priority, String) {
-        panic!("the clock waited for, {within:?}, where no step of the quorum needs it")
+    /// A [`Context`]'s question to the time service where no step may ask
+    /// it: the quorum's steps hold their verdict to the cluster's answers
+    /// alone, and a question asked fails the test.
+    fn never_asked(
+        _: &Context,
+        within: Duration,
+    ) -> Result<crate::floor::Clock, crate::clock::Error> {
+        panic!("the time service asked, {within:?}, where no step of the quorum needs the clock")
     }
 
     /// A machine in a test's directory, with the units' runtime
@@ -924,7 +927,7 @@ mod tests {
             credentials,
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         assert_eq!(
@@ -1057,7 +1060,7 @@ mod tests {
             credentials: None,
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         let unhanded = "no client of the cluster's etcd: the unit was handed no credentials: \
@@ -1145,7 +1148,7 @@ mod tests {
             credentials: None,
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         assert_eq!(renewal(&context), 0);
