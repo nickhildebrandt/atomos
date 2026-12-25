@@ -145,6 +145,10 @@ type Failure = Box<dyn std::error::Error>;
 /// # Errors
 ///
 /// Why it answered nothing a client takes, at the step that failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon's own connection to a time server, bounded by its claim's patience in the image -- a product's bound, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub(crate) fn asked(
     client: &NtsClient,
     address: IpAddr,
@@ -469,8 +473,14 @@ mod tests {
         let stream = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let ports = (
-            stream.local_addr().expect("its port").port(),
-            datagram.local_addr().expect("its port").port(),
+            atomos_testkit::port::Port::of_listener(&stream)
+                .expect("its port")
+                .address()
+                .port(),
+            atomos_testkit::port::Port::of_datagrams(&datagram)
+                .expect("its port")
+                .address()
+                .port(),
         );
         let keys = atomos_ntp::server::cookie::KeySet::new(
             Instant::now(),
@@ -633,7 +643,10 @@ mod tests {
             return (None, Some(held), at.port());
         }
         let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let port = datagram.local_addr().expect("its port").port();
+        let port = atomos_testkit::port::Port::of_datagrams(&datagram)
+            .expect("its port")
+            .address()
+            .port();
         (Some(datagram), None, port)
     }
 
@@ -663,7 +676,13 @@ mod tests {
             .expect("a server");
         let stream = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let (datagram, held, port) = time_s_socket(wrong);
-        let ports = (stream.local_addr().expect("its port").port(), port);
+        let ports = (
+            atomos_testkit::port::Port::of_listener(&stream)
+                .expect("its port")
+                .address()
+                .port(),
+            port,
+        );
         std::thread::spawn(move || {
             let (connection, _) = stream.accept().expect("a client");
             let mut tls = server.accept(connection).expect("a handshake");

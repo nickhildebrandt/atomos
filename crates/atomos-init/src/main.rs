@@ -902,6 +902,11 @@ const SET_ID: u32 = 0o6000;
 /// alone -- and those it has kept as they are, files copied with their
 /// modes less [`SET_ID`], links made again. How many files and links there
 /// were.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's fixtures are laid into the root with their modes, programs among them, \
+              before anything there runs"
+)]
 fn lay(from: &Path, to: &Path) -> Result<usize, std::io::Error> {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     let mut laid = 0;
@@ -1188,33 +1193,21 @@ mod tests {
                 .mode(mode)
                 .create(path)
                 .expect("made");
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-                .expect("its mode");
+            atomos_testkit::mode::set(path, mode).expect("its mode");
         };
         a_directory(&layer.join(fixtures), 0o700);
         a_directory(&layer.join(fixtures).join("srv"), 0o755);
         std::fs::write(layer.join(fixtures).join("srv/readings.csv"), "4,2\n").expect("a file");
-        std::fs::set_permissions(
-            layer.join(fixtures).join("srv/readings.csv"),
-            std::fs::Permissions::from_mode(0o644),
-        )
-        .expect("its mode");
+        atomos_testkit::mode::set(layer.join(fixtures).join("srv/readings.csv"), 0o644)
+            .expect("its mode");
         // A set-ID file of the layer is laid without the bits, as an image's
         // is (decision 0325).
         atomos_testkit::executable::write(layer.join(fixtures).join("import"), "x", 0o4755);
         atomos_testkit::executable::write(layer.join(fixtures).join("export"), "x", 0o2750);
         // The root's own directory, wider than the layer's entry for it:
         // kept, as the image ships it.
-        std::fs::set_permissions(
-            root.join("usr/lib/atomos"),
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .expect("its mode");
-        std::fs::set_permissions(
-            layer.join("usr/lib/atomos"),
-            std::fs::Permissions::from_mode(0o700),
-        )
-        .expect("its mode");
+        atomos_testkit::mode::set(root.join("usr/lib/atomos"), 0o755).expect("its mode");
+        atomos_testkit::mode::set(layer.join("usr/lib/atomos"), 0o700).expect("its mode");
 
         assert_eq!(lay(&layer, &root).expect("laid"), 3);
         let mode = |path: &str| {

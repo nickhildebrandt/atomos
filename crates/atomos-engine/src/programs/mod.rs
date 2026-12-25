@@ -320,8 +320,8 @@ pub enum Error {
     /// The build runs as the machine's root.
     #[error(
         "atomos runs as root: the programs are compiled as root of a user namespace of their \
-         own and never as the machine's. Build as a person with a range of subordinate ids \
-         (/etc/subuid, /etc/subgid)"
+       own and never as the machine's. Build as a person with a range of subordinate ids \
+       (/etc/subuid, /etc/subgid)"
     )]
     AsRoot,
     /// The environment could not be laid, or taken from the store.
@@ -364,9 +364,9 @@ pub enum Error {
     /// The compile would reach the machine's root.
     #[error(
         "the build sandbox maps the machine's root into the environment ({map}: {mapped:?}): \
-         the programs are compiled as root of a user namespace of their own and never as the \
-         machine's. Build as a person with a range of subordinate ids (/etc/subuid, /etc/subgid) \
-         that does not hold 0"
+       the programs are compiled as root of a user namespace of their own and never as the \
+       machine's. Build as a person with a range of subordinate ids (/etc/subuid, /etc/subgid) \
+       that does not hold 0"
     )]
     Root {
         /// Which map: `uid_map` or `gid_map`.
@@ -1412,9 +1412,7 @@ mod tests {
         let blobs = unkeeping.path().join("blobs");
         std::fs::create_dir_all(&blobs).expect("its place");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            atomos_testkit::mode::set(&blobs, 0o500).expect("read-only");
             let log = atomos_testkit::heard::listen();
             assert!(
                 held(&cache, &download, "https://c/crate", &sha256, 64).is_ok(),
@@ -1432,8 +1430,7 @@ mod tests {
                         && line.contains("Permission denied")),
                 "{heard:?}"
             );
-            std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-                .expect("its own again, to be removed");
+            atomos_testkit::mode::set(&blobs, 0o700).expect("its own again, to be removed");
         }
     }
 
@@ -1584,8 +1581,8 @@ mod tests {
                 ".cargo/config.toml",
                 &format!(
                     "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
-                     \"target-cpu={baseline}\"]\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \
-                     \"-march={baseline}\"\n"
+                   \"target-cpu={baseline}\"]\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \
+                   \"-march={baseline}\"\n"
                 ),
             )],
         );

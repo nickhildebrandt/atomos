@@ -303,7 +303,7 @@ pub(crate) fn answers_a_launcher() {
             .spawn()
             .unwrap_or_else(|error| panic!("{}", said(&error))),
     ));
-    let running = || matches!(child.borrow_mut().0.try_wait(), Ok(None));
+    let running = || matches!(atomos_testkit::run::has_ended(&child.borrow().0), Ok(false));
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let owned = || {
@@ -360,10 +360,7 @@ pub(crate) fn answers_a_launcher() {
             .unwrap_or_else(|error| panic!("{}", said(&error))),
         "the program did not quit"
     );
-    let status = child
-        .borrow_mut()
-        .0
-        .wait()
+    let status = atomos_testkit::run::reaped(&mut child.borrow_mut().0, Timeout::Answer)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(status.code(), Some(0), "{status:?}");
 }
@@ -374,10 +371,7 @@ struct Started(std::process::Child);
 
 impl Drop for Started {
     fn drop(&mut self) {
-        if matches!(self.0.try_wait(), Ok(None)) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
+        atomos_testkit::run::stopped(&mut self.0);
     }
 }
 

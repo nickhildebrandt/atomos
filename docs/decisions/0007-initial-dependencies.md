@@ -303,8 +303,11 @@ decompressor that is fast enough in Rust for the one gigabyte a build reads.
 **Why this one:** it is the parser every procedural macro in the workspace
 already compiles in (`serde_derive`, `thiserror-impl`, `clap_derive`), so
 the version is the workspace's own and nothing new is fetched. A
-development dependency of `atomos-modules`, it lets the module contract's
-reverse check (M0.17) read every string the claims' derivation writes. That
+development dependency of `atomos-config` -- of `atomos-modules` until
+2026-12-24, when the reading moved to the crate whose source it is (roadmap
+M0.164, CONTRIBUTING.md 5d rule 7) -- it reads every string the claims'
+derivation writes into the list `data/claim-ids`, which the module
+contract's reverse check (M0.17) asks for. That
 covers the strings in helpers, in `match` arms and in macro arguments. It
 tells a test module and documentation from code exactly, where a text
 search took an id from a helper's parameter for none, and a `#[cfg(test)]`

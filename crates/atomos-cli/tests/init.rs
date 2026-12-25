@@ -245,8 +245,7 @@ fn a_founding_cut_short_after_its_vault_leaves_nothing_behind() {
     let (parent, at) = named_directory("lab");
     let unwritable = parent.path().join("unwritable");
     std::fs::create_dir(&unwritable).expect("a directory");
-    std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500))
-        .expect("read-only");
+    atomos_testkit::mode::set(&unwritable, 0o500).expect("read-only");
     let nowhere = unwritable.join("recovery.key");
     let (ok, said) = run(
         &at,
@@ -262,8 +261,7 @@ fn a_founding_cut_short_after_its_vault_leaves_nothing_behind() {
         ],
         &[PHRASE, PHRASE],
     );
-    std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700))
-        .expect("writable again");
+    atomos_testkit::mode::set(&unwritable, 0o700).expect("writable again");
     assert!(!ok && said.contains("recovery.key"), "{said}");
     let left: Vec<_> = std::fs::read_dir(&at)
         .expect("readable")
@@ -292,11 +290,7 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     let (_parent, at) = named_directory("kept");
     // The keys directory made by hand, and a .gitignore that says it.
     std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
-    std::fs::set_permissions(
-        at.join("atomos.project.keys"),
-        std::fs::Permissions::from_mode(0o700),
-    )
-    .expect("the operator's alone");
+    atomos_testkit::mode::set(at.join("atomos.project.keys"), 0o700).expect("the operator's alone");
     let gitignore = "/atomos.project.keys/\n";
     std::fs::write(at.join(".gitignore"), gitignore).expect("written");
     let (ok, said) = run(

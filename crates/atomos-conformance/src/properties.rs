@@ -9,8 +9,8 @@
 //! why). So every block of `proptest!` opens with the testkit's one
 //! configuration, which keeps them beside the test's own file:
 //! `#![proptest_config(atomos_testkit::properties::configuration())]`, or
-//! `with_cases(n)` of the same module where the test runs another count
-//! than its tier's (§5d rule 34) -- in the testkit's own code, through
+//! `with_cases(n, why)` of the same module where the test runs another
+//! count than its tier's (§5d rule 34) -- in the testkit's own code, through
 //! `crate::properties`.
 //!
 //! [`RULE`] reads every Rust file of the crates but the tests' fixtures
@@ -45,8 +45,8 @@ const TESTKIT: &str = "crates/atomos-testkit/src/";
 /// What a finding says, after what it found.
 const INSTEAD: &str = "a property test's block opens with \
                        #![proptest_config(atomos_testkit::properties::configuration())], or \
-                       with_cases(n) of that module with why on the line above, which keeps \
-                       its failing cases beside it";
+                       with_cases(n, why) of that module, which keeps its failing cases \
+                       beside it";
 
 /// The inner attributes a macro's tokens open with, and the rest.
 struct Opening {
@@ -102,7 +102,7 @@ fn departure(span: Span, tokens: &TokenStream, module: &[&str]) -> Option<(Span,
         .collect();
     let expected = match words.last().map(String::as_str) {
         Some("configuration") => Some(0),
-        Some("with_cases") => Some(1),
+        Some("with_cases") => Some(2),
         _ => None,
     };
     let through = path.leading_colon.is_none()
@@ -356,8 +356,8 @@ pub(crate) const RULE: Rule = Rule {
                 "proptest! {\n    \
                  #![proptest_config(atomos_testkit::properties::configuration())]\n    \
                  #[test]\n    fn kept_cases_passer_tiered(x in 0..9_u8) {}\n}\n\
-                 proptest::proptest! {\n    // Fewer: each case boots nothing, but reads a lot.\n    \
-                 #![proptest_config(atomos_testkit::properties::with_cases(16))]\n    \
+                 proptest::proptest! {\n    \
+                 #![proptest_config(atomos_testkit::properties::with_cases(16, \"fewer: each case boots nothing, but reads a lot\"))]\n    \
                  #[test]\n    fn kept_cases_passer_counted(x in 0..9_u8) {}\n}\n\
                  const SAID: &str = \"proptest! {}\";\nprop_compose! { fn made()(x in 0..9_u8) -> u8 { x } }\n",
             ),

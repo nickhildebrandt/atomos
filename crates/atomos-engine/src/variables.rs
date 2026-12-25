@@ -94,8 +94,8 @@ pub enum Error {
     /// A file a variable reads could not be read.
     #[error(
         "the variable {name:?} reads {path}, which cannot be read: {because}\n  \
-         expected: a file beside the configuration, or an absolute path\n  \
-         it is read on the build machine, before anything is built (§14b)"
+       expected: a file beside the configuration, or an absolute path\n  \
+       it is read on the build machine, before anything is built (§14b)"
     )]
     Unreadable {
         /// The variable.
@@ -109,8 +109,8 @@ pub enum Error {
     /// A command could not be started.
     #[error(
         "the variable {name:?} runs {argv}, which could not be started: {because}\n  \
-         expected: a program at that exact path, since §15.7 forbids a PATH lookup\n  \
-         check the path, or install what it names"
+       expected: a program at that exact path, since §15.7 forbids a PATH lookup\n  \
+       check the path, or install what it names"
     )]
     Unstartable {
         /// The variable.
@@ -124,8 +124,8 @@ pub enum Error {
     /// A command was to run in a directory that is not one.
     #[error(
         "the variable {name:?} runs in {directory}, which is not a directory\n  \
-         a command runs in the configuration's own directory unless `working_directory` \
-         names another"
+       a command runs in the configuration's own directory unless `working_directory` \
+       names another"
     )]
     Nowhere {
         /// The variable.
@@ -137,10 +137,10 @@ pub enum Error {
     /// A command took longer than its variable gave it.
     #[error(
         "the variable {name:?} runs {argv}, which had not finished after {seconds} seconds \
-         and was stopped\n  \
-         a command that needs longer says so with `timeout:` on the variable -- `5min`, or \
-         `unlimited` for no limit; one that waits on a network or a person belongs before the \
-         build, writing a file the variable reads"
+       and was stopped\n  \
+       a command that needs longer says so with `timeout:` on the variable -- `5min`, or \
+       `unlimited` for no limit; one that waits on a network or a person belongs before the \
+       build, writing a file the variable reads"
     )]
     Slow {
         /// The variable.
@@ -154,8 +154,8 @@ pub enum Error {
     /// A command ran and failed.
     #[error(
         "the variable {name:?} ran {argv}, which failed: {status}\n  \
-         it said: {said}\n  \
-         a variable is resolved before anything is built, so nothing was built"
+       it said: {said}\n  \
+       a variable is resolved before anything is built, so nothing was built"
     )]
     Refused {
         /// The variable.
@@ -171,7 +171,7 @@ pub enum Error {
     /// Output that was asked to be read as YAML and is not.
     #[error(
         "the variable {name:?} reads what {from} gave as YAML, and it is not: {why}\n  \
-         `parse: yaml` reads YAML and JSON; for text, leave it out"
+       `parse: yaml` reads YAML and JSON; for text, leave it out"
     )]
     Unparsable {
         /// The variable.
@@ -185,8 +185,8 @@ pub enum Error {
     /// More than any value a configuration holds.
     #[error(
         "the variable {name:?} reads {from}, which gave more than {} MiB. A value a \
-         configuration holds is a version, a list, a table; this is not one, and reading on \
-         would hold whatever it gives",
+       configuration holds is a version, a list, a table; this is not one, and reading on \
+       would hold whatever it gives",
         LARGEST >> 20
     )]
     TooMuch {
@@ -461,6 +461,10 @@ fn heard_by(
 ) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut output: [Option<Vec<u8>>; 2] = [None, None];
     while output.iter().any(Option::is_none) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "both pipes are read until the program's own deadline, which its caller set, or without one"
+        )]
         let (which, bytes) = match deadline {
             Some(deadline) => heard
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
@@ -543,6 +547,10 @@ fn waited(
 
 /// Run one command and take what it printed, given this long -- or, with
 /// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a variable's command is the engine's own child, bounded by the variable's own timeout, which its configuration gives (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ran_within(
     name: &str,
     argv: &[String],
@@ -698,32 +706,43 @@ mod tests {
                 .expect("an eventfd"),
         ));
         let heard = super::read_both(&mut child, &too_much);
-        let _ = child.wait();
+        let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
         assert_eq!(
             super::heard_by(&heard, None),
             Some((Vec::new(), Vec::new()))
         );
     }
 
+    /// What [`ran_within`] answered for `argv` given `patience`, run on a
+    /// thread of its own and waited for within [`Timeout::Answer`]: a
+    /// liveness bound (§5d rule 45), which a command that is never stopped
+    /// -- one that would never end on its own -- fails rather than hangs.
+    fn answered(argv: &[&str], patience: Duration) -> Result<String, Error> {
+        let argv: Vec<String> = argv.iter().map(|&argument| argument.to_owned()).collect();
+        let (answer, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = answer.send(ran_within("release", &argv, Path::new("/"), Some(patience)));
+        });
+        atomos_testkit::waited::received(&heard, Timeout::Answer)
+            .expect("the command was stopped rather than waited for")
+    }
+
+    /// Partition: a command that never ends on its own, given 200 ms. Oracle:
+    /// [`ran_within`]'s contract -- a command past its patience is stopped
+    /// with its group and said to be slow. The command would never end, so
+    /// that an answer at all says it was stopped, by the cause the error
+    /// names; the clock bounds only the wait for the answer (a liveness
+    /// bound, §5d rule 45), never how soon it came.
     #[test]
     fn a_command_that_does_not_finish_is_stopped_and_named() {
-        let started = std::time::Instant::now();
-        let Err(error) = ran_within(
-            "release",
-            &["/usr/bin/sleep".to_owned(), "30".to_owned()],
-            Path::new("/"),
-            Some(Duration::from_millis(200)),
-        ) else {
-            panic!("thirty seconds is past two hundred milliseconds");
+        let Err(error) = answered(&["/usr/bin/sleep", "infinity"], Duration::from_millis(200))
+        else {
+            panic!("a command that never ends is past two hundred milliseconds");
         };
         assert!(
             matches!(error, Error::Slow { .. }),
             "{}",
             atomos_error::said(&error)
-        );
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "and it was stopped rather than waited for"
         );
     }
 
@@ -769,20 +788,17 @@ mod tests {
         );
     }
 
+    /// Partition: a command that ends at once, leaving a helper that holds
+    /// its output open and never ends on its own. Oracle: [`ran_within`]'s
+    /// contract -- the patience bounds the output as well as the command,
+    /// and what the command started is stopped with it. An answer at all
+    /// says the helper was stopped; the clock bounds only the wait for the
+    /// answer (a liveness bound, §5d rule 45).
     #[test]
     fn a_helper_that_holds_the_output_open_is_stopped_with_the_command() {
-        // The command ends at once; what it left in the background keeps its
-        // output open for half a minute, and the bound is on that too.
-        let started = std::time::Instant::now();
-        let Err(error) = ran_within(
-            "release",
-            &[
-                "/usr/bin/sh".to_owned(),
-                "-c".to_owned(),
-                "/usr/bin/sleep 30 & echo 1.0".to_owned(),
-            ],
-            Path::new("/"),
-            Some(Duration::from_millis(300)),
+        let Err(error) = answered(
+            &["/usr/bin/sh", "-c", "/usr/bin/sleep infinity & echo 1.0"],
+            Duration::from_millis(300),
         ) else {
             panic!("its output was not finished within the bound");
         };
@@ -791,13 +807,17 @@ mod tests {
             "{}",
             atomos_error::said(&error)
         );
-        assert!(
-            started.elapsed() < Duration::from_secs(10),
-            "{}",
-            atomos_error::said(&error)
-        );
     }
 
+    /// State transition of a command's group: the command ends, and what it
+    /// left in the background -- a helper that would never end on its own --
+    /// is ended with the group. Oracle: [`ran_within`]'s contract, nothing a
+    /// command started outlives it, said by the kernel as the helper's end
+    /// of a named pipe hung up. The command's patience is a liveness bound
+    /// (§5d rule 45), [`Timeout::Start`], which no delay of a loaded machine
+    /// reaches before the shell has run; the hang-up is waited for within
+    /// [`Timeout::Answer`], and comes from the group's end alone, since the
+    /// helper never ends by itself.
     #[test]
     fn what_a_command_started_does_not_outlive_it() {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -824,12 +844,12 @@ mod tests {
                 "/usr/bin/sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "exec 3>{}; /usr/bin/sleep 30 >/dev/null 2>&1 & echo 1.0",
+                    "exec 3>{}; /usr/bin/sleep infinity >/dev/null 2>&1 & echo 1.0",
                     held.display()
                 ),
             ],
             Path::new("/"),
-            Some(Duration::from_secs(10)),
+            Some(Timeout::Start.duration()),
         )
         .expect("the command itself finished");
         assert_eq!(said.trim(), "1.0");
@@ -854,7 +874,7 @@ mod tests {
                 "/usr/bin/sh".to_owned(),
                 "-c".to_owned(),
                 "/usr/bin/yes x | /usr/bin/head -c 1000000; \
-                 /usr/bin/yes y | /usr/bin/head -c 1000000 >&2"
+               /usr/bin/yes y | /usr/bin/head -c 1000000 >&2"
                     .to_owned(),
             ],
             Path::new("/"),

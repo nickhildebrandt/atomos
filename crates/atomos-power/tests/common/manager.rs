@@ -142,8 +142,7 @@ impl Manager {
 
     /// The next call it was made, within a test's wait for an answer.
     pub(crate) fn called(&self) -> Called {
-        self.calls
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&self.calls, Timeout::Answer)
             .unwrap_or_else(|error| panic!("no call came: {}", atomos_error::said(&error)))
     }
 }

@@ -70,7 +70,7 @@ fn wanted(sources: &[String], cache: &Path, content: &[u8]) -> Wanted {
 /// a build has its file, have ended and taken their names with them.
 fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
     let names = WatchFlags::DELETE | WatchFlags::MOVED_FROM | WatchFlags::MOVED_TO;
-    let _ = atomos_testkit::watched::until(cache, names, Timeout::Answer.duration(), || {
+    let _ = atomos_testkit::watched::until(cache, names, Timeout::Answer, || {
         !listed(cache).iter().any(|(name, _)| name.starts_with('.'))
     });
     listed(cache)
@@ -81,7 +81,7 @@ fn held(cache: &Path) -> Vec<(String, Vec<u8>)> {
 fn grown(path: &Path, least: u64, within: Timeout) -> bool {
     let directory = path.parent().expect("a directory");
     let writes = WatchFlags::MODIFY | WatchFlags::CREATE | WatchFlags::MOVED_TO;
-    atomos_testkit::watched::until(directory, writes, within.duration(), || {
+    atomos_testkit::watched::until(directory, writes, within, || {
         std::fs::metadata(path).map_or(0, |metadata| metadata.len()) >= least
     })
 }
@@ -839,10 +839,12 @@ fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
 }
 
 proptest! {
-    // Each case starts a host and fetches up to a dozen files over the
-    // loopback with two builds at once, some cut short and asked again: a
-    // tier's case count would take minutes for what two dozen cases cover.
-    #![proptest_config(atomos_testkit::properties::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        24,
+        "Each case starts a host and fetches up to a dozen files over the loopback with two \
+        builds at once, some cut short and asked again: a tier's case count would take \
+        minutes for what two dozen cases cover."
+    ))]
 
     /// Whatever the number of connections, the size from which files come
     /// in ranges, the transfers cut short or reset on the way, a host that
@@ -1313,9 +1315,8 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
         // Refused once, and waiting to ask again, as the fetcher says
         // before its pause.
         let again = format!("GET {url}: answered 503; asked again");
-        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
         assert!(
-            heard.awaited(|line| line == again, deadline),
+            heard.awaited(|line| line == again, Timeout::Answer),
             "never refused: {:?}",
             host.heard()
         );
@@ -1882,7 +1883,7 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         "the child wrote nothing"
     );
     child.kill().expect("killed");
-    let _ = child.wait().expect("ended");
+    let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     let partly = written();
     assert!(partly > 0 && partly < large.len() as u64, "{partly}");
     let lock = cache.path().join(format!(".{}.lock", one.sha256));

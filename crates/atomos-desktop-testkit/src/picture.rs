@@ -231,7 +231,7 @@ pub(crate) fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: I
         move |_| done.set(true)
     });
     window.queue_draw();
-    crate::main_loop::ran_until(deadline, || done.get());
+    crate::main_loop::ran_until_by(deadline, || done.get());
     clock.disconnect(handler);
     done.get()
 }
@@ -268,7 +268,7 @@ pub fn dialog_opened_within(dialog: &impl IsA<adw::Dialog>, bound: Duration) -> 
             .and_then(|window| GtkWindowExt::focus(&window))
             .is_some_and(|focus| focus == *dialog || focus.is_ancestor(dialog))
     };
-    crate::main_loop::ran_until(Instant::now() + bound, holds);
+    crate::main_loop::ran_until_by(Instant::now() + bound, holds);
     if holds() {
         Ok(())
     } else {
@@ -345,7 +345,7 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
         move |_| told.set(true)
     });
     widget.queue_draw();
-    crate::main_loop::ran_until(Instant::now() + bound, || told.get());
+    crate::main_loop::ran_until_by(Instant::now() + bound, || told.get());
     paintable.disconnect(handler);
     if told.get() {
         Ok(paintable)
@@ -596,7 +596,7 @@ fn kept(
         let directory = place.parent().unwrap_or_else(|| Path::new(""));
         std::fs::create_dir_all(directory).map_err(Unwritten::Directory)?;
         drawn.save_to_png(named("drawn")).map_err(Unwritten::Png)?;
-        std::fs::copy(reference, named("reference")).map_err(Unwritten::Copy)?;
+        atomos_testkit::mode::copied(reference, named("reference")).map_err(Unwritten::Copy)?;
         if let Some(difference) = difference {
             difference
                 .save_to_png(named("difference"))

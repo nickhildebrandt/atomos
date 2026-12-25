@@ -37,16 +37,17 @@ fn an_ssh_key() -> Vec<Want> {
 /// Write a private key where OpenSSH will read it, at the mode it insists on.
 fn at(directory: &Path, contents: &str) -> PathBuf {
     use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
 
     let path = directory.join("key");
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&path)
-        .expect("a writable file");
+    let mut file = atomos_testkit::mode::creating(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true),
+        0o600,
+    )
+    .open(&path)
+    .expect("a writable file");
     file.write_all(contents.as_bytes()).expect("written");
     path
 }

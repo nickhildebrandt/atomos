@@ -20,7 +20,7 @@ use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::value::Value;
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
-use atomos_realtime::canary::{CHEEP, Watch};
+use atomos_realtime::canary::Watch;
 use atomos_realtime::grant::{ORDINARY, granted};
 use atomos_realtime::held::Threads;
 use atomos_realtime::service::{self, Bounds, INTERFACE, NAME, PATH, Settings};
@@ -193,7 +193,7 @@ fn served_within(
             (ended, String::from_utf8(journal).expect("text"))
         });
         // Its name is its own before it is asked anything.
-        let _ = readied.recv_timeout(Timeout::Start.duration());
+        let _ = atomos_testkit::waited::received(&readied, Timeout::Start);
         let drove = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driven(bus)));
         bus.stop();
         let ended = serving.join().expect("the service's thread");
@@ -934,9 +934,8 @@ impl Told {
     /// first -- until the go or the stop is said.
     fn heard(&self) {
         let said = self.said.lock().expect("the word");
-        let (_said, waited) = self
-            .heard
-            .wait_timeout_while(said, Timeout::Start.duration(), |()| {
+        let (_said, waited) =
+            atomos_testkit::waited::notified(&self.heard, said, Timeout::Start, |()| {
                 // Ordering: Acquire -- pairs with the Release stores of `go` and `stop`; the
                 // flags publish no data, the thread reading nothing the test wrote.
                 !self.go.load(Ordering::Acquire) && !self.stop.load(Ordering::Acquire)
@@ -1278,12 +1277,12 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         let counted = || (switches(canary), switches(watchdog));
         // Nothing held: both wait with no timer, each on a word of its
         // own, neither has read the clock since the start, and neither is
-        // woken in 60 s.
+        // woken within a start's timeout (60 s).
         waiting_with_no_timer(&[canary, watchdog]);
         assert_eq!(woken.try_recv(), Err(mpsc::TryRecvError::Empty));
         let resting = counted();
         assert_eq!(
-            woken.recv_timeout(Duration::from_secs(60)),
+            atomos_testkit::waited::received(&woken, Timeout::Start),
             Err(mpsc::RecvTimeoutError::Timeout)
         );
         assert_eq!(counted(), resting);
@@ -1302,7 +1301,7 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         );
         let mut read = (0, 0);
         while read.0 < 2 || read.1 < 2 {
-            match woken.recv_timeout(Timeout::Answer.duration()) {
+            match atomos_testkit::waited::received(&woken, Timeout::Answer) {
                 Ok("canary") => read.0 += 1,
                 Ok(_) => read.1 += 1,
                 Err(never) => panic!(
@@ -1318,15 +1317,16 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         );
         // The holder killed: its pidfd says it ended, the watchdog's next
         // look takes both off duty, and both wait with no timer again;
-        // neither is woken in the four cheeps' time after.
+        // neither is woken within an answer's timeout after, the time of
+        // many cheeps.
         holder.kill().expect("killed");
-        holder.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut holder, Timeout::Answer).expect("reaped");
         waiting_with_no_timer(&[canary, watchdog]);
         let read_before: Vec<&str> = woken.try_iter().collect();
         assert!(read_before.contains(&"watchdog"), "{read_before:?}");
         let rested = counted();
         assert_eq!(
-            woken.recv_timeout(CHEEP * 4),
+            atomos_testkit::waited::received(&woken, Timeout::Answer),
             Err(mpsc::RecvTimeoutError::Timeout)
         );
         assert_eq!(counted(), rested);

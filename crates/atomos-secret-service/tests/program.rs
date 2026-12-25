@@ -35,6 +35,8 @@ use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
 use atomos_testkit::peers::own_uid;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::{
     Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, connected, item_properties, object_paths,
@@ -197,9 +199,7 @@ impl Provider {
 
     /// The exit code, once its bus went.
     fn ended(&self) -> u8 {
-        self.ended
-            .recv_timeout(PATIENCE)
-            .expect("the provider ends")
+        waited::received(&self.ended, Timeout::Answer).expect("the provider ends")
     }
 }
 
@@ -962,11 +962,7 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
-    std::fs::set_permissions(
-        base.join("data/key"),
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )
-    .expect("the person's alone");
+    atomos_testkit::mode::set(base.join("data/key"), 0o600).expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
     assert!(started(&unbussed).contains("is no secret store of the provider's"));
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");

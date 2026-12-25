@@ -183,8 +183,7 @@ impl Mock {
             named.send(()).expect("told");
             state.serve(&mut connection);
         });
-        told.recv_timeout(PATIENCE)
-            .expect("the mock holds org.bluez");
+        atomos_testkit::waited::received(&told, Timeout::Answer).expect("the mock holds org.bluez");
         Self {
             thread: Some(thread),
             address: bus.address().to_owned(),

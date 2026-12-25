@@ -152,7 +152,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
                     .take()
                     .expect("its input")
                     .write_all(line.as_bytes())?;
-                sed.wait_with_output()
+                atomos_testkit::run::finished(sed, atomos_testkit::timeout::Timeout::Answer)
             })
             .expect("sed runs");
         let changed = String::from_utf8(out.stdout).expect("text");

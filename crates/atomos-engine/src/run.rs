@@ -256,14 +256,14 @@ pub struct Report {
 impl Report {
     /// What a step noted, taken out of the image, after what the steps before
     /// it noted.
-    fn noted(&mut self, noted: Vec<Built>) {
+    fn noted(&mut self, (noted, implied): (Vec<Built>, Vec<Implied>)) {
         for built in noted {
             self.built.retain(|noted| {
                 (&noted.name, &noted.architecture) != (&built.name, &built.architecture)
             });
             self.built.push(built);
         }
-        self.implied.extend(image.take_implied());
+        self.implied.extend(implied);
     }
 }
 
@@ -1042,6 +1042,22 @@ fn unrecorded(step: &Step, module: ModuleId) -> impl FnOnce(Unrecorded) -> Error
     move |Unrecorded| Error::Unrecorded { module, declared }
 }
 
+/// The packages a step's layer built and the ones it implied, taken from
+/// `record`, so that what the next step's layer notes is the next step's.
+fn built_and_implied(
+    record: &Record,
+    image: &mut Rootfs,
+    step: &Step,
+    module: ModuleId,
+) -> Result<(Vec<Built>, Vec<Implied>), Error> {
+    Ok((
+        record.take_built(image).map_err(unrecorded(step, module))?,
+        record
+            .take_implied(image)
+            .map_err(unrecorded(step, module))?,
+    ))
+}
+
 /// What a step that ran changed -- all of it, and what its module wrote itself
 /// -- once the step is held to every rule a step is: no package's unit written
 /// over (§12a), one writer per file (§11c), and what it declared it touches
@@ -1306,7 +1322,7 @@ pub fn watched(
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
             report.wrote.push(by_module);
-            report.noted(record.take_built(image).map_err(unrecorded(step, module))?);
+            report.noted(built_and_implied(&record, image, step, module)?);
             let summary = &step.summary;
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
@@ -1346,7 +1362,7 @@ pub fn watched(
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
-        report.noted(record.take_built(image).map_err(unrecorded(step, module))?);
+        report.noted(built_and_implied(&record, image, step, module)?);
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
         let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
@@ -1489,11 +1505,15 @@ mod tests {
             sources: &[],
             declared: &BTreeMap::new(),
         };
+        // Ordering: Relaxed -- a mark that publishes no data, read on the thread that made
+        // it, before anything borrowed `watched`.
         assert!(!watched.used.load(Ordering::Relaxed));
         let built = facility
             .build(&recipe, &commands, &BTreeMap::new())
             .expect("built");
         assert!(built.entries().is_empty());
+        // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+        // thread, or on one that borrowed `watched` and so ended before `build` returned.
         assert!(
             !watched.used.load(Ordering::Relaxed),
             "no program of the step's ran over the image"
@@ -2040,7 +2060,6 @@ mod tests {
 
     #[test]
     fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
-        use std::os::unix::fs::PermissionsExt;
         let catalogue = catalogue();
         let fetch =
             |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
@@ -2088,11 +2107,9 @@ mod tests {
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
-        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500))
-            .expect("closed");
+        atomos_testkit::mode::set(&archives, 0o500).expect("closed");
         let said = refused(&Keeping(at.to_path_buf()), wanted());
-        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
-            .expect("open again");
+        atomos_testkit::mode::set(&archives, 0o700).expect("open again");
         assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
     }
 

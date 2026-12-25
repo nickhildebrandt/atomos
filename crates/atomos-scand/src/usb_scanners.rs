@@ -302,6 +302,10 @@ impl UsbScanners {
             Probe::Not => None,
             Probe::Asking => {
                 let plug = attached.plug();
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the question whether the scanner scans is waited for within ANSWERED_WITHIN, the most the daemon's own question takes"
+                )]
                 let (known, _) = self
                     .answered
                     .wait_timeout_while(locked(&self.known), ANSWERED_WITHIN, |known| {
@@ -371,6 +375,10 @@ impl UsbScanners {
     /// person runs by hand meets the bound. The lock is let go while it
     /// waits, so that the other plugs' calls go on, and a call of this plug
     /// that claimed meanwhile is shared.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a scanner's interface let go by its other holder, waited for until the service's let-go bound"
+    )]
     fn links(&self, attached: &Attached, first: bool) -> Result<Arc<atomos_https::Links>, Errno> {
         let plug = attached.plug();
         let until = Instant::now() + LET_GO_WITHIN;
@@ -464,14 +472,13 @@ mod tests {
         /// What it went through once `reached` holds of it, waited for
         /// within [`Timeout::Answer`].
         fn reached(&self, reached: impl Fn(&Went) -> bool) -> MutexGuard<'_, Went> {
-            let (went, waited) = self
-                .changed
-                .wait_timeout_while(
-                    self.went.lock().expect("the device"),
-                    Timeout::Answer.duration(),
-                    |went| !reached(went),
-                )
-                .expect("the device");
+            let (went, waited) = atomos_testkit::waited::notified(
+                &self.changed,
+                self.went.lock().expect("the device"),
+                Timeout::Answer,
+                |went| !reached(went),
+            )
+            .expect("the device");
             assert!(!waited.timed_out(), "{went:?}");
             went
         }

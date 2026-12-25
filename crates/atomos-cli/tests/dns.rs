@@ -36,7 +36,7 @@ fn asked_of_atomos(arguments: &[&str]) -> Output {
 }
 
 /// What `atomos dns why` answered, held to have succeeded.
-fn answered(arguments: &[&str]) -> String {
+fn answered_by_atomos(arguments: &[&str]) -> String {
     let out = asked_of_atomos(arguments);
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
@@ -50,7 +50,7 @@ fn answered(arguments: &[&str]) -> String {
 #[test]
 fn a_name_below_the_instance_s_domain_is_never_refused_and_said_why() {
     let gateway = format!("{OFFICE}/gw01.atomos.yaml");
-    let stdout = answered(&["dns", "why", "WWW.Office.Example.com.", &gateway]);
+    let stdout = answered_by_atomos(&["dns", "why", "WWW.Office.Example.com.", &gateway]);
     assert!(
         stdout.contains("www.office.example.com on gw01"),
         "{stdout}"
@@ -65,7 +65,7 @@ fn a_name_below_the_instance_s_domain_is_never_refused_and_said_why() {
 
 #[test]
 fn a_machine_that_asks_no_resolver_upstream_refuses_nothing_as_a_threat() {
-    let stdout = answered(&[
+    let stdout = answered_by_atomos(&[
         "dns",
         "why",
         "c2.example.net",
@@ -84,7 +84,8 @@ fn a_machine_that_asks_no_resolver_upstream_refuses_nothing_as_a_threat() {
 fn office_with(project: &str, dns: &str) -> tempfile::TempDir {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     for file in ["files.atomos.yaml", "motd"] {
-        std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file)).expect("copied");
+        atomos_testkit::mode::copied(Path::new(OFFICE).join(file), directory.path().join(file))
+            .expect("copied");
     }
     let office = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
         .expect("the project");
@@ -133,7 +134,7 @@ fn a_name_let_through_for_every_client_is_said_with_its_reason_and_line() {
     );
     let file = directory.path().join("gw01.atomos.yaml");
     let line = line_of(&file, "    - name: vendor.example.net");
-    let stdout = answered(&[
+    let stdout = answered_by_atomos(&[
         "dns",
         "why",
         "files.vendor.example.net",
@@ -164,7 +165,7 @@ fn a_name_the_project_lets_through_is_said_with_the_project_s_line() {
     );
     let project = directory.path().join("atomos.project.yaml");
     let line = line_of(&project, "    - name: calendar.example.net");
-    let stdout = answered(&[
+    let stdout = answered_by_atomos(&[
         "dns",
         "why",
         "www.calendar.example.net",
@@ -199,7 +200,7 @@ fn a_project_that_takes_no_feed_of_names_refuses_nothing_as_a_threat_and_says_wh
     // Where the list is written: its first feed's line.
     let project = directory.path().join("atomos.project.yaml");
     let line = line_of(&project, "  - feed: drop");
-    let stdout = answered(&[
+    let stdout = answered_by_atomos(&[
         "dns",
         "why",
         "c2.example.net",

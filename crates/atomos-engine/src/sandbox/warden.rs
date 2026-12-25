@@ -718,7 +718,6 @@ mod tests {
 
     #[test]
     fn a_tree_this_process_may_not_change_is_refused_as_such() {
-        use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-removed-")
             .tempdir()
@@ -734,9 +733,9 @@ mod tests {
             } else {
                 std::fs::create_dir(shut.join("inside")).expect("a directory");
             }
-            std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o500)).expect("shut");
+            atomos_testkit::mode::set(&shut, 0o500).expect("shut");
             let refused = removed(&tree);
-            std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).expect("open");
+            atomos_testkit::mode::set(&shut, 0o700).expect("open");
             assert_eq!(
                 refused.expect_err(inside).kind(),
                 std::io::ErrorKind::PermissionDenied,

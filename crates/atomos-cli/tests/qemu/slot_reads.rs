@@ -314,10 +314,12 @@ impl Told {
 /// `source` copied to `copy` as `cp -a --reflink=auto` copies: blocks
 /// shared on a file system that shares them.
 fn reflinked(source: &Path, copy: &Path) {
+    // A slot's image copied whole, where blocks are not shared: as long as a build.
     let ran = atomos_testkit::run::command("cp")
         .args(["-a", "--reflink=auto"])
         .arg(source)
         .arg(copy)
+        .timeout(Timeout::Build)
         .status()
         .expect("cp runs");
     assert!(
@@ -451,10 +453,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
         &here,
         &hardware,
     );
-    let said = plain(&machine.until(
-        &[END],
-        Timeout::Boot.duration() + Timeout::Scenario.duration(),
-    ));
+    let said = plain(&machine.until(&[END], Timeout::Acceptance));
     let seen = began.elapsed();
     drop(machine);
     std::fs::write(told.into.join(format!("boot-{round}.console")), &said).expect("the console");

@@ -201,8 +201,8 @@ impl fmt::Display for Kept {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "what is kept of a feed, {text:?}, is not `fetched <seconds>`, `since <seconds>`, `entries \
-     <count>`, and an optional `tag`, `modified`, `until <seconds>` and `ends <seconds>:<count> \
-     ...`"
+   <count>`, and an optional `tag`, `modified`, `until <seconds>` and `ends <seconds>:<count> \
+   ...`"
 )]
 pub struct Error {
     /// What it says, cut to 80 characters.
@@ -345,7 +345,7 @@ pub enum Refusal {
     /// More than twice the version kept, and than the feed usually lists.
     #[error(
         "{entries} entries where the version kept has {before}: more than the {bound} it may \
-         grow to at once"
+       grow to at once"
     )]
     Grown {
         /// How many it lists.
@@ -376,7 +376,7 @@ pub enum Refusal {
     /// version is kept.
     #[error(
         "{addresses} addresses where the version kept, or the feed's usual reach, holds \
-         {measure}: more than the {bound} it may widen to at once"
+       {measure}: more than the {bound} it may widen to at once"
     )]
     Widened {
         /// How many addresses it holds.
@@ -391,7 +391,7 @@ pub enum Refusal {
     /// [`SHRINKING`] per cent of its addresses.
     #[error(
         "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
-         than a quarter gone at once"
+       than a quarter gone at once"
     )]
     Shrunk {
         /// The set's name, `countries.at.de`.
@@ -405,7 +405,7 @@ pub enum Refusal {
     /// [`WIDENING`] times its addresses, or [`LEAST`]'s where that is more.
     #[error(
         "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
-         than the {bound} they may open to at once"
+       than the {bound} they may open to at once"
     )]
     Opened {
         /// The set's name, `countries.at.de`.
@@ -1115,7 +1115,7 @@ mod tests {
                 .to_string(),
             format!(
                 "{} addresses where the version kept, or the feed's usual reach, holds {}: more \
-                 than the {} it may widen to at once",
+               than the {} it may widen to at once",
                 (2_u64 << 25) + 1,
                 1_u64 << 25,
                 2_u64 << 25
@@ -1196,7 +1196,7 @@ mod tests {
                 .expect_err("refused")
                 .to_string(),
             "the networks of countries.de would hold 3702258432 addresses where they hold \
-             67108864: more than the 134217728 they may open to at once"
+           67108864: more than the 134217728 they may open to at once"
         );
         assert_eq!(
             resized("countries.at.de", u64::MAX, 0)
@@ -1204,7 +1204,7 @@ mod tests {
                 .to_string(),
             format!(
                 "the networks of countries.at.de would hold 0 addresses where they hold {}: more \
-                 than a quarter gone at once",
+               than a quarter gone at once",
                 u64::MAX
             )
         );

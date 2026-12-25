@@ -359,8 +359,7 @@ impl Host {
         let mut count = held.lock().unwrap_or_else(PoisonError::into_inner);
         *count += 1;
         told.notify_all();
-        let _ = told
-            .wait_timeout_while(count, Timeout::Answer.duration(), |count| *count < least)
+        let _ = crate::waited::notified(told, count, Timeout::Answer, |count| *count < least)
             .unwrap_or_else(PoisonError::into_inner);
     }
 
@@ -936,7 +935,11 @@ mod tests {
             "the first was its client's no more when the second was asked for"
         );
         drop(carrying.stdin.take());
-        assert!(carrying.wait().expect("cat ends").success());
+        assert!(
+            crate::run::reaped(&mut carrying, crate::timeout::Timeout::Answer)
+                .expect("cat ends")
+                .success()
+        );
         drop(second);
     }
 

@@ -62,6 +62,8 @@ atomos-error = { workspace = true }
 atomos-label-colour = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
+# The mode a test gives a file, through atomos_testkit::mode (§5d rule
+# 36).
 atomos-testkit = { workspace = true }
 # Any item the engine reads, written and read back.
 proptest = { workspace = true }

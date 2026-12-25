@@ -1021,7 +1021,8 @@ mod tests {
 
         let holder =
             std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a port of its own");
-        let taken = holder.local_addr().expect("its address").port();
+        let held = atomos_testkit::port::Port::of_datagrams(&holder).expect("its port");
+        let taken = held.number();
         let lo = Network {
             name: "lo".to_owned(),
             address: Ipv4Addr::LOCALHOST,

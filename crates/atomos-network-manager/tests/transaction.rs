@@ -195,7 +195,7 @@ fn a_lease_of_an_address_another_link_holds_is_refused() {
         ),
         Err(
             "the lease of uplink gives the address 192.168.10.1, which the link lan holds: no \
-             address is on two links"
+           address is on two links"
                 .to_owned()
         )
     );
@@ -388,7 +388,7 @@ fn tightening_is_published_and_waited_for_before_anything_comes_up() {
         waits[0],
         format!(
             "the firewall's writer has not acknowledged generation {barrier} within 5s: nothing \
-             is loosened and nothing new goes up until it does"
+           is loosened and nothing new goes up until it does"
         )
     );
     assert!(
@@ -546,7 +546,7 @@ fn loosening_comes_last_and_its_call_waits_for_the_firewall_s_writer() {
         advanced.said,
         [format!(
             "the firewall's writer has not acknowledged generation {loosened} within 5s: the \
-             firewall stays tighter than intended until it does"
+           firewall stays tighter than intended until it does"
         )]
     );
     assert_eq!(advanced.answered, Vec::<(u64, u64)>::new());
@@ -865,7 +865,7 @@ fn what_an_advance_committed_before_the_kernel_stopped_it_is_handed_on() {
     assert_eq!(
         atomos_error::said(&stopped),
         "an advance was stopped by the kernel: the route netlink socket failed: Input/output \
-         error (os error 5)"
+       error (os error 5)"
     );
 }
 
@@ -1261,7 +1261,7 @@ impl Watch {
             if !states.iter().any(|state| state.permits(from, to)) {
                 self.violations.push(format!(
                     "{when}: a flow from element {from} to lease {to} that each of {states:?} \
-                     forbids"
+                   forbids"
                 ));
             }
         }
@@ -1282,7 +1282,7 @@ impl Watch {
                 if !self.window.iter().any(|target| target.permits(from, to)) {
                     self.violations.push(format!(
                         "{when}: a flow from element {from} to lease {to} that every intended \
-                         state of {:?} forbids, the firewall holding {:?}",
+                       state of {:?} forbids, the firewall holding {:?}",
                         self.window, self.firewall
                     ));
                 }
@@ -1691,8 +1691,10 @@ fn run(steps: &[Step]) -> Vec<String> {
 }
 
 proptest! {
-    // A run is a few dozen passes over the tests' own kernel.
-    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        512,
+        "A run is a few dozen passes over the tests' own kernel."
+    ))]
 
     #[test]
     fn no_flow_both_states_forbid_is_ever_permitted(
@@ -1765,7 +1767,7 @@ fn the_property_holds_each_transaction_to_its_old_and_new_state() {
         watch.violations,
         [
             "now: a flow from element 1 to lease 0 that each of [Target { lease: Some(0), \
-          elements: {1} }, Target { lease: Some(0), elements: {1} }] forbids"
+        elements: {1} }, Target { lease: Some(0), elements: {1} }] forbids"
         ]
     );
     // Held to either state, it passes.

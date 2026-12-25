@@ -52,8 +52,10 @@ fn named_for(format: &str) -> (&str, &str) {
 /// The SHA-256 of a file, as `sha256sum` says; a file that is not there is
 /// said, never an empty digest.
 fn sha256_of(file: &Path) -> String {
+    // A whole image's digest: longer than an answer.
     let out = atomos_testkit::run::command("sha256sum")
         .arg(file)
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("sha256sum runs");
     assert!(
@@ -313,10 +315,12 @@ fn the_bill_s_packages_are_the_image_s(
     assert_eq!(formed, removed, "the tooling taken out formed the image");
     // The image's own list of its packages, which every claim that asked
     // dpkg asks (decision 0064): the system's packages of the bill.
+    // A file read out of the whole system image: longer than an answer.
     let list = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-cat"])
         .arg(system)
         .arg(atomos_config::expectations::PACKAGE_LIST.trim_start_matches('/'))
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("unsquashfs runs");
     assert!(
@@ -340,10 +344,12 @@ fn the_bill_s_packages_are_the_image_s(
     );
     // And not by the list alone, which the record writes too: the program
     // of each tool taken out is not in the system.
+    // The whole system image read for a listing: longer than an answer.
     let programs = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-lc"])
         .arg(system)
         .arg("usr/bin")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("unsquashfs runs");
     let programs = String::from_utf8_lossy(&programs.stdout);
@@ -506,12 +512,14 @@ fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
         .iter()
         .map(|(path, _)| path.trim_start_matches('/'))
         .filter(|path| !path.starts_with(&format!("{PROGRAMS}/")));
+    // The system image unpacked: as long as a build.
     let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-no-xattrs", "-quiet", "-match", "-d"])
         .arg(&unpacked)
         .arg(system)
         .arg(PROGRAMS)
         .args(elsewhere)
+        .timeout(atomos_testkit::timeout::Timeout::Build)
         .output()
         .expect("unsquashfs runs");
     assert!(
@@ -708,9 +716,22 @@ fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str)
     }
 }
 
+/// Where the steps of a build came from, as its record and its report say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Steps {
+    /// Each one run: a build into a cache of its own, nothing kept in it
+    /// ([`super::building::atomos_build`]).
+    Run,
+    /// Each one taken from the cache an earlier build of the same system
+    /// filled, linked in warm ([`super::slots::Updated::published_again`]):
+    /// builds of one cache share its steps (docs/build/cache.md).
+    Cached,
+}
+
 /// The record a build writes beside the image (§13) is about that image and
-/// what is in it, rather than about some build.
-pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
+/// what is in it, rather than about some build: every step of its plan, each
+/// one run or each one from the cache, as `steps_came` says.
+pub(crate) fn the_record_is_of_this_build(record: &str, said: &str, steps_came: Steps) {
     let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
     assert!(
         manifest.get("manifest").is_none(),
@@ -732,14 +753,20 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
     assert!(manifest.get("base").is_none(), "no base image (Q-375)");
 
     let steps = manifest["steps"].as_array().expect("a list of steps");
+    let cached = steps_came == Steps::Cached;
+    let (run, kept) = if cached {
+        (0, steps.len())
+    } else {
+        (steps.len(), 0)
+    };
     assert_eq!(
         report_line(said, "Steps"),
-        format!("{} run, 0 from the cache", steps.len()),
-        "every step of the plan, once, and each one run"
+        format!("{run} run, {kept} from the cache"),
+        "every step of the plan, once, and each one {steps_came:?}"
     );
     assert!(
-        steps.iter().all(|step| step["from_cache"] == false),
-        "nothing was kept, so nothing came from the cache"
+        steps.iter().all(|step| step["from_cache"] == cached),
+        "each step recorded as the report says it came: {steps_came:?}"
     );
     let packages = manifest["packages"].as_array().expect("a list of packages");
     for package in ["base-files", "systemd", "linux-image-amd64"] {

@@ -132,7 +132,8 @@ fn pair() -> (String, String) {
         private.as_bytes(),
     )
     .expect("written");
-    let public = public.wait_with_output().expect("it answers");
+    let public = atomos_testkit::run::finished(public, atomos_testkit::timeout::Timeout::Answer)
+        .expect("it answers");
     let public = String::from_utf8(public.stdout)
         .expect("a key")
         .trim()

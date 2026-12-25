@@ -38,13 +38,18 @@ impl Shipped {
     }
 
     fn file(&self, path: &str, contents: &[u8], mode: u32) -> &Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
-        fs::write(&target, contents).expect("write the file");
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+        if mode & 0o111 == 0 {
+            fs::write(&target, contents).expect("write the file");
+            atomos_testkit::mode::set(&target, mode).expect("set the mode");
+        } else {
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            atomos_testkit::executable::write(&target, contents, mode);
+        }
         self
     }
 
@@ -447,15 +452,11 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
     // `site` is a link to the directory a release lives in. The tree below it
     // was always walked there; its top used to be copied as the link, which
     // put the tree's files below a link in the image.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let shipped = Shipped::new("tree-through-a-link");
     shipped.file("releases/42/index.html", b"<h1>", 0o644);
-    fs::set_permissions(
-        shipped.path().join("releases/42"),
-        fs::Permissions::from_mode(0o750),
-    )
-    .expect("a mode of the checkout's own");
+    atomos_testkit::mode::set(shipped.path().join("releases/42"), 0o750)
+        .expect("a mode of the checkout's own");
     shipped.link("site", "releases/42");
 
     let image = shipped.build(&copy(
@@ -508,16 +509,12 @@ fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
     // A tree declared private keeps its file names private too: its
     // directories take the declared mode as `chmod X` does, a search bit for
     // each read bit, whatever mode the checkout gave them.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let shipped = Shipped::new("tree-declared");
     shipped.file("keys/host/id", b"material", 0o644);
     for directory in ["keys", "keys/host"] {
-        fs::set_permissions(
-            shipped.path().join(directory),
-            fs::Permissions::from_mode(0o775),
-        )
-        .expect("a mode of the checkout's own");
+        atomos_testkit::mode::set(shipped.path().join(directory), 0o775)
+            .expect("a mode of the checkout's own");
     }
 
     let tree = |mode: &str| {

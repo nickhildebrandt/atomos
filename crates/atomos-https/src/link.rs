@@ -185,6 +185,10 @@ impl Links {
 
     /// A free link, ready for an exchange, by `deadline`: one that is
     /// ready taken before one that is first to be made so.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a free link is waited for until the exchange's own deadline, which its caller set, or without one"
+    )]
     fn take(&self, deadline: Option<Instant>) -> Result<Box<dyn Link>, std::io::Error> {
         let mut pool = self.locked();
         let held = loop {

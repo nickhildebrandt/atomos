@@ -1000,6 +1000,10 @@ impl Inner {
 
     /// One worker of `host`'s: a job at a time, while there are jobs and
     /// its host's number of connections has room for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the worker waits until the earliest queued job's pause has passed, a time the fetch keeps itself, or for a change before it"
+    )]
     fn work(self: &Arc<Self>, host: &str) {
         let mut working = Working {
             inner: self,
@@ -1524,6 +1528,10 @@ impl Inner {
     /// Wait for a change to the file `sha256`, which is pending: or, where
     /// neither it nor its host's queue moved for longer than one of their
     /// transfers may take, its end as stalled.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a pending file is waited for until it would have been quiet for longer than a transfer of it may take, the fetch's own bound on a stall"
+    )]
     fn waited<'s>(
         &'s self,
         mut state: MutexGuard<'s, State>,
@@ -1578,6 +1586,10 @@ impl Inner {
     fn paused(&self, asker: u64, attempt: u32, after: Option<Duration>) -> Option<Error> {
         let pause = self.pause(attempt, after);
         let state = self.lock();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the pause before the next attempt, the fetch's own backoff, ended early once the fetch stops"
+        )]
         let (state, _) = self
             .changed
             .wait_timeout_while(state, pause, |state| Self::stopped(state, asker).is_none())
@@ -1587,6 +1599,10 @@ impl Inner {
 
     /// [`Scheduler::transfers_ended_within`], from `state` held: a transfer
     /// can end only once the wait has let it go.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the transfers in flight waited for as each ends, within the scheduler's own bound"
+    )]
     fn transfers_ended(&self, state: MutexGuard<'_, State>, within: Duration) -> bool {
         let (state, _) = self
             .changed
@@ -1598,6 +1614,10 @@ impl Inner {
     /// A connection of `host`'s for fetcher `asker` to ask `url` over, one
     /// of the number the host is given, counted in flight until
     /// [`Inner::unslot`]: waited for while the host's queue moves.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a connection of the host's is waited for until its queue would have been quiet for longer than a transfer may take, the fetch's own bound on a stall"
+    )]
     fn slot(&self, asker: u64, host: &str, url: &str, limit: u64) -> Result<ureq::Agent, Error> {
         let budget = self.attempt_budget(limit);
         let mut state = self.lock();
@@ -2605,12 +2625,10 @@ mod tests {
             // In flight: its first byte written to its partial file, as
             // the kernel tells of each write in the file's directory.
             let writes = WatchFlags::CREATE | WatchFlags::MODIFY;
-            let streaming = atomos_testkit::watched::until(
-                directory.path(),
-                writes,
-                Timeout::Answer.duration(),
-                || std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() > 0),
-            );
+            let streaming =
+                atomos_testkit::watched::until(directory.path(), writes, Timeout::Answer, || {
+                    std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() > 0)
+                });
             assert!(
                 streaming,
                 "its first range never arrived: {:?}",

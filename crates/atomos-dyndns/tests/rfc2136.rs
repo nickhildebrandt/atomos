@@ -24,6 +24,7 @@ use atomos_dns::tcp;
 use atomos_dns::tsig::hmac_sha256;
 use atomos_dyndns::tsig::{self, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 const KEY_NAME: &str = "office-update.example.net";
@@ -81,7 +82,7 @@ fn serve_dns(
 /// A port on the loopback, and the one connection it takes.
 fn accepting() -> (u16, JoinHandle<TcpStream>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     let handle = std::thread::spawn(move || {
         // Accepted once a connection waits on the listener: its readiness,
         // within the bound, an event of the kernel's.
@@ -241,7 +242,7 @@ fn nsupdate(server: &Server, certificate: &str) -> std::process::Output {
             .as_bytes(),
         )
         .expect("its script");
-    child.wait_with_output().expect("nsupdate ends")
+    atomos_testkit::run::finished(child, Timeout::Answer).expect("nsupdate ends")
 }
 
 #[test]
@@ -777,7 +778,13 @@ fn a_primary_by_an_ipv6_address_alone_is_said_as_out_of_reach() {
         port: update::PORT,
     };
     let unseen = tls::Server::self_certified(HOST).expect("a certificate");
-    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), DOMAIN, 7) else {
+    let Err(error) = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        DOMAIN,
+        (7, now()),
+    ) else {
         panic!("a zone from a server with no IPv4 address");
     };
     assert!(
@@ -804,7 +811,13 @@ fn a_domain_no_message_carries_asks_the_primary_nothing() {
     };
     let unseen = tls::Server::self_certified(HOST).expect("a certificate");
     let domain = format!("{}.example.com", "a".repeat(64));
-    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), &domain, 8) else {
+    let Err(error) = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        &domain,
+        (8, now()),
+    ) else {
         panic!("a zone for a domain that is no name");
     };
     assert!(

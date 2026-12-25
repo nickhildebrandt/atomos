@@ -660,8 +660,7 @@ fn unlisted_folder() {
     let made = folder.join("Drafts");
     assert!(made.is_dir());
     let permitted = |mode| {
-        std::fs::set_permissions(&made, std::os::unix::fs::PermissionsExt::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(&made, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     std::fs::write(made.join("late.txt"), "late")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
