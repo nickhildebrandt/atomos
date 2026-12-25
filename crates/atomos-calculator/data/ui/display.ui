@@ -8,6 +8,23 @@
     <child>
       <object class="GtkBox">
         <child>
+          <!-- The marker of a result whose text is not its value (new in
+               the port, the owner's decision Q-601), shown while the
+               display shows such a result. -->
+          <object class="GtkLabel" id="approximate_marker">
+            <property name="label">≈</property>
+            <property name="valign">start</property>
+            <property name="visible">false</property>
+            <property name="tooltip-text" translatable="yes">Approximately</property>
+            <accessibility>
+              <property name="description" translatable="yes">Approximately</property>
+            </accessibility>
+            <style>
+              <class name="approximate-marker"/>
+            </style>
+          </object>
+        </child>
+        <child>
           <object class="GtkScrolledWindow" id="display_scrolled">
             <property name="hexpand">true</property>
             <property name="vscrollbar-policy">never</property>
@@ -43,6 +60,23 @@
                 <signal name="scroll" handler="scroll_cb" swapped="true"/>
               </object>
             </child>
+          </object>
+        </child>
+        <child>
+          <!-- Switches the result between its decimal and its fractions
+               (new in the port, Q-601): shown while the display shows a
+               result that offers more than one form; its tooltip and its
+               name say the form it switches to. -->
+          <object class="GtkButton" id="form_button">
+            <property name="valign">center</property>
+            <property name="focus-on-click">false</property>
+            <property name="visible">false</property>
+            <property name="icon-name">calculator-fraction-symbolic</property>
+            <property name="action-name">win.switch-form</property>
+            <style>
+              <class name="circular"/>
+              <class name="flat"/>
+            </style>
           </object>
         </child>
         <child>
