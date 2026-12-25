@@ -296,6 +296,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                 reasons: std::collections::BTreeMap::new(),
             },
             services: answered_on(),
+            hardware_configuration: atomos_hardware::fitness::Configuration::default(),
         }
     }
 }

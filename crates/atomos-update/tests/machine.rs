@@ -203,8 +203,16 @@ fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
             atomos_error::said(&unversioned)
         );
     }
+    // No image named, or one named empty: none.
+    for said in ["NAME=atomos\n", "NAME=atomos\nIMAGE_ID=\"\"\n"] {
+        machine.says(said);
+        assert!(matches!(updater.named(), Err(Error::Unnamed)), "{said:?}");
+    }
+    machine.says("NAME=atomos\nIMAGE_ID=\"gw01\"\n");
+    assert_eq!(updater.named().expect("named"), "gw01");
     std::fs::remove_file(machine.path(atomos_update::release::FILE)).expect("removed");
     assert!(matches!(updater.version(), Err(Error::Read { .. })));
+    assert!(matches!(updater.named(), Err(Error::Read { .. })));
     machine.write(atomos_update::settings::FILE, "colour blue\n");
     assert!(matches!(updater.settings(), Err(Error::Settings(_))));
     machine.write(atomos_update::administrators::FILE, "# nobody\n");
