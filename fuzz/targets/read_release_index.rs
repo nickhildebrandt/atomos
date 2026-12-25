@@ -7,6 +7,8 @@
 //! again, is the very text it was read from: each has one writing. An
 //! index read holds a recipe at least, and its date is one of its
 //! recipes' moments.
+//!
+//! Checksums: none.
 
 use atomos_release_index::{index, timestamp};
 

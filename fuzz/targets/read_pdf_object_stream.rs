@@ -18,6 +18,9 @@
 //! object streams the objects borrow, counted as allocated, are held of
 //! the reads' room, which they never draw past; every byte drawn comes
 //! back.
+//!
+//! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
+//! read, as PDF readers do.
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};

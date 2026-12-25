@@ -12,6 +12,8 @@
 //! error, and `CHECKS.txt` is the same bytes whichever statement comes
 //! first, names both, and is written exactly where the two are one tested
 //! package and one rebuild.
+//!
+//! Checksums: none.
 
 use atomos_ci::release::checks::{published, statement_name};
 use atomos_ci::release::compare::compare;

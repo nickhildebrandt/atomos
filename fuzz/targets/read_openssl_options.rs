@@ -14,6 +14,8 @@
 //!
 //! Its seed is OpenSSL 3.5.10's, configured with its recipe's switches on a
 //! build VM, a test holding it equal to the fixture.
+//!
+//! Checksums: none.
 
 use atomos_recipe::effective::{Format, Requested, differences};
 

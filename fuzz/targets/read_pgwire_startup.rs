@@ -5,6 +5,8 @@
 //! TLS or GSSAPI. Whatever the bytes are, the reader refuses them or reads a
 //! packet whose written form is exactly the input -- never a crash -- and
 //! the length it says before the packet is whole agrees with the packet.
+//!
+//! Checksums: none.
 
 use atomos_pgwire::startup::{self, Packet};
 

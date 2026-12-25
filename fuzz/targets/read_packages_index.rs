@@ -8,6 +8,8 @@
 //!
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! stanza of Debian's own index, two, and one cut short.
+//!
+//! Checksums: none.
 
 use atomos_debian::{packages, source};
 

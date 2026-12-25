@@ -4,6 +4,8 @@
 //! boundary): byte 0 chooses the model's order, 2 to 64, byte 1 its
 //! memory, 1 to 4 MiB; the rest is the coded stream, decoded for up to
 //! 50,000 symbols. Every symbol is a byte or the end, and it stops.
+//!
+//! Checksums: none.
 
 use atomos_archive_read::rar::harness;
 

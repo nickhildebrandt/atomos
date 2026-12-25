@@ -4,6 +4,9 @@
 //! size, label and names, any UUIDs and time. It refuses or writes; what it
 //! writes is pieces in order, none over another, all inside the partition, and
 //! every tree block and superblock carries the checksum of what is in it.
+//!
+//! Checksums: none: the input is what is written, whose CRC32C the target
+//! takes itself.
 
 /// The input, read front to back: eight bytes of size, sixty-four of UUIDs,
 /// eight of time, then the label and each subvolume's name, separated by a

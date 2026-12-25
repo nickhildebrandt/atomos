@@ -8,6 +8,8 @@
 //! The format has one writing of every store: what reads is written again
 //! as the very bytes it was read from, as long as the store says it is,
 //! and within every bound the reader holds.
+//!
+//! Checksums: none.
 
 use atomos_secret_service::store::{
     MOST_APPS, MOST_COLLECTIONS, MOST_ITEMS, Store,

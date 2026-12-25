@@ -1,0 +1,48 @@
+# The fuzz targets of formats that carry checksums whose targets do not
+# recompute them over their input yet (CONTRIBUTING §7, "A format that
+# carries checksums is fuzzed past them", learned from structure-aware
+# fuzzing; archreview-r28 R28-8). Each line: the target, then its debt's
+# last day and the roadmap row whose work ends it, then why. The target's
+# //! says which checksums in its paragraph `Checksums:`; the lint stage's
+# rule §7 checksummed formats (atomos-conformance) fails a target whose
+# record names checksums it does not recompute and is not here, and a row
+# whose target recomputes them, carries none or is gone: the list only
+# shrinks (C-LISTS-2).
+# Exceptions: each row admits a target that does not reach past its format's checksums.
+# kind: exceptions
+# columns:	target	why
+decode_bzip2	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_deflate	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_picture_png	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_rar4	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_rar5	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_rar_parts	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_xz	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+decode_zstd	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_brake_ledger	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_build_record	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_cluster_authorities	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_country_table	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_deb	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_dhcp4_datagram	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_edid	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_image	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_journal_entries	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_keyring	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_layer	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_ledger_checkpoint	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_openraster	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_openraster_png	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_picture_metadata	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_png	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_rar	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_rar_headers	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_recovery_key	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_tar	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_variables	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_vulnerability_feeds	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+read_zip	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+scan_secrets	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+serve_archive	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+verify_detached	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names
+verify_signed	until: 2027-03-24	row: M0.398	its target hands the reader the input as the fuzzer made it, which rarely passes the checksums its //! names

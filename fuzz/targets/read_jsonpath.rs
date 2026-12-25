@@ -8,6 +8,8 @@
 //! selection ends within the bound of work given it, in nodes or in the
 //! bound exceeded; and the Normalized Path of each node it selects, read
 //! back as a query, is a singular one that selects that node alone.
+//!
+//! Checksums: none.
 
 use atomos_jsonpath::{LONGEST_QUERY, Query};
 use serde_json::Value;

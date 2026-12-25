@@ -24,6 +24,10 @@
 //! tar as GNU tar writes it, bare and under each compression the reader
 //! reads, a gzip of one file, a ZIP as Python's `zipfile` writes it --
 //! folders, files and a link in each -- and a tar and a ZIP cut short.
+//!
+//! Checksums: the checksum of every tar header; each ZIP entry's CRC32; the
+//! CRC32 and the length that end a gzip member; bzip2's block and stream
+//! CRCs; xz's CRC32s and integrity check.
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};

@@ -23,6 +23,8 @@
 //! message's bytes, as many as there are left. A message that says it
 //! carries up to four descriptors is given as many pipes' ends, so that the
 //! Secret portal's back end hands its secret out.
+//!
+//! Checksums: none.
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;

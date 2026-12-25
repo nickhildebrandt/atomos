@@ -8,6 +8,8 @@
 //! element, attribute, text or comment beyond the bounds it was read
 //! under, and every element and every refusal is placed within the text,
 //! by a line and a column from one.
+//!
+//! Checksums: none.
 
 use atomos_xml::{Bounds, Element, Spaces};
 use atomos_yaml::Location;

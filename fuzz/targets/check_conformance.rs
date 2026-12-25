@@ -38,6 +38,8 @@
 //! token's place -- a blank line between two imports, a derive's column --
 //! is not what they make of it in a run; their unit tests and properties
 //! hold that, and this target that no input ends a rule.
+//!
+//! Checksums: none.
 
 use atomos_conformance::{Day, RULES, Tree, check, technology_register};
 

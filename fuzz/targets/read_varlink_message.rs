@@ -7,6 +7,8 @@
 //!
 //! What reads is written again and reads back as itself; a call's method
 //! splits into its interface and member.
+//!
+//! Checksums: none.
 
 use atomos_varlink::message::{Message, read, split};
 

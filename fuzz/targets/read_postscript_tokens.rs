@@ -12,6 +12,8 @@
 //! again without error or is stopped by the budget; and every kilobyte a
 //! lexer read is a unit of work spent, within the budget, so that the
 //! reading never outlasts it.
+//!
+//! Checksums: none.
 
 use atomos_budget::{Budget, Limits, Resource};
 use atomos_pdf_syntax::postscript::{Error, Lexer, Token};

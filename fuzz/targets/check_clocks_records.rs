@@ -16,6 +16,8 @@
 //! length byte and that many bytes; a number is one byte, signed, or `0x7f`
 //! and eight bytes little-endian; an array is a count byte (`% 16`) and as
 //! many numbers.
+//!
+//! Checksums: none.
 
 use atomos_clocks_model::Timestamp;
 use atomos_clocks_model::moment::Moment;

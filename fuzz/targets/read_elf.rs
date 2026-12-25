@@ -12,6 +12,8 @@
 //! first header says, names past their table, a hash table's chain that
 //! never ends, versions that name one another -- the reading ends in an
 //! answer or in a message, never in a panic.
+//!
+//! Checksums: none.
 
 /// One run: the input read as a program, and asked whether it is measured,
 /// how it is hardened, what it loads itself and what its symbols are --

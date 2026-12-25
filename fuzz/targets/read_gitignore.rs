@@ -19,6 +19,8 @@
 //!   patterns' asterisks combine, is the bound the reader promises;
 //! - a directory the rules ignore is excluded once descended into, and
 //!   everything below an excluded directory is ignored.
+//!
+//! Checksums: none.
 
 use atomos_text_editor_model::gitignore::{self, Ignores, MAXIMUM_FILE_LENGTH, MAXIMUM_PATTERNS};
 

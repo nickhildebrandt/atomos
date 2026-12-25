@@ -9,6 +9,8 @@
 //! code of 0 to 255 is mapped, its glyph's outline drawn and its text
 //! asked, and the program, where it cannot be read, is substituted --
 //! never a panic.
+//!
+//! Checksums: none.
 
 use std::sync::Arc;
 

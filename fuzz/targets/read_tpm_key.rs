@@ -12,6 +12,9 @@
 //!
 //! A kept key comes from its caller; `.pcrsig` from the ESP, which whoever
 //! holds the disk writes.
+//!
+//! Checksums: none: a kept key's private part carries the integrity HMAC
+//! of TPM 2.0, which only the TPM checks, when it loads the key.
 
 use atomos_tpm::key::KeyBlob;
 use atomos_tpm::policy::{PolicyKey, SignedPolicy};

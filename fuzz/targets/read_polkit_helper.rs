@@ -9,6 +9,8 @@
 //! held to the helper's bound; a message the helper escapes reads back as
 //! it was; and the lines, with an answer after each prompt, drive GNOME
 //! Shell's conversation, which ends at most once and is silent after.
+//!
+//! Checksums: none.
 
 use atomos_polkit_agent_model::conversation::{Conversation, Effect, Event};
 use atomos_polkit_agent_model::helper::{self, LINE_LIMIT, Lines, Said};

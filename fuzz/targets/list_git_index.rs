@@ -8,6 +8,8 @@
 //! they are refused, or each regular file of the index is named by an
 //! object and a path, and each object's bytes are no more than the answer
 //! held.
+//!
+//! Checksums: none.
 
 use atomos_ci::repository::{batch, staged};
 

@@ -7,6 +7,8 @@
 //! every parser boundary): read or refused, never a panic; a request read
 //! written again as the very line it was read from -- the grammar has one
 //! writing of each -- and read back as itself; a refusal said in words.
+//!
+//! Checksums: none.
 
 use atomos_config::schema::backup::Request;
 

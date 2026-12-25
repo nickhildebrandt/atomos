@@ -26,6 +26,8 @@
 //!   each reads or is refused, the Sound page shown after each has its own
 //!   keys, and every device's volume set to its own level reads as that
 //!   level again.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 

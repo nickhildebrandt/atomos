@@ -10,6 +10,8 @@
 //! entry of another shape, a soname that is a path --, the reading ends in
 //! the libraries or in a message, never in a panic, and never in an entry
 //! that names no library.
+//!
+//! Checksums: none.
 
 /// One run: the input read as a note's description.
 fn exercise(data: &[u8]) {

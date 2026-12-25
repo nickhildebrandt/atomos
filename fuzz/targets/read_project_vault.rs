@@ -7,6 +7,8 @@
 //! the project and may be anyone's; the reading ends in what it holds, or
 //! in an error. Opening it needs an administrator's key, which the property
 //! tests of its crate hold.
+//!
+//! Checksums: none.
 
 use atomos_vault::project;
 

@@ -11,6 +11,8 @@
 //! the list, whoever changes the checkout the assets. Whatever they are,
 //! each is read or refused, never a panic, and what is read keeps the
 //! reader's word.
+//!
+//! Checksums: none.
 
 use atomos_ci::deps::{licences, metadata, shipped};
 use atomos_ci::snapshot::{self, Kind};

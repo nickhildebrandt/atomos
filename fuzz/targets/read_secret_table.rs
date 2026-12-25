@@ -13,6 +13,8 @@
 //! the same table; a refusal names a line the text has. Its seeds are a
 //! table of each of the three settings with its header, a uuid in upper
 //! case, a secret listed twice, a line of four fields, and the empty table.
+//!
+//! Checksums: none.
 
 use atomos_keyring::secrets::{Table, read};
 

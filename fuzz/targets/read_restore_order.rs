@@ -7,6 +7,8 @@
 //! (section 7: every parser boundary): read or refused, never a panic; an
 //! order read written again as the very line it was read from, and read back
 //! as itself; the line the image carries the order's, without its pool.
+//!
+//! Checksums: none.
 
 use atomos_config::schema::backup::Order;
 

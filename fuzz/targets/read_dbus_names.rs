@@ -5,6 +5,8 @@
 //! and every match rule carries. Any text is read or refused as each of
 //! the five names and as a signature, never a panic; and what is read is
 //! written as its very text.
+//!
+//! Checksums: none.
 
 use atomos_dbus::names::{BusName, ErrorName, InterfaceName, MemberName, ObjectPath};
 use atomos_dbus::signature::Signature;

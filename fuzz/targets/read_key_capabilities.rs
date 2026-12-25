@@ -7,6 +7,8 @@
 //! a panic; one that reads names no key beyond `KEY_MAX`, holds at most
 //! twelve words of hexadecimal digits apart by single spaces, and is a
 //! keyboard exactly where it has every key from Escape to D.
+//!
+//! Checksums: none.
 
 use atomos_compositor::input::capabilities;
 

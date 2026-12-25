@@ -2,6 +2,8 @@
 
 //! The file the build writes for the time service, `/etc/atomos/time.yaml`,
 //! as the service reads it (decision 0207).
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

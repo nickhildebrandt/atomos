@@ -18,6 +18,8 @@
 //!
 //! The limits are the caller's own, which it sets as it likes; logind's
 //! records name what any process names in part -- a PAM service, a seat.
+//!
+//! Checksums: none.
 
 use atomos_peer::{logind, session};
 use atomos_realtime::grant::{self, MOST_REALTIME_TIME};

@@ -9,6 +9,8 @@
 //! panic; a list read written again as the very text it was read from, and
 //! read back as itself, each line as its own line; a bookmark only in a
 //! machine's.
+//!
+//! Checksums: none.
 
 use atomos_config::schema::backup::{List, Listed, Sender};
 

@@ -7,6 +7,9 @@
 //! certificate. Whoever holds the project's vault writes the entry; the
 //! reading ends in the authorities or in an error, and what it reads is
 //! written back as it was read.
+//!
+//! Checksums: the SHA-256 of the servers' authority's certificate, its PEM
+//! as the entry holds it, which the token in k3s's secure form names.
 
 use atomos_vault::authority::Cluster;
 

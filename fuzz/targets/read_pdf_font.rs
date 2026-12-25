@@ -15,6 +15,10 @@
 //! and of every single byte is read, mapped, its glyph drawn and its text
 //! asked, never a panic; a code is one to four of the bytes it was read
 //! from.
+//!
+//! Checksums: none: skrifa checks none of the checksums of the tables a
+//! TrueType or OpenType program carries, and a Flate stream is inflated
+//! raw, its zlib Adler-32 not read, as PDF readers do.
 
 use std::sync::Arc;
 

@@ -12,6 +12,8 @@
 //! `tables::expected` -- the oracle the protocols' crate holds its compiled
 //! tables to; as is each side file's typing of the arguments that name an
 //! enumeration, held to `attribution::expected`.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeMap;
 use std::path::Path;

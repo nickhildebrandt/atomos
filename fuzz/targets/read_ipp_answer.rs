@@ -7,6 +7,8 @@
 //! refusal; what is read holds what the readers promise -- an address for
 //! every security and authentication said, copies from one, a job's number
 //! from one.
+//!
+//! Checksums: none.
 
 use atomos_ipp::{job, printer};
 

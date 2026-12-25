@@ -7,6 +7,9 @@
 //! reads them -- never a crash -- and what it read, written again, is the
 //! very text it was read from: signed-note and tlog-checkpoint have one
 //! writing of each.
+//!
+//! Checksums: the first four bytes of the SHA-256 of a verifier key's name,
+//! type and key, which `key::read` holds to the identifier written.
 
 use atomos_ledger::{checkpoint, key, note};
 

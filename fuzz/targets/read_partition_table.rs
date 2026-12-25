@@ -16,6 +16,9 @@
 //! that keeps two CRC32s holding was ever found by the fuzzer). The
 //! sealing is this harness's, never the product's: a table is read only
 //! as its tool sealed it.
+//!
+//! Checksums: the CRC32 of the GPT header, over its 92 bytes with its own
+//! field nought, and the CRC32 of its entry array, recomputed by `sealed`.
 
 use atomos_image::gpt::{self, Kind, Partition};
 use atomos_image::sector;

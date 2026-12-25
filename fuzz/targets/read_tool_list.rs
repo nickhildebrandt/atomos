@@ -7,6 +7,8 @@
 //! the checkout writes it. Whatever it is, it is refused by its line, or
 //! every row says how it is installed and which stages need it, and the
 //! page written from it is written.
+//!
+//! Checksums: none.
 
 use atomos_ci::tools::{page, read};
 

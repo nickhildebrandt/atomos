@@ -8,6 +8,8 @@
 //! back as exactly the bytes it was read from, and its digest is the same
 //! when read again. A seed is a small system of packages, a module's
 //! resource and a file its owner ships and the resource writes.
+//!
+//! Checksums: none.
 
 use atomos_composition::Composition;
 

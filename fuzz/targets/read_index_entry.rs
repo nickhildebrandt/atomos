@@ -13,6 +13,8 @@
 //! versions answered reads back as the same versions. The seeds are an
 //! entry of three versions as cargo writes one, one of none, one of another
 //! layout, and one cut short in its record.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     let Ok(versions) = atomos_ci::snapshot::index::read(data) else {

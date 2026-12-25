@@ -7,6 +7,8 @@
 //! refusal at a line, never in a panic; declarations that resolve write
 //! databases the account databases' reader takes whole, each account read
 //! back with the id the resolution gave it.
+//!
+//! Checksums: none.
 
 /// One run: the input read as a sysusers.d(5) file, resolved, and its
 /// databases written and read back.

@@ -9,6 +9,8 @@
 //! The fuel is lower than a build's, so that one input is milliseconds and
 //! AFL gets through millions of them; the bounds on text and lists are the
 //! engine's own and hold at any fuel.
+//!
+//! Checksums: none.
 
 use atomos_jinja::{Environment, Value};
 

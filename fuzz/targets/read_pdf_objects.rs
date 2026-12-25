@@ -12,6 +12,8 @@
 //! object (sections 7.2.3 and 7.2.4); an inline image's dictionary,
 //! read as a document's content stream holds it, ends within the input
 //! and gives back every byte it held of the document's budget.
+//!
+//! Checksums: none.
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};

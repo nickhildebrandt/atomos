@@ -5,6 +5,8 @@
 //! (§7: every parser boundary). The reading ends in chunks or a refusal,
 //! never in a panic; chunks read are the bytes read, and each framed again
 //! is the chunk it was.
+//!
+//! Checksums: the CRC32 of each chunk's type and data.
 
 /// One run: the bytes read, and a framing read to its end held to them.
 fn exercise(data: &[u8]) {

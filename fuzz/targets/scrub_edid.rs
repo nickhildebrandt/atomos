@@ -6,6 +6,8 @@
 //! as long, its base block summing to nought, its serial nought and every
 //! serial-number descriptor's text `0`; one with a `DisplayID` extension,
 //! whose own serial is not read, is refused instead.
+//!
+//! Checksums: none: the base block's sum is not held to on reading.
 
 use atomos_hardware_harness::capture::edid::{BLOCK, DISPLAY_ID, read};
 

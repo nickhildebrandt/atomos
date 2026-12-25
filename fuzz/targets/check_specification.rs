@@ -9,6 +9,8 @@
 //! writes it. Whatever it is, the rules answer with findings, each in the
 //! book or in CONTRIBUTING, whose tables the cells are read against, and
 //! never stop.
+//!
+//! Checksums: none.
 
 use atomos_conformance::{RULES, Rule, Tree, check, specification};
 

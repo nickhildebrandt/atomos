@@ -2,6 +2,8 @@
 
 //! The time service's status record as `atomos-time status` reads it
 //! (decision 0207), from the file the synchronising process writes.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

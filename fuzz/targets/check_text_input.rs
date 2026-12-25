@@ -15,6 +15,8 @@
 //! text, its invalid UTF-8 replaced as the wire's string would have been
 //! refused; an input that is shorter reads zeros for the offsets. A text
 //! holding a NUL is none the wire delivers, and is not checked.
+//!
+//! Checksums: none.
 
 use atomos_wayland::quota::{INPUT_METHOD_TEXT_BYTES, SURROUNDING_TEXT_BYTES};
 use atomos_wayland::text_input::{Preedit, Surrounding};

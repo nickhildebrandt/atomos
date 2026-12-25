@@ -42,6 +42,8 @@
 //! now; what the detector and link-local addressing send is the card's, and
 //! link-local addressing claims only addresses of 169.254/16 that RFC 3927
 //! hands out.
+//!
+//! Checksums: none.
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;

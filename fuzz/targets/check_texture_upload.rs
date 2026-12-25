@@ -12,6 +12,8 @@
 //! The input is read as one byte for the format, the width and the height
 //! as little-endian `u32`s, then the stride and the length as little-endian
 //! `u64`s; an input that is shorter reads zeros for the rest.
+//!
+//! Checksums: none.
 
 use atomos_graphics::{Format, Misfit, Size, check_upload};
 

@@ -4228,6 +4228,7 @@ stage_affected() {
         test_step_record 0 "L1-L2 tests" "no crate has a test yet" cargo test --workspace --lib --bins --tests
         oracle_tests
         network_steps || { test_steps_end; return 1; }
+        feature_gated_steps || { test_steps_end; return 1; }
         test_steps_finish
         return 0
     fi
@@ -4241,6 +4242,7 @@ stage_affected() {
         cargo test "${AFFECTED_SELECTION[@]}"
     oracle_tests "${crates[@]}"
     network_steps "${crates[@]}" || { test_steps_end; return 1; }
+    feature_gated_steps "${crates[@]}" || { test_steps_end; return 1; }
     test_steps_finish
 }
 
@@ -4280,6 +4282,28 @@ network_steps() {
         done
         test_step_record --machine-network 1 "${words[0]}'s tests over the network" "they ran no test" \
             cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
+    done <<<"$listing"
+}
+
+# The steps of the feature-gated suite (§10, "A feature that gates tests
+# runs them in a named stage"): the test functions a feature of the product
+# compiles within a crate's library or programs -- atomos-wayland's harness
+# -- of the crates named, or of every crate where none is, a step a set of
+# features, built with them and run beside the others. Which they are is
+# the driver's, from each crate's module graph (`cargo xtask suites
+# feature-gated`, atomos_ci::suites). Fails, saying why, where the driver
+# cannot say them.
+feature_gated_steps() {
+    local listing words
+    if ! listing="$("$ATOMOS_CI_DRIVER" suites feature-gated "$@")"; then
+        fail "the feature-gated tests could not be read; the driver said why above"
+        action "cargo xtask suites feature-gated says why"
+        return 1
+    fi
+    while IFS=$'\t' read -r -a words; do
+        [ ${#words[@]} -ge 3 ] || continue
+        test_step_record 0 "${words[0]}'s tests with ${words[1]}" "they ran no test" \
+            cargo test -p "${words[0]}" --features "${words[1]}" "${words[@]:2}"
     done <<<"$listing"
 }
 
@@ -4558,8 +4582,10 @@ stage_mechanism() {
     # indexes, whole builds of plain packages, OpenZFS and the image
     # programs built for real, the publishers' feeds -- each crate's one
     # step beside the others, the targets the driver reads from cargo
-    # metadata (network_steps).
+    # metadata (network_steps); and the tests the product's features compile
+    # within a crate (feature_gated_steps).
     network_steps || { test_steps_end; return 1; }
+    feature_gated_steps || { test_steps_end; return 1; }
     test_steps_finish
 }
 
@@ -4849,6 +4875,46 @@ coverage_linked() {
         count=$((count + 1))
         mkdir -- "$1/debug/$count" && ln -- "$(realpath -- "$program")" "$1/debug/$count/" || return
     done <"$1/linked"
+}
+
+# The feature-gated units' tests measured into the run coverage_measure made
+# (CONTRIBUTING §10, "A feature that gates tests runs them in a named stage",
+# and §7: their lines are held to 100 % as every other line is): each unit
+# `cargo xtask suites feature-gated` lists -- a crate, the product's features
+# that compile tests within it, and what of it holds them -- built in the
+# same build directory $3 with its features, its programs linked beside the
+# workspace's in the run's directory $4 (coverage_linked), and its tests run
+# with the rest of the arguments, their profiles beside the workspace's, so
+# that one report reads both: a line the feature compiles is measured, and a
+# line both builds compile counts what either reached.
+coverage_measure_features() {
+    local step="$1" workspace="$2" build="$3" run="$4"
+    shift 4
+    local listing
+    if ! listing="$(cd -- "$workspace" && "$ATOMOS_CI_DRIVER" suites feature-gated)"; then
+        printf 'the feature-gated tests could not be read; the driver said why above\n'
+        return 1
+    fi
+    (
+        cd -- "$workspace" || exit
+        export CARGO_TARGET_DIR="$build"
+        shown="$(cargo llvm-cov show-env --export-prefix)" || exit
+        eval "$shown"
+        export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
+        while IFS=$'\t' read -r -a words; do
+            [ ${#words[@]} -ge 3 ] || continue
+            export LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw"
+            cargo test -p "${words[0]}" --features "${words[1]}" "${words[@]:2}" --no-run \
+                --message-format=json-render-diagnostics >"$run/messages-feature.json" || exit
+            coverage_linked "$run" "$run/messages-feature.json" || exit
+            export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
+            bounded_test_run "$step" "$run/tests-feature.log" \
+                cargo test -p "${words[0]}" --features "${words[1]}" "${words[@]:2}" -- "$@"
+            status=$?
+            cat -- "$run/tests-feature.log"
+            [ "$status" -eq 0 ] || exit "$status"
+        done <<<"$listing"
+    )
 }
 
 # The runs of COVERAGE_ORACLES' groups, into COVERAGE_ORACLE_RUNS, each
@@ -5393,6 +5459,11 @@ stage_coverage() {
     local run="$build/measured"
     if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run failed"
+        rm -f "$measured" "$lcov"
+        return
+    fi
+    if ! coverage_measure_features "coverage's feature-gated tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >>"$measured" 2>&1; then
+        coverage_run_failed "$measured" "coverage run of the feature-gated tests failed"
         rm -f "$measured" "$lcov"
         return
     fi

@@ -6,6 +6,8 @@
 //! reached chose (§7: every parser boundary). A directory read is an
 //! absolute path that climbs nowhere, under the bound, and its host is a
 //! host's name or nothing.
+//!
+//! Checksums: none.
 
 use std::path::{Component, Path};
 

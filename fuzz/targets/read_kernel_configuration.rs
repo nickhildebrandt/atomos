@@ -15,6 +15,8 @@
 //!
 //! Its seed is Linux 7.3.10's own `.config`, made from a requested fragment
 //! on a build VM, a test holding it equal to the fixture.
+//!
+//! Checksums: none.
 
 use atomos_recipe::effective::{Format, Requested, differences};
 

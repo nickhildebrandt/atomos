@@ -16,6 +16,8 @@
 //!
 //! A request comes from any process that connects; an answer from the
 //! signer; the admissions from the image.
+//!
+//! Checksums: none.
 
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};

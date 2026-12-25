@@ -13,6 +13,8 @@
 //! text each record. Whatever it is, each reader refuses it or reads the
 //! count it was handed, the same each time, and the record is named a
 //! refusal or no record of the unit's -- never a crash.
+//!
+//! Checksums: none.
 
 use atomos_image::floor::{Error, SIZE, first, proven, read, refused};
 

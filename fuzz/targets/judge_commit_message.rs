@@ -10,6 +10,8 @@
 //! message. Whatever it is, every verdict says something and what to do,
 //! and a change that drops nothing is judged only by what its trailers
 //! name.
+//!
+//! Checksums: none.
 
 use atomos_conformance::commits::{
     Changed, ListChange, MANIFEST_FORCED, PinChange, Pinned, changed_keys, dropped, judged,

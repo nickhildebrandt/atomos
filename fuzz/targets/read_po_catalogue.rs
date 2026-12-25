@@ -6,6 +6,8 @@
 //! make bytes of anything: the reading ends in a catalogue or a message,
 //! never in a panic, and a catalogue read is written as an MO file, held
 //! against its own template, and written as a PO file that reads back whole.
+//!
+//! Checksums: none.
 
 /// One run: the catalogue read, its MO file written, what it leaves
 /// untranslated against itself -- nothing, or only what is fuzzy or empty

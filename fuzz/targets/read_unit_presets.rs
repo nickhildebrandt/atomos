@@ -6,6 +6,8 @@
 //! for the links enabling it makes: whatever a package wrote there, the
 //! reading ends in rules or in a refusal naming its line, and applying them
 //! ends in links or in a refusal -- never in a panic.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 

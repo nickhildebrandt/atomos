@@ -6,6 +6,9 @@
 //! of a larger stream. Listed from the middle, an archive lists what it
 //! lists from its start; behind a stub it is read or refused, never a
 //! panic.
+//!
+//! Checksums: the CRC of every RAR 4 header, the low half of its CRC32, and
+//! the CRC32 of every RAR 5 header.
 
 use std::io::{Cursor, Seek as _, SeekFrom};
 

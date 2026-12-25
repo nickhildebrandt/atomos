@@ -29,6 +29,8 @@
 //!   link, is sent anywhere, and no announcement or search is passed into
 //!   one network twice. An answer goes to an asker once for each of its
 //!   searches it answers, as a device answers each search itself.
+//!
+//! Checksums: none.
 
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddrV4};

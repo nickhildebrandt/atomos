@@ -7,6 +7,8 @@
 //! policy can take; and that list, its bytes changed where the input says,
 //! is read or refused -- its buckets and their order judged, which bytes
 //! too short for a list never reach.
+//!
+//! Checksums: none.
 
 use atomos_password_policy::blocklist::{self, Blocklist};
 use atomos_password_policy::normalisation::{length, normalised};

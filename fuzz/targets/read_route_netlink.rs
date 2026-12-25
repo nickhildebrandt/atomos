@@ -13,6 +13,8 @@
 //! What reads is objects whose every byte came from the input; a message of
 //! the answer that cannot be read refuses the datagram whole, and the
 //! objects read say no more than the input held.
+//!
+//! Checksums: none.
 
 use atomos_netlink::Requests;
 use atomos_netlink::route::{neighbour, observed};

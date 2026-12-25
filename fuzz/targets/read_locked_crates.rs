@@ -10,6 +10,8 @@
 //! no separator, no `..` -- and a checksum of sixty-four digits. A seed is
 //! this workspace's own lock file, cut short, and one with a crate from a
 //! git repository.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

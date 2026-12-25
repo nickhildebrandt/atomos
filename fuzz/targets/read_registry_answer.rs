@@ -7,6 +7,8 @@
 //! registry's own header, which is as much its word as the body is — and the
 //! rest is the body. An index is then asked for this machine's entry, because
 //! that is the next thing a pull does with one.
+//!
+//! Checksums: none.
 
 use atomos_oci::manifest::{self, Document};
 

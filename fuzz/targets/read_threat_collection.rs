@@ -15,6 +15,8 @@
 //! ASCII alone. A STIX timestamp, as a page or a server's header says one,
 //! reads as a moment of the years up to 9999 or as none, whatever its
 //! bytes.
+//!
+//! Checksums: none.
 
 use atomos_feeds::stix::{self, Observable};
 use atomos_feeds::zone::{Action, Trigger, written};

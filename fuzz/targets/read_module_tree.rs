@@ -17,6 +17,8 @@
 //! cycle. Among its seeds are Linux 7.3.10's own files, from a
 //! build of its defconfig with the boot storage, dm-verity, ext4, FAT and
 //! firmware-loading cards as modules.
+//!
+//! Checksums: none.
 
 use std::collections::{BTreeMap, BTreeSet};
 

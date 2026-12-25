@@ -18,6 +18,10 @@
 //! a mutated alias would otherwise lose (archreview-r28 R28-8: a fuzzer
 //! without comparison feedback does not forge a checksum). The checksum is
 //! this harness's own, never the product's.
+//!
+//! Checksums: the one-byte checksum of a FAT long name over its 8.3 alias in
+//! every piece of the name, a mismatch dropping the long name, recomputed by
+//! `named`.
 
 use std::cell::RefCell;
 

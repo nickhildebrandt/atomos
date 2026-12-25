@@ -6,6 +6,8 @@
 //! reading ends in a store or in a message, never in a panic -- and a store
 //! read is written back as the very bytes it was read from, and enrolled,
 //! reads again.
+//!
+//! Checksums: the 16-bit sum to nought of the firmware volume's header.
 
 /// One run: the store, written back and enrolled.
 fn exercise(data: &[u8]) {

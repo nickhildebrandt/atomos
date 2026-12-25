@@ -6,6 +6,8 @@
 //! error, said with the place and the names there are; each rendering ends in
 //! text or in an error. `render_template` fuzzes the engine beneath; this,
 //! what atomos adds.
+//!
+//! Checksums: none.
 
 use atomos_template::{Context, Value, render};
 

@@ -21,6 +21,8 @@
 //!   within what a place can hold;
 //! - the same bytes read as a request are one, written back as they were
 //!   read, or refused.
+//!
+//! Checksums: none.
 
 use atomos_archive_manager_model::protocol::{Answer, MAXIMUM_DATA, MAXIMUM_NAME, Request};
 

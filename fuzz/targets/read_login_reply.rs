@@ -12,6 +12,8 @@
 //! `MOST_NOTES` and no text longer than `LONGEST_TEXT`; no wait longer
 //! than `LONGEST_WAIT`. A reply read for the list is the list a new login
 //! screen shows. Varlink's message itself is `read_varlink_message`'s.
+//!
+//! Checksums: none.
 
 use atomos_greeter_model::conversation::{Conversation, Event, Page};
 use atomos_greeter_model::people::{self, MOST_PEOPLE};

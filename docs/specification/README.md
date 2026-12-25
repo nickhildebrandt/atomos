@@ -656,6 +656,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/binaries.rs | critical | CONTRIBUTING §10; REQ-CI-52 | the rule that a test starts its crate's binaries as cargo built them; a false pass lets a test run a stale binary |
 | crates/atomos-conformance/src/catalogue.rs | critical | CONTRIBUTING §13; M3.165 | the rule that the behaviour catalogue is of the locked archive state; a false pass lets the gate pass a stale catalogue |
 | crates/atomos-conformance/src/change.rs | critical | CONTRIBUTING §10; REQ-CI-24 | the rules over a change against its base; a misread base lets the gate pass what the change broke |
+| crates/atomos-conformance/src/checksums.rs | major | CONTRIBUTING §7; REQ-CI-669 | the rule that every fuzz target says whether its format carries checksums and recomputes them; a false pass leaves code behind a checksum unfuzzed |
 | crates/atomos-conformance/src/commits.rs | critical | CONTRIBUTING §9; REQ-CI-23 | what the commit stage says of a message; a false pass lets the gate pass a message the rules refuse |
 | crates/atomos-conformance/src/cryptography/ | critical | CONTRIBUTING §4; REQ-CI-39 | the cryptography audit's rules; a false pass lets a choice below the standard through |
 | crates/atomos-conformance/src/data_places.rs | critical | CONTRIBUTING §5d; REQ-CI-50 | the rule of where a crate's files lie; a false pass lets the gate pass a file out of its place |
@@ -666,6 +667,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/direction.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the rule of the direction between the crates; a false pass lets the gate pass a dependency against it |
 | crates/atomos-conformance/src/documents/ | critical | CONTRIBUTING §8; REQ-CI-24 | the rules of the documents; a false pass lets the gate pass a broken link or page |
 | crates/atomos-conformance/src/errors/ | critical | CONTRIBUTING §5d; CONTRIBUTING §6; REQ-CI-42 | the rules of an error's form, its making and its cause; a false pass lets the gate pass an error that hides its cause |
+| crates/atomos-conformance/src/examples.rs | major | CONTRIBUTING §5d; REQ-CI-670 | the rule that every library's root documentation runs an example; a false pass leaves a library a caller cannot begin with |
 | crates/atomos-conformance/src/float_ranges.rs | critical | CONTRIBUTING §5d | the rule that no range of floats is a property test's strategy; a false pass lets proptest's failing sampler through |
 | crates/atomos-conformance/src/form.rs | critical | CONTRIBUTING §5d | the rule of one source form for manifests and crate roots; a false pass lets the gate pass another |
 | crates/atomos-conformance/src/formats/ | critical | CONTRIBUTING §4; REQ-CI-57; REQ-CI-625; REQ-CI-626 | one owner per data format, the refusals deny.toml holds from the format table, and every format read fuzzed through its owner; a false pass lets a format's library in beside its owner |

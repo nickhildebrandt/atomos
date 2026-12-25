@@ -6,6 +6,8 @@
 //! ones passed over; an address read is written as text that
 //! reads as the same address, and says a place to connect to or why it
 //! does not.
+//!
+//! Checksums: none.
 
 use atomos_dbus::address;
 

@@ -6,6 +6,8 @@
 //! steps in order.
 //!
 //! What reads is a forecast the service writes and reads back as itself.
+//!
+//! Checksums: none.
 
 use atomos_forecasts::answer::read;
 use atomos_forecasts::cell::Cell;

@@ -18,6 +18,8 @@
 //! `Table::read` borrows its places from a text that lives as long as the
 //! program, so the text of a run is leaked: AFL's persistent loop starts a
 //! new process every thousand runs, which bounds what a process leaks.
+//!
+//! Checksums: none.
 
 use atomos_matching::{Candidate, Pattern};
 use atomos_places::{Kind, Name, QUERY_LIMIT, Table};

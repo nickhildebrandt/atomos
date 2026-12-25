@@ -7,6 +7,8 @@
 //! one signature at least -- never a crash, and never a size it would let
 //! past a slot's -- and what it read, written out again as the writer keeps
 //! it on the ESP, reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_update::manifest::{Part, read};
 

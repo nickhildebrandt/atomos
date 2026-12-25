@@ -5,6 +5,8 @@
 //! (§7: every parser boundary). The reading ends in a draft or a refusal,
 //! never in a panic; a draft read is one the model renders, and written
 //! again it reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_image_viewer_model::draft;
 

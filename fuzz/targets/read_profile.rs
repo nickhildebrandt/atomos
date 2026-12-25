@@ -7,6 +7,8 @@
 //!
 //! What reads holds every bound the reader states, holds no person's
 //! secret, and is written again as what reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_network_manager::profile::{Kind, LONGEST_NAME, Owner, read};
 use atomos_network_manager::supplicant::elements::LONGEST_SSID;

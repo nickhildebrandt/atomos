@@ -116,6 +116,38 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
+        name: "a row of a whole-file list that names no scope",
+        says: "b.rs names no scope: write `whole` after its subject where it excepts all its \
+               lines, or `lines: ...` for the part it excepts",
+        base: &[],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
+                 a.rs\twhole\tuntil: 2027-01-31\trow: M0.8\tthe file, said\n\
+                 b.rs\tuntil: 2027-01-31\trow: M0.8\tits lines left out\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of a whole-file list that says its scope twice",
+        says: "has `until: 2027-01-31` out of place",
+        base: &[],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
+                 a.rs\tlines: 3\twhole\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
         name: "a list that declares no kind",
         says: "declares no kind",
         base: &[],
@@ -514,8 +546,8 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
                 "ci/a.tsv",
                 "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
                  a.rs\tlines: 3\tuntil: 2026-12-22\trow: M0.11\tits last day today\n\
-                 b.rs\tuntil: 2027-03-24\trow: M0.8\tgranted: Q-1\tits last day at the horizon\n\
-                 c.rs\tgranted: Q-2\ta standing grant\n",
+                 b.rs\twhole\tuntil: 2027-03-24\trow: M0.8\tgranted: Q-1\tits last day at the horizon\n\
+                 c.rs\twhole\tgranted: Q-2\ta standing grant\n",
             ),
             ROADMAP,
             QUESTIONS,
@@ -575,12 +607,12 @@ const GAPS: (&str, &str) = (
     "# kind: exceptions\n# columns:\tpath\t#lines\ncrates/a/src/x.rs\t3\ncrates/b/src/y.rs\t2\n",
 );
 
-/// A list that excepts files from coverage, a row without `lines:` the
-/// whole file, as the base has it.
+/// A list that excepts files from coverage, a row of `whole` the whole
+/// file, as the base has it.
 const WHOLE: (&str, &str) = (
     "ci/c.tsv",
     "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
-     crates/a/src/w.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+     crates/a/src/w.rs\twhole\tuntil: 2027-01-31\trow: M0.8\twhy\n\
      crates/a/src/v.rs\tlines: 3-4\tuntil: 2027-01-31\trow: M0.8\twhy\n",
 );
 
@@ -851,7 +883,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             (
                 "ci/c.tsv",
                 "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
-                 crates/a/src/w.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+                 crates/a/src/w.rs\twhole\tuntil: 2027-01-31\trow: M0.8\twhy\n",
             ),
         ],
         today: TODAY,
@@ -922,12 +954,12 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a row of a whole-file list that drops its lines",
-        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` in the list before to ``",
+        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` in the list before to `whole`",
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
             "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
-             crates/a/src/w.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             crates/a/src/w.rs\twhole\tuntil: 2027-01-31\trow: M0.8\twhy\n\
              crates/a/src/v.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
         )],
         today: TODAY,
@@ -950,7 +982,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a whole-file list that drops its `# whole:` with its keyed column",
-        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` in the list before to ``",
+        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` in the list before to `whole`",
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -1148,6 +1180,18 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
             ),
             QUESTIONS,
         ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a file excepted whole narrowed to the lines it excepts",
+        says: "",
+        base: &[WHOLE],
+        tree: &[(
+            "ci/c.tsv",
+            "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
+             crates/a/src/w.rs\tlines: 71\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             crates/a/src/v.rs\tlines: 3-4\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+        )],
         today: TODAY,
     },
     Pair {

@@ -10,6 +10,8 @@
 //! told nothing the writer did not say, in its order, ending on the verdict
 //! where there is one; and the writer is handed no more than the
 //! administrator handed over.
+//!
+//! Checksums: none.
 
 use std::io::Read as _;
 

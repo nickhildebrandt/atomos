@@ -8,6 +8,8 @@
 //! forwarded only as a GET or HEAD of a path, its line in absolute form
 //! and the rest of it as it was; and neither the judgement nor the refusal
 //! ever says the proxy's credentials.
+//!
+//! Checksums: none.
 
 use atomos_https::{Proxy, Unforwarded};
 

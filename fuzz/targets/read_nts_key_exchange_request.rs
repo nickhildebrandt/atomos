@@ -5,6 +5,8 @@
 //! message finds whole at its very end; the answer to it is one a client
 //! reads, with every cookie; and a refusal is one a client reads as the
 //! refusal of its code.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

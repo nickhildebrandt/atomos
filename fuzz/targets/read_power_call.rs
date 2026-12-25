@@ -7,6 +7,8 @@
 //!
 //! What reads is a call within every bound the interface states, and the
 //! call written again reads as the same request.
+//!
+//! Checksums: none.
 
 use atomos_power::interface::{APPLICATION, Called, REASON, Request, read};
 use atomos_varlink::message::{self, Message};

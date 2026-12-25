@@ -11,13 +11,15 @@ file -- crates/<crate>/src/... -- its lines inside an item marked
 #[cfg(test)] aside, which are what measures the code rather than the code.
 Held against three lists:
 
-- the exceptions, `<path>\t<what, why, how instead>`: code only a running
-  machine reaches, and no machine of a test is measured in. One that comes
-  out whole is taken off. An exception of some lines alone says them first,
-  `<path>\tlines: 130-134\t<why>` or `lines: 48`: every other line of the
-  file is held to 100 %, and a line it names that a test reaches fails as
-  well, so that it is narrowed; a column that begins as one and is spelt
-  otherwise is refused, never read as the whole file's.
+- the exceptions, `<path>\t<scope>\t<what, why, how instead>`: code only a
+  running machine reaches, and no machine of a test is measured in. Every
+  row names its scope (the lists' rule C-LISTS-1 refuses one that names
+  none): `whole`, the whole file, which is taken off once it comes out
+  whole; or some lines alone, `lines: 130-134` or `lines: 48`, every other
+  line of the file held to 100 %, and a line it names that a test reaches
+  failing as well, so that it is narrowed. A column that begins as
+  `lines:` and is spelt otherwise is refused, never read as the whole
+  file's.
 - the machines' list, `<path>\t<tests>\t<lines>\t<what, why>` and, for a
   file its machines reach by their timing, `\tvaries: <why>` -- and, for a
   figure the owner let rise, `granted: Q-<n>` before the why, which the
@@ -366,9 +368,11 @@ def checked():
 
 
 def excepted_lines(entry):
-    """The lines an exception's first column names -- `lines: 130-134,140`
-    or `lines: 48`, one spelling -- as a set; None for an exception of the whole file; the
-    empty set for a column that begins as one and names none rightly."""
+    """The lines an exception's scope names -- `lines: 130-134,140` or
+    `lines: 48`, one spelling -- as a set; None for `whole`, the whole
+    file, the column that names no lines; the empty set for a column that
+    begins as one and names none rightly. A row that names no scope at all
+    never comes here: the lists' rule C-LISTS-1 refuses it."""
     kind, colon, span = entry[0].partition(":")
     # Any column that begins as one -- `lines:130`, `Line : 4` -- is read
     # as one, so that a slip of spelling is refused rather than taken for

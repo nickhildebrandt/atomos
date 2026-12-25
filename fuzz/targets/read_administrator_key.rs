@@ -5,6 +5,8 @@
 //! inside it and its Ed25519 key -- then, where it is one, the curve point
 //! the vault is encrypted to it by. The project's file is anyone's who
 //! commits to it.
+//!
+//! Checksums: none.
 
 use atomos_vault::administrator::PublicKey;
 

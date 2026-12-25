@@ -16,6 +16,8 @@
 //!
 //! The first byte chooses the radix of an integer, 2 to 36; the second the
 //! precision of a float, 1 to 256 bits. The rest is the text.
+//!
+//! Checksums: none.
 
 use atomos_multiprecision::{Float, Integer, Rational};
 

@@ -14,6 +14,8 @@
 //! types within their number, its count from one up to the most files --
 //! and what a menu offers takes the selection, shows at most `SHOWN` and
 //! never two of one name.
+//!
+//! Checksums: none.
 
 use atomos_shell_model::file_action::{
     self, ANY_FILE, Declared, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,

@@ -13,6 +13,8 @@
 //! read whole, as more of it followed the message; and
 //! judged as multicast DNS a machine sent on a link, they conform only where
 //! they read as a message whose every name lies within the link's zones.
+//!
+//! Checksums: none.
 
 use std::net::Ipv4Addr;
 

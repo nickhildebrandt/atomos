@@ -9,6 +9,8 @@
 //! is ordered as a total order: equal to itself, and a pre-release of it
 //! before it; its canonical form is read as the same version. Seeds are
 //! versions as the base's upstreams and the Cargo lock write them.
+//!
+//! Checksums: none.
 
 use atomos_intake::version::{self, Depth};
 

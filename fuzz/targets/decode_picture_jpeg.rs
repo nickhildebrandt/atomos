@@ -15,6 +15,8 @@
 //!   the box turned by its orientation, its pixels its header's length,
 //!   its header written and read back as itself, the space asked for;
 //! - its record is written as a metadata block.
+//!
+//! Checksums: none.
 
 use atomos_picture::protocol::{self, Colour, Format, Message, Refusal, Request, Size, Space};
 use atomos_picture_loader::answer;

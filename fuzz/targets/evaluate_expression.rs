@@ -28,6 +28,8 @@
 //!
 //! The first byte chooses the settings: the base, the angle unit, the
 //! format and the word size. The rest is the text and the presses.
+//!
+//! Checksums: none.
 
 use std::time::{Duration, Instant};
 

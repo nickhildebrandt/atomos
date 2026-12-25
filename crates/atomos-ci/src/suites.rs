@@ -23,10 +23,23 @@
 //! runs), a test target Cargo passes over (`test = false`), or a feature of
 //! rule 33 that gates no target -- so that a test behind it sits where no
 //! stage that turns it on looks -- is a finding.
+//!
+//! A feature of the product gates no test target, but it may gate test
+//! functions within one: `atomos-wayland`'s `harness`, a module of the
+//! library under `#[cfg(feature = "harness")]`, held 17 tests no stage
+//! compiled (archreview-r29 R29-9, r49 R49-8). Which of a crate's features
+//! compile test functions of its `src/` is read from its module graph
+//! ([`atomos_conformance::target_gates::within_targets`]), and each such
+//! set of features is a unit of the suite [`Suite::FeatureGated`], whose
+//! stages build the crate's library and programs with it (CONTRIBUTING
+//! §10, "A feature that gates tests runs them in a named stage").
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::Path;
+
+use atomos_conformance::Tree;
+use atomos_conformance::target_gates::Gated;
 
 use crate::deps::metadata::{self, Metadata};
 use crate::model::{Stage, Tier};
@@ -47,8 +60,16 @@ pub const KMS: &str = "kms";
 pub const REAL_WORLD: &str = "real-world";
 
 /// The features §5d rule 33 names a test's needs by: every other feature
-/// of a crate is the product's, and gates no test.
+/// of a crate is the product's, and gates no test target -- where it
+/// compiles test functions within one, they are [`Suite::FeatureGated`]'s.
 pub const GATES: [&str; 4] = [KMS, NETWORK, QEMU, REAL_WORLD];
+
+/// The sets of features under which test functions of a crate's `src/` are
+/// compiled, each with where they lie -- a file that holds one, and the
+/// roots of the targets that compile them -- by the crate's directory from
+/// the repository's root
+/// ([`atomos_conformance::target_gates::within_targets`]).
+pub type Within = BTreeMap<String, BTreeMap<BTreeSet<String>, Gated>>;
 
 /// A suite: the tests a set of stages runs alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -72,10 +93,19 @@ pub enum Suite {
     Documentation,
     /// A fuzz target, built and run over its committed corpus.
     Corpus,
+    /// The test functions a feature of the product compiles within a
+    /// crate's library or programs: `cargo test -p <crate> --features
+    /// <features> --lib --bins`, beside the ordinary tests.
+    FeatureGated,
 }
 
 /// The suites the stages of the shell script ask the driver for.
-pub const LISTED: [Suite; 3] = [Suite::Network, Suite::Acceptance, Suite::Measurements];
+pub const LISTED: [Suite; 4] = [
+    Suite::Network,
+    Suite::Acceptance,
+    Suite::Measurements,
+    Suite::FeatureGated,
+];
 
 impl Suite {
     /// The suite of a target gated on `gates`, the features §5d rule 33
@@ -107,9 +137,19 @@ impl Suite {
                 (Tier::Release, Stage::Coverage),
                 (Tier::Release, Stage::Flakes),
             ],
+            // The tests a feature turns on run beside the ordinary ones of
+            // the crates a block changed, and of every crate in stage 3.
             Self::Network => &[
                 (Tier::Feature, Stage::Affected),
                 (Tier::Release, Stage::Mechanism),
+            ],
+            // And the product's features' lines are measured as every
+            // other line is (§7): coverage builds each unit with them.
+            Self::FeatureGated => &[
+                (Tier::Feature, Stage::Affected),
+                (Tier::Feature, Stage::Coverage),
+                (Tier::Release, Stage::Mechanism),
+                (Tier::Release, Stage::Coverage),
             ],
             Self::Acceptance => &[(Tier::Release, Stage::Effect)],
             Self::Measurements => &[(Tier::Release, Stage::Measurements)],
@@ -137,6 +177,7 @@ impl Suite {
             Self::ByHand => "by-hand",
             Self::Documentation => "documentation",
             Self::Corpus => "corpus",
+            Self::FeatureGated => "feature-gated",
         }
     }
 
@@ -212,13 +253,30 @@ pub type Source<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 impl Inventory {
     /// The units of the workspace `workspace` and of the fuzz targets'
     /// project `fuzz`, both as Cargo said them, with the repository at
-    /// `root` and each test target's file read from `source`.
+    /// `root`, each test target's file read from `source` and the test
+    /// functions features compile within the targets `within`.
     #[must_use]
-    pub fn read(workspace: &Metadata, fuzz: &Metadata, root: &Path, source: Source<'_>) -> Self {
+    pub fn read(
+        workspace: &Metadata,
+        fuzz: &Metadata,
+        root: &Path,
+        source: Source<'_>,
+        within: &Within,
+    ) -> Self {
         let mut inventory = Self::default();
         for package in &workspace.packages {
             if workspace.is_member(&package.id) {
                 inventory.crate_of(package, root, source);
+                let directory = relative(
+                    root,
+                    package
+                        .manifest_path
+                        .strip_suffix("/Cargo.toml")
+                        .unwrap_or(&package.manifest_path),
+                );
+                if let Some(sets) = within.get(&directory) {
+                    inventory.within_of(package, root, sets);
+                }
             }
         }
         for package in &fuzz.packages {
@@ -337,6 +395,86 @@ impl Inventory {
         }
     }
 
+    /// The units of the test functions of `package`'s library and programs
+    /// that features compile, `sets` each set of features with where its
+    /// tests lie: a set of the product's features is a unit of
+    /// [`Suite::FeatureGated`], and a finding where a target that compiles
+    /// such tests is one cargo test is told not to build; one of rule 33's
+    /// that a stage with no test target to name runs -- by hand -- is placed
+    /// as that feature's unit; any other is a finding, the measurements'
+    /// among them, whose stage runs the test targets it names alone. Tests
+    /// in a file no target's module graph holds are compiled by none.
+    fn within_of(
+        &mut self,
+        package: &metadata::Package,
+        root: &Path,
+        sets: &BTreeMap<BTreeSet<String>, Gated>,
+    ) {
+        for (gates, gated) in sets {
+            let name: Vec<&str> = gates.iter().map(String::as_str).collect();
+            let name = name.join(",");
+            let said = format!(
+                "{}, its tests in {} behind {name}",
+                package.name, gated.file
+            );
+            let compiling: Vec<&metadata::Target> = package
+                .targets
+                .iter()
+                .filter(|target| {
+                    matches!(Kind::of(&target.kind), Some(Kind::Library | Kind::Program))
+                        && gated.roots.contains(&relative(root, &target.src_path))
+                })
+                .collect();
+            if compiling.is_empty() {
+                continue;
+            }
+            if let Some(untested) = compiling.iter().find(|target| !target.test) {
+                self.findings.push(format!(
+                    "{said} sit in {}/{} ({}), which cargo test is told not to build \
+                     (`test = false`), so no stage runs them: take the line out of its [lib] or \
+                     [[bin]], or move the tests to a test target",
+                    package.name,
+                    untested.name,
+                    relative(root, &untested.src_path)
+                ));
+                continue;
+            }
+            let ruled = gates
+                .iter()
+                .filter(|gate| GATES.contains(&gate.as_str()))
+                .count();
+            if ruled == 0 {
+                self.units.push(Unit {
+                    package: package.name.clone(),
+                    name,
+                    what: "feature",
+                    gates: gates.clone(),
+                    suite: Suite::FeatureGated,
+                });
+                continue;
+            }
+            if Suite::of(gates) == Some(Suite::ByHand) {
+                // The feature's unit, where the crate's own feature has not
+                // placed it already: the tests are run by hand, the target
+                // with them.
+                let placed = self.units.iter().any(|unit| {
+                    unit.package == package.name && unit.what == "feature" && unit.gates == *gates
+                });
+                if !placed {
+                    self.place(&package.name, &name, "feature", gates.clone(), &said);
+                }
+                continue;
+            }
+            self.findings.push(format!(
+                "{said} are run by no stage: a stage that turns on a feature of \u{a7}5d rule \
+                 33 runs the test targets it names, and the product's features are turned on \
+                 alone, never beside one of rule 33's; give them a test target gated at its \
+                 head (\u{a7}5d rule 33), or gate them on the product's features alone \
+                 (\u{a7}10, a feature that gates tests runs them in a named stage)"
+            ));
+        }
+    }
+
     /// The unit `name` of `package`, gated on `gates`, put in its suite, or
     /// a finding where no rule gives it one.
     fn place(
@@ -372,7 +510,9 @@ impl Inventory {
     /// features comma-separated -- one line a crate for the network's
     /// suite, whose targets are built and run together, and for the
     /// measurements, the crate's targets their features turn on; one a
-    /// target for the acceptance tests, each run alone (Q-188).
+    /// target for the acceptance tests, each run alone (Q-188); and one a
+    /// set of features for the feature-gated tests, `<crate>\t<features>`
+    /// and what of the crate holds them (`--lib`, `--bins`).
     #[must_use]
     pub fn listed(&self, suite: Suite, crates: &[String]) -> Vec<String> {
         let mut by_crate: BTreeMap<&str, (BTreeSet<&str>, BTreeSet<&str>)> = BTreeMap::new();
@@ -399,6 +539,12 @@ impl Inventory {
                     }
                     entry.1.extend(self.turned_on(unit));
                 }
+                Suite::FeatureGated => lines.push(format!(
+                    "{}\t{}\t{}",
+                    unit.package,
+                    unit.name,
+                    self.built(&unit.package).join("\t")
+                )),
                 _ => lines.push(format!(
                     "{}\t{}\t{}",
                     unit.package,
@@ -421,6 +567,21 @@ impl Inventory {
             ));
         }
         lines
+    }
+
+    /// What of `package` holds its test functions, as `cargo test` selects
+    /// it: `--lib` where it has a library, `--bins` where it has programs.
+    fn built(&self, package: &str) -> Vec<&'static str> {
+        let has = |what: &str| {
+            self.units
+                .iter()
+                .any(|unit| unit.package == package && unit.what == what)
+        };
+        [("lib", "--lib"), ("bin", "--bins")]
+            .into_iter()
+            .filter(|(what, _)| has(what))
+            .map(|(_, selection)| selection)
+            .collect()
     }
 
     /// The test targets of `unit`'s crate its gates turn on: those gated on
@@ -521,15 +682,18 @@ pub enum Error {
 }
 
 /// The workspace at `root` and its fuzz targets, as `cargo` says them,
-/// each test target's file read from `source`.
+/// each test target's file and the crates' module graph read from
+/// `crates`, the files under `crates/`.
 ///
 /// # Errors
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
-pub fn asked(root: &Path, cargo: &Program, source: Source<'_>) -> Result<Inventory, Error> {
+pub fn asked(root: &Path, cargo: &Program, crates: &Tree) -> Result<Inventory, Error> {
     let workspace = metadata::asked(root, "the workspace", cargo)?;
     let fuzz = metadata::asked(&root.join("fuzz"), "the fuzz targets", cargo)?;
-    Ok(Inventory::read(&workspace, &fuzz, root, source))
+    let source = |path: &str| crates.file(path).map(<[u8]>::to_vec);
+    let within = atomos_conformance::target_gates::within_targets(crates);
+    Ok(Inventory::read(&workspace, &fuzz, root, &source, &within))
 }
 
 /// The contract stage's job: every test of the repository at `root` in a
@@ -558,8 +722,7 @@ fn checked(root: &Path, cargo: &Program) -> (Vec<String>, Outcome) {
             ));
         }
     };
-    let source = |path: &str| index.file(path).map(<[u8]>::to_vec);
-    let inventory = match asked(root, cargo, &source) {
+    let inventory = match asked(root, cargo, &index) {
         Ok(inventory) => inventory,
         Err(error) => return failed(atomos_error::said(&error)),
     };
@@ -577,10 +740,11 @@ fn judged(inventory: &Inventory) -> (Vec<String>, Outcome) {
                 .count()
         };
         let mut lines = vec![format!(
-            "  ok    every test in its stages: {} units -- {} ordinary, {} over the network, \
-             {} acceptance, {} measured, {} documented, {} fuzzed, {} by hand",
+            "  ok    every test in its stages: {} units -- {} ordinary, {} feature-gated, {} over \
+             the network, {} acceptance, {} measured, {} documented, {} fuzzed, {} by hand",
             inventory.units.len(),
             count(Suite::Ordinary),
+            count(Suite::FeatureGated),
             count(Suite::Network),
             count(Suite::Acceptance),
             count(Suite::Measurements),
@@ -627,7 +791,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
-    use super::{Inventory, Suite, judged};
+    use super::{Inventory, Suite, Within, judged};
     use crate::deps::metadata::{Metadata, Package, Resolve, Target};
     use crate::model::{Stage, Tier};
     use crate::run::Outcome;
@@ -746,6 +910,7 @@ mod tests {
             Suite::Measurements,
             Suite::Documentation,
             Suite::Corpus,
+            Suite::FeatureGated,
         ] {
             assert!(
                 suite.runs().iter().any(|(tier, _)| *tier == Tier::Release),
@@ -808,7 +973,13 @@ mod tests {
                 ],
             ),
         ]);
-        let inventory = Inventory::read(&workspace, &fuzz(), Path::new("/r"), &source);
+        let inventory = Inventory::read(
+            &workspace,
+            &fuzz(),
+            Path::new("/r"),
+            &source,
+            &Within::new(),
+        );
         assert_eq!(inventory.findings, Vec::<String>::new());
         let suites: Vec<(&str, &str, &str, Suite)> = inventory
             .units
@@ -898,7 +1069,13 @@ mod tests {
             ],
             &[("network", &[]), ("bluetooth", &[]), ("real-world", &[])],
         )]);
-        let inventory = Inventory::read(&workspace, &fuzz(), Path::new("/r"), &source);
+        let inventory = Inventory::read(
+            &workspace,
+            &fuzz(),
+            Path::new("/r"),
+            &source,
+            &Within::new(),
+        );
         let found = inventory.findings.join("\n");
         for said in [
             "c/radio (crates/c/tests/radio.rs): its file could not be read",
@@ -927,7 +1104,7 @@ mod tests {
         );
         // A gate no rule names, its file readable.
         let gated = workspace_of_gate();
-        let inventory = Inventory::read(&gated, &fuzz(), Path::new("/r"), &source);
+        let inventory = Inventory::read(&gated, &fuzz(), Path::new("/r"), &source, &Within::new());
         assert_eq!(
             inventory.findings,
             [
@@ -1016,7 +1193,8 @@ mod tests {
         ));
         let source =
             |path: &str| (path == "crates/m/tests/world.rs").then(|| b"fn t() {}\n".to_vec());
-        let inventory = Inventory::read(&workspace, &fuzz, Path::new("/r"), &source);
+        let inventory =
+            Inventory::read(&workspace, &fuzz, Path::new("/r"), &source, &Within::new());
         assert_eq!(inventory.findings, Vec::<String>::new());
         let names: Vec<(&str, &str)> = inventory
             .units
@@ -1028,6 +1206,228 @@ mod tests {
             inventory.listed(Suite::Measurements, &[]),
             ["m\treal-world\tworld"]
         );
+    }
+
+    /// The planted crates' module graphs, read as the contract stage reads
+    /// the index's: `w`'s library holds a module of tests behind its
+    /// product's feature `harness`, `s`'s a test behind `kms`, `x`'s tests
+    /// behind `harness` and `network` together, `k`'s behind `kms` as its
+    /// test target is, `m`'s behind `real-world`,
+    /// `n`'s and `o`'s behind `harness` in a library built without its
+    /// tests, `r`'s behind `qemu` and `real-world` together, and `p`
+    /// holds tests behind no feature, and a file of tests behind `harness`
+    /// no target compiles.
+    fn within() -> Within {
+        let mut tree = atomos_conformance::Tree::new();
+        for (path, text) in [
+            (
+                "crates/w/src/lib.rs",
+                "#[cfg(feature = \"harness\")]\npub mod harness;\n",
+            ),
+            (
+                "crates/w/src/harness.rs",
+                "#[test]\nfn the_reference_server_answers() {}\n",
+            ),
+            (
+                "crates/s/src/lib.rs",
+                "#[cfg(all(test, feature = \"kms\"))]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            (
+                "crates/x/src/main.rs",
+                "#[cfg(all(feature = \"harness\", feature = \"network\"))]\n#[test]\nfn t() {}\n",
+            ),
+            (
+                "crates/k/src/lib.rs",
+                "#[cfg(all(test, feature = \"kms\"))]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            (
+                "crates/m/src/lib.rs",
+                "#[cfg(all(test, feature = \"real-world\"))]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            (
+                "crates/n/src/lib.rs",
+                "#[cfg(all(test, feature = \"harness\"))]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            (
+                "crates/o/src/lib.rs",
+                "#[cfg(all(test, feature = \"harness\"))]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            (
+                "crates/r/src/lib.rs",
+                "#[cfg(all(test, feature = \"qemu\", feature = \"real-world\"))]\nmod tests {\n    \
+                 #[test]\n    fn t() {}\n}\n",
+            ),
+            (
+                "crates/p/src/lib.rs",
+                "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            // A file no target's module graph holds: compiled by none.
+            (
+                "crates/p/src/orphan.rs",
+                "#[cfg(feature = \"harness\")]\n#[test]\nfn t() {}\n",
+            ),
+        ] {
+            tree.insert(path, text.as_bytes());
+        }
+        atomos_conformance::target_gates::within_targets(&tree)
+    }
+
+    /// Verifies: REQ-CI-668. Technique: partition over the features a test
+    /// function within a target is compiled under -- the product's alone,
+    /// one of rule 33's a stage without a target runs, the two mixed, and
+    /// none. Oracle: specification (CONTRIBUTING §10, a feature that gates
+    /// tests runs them in a named stage).
+    #[test]
+    fn a_feature_that_compiles_tests_within_a_target_is_a_unit_its_stages_run() {
+        let workspace = workspace(vec![
+            package(
+                "w",
+                vec![target("w", "lib", "crates/w/src/lib.rs", &[])],
+                &[("harness", &[])],
+            ),
+            package(
+                "s",
+                vec![target("s", "lib", "crates/s/src/lib.rs", &[])],
+                &[("kms", &[])],
+            ),
+            package(
+                "p",
+                vec![target("p", "lib", "crates/p/src/lib.rs", &[])],
+                &[],
+            ),
+            // `kms` gates a test target here, so that no unit of the
+            // feature stands before the tests within the library.
+            package(
+                "k",
+                vec![
+                    target("k", "lib", "crates/k/src/lib.rs", &[]),
+                    target("screen", "test", "crates/k/tests/screen.rs", &["kms"]),
+                ],
+                &[("kms", &[])],
+            ),
+        ]);
+        let source = |path: &str| {
+            (path == "crates/k/tests/screen.rs").then(|| b"#[test]\nfn t() {}\n".to_vec())
+        };
+        let inventory = Inventory::read(&workspace, &fuzz(), Path::new("/r"), &source, &within());
+        assert_eq!(inventory.findings, Vec::<String>::new());
+        let gated: Vec<(&str, &str, &str, Suite)> = inventory
+            .units
+            .iter()
+            .filter(|unit| unit.what == "feature")
+            .map(|unit| {
+                (
+                    unit.package.as_str(),
+                    unit.what,
+                    unit.name.as_str(),
+                    unit.suite,
+                )
+            })
+            .collect();
+        assert_eq!(
+            gated,
+            [
+                ("k", "feature", "kms", Suite::ByHand),
+                ("s", "feature", "kms", Suite::ByHand),
+                ("w", "feature", "harness", Suite::FeatureGated),
+            ]
+        );
+        assert_eq!(Suite::FeatureGated.word(), "feature-gated");
+        assert_eq!(
+            inventory.listed(Suite::FeatureGated, &[]),
+            ["w\tharness\t--lib"]
+        );
+        assert_eq!(
+            inventory.listed(Suite::FeatureGated, &["p".to_owned()]),
+            Vec::<String>::new()
+        );
+        let (lines, outcome) = judged(&inventory);
+        assert_eq!(outcome, Outcome::Passed);
+        assert!(lines[0].contains("1 feature-gated"), "{lines:?}");
+        assert_eq!(
+            Suite::FeatureGated.runs(),
+            [
+                (Tier::Feature, Stage::Affected),
+                (Tier::Feature, Stage::Coverage),
+                (Tier::Release, Stage::Mechanism),
+                (Tier::Release, Stage::Coverage)
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-668. Technique: boundary -- the product's feature
+    /// beside one of rule 33's, which no stage turns on together; tests
+    /// behind `real-world` within a library, which the measurements' stage,
+    /// running the test targets it names, never builds; and tests behind
+    /// the product's feature in a library cargo test is told not to build.
+    /// Oracle: specification (§5d rule 33, §10).
+    #[test]
+    fn tests_within_a_target_no_stage_builds_are_a_finding() {
+        let mut untested = target("n", "lib", "crates/n/src/lib.rs", &[]);
+        untested.test = false;
+        let mut library_untested = target("o", "lib", "crates/o/src/lib.rs", &[]);
+        library_untested.test = false;
+        let workspace = workspace(vec![
+            package(
+                "x",
+                vec![target("x", "bin", "crates/x/src/main.rs", &[])],
+                &[("harness", &[]), ("network", &[])],
+            ),
+            package(
+                "m",
+                vec![target("m", "lib", "crates/m/src/lib.rs", &[])],
+                &[("real-world", &[])],
+            ),
+            package("n", vec![untested], &[("harness", &[])]),
+            // A library built without its tests beside a program built
+            // with them: the library's own tests run in neither.
+            package(
+                "o",
+                vec![
+                    library_untested,
+                    target("o", "bin", "crates/o/src/main.rs", &[]),
+                ],
+                &[("harness", &[])],
+            ),
+            // `real-world`'s unit, the crate's own feature placed it, and
+            // tests within the library behind the same set, which the
+            // measurements' stage never builds.
+            package(
+                "r",
+                vec![
+                    target("r", "lib", "crates/r/src/lib.rs", &[]),
+                    target("machine", "test", "crates/r/tests/machine.rs", &["qemu"]),
+                ],
+                &[("qemu", &[]), ("real-world", &["qemu"])],
+            ),
+        ]);
+        let source = |path: &str| {
+            (path == "crates/r/tests/machine.rs").then(|| b"#[test]\nfn t() {}\n".to_vec())
+        };
+        let inventory = Inventory::read(&workspace, &fuzz(), Path::new("/r"), &source, &within());
+        // Beside the five, `x`'s `network` and `m`'s `real-world` gate
+        // none of their targets, each a finding of its own.
+        assert_eq!(inventory.findings.len(), 7, "{:?}", inventory.findings);
+        for opening in [
+            "x, its tests in crates/x/src/main.rs behind harness,network are run by no stage",
+            "m, its tests in crates/m/src/lib.rs behind real-world are run by no stage",
+            "n, its tests in crates/n/src/lib.rs behind harness sit in n/n (crates/n/src/lib.rs), \
+             which cargo test is told not to build",
+            "o, its tests in crates/o/src/lib.rs behind harness sit in o/o (crates/o/src/lib.rs), \
+             which cargo test is told not to build",
+            "r, its tests in crates/r/src/lib.rs behind qemu,real-world are run by no stage",
+        ] {
+            assert!(
+                inventory
+                    .findings
+                    .iter()
+                    .any(|finding| finding.starts_with(opening)),
+                "{opening}: {:?}",
+                inventory.findings
+            );
+        }
+        let (_, outcome) = judged(&inventory);
+        assert!(matches!(outcome, Outcome::Failed(_)));
     }
 
     /// Verifies: REQ-CI-587. Technique: partition. Oracle: specification.

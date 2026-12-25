@@ -21,6 +21,8 @@
 //! The proptest properties in `atomos-config` reach the same surface from the
 //! other side: a generator that mostly produces *valid* files. This one goes
 //! deep into the rejection paths, that one into the acceptance paths.
+//!
+//! Checksums: none.
 
 /// One run. Deliberately not inlined into the AFL entry point, so that the
 /// interesting half of this file compiles and runs under ordinary cargo.

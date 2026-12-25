@@ -5,6 +5,9 @@
 //! human-readable part, and the five-bit values regrouped into a seed --
 //! then, where it is one, the key it makes and the form it prints in again.
 //! What is typed is anyone's: a mistake, or a paper someone else wrote.
+//!
+//! Checksums: the Bech32m checksum of its six last characters (BIP-350) over
+//! the prefix and the data.
 
 use atomos_vault::administrator::RecoveryKey;
 

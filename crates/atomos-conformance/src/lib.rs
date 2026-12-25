@@ -41,6 +41,7 @@ mod attributes;
 mod binaries;
 mod catalogue;
 mod change;
+mod checksums;
 pub mod commits;
 pub mod cryptography;
 mod data_places;
@@ -51,6 +52,7 @@ mod digests;
 mod direction;
 pub mod documents;
 mod errors;
+mod examples;
 mod float_ranges;
 mod form;
 pub mod formats;
@@ -404,6 +406,8 @@ pub const RULES: &[Rule] = &[
     rustdoc::ITEM_DOCS,
     names::WORDS,
     names::PARSERS,
+    checksums::RULE,
+    examples::RULE,
     names::TEXT,
     names::MODULES,
     helpers::BUILD_SCRIPTS,
@@ -633,6 +637,8 @@ mod tests {
         "C-RUSTDOC-2",
         "C-NAMES-1",
         "C-NAMES-2",
+        "C-CHECKSUMS-1",
+        "C-EXAMPLES-1",
         "C-NAMES-3",
         "C-NAMES-4",
         "C-HELPERS-1",

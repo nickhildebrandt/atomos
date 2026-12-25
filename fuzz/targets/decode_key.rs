@@ -6,6 +6,8 @@
 //! key, SubjectPublicKeyInfo in PEM, through atomos-cryptography down to
 //! OpenSSL's decoders in atomos-openssl's binding. What reads is said back
 //! and written again, which must read as the same key.
+//!
+//! Checksums: none.
 
 use atomos_cryptography::key;
 

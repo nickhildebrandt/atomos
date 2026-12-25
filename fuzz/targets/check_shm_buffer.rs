@@ -11,6 +11,8 @@
 //! The input is read as the offset, the width, the height and the stride as
 //! little-endian `i32`s, then the pool's size as a little-endian `u64`; an
 //! input that is shorter reads zeros for the rest.
+//!
+//! Checksums: none.
 
 use atomos_wayland::shm::{Malformed, check};
 

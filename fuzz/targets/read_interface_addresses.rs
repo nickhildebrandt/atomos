@@ -11,6 +11,8 @@
 //!
 //! What reads is IPv4 addresses each of which an address message of the
 //! input held, none more than the messages read.
+//!
+//! Checksums: none.
 
 use std::net::Ipv4Addr;
 

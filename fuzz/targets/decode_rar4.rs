@@ -6,6 +6,10 @@
 //! first four bytes are the stated size, up to a mebibyte. It decodes or
 //! refuses, never panics, stops, and writes no more than the size it was
 //! told.
+//!
+//! Checksums: the check byte of each filter program the stream defines, the
+//! XOR of its other bytes. The CRC32 an entry's header stores of its data
+//! is not held here: the harness hands the decoder no header.
 
 use atomos_archive_read::rar::harness;
 

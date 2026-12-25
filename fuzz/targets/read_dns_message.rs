@@ -13,6 +13,8 @@
 //! read as the message whole is where they are one, and a prefix of a
 //! message, cut anywhere past its header, breaks no rule: it reads as the
 //! message's first questions and records.
+//!
+//! Checksums: none.
 
 use atomos_dns::message::{self, Data};
 use atomos_dns::name::Name;

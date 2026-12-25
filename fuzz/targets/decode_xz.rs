@@ -19,6 +19,11 @@
 //!   pieces, at the same bound where it was the bound -- never a part
 //!   handed on as all; where only the whole reading found bytes after the
 //!   stream's end, the pieces end where the stream does.
+//!
+//! Checksums: the CRC32s of an xz stream's header, of each block's header,
+//! of its index and of its footer, and each block's integrity check, a
+//! CRC32, a CRC64 or a SHA-256, which liblzma checks. An lzma stream
+//! carries none.
 
 use std::io::Read as _;
 

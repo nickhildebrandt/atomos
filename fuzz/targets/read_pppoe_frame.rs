@@ -6,6 +6,8 @@
 //! provider's access concentrator, or from anybody on the segment. Each
 //! reading ends in what it read or in a refusal, and what it read is
 //! written back as it was.
+//!
+//! Checksums: none.
 
 use atomos_pppoe::{discovery, ethernet, session};
 

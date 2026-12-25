@@ -7,6 +7,12 @@
 //! solid stream over. The reader answers or refuses, never panics, and
 //! stops: an entry's data is its stated size, and decoded twice it is the
 //! same bytes.
+//!
+//! Checksums: the CRC of every RAR 4 header, the low half of its CRC32, and
+//! the CRC32 of every RAR 5 header; the CRC32 of each entry's data where
+//! its header stores one; the check byte of each RAR 5 compressed block's
+//! header and of each RAR 4 filter program. A RAR 5 entry's BLAKE2sp
+//! digest is carried, never checked.
 
 use std::io::Cursor;
 

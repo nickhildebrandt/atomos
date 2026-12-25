@@ -21,6 +21,8 @@
 //! is applied before `done`; after each `done` the desktop keeps its
 //! bounds, every slot is of a known window, the focus, the choice and the
 //! close dialog's window name what is there, and what `done` said changed is what changed.
+//!
+//! Checksums: none.
 
 use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
 

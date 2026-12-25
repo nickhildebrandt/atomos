@@ -6,6 +6,8 @@
 //! every parser boundary). The reading ends in an entry or a refusal, never
 //! in a panic; an entry read is written as a line that reads back to it,
 //! and a whole text is checked to its first line that is no entry.
+//!
+//! Checksums: none.
 
 /// One run: the line read as either database's, and each entry read
 /// written again and read back to itself; the input, read as a whole

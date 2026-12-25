@@ -7,6 +7,8 @@
 //! without a panic; seconds are what they say, a date is never past the
 //! year 9999, and a date in the IMF-fixdate or asctime form names the same
 //! moment whenever it is read.
+//!
+//! Checksums: none.
 
 /// The end of the year 9999, in seconds after 1970: past every date read.
 const LAST: u64 = 253_402_300_800;

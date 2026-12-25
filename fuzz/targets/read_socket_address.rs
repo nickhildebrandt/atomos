@@ -7,6 +7,8 @@
 //! the network's order, the flow information and the scope. An IP address
 //! is read only from an address of its family that is long enough, and
 //! reads as the bytes say.
+//!
+//! Checksums: none.
 
 use std::net::{SocketAddr, SocketAddrV4, SocketAddrV6};
 

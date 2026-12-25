@@ -6,6 +6,8 @@
 //! exactly 32 lowercase hexadecimal digits, and a token read is written as
 //! the very text it was read from -- never a panic, and never two texts
 //! for one token.
+//!
+//! Checksums: none.
 
 use atomos_wayland::activation::Token;
 

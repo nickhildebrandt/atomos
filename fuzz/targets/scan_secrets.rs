@@ -11,6 +11,9 @@
 //! as the scan decoded it, counted by its line feeds as an editor counts
 //! them; and every row the list keeps is a path and sixteen hexadecimal
 //! digits.
+//!
+//! Checksums: the Bech32m checksum of a recovery key's candidate, which
+//! gates that finding alone.
 
 use atomos_secret_patterns::{Suspect, allowed_rows, decoded, fingerprint_input, scan};
 

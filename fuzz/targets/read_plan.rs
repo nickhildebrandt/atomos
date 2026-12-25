@@ -7,6 +7,8 @@
 //! What reads holds together, and is written again as a plan that reads
 //! back as itself; its intended state, compared with a kernel that has
 //! nothing, makes links and rules, and takes nothing away.
+//!
+//! Checksums: none.
 
 use atomos_netlink::route::Observed;
 use atomos_network_manager::intended::{Facts, intended};

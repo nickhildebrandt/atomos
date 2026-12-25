@@ -14,6 +14,8 @@
 //! - what a start restores of it, which files of the drafts directory it
 //!   leaves unused, and what the open popover lists of it are answered
 //!   without a panic, the popover's entries newest first.
+//!
+//! Checksums: none.
 
 use atomos_text_editor_model::session::{
     self, DRAFT_STAGING, LARGEST_FILE, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, State,

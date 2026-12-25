@@ -10,6 +10,8 @@
 //! start and nothing its edges do not reach, and every cut set takes its
 //! target down where no smaller part of it does. A seed is a graph of every
 //! relation, one with a cycle and one of groups within groups.
+//!
+//! Checksums: none.
 
 use atomos_graph::{Builder, Direction, Graph, Node, Relation, Strength};
 

@@ -8,6 +8,8 @@
 //!
 //! What reads is the very text of the bytes, and `ok` alone is done; a
 //! refusal begins with `error`.
+//!
+//! Checksums: none.
 
 use atomos_unbound_control::reply::{MOST, Reply, read};
 

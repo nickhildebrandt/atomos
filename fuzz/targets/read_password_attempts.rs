@@ -5,6 +5,8 @@
 //! is read as each account's run or refused whole, never a panic; what is
 //! read is written and read back the same; and the wait of any run is
 //! within an hour.
+//!
+//! Checksums: none.
 
 use atomos_password_policy::throttle::{self, LONGEST_WAIT};
 

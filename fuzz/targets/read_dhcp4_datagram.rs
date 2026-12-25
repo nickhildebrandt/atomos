@@ -10,6 +10,10 @@
 //! and reads back as itself; and whatever the checksum holds, read with it
 //! passed over -- as the kernel says it is not ready -- it is the same
 //! datagram, or none for the same reason but the checksum.
+//!
+//! Checksums: the IPv4 header's checksum, and the UDP checksum over its
+//! pseudo-header where the field is not nought, both before the DHCP message
+//! is read.
 
 use atomos_dhcp::datagram::{self, Checksum, Error};
 use atomos_dhcp::message;

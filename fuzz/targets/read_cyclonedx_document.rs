@@ -9,6 +9,8 @@
 //! image's bill. A bill is handed over by whoever built the image, and a
 //! document by a supplier or a tool: the reading ends in a document or in a
 //! message, never in a panic.
+//!
+//! Checksums: none.
 
 use atomos_security_documents::cyclonedx;
 use atomos_security_documents::evidence::Writer;

@@ -8,6 +8,8 @@
 //! admits the one administrator for one of the machine's principals. Its
 //! seed is a certificate that administrator issued, valid at the target's
 //! fixed now, so that a byte changed in it reaches every check.
+//!
+//! Checksums: none.
 
 use atomos_cryptography::tls::admission::{Admitted, judged};
 

@@ -5,6 +5,8 @@
 //! the bytes it was read from, so that a digest of the bytes names one
 //! graph. A seed is a graph of a group, its members and texts the form
 //! escapes.
+//!
+//! Checksums: none.
 
 use atomos_graph::Graph;
 

@@ -7,6 +7,8 @@
 //!
 //! What reads is of the kernel's length, and a kind of radio a switch holds
 //! hard is a kind the machine has.
+//!
+//! Checksums: none.
 
 use atomos_network_manager::wifi::rfkill::{EVENT, Kind, LONGEST_EVENT, Radios, read};
 

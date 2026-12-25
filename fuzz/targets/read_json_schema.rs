@@ -6,6 +6,8 @@
 //! violations or in the budget it may spend -- never in a panic, and never
 //! in a loop: a schema that applies itself in place is refused, and a
 //! check that would grow with the power of a document's depth stops.
+//!
+//! Checksums: none.
 
 use std::sync::OnceLock;
 

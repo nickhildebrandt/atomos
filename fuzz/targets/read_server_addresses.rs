@@ -4,6 +4,8 @@
 //! addresses, asked with checking disabled (decision 0207): whatever came
 //! back over UDP or TCP, read against the query asked by `atomos-dns`'s
 //! reader of a message (decision 0271).
+//!
+//! Checksums: none.
 
 use atomos_time::lookup::{Family, query, read};
 

@@ -9,6 +9,8 @@
 //! writing of each value -- padding zero, a boolean 0 or 1 -- values read
 //! are written as the very bytes they were read from, and written in the
 //! other order and read back, as those bytes again.
+//!
+//! Checksums: none.
 
 use atomos_dbus::marshalling::{self, Endianness};
 use atomos_dbus::signature::Signature;
