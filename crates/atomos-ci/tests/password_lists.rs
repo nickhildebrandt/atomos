@@ -192,6 +192,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
                 ..Asked::default()
             },
             &machine,
+            atomos_ci::inputs::Inputs::default(),
         )
         .jobs
     };
@@ -226,6 +227,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
         work: Work::PasswordLists,
         need: PASSWORD_LISTS,
         why: String::new(),
+        handed: &[],
     };
     assert_eq!(
         job.does(),
