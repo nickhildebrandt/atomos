@@ -177,6 +177,59 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
+/// Requirement: glibc's one configure took every switch its recipe asks,
+/// each held by the definition or the output variable it names, with the
+/// text config.log records of it -- and a switch the build ignored fails
+/// (the review of gnupart, finding 5). Technique: integration over the
+/// whole `config.log` of pass 7's configure with the plan's arguments, at
+/// 21db70be on a build VM (atomos-build12, 2026-12-25), and one breaker
+/// per kind of symbol. Oracle: the upstream record itself.
+#[test]
+fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
+    let glibc = line::toolchain_recipes()
+        .expect("the toolchain's recipes")
+        .into_iter()
+        .find(|recipe| recipe.name.as_str() == "glibc")
+        .expect("glibc");
+    let effective = held(&glibc.build, &record("glibc-config.log")).expect("taken as asked");
+    for (entry, value) in [
+        (
+            "define __LINUX_KERNEL_VERSION",
+            "(6 * 65536 + 12 * 256 + 0)",
+        ),
+        ("define STACK_PROTECTOR_LEVEL", "3"),
+        ("define BIND_NOW", "1"),
+        ("define DEFAULT_DL_X86_CET_CONTROL", "cet_elf_property"),
+        ("output libc_cv_fortify_source", "yes"),
+        ("output rtld_early_cflags", "-march=x86-64"),
+        ("output use_nscd", "no"),
+        ("output libc_cv_rtlddir", "/usr/lib"),
+        ("output sysheaders", "/sysroot/usr/include"),
+        ("output BUILD_CC", "clang"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    // A build that took another stack protector, or kept the name service
+    // cache daemon, is refused by the switch that asked otherwise.
+    let weaker = record("glibc-config.log").replace(
+        "#define STACK_PROTECTOR_LEVEL 3\n",
+        "#define STACK_PROTECTOR_LEVEL 2\n",
+    );
+    assert_eq!(
+        differences(held(&glibc.build, &weaker)),
+        ["--enable-stack-protector=strong: requested 3, effective 2"]
+    );
+    let with_nscd = record("glibc-config.log").replace("use_nscd='no'", "use_nscd='yes'");
+    assert_eq!(
+        differences(held(&glibc.build, &with_nscd)),
+        ["--disable-nscd: requested no, effective yes"]
+    );
+}
+
 /// Requirement: a configure or meson run-check whose program the loader
 /// refused -- a library it loads laid `noexec`, as a `link` input is laid
 /// -- fails, naming the check, its status and the library, so that the

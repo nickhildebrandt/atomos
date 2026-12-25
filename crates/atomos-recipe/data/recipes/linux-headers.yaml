@@ -1,0 +1,49 @@
+# Linux 7.3's user-space interface, its UAPI headers, installed by the
+# kernel's own Makefile (headers_install): what the C library and every
+# program that calls the kernel are compiled against, in the root every
+# later recipe is built against (the toolchain's destination, M24.5). The
+# kernel line's release (7.3 longterm, the owner 2026-12-23 04:13); its
+# image is the kernel recipe's (M24.13), from the same release. Installed
+# by the official Clang (LLVM=1), which compiles the Makefile's helpers.
+name: linux-headers
+version: 7.3.10
+tag: v7.3.10
+released: 2026-12-19T12:52:41Z
+licence:
+  expression: GPL-2.0-only WITH Linux-syscall-note
+  verified_in: [COPYING:3]
+source:
+  url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
+  sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
+  size: 162733828
+  signature:
+    url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
+    over: decompressed
+    key:
+      file: linux.asc
+      sha256: 74011aacc95cce68bf221c6f5a2d9fed0d8e370a985816ea423eafeccc26f781
+watch:
+  kernel: longterm
+  fixes_in: point
+  limited_by: openzfs
+build:
+  headers: {}
+check:
+  none: "headers only: nothing of them is compiled that a suite could test; the C library compiles against every header it uses, and its suite runs against them"
+outputs:
+  runtime: []
+  development:
+    - directory: /usr/include/asm
+    - directory: /usr/include/asm-generic
+    - directory: /usr/include/cxl
+    - directory: /usr/include/drm
+    - directory: /usr/include/fwctl
+    - directory: /usr/include/linux
+    - directory: /usr/include/misc
+    - directory: /usr/include/mtd
+    - directory: /usr/include/rdma
+    - directory: /usr/include/regulator
+    - directory: /usr/include/scsi
+    - directory: /usr/include/sound
+    - directory: /usr/include/video
+    - directory: /usr/include/xen

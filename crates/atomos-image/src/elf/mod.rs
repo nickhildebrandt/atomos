@@ -25,9 +25,13 @@
 //! - [`measured`]: asked of one program apart, whether it keeps LLVM's
 //!   coverage counters, which its section headers say: a program built for
 //!   measuring does, and an image whose `atomos-init` does is a measured
-//!   image (roadmap M0.101). One built to ship never does. Nothing else
-//!   here reads a section header: the loader uses none, and a library out
-//!   of a package is read as the loader reads it;
+//!   image (roadmap M0.101). One built to ship never does;
+//! - [`comments`]: what the compilers and linkers that made it say of
+//!   themselves in its `.comment` section, by which a build in an
+//!   environment of its own is told from one that took the environment's
+//!   compiler (roadmap M24.5). Besides [`measured`] nothing here reads a
+//!   section header: the loader uses none, and a library out of a package
+//!   is read as the loader reads it;
 //! - [`hardening`]: how it was linked to be hard to exploit -- RELRO,
 //!   `BIND_NOW`, position independence, a stack that is not executable,
 //!   and CET's indirect branch tracking and shadow stack --, as its program
@@ -138,13 +142,15 @@ pub enum Error {
     /// that is not a file's name.
     #[error("a library it needs, its own name or a directory it searches is not named properly")]
     LibraryUnnamed,
-    /// The section headers point past the file ([`measured`]).
+    /// The section headers point past the file ([`measured`], [`comments`]).
     #[error("its section headers are outside the file")]
     SectionsOutside,
-    /// The names of its sections point past the file ([`measured`]).
+    /// The names of its sections point past the file ([`measured`],
+    /// [`comments`]).
     #[error("the names of its sections are outside the file")]
     SectionNamesOutside,
-    /// Section headers of another size than ELF64's ([`measured`]).
+    /// Section headers of another size than ELF64's ([`measured`],
+    /// [`comments`]).
     #[error("its section headers are not 64 bytes each")]
     SectionHeaderSize,
     /// The property note points past the file ([`hardening`]).
@@ -185,6 +191,12 @@ pub enum Error {
     /// A symbol names a version its tables do not hold ([`symbols()`]).
     #[error("a symbol of it names a version its tables do not hold")]
     VersionUnknown,
+    /// Its `.comment` section points past the file ([`comments`]).
+    #[error("its comment section is outside the file")]
+    CommentOutside,
+    /// A string of its `.comment` section is not UTF-8 ([`comments`]).
+    #[error("its comment section holds a string that is not UTF-8")]
+    CommentNotText,
 }
 
 impl Error {
@@ -253,6 +265,26 @@ const GNU_PROPERTY_X86_FEATURE_1_SHSTK: u32 = 0x2;
 ///
 /// [`Error`]: what it is instead.
 fn identified(binary: &[u8]) -> Result<(), Error> {
+    // A position-independent program and a shared library are both of the
+    // second kind; an object file or a core is neither.
+    of_kinds(binary, &[ET_EXEC, ET_DYN])
+}
+
+/// The object file's kind (`ET_REL`): what a compiler or an assembler
+/// writes and a linker reads, a static library's members among them.
+const ET_REL: u16 = 1;
+/// A program linked at fixed addresses (`ET_EXEC`).
+const ET_EXEC: u16 = 2;
+/// A shared library, or a position-independent program (`ET_DYN`).
+const ET_DYN: u16 = 3;
+
+/// Whether `binary` is ELF64, little-endian, for x86-64, and of one of
+/// `kinds` (`e_type`).
+///
+/// # Errors
+///
+/// [`Error`]: what it is instead -- [`Error::NotProgram`] for another kind.
+fn of_kinds(binary: &[u8], kinds: &[u16]) -> Result<(), Error> {
     let magic = binary.get(..4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
         return Err(Error::NotElf);
@@ -264,9 +296,7 @@ fn identified(binary: &[u8]) -> Result<(), Error> {
         return Err(Error::BigEndian);
     }
     match u16_at(binary, 0x10) {
-        // A position-independent program and a shared library are both of
-        // the second kind; an object file or a core is neither.
-        Some(2 | 3) => {}
+        Some(kind) if kinds.contains(&kind) => {}
         Some(_) => return Err(Error::NotProgram),
         None => return Err(Error::HeaderCut),
     }
@@ -402,7 +432,50 @@ pub fn measured(binary: &[u8]) -> Result<bool, Error> {
     read(binary)?;
     Ok(sections(binary)?
         .iter()
-        .any(|name| name.as_slice() == COUNTERS.as_bytes()))
+        .any(|(name, _)| name.as_slice() == COUNTERS.as_bytes()))
+}
+
+/// The section compilers and linkers name themselves in.
+const COMMENT: &[u8] = b".comment";
+
+/// What the compilers and linkers that made `binary` -- a program, a
+/// library or an object file (`ET_REL`, a static library's member among
+/// them), each for this machine -- say of themselves: each string of its
+/// sections named `.comment`, in their order, as GCC (`.ident`), Clang, LLD
+/// and rustc write them -- none where it has no such section, as a binary
+/// stripped of it, or an object assembled from a file that says nothing,
+/// has not. A program or a library is held to [`read`] first; an object
+/// file has no program headers to read.
+///
+/// # Errors
+///
+/// As [`read`] for what is neither an object file nor a program for this
+/// machine; as [`measured`] for section headers that cannot be read; and
+/// [`Error::CommentOutside`] or [`Error::CommentNotText`] for a `.comment`
+/// section that cannot.
+pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
+    of_kinds(binary, &[ET_REL, ET_EXEC, ET_DYN])?;
+    if u16_at(binary, 0x10) != Some(ET_REL) {
+        read(binary)?;
+    }
+    let mut out = Vec::new();
+    for (_, header) in sections(binary)?
+        .iter()
+        .filter(|(name, _)| name.as_slice() == COMMENT)
+    {
+        let bytes = slice(binary, header.offset, header.size).ok_or(Error::CommentOutside)?;
+        for each in bytes
+            .split(|byte| *byte == 0)
+            .filter(|each| !each.is_empty())
+        {
+            out.push(
+                std::str::from_utf8(each)
+                    .map_err(|_| Error::CommentNotText)?
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(out)
 }
 
 /// How `binary`, a program or a library [`read`] reads, was linked to be
@@ -488,8 +561,9 @@ fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
     Ok(features)
 }
 
-/// The name of every section, as the table of section names says it: none
-/// for a binary that has no section headers, as a stripped-down one may not.
+/// Every section's header with its name, as the table of section names
+/// says it: none for a binary that has no section headers, as a
+/// stripped-down one may not.
 /// Where the file header cannot hold their count or the table's index --
 /// 0xff00 sections and more -- the first section's header holds each, as
 /// the System V ABI has it.
@@ -500,7 +574,7 @@ fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
 /// [`Error::SectionHeaderSize`] for headers of another size than ELF64's,
 /// and [`Error::SectionNamesOutside`] for a table of names, or a name, past
 /// its section.
-fn sections(binary: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+fn sections(binary: &[u8]) -> Result<Vec<(Vec<u8>, SectionHeader)>, Error> {
     let offset = u64_at(binary, 0x28).ok_or(Error::HeaderCut)?;
     let size = u64::from(u16_at(binary, 0x3a).ok_or(Error::HeaderCut)?);
     let mut count = u64::from(u16_at(binary, 0x3c).ok_or(Error::HeaderCut)?);
@@ -540,11 +614,12 @@ fn sections(binary: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
                 .ok()
                 .filter(|start| *start < names.len())
                 .ok_or(Error::SectionNamesOutside)?;
-            Ok(names[start..]
+            let name = names[start..]
                 .split(|byte| *byte == 0)
                 .next()
                 .unwrap_or_default()
-                .to_vec())
+                .to_vec();
+            Ok((name, *header))
         })
         .collect()
 }
@@ -556,6 +631,7 @@ const SHN_XINDEX: u32 = 0xffff;
 /// A section header: its name, as an offset into the table of names, where
 /// in the file the section lies and how long it is, and the field another
 /// section is named by.
+#[derive(Clone, Copy)]
 struct SectionHeader {
     name: u32,
     offset: u64,
@@ -598,7 +674,8 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, Error, Hardening, Object, Symbols, dlopen, hardening, measured, read, symbols,
+        COUNTERS, ET_REL, Error, Hardening, Object, Symbols, comments, dlopen, hardening, measured,
+        read, symbols,
     };
 
     /// A minimal ELF program: the header, the program headers given, and
@@ -804,6 +881,95 @@ mod tests {
         // of a program (the review of M0.101).
         for broken in [&past, &more, &unnamed, &long, &sizeless] {
             assert_eq!(read(broken), read(&program()));
+        }
+    }
+
+    /// Requirement: what made a binary is read as its `.comment` section
+    /// says it, each string in order (roadmap M24.5). Technique: examples
+    /// and the forms without one. Oracle: the section as GCC and LLD write
+    /// it, NUL-separated.
+    #[test]
+    fn the_comments_are_each_string_of_the_comment_section_in_order() {
+        let mut built = Builder::new();
+        built
+            .comment("GCC: (GNU) 16.2.0")
+            .comment("Linker: LLD 23.1.8");
+        assert_eq!(
+            comments(&built.bytes()),
+            Ok(vec![
+                "GCC: (GNU) 16.2.0".to_owned(),
+                "Linker: LLD 23.1.8".to_owned()
+            ])
+        );
+        // None without the section, and none without section headers.
+        let program = elf(&[(1, 0, 0, 0x200)], &[]);
+        let unnamed = sectioned(
+            program.clone(),
+            &["", ".shstrtab", ".text"],
+            (3, 1, 1),
+            (0, 0),
+        );
+        assert_eq!(comments(&unnamed), Ok(Vec::new()));
+        assert_eq!(comments(&program), Ok(Vec::new()));
+        // A section named so with nothing in it says nothing.
+        let empty = sectioned(program, &["", ".shstrtab", ".comment"], (3, 1, 1), (0, 0));
+        assert_eq!(comments(&empty), Ok(Vec::new()));
+        // What is no program is said as read says it.
+        assert_eq!(comments(b"MZ"), read(b"MZ").map(|_| Vec::new()));
+    }
+
+    /// Requirement: an object file's `.comment` is read as a program's --
+    /// a start file and every member of a static library is linked into
+    /// later programs, so what made it is held as well (the review of
+    /// block gnupart, finding 4) -- and a core, which no compiler made, is
+    /// not. Technique: equivalence partitioning by the file's type, with
+    /// the breaker of a start file a foreign GCC made. Oracle: the
+    /// section's strings.
+    #[test]
+    fn an_object_file_says_what_made_it_and_a_core_is_no_object() {
+        let mut object = Builder::new();
+        object
+            .file_type(ET_REL)
+            .comment("GCC: (Debian 14.2.0-19) 14.2.0");
+        let object = object.bytes();
+        assert_eq!(read(&object), Err(Error::NotProgram), "no program to load");
+        assert_eq!(
+            comments(&object),
+            Ok(vec!["GCC: (Debian 14.2.0-19) 14.2.0".to_owned()])
+        );
+        let mut core = Builder::new();
+        core.file_type(4).comment("GCC: (GNU) 16.2.0");
+        assert_eq!(comments(&core.bytes()), Err(Error::NotProgram));
+    }
+
+    /// Requirement: a `.comment` section that cannot be read is refused,
+    /// never a panic (CONTRIBUTING.md 7). Technique: breakers and every
+    /// truncation. Oracle: the error each names.
+    #[test]
+    fn a_comment_section_outside_the_file_or_not_text_is_refused() {
+        let mut built = Builder::new();
+        built.comment("GCC: (GNU) 16.2.0");
+        let whole = built.bytes();
+        // The comment section's header is the second of three at the end.
+        let header = whole.len() - 2 * 64;
+        let mut past = whole.clone();
+        past[header + 24..header + 32].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert_eq!(comments(&past), Err(Error::CommentOutside));
+        let mut garbled = whole.clone();
+        let text = garbled
+            .windows(3)
+            .position(|window| window == b"GCC")
+            .unwrap_or_default();
+        garbled[text] = 0xff;
+        assert_eq!(comments(&garbled), Err(Error::CommentNotText));
+        // Section headers that cannot be read are refused as measured
+        // refuses them.
+        let mut sizeless = whole.clone();
+        sizeless[0x3a..0x3c].copy_from_slice(&0u16.to_le_bytes());
+        assert_eq!(comments(&sizeless), Err(Error::SectionHeaderSize));
+        // Every truncation is an answer, never a panic.
+        for length in 0..whole.len() {
+            let _ = comments(&whole[..length]);
         }
     }
 

@@ -26,7 +26,7 @@
 //! |---|---|---|
 //! | `kernel` | `.config` after `make olddefconfig` | its line, `CONFIG_X=y` or `# CONFIG_X is not set` (an absent symbol is not set) |
 //! | `meson` | `meson-info/intro-buildoptions.json`, configured with `-Dauto_features=disabled` | its option's value, an `auto` feature as `auto_features` makes it |
-//! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition or line of `configure`'s summary the switch names ([`Symbol`]), a definition by its value |
+//! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition, output variable or line of `configure`'s summary the switch names ([`Symbol`]), a definition or an output variable by its value |
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
 //! | `cmake` | `CMakeCache.txt` | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
@@ -75,16 +75,19 @@ pub enum Format {
 }
 
 impl Format {
-    /// The record of a build of `build`'s kind.
+    /// The record of a build of `build`'s kind; none where nothing reads
+    /// one ([`Build::read`]): the kernel's headers, which take no switch,
+    /// and an autotools build that says why its record is unread.
     #[must_use]
-    pub fn of(build: &Build) -> Self {
+    pub fn of(build: &Build) -> Option<Self> {
         match build {
-            Build::Kernel(_) => Self::Kconfig,
-            Build::Meson(_) => Self::Meson,
-            Build::Autotools(_) => Self::Autoconf,
-            Build::Make(_) => Self::Openssl,
-            Build::Cmake(_) => Self::Cmake,
-            Build::Cargo(_) => Self::Cargo,
+            Build::Autotools(_) if build.read() => Some(Self::Autoconf),
+            Build::Autotools(_) | Build::Headers(_) => None,
+            Build::Kernel(_) => Some(Self::Kconfig),
+            Build::Meson(_) => Some(Self::Meson),
+            Build::Make(_) => Some(Self::Openssl),
+            Build::Cmake(_) => Some(Self::Cmake),
+            Build::Cargo(_) => Some(Self::Cargo),
         }
     }
 }
@@ -351,8 +354,9 @@ fn variable(line: &str) -> Option<(&str, String)> {
 }
 
 /// Autoconf's `config.log`: of what its exit trap writes last, the output
-/// variables -- an automake conditional `X` as `conditional X`, `true`
-/// where `X_TRUE` is empty and `false` where it is `#` -- and the
+/// variables -- each `X` as `output X` with its value, and an automake
+/// conditional `X` as `conditional X` too, `true` where `X_TRUE` is empty
+/// and `false` where it is `#` -- and the
 /// definitions of `confdefs.h`, each `define X` with its value as written
 /// (autoconf's `AC_DEFINE` writes `1` where it is given none); and the
 /// summary `configure` logged last ([`summary`]). The tests `configure`
@@ -381,6 +385,12 @@ fn autoconf(
         let Some((name, value)) = variable(line) else {
             continue;
         };
+        insert(
+            &mut entries,
+            format!("output {name}"),
+            value.clone(),
+            || refused(line_number, "an output variable said twice"),
+        )?;
         if let Some(conditional) = name.strip_suffix("_TRUE") {
             let state = match value.as_str() {
                 "" => "true",
@@ -392,12 +402,8 @@ fn autoconf(
                     ));
                 }
             };
-            insert(
-                &mut entries,
-                format!("conditional {conditional}"),
-                state.to_owned(),
-                || refused(line_number, "a conditional said twice"),
-            )?;
+            // Once: its `_TRUE` said twice is refused above.
+            entries.insert(format!("conditional {conditional}"), state.to_owned());
         }
     }
     if let Some(definitions) = heading(&lines, "confdefs.h.") {
@@ -637,6 +643,10 @@ pub enum Unheld {
          shown by what the build installs there"
     )]
     Valued,
+    /// A switch of a build whose record its recipe says is unread
+    /// ([`crate::system::Autotools::unread`]).
+    #[error("the build's record is unread, as its recipe says why")]
+    Unread,
 }
 
 /// A kind of build whose record names a switch by the switch's own name --
@@ -681,9 +691,15 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
 }
 
 /// What an autotools switch spelled `spelled` asks of `config.log`: the
-/// conditional, definition or summary line `symbol` it decides, and its
-/// value there -- every autotools switch has one.
-pub(crate) fn autotools(spelled: &str, toggle: &Toggle, symbol: Symbol) -> Requested {
+/// conditional, definition, summary line or output variable `symbol` it
+/// decides, and its value there -- every autotools switch has one; what
+/// `records` says where the package records it otherwise.
+pub(crate) fn autotools(
+    spelled: &str,
+    toggle: &Toggle,
+    symbol: Symbol,
+    records: Option<String>,
+) -> Requested {
     let (key, value) = match symbol {
         Symbol::Conditional(conditional) => (
             format!("conditional {conditional}"),
@@ -691,11 +707,19 @@ pub(crate) fn autotools(spelled: &str, toggle: &Toggle, symbol: Symbol) -> Reque
         ),
         Symbol::Define(define) => (
             format!("define {define}"),
-            toggle.turns_on().then(|| "1".to_owned()),
+            records.or_else(|| toggle.turns_on().then(|| "1".to_owned())),
         ),
         Symbol::Summary(label) => (
             format!("summary {label}"),
             Some(chosen(toggle, "yes", "no")),
+        ),
+        Symbol::Output(variable) => (
+            format!("output {variable}"),
+            Some(records.unwrap_or_else(|| {
+                toggle
+                    .value()
+                    .map_or_else(|| chosen(toggle, "yes", "no"), str::to_owned)
+            })),
         ),
     };
     Requested {
@@ -807,6 +831,9 @@ pub enum Refused {
     /// The record is not one of its format.
     #[error("the build's record of its switches cannot be read")]
     Unread(#[from] Unread),
+    /// A build whose record nothing reads ([`Build::read`]).
+    #[error("the build has no record that is read: a {0} build")]
+    Unrecorded(&'static str),
     /// The build took switches otherwise than asked.
     #[error(
         "requested and effective switches differ -- {}",
@@ -823,7 +850,7 @@ pub enum Refused {
 /// [`Refused`]: a record that is not one, or each switch the build took
 /// otherwise, with its requested and its effective value.
 pub fn held(build: &Build, text: &str) -> Result<Effective, Refused> {
-    let format = Format::of(build);
+    let format = Format::of(build).ok_or(Refused::Unrecorded(build.kind()))?;
     let requested = Requested::all(build);
     let effective = format.read(text)?;
     let differ = differences(format, &requested, &effective);
@@ -986,7 +1013,7 @@ mod tests {
         let said = |build: &Build| -> Vec<String> {
             Requested::all(build)
                 .iter()
-                .map(|requested| requested.said(Format::of(build)))
+                .map(|requested| requested.said(Format::of(build).expect("a read record")))
                 .collect()
         };
         let toggles = [("enable", "a"), ("disable", "b")];
@@ -1104,6 +1131,11 @@ mod tests {
                 ("define EMPTY", ""),
                 ("define HAVE_X", "1"),
                 ("define PACKAGE", "\"x\""),
+                ("output A_FALSE", "#"),
+                ("output A_TRUE", ""),
+                ("output B_TRUE", "#"),
+                ("output CFLAGS", "-O2"),
+                ("output QUOTED", "it's"),
             ])
         );
         let options = "\nEnabled features:\n\n    asm\n    ktls\n\nDisabled features:\n\n    \
@@ -1447,9 +1479,12 @@ mod tests {
                 .to_string()
         };
         assert_eq!(kept("one"), kept("other"));
+        // The output variables are kept too, an output variable being what
+        // a switch of glibc's is held to.
         assert_eq!(
             kept("one"),
-            "conditional A\ttrue\nconditional B\tfalse\ndefine HAVE_X\t1\n"
+            "conditional A\ttrue\nconditional B\tfalse\ndefine HAVE_X\t1\noutput A_TRUE\t\noutput \
+             B_TRUE\t#\n"
         );
     }
 
@@ -1487,7 +1522,7 @@ mod tests {
                 "cargo tree's features",
             ]
         );
-        assert_eq!(Format::of(&switched("cmake", &[], "")), Format::Cmake);
+        assert_eq!(Format::of(&switched("cmake", &[], "")), Some(Format::Cmake));
         // A switch absent from a record whose absence is not a value of its
         // own is said absent from it.
         let differ = differences(

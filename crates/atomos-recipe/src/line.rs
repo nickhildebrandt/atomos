@@ -18,6 +18,7 @@
 use atomos_hardware::level::BASELINE;
 
 use super::profile::PROFILE;
+use super::toolchain::{self, Toolchain};
 use super::{Layout, Line, Recipe, Refused, read};
 
 /// The base line: the baseline, the build profile and the layout.
@@ -33,7 +34,7 @@ pub const BASE: Line = Line {
     },
 };
 
-/// Every recipe's file, by its name.
+/// Every image recipe's file, by its name.
 const RECIPES: [(&str, &str); 14] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
@@ -57,9 +58,27 @@ const RECIPES: [(&str, &str); 14] = [
     ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
 ];
 
+/// Every file of a recipe the toolchain builds as its passes, by its name:
+/// built only by the toolchain, for no image plan of its own.
+const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
+    ("binutils", include_str!("../data/recipes/binutils.yaml")),
+    ("gcc", include_str!("../data/recipes/gcc.yaml")),
+    ("glibc", include_str!("../data/recipes/glibc.yaml")),
+    (
+        "linux-headers",
+        include_str!("../data/recipes/linux-headers.yaml"),
+    ),
+];
+
+/// The line's toolchain, as `data/toolchain.yaml` says it.
+const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
+
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 11] = [
+const KEYS: [(&str, &[u8]); 15] = [
+    ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
+    ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
+    ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
     (
         "gnupg-dist-2020.asc",
         include_bytes!("../data/keys/gnupg-dist-2020.asc"),
@@ -69,6 +88,7 @@ const KEYS: [(&str, &[u8]); 11] = [
         "libseccomp.asc",
         include_bytes!("../data/keys/libseccomp.asc"),
     ),
+    ("linux.asc", include_bytes!("../data/keys/linux.asc")),
     ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
     ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
@@ -97,7 +117,20 @@ const TAGS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-/// Every recipe of the line, in the order of their names.
+/// The line's toolchain, held to its recipes ([`toolchain_recipes`]):
+/// every pass names one of them, of a kind a pass builds, with switches its
+/// build spells.
+///
+/// # Errors
+///
+/// [`Refused`], where the file is no toolchain or a recipe of it is none;
+/// [`Refused::Toolchain`] where a pass cannot be planned.
+pub fn toolchain() -> Result<Toolchain, Refused> {
+    toolchain::read(TOOLCHAIN, &toolchain_recipes()?)
+}
+
+/// Every recipe of the line an image is built from, in the order of their
+/// names: never one of the toolchain's, which only its passes build.
 ///
 /// # Errors
 ///
@@ -105,6 +138,16 @@ const TAGS: [(&str, &[u8]); 3] = [
 /// not its file's.
 pub fn recipes() -> Result<Vec<Recipe>, Refused> {
     named(&RECIPES)
+}
+
+/// Every recipe the toolchain builds, in the order of their names: each
+/// only as the passes of [`toolchain()`] place it.
+///
+/// # Errors
+///
+/// [`Refused`], as [`recipes`] says.
+pub fn toolchain_recipes() -> Result<Vec<Recipe>, Refused> {
+    named(&TOOLCHAIN_RECIPES)
 }
 
 /// The recipes `files` -- each its file's name and text -- each held to
@@ -147,10 +190,13 @@ pub fn tag(file: &str) -> Option<&'static [u8]> {
 #[must_use]
 pub fn files() -> [Vec<String>; 3] {
     [
-        RECIPES
-            .iter()
-            .map(|(name, _)| format!("{name}.yaml"))
-            .collect(),
+        {
+            let mut names: Vec<String> = (RECIPES.iter().chain(&TOOLCHAIN_RECIPES))
+                .map(|(name, _)| format!("{name}.yaml"))
+                .collect();
+            names.sort();
+            names
+        },
         KEYS.iter().map(|(name, _)| (*name).to_owned()).collect(),
         TAGS.iter().map(|(name, _)| (*name).to_owned()).collect(),
     ]

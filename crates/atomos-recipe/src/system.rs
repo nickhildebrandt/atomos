@@ -15,14 +15,46 @@
 //! | `make` | `enable-N` | `no-N` | -- | `--N=V` | -- |
 //! | `cargo` | the feature `N` | `default` only: `--no-default-features` | -- | -- | -- |
 //! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | -- |
+//! | `headers` | -- | -- | -- | -- | -- |
 //!
 //! `make` is a Makefile configured by the project's own script in
 //! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`). `clear`
 //! sets a string option to nothing, where the empty string is a value the
 //! project gives a meaning of its own (systemd's `dns-servers`: no
 //! fallback server at all) -- a [`Word`] is never empty, so it is a kind of
-//! switch, not a value. A switch a kind does not spell is refused where it
-//! is written.
+//! switch, not a value. `headers` is the Linux kernel's own installation of
+//! its user-space interface (`make headers_install`), which takes no
+//! switch. A switch a kind does not spell is refused where it is written.
+//!
+//! An `autotools` build also takes, besides its switches:
+//!
+//! - **a `variable`**, spelled `N=V`: a value of configure's cache given on
+//!   its command line, autoconf's documented way to settle a test the
+//!   project leaves to the builder (glibc's `libc_cv_slibdir`, where x86-64
+//!   would otherwise put the C library in `/lib64`);
+//! - **`apart`**: that it is configured and built in a directory apart from
+//!   its source, where its project demands it (glibc's `INSTALL`, GCC's
+//!   installation manual), with where it says so;
+//! - **its `baseline`**: the option by which the build takes the line's
+//!   processor level as its own default (GCC's `--with-arch`), so that what
+//!   a compiler of the toolchain makes is for the line's level without any
+//!   recipe naming it -- the value is the line's, never the recipe's;
+//! - **releases `beside` it**: a further release unpacked into a directory
+//!   of the source tree, where the project's own documentation builds it as
+//!   part of its own (GCC's GMP, MPFR and MPC), each pinned and
+//!   authenticated as a source is;
+//! - **the autoconf** its `configure` was made by, where it is older than
+//!   2.70, which added `--runstatedir`;
+//! - **`unread`**: why its configuration's record is not read and held,
+//!   where it is no one `config.log` -- GCC's and binutils' configure write
+//!   one per directory and target library, and their valued switches decide
+//!   no conditional, definition or summary line
+//!   ([`super::effective::Unheld`]). Such a build's switches name no symbol
+//!   and are held by nothing; the field says so in the recipe, and the
+//!   golden of its plans shows it;
+//! - **`for_target`**: that it builds libraries for its target, linked by
+//!   `LDFLAGS_FOR_TARGET`, which the plan gives the line's link line (GCC's
+//!   runtime libraries).
 
 use std::fmt;
 
@@ -31,6 +63,7 @@ use serde::Deserialize;
 use super::effective::{self, Named, Requested, Unheld};
 use super::profile::Language;
 use super::reason::Reason;
+use super::source::Source;
 use super::value::{Citations, Sha256, Word};
 
 /// One switch a recipe sets, where its release's build file says what it
@@ -93,16 +126,20 @@ impl Switch {
     }
 }
 
-/// A switch as a recipe writes it, before its build's kind spells it.
+/// A switch as a recipe writes it, before its build's kind spells it: read
+/// whole, and opened only by the build that spells it ([`Switch`]).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawSwitch")]
-struct Written {
+pub struct Written {
     toggle: Toggle,
     verified_in: Citations,
     reason: Reason,
     /// For an autotools build, what of `config.log` it decides; none for
     /// every other kind, whose record names the switch itself.
     symbol: Option<Symbol>,
+    /// What its symbol records where the package records it otherwise than
+    /// the switch's own value: a definition or an output variable only.
+    records: Option<String>,
 }
 
 /// What of autoconf's `config.log` an autotools switch decides: the
@@ -117,7 +154,9 @@ pub enum Symbol {
     /// A preprocessor definition of `config.h` (`AC_DEFINE`), defined as
     /// `1` where the switch enables or uses something -- autoconf's value
     /// where it is given none, so that `#define X 0` is not taken for on --
-    /// and not defined where it disables it.
+    /// and not defined where it disables it; or defined as the value the
+    /// recipe says it `records` (glibc's `STACK_PROTECTOR_LEVEL` 3 for
+    /// `--enable-stack-protector=strong`).
     Define(Word),
     /// A line of the summary `configure` logs last as its result
     /// (util-linux's `Python:`), by its label: `yes` where the switch
@@ -125,6 +164,13 @@ pub enum Symbol {
     /// summary is read ([`crate::effective`]) -- for a switch whose result
     /// the package keeps in no conditional or definition of its own.
     Summary(Label),
+    /// An output variable of `configure` (`AC_SUBST`), as `config.log`
+    /// lists it: the value a switch sets, `yes` where it enables or uses
+    /// something and `no` where it disables it -- or the value the recipe
+    /// says it `records` (glibc's `libc_cv_fortify_source`). For a package
+    /// whose `configure` writes its choices into its own files rather than
+    /// conditionals or definitions (glibc's `config.make`).
+    Output(Word),
 }
 
 /// The label of a line of `configure`'s summary, before its colon:
@@ -169,6 +215,8 @@ pub enum Toggle {
     Set(Word, Word),
     /// A string option set to nothing.
     Clear(Word),
+    /// A value of configure's cache, given on its command line.
+    Variable(Word, Word),
 }
 
 impl Toggle {
@@ -182,6 +230,7 @@ impl Toggle {
             Self::Without(_) => "without",
             Self::Set(..) => "set",
             Self::Clear(_) => "clear",
+            Self::Variable(..) => "variable",
         }
     }
 
@@ -190,6 +239,19 @@ impl Toggle {
     #[must_use]
     pub fn turns_on(&self) -> bool {
         matches!(self, Self::Enable(_) | Self::With(..))
+    }
+
+    /// The value it sets, where it sets one: `with` given one, `set`,
+    /// `variable`, and `clear` its empty one.
+    #[must_use]
+    pub fn value(&self) -> Option<&str> {
+        match self {
+            Self::With(_, Some(value)) | Self::Set(_, value) | Self::Variable(_, value) => {
+                Some(value.as_str())
+            }
+            Self::Clear(_) => Some(""),
+            Self::Enable(_) | Self::Disable(_) | Self::With(_, None) | Self::Without(_) => None,
+        }
     }
 
     /// The name it switches.
@@ -201,7 +263,8 @@ impl Toggle {
             | Self::With(name, _)
             | Self::Without(name)
             | Self::Set(name, _)
-            | Self::Clear(name) => name,
+            | Self::Clear(name)
+            | Self::Variable(name, _) => name,
         }
     }
 }
@@ -222,6 +285,8 @@ struct RawSwitch {
     #[serde(default)]
     clear: Option<Word>,
     #[serde(default)]
+    variable: Option<Word>,
+    #[serde(default)]
     value: Option<Word>,
     verified_in: Citations,
     reason: Reason,
@@ -231,17 +296,44 @@ struct RawSwitch {
     define: Option<Word>,
     #[serde(default)]
     summary: Option<Label>,
+    #[serde(default)]
+    output: Option<Word>,
+    #[serde(default)]
+    records: Option<String>,
 }
 
 /// Why a build, a switch or a check as written is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unbuildable {
-    /// A `set` without its value.
-    #[error("set: {0} names no value")]
+    /// A `set` or a `variable` without its value.
+    #[error("{0} names no value")]
     Valueless(String),
     /// None, or more than one, of the switch's kinds.
-    #[error("a switch is one of enable, disable, with, without, set or clear -- exactly one")]
+    #[error(
+        "a switch is one of enable, disable, with, without, set, clear or variable -- exactly one"
+    )]
     NotOneToggle,
+    /// A configure variable whose name is no shell variable's, which
+    /// configure would take for an option or refuse.
+    #[error("variable: {0} is no variable's name (a letter or _, then letters, digits or _)")]
+    NotAVariable(String),
+    /// An autoconf named that is no older one: a current one is said by
+    /// naming none.
+    #[error(
+        "autoconf {0} is named, but only a configure older than autoconf 2.70 is: a current one \
+         is said by naming none"
+    )]
+    CurrentAutoconf(String),
+    /// An unread build's switch that names a symbol of a record nothing
+    /// reads.
+    #[error(
+        "{0}: the build's record is unread, so a switch of it names no symbol: the build says \
+         why it is unread, or every switch names its symbol"
+    )]
+    UnreadSymbol(String),
+    /// An unread build that does not say why.
+    #[error("an autotools build whose record is unread says why")]
+    UnreadUnexplained,
     /// A value given to a switch that takes none.
     #[error("{kind}: {name} takes no value")]
     TakesNoValue {
@@ -251,7 +343,9 @@ pub enum Unbuildable {
         name: String,
     },
     /// None, or more than one, build system.
-    #[error("a build is one of autotools, meson, cmake, make, cargo or kernel -- exactly one")]
+    #[error(
+        "a build is one of autotools, meson, cmake, make, cargo, kernel or headers -- exactly one"
+    )]
     NotOneKind,
     /// A switch the build system does not spell.
     #[error("{toggle}: {name} is no switch a {build} build spells{why}")]
@@ -266,11 +360,28 @@ pub enum Unbuildable {
         why: &'static str,
     },
     /// None, or both, of a check's command and its reason.
-    #[error("a check is a command, or none with the reason no test is run -- exactly one")]
+    #[error(
+        "a check is a command, with the tests it sets apart or none, or none with the reason no \
+         test is run -- exactly one"
+    )]
     NotOneCheck,
+    /// Tests set apart without a test, or one without its directory or its
+    /// reason.
+    #[error(
+        "the tests a check sets apart are named, each as its suite names it (directory/name), \
+         each with the reason the sandbox cannot run it"
+    )]
+    ApartUnexplained,
     /// More than one of a switch's symbols.
-    #[error("{0}: a switch names one of conditional, define or summary -- at most one")]
+    #[error("{0}: a switch names one of conditional, define, summary or output -- at most one")]
     NotOneSymbol(String),
+    /// A recorded value that is none, or that a symbol of its kind holds
+    /// no value for.
+    #[error(
+        "{0}: records names the value a define or an output variable holds -- printable ASCII, \
+         nothing around it -- and no conditional or summary line holds one"
+    )]
+    Records(String),
     /// A summary's label that is not one.
     #[error(
         "{0:?} is no label of configure's summary: printable ASCII and spaces, no colon, \
@@ -281,8 +392,8 @@ pub enum Unbuildable {
     #[error(
         "{name}: {}",
         if *autotools {
-            "an autotools switch names what of config.log it decides -- a conditional, a define \
-             or a line of configure's summary"
+            "an autotools switch names what of config.log it decides -- a conditional, a define, \
+             a line of configure's summary or an output variable"
         } else {
             "only an autotools switch names a symbol of config.log: every other build's record \
              names the switch itself"
@@ -294,11 +405,12 @@ pub enum Unbuildable {
         /// Whether the build is an autotools one.
         autotools: bool,
     },
-    /// An autotools switch that sets a value, which none of its symbols
-    /// holds.
+    /// An autotools switch that sets a value, which its symbol does not
+    /// hold.
     #[error(
-        "{0}: a conditional, a define and a summary line each record whether something is \
-         built, not a value: config.log holds no form of an autotools switch that sets one"
+        "{0}: a conditional, a summary line and a define without records each say whether \
+         something is built, not a value: a switch that sets one names an output variable, or \
+         a define with the value it records"
     )]
     ValuedSymbol(String),
     /// A meson switch on `auto_features`, which every meson plan sets
@@ -334,9 +446,18 @@ impl TryFrom<RawSwitch> for Written {
         }
         if let Some(name) = raw.set {
             let Some(value) = value.clone() else {
-                return Err(Unbuildable::Valueless(name.to_string()));
+                return Err(Unbuildable::Valueless(format!("set: {name}")));
             };
             toggles.push((Toggle::Set(name, value), true));
+        }
+        if let Some(name) = raw.variable {
+            let Some(value) = value.clone() else {
+                return Err(Unbuildable::Valueless(format!("variable: {name}")));
+            };
+            if !is_variable_name(name.as_str()) {
+                return Err(Unbuildable::NotAVariable(name.to_string()));
+            }
+            toggles.push((Toggle::Variable(name, value), true));
         }
         let Some((toggle, takes_value)) = toggles.pop().filter(|_| toggles.is_empty()) else {
             return Err(Unbuildable::NotOneToggle);
@@ -352,6 +473,7 @@ impl TryFrom<RawSwitch> for Written {
             raw.conditional.map(Symbol::Conditional),
             raw.define.map(Symbol::Define),
             raw.summary.map(Symbol::Summary),
+            raw.output.map(Symbol::Output),
         ]
         .into_iter()
         .flatten()
@@ -361,7 +483,26 @@ impl TryFrom<RawSwitch> for Written {
             Err(symbols) if symbols.is_empty() => None,
             Err(_) => return Err(Unbuildable::NotOneSymbol(name)),
         };
-        if valued && symbol.is_some() {
+        let records = raw.records;
+        let recordable = matches!(symbol, Some(Symbol::Define(_) | Symbol::Output(_)));
+        let printable = |value: &str| {
+            !value.is_empty()
+                && value.trim() == value
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_graphic() || byte == b' ')
+        };
+        if records
+            .as_deref()
+            .is_some_and(|value| !recordable || !printable(value))
+        {
+            return Err(Unbuildable::Records(name));
+        }
+        // A value set is held by an output variable, or by a definition of
+        // the value the recipe says it records.
+        let holds_value = matches!(symbol, Some(Symbol::Output(_)))
+            || (matches!(symbol, Some(Symbol::Define(_))) && records.is_some());
+        if valued && symbol.is_some() && !holds_value {
             return Err(Unbuildable::ValuedSymbol(name));
         }
         Ok(Self {
@@ -369,16 +510,28 @@ impl TryFrom<RawSwitch> for Written {
             verified_in: raw.verified_in,
             reason: raw.reason,
             symbol,
+            records,
         })
     }
+}
+
+/// Whether `name` is a shell variable's name, as configure takes
+/// `NAME=VALUE` among its arguments.
+fn is_variable_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 /// A recipe's build system, the kind the key.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawBuild")]
 pub enum Build {
-    /// `./configure`, `make`, `make install`.
-    Autotools(Switches),
+    /// `configure`, `make`, `make install`: in the source, or apart from it
+    /// where the project demands it ([`Autotools::apart`]).
+    Autotools(Autotools),
     /// `meson setup`, `meson compile`, `meson install`.
     Meson(Switches),
     /// `cmake`, `cmake --build`, `cmake --install`.
@@ -391,7 +544,161 @@ pub enum Build {
     Cargo(Cargo),
     /// The Linux kernel's Kconfig and Makefile.
     Kernel(Switches),
+    /// The Linux kernel's user-space interface, installed by its own
+    /// Makefile: what the C library is built against.
+    Headers(Headers),
 }
+
+/// An autotools build: its switches, and what of it is not a switch.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Autotools {
+    switches: Vec<Switch>,
+    apart: Option<Citations>,
+    baseline: Option<LevelOption>,
+    beside: Vec<Beside>,
+    autoconf: Option<Autoconf>,
+    unread: Option<String>,
+    for_target: Option<Citations>,
+}
+
+impl Autotools {
+    /// Where its project says it builds libraries for its target too,
+    /// linked by `LDFLAGS_FOR_TARGET`, which its `configure` takes from
+    /// nothing of `LDFLAGS` (GCC's `configure.ac:3040`, `Makefile.tpl:332`):
+    /// the plan gives it the line's link line as well; none for a build of
+    /// no such libraries.
+    #[must_use]
+    pub fn for_target(&self) -> Option<&Citations> {
+        self.for_target.as_ref()
+    }
+
+    /// Where its project demands it be built apart from its source; none
+    /// where it is built in it.
+    #[must_use]
+    pub fn apart(&self) -> Option<&Citations> {
+        self.apart.as_ref()
+    }
+
+    /// The option by which it takes the line's processor level as its own
+    /// default, if it has one.
+    #[must_use]
+    pub fn baseline(&self) -> Option<&LevelOption> {
+        self.baseline.as_ref()
+    }
+
+    /// Whether its `configure` takes `--runstatedir`, which autoconf 2.70
+    /// added: a `configure` of 2.69 refuses it (binutils', GCC's).
+    #[must_use]
+    pub fn takes_runstatedir(&self) -> bool {
+        self.autoconf.is_none()
+    }
+
+    /// Why its configuration's record is not read, where it is not.
+    #[must_use]
+    pub fn unread(&self) -> Option<&str> {
+        self.unread.as_deref()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAutotools {
+    #[serde(default)]
+    switches: Vec<Written>,
+    #[serde(default)]
+    apart: Option<Apart>,
+    #[serde(default)]
+    baseline: Option<LevelOption>,
+    #[serde(default)]
+    beside: Vec<Beside>,
+    #[serde(default)]
+    autoconf: Option<Autoconf>,
+    #[serde(default)]
+    unread: Option<String>,
+    #[serde(default)]
+    for_target: Option<Apart>,
+}
+
+/// Where a project says a thing of its build that is no switch: that it
+/// demands its build apart from its source, or builds libraries for its
+/// target too.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Apart {
+    verified_in: Citations,
+}
+
+/// The autoconf an older `configure` was generated by, and where it says
+/// so.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, try_from = "RawAutoconf")]
+pub struct Autoconf {
+    /// Its version, older than 2.70.
+    pub version: Word,
+    /// Where the `configure` says it.
+    pub verified_in: Citations,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAutoconf {
+    version: Word,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawAutoconf> for Autoconf {
+    type Error = Unbuildable;
+
+    fn try_from(raw: RawAutoconf) -> Result<Self, Unbuildable> {
+        let older = raw
+            .version
+            .as_str()
+            .split_once('.')
+            .and_then(|(major, minor)| {
+                Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?))
+            })
+            .is_some_and(|version| version < (2, 70));
+        if older {
+            Ok(Self {
+                version: raw.version,
+                verified_in: raw.verified_in,
+            })
+        } else {
+            Err(Unbuildable::CurrentAutoconf(raw.version.to_string()))
+        }
+    }
+}
+
+/// The option a build takes the line's processor level by.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelOption {
+    /// The `--with-` option's name.
+    pub with: Word,
+    /// Where the release's build files say it.
+    pub verified_in: Citations,
+}
+
+/// A further release unpacked into a directory of the source tree, where
+/// the project's documentation says it builds it as part of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Beside {
+    /// The directory, in the source tree.
+    pub directory: Word,
+    /// Its release's own licence, and where its files say it: what is
+    /// built from it into the recipe's programs is under it too.
+    pub licence: super::Licensed,
+    /// Its release, pinned and authenticated.
+    pub source: Source,
+    /// Where the project's documentation says so.
+    pub verified_in: Citations,
+}
+
+/// The kernel's headers' build, which takes nothing but the release.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Headers {}
 
 /// The switches of a kind that needs nothing else, in the order passed
 /// ([`Build::switches`]).
@@ -564,7 +871,7 @@ pub struct Library {
 #[serde(deny_unknown_fields)]
 struct RawBuild {
     #[serde(default)]
-    autotools: Option<RawSwitches>,
+    autotools: Option<RawAutotools>,
     #[serde(default)]
     meson: Option<RawSwitches>,
     #[serde(default)]
@@ -575,6 +882,8 @@ struct RawBuild {
     cargo: Option<RawCargo>,
     #[serde(default)]
     kernel: Option<RawSwitches>,
+    #[serde(default)]
+    headers: Option<Headers>,
 }
 
 impl TryFrom<RawBuild> for Build {
@@ -588,8 +897,18 @@ impl TryFrom<RawBuild> for Build {
     fn try_from(raw: RawBuild) -> Result<Self, Unbuildable> {
         let empty = || Switches::default();
         let kinds: Vec<(Self, Vec<Written>)> = [
-            raw.autotools
-                .map(|raw| (Self::Autotools(empty()), raw.switches)),
+            raw.autotools.map(|raw| {
+                let autotools = Autotools {
+                    switches: Vec::new(),
+                    apart: raw.apart.map(|apart| apart.verified_in),
+                    baseline: raw.baseline,
+                    beside: raw.beside,
+                    autoconf: raw.autoconf,
+                    unread: raw.unread,
+                    for_target: raw.for_target.map(|apart| apart.verified_in),
+                };
+                (Self::Autotools(autotools), raw.switches)
+            }),
             raw.meson.map(|raw| (Self::Meson(empty()), raw.switches)),
             raw.cmake.map(|raw| (Self::Cmake(empty()), raw.switches)),
             raw.make.map(|raw| {
@@ -611,17 +930,26 @@ impl TryFrom<RawBuild> for Build {
                 (Self::Cargo(cargo), raw.switches)
             }),
             raw.kernel.map(|raw| (Self::Kernel(empty()), raw.switches)),
+            raw.headers
+                .map(|headers| (Self::Headers(headers), Vec::new())),
         ]
         .into_iter()
         .flatten()
         .collect();
         let [(mut build, written)] =
             <[(Self, Vec<Written>); 1]>::try_from(kinds).map_err(|_| Unbuildable::NotOneKind)?;
+        if let Self::Autotools(autotools) = &build
+            && autotools.unread().is_some_and(|why| why.trim().is_empty())
+        {
+            return Err(Unbuildable::UnreadUnexplained);
+        }
         let mut switches = Vec::with_capacity(written.len());
         for switch in written {
             switches.push(build.planned(switch)?);
         }
-        *build.switches_mut() = switches;
+        if let Some(place) = build.switches_mut() {
+            *place = switches;
+        }
         Ok(build)
     }
 }
@@ -637,6 +965,35 @@ impl Build {
             Self::Make(_) => "make",
             Self::Cargo(_) => "cargo",
             Self::Kernel(_) => "kernel",
+            Self::Headers(_) => "headers",
+        }
+    }
+
+    /// Whether it is built by the kernel's own Makefile and configuration,
+    /// which no setting of the profile reaches.
+    #[must_use]
+    pub fn kernel_s_own(&self) -> bool {
+        matches!(self, Self::Kernel(_) | Self::Headers(_))
+    }
+
+    /// The releases unpacked beside its own.
+    #[must_use]
+    pub fn beside(&self) -> &[Beside] {
+        match self {
+            Self::Autotools(autotools) => &autotools.beside,
+            _ => &[],
+        }
+    }
+
+    /// Whether the plan reads and holds its configuration's record: every
+    /// kind but the kernel's headers, which take no switch, and an
+    /// autotools build that says why its record is unread.
+    #[must_use]
+    pub fn read(&self) -> bool {
+        match self {
+            Self::Headers(_) => false,
+            Self::Autotools(autotools) => autotools.unread.is_none(),
+            _ => true,
         }
     }
 
@@ -653,33 +1010,49 @@ impl Build {
     #[must_use]
     pub fn switches(&self) -> &[Switch] {
         match self {
-            Self::Autotools(switches)
-            | Self::Meson(switches)
-            | Self::Cmake(switches)
-            | Self::Kernel(switches) => &switches.switches,
+            Self::Autotools(autotools) => &autotools.switches,
+            Self::Meson(switches) | Self::Cmake(switches) | Self::Kernel(switches) => {
+                &switches.switches
+            }
             Self::Make(make) => &make.switches,
             Self::Cargo(cargo) => &cargo.switches,
+            Self::Headers(_) => &[],
         }
     }
 
-    fn switches_mut(&mut self) -> &mut Vec<Switch> {
+    fn switches_mut(&mut self) -> Option<&mut Vec<Switch>> {
         match self {
-            Self::Autotools(switches)
-            | Self::Meson(switches)
-            | Self::Cmake(switches)
-            | Self::Kernel(switches) => &mut switches.switches,
-            Self::Make(make) => &mut make.switches,
-            Self::Cargo(cargo) => &mut cargo.switches,
+            Self::Autotools(autotools) => Some(&mut autotools.switches),
+            Self::Meson(switches) | Self::Cmake(switches) | Self::Kernel(switches) => {
+                Some(&mut switches.switches)
+            }
+            Self::Make(make) => Some(&mut make.switches),
+            Self::Cargo(cargo) => Some(&mut cargo.switches),
+            Self::Headers(_) => None,
         }
     }
 
     /// `written` as this kind takes it: spelled, and held to the entry of
     /// its record it decides.
-    fn planned(&self, written: Written) -> Result<Switch, Unbuildable> {
+    pub(crate) fn planned(&self, written: Written) -> Result<Switch, Unbuildable> {
         let spelled = self.spelled(&written.toggle)?;
         let name = || written.toggle.name().to_string();
         let named = match self {
-            Self::Autotools(_) => None,
+            Self::Autotools(autotools) if autotools.unread.is_some() => {
+                // A record nothing reads: no switch of it names a symbol,
+                // and each says why it is held by nothing.
+                if written.symbol.is_some() {
+                    return Err(Unbuildable::UnreadSymbol(name()));
+                }
+                return Ok(Switch {
+                    toggle: written.toggle,
+                    verified_in: written.verified_in,
+                    reason: written.reason,
+                    spelled,
+                    held: Err(Unheld::Unread),
+                });
+            }
+            Self::Autotools(_) | Self::Headers(_) => None,
             Self::Meson(_) => Some(Named::Meson),
             Self::Cmake(_) => Some(Named::Cmake),
             Self::Make(_) => Some(Named::Make),
@@ -690,7 +1063,12 @@ impl Build {
             return Err(Unbuildable::PlanOwned(name()));
         }
         let held = match (named, written.symbol) {
-            (None, Some(symbol)) => Ok(effective::autotools(&spelled, &written.toggle, symbol)),
+            (None, Some(symbol)) => Ok(effective::autotools(
+                &spelled,
+                &written.toggle,
+                symbol,
+                written.records,
+            )),
             (Some(named), None) => effective::named(named, &spelled, &written.toggle),
             (named, _) => {
                 return Err(Unbuildable::Symbol {
@@ -722,6 +1100,7 @@ impl Build {
             (Self::Autotools(_) | Self::Make(_), Toggle::Set(name, value)) => {
                 Some(format!("--{name}={value}"))
             }
+            (Self::Autotools(_), Toggle::Variable(name, value)) => Some(format!("{name}={value}")),
             (Self::Meson(_), Toggle::Enable(name)) => Some(format!("-D{name}=enabled")),
             (Self::Meson(_), Toggle::Disable(name)) => Some(format!("-D{name}=disabled")),
             (Self::Meson(_) | Self::Cmake(_), Toggle::Set(name, value)) => {
@@ -759,10 +1138,50 @@ impl Build {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawCheck")]
 pub enum Check {
-    /// The command, in the release's build directory, after the build.
-    Command(Vec<Word>),
+    /// The command, in the release's build directory, after the build;
+    /// and the tests set apart from it, where the recipe names any.
+    Command(Vec<Word>, Option<SetApart>),
     /// Why no test is run.
     None(String),
+}
+
+/// Tests of a release's suite that the build's sandbox cannot run as they
+/// ask -- as root, at niceness 0 -- set apart from the suite there by the
+/// project's own way of leaving a test out, and each run alone in a guest
+/// against the very build, through the project's own way of running a
+/// built program elsewhere: glibc's `configparms` and `tests-unsupported`,
+/// and its `test-wrapper` (`INSTALL`). Nothing is waived: each is run, and
+/// its result held as the suite's are.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetApart {
+    /// The file of make variables the project's make reads from its build
+    /// directory.
+    pub file: Word,
+    /// The make variable, in it, whose tests are left out of the suite.
+    pub variable: Word,
+    /// The make variable that names the program each built test is run
+    /// through, which runs it in the guest.
+    pub wrapper: Word,
+    /// The command that builds and runs one test, failing where it fails:
+    /// glibc's `make test stop-on-test-failure=y`.
+    pub run: Vec<Word>,
+    /// The make variable that names the one test it runs (`t`).
+    pub named: Word,
+    /// Where the release says each of them.
+    pub verified_in: Citations,
+    /// The tests, each as the suite names it (`nptl/tst-setuid3`).
+    pub tests: Vec<SetApartTest>,
+}
+
+/// One test set apart, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetApartTest {
+    /// The test, as the suite names it: its directory and its name.
+    pub test: Word,
+    /// Why the sandbox cannot run it as it asks.
+    pub reason: String,
 }
 
 #[derive(Deserialize)]
@@ -771,6 +1190,8 @@ struct RawCheck {
     #[serde(default)]
     command: Option<Vec<Word>>,
     #[serde(default)]
+    apart: Option<SetApart>,
+    #[serde(default)]
     none: Option<String>,
 }
 
@@ -778,9 +1199,20 @@ impl TryFrom<RawCheck> for Check {
     type Error = Unbuildable;
 
     fn try_from(raw: RawCheck) -> Result<Self, Unbuildable> {
-        match (raw.command, raw.none) {
-            (Some(command), None) if !command.is_empty() => Ok(Self::Command(command)),
-            (None, Some(reason)) if !reason.trim().is_empty() => Ok(Self::None(reason)),
+        if let Some(apart) = &raw.apart {
+            let explained = !apart.tests.is_empty()
+                && apart.tests.iter().all(|each| {
+                    !each.reason.trim().is_empty() && each.test.as_str().split_once('/').is_some()
+                });
+            if !explained {
+                return Err(Unbuildable::ApartUnexplained);
+            }
+        }
+        match (raw.command, raw.apart, raw.none) {
+            (Some(command), apart, None) if !command.is_empty() => {
+                Ok(Self::Command(command, apart))
+            }
+            (None, None, Some(reason)) if !reason.trim().is_empty() => Ok(Self::None(reason)),
             _ => Err(Unbuildable::NotOneCheck),
         }
     }
@@ -789,9 +1221,15 @@ impl TryFrom<RawCheck> for Check {
 impl fmt::Display for Check {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Command(command) => {
+            Self::Command(command, apart) => {
                 let words: Vec<&str> = command.iter().map(Word::as_str).collect();
-                formatter.write_str(&words.join(" "))
+                formatter.write_str(&words.join(" "))?;
+                if let Some(apart) = apart {
+                    let tests: Vec<&str> =
+                        apart.tests.iter().map(|each| each.test.as_str()).collect();
+                    write!(formatter, ", apart and in a guest: {}", tests.join(" "))?;
+                }
+                Ok(())
             }
             Self::None(reason) => write!(formatter, "none: {reason}"),
         }
@@ -875,6 +1313,8 @@ mod tests {
             Ok("--with-a=v".to_owned())
         );
         let cargo = build("cargo:\n  directory: x\n").expect("cargo");
+        // Every kind but the headers and an unread autotools build is read.
+        assert!(cargo.read());
         assert_eq!(
             cargo.spelled(&Toggle::Disable(word("default"))),
             Ok("--no-default-features".to_owned())
@@ -1103,10 +1543,147 @@ mod tests {
         ))
         .expect_err("a valued switch held to a summary line");
         assert!(
-            atomos_error::said(&refused).contains("holds no form of an autotools switch that sets"),
+            atomos_error::said(&refused)
+                .contains("a switch that sets one names an output variable"),
             "{}",
             atomos_error::said(&refused)
         );
+    }
+
+    /// Requirement: a switch is held by the output variable it sets or by
+    /// the definition it decides, with the text config.log records of it
+    /// where that is not the switch's own -- and a recorded text only where
+    /// a symbol holds one (the review of gnupart, finding 5: glibc's one
+    /// configure). Technique: decision table over the toggle's kind, the
+    /// symbol and `records`. Oracle: autoconf's manual ("Setting Output
+    /// Variables", "Defining C Preprocessor Symbols") and glibc's
+    /// `configure.ac` at 21db70be, as its recipe cites it.
+    #[test]
+    fn a_switch_is_held_by_its_output_or_the_definition_it_records() {
+        let held = |toggle: &str, symbol: &str| {
+            let text = format!(
+                "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+                 reason: {{row: M24.5}}\n{symbol}"
+            );
+            build(&text).expect(&text).switches()[0]
+                .held()
+                .map(|requested| requested.said(Format::Autoconf))
+                .map_err(Clone::clone)
+        };
+        for (toggle, symbol, said) in [
+            (
+                "set: a\n      value: b",
+                "      output: a_b\n",
+                "output a_b b",
+            ),
+            (
+                "with: a\n      value: -march=x86-64",
+                "      output: a\n",
+                "output a -march=x86-64",
+            ),
+            (
+                "variable: a\n      value: /usr/lib",
+                "      output: a\n",
+                "output a /usr/lib",
+            ),
+            ("enable: a", "      output: use_a\n", "output use_a yes"),
+            ("disable: a", "      output: use_a\n", "output use_a no"),
+            ("without: a", "      output: have_a\n", "output have_a no"),
+            (
+                "enable: a",
+                "      output: a\n      records: \"=2\"\n",
+                "output a =2",
+            ),
+            (
+                "set: a\n      value: strong",
+                "      define: LEVEL\n      records: \"3\"\n",
+                "define LEVEL 3",
+            ),
+            (
+                "enable: a",
+                "      define: CONTROL\n      records: cet_elf_property\n",
+                "define CONTROL cet_elf_property",
+            ),
+        ] {
+            assert_eq!(
+                held(toggle, symbol),
+                Ok(said.to_owned()),
+                "{toggle} {symbol}"
+            );
+        }
+        assert_eq!(
+            Toggle::With(word("a"), None).value(),
+            None,
+            "a with without a value sets none"
+        );
+        // A clear sets its option to the empty string, the value meson's
+        // and CMake's `-D<name>=` give it.
+        assert_eq!(
+            Toggle::Clear(word("a")).value(),
+            Some(""),
+            "a clear sets the empty value"
+        );
+    }
+
+    /// Requirement: a recorded text is said only where a definition or an
+    /// output variable holds one, printable and with nothing around it, and
+    /// a switch that sets a value names a symbol that holds it (the review
+    /// of gnupart, finding 5). Technique: one breaker per refusal. Oracle:
+    /// the refusal each names.
+    #[test]
+    fn a_recorded_text_is_one_a_symbol_holds() {
+        let refused = |toggle: &str, symbol: &str| {
+            let text = format!(
+                "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+                 reason: {{row: M24.5}}\n{symbol}"
+            );
+            atomos_error::said(&build(&text).expect_err(&text))
+        };
+        for (toggle, symbol, says) in [
+            (
+                "enable: a",
+                "      conditional: A\n      records: \"1\"\n",
+                "a: records names the value a define or an output variable holds",
+            ),
+            (
+                "enable: a",
+                "      summary: A\n      records: \"1\"\n",
+                "records names the value",
+            ),
+            (
+                "enable: a",
+                "      define: A\n      records: \"\"\n",
+                "printable ASCII",
+            ),
+            (
+                "enable: a",
+                "      define: A\n      records: \" 1\"\n",
+                "printable ASCII",
+            ),
+            (
+                "enable: a",
+                "      define: A\n      records: \"\\t\"\n",
+                "printable ASCII",
+            ),
+            (
+                "enable: a",
+                "      records: \"1\"\n",
+                "records names the value",
+            ),
+            (
+                "set: a\n      value: b",
+                "      conditional: A\n",
+                "a switch that sets one names an output variable",
+            ),
+            (
+                "enable: a",
+                "      define: A\n      output: a\n",
+                "one of conditional, define, summary or output",
+            ),
+        ] {
+            let said = refused(toggle, symbol);
+            assert!(said.contains(says), "{toggle} {symbol}: {said}");
+        }
     }
 
     /// Requirement: a meson recipe sets no `auto_features` of its own:
@@ -1141,6 +1718,96 @@ mod tests {
         .expect("a cmake option of that name");
     }
 
+    /// Requirement: an autotools build of the toolchain says how its
+    /// project builds it -- a cache variable on configure's command line,
+    /// a directory apart, the option of the line's level, releases beside
+    /// it, the autoconf of an older configure, and why its record is unread
+    /// -- and the kernel's headers take no switch (brief gnupart, item 1).
+    /// Technique: equivalence partitioning of each field, valid and not.
+    /// Oracle: autoconf's manual ("Setting Output Variables"), GCC's
+    /// installation manual, glibc's `INSTALL`.
+    #[test]
+    fn a_toolchain_build_says_how_its_project_builds_it() {
+        let reason = "      verified_in: [a:1]\n      reason: {row: M24.5}\n";
+        let built = build(&format!(
+            "autotools:\n  unread: \"one record per directory\"\n  apart:\n    verified_in: \
+             [INSTALL:1]\n  baseline:\n    with: arch\n    verified_in: [install.texi:2]\n  \
+             autoconf:\n    version: \"2.69\"\n    verified_in: [configure:3]\n  switches:\n    \
+             - variable: libc_cv_slibdir\n      value: /usr/lib\n{reason}"
+        ))
+        .expect("a toolchain build");
+        let Build::Autotools(autotools) = &built else {
+            panic!("an autotools build: {built:?}");
+        };
+        assert_eq!(autotools.unread(), Some("one record per directory"));
+        assert_eq!(autotools.apart().map(|cited| cited.iter().count()), Some(1));
+        assert_eq!(
+            autotools.baseline().map(|option| option.with.as_str()),
+            Some("arch")
+        );
+        assert!(!autotools.takes_runstatedir());
+        assert!(!built.read() && built.beside().is_empty() && !built.kernel_s_own());
+        let switch = &built.switches()[0];
+        assert_eq!(switch.spelled(), "libc_cv_slibdir=/usr/lib");
+        assert_eq!(switch.toggle().name().as_str(), "libc_cv_slibdir");
+        assert_eq!(switch.toggle().kind(), "variable");
+        assert_eq!(
+            switch.held().map_err(|unheld| atomos_error::said(unheld)),
+            Err("the build's record is unread, as its recipe says why".to_owned())
+        );
+        // A read autotools build takes runstatedir and is read.
+        let read = build("autotools: {}\n").expect("a read build");
+        assert!(read.read());
+        let Build::Autotools(plain) = &read else {
+            panic!("an autotools build: {read:?}");
+        };
+        assert!(plain.takes_runstatedir() && plain.apart().is_none());
+        assert!(plain.baseline().is_none() && plain.unread().is_none());
+        // The kernel's headers: its own make, no switch, no record.
+        let headers = build("headers: {}\n").expect("headers");
+        assert_eq!(headers.kind(), "headers");
+        assert!(headers.kernel_s_own() && !headers.read() && headers.switches().is_empty());
+        assert!(headers.spelled(&Toggle::Enable(word("a"))).is_err());
+        for (text, says) in [
+            (
+                format!("autotools:\n  switches:\n    - variable: a\n{reason}"),
+                "variable: a names no value",
+            ),
+            (
+                format!("autotools:\n  switches:\n    - variable: 1a\n      value: b\n{reason}"),
+                "1a is no variable's name",
+            ),
+            (
+                format!(
+                    "autotools:\n  unread: x\n  switches:\n    - enable: a\n{reason}      \
+                     define: HAVE_A\n"
+                ),
+                "the build's record is unread",
+            ),
+            (
+                "autotools:\n  autoconf:\n    version: \"2.72\"\n    verified_in: [a:1]\n"
+                    .to_owned(),
+                "autoconf 2.72 is named",
+            ),
+            (
+                format!("meson:\n  switches:\n    - variable: a\n      value: b\n{reason}"),
+                "no switch a meson build",
+            ),
+            ("headers:\n  switches: []\n".to_owned(), "unknown field"),
+            (
+                "autotools:\n  unread: \" \"\n".to_owned(),
+                "whose record is unread says why",
+            ),
+        ] {
+            let refused = build(&text).expect_err(&text);
+            assert!(
+                atomos_error::said(&refused).contains(says),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
     /// Requirement: a recipe declares its check, or none with a reason;
     /// neither does not parse (debianexit's addendum, item 2). Technique:
     /// construction. Oracle: the addendum's rule.
@@ -1166,6 +1833,65 @@ mod tests {
             "command: [make]\nnone: x\n",
         ] {
             assert!(check(refused).is_err(), "{refused}");
+        }
+    }
+
+    /// Requirement: a test the sandbox cannot run as it asks is set apart
+    /// by name, each with its reason, by the project's own means -- never
+    /// left to fail, never waived -- and only beside a command (the review
+    /// of gnupart, finding 3; the coordinator, 2026-12-24 21:41).
+    /// Technique: equivalence partitioning of the tests set apart, valid
+    /// and not. Oracle: glibc's `INSTALL` (configparms, test-wrapper) and
+    /// `Rules` (tests-unsupported) at 21db70be.
+    #[test]
+    fn a_test_set_apart_is_named_with_its_reason_beside_a_command() {
+        let check = |text: &str| atomos_yaml::read::<Check>(text);
+        let apart = |tests: &str| {
+            format!(
+                "apart:\n  file: configparms\n  variable: tests-unsupported\n  wrapper: \
+                 test-wrapper\n  run: [make, test]\n  named: t\n  verified_in: [Rules:438]\n  \
+                 tests:\n{tests}"
+            )
+        };
+        let one = "    - test: nptl/tst-setuid3\n      reason: \"its ids\"\n";
+        let two = format!("{one}    - test: posix/tst-nice\n      reason: \"niceness 0\"\n");
+        let read = check(&format!("command: [make, check]\n{}", apart(&two))).expect("apart");
+        assert_eq!(
+            read.to_string(),
+            "make check, apart and in a guest: nptl/tst-setuid3 posix/tst-nice"
+        );
+        let super::Check::Command(_, Some(set)) = &read else {
+            panic!("a command with tests apart: {read:?}");
+        };
+        assert_eq!(set.tests[1].reason, "niceness 0");
+        for (text, says) in [
+            (apart(one), "a check is a command"),
+            (format!("none: x\n{}", apart(one)), "a check is a command"),
+            (
+                format!("command: [make]\n{}", apart("    []\n")),
+                "the tests a check sets apart are named",
+            ),
+            (
+                format!(
+                    "command: [make]\n{}",
+                    apart("    - test: tst-nice\n      reason: \"niceness 0\"\n")
+                ),
+                "each as its suite names it (directory/name)",
+            ),
+            (
+                format!(
+                    "command: [make]\n{}",
+                    apart("    - test: posix/tst-nice\n      reason: \" \"\n")
+                ),
+                "each with the reason",
+            ),
+        ] {
+            let refused = check(&text).expect_err(&text);
+            assert!(
+                atomos_error::said(&refused).contains(says),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
         }
     }
 }

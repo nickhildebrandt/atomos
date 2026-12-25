@@ -267,7 +267,8 @@ atomos-time-record = { path = "../crates/atomos-time-record" }
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
 # `read_openssl_options`, `read_cmake_cache`, `read_cargo_tree`), and the
-# run-checks' log of meson (`read_meson_log`).
+# run-checks' log of meson (`read_meson_log`), and its toolchain, held to
+# its recipes (`read_toolchain`, M24.5).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
@@ -615,6 +616,10 @@ path = "targets/read_deb.rs"
 [[bin]]
 name = "read_deb_members"
 path = "targets/read_deb_members.rs"
+
+[[bin]]
+name = "pin_release_content"
+path = "targets/pin_release_content.rs"
 
 [[bin]]
 name = "read_control_paragraphs"
@@ -1448,6 +1453,10 @@ path = "targets/read_rust_reach.rs"
 [[bin]]
 name = "read_recipe"
 path = "targets/read_recipe.rs"
+
+[[bin]]
+name = "read_toolchain"
+path = "targets/read_toolchain.rs"
 
 [[bin]]
 name = "read_kernel_configuration"

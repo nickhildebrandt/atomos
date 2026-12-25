@@ -93,6 +93,7 @@ pub mod profile;
 pub mod reason;
 pub mod source;
 pub mod system;
+pub mod toolchain;
 pub mod value;
 pub mod watch;
 
@@ -174,10 +175,11 @@ struct RawRecipe {
 /// Why a recipe as written contradicts itself.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Contradiction {
-    /// A kernel recipe that changes the profile, which reaches nothing of it.
+    /// A recipe of the kernel's own build -- the kernel, its headers -- that
+    /// changes the profile, which reaches nothing of it.
     #[error(
-        "the kernel is built by its own configuration: a departure or a constraint of the \
-         profile reaches no compile line of it"
+        "the kernel is built by its own configuration and Makefile: a departure or a \
+         constraint of the profile reaches no compile line of it"
     )]
     KernelProfile,
     /// A change of the profile that does not fit it.
@@ -201,9 +203,9 @@ pub enum Contradiction {
          climbs no higher than that directory"
     )]
     FromOutsideSource(String),
-    /// No runtime output.
-    #[error("a recipe ships something: its runtime outputs are empty")]
-    NothingShipped,
+    /// No output at all.
+    #[error("a recipe makes something: its runtime and its development outputs are both empty")]
+    NothingMade,
 }
 
 impl TryFrom<RawRecipe> for Recipe {
@@ -211,7 +213,7 @@ impl TryFrom<RawRecipe> for Recipe {
 
     fn try_from(raw: RawRecipe) -> Result<Self, Contradiction> {
         let language = raw.build.language();
-        if matches!(raw.build, Build::Kernel(_))
+        if raw.build.kernel_s_own()
             && !(raw.profile.departures.is_empty() && raw.profile.constraints.is_empty())
         {
             return Err(Contradiction::KernelProfile);
@@ -246,8 +248,8 @@ impl TryFrom<RawRecipe> for Recipe {
                 return Err(Contradiction::FromOutsideSource(output.path.to_string()));
             }
         }
-        if raw.outputs.runtime.is_empty() {
-            return Err(Contradiction::NothingShipped);
+        if raw.outputs.all().next().is_none() {
+            return Err(Contradiction::NothingMade);
         }
         Ok(Self {
             name: raw.name,
@@ -306,6 +308,9 @@ pub enum Refused {
         /// The name it says.
         said: String,
     },
+    /// The toolchain names what the line's recipes cannot build.
+    #[error("toolchain: the toolchain is refused")]
+    Toolchain(#[source] toolchain::Unplanned),
 }
 
 /// The recipe `text`, from the file named `name`.
@@ -368,7 +373,7 @@ impl Recipe {
     }
 
     /// The key its result is kept under: everything that makes its bytes
-    /// -- the source and every crate's pin, the plan's every command and
+    /// -- the source, every crate's and every release's beside it pin, the plan's every command and
     /// variable (its switches, its compiler, the line's baseline, profile and layout, its
     /// departures and constraints) and every output it declares, each with
     /// its line, an output's own licence among it -- its environment's key
@@ -377,17 +382,24 @@ impl Recipe {
     /// authenticated, so that none of them rebuilds anything.
     #[must_use]
     pub fn key(&self, line: &Line, inputs: Inputs<'_>) -> [u8; 32] {
+        self.keyed(line, inputs, &plan::plan(self, line))
+    }
+
+    /// Its key where `planned` builds it: a pass of the toolchain's, whose
+    /// plan is the pass's, never an image's.
+    pub(crate) fn keyed(&self, line: &Line, inputs: Inputs<'_>, planned: &plan::Plan) -> [u8; 32] {
         let mut framed = Framed::new("atomos recipe");
-        framed
-            .field(self.name.as_str().as_bytes())
-            .field(self.source.sha256.bytes())
-            .field(&self.source.size.to_le_bytes());
+        framed.field(self.name.as_str().as_bytes());
+        self.source.pin.keyed(&mut framed);
         if let Build::Cargo(cargo) = &self.build {
             for pinned in cargo.crates() {
                 framed.field(pinned.sha256.bytes());
             }
         }
-        framed.field(plan::plan(self, line).to_string().as_bytes());
+        for beside in self.build.beside() {
+            beside.source.pin.keyed(&mut framed);
+        }
+        framed.field(planned.to_string().as_bytes());
         framed.field(line.baseline.word().as_bytes());
         framed.field(line.profile.canonical().as_bytes());
         framed.field(inputs.environment).field(inputs.epoch);

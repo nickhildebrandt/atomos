@@ -2,11 +2,13 @@
 
 //! The one verification of a release of the base line ([decision 0024]'s
 //! amendment of 2026-12-23, roadmap M24.2): a file fetched for a recipe's
-//! [`Source`], held to its pin -- SHA-256 and size -- and to its project's
-//! word in the one way the recipe names, on the engine's own OpenPGP reader
-//! ([`crate::openpgp`]). Whoever fetched it asks here: the build facility,
-//! the watch of new releases (M24.9), the security supplier's intake, the
-//! bump of a pin (M24.12).
+//! [`Source`], held to its pin -- SHA-256 and size, or for a branch's
+//! commit the content it holds ([`crate::content`]: the git tree and
+//! atomos's canonical SHA-256, read before anything else of it) -- and to
+//! its project's word in the one way the recipe names, on the engine's own
+//! OpenPGP reader ([`crate::openpgp`]). Whoever fetched it asks here: the
+//! build facility, the watch of new releases (M24.9), the security
+//! supplier's intake, the bump of a pin (M24.12).
 //!
 //! - A **detached signature** is checked over the file, or over every
 //!   stream of it decompressed where the project signs the uncompressed tar.
@@ -37,9 +39,10 @@
 use std::io::Read as _;
 use std::time::SystemTime;
 
-use atomos_recipe::source::{Authentication, Signed, Source, Tag};
+use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
 
+use crate::content;
 use crate::openpgp::{Keyring, verify as verify_cleartext, verify_detached};
 
 /// The largest release decompressed for a signature over its uncompressed
@@ -92,6 +95,23 @@ pub enum Unverified {
         /// The size pinned.
         pinned_size: u64,
         /// The SHA-256 pinned.
+        pinned: String,
+    },
+    /// What the file holds is not the content pinned: a branch's commit.
+    #[error(
+        "{url} holds the tree {tree} with the content SHA-256 {sha256}, and the recipe pins the \
+         tree {pinned_tree} with {pinned}"
+    )]
+    ContentNotPinned {
+        /// The release's address.
+        url: String,
+        /// The git tree found.
+        tree: String,
+        /// The content's SHA-256 found.
+        sha256: String,
+        /// The git tree pinned.
+        pinned_tree: String,
+        /// The content's SHA-256 pinned.
         pinned: String,
     },
     /// The evidence its kind asks for, or the key, is missing.
@@ -149,14 +169,33 @@ pub fn verify(
 ) -> Result<Verified, Unverified> {
     let url = source.url.to_string();
     let found = Sha256::of(file);
-    if found != source.sha256 || u64::try_from(file.len()).ok() != Some(source.size) {
-        return Err(Unverified::NotPinned {
-            url,
-            size: file.len(),
-            found: found.to_string(),
-            pinned_size: source.size,
-            pinned: source.sha256.to_string(),
-        });
+    match &source.pin {
+        Pin::File { sha256, size } => {
+            if found != *sha256 || u64::try_from(file.len()).ok() != Some(*size) {
+                return Err(Unverified::NotPinned {
+                    url,
+                    size: file.len(),
+                    found: found.to_string(),
+                    pinned_size: *size,
+                    pinned: sha256.to_string(),
+                });
+            }
+        }
+        Pin::Content(pinned) => {
+            let held = content::content(file).map_err(|error| Unverified::Disagrees {
+                url: url.clone(),
+                why: format!("its content does not read: {}", atomos_error::said(&error)),
+            })?;
+            if held.tree != *pinned.tree.bytes() || held.sha256 != *pinned.sha256.bytes() {
+                return Err(Unverified::ContentNotPinned {
+                    url,
+                    tree: hex::encode(held.tree),
+                    sha256: hex::encode(held.sha256),
+                    pinned_tree: pinned.tree.to_string(),
+                    pinned: pinned.sha256.to_string(),
+                });
+            }
+        }
     }
     let kind = source.authentication.kind();
     let Some(key) = source.authentication.key() else {
@@ -180,7 +219,7 @@ pub fn verify(
             &list,
             (&named, carried, &pin),
             said,
-            (&source.sha256.to_string(), name),
+            (&found.to_string(), name),
             now,
         )?;
         dated(&list, released, &listing.moments)?;
