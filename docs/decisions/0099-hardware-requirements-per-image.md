@@ -6,10 +6,13 @@ decision by voice (extending Q-289, Q-318 and Q-343, M8.12); revised
 installation is for, an update refused only for what it adds, the processor
 by CPUID, Secure Boot's state, one disk rule, the risk analysis's tiers;
 built by the builder; amended 2026-12-20: Debian's kernel enables Intel's
-IOMMU by default, the integrated GPU excepted; the owner's order ·
+IOMMU by default, the integrated GPU excepted; the owner's order; amended
+2026-12-24 (D-20261224-0220): facts in four states, the rule table, what is
+not judged, an acknowledgement in advance ·
 **Paragraphs:** §3, §7, §12, §13, §15 · **Amended by:** reconciliation R-38
 and R-44 (2026-12-20: the Ceph contributor gone; the disk rule by the disk's
-role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed:
+role); D-20261224-0220 (2026-12-24, roadmap M8.45: hardware fitness, below)
+· **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed:
 `doctor` folded into `atomos status`)
 
 > **Amended 2026-12-23** by [decision 0302](0302-what-a-machine-says-of-itself.md)
@@ -84,6 +87,88 @@ role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed
 > native multipath: the plane's disk is a local disk of its own machine,
 > and a namespace reached over a fabric (`tcp`, `rdma`, `fc`, `loop`) is
 > another machine's disk lent over the network.
+>
+> **Amended 2026-12-24** (the owner, typed, 02:20, D-20261224-0220; the
+> study hardwarefitness of 2026-12-24; roadmap M8.45): **hardware is judged
+> against the image before it is installed -- impossible, possible with what
+> must be acknowledged, or fine -- from sources and certain facts, without
+> false alarms.** This decision's engine is extended for it; no second one
+> stands beside it.
+>
+> - **Facts in four states** (`atomos_hardware::fact`): *known* -- read from
+>   its authority, corroborated where its reader requires; *not reported*
+>   -- the platform, driver or firmware does not say it; *unread* --
+>   decision 0308's `unread`, detected and warned of as `hardware-unread`
+>   (operational); and *the host's* -- what only a virtual machine's host
+>   can say (today the processor's flaws, which the guest sees only as the
+>   host lets it), decided by any sign of a hypervisor (the processor's
+>   hypervisor bit, the kernel's `/sys/hypervisor`, Hyper-V's bus, a
+>   hypervisor's name in the firmware), each a one-way veto. Their words
+>   are `lshardware`'s: `known`, `not-reported`, `error`, `host`. A known
+>   fact has no public constructor; two public paths make one, and no
+>   other: `atomos-hardware`'s readers (`Inventory::of`), and
+>   `inventory::read`, which reads back the record the hardware unit wrote
+>   with them, each fact in its state. `Inventory::default()`, a machine of
+>   nothing that tests build from, says every capability known absent and
+>   no other fact: its flaws are not reported.
+> - **The capabilities a map**, each capability a fact in its state
+>   (`Inventory.capabilities`); the hardware's record writes those known
+>   there, then `capabilities-not-known`, and the processor's flaws
+>   (`flaws`).
+> - **What is not judged** (`Judgement::not_judged`): a capability a level
+>   asks for and that is not known is neither met nor short -- listed once,
+>   with why, by the lowest level that asks it, and only where a level asks
+>   it; so is each fact a rule that applies needed and that is not known.
+>   An update is held to it the same way: a capability not known neither
+>   refuses it nor contradicts the version that runs.
+> - **The rule table** (`atomos_hardware::fitness::RULES`): each rule its
+>   finding's identifier, its source quoted with its place -- a field no
+>   rule compiles without --, when it applies by what the configuration
+>   contains (never by a role, D-20261223-0828), what it reads and how sure,
+>   and decision 0154's kind (refused, held, information, silent; no advice
+>   tier). A finding is made only from a known fact
+>   (`Finding::raised`). The rules apply by what the configuration says
+>   (`fitness::Configuration`, derived by
+>   `atomos_config::requirements::configuration` and carried in the
+>   build's record as `hardware_configuration`), and are judged by the
+>   installer and `atomos doctor`; the unit that reads the hardware at
+>   every start knows no configuration and judges none. The first rule,
+>   `processor-vulnerable` (held, the hardware): a machine of its own whose
+>   kernel says a flaw `Vulnerable` -- "CPU is affected and no mitigation in
+>   effect" (the kernel's ABI, `sysfs-devices-system-cpu`, v6.12) -- one
+>   finding for the processor, every flaw in it; never in a virtual
+>   machine, nor where the running kernel was started with
+>   `mitigations=off`. A flaw the kernel says lacks microcode lacks the
+>   microcode running now: on an image that takes none (`proprietary:
+>   false`) it is `proprietary-left-out`'s, one root cause. On one that
+>   takes it, it is judged where the image runs -- the installed machine,
+>   or the project's installer medium, which starts the image's own UKI --
+>   like any other flaw: the image's early microcode is loaded and the flaw
+>   still open, so it is a finding, with its remedy (the maker's newest
+>   firmware, or that the flaw stays open and what that means). Where
+>   another system runs, it is said as not judged, naming `atomos doctor
+>   --image` on the machine once it runs the image. Whether the image runs
+>   is decided by the running system's identity -- `IMAGE_ID` and
+>   `IMAGE_VERSION` of `/etc/os-release`, which `atomos-init` writes from
+>   the measured image, against the record's configuration and version
+>   (`fitness::Running`) -- never guessed from `proprietary: true`; an
+>   identity not known is another system's. The rules' documentation is
+>   generated from the table into [the requirements](../requirements.md)
+>   and the manual's page "Hardware for atomos".
+> - **An acknowledgement in advance**: a configuration may acknowledge a
+>   finding of the hardware's before its machine was read, from the build's
+>   advice. The installer refuses it as `acknowledged-but-not-raised` only
+>   where the facts its finding reads are known and contradict it -- a
+>   dimension known and not short; never where a fact is not reported,
+>   unread or the host's, and never where its finding may since have been
+>   mended (a flaw a later microcode, firmware or kernel mitigates: no
+>   reading contradicts `processor-vulnerable`).
+> - **The update stays this decision's**: it refuses only a shortfall of
+>   the minimum it adds.
+>
+> Built in M8.45; the devices without a driver (M8.46), error-correcting
+> memory (M19.10) and an update that would lose a driver (M9.80) are rules
+> of the same table, each its own row.
 
 > **Amended 2026-12-23** (the coordinator's fourth ruling on the owner's
 > decision D-20261223-0641-3; [decision
