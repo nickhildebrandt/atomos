@@ -6,6 +6,7 @@
 //! then on its floor, beside a disk of each class QEMU makes, which its
 //! hardware unit records (roadmap M19.16).
 
+use atomos_journal::message::update::HARDWARE_RECORDED;
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
 use atomos_test_world::early::EarlyTasks;
@@ -129,14 +130,14 @@ fn with_the_disk_classes(here: &std::path::Path, described: machine::Machine) ->
 }
 
 /// The facts of each disk the machine's hardware unit recorded, as it
-/// says them (`atomos-update: recorded disk ...`): the words after the
-/// disk's name, its bytes and its identity.
+/// says them, an entry of [`HARDWARE_RECORDED`] each, its message named at
+/// the head of its words on the console (`[hardware-recorded] recorded
+/// disk ...`): the words after the disk's name, its bytes and its
+/// identity.
 fn recorded_disks(said: &str) -> Vec<Vec<&str>> {
+    let recorded = format!("[{}] recorded disk ", HARDWARE_RECORDED.name);
     said.lines()
-        .filter_map(|line| {
-            line.split_once("atomos-update: recorded disk ")
-                .map(|(_, disk)| disk)
-        })
+        .filter_map(|line| line.split_once(recorded.as_str()).map(|(_, disk)| disk))
         .map(|disk| disk.split(' ').skip(3).take(6).collect())
         .collect()
 }

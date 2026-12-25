@@ -42,6 +42,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_hardware::memory::{Share, Unshared};
+use atomos_journal::message::connection_table::CONNECTION_TABLE_LEAST;
+use atomos_journal::{Journal, Priority};
 
 /// Where the image carries the table's share of the memory: a line of
 /// comment or a number from 1 to 100, the one number the file holds.
@@ -312,11 +314,11 @@ pub fn asked(
 }
 
 /// What the program says of what was `sized`, and how it exits: the line on
-/// its standard output and 0, or why not on its standard error, at the
-/// journal's error level, and 1 -- the machine then keeps the least table,
-/// which the claim `firewall:connection_table` finds.
+/// its standard output and 0, or why not in `journal`, at the error level as
+/// [`CONNECTION_TABLE_LEAST`], and 1 -- the machine then keeps the least
+/// table, which the claim `firewall:connection_table` finds.
 #[must_use]
-pub fn told(sized: &Result<Sized, Unasked>) -> (String, String, i32) {
+pub fn told(sized: &Result<Sized, Unasked>, journal: &mut dyn Journal) -> (String, i32) {
     match sized {
         Ok(Sized { table, thresholds }) => (
             format!(
@@ -332,25 +334,27 @@ pub fn told(sized: &Result<Sized, Unasked>) -> (String, String, i32) {
                     ""
                 }
             ),
-            String::new(),
             0,
         ),
-        Err(why) => (
-            String::new(),
-            format!(
-                "{}atomos-connection-table: the connection table keeps the least size, {LEAST} \
-                 entries, as {}\n",
-                atomos_journal::Priority::Error,
-                atomos_error::said(why)
-            ),
-            1,
-        ),
+        Err(why) => {
+            journal.say(
+                Priority::Error,
+                &CONNECTION_TABLE_LEAST,
+                format_args!(
+                    "the connection table keeps the least size, {LEAST} entries, as {}",
+                    atomos_error::said(why)
+                ),
+            );
+            (String::new(), 1)
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_hardware::memory::Share;
+    use atomos_journal::Priority;
+    use atomos_journal::message::connection_table::CONNECTION_TABLE_LEAST;
 
     use super::{
         BUCKETS_PER_PAGE, LEAST, MOST, Places, Sized, Table, Unasked, Unsized, asked, sized, table,
@@ -570,37 +574,51 @@ mod tests {
     #[test]
     fn the_program_says_the_table_or_why_it_keeps_the_least() {
         let four = table(share("6"), 4 * GIB);
+        let mut journal = atomos_journal::Recording::default();
         assert_eq!(
-            told(&Ok(Sized {
-                table: four,
-                thresholds: true,
-            })),
+            told(
+                &Ok(Sized {
+                    table: four,
+                    thresholds: true,
+                }),
+                &mut journal
+            ),
             (
                 "the connection table holds 671088 entries in 671232 buckets, 6 % of the \
                  4294967296 bytes of memory, and the SYN proxy's thresholds are its\n"
                     .to_owned(),
-                String::new(),
                 0
             )
         );
         assert!(
-            told(&Ok(Sized {
-                table: four,
-                thresholds: false,
-            }))
+            told(
+                &Ok(Sized {
+                    table: four,
+                    thresholds: false,
+                }),
+                &mut journal
+            )
             .0
             .ends_with("bytes of memory\n")
         );
+        assert!(journal.entries.is_empty(), "{journal:?}");
         assert_eq!(
-            told(&Err(Unasked::Argued(vec!["now".to_owned()]))),
-            (
-                String::new(),
-                "<3>atomos-connection-table: the connection table keeps the least size, 131072 \
-                 entries, as it takes no arguments, and was given [\"now\"]\n"
-                    .to_owned(),
-                1
-            )
+            told(&Err(Unasked::Argued(vec!["now".to_owned()])), &mut journal),
+            (String::new(), 1)
         );
+        // Said once, as the least table kept, at the error level, naming
+        // the least size and why.
+        let [said] = journal.of(&CONNECTION_TABLE_LEAST)[..] else {
+            panic!("one entry: {journal:?}");
+        };
+        assert_eq!(said.priority, Priority::Error);
+        assert!(
+            said.text.contains(&format!("{LEAST} entries")),
+            "{}",
+            said.text
+        );
+        assert!(said.text.ends_with("was given [\"now\"]"), "{}", said.text);
+        assert_eq!(journal.said(), ["connection-table-least"]);
     }
 
     /// Requirement: the program sizes the table only asked nothing, of the

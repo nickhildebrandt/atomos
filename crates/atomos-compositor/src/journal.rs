@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A line for the journal, as every atomos program inside an image says one
-//! (§5d rule 27): through atomos-journal's journal of the process, which
-//! speaks journald's native protocol where the compositor's standard error
-//! is journald's (decision 0256). The compositor's one place that writes
-//! them.
+//! The entry of an input device taken, with the two fields the hardware
+//! test harness waits on (decision 0263, amendment of 2026-12-26), said
+//! through atomos-journal's journal of the process, which speaks journald's
+//! native protocol where the compositor's standard error is journald's
+//! (decision 0256).
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
-
-/// Says `text` to the journal at `priority`, through the process's journal
-/// (decision 0256), from the line that calls it: each of its lines a line
-/// of the journal's where it is written as text.
-#[track_caller]
-pub fn say(priority: Priority, text: &str) {
-    atomos_journal::say(priority, text);
-}
+use atomos_journal::message::compositor::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
 
 /// Says that the session took the input device `name`, the kernel's
 /// `system_name` (`eventN`): an entry of the catalogue's
@@ -37,25 +29,14 @@ fn taken_to(name: &str, system_name: &str, record: &mut dyn FnMut(&Entry<'_>)) {
     let node = format!("/dev/input/{system_name}");
     let text = format!("the input device {name} ({system_name}) is the session's");
     record(
-        &Entry::new(Priority::Info, &text)
-            .of(&INPUT_DEVICE_TAKEN)
+        &Entry::new(Priority::Info, &INPUT_DEVICE_TAKEN, &text)
             .with(&[(INPUT_NAME, name), (INPUT_NODE, &node)]),
     );
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
-
-    use super::{say, taken, taken_to};
-
-    #[test]
-    fn a_line_is_said_through_the_process_s_journal() {
-        // What the journal makes of it is atomos-journal's to prove; here,
-        // it is said on the test's standard error, which the runner keeps,
-        // and nothing fails.
-        say(Priority::Info, "the compositor serves");
-    }
+    use super::{taken, taken_to};
 
     /// A device taken is said as the catalogue's entry, which the hardware
     /// harness waits for: its identifier, the device's name and its node,
@@ -64,7 +45,7 @@ mod tests {
     /// Verifies: decision 0263's amendment of 2026-12-26. Technique:
     /// equivalence classes (one device). Oracle: the identifier and the
     /// field names as the catalogue's page writes them
-    /// (docs/modules/journal.md).
+    /// (docs/warnings/journal/README.md).
     #[test]
     fn a_device_taken_is_said_as_the_catalogue_s_entry() {
         taken("atomos hardware harness touchpad", "event21");

@@ -19,7 +19,8 @@ use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, colour, display, picture, translations, wait};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::ENTRIES_LEFT_OUT;
+use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
+use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_palette::Accent;
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
@@ -219,7 +220,7 @@ fn label(text: &str) -> gtk::gdk::Texture {
 }
 
 /// What the process says to its journal while a test runs is kept for it
-/// alone, and waited for on the main loop: a failure the kit says on the
+/// alone, and waited for on the main loop: a failure said on the
 /// main thread, found by what failed, and an identified entry a worker says
 /// only once the wait has begun -- found as it is said, since its entry
 /// wakes the main loop, never at the wait's bound (oracle: the entries as
@@ -231,10 +232,13 @@ fn journalled() {
         "a test begins with nothing said"
     );
     let gone = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
-    atomos_desktop_kit::journal::failed(
+    atomos_journal::say(
         Priority::Warning,
-        "the test's file could not be read",
-        &gone,
+        &APP_RESOURCES_NOT_REGISTERED,
+        format_args!(
+            "the test's file could not be read: {}",
+            atomos_error::said(&gone)
+        ),
     );
     let failure = journal::awaited(Sought::Failure("the test's file could not be read"));
     assert_eq!(
@@ -246,9 +250,10 @@ fn journalled() {
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         heard.recv_timeout(Timeout::Answer.duration()).ok()?;
-        let said = "said by a worker";
-        let (entry, at) = (Entry::new(Priority::Notice, said), line!());
-        atomos_journal::record(&entry.of(&ENTRIES_LEFT_OUT));
+        let (message, said) = (&ENTRIES_LEFT_OUT, "said by a worker");
+        // The line the entry is made on, as its place says it.
+        let (entry, at) = (Entry::new(Priority::Notice, message, said), line!());
+        atomos_journal::record(&entry);
         Some(at)
     });
     // Dispatched by the wait itself, which then blocks in its poll.
@@ -262,7 +267,10 @@ fn journalled() {
     assert_eq!(identified.text, "said by a worker");
     assert_eq!(identified.line, said_at);
     let recorded = journal::recorded();
-    assert_eq!(recorded.said(), ["-", "entries-left-out"]);
+    assert_eq!(
+        recorded.said(),
+        ["app-resources-not-registered", "entries-left-out"]
+    );
     assert_eq!(recorded.entries, [failure, identified]);
 }
 
