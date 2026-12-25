@@ -51,9 +51,10 @@ project grown out of the large tier does.
 ## Why it is held
 
 With one owner, every version is published on that owner's signature
-alone -- where several are, each wants a second one's -- and what the
-velocity brake blocks they release alone: the brake still stops a burst,
-but no second person looks at a version or a release. And their key lost
+alone -- where several are, each wants a second one's -- and no count of
+the velocity brake stops them: a burst of theirs is executed and alerted,
+and only the recovery key's holder can close the alert, so no second
+person looks at a version or a burst before it happens. And their key lost
 or stolen is the project's whole administration: the recovery key aside,
 nobody else can admit a new one. For a household that is a fair trade; for
 a large organisation, whose work stops with its machines, it

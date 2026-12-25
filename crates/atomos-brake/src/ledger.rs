@@ -11,9 +11,12 @@
 //! done (`act`): its class, its actor, its weight, the objects it touched
 //! -- the administrators added or removed, the version published, the
 //! limits raised -- the SHA-256 of the statement it came in and the outcome:
-//! executed, executed as a response ([`Outcome::Responded`]), planned or
-//! released by an approval, or blocked -- by the actor's own count, or for
-//! a consent ([`Block`]).
+//! executed, executed as a response ([`Outcome::Responded`]), executed past
+//! a limit by an administrator of full rights ([`Outcome::Exceeded`]),
+//! planned or released by an approval, or blocked -- by the actor's own
+//! count, or for a consent ([`Block`]). A statement executed past a limit
+//! stays open until a second administrator acknowledges it
+//! (`acknowledged`, [`Record::Acknowledged`]).
 //!
 //! ```text
 //! atomos-brake-ledger
@@ -21,15 +24,17 @@
 //! 2 41c3…77d2 1734300000000 nts 5e9a…2e3f:912000 13673142 act administrator_grants nick 2 anna,ben 9f86…0a08 blocked consent
 //! 3 8d0e…5a11 1734300900000 nts 5e9a…2e3f:1812000 14573142 act administrator_grants nick 2 anna,ben 9f86…0a08 released cleo,nick
 //! 4 77aa…0c3e 1734300900000 nts 5e9a…2e3f:1812000 14573142 anchored 412
+//! 5 0b6f…91d4 1734301800000 nts 5e9a…2e3f:2712000 15473142 act publications nick 1 20261216T0200Z 3c1e…7b20 exceeded
+//! 6 e2a7…44c9 1734302700000 nts 5e9a…2e3f:3612000 16373142 acknowledged 3c1e…7b20 cleo
 //! ```
 //!
 //! **Never taken for one with nothing in it.** A ledger that does not
-//! read, one that lost what the machine's history says it holds, one that
-//! its anchor in the TPM shows cut, and one whose TPM clock went back, each
-//! begins an epoch with an entry that says why (`broken`): every act is
-//! held for an approval until a day has passed since, the longest window
-//! any count looks back over, and every entry before it counts as made no
-//! later than it ([`Ledger::ages`]).
+//! read, one that its anchor in the TPM shows cut, and one whose TPM clock
+//! went back, each begins an epoch with an entry that says why (`broken`):
+//! until a day has passed since, the longest window any count looks back
+//! over, every act counted is taken as past its limit -- an owner's executed
+//! and alerted, anyone else's held for an approval -- and every entry before
+//! it counts as made no later than it ([`Ledger::ages`]).
 //!
 //! **Written only as it reads.** An entry is appended only where its line
 //! reads back as the entry itself ([`Ledger::append`]): an approval
@@ -44,11 +49,12 @@
 //! anchor is behind the counter lost its tail, or the whole of it; one
 //! with none while the TPM holds a counter was taken away or emptied.
 //!
-//! **Compacted, never forgetting a block.** Once it holds more than
-//! [`KEPT`] entries, the oldest a day old by every clock are let go; the
-//! last decision of a statement still blocked, and the publish of the
-//! version that runs, are carried forward first (`carried`), never counted
-//! again -- so that waiting is no release, even past compaction.
+//! **Compacted, never forgetting a block or an open alert.** Once it holds
+//! more than [`KEPT`] entries, the oldest a day old by every clock are let
+//! go; the last decision of a statement still blocked and the acts of one
+//! executed past a limit that nobody acknowledged are carried forward first
+//! (`carried`), never counted again -- so that waiting is no release, and no
+//! acknowledgement, even past compaction.
 //!
 //! **Security evidence.** Its entries are of that retention class (decision
 //! 0160: the ledgers' records, `DataKind::LedgerRecords` in atomos-config).
@@ -128,6 +134,16 @@ pub enum Record {
         /// The count.
         count: u64,
     },
+    /// A statement executed past a limit, acknowledged: its alert closed by
+    /// an approval naming it, signed by a second person
+    /// ([`crate::approval::Approvers::acknowledge`]).
+    Acknowledged {
+        /// The SHA-256 of the statement.
+        statement: [u8; 32],
+        /// Who signed the approval, by name, [`RECOVERY`] for the recovery
+        /// key.
+        by: Vec<String>,
+    },
 }
 
 /// Why an epoch was begun.
@@ -190,9 +206,14 @@ pub struct Acted {
 pub enum Outcome {
     /// Executed, and counted.
     Executed,
-    /// Executed as a response -- a key revoked by its own holder, an actor
-    /// this executor blocked revoked -- counted, and never blocked.
+    /// Executed as a response -- a key revoked by its own holder, a
+    /// containment -- counted, and never blocked.
     Responded,
+    /// Executed past a limit, or while an epoch left the count unknown, by
+    /// an administrator of full rights, whom no count blocks (the owner,
+    /// 2026-12-24 14:52): counted, said, and an alert open until a second
+    /// administrator acknowledges it ([`Record::Acknowledged`]).
+    Exceeded,
     /// Executed under an approval signed before any block: a plan.
     Planned {
         /// Who signed it, by name, [`RECOVERY`] for the recovery key.
@@ -207,13 +228,11 @@ pub enum Outcome {
     Blocked(Block),
 }
 
-/// Why acts were blocked. Only the actor's own count says the actor did
-/// something: a consent the acts want by their kind, an approval wanted
-/// past the project's count -- which every administrator's acts fill -- or
-/// past an epoch, says nothing of them, and every publication wants four
-/// eyes where several administrators are trusted. So only a block by count
-/// makes the actor one this executor stopped, whose removal by another is a
-/// response ([`Ledger::blocked`]).
+/// Why acts were blocked: by the actor's own count -- an actor of scoped
+/// rights, a service or a device, as no count blocks an administrator of
+/// full rights -- or for a consent: one the acts want by their kind, an
+/// approval wanted past the project's count, which every actor's acts
+/// fill, or past an epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Block {
     /// The actor's own count past a limit, in either window.
@@ -236,7 +255,14 @@ impl Block {
 
 impl Outcome {
     /// Every word, in the order the metrics expose them.
-    pub const WORDS: [&str; 5] = ["executed", "responded", "planned", "released", "blocked"];
+    pub const WORDS: [&str; 6] = [
+        "executed",
+        "responded",
+        "exceeded",
+        "planned",
+        "released",
+        "blocked",
+    ];
 
     /// The word the ledger and the metrics write it with.
     #[must_use]
@@ -244,6 +270,7 @@ impl Outcome {
         match self {
             Self::Executed => "executed",
             Self::Responded => "responded",
+            Self::Exceeded => "exceeded",
             Self::Planned { .. } => "planned",
             Self::Released { .. } => "released",
             Self::Blocked(_) => "blocked",
@@ -286,7 +313,7 @@ impl Acted {
             Outcome::Blocked(block) => {
                 let _ = write!(line, " {}", block.word());
             }
-            Outcome::Executed | Outcome::Responded => {}
+            Outcome::Executed | Outcome::Responded | Outcome::Exceeded => {}
         }
         line
     }
@@ -301,6 +328,9 @@ impl Entry {
             Record::Carried(acted) => format!("carried {}", acted.written()),
             Record::Broken(cause) => format!("broken {}", cause.written()),
             Record::Anchored { count } => format!("anchored {count}"),
+            Record::Acknowledged { statement, by } => {
+                format!("acknowledged {} {}", hex::encode(statement), by.join(","))
+            }
         };
         format!(
             "{} {} {} {record}",
@@ -321,7 +351,7 @@ impl Entry {
     pub fn acted(&self) -> Option<&Acted> {
         match &self.record {
             Record::Act(acted) | Record::Carried(acted) => Some(acted),
-            Record::Broken(_) | Record::Anchored { .. } => None,
+            Record::Broken(_) | Record::Anchored { .. } | Record::Acknowledged { .. } => None,
         }
     }
 }
@@ -451,26 +481,59 @@ impl Ledger {
         granted
     }
 
-    /// Who had acts blocked by their own count a day ago or less as of
-    /// `now`, in the order first blocked: an actor the executor stopped,
-    /// whose revocation is a response
-    /// ([`crate::decision::Consent::Response`]). An act blocked for a
-    /// consent stops nobody ([`Block`]): every publication of a machine
-    /// that trusts several administrators wants four eyes, and none of
-    /// them is an intruder for it.
+    /// The acts executed past a limit whose statement no approval
+    /// acknowledged since, oldest first: each an alert open until a second
+    /// administrator acknowledges it (the owner, 2026-12-24 14:52; Q-353's
+    /// "open until a second person acknowledges it").
     #[must_use]
-    pub fn blocked(&self, now: &Reading) -> Vec<String> {
-        let mut blocked: Vec<String> = Vec::new();
-        for (entry, age) in self.entries.iter().zip(self.ages(now)) {
-            if let Record::Act(acted) = &entry.record
-                && acted.outcome == Outcome::Blocked(Block::Count)
-                && age < Window::Day.milliseconds()
-                && !blocked.contains(&acted.actor)
-            {
-                blocked.push(acted.actor.clone());
-            }
+    pub fn unacknowledged(&self) -> Vec<&Acted> {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter_map(|(place, entry)| Some((place, entry.acted()?)))
+            .filter(|(place, acted)| {
+                acted.outcome == Outcome::Exceeded
+                    && self.acknowledgement(*place, &acted.statement).is_none()
+            })
+            .map(|(_, acted)| acted)
+            .collect()
+    }
+
+    /// Who acknowledged the statement `statement` in the entries after
+    /// `place`, the first who did: none where its alert is open. Nothing
+    /// else closes it -- not a later act of the statement (the security
+    /// review, finding 12).
+    fn acknowledgement(&self, place: usize, statement: &[u8; 32]) -> Option<&[String]> {
+        self.entries[place + 1..]
+            .iter()
+            .find_map(|later| match &later.record {
+                Record::Acknowledged { statement: of, by } if of == statement => {
+                    Some(by.as_slice())
+                }
+                _ => None,
+            })
+    }
+
+    /// Who acknowledged the statement `statement`, executed past a limit,
+    /// where anyone did: the signers of the first acknowledgement after its
+    /// last act past a limit -- none where it is open, as
+    /// [`Ledger::unacknowledged`] says, or was never past a limit.
+    #[must_use]
+    pub fn acknowledged(&self, statement: &[u8; 32]) -> Option<&[String]> {
+        let place = self.entries.iter().rposition(|entry| {
+            entry.acted().is_some_and(|acted| {
+                acted.statement == *statement && acted.outcome == Outcome::Exceeded
+            })
+        })?;
+        self.acknowledgement(place, statement)
+    }
+    /// The same as it was before the entry at `place`: its entries before
+    /// it, as an act there was judged against them.
+    #[must_use]
+    pub(crate) fn before(&self, place: usize) -> Self {
+        Self {
+            entries: self.entries[..place.min(self.entries.len())].to_vec(),
         }
-        blocked
     }
 
     /// How long ago each entry was made as of `now`, in the order of the
@@ -508,7 +571,8 @@ impl Ledger {
     /// The same, compacted as of `now` while it holds more than [`KEPT`]
     /// entries: its oldest entries a day old let go -- no count looks back
     /// further, and the ESP's room is not the ledger's to fill. The last
-    /// decision of a statement still blocked and the last anchor are
+    /// decision of a statement still blocked, the acts of one executed past a
+    /// limit and not acknowledged, and the last anchor are
     /// carried forward first, as entries made `now` that count nothing. The
     /// entries kept still chain; the first kept names the one let go before
     /// it, as a tail cut off would.
@@ -524,7 +588,7 @@ impl Ledger {
             .take(self.entries.len().saturating_sub(KEPT))
             .take_while(|age| **age >= Window::Day.milliseconds())
             .count();
-        let mut carried: Vec<Acted> = Vec::new();
+        let mut carried: Vec<Record> = Vec::new();
         for (place, entry) in self.entries[..past].iter().enumerate() {
             let Some(acted) = entry.acted() else { continue };
             let last = !self.entries[place + 1..].iter().any(|later| {
@@ -533,8 +597,10 @@ impl Ledger {
                 })
             });
             let blocked = last && acted.outcome.blocked();
-            if blocked {
-                carried.push(acted.clone());
+            let open = acted.outcome == Outcome::Exceeded
+                && self.acknowledgement(place, &acted.statement).is_none();
+            if blocked || open {
+                carried.push(Record::Carried(acted.clone()));
             }
         }
         if past == 0 {
@@ -551,8 +617,8 @@ impl Ledger {
             })
             .map(|entry| entry.record.clone());
         let mut compacted = self.clone();
-        for acted in carried {
-            compacted.append(*now, Record::Carried(acted))?;
+        for record in carried {
+            compacted.append(*now, record)?;
         }
         if let Some(record) = anchor {
             compacted.append(*now, record)?;
@@ -630,6 +696,10 @@ fn entry(line: &str) -> Option<Entry> {
         ("anchored", &[written]) => Record::Anchored {
             count: count(written)?,
         },
+        ("acknowledged", &[statement, by]) => Record::Acknowledged {
+            statement: names::digest(statement)?,
+            by: signers(by)?,
+        },
         _ => return None,
     };
     Some(Entry {
@@ -654,20 +724,11 @@ fn acted(fields: &[&str]) -> Option<Acted> {
     else {
         return None;
     };
-    let by = |written: &str| {
-        let by = written
-            .split(',')
-            .map(|name| names::is_signer(name).then(|| name.to_owned()))
-            .collect::<Option<Vec<String>>>()?;
-        let unique = by
-            .iter()
-            .enumerate()
-            .all(|(place, name)| !by[..place].contains(name));
-        unique.then_some(by)
-    };
+    let by = signers;
     let outcome = match (outcome, approvers) {
         ("executed", []) => Outcome::Executed,
         ("responded", []) => Outcome::Responded,
+        ("exceeded", []) => Outcome::Exceeded,
         ("blocked", &["count"]) => Outcome::Blocked(Block::Count),
         ("blocked", &["consent"]) => Outcome::Blocked(Block::Consent),
         ("planned", &[written]) => Outcome::Planned { by: by(written)? },
@@ -689,6 +750,20 @@ fn acted(fields: &[&str]) -> Option<Acted> {
         statement: names::digest(statement)?,
         outcome,
     })
+}
+
+/// Who signed, as `written` names them: one at least, each a signer's name,
+/// none twice.
+fn signers(written: &str) -> Option<Vec<String>> {
+    let by = written
+        .split(',')
+        .map(|name| names::is_signer(name).then(|| name.to_owned()))
+        .collect::<Option<Vec<String>>>()?;
+    let unique = by
+        .iter()
+        .enumerate()
+        .all(|(place, name)| !by[..place].contains(name));
+    unique.then_some(by)
 }
 
 /// A count, written without a leading nought, of one at least.
@@ -715,7 +790,8 @@ pub enum Error {
     /// A record the ledger cannot write as it reads.
     #[error(
         "the brake's ledger cannot keep {line:?}: it would not read back as the entry it is \
-         -- an approval with nobody who signed it, a weight of nought, or a name that is none"
+         -- an approval or an acknowledgement with nobody who signed it, a weight of nought, \
+         or a name that is none"
     )]
     Unwritable {
         /// The line it would be.
@@ -808,6 +884,7 @@ mod tests {
         assert_eq!(super::signers_said(&["anna".to_owned()]), "anna");
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: syntax. Oracle: relation (the round trip).
     #[test]
     fn a_ledger_reads_back_as_it_was_written_each_entry_chained() {
         let mut ledger = ledger();
@@ -866,6 +943,7 @@ mod tests {
         assert_eq!(Ledger::read(bare.text().as_bytes()).expect("reads"), bare);
     }
 
+    /// Verifies: REQ-UPDATE-102. Technique: partition. Oracle: specification.
     #[test]
     fn what_was_decided_last_of_a_statement_is_its_outcome() {
         let ledger = ledger();
@@ -886,6 +964,7 @@ mod tests {
             [
                 Outcome::Executed,
                 Outcome::Responded,
+                Outcome::Exceeded,
                 Outcome::Planned { by: Vec::new() },
                 Outcome::Released { by: Vec::new() },
                 Outcome::Blocked(Block::Count)
@@ -893,39 +972,93 @@ mod tests {
             .map(|outcome| outcome.word())
         );
         assert!(Outcome::Responded.done() && !Outcome::Blocked(Block::Consent).done());
+        // Executed past a limit is done, and counts.
+        assert!(Outcome::Exceeded.done() && !Outcome::Exceeded.blocked());
         assert!(Outcome::Blocked(Block::Count).blocked() && !Outcome::Executed.blocked());
     }
 
+    /// Requirement: the owner, 2026-12-24 14:52 -- an act a full
+    /// administrator made past a limit stays an alert until a second person
+    /// acknowledges it. Technique: state transitions of one statement
+    /// (exceeded, acknowledged; exceeded, decided again; another's
+    /// acknowledgement). Oracle: the owner's words.
     #[test]
-    fn who_was_blocked_by_their_own_count_in_the_last_day_is_known() {
+    fn an_act_past_a_limit_stays_open_until_its_statement_is_acknowledged() {
         let mut ledger = ledger();
-        // anna held for a consent -- four eyes, as every publication of a
-        // machine of several administrators is: stopped by nothing she did,
-        // so no one whose removal is a response (the security review,
-        // finding 1).
-        let mut held = acted(Class::Publications, 5, Outcome::Blocked(Block::Consent));
-        held.actor = "anna".to_owned();
         ledger
-            .append(at(4_000), Record::Act(held))
+            .append(at(4_000), act(Class::Publications, 5, Outcome::Exceeded))
             .expect("appended");
-        assert_eq!(ledger.blocked(&at(5_000)), ["nick"]);
-        assert_eq!(ledger.blocked(&at(DAY + 2_000)), Vec::<String>::new());
+        ledger
+            .append(at(4_001), act(Class::Weakenings, 5, Outcome::Exceeded))
+            .expect("appended");
+        ledger
+            .append(at(4_002), act(Class::Publications, 6, Outcome::Exceeded))
+            .expect("appended");
+        let open = |ledger: &Ledger| {
+            ledger
+                .unacknowledged()
+                .iter()
+                .map(|acted| (acted.class, acted.statement[0]))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            open(&ledger),
+            [
+                (Class::Publications, 5),
+                (Class::Weakenings, 5),
+                (Class::Publications, 6)
+            ]
+        );
+        // An acknowledgement closes every act of its statement, and no
+        // other statement's; it is written with who signed it, and reads
+        // back.
+        ledger
+            .append(
+                at(5_000),
+                Record::Acknowledged {
+                    statement: [5; 32],
+                    by: vec!["anna".to_owned(), RECOVERY.to_owned()],
+                },
+            )
+            .expect("appended");
+        assert_eq!(open(&ledger), [(Class::Publications, 6)]);
+        let text = ledger.text();
+        assert!(
+            text.contains(&format!(
+                " acknowledged {} anna,+recovery\n",
+                "05".repeat(32)
+            )),
+            "{text}"
+        );
+        assert_eq!(Ledger::read(text.as_bytes()).expect("reads"), ledger);
+        assert_eq!(ledger.entries().last().and_then(Entry::acted), None);
+        // Acknowledged by nobody: refused, as the ledger could not read it.
+        let before = ledger.clone();
+        assert!(matches!(
+            ledger.append(
+                at(5_001),
+                Record::Acknowledged {
+                    statement: [6; 32],
+                    by: Vec::new(),
+                },
+            ),
+            Err(Error::Unwritable { .. })
+        ));
+        assert_eq!(ledger, before);
+        // The acts executed past a limit count, as any act done.
+        assert!(
+            ledger
+                .decided(&[6; 32], Class::Publications)
+                .is_some_and(Outcome::done)
+        );
         // The word each block is written with.
         assert_eq!(
             [Block::Count, Block::Consent].map(Block::word),
             ["count", "consent"]
         );
-        assert!(
-            ledger.text().contains(" blocked consent\n"),
-            "{}",
-            ledger.text()
-        );
-        assert_eq!(
-            Ledger::read(ledger.text().as_bytes()).expect("reads"),
-            ledger
-        );
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn a_record_that_would_not_read_back_as_itself_is_refused_and_nothing_added() {
         // The security review, finding 4: an approval recorded with nobody
@@ -1035,6 +1168,7 @@ mod tests {
         assert_eq!(blocked.granted("nick", &at(1)), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_changed_taken_out_or_put_in_breaks_the_chain_at_its_line() {
         let text = ledger().text();
@@ -1077,6 +1211,7 @@ mod tests {
         assert!(atomos_error::said(&error).contains("changed, taken out or put in"));
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_entry_is_refused_at_its_line() {
         let mut ledger = ledger();
@@ -1115,6 +1250,8 @@ mod tests {
             (released, " released +other\n", 4),
             (" anchored 17\n", " anchored 00\n", 5),
             (" anchored 17\n", " anchored 17 18\n", 5),
+            (" anchored 17\n", " acknowledged 17 anna\n", 5),
+            (" executed\n", " exceeded anna\n", 2),
             (" 0101", " 01G1", 2),
             (" 0101", " 0A01", 2),
             ("\n1 0000", "\n1 00G0", 2),
@@ -1138,6 +1275,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-102. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn an_epoch_holds_every_count_unknown_for_a_day_and_ages_what_came_before() {
         let broken = Ledger::anew(b"what did not read", at(1_000));
@@ -1192,6 +1330,7 @@ mod tests {
         assert_eq!(reset.unsound(&at(DAY + 20)), None);
     }
 
+    /// Verifies: REQ-UPDATE-103. Technique: boundary. Oracle: specification.
     #[test]
     fn the_oldest_entries_go_once_the_ledger_is_full_and_they_are_a_day_old() {
         let mut ledger = Ledger::default();
@@ -1216,9 +1355,26 @@ mod tests {
         assert_eq!(read, compacted);
     }
 
+    /// Verifies: REQ-UPDATE-103. Technique: partition. Oracle: specification.
     #[test]
     fn compaction_carries_a_block_the_kept_acts_and_the_anchor_forward_uncounted() {
         let mut ledger = Ledger::default();
+        // Executed past a limit: 6 never acknowledged, 5 acknowledged.
+        ledger
+            .append(at(0), act(Class::Weakenings, 6, Outcome::Exceeded))
+            .expect("appended");
+        ledger
+            .append(at(0), act(Class::Weakenings, 5, Outcome::Exceeded))
+            .expect("appended");
+        ledger
+            .append(
+                at(0),
+                Record::Acknowledged {
+                    statement: [5; 32],
+                    by: vec!["anna".to_owned()],
+                },
+            )
+            .expect("appended");
         ledger
             .append(
                 at(0),
@@ -1251,16 +1407,33 @@ mod tests {
         }
         let now = at(3 * DAY);
         ledger.compacted(&now).expect("compacted");
-        let carried: Vec<(Class, u8)> = ledger
+        let carried: Vec<(&str, u8)> = ledger
             .entries()
             .iter()
             .filter_map(|entry| match &entry.record {
-                Record::Carried(acted) => Some((acted.class, acted.statement[0])),
+                Record::Carried(acted) => Some((acted.class.word(), acted.statement[0])),
+                Record::Acknowledged { statement, .. } => Some(("acknowledged", statement[0])),
                 _ => None,
             })
             .collect();
-        // The block still unreleased; the block of 7, decided since, not.
-        assert_eq!(carried, [(Class::AdministratorGrants, 9)]);
+        // The act past a limit nobody acknowledged and the block still
+        // unreleased; the act of 5, acknowledged, and the block of 7, decided
+        // since, not.
+        assert_eq!(
+            carried,
+            [
+                (Class::Weakenings.word(), 6),
+                (Class::AdministratorGrants.word(), 9)
+            ]
+        );
+        assert_eq!(
+            ledger
+                .unacknowledged()
+                .iter()
+                .map(|acted| acted.statement[0])
+                .collect::<Vec<_>>(),
+            [6]
+        );
         assert_eq!(
             ledger.decided(&[9; 32], Class::AdministratorGrants),
             Some(&Outcome::Blocked(Block::Consent))
@@ -1273,6 +1446,40 @@ mod tests {
         );
     }
 
+    /// Requirement: REQ-UPDATE-192 -- an act past a limit stays open until
+    /// an acknowledgement of its statement follows it, and nothing else
+    /// closes it (the security review, finding 12). Technique: state
+    /// transition. Oracle: the rule.
+    #[test]
+    fn only_an_acknowledgement_after_it_closes_an_act_past_a_limit() {
+        let mut ledger = Ledger::default();
+        let acknowledgement = Record::Acknowledged {
+            statement: [4; 32],
+            by: vec!["bert".to_owned()],
+        };
+        ledger
+            .append(at(0), acknowledgement.clone())
+            .expect("appended");
+        ledger
+            .append(at(1), act(Class::Publications, 4, Outcome::Exceeded))
+            .expect("appended");
+        ledger
+            .append(at(2), act(Class::Publications, 4, Outcome::Executed))
+            .expect("appended");
+        assert_eq!(ledger.unacknowledged().len(), 1);
+        // The acknowledgement before it is no acknowledgement of it.
+        assert_eq!(ledger.acknowledged(&[4; 32]), None);
+        assert_eq!(ledger.acknowledged(&[3; 32]), None);
+        ledger.append(at(3), acknowledgement).expect("appended");
+        assert_eq!(ledger.unacknowledged(), Vec::<&Acted>::new());
+        assert_eq!(
+            ledger.acknowledged(&[4; 32]),
+            Some(["bert".to_owned()].as_slice())
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification (the SHA-256 of
+    /// the line as written).
     #[test]
     fn an_entry_s_line_is_what_its_digest_is_over() {
         let entry = Entry {
@@ -1296,6 +1503,7 @@ mod tests {
             let _ = Ledger::read(&bytes);
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn any_ledger_reads_back_as_written(
             weights in proptest::collection::vec(1u64..1_000_000, 0..20),
@@ -1317,6 +1525,8 @@ mod tests {
             proptest::prop_assert_eq!(Ledger::read(ledger.text().as_bytes()).expect("reads"), ledger);
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: syntax, property. Oracle: specification (the
+        /// first line is the format's name alone).
         #[test]
         fn a_ledger_begins_with_its_name_alone_and_nothing_else_reads_as_one(
             first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-ledger".to_owned()), "[ -~]{0,30}"],
@@ -1334,13 +1544,15 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip,
+        /// both ways).
         #[test]
         fn a_record_is_appended_exactly_where_it_reads_back_as_itself(
             actor in "[ -~]{0,8}",
             weight in 0u64..4,
             objects in proptest::collection::vec("[ -~]{0,6}", 0..3),
             by in proptest::collection::vec("[a-z+, A-Z-]{0,8}", 0..3),
-            outcome in 0usize..6,
+            outcome in 0usize..7,
             carried: bool,
         ) {
             // The round trip, both ways (the security review, finding 4):
@@ -1352,6 +1564,7 @@ mod tests {
                 2 => Outcome::Planned { by },
                 3 => Outcome::Released { by },
                 4 => Outcome::Blocked(Block::Count),
+                5 => Outcome::Exceeded,
                 _ => Outcome::Blocked(Block::Consent),
             };
             let acted = Acted {
@@ -1380,6 +1593,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn every_record_of_names_and_signers_is_appended_and_reads_back(
             actor in "[a-z0-9-]{1,12}",
