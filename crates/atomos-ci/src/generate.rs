@@ -509,7 +509,7 @@ pub fn licences(root: &Path, cargo: &Program) -> Result<Licences, Error> {
     }
     let mut licences = Licences::new();
     for (directory, project) in projects {
-        let graph = metadata::asked(&directory, project, cargo)?;
+        let graph = metadata::asked(&directory, project, cargo, None)?;
         licences.extend(graph.packages.into_iter().filter_map(|package| {
             let licence = package.license?;
             Some(((package.name, package.version), licence))
