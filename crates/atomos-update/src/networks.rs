@@ -63,6 +63,11 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
 use atomos_journal::entry::Entry;
+use atomos_journal::message::update::{
+    UPDATE_NETWORK_ABSENT, UPDATE_NETWORK_COMING_UP, UPDATE_NETWORK_FAULTED,
+    UPDATE_NETWORK_UNREACHED, UPDATE_NETWORK_UP, UPDATE_NETWORKS_CHECK_FAILED,
+    UPDATE_NETWORKS_MISASKED, UPDATE_NETWORKS_UNASKED,
+};
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 
@@ -672,15 +677,21 @@ pub fn failing(faulted: &[&str]) -> String {
 }
 
 /// What is said of `network`, found `found`, and at which priority.
-fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) {
+fn said(
+    network: &str,
+    found: &Found,
+    patience: Duration,
+) -> (Priority, &'static atomos_journal::message::Message, String) {
     let within = patience.as_secs();
     match found {
         Found::Activated => (
             Priority::Info,
+            &UPDATE_NETWORK_UP,
             format!("NetworkManager brought up {network}'s profile on its card"),
         ),
         Found::Activating(state) => (
             Priority::Info,
+            &UPDATE_NETWORK_COMING_UP,
             format!(
                 "NetworkManager is bringing up {network}'s profile on its card (state \
                  {state}) and has not finished within {within} s -- waiting for an answer on \
@@ -689,6 +700,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Unloaded(why) => (
             Priority::Error,
+            &UPDATE_NETWORK_FAULTED,
             format!(
                 "NetworkManager has no profile of {network}'s loaded: {why} -- a fault of this \
                  version or its configuration"
@@ -696,6 +708,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Absent => (
             Priority::Critical,
+            &UPDATE_NETWORK_ABSENT,
             format!(
                 "{}: NetworkManager knows no device {network} within {within} s -- a fault of \
                  the machine's hardware or its wiring, which no restart mends and no other \
@@ -705,6 +718,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Misconfigured(configuration) => (
             Priority::Error,
+            &UPDATE_NETWORK_FAULTED,
             format!(
                 "NetworkManager failed {network}'s profile on its card for a reason of the \
                  configuration's, {} ({}) -- a fault of this version or its configuration",
@@ -714,6 +728,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Idle => (
             Priority::Error,
+            &UPDATE_NETWORK_FAULTED,
             format!(
                 "NetworkManager has not brought up {network}'s profile on its card, which has \
                  its link, within {within} s, and failed it for no reason of the network's: \
@@ -723,6 +738,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Unmanaged => (
             Priority::Error,
+            &UPDATE_NETWORK_FAULTED,
             format!(
                 "NetworkManager leaves {network}'s card alone -- a fault of this version or its \
                  configuration"
@@ -730,6 +746,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Unlinked => (
             Priority::Warning,
+            &UPDATE_NETWORK_UNREACHED,
             format!(
                 "{network}'s card has no link -- its cable out, the other end off, or no access \
                  point of it in range: no fault of this version's"
@@ -737,6 +754,7 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
         ),
         Found::Unanswered(reason) => (
             Priority::Warning,
+            &UPDATE_NETWORK_UNREACHED,
             format!(
                 "NetworkManager has not brought up {network} for a reason of the network's \
                  ({reason}), and asks again: no fault of this version's"
@@ -745,9 +763,14 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, String) 
     }
 }
 
-/// Says `text` to `journal` at `priority`, as the program's.
-fn say(journal: &mut dyn Journal, priority: Priority, text: &str) {
-    journal.record(&Entry::new(priority, &format!("atomos-update: {text}")));
+/// Says `text` to `journal` at `priority`, an entry of `message`.
+fn say(
+    journal: &mut dyn Journal,
+    priority: Priority,
+    message: &'static atomos_journal::message::Message,
+    text: &str,
+) {
+    journal.record(&Entry::new(priority, message, text));
 }
 
 /// `networks held <networks>`: each of the networks `words` names
@@ -759,7 +782,12 @@ pub fn held(words: &str, address: &str, patience: Duration, journal: &mut dyn Jo
     let networks = match asked(words) {
         Ok(networks) => networks,
         Err(why) => {
-            say(journal, Priority::Error, &atomos_error::said(&why));
+            say(
+                journal,
+                Priority::Error,
+                &UPDATE_NETWORKS_MISASKED,
+                &atomos_error::said(&why),
+            );
             return 2;
         }
     };
@@ -769,6 +797,7 @@ pub fn held(words: &str, address: &str, patience: Duration, journal: &mut dyn Jo
             say(
                 journal,
                 Priority::Error,
+                &UPDATE_NETWORKS_UNASKED,
                 &format!(
                     "NetworkManager could not be asked for this version's networks: {} -- \
                      the boot's check fails",
@@ -780,8 +809,8 @@ pub fn held(words: &str, address: &str, patience: Duration, journal: &mut dyn Jo
     };
     let mut faulted = Vec::new();
     for (network, found) in networks.iter().zip(&found) {
-        let (priority, text) = said(&network.name, found, patience);
-        say(journal, priority, &text);
+        let (priority, message, text) = said(&network.name, found, patience);
+        say(journal, priority, message, &text);
         if found.faults_the_version() {
             faulted.push(network.name.as_str());
         }
@@ -789,7 +818,12 @@ pub fn held(words: &str, address: &str, patience: Duration, journal: &mut dyn Jo
     if faulted.is_empty() {
         return 0;
     }
-    say(journal, Priority::Error, &failing(&faulted));
+    say(
+        journal,
+        Priority::Error,
+        &UPDATE_NETWORKS_CHECK_FAILED,
+        &failing(&faulted),
+    );
     1
 }
 
