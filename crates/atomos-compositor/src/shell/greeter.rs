@@ -269,6 +269,7 @@ fn spawned(
         &[executed],
         &environment,
         &descriptors,
+        None,
     )?)
 }
 

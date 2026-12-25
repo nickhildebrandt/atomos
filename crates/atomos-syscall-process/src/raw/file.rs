@@ -131,3 +131,13 @@ pub(crate) fn syncfs(file: BorrowedFd<'_>) -> Result<(), Errno> {
     // SAFETY: SC-2; no other argument.
     checked(unsafe { libc::syncfs(file.as_raw_fd()) }).map(drop)
 }
+
+/// `flock(2)` of `file` with `operation`: a lock waited for (`LOCK_EX`,
+/// `LOCK_SH`) ends with `EINTR` where a handler without `SA_RESTART` ran
+/// meanwhile, and is never made again here -- which the standard
+/// library's `File::lock` does not promise.
+pub(crate) fn flock(file: BorrowedFd<'_>, operation: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2 -- the descriptor borrowed for the call; SC-16 -- the
+    // operation an integer the kernel checks.
+    checked(unsafe { libc::flock(file.as_raw_fd(), operation) }).map(drop)
+}

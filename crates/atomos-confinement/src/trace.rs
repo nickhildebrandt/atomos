@@ -225,15 +225,20 @@ fn start(shared: &Shared, owned: Owned) -> Result<Helper, Error> {
 /// the listener refused and the starting thread is gone.
 fn listen(shared: &Shared) -> Calls {
     let mut calls = Vec::with_capacity(ROOM);
-    // The starting thread cannot say when its listener is there: once its
-    // filter is installed, any call of its waits for this thread. So this
-    // one looks, a moment at a time.
+    // The starting thread does not say when its listener is there: once
+    // its filter is installed, any call of its waits for this thread. A
+    // filter could let one call through unasked -- a futex(2) wake on a
+    // cell of this thread's, matched by its arguments -- but the helper
+    // inherits that filter, and the call let through would be a hole in
+    // its trace that no note records. So this one looks, a moment at a
+    // time.
     let looked = std::iter::repeat_with(|| {
         #[expect(
             clippy::disallowed_methods,
             reason = "the listener's arrival is looked for: the starting thread, its filter \
-                      installed, cannot wake this one, since the wake is a call that waits for \
-                      this thread"
+                      installed, could wake this one only by a call the filter lets through \
+                      unasked, which the helper would inherit as a hole in its trace that no \
+                      note records"
         )]
         std::thread::sleep(Duration::from_micros(100));
         (
