@@ -119,6 +119,9 @@ pub enum Stage {
     /// The feature tier run again under the candidate of Rust's next
     /// release, in a toolchain home of its own (roadmap M0.279).
     Candidate,
+    /// The tests and the fuzz targets under AddressSanitizer and
+    /// ThreadSanitizer, by the router's VM (decision 0259 §10).
+    Sanitizers,
 }
 
 impl Stage {
@@ -150,6 +153,7 @@ impl Stage {
         Self::Budgets,
         Self::Mutation,
         Self::Candidate,
+        Self::Sanitizers,
     ];
 
     /// The word the stage is written with.
@@ -181,14 +185,15 @@ impl Stage {
             Self::Budgets => "budgets",
             Self::Mutation => "mutation",
             Self::Candidate => "candidate",
+            Self::Sanitizers => "sanitizers",
         }
     }
 
-    /// The tiers that run the stage: none for the fuzz targets' campaigns
-    /// and the mutants, which the router's VM runs by name around the
-    /// clock -- the gates replay the fuzz targets' corpora instead -- nor
-    /// for the candidate, run by name while a release's candidate is
-    /// recorded ([`Stage::named_by`]).
+    /// The tiers that run the stage: none for the fuzz targets' campaigns,
+    /// the mutants and the sanitizers, which the router's VM runs by name
+    /// -- the gates replay the fuzz targets' corpora instead -- nor for the
+    /// candidate, run by name while a release's candidate is recorded
+    /// ([`Stage::named_by`]).
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -212,7 +217,7 @@ impl Stage {
             | Self::Outstanding
             | Self::Measurements
             | Self::Budgets => &[Tier::Release],
-            Self::Fuzz | Self::Mutation | Self::Candidate => &[],
+            Self::Fuzz | Self::Mutation | Self::Candidate | Self::Sanitizers => &[],
         }
     }
 
@@ -220,7 +225,9 @@ impl Stage {
     #[must_use]
     pub fn named_by(self) -> Option<&'static str> {
         match self {
-            Self::Fuzz | Self::Mutation => Some("the router's VM runs it, by its name"),
+            Self::Fuzz | Self::Mutation | Self::Sanitizers => {
+                Some("the router's VM runs it, by its name")
+            }
             Self::Candidate => Some(
                 "a gate VM runs it, by its name, while the toolchain snapshot records a candidate",
             ),
@@ -403,6 +410,9 @@ mod tests {
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
         // The candidate is no tier's: nothing about it turns a gate red.
         assert!(Stage::Candidate.tiers().is_empty() && Stage::Candidate.compiles());
+        // The sanitizers' targets are installed on the router's VM alone,
+        // and no tier builds for them (Q-642).
+        assert!(Stage::Sanitizers.tiers().is_empty() && Stage::Sanitizers.compiles());
         for stage in Stage::ALL {
             assert_eq!(
                 stage.named_by().is_some(),

@@ -12,7 +12,12 @@
 //! - `mutants/<run>/`: a mutation run, its directory named as
 //!   [`super::runs`] says, holding cargo-mutants' `outcomes.json` and its
 //!   four lists, `caught.txt`, `missed.txt`, `timeout.txt` and
-//!   `unviable.txt` ([`super::mutants`]).
+//!   `unviable.txt` ([`super::mutants`]);
+//! - `sanitizers.tsv`: a line a sanitizer's run that ended
+//!   ([`super::sanitizer_record`]);
+//! - `sanitizers/<run>/`: a sanitizer's run, its units' reports in
+//!   directories of their own and, once it judged them, its `finds.tsv`
+//!   ([`super::tables::sanitizers`]), the one file of it the import reads.
 //!
 //! What is not of this layout -- a file beside the targets' directories, a
 //! directory whose name is no run's or no target's -- is passed over and
@@ -24,6 +29,8 @@ use super::campaigns::{self, Campaign};
 use super::mutants::{self, Mutant};
 use super::outcomes::{self, Baseline};
 use super::runs::{self, Name};
+use super::sanitizer_record::{self, Recorded};
+use super::tables::sanitizers::{self, Find};
 use super::{is_input_name, is_name};
 
 /// The lists of a run that name the mutants it tested, by outcome; the
@@ -94,6 +101,34 @@ pub struct Run {
     pub outcome: Outcome,
 }
 
+/// A sanitizer's run: its record's line, and its finds -- or why there
+/// are none to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SanitizerRun {
+    /// Its line of `sanitizers.tsv`.
+    pub record: Recorded,
+    /// Its `finds.tsv`, read; or why it is not read: the run did not run
+    /// every unit, or left no such file, or one out of its form.
+    pub finds: Result<Vec<Find>, Unjudged>,
+}
+
+/// Why a sanitizer's run left no finds to read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unjudged {
+    /// It ran not every unit: its record says `failed`.
+    #[error("it did not run every unit")]
+    Stopped,
+    /// The results hold no directory of it.
+    #[error("the results hold no directory of it")]
+    Absent,
+    /// Its directory holds no `finds.tsv`.
+    #[error("it left no {}", sanitizers::FINDS)]
+    Unwritten,
+    /// Its `finds.tsv` is out of its form.
+    #[error("its {}", sanitizers::FINDS)]
+    Misread(#[source] super::tables::Misread),
+}
+
 /// What a results directory holds, read.
 #[derive(Debug, Default)]
 pub struct Snapshot {
@@ -105,6 +140,8 @@ pub struct Snapshot {
     pub campaigns: Vec<Campaign>,
     /// The mutation runs, in order of their start.
     pub runs: Vec<Run>,
+    /// The sanitizers' runs, in the record's order.
+    pub sanitizer_runs: Vec<SanitizerRun>,
     /// What was passed over, and why.
     pub passed_over: Vec<String>,
 }
@@ -138,6 +175,15 @@ pub enum Error {
         /// Its first line out of form.
         #[source]
         source: campaigns::Misread,
+    },
+    /// The sanitizers' record out of its form.
+    #[error("{} is no record of the sanitizers' runs", path.display())]
+    Recorded {
+        /// It.
+        path: PathBuf,
+        /// Its first line out of form.
+        #[source]
+        source: sanitizer_record::Misread,
     },
 }
 
@@ -343,14 +389,38 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
     })
 }
 
+/// The finds of the sanitizer's run `record` names, read from its
+/// directory under `root`'s `sanitizers/`; or why there are none to read.
+///
+/// # Errors
+///
+/// Its directory or its file is a link, or could not be read.
+fn finds(root: &Path, record: &Recorded) -> Result<Result<Vec<Find>, Unjudged>, Error> {
+    if record.ended == campaigns::Ended::Failed {
+        return Ok(Err(Unjudged::Stopped));
+    }
+    let runs = root.join("sanitizers");
+    let directory = runs.join(&record.run);
+    if !kind(&runs)?.is_some_and(|kind| kind.is_dir())
+        || !kind(&directory)?.is_some_and(|kind| kind.is_dir())
+    {
+        return Ok(Err(Unjudged::Absent));
+    }
+    let file = directory.join(sanitizers::FINDS);
+    if !kind(&file)?.is_some_and(|kind| kind.is_file()) {
+        return Ok(Err(Unjudged::Unwritten));
+    }
+    Ok(sanitizers::read(&text(&file)?).map_err(Unjudged::Misread))
+}
+
 /// What the results directory `root` holds.
 ///
 /// # Errors
 ///
 /// The results directory that is not there -- a path mistyped, a copy that
 /// never came: read as empty, it would say both jobs ran nothing -- a
-/// directory or a file that could not be read, or a campaigns' record out
-/// of its form.
+/// directory or a file that could not be read, a link among them, or a
+/// record of the campaigns or of the sanitizers' runs out of its form.
 pub fn read(root: &Path) -> Result<Snapshot, Error> {
     std::fs::read_dir(root).map_err(|source| Error::Read {
         path: root.to_owned(),
@@ -384,6 +454,20 @@ pub fn read(root: &Path) -> Result<Snapshot, Error> {
         }
     }
     snapshot.runs.sort_by_key(|run| run.name.began);
+    let record = root.join(crate::sanitizers::RECORD);
+    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
+        let records =
+            sanitizer_record::read(&text(&record)?).map_err(|source| Error::Recorded {
+                path: record.clone(),
+                source,
+            })?;
+        for record in records {
+            snapshot.sanitizer_runs.push(SanitizerRun {
+                finds: finds(root, &record)?,
+                record,
+            });
+        }
+    }
     Ok(snapshot)
 }
 
@@ -547,6 +631,80 @@ mod tests {
         );
     }
 
+    /// A line of the sanitizers' record, a run that completed.
+    const RECORDED: &str = "2026-12-25T03:10:00Z\t46b25c9926\taddress\taddress-46b25c9926ab-20261225T0100\tcompleted\n";
+
+    /// Verifies: REQ-CI-792. Technique: equivalence partitioning of a
+    /// sanitizer's run as the results hold it -- completed with its finds,
+    /// with none left, with no directory, with finds out of form; failed --
+    /// and a record out of form. Oracle: the layout of the module's
+    /// documentation; a run's finds read only where it completed, and why
+    /// not said otherwise.
+    #[test]
+    fn a_sanitizer_s_run_reads_as_its_record_and_finds() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let line = |run: &str, ended: &str| {
+            format!("2026-12-25T03:10:00Z\t46b25c9926\taddress\t{run}\t{ended}\n")
+        };
+        put(
+            root,
+            "sanitizers.tsv",
+            &[
+                line("judged", "completed"),
+                line("unjudged", "completed"),
+                line("gone", "completed"),
+                line("misjudged", "completed"),
+                line("stopped", "failed"),
+            ]
+            .concat(),
+        );
+        put(
+            root,
+            "sanitizers/judged/finds.tsv",
+            "address\tstack-overflow\tcrates/a/src/lib.rs:3\trust\ta\t2026-12-25\t46b25c9926\tstack-overflow\n",
+        );
+        put(root, "sanitizers/unjudged/atomos-syscall/report.1", "");
+        put(root, "sanitizers/misjudged/finds.tsv", "address\n");
+        put(root, "sanitizers/stopped/finds.tsv", "x\n");
+        let snapshot = read(root).expect("read");
+        let said: Vec<(&str, Result<usize, String>)> = snapshot
+            .sanitizer_runs
+            .iter()
+            .map(|run| {
+                (
+                    run.record.run.as_str(),
+                    run.finds
+                        .as_ref()
+                        .map(Vec::len)
+                        .map_err(|why| atomos_error::said(why)),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("judged", Ok(1)),
+                ("unjudged", Err("it left no finds.tsv".to_owned())),
+                (
+                    "gone",
+                    Err("the results hold no directory of it".to_owned())
+                ),
+                (
+                    "misjudged",
+                    Err("its finds.tsv: line 1: 1 fields, where a row has 8".to_owned())
+                ),
+                ("stopped", Err("it did not run every unit".to_owned())),
+            ]
+        );
+        put(root, "sanitizers.tsv", "x\n");
+        let error = read(root).expect_err("refused");
+        assert!(
+            atomos_error::said(&error)
+                .contains("sanitizers.tsv is no record of the sanitizers' runs")
+        );
+    }
+
     /// Boundary: an empty directory holds nothing; none at all is an
     /// error, not an empty result; a campaigns' record out of form is an
     /// error naming it.
@@ -627,10 +785,23 @@ mod tests {
             (&format!("{run}/timeout.txt"), &secret),
             (&format!("{run}/unviable.txt"), &secret),
             ("mutants/01-d3e45266-20261209T0706", &away),
+            ("sanitizers.tsv", &secret),
+            ("sanitizers", &away),
+            ("sanitizers/address-46b25c9926ab-20261225T0100", &away),
+            (
+                "sanitizers/address-46b25c9926ab-20261225T0100/finds.tsv",
+                &secret,
+            ),
         ] {
             let directory = tempfile::tempdir().expect("a directory");
             let root = directory.path();
             put(root, &format!("{run}/outcomes.json"), PASSED);
+            put(root, "sanitizers.tsv", RECORDED);
+            put(
+                root,
+                "sanitizers/address-46b25c9926ab-20261225T0100/finds.tsv",
+                "",
+            );
             let link = root.join(planted);
             std::fs::create_dir_all(link.parent().expect("a parent")).expect("made");
             if link.is_dir() {
