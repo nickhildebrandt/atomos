@@ -2,7 +2,7 @@
 
 //! Editing a configuration file a person also edits: the bytes a change
 //! does not touch stay as they were, and every change is proved by reading
-//! the result again ([decision 0101](../../../../docs/decisions/0101-the-configuration-editor.md)).
+//! the result again ([decision 0101](../../../docs/decisions/0101-the-configuration-editor.md)).
 //!
 //! A file is [`read`] with the grammar every configuration is read with,
 //! `atomos-yaml`'s, into a [`Document`]: the file's text and its layout --
@@ -33,6 +33,27 @@
 //! a repository, so everything the editor writes there is sealed under a
 //! key of the running user's own ([`Keyring`]), and what does not open
 //! under it is foreign: never honoured, never taken away, and said.
+//!
+//! An entry added to a file, its comment and every other byte kept:
+//!
+//! ```
+//! use atomos_yaml_edit::{Operation, Path, Placement, Value};
+//!
+//! let mut document = atomos_yaml_edit::read("# The office's server.\nname: office\n")?;
+//! document.apply(&Operation::Insert {
+//!     path: Path::root(),
+//!     key: "timezone".to_owned(),
+//!     value: Value::plain("UTC"),
+//!     placement: Placement::Last,
+//! })?;
+//! assert_eq!(
+//!     document.text(),
+//!     "# The office's server.\nname: office\ntimezone: UTC\n"
+//! );
+//! # Ok::<(), atomos_yaml_edit::Error>(())
+//! ```
+
+#![forbid(unsafe_code)]
 
 mod journal;
 mod key;

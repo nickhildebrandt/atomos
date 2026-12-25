@@ -805,8 +805,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{HEADER, Journal, Kind, Recorded, Recovered, kind, recovered_on, sealed_text};
-    use crate::edit::key::{JournalKey, Keyring};
-    use crate::edit::{Error, replace::System};
+    use crate::key::{JournalKey, Keyring};
+    use crate::{Error, replace::System};
 
     /// A directory of the test's own.
     fn directory_of_its_own() -> tempfile::TempDir {
