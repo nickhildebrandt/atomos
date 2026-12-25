@@ -110,6 +110,9 @@ atomos-init = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
+# What the test world's certificates and the Secure Boot signer's say:
+# their profiles (decision 0346).
+atomos-pki = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

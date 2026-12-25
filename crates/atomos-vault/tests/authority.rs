@@ -8,11 +8,20 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
-use atomos_cryptography::key::{Kind, PrivateKey};
-use atomos_vault::authority::{
-    Cluster, ClusterFile, INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root, TOKEN_BYTES,
+use atomos_cryptography::certificate::{
+    self, AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+    Verification,
 };
+use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+use atomos_pki::profile::{self, BACKDATING};
+use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root, TOKEN_BYTES};
+
+/// How many days a root lives at the most: the policy's (Q-162, Q-201).
+const ROOT_DAYS: i64 = INTERNAL_CERTIFICATES.root_days;
+
+/// How many days an intermediate lives at the most: the policy's.
+const INTERMEDIATE_DAYS: i64 = INTERNAL_CERTIFICATES.intermediate_days;
 
 const DOMAIN: &str = "office.example.com";
 
@@ -70,6 +79,13 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
             "no domain",
             entry.replacen("domain ", "realm ", 1).into_bytes(),
             "names no domain",
+        ),
+        (
+            "a domain refused",
+            entry
+                .replacen("domain office.example.com", "domain office..example.com", 1)
+                .into_bytes(),
+            "its first line names \"office..example.com\", no domain: ",
         ),
         (
             "no key",
@@ -141,8 +157,8 @@ fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificat
     assert_eq!(server.begins(), begins(server.certificate()));
     assert_eq!(server.begins(), issued_at - 3600);
     // One issued in the root's last hundred days ends with it.
-    let near_its_end = SystemTime::now()
-        + Duration::from_secs(u64::try_from((ROOT_DAYS - 100) * 86_400).expect("positive"));
+    let near_its_end = SystemTime::UNIX_EPOCH
+        + Duration::from_secs(u64::try_from(root_ends - 100 * 86_400).expect("positive"));
     assert_eq!(
         root.servers(near_its_end).expect("issued").ends(),
         root_ends
@@ -219,15 +235,27 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
     let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
     let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
     let request = Request {
-        subject: name,
+        subject: Some(name),
         serial: Serial::Random,
         from,
         until: from + 30 * 86_400,
         role: Role::Leaf,
-        purpose: Some(Purpose::Server),
-        names: &address.map_or_else(|| vec![name], |address| vec![name, address]),
+        usage: Some(ExtendedKeyUsage::Server),
+        names: &address.map_or_else(
+            || vec![AlternativeName::Dns(name)],
+            |address| {
+                vec![
+                    AlternativeName::Dns(name),
+                    AlternativeName::Address(address.parse().expect("an address")),
+                ]
+            },
+        ),
         permitted: None,
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a breaker: the leaf a stolen intermediate's key signs, past every profile (decision 0346)"
+    )]
     certificate::issue(
         &request,
         &key.public().expect("its public half"),
@@ -322,6 +350,31 @@ fn openssl_holds_the_servers_to_the_domain() {
 }
 
 #[test]
+fn an_intermediate_issues_for_its_own_usage_alone_and_a_root_for_a_domain_alone() {
+    // Requirement: decision 0346 -- a leaf is signed by its usage's
+    // intermediate; Q-365 -- the root's domain is a host's name.
+    let root = made();
+    let now = SystemTime::now();
+    let servers = root.servers(now).expect("issued");
+    let refused = servers
+        .client("gw.office.example.com", now)
+        .expect_err("a client's leaf of the servers' intermediate");
+    assert!(
+        atomos_error::said(&refused).ends_with(
+            "a machine's certificate for clients is signed by the intermediate for clients alone"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let refused = Root::made("gateway", "office..example.com", now).expect_err("no domain");
+    assert!(
+        atomos_error::said(&refused).contains("\"office..example.com\" is no domain: "),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+#[test]
 fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
     // Equivalence partitioning of a leaf's names, the oracle Q-365 as the
     // coordinator ruled it (2026-12-23): names under the domain alone, so
@@ -344,7 +397,7 @@ fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
             let refused = refused.expect_err("an address");
             assert!(
                 refused.to_string().contains(&format!(
-                    "{address} is an address, which the instance's CA certifies for nobody"
+                    "{address} is an address, which the project's CA certifies for nobody"
                 )),
                 "{}",
                 atomos_error::said(&refused)
@@ -403,7 +456,9 @@ fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
     let begins = Certificate::read_pem(pem.as_bytes())
         .and_then(|root| root.not_before())
         .expect("its beginning");
-    let ends = begins + ROOT_DAYS * DAY;
+    let ends = Certificate::read_pem(pem.as_bytes())
+        .and_then(|root| root.not_after())
+        .expect("its end");
     assert!(refused(&pem, moment(begins - DAY)).contains("it has not begun"));
     assert!(a_root_alone(&pem, moment(begins + 1)).is_ok());
     assert!(a_root_alone(&pem, moment(ends - 1)).is_ok());
@@ -459,7 +514,10 @@ fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
             &leaf,
             std::slice::from_ref(&intermediate),
             std::slice::from_ref(&anchor),
-            Some(moment),
+            &Verification {
+                at: Some(moment),
+                ..Verification::default()
+            },
         )
     };
     verified_at(None, at).expect("a name alone verifies");
@@ -497,7 +555,7 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
     assert!(server.key().expose_secret().contains("BEGIN PRIVATE KEY"));
     let nobody = servers.server(&[], SystemTime::now()).expect_err("no name");
     assert!(
-        nobody.to_string().contains("names no server"),
+        nobody.to_string().contains("names no one"),
         "{}",
         atomos_error::said(&nobody)
     );
@@ -551,20 +609,31 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
     assert!(text.contains("CA:FALSE"), "{text}");
     assert!(text.contains("Digital Signature"), "{text}");
     assert!(text.contains("TLS Web Server Authentication"), "{text}");
-    // And outside the domain the root holds it to, refused.
-    let outside = servers
+    // And outside the domain the root holds it to: the vault issues none,
+    // and the one the intermediate's key signs past the profile the
+    // verifier refuses.
+    let refused = servers
         .server(&["gw.example.net"], SystemTime::now())
-        .expect("issued: the intermediate signs, the verifier refuses");
-    let (outside_leaf, _) = outside.certificate().split_at(
-        outside
-            .certificate()
-            .find("-----END CERTIFICATE-----")
-            .expect("one")
-            + 26,
+        .expect_err("outside the domain");
+    assert!(
+        atomos_error::said(&refused).contains("gw.example.net is outside the project domain"),
+        "{}",
+        atomos_error::said(&refused)
     );
-    let outside_leaf = scratch.file("outside.pem", outside_leaf);
+    let at = seconds(SystemTime::now());
+    let outside_leaf = scratch.file(
+        "outside.pem",
+        &self::leaf(&servers, "gw.example.net", None, at),
+    );
     let (ok, said) = openssl(
-        &["verify", "-purpose", "sslserver", "-CAfile"],
+        &[
+            "verify",
+            "-attime",
+            &at.to_string(),
+            "-purpose",
+            "sslserver",
+            "-CAfile",
+        ],
         &[
             &root_file,
             Path::new("-untrusted"),
@@ -598,10 +667,18 @@ fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
         assert!(!check((days + 1) * day), "{name} is good for no longer");
     };
     let root = made();
+    let now = i64::try_from(
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("in range");
+    // Ten years, or to the policy's last day where that comes sooner.
     good_for(
         "root",
         &root.certificate().expect("its certificate"),
-        ROOT_DAYS,
+        (atomos_pki::profile::root_until(now - 3600) - now) / day,
     );
     good_for(
         "servers",
@@ -644,7 +721,7 @@ fn a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate() {
     assert!(member.key().expose_secret().contains("BEGIN PRIVATE KEY"));
     let nobody = peers.peer(&[], SystemTime::now()).expect_err("no name");
     assert!(
-        nobody.to_string().contains("names no server"),
+        nobody.to_string().contains("names no one"),
         "{}",
         atomos_error::said(&nobody)
     );
@@ -912,7 +989,7 @@ fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cl
             Some(format!("atomos office {name}").as_str())
         );
         let ends = atomos_vault::authority::ends_of(held(&made, file).as_bytes()).expect("read");
-        assert_eq!(ends, since - 60 * 60 + ROOT_DAYS * 24 * 60 * 60);
+        assert_eq!(ends, profile::root_until(since - BACKDATING));
         keys.push(public.der().expect("DER"));
     }
     // The service accounts' key in SEC 1's form, the one the API server
@@ -933,7 +1010,7 @@ fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cl
     for file in ClusterFile::ALL.into_iter().filter(|file| !file.secret()) {
         assert_eq!(
             atomos_vault::authority::ends_of(held(&made, file).as_bytes()).expect("read"),
-            since - 60 * 60 + ROOT_DAYS * 24 * 60 * 60,
+            profile::root_until(since - BACKDATING),
             "{}",
             file.word()
         );

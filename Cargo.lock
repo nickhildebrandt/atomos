@@ -569,6 +569,7 @@ dependencies = [
  "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-pki",
  "atomos-pools",
  "atomos-programs",
  "atomos-provider-simulator",
@@ -1188,6 +1189,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-pki",
  "atomos-pools",
  "atomos-programs",
  "atomos-recipe",
@@ -2048,6 +2050,7 @@ dependencies = [
  "atomos-node",
  "atomos-oci",
  "atomos-peer",
+ "atomos-pki",
  "atomos-pools",
  "atomos-program-manifest",
  "atomos-programs",
@@ -2517,6 +2520,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-pki"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-https",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -3740,6 +3760,7 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-metrics",
+ "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3788,6 +3809,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-pki",
  "atomos-recovery",
  "atomos-secret",
  "atomos-testkit",

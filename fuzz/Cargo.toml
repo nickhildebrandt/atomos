@@ -43,6 +43,9 @@ atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features =
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# A host's name, the project domain's constraint and a SPIFFE ID, as the
+# CA's profiles read them (`read_host_name`, `read_spiffe_id`, decision 0346).
+atomos-pki = { path = "../crates/atomos-pki" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
@@ -2102,6 +2105,14 @@ path = "targets/read_iregexp.rs"
 [[bin]]
 name = "decode_certificate"
 path = "targets/decode_certificate.rs"
+
+[[bin]]
+name = "read_host_name"
+path = "targets/read_host_name.rs"
+
+[[bin]]
+name = "read_spiffe_id"
+path = "targets/read_spiffe_id.rs"
 
 [[bin]]
 name = "decode_encrypted_key"

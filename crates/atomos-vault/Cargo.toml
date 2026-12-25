@@ -26,6 +26,9 @@ atomos-error = { workspace = true }
 # The project's recovery key's words: made, shown, read and derived by the
 # one engine of every recovery code (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }
+# What the internal CA's certificates and an administrator's admission
+# say: the profiles, by purpose (decision 0346).
+atomos-pki = { workspace = true }
 # Every key and passphrase it holds, in the one box: wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
