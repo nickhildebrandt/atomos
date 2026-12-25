@@ -494,7 +494,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  168                                                                                │
+│ Expectations  172                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -556,7 +556,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  407                                                                                │
+│ Expectations  411                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1163,10 +1163,10 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [42/54] Authorize SSH keys for nick: 2 keys                                                cached
  ✓ [43/54] Never sleep: lid, keys and idling ignored                                          cached
  ✓ [44/54] Extract kernel for boot image                                                       0.0 s
- ✓ [45/54] Build the image's caches                                                            1.0 s
- ✓ [46/54] Audit root filesystem for shipping                                                  0.1 s
- ✓ [47/54] Record installed packages                                                           0.2 s
- ✓ [48/54] Remove package tooling                                                              2.0 s
+ ✓ [45/54] Audit root filesystem for shipping                                                  0.1 s
+ ✓ [46/54] Record installed packages                                                           0.2 s
+ ✓ [47/54] Remove package tooling                                                              2.0 s
+ ✓ [48/54] Build the image's caches                                                            1.0 s
  ✓ [49/54] Compress root filesystem (squashfs, zstd)                                           5.7 s
  ✓ [50/54] Assemble initramfs and unified kernel image                                         1.2 s
  ✓ [51/54] Write unified kernel image                                                          0.0 s

@@ -984,6 +984,56 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
     }
 }
 
+/// Verifies: REQ-BUILD-711. Technique: partition, one class per rule a
+/// path answers by itself. Oracle: specification (the audit's rules, asked
+/// of what the stage of the image's caches lays once the package tooling,
+/// whose database a rule reads, is out).
+#[test]
+fn what_is_laid_after_the_audit_answers_the_rules_a_path_answers_by_itself() {
+    let laid = |paths: &[&str]| -> std::collections::BTreeSet<String> {
+        paths.iter().map(|path| (*path).to_owned()).collect()
+    };
+    // A cache of root's or the image's own accounts, readable by all; a
+    // path laid and taken away again answers nothing.
+    for owner in [Owner::ROOT, Owner::user(100, 101)] {
+        let image = accounted(
+            "etc/ld.so.cache",
+            Entry::file("cache", 0o644).owned_by(owner),
+        );
+        let asked = laid(&["etc/ld.so.cache", "var/cache/ldconfig/aux-cache"]);
+        assert!(audit::laid_after_fits(&image, &asked).is_ok(), "{owner:?}");
+    }
+    let refused = |path: &str, entry: Entry| {
+        audit::laid_after_fits(&accounted(path, entry), &laid(&[path])).expect_err(path)
+    };
+    assert!(matches!(
+        refused("etc/ld.so.cache", Entry::file("cache", 0o666)),
+        audit::Carries::Writable { path, mode: 0o666 } if path == "/etc/ld.so.cache"
+    ));
+    assert!(matches!(
+        refused(
+            "etc/ld.so.cache",
+            Entry::file("cache", 0o644).owned_by(Owner::user(100, 4242))
+        ),
+        audit::Carries::Unowned { path, what: "group", id: 4242, .. } if path == "/etc/ld.so.cache"
+    ));
+    assert!(matches!(
+        refused(
+            "usr/share/mime/key",
+            Entry::file("-----BEGIN PRIVATE KEY-----\nMII\n", 0o644)
+        ),
+        audit::Carries::Secret { path } if path == "/usr/share/mime/key"
+    ));
+    assert!(matches!(
+        refused("etc/machine-id", Entry::file("0123456789abcdef\n", 0o444)),
+        audit::Carries::Identity { path, .. } if path == "/etc/machine-id"
+    ));
+    // What the stage did not lay is not asked again: the audit before it
+    // asked it of the whole tree.
+    let unlaid = accounted("etc/ld.so.cache", Entry::file("cache", 0o666));
+    assert!(audit::laid_after_fits(&unlaid, &laid(&["etc/.updated"])).is_ok());
+}
+
 /// A tree of these unit files and drop-ins, each at its path under the
 /// tree's root: a unit written for the machine, or a package's.
 fn unit_files(files: &[(&str, &str)]) -> Rootfs {

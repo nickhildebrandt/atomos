@@ -63,11 +63,6 @@ mod limits {
     pub(super) const PROGRAMS: Limit = Limit::seconds(30);
     /// The vault written in.
     pub(super) const VAULT: Limit = Limit::seconds(30);
-    /// The tree laid out in the sandbox at the times it ships with and the
-    /// image's cache builders run over it once (CONTRIBUTING §15.18): the
-    /// desktop's took 3.4 s at most (measurement 0082), five times which is
-    /// under the floor.
-    pub(super) const CACHES: Limit = Limit::seconds(30);
     /// Every path of the tree read once.
     pub(super) const AUDIT: Limit = Limit::minutes(1);
     /// The package database read.
@@ -75,6 +70,12 @@ mod limits {
     /// The package tooling taken out by its lists, and every program left
     /// read once for the interpreter it names.
     pub(super) const TOOLING: Limit = Limit::seconds(30);
+    /// The tree laid out in the sandbox at the times it ships with and the
+    /// image's cache builders run over it once (CONTRIBUTING §15.18), then
+    /// the journal's catalogue files read and the stamps laid: the
+    /// desktop's builders took 3.4 s at most (measurement 0082), five times
+    /// which is under the floor.
+    pub(super) const CACHES: Limit = Limit::seconds(30);
     /// The tree compressed: half a gibibyte for a desktop.
     pub(super) const PACK: Limit = Limit::minutes(5);
     /// The initramfs and the unified kernel image put together, and signed.
@@ -203,13 +204,13 @@ pub(crate) struct At {
     pub(crate) programs: Option<usize>,
     /// Putting the vault in, for a vault that opens at boot.
     pub(crate) vault: Option<usize>,
-    /// Building the image's caches over the finished tree, for a plan that
-    /// installs (CONTRIBUTING §15.18).
-    pub(crate) caches: Option<usize>,
     pub(crate) audit: usize,
     pub(crate) inventory: usize,
     /// Taking the package tooling out (Q-402).
     pub(crate) tooling: usize,
+    /// Building the image's caches over the finished tree, the tooling out,
+    /// for a plan that installs (CONTRIBUTING §15.18, roadmap M15.102).
+    pub(crate) caches: Option<usize>,
     pub(crate) pack: usize,
     pub(crate) boot: usize,
     /// Writing the UKI.
@@ -274,21 +275,16 @@ impl Stages {
             next(&named, Kind::Assemble, limits::PROGRAMS)
         });
         let vault = vaulted.then(|| next("Install the vault", Kind::Assemble, limits::VAULT));
+        let [audit, inventory, tooling] = [
+            ("Audit root filesystem for shipping", limits::AUDIT),
+            ("Record installed packages", limits::INVENTORY),
+            ("Remove package tooling", limits::TOOLING),
+        ]
+        .map(|(name, limit)| next(name, Kind::Assemble, limit));
         let caches = plan
             .installs()
             .then(|| next("Build the image's caches", Kind::Assemble, limits::CACHES));
-        let [audit, inventory, tooling, pack, boot, outputs] = [
-            (
-                "Audit root filesystem for shipping",
-                Kind::Assemble,
-                limits::AUDIT,
-            ),
-            (
-                "Record installed packages",
-                Kind::Assemble,
-                limits::INVENTORY,
-            ),
-            ("Remove package tooling", Kind::Assemble, limits::TOOLING),
+        let [pack, boot, outputs] = [
             (
                 "Compress root filesystem (squashfs, zstd)",
                 Kind::Pack,
@@ -321,10 +317,10 @@ impl Stages {
                 kernel,
                 programs,
                 vault,
-                caches,
                 audit,
                 inventory,
                 tooling,
+                caches,
                 pack,
                 boot,
                 outputs,

@@ -1278,6 +1278,14 @@ name = "read_dlopen_note"
 path = "targets/read_dlopen_note.rs"
 
 [[bin]]
+name = "read_journal_catalogue"
+path = "targets/read_journal_catalogue.rs"
+
+[[bin]]
+name = "make_image_caches"
+path = "targets/make_image_caches.rs"
+
+[[bin]]
 name = "read_json_schema"
 path = "targets/read_json_schema.rs"
 

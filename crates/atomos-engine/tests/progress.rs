@@ -191,6 +191,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
     assert_eq!(recorded.said(), ["began 0"], "the sandbox asked, as ever");
 }
 
+/// Verifies: REQ-BUILD-711. Technique: scenario. Oracle: specification.
 #[test]
 fn every_stage_is_known_before_the_first_begins() {
     let registry = Registry::new(vec![Box::new(Installs)], |_| {
@@ -215,17 +216,18 @@ fn every_stage_is_known_before_the_first_begins() {
             "Fetch rescue shell (busybox-static)",
             "install something",
             "Extract kernel for boot image",
-            "Build the image's caches",
             "Audit root filesystem for shipping",
             "Record installed packages",
             "Remove package tooling",
+            "Build the image's caches",
             "Compress root filesystem (squashfs, zstd)",
             "Assemble initramfs and unified kernel image",
             "Write unified kernel image",
         ],
-        "the image's caches built last, for a plan that installs (CONTRIBUTING §15.18); the \
-         UKI written, of a virtual machine too, whose disk is the installer's (decision 0141); \
-         and no build fits a test image out (Q-185)"
+        "the image's caches built last, once the package tooling is out, for a plan that \
+         installs (CONTRIBUTING §15.18, roadmap M15.102); the UKI written, of a virtual machine \
+         too, whose disk is the installer's (decision 0141); and no build fits a test image out \
+         (Q-185)"
     );
     assert_eq!(prepared.plan().len(), 1);
     // What each is, for the timeline that times a build by phase (roadmap
