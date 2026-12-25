@@ -11,6 +11,14 @@
 //! is the claim that it does not, on every machine, whether its version is
 //! proven or not. The reading here is the reader's own
 //! ([`atomos_hardware::inventory::Inventory::of`]), never a second one.
+//!
+//! The machine so read is then judged by the hardware's rules
+//! ([`atomos_hardware::fitness::RULES`]) as the image that runs, which
+//! takes the processors' microcode -- the strictest reading, every flaw
+//! the kernel says judged (D-20261224-0220): a virtual machine -- any sign
+//! of a hypervisor -- holds no finding, and its processor's flaws are its
+//! host's, or the claim fails; the answer names the machine a virtual one
+//! by its signs, or one of its own with what was found.
 
 use std::path::Path;
 use std::time::Duration;
@@ -93,11 +101,9 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
             said()
         ));
     };
-    let read = match atomos_hardware::inventory::Inventory::of(
-        asking.root,
-        atomos_hardware::cpuid::capabilities(),
-    ) {
-        Ok(read) => read.lines(),
+    let processor = atomos_hardware::cpuid::Processor::detected();
+    let inventory = match atomos_hardware::inventory::Inventory::of(asking.root, &processor) {
+        Ok(read) => read,
         Err(error) => {
             return Answer::Failed(format!(
                 "the machine was not read here: {}",
@@ -105,6 +111,7 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
             ));
         }
     };
+    let read = inventory.lines();
     let only = |of: &str, not_in: &str| -> Vec<String> {
         of.lines()
             .filter(|line| !not_in.lines().any(|other| other == *line))
@@ -113,7 +120,10 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
     };
     let (recorded_only, read_only) = (only(&recorded, &read), only(&read, &recorded));
     if recorded.lines().eq(read.lines()) {
-        Answer::Ok
+        judged(
+            &atomos_hardware::hypervisor::signs(asking.root, processor.hypervisor),
+            &inventory,
+        )
     } else if recorded_only.is_empty() && read_only.is_empty() {
         Answer::Failed(format!(
             "{unit} recorded the lines the machine shows, but not line for line: in another \
@@ -127,6 +137,56 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
             or_nothing(&read_only)
         ))
     }
+}
+
+/// The machine `inventory` says, whose signs of a hypervisor are `signs`,
+/// judged by the hardware's rules as the image that runs and takes the
+/// processors' microcode: a virtual machine fails where it holds a finding
+/// or its flaws are not its host's -- what only a host can have -- and is
+/// named a virtual one by its signs; a machine of its own is named so,
+/// with what was found, which is its acknowledgement's to answer, not
+/// this claim's.
+fn judged(
+    signs: &[atomos_hardware::hypervisor::Sign],
+    inventory: &atomos_hardware::inventory::Inventory,
+) -> Answer {
+    use atomos_hardware::fitness::{self, Configuration, Image, Running};
+    let image = Image {
+        configuration: Configuration { microcode: true },
+        running: Running::TheImage,
+    };
+    let (findings, not_judged) = fitness::judged_by(fitness::RULES, &image, inventory);
+    let found: Vec<String> = findings.iter().map(fitness::Finding::said).collect();
+    let unknown: Vec<String> = not_judged.iter().map(ToString::to_string).collect();
+    let listed = |said: &[String]| {
+        if said.is_empty() {
+            "nothing".to_owned()
+        } else {
+            said.join("; ")
+        }
+    };
+    if signs.is_empty() {
+        return Answer::Measured(format!(
+            "judged a machine of its own: found {}; not judged {}",
+            listed(&found),
+            listed(&unknown)
+        ));
+    }
+    let named: Vec<String> = signs.iter().map(ToString::to_string).collect();
+    if !found.is_empty() || !matches!(inventory.flaws, atomos_hardware::fact::Reading::Host) {
+        return Answer::Failed(format!(
+            "judged a virtual machine ({}) by what only its host can have: its processor's flaws \
+             read `{}` where they are `host`, and found {}",
+            named.join(", "),
+            inventory.flaws.word(),
+            listed(&found)
+        ));
+    }
+    Answer::Measured(format!(
+        "judged a virtual machine ({}): found nothing; not judged {}",
+        named.join(", "),
+        listed(&unknown)
+    ))
 }
 
 /// The lines, apart by commas, or that there are none.
@@ -149,7 +209,7 @@ mod tests {
     fn this_machine() -> String {
         atomos_hardware::inventory::Inventory::of(
             Path::new("/"),
-            atomos_hardware::cpuid::capabilities(),
+            &atomos_hardware::cpuid::Processor::detected(),
         )
         .expect("this machine, read")
         .lines()
@@ -175,10 +235,74 @@ mod tests {
     }
 
     #[test]
-    fn a_record_that_is_what_the_machine_shows_holds() {
+    fn a_record_that_is_what_the_machine_shows_holds_and_is_judged() {
+        let answer = asked(Some(&this_machine()), &["true"], Path::new("/"));
+        let Answer::Measured(said) = &answer else {
+            panic!("{answer:?}");
+        };
+        assert!(said.starts_with("judged a "), "{said}");
+    }
+
+    /// A machine whose flaws are said by `flaws`, as its record writes them,
+    /// read back as the reader reads a record.
+    fn of_flaws(flaws: &str) -> atomos_hardware::inventory::Inventory {
+        let nothing = atomos_hardware::inventory::Inventory::default().lines();
+        let record = nothing.replace("flaws not-reported:not\\x20read", &format!("flaws {flaws}"));
+        assert_ne!(record, nothing);
+        atomos_hardware::inventory::read(&record).expect("a record")
+    }
+
+    /// Requirement: D-20261224-0220 (no false alarm, by construction) and
+    /// the review of 2026-12-25 -- a virtual machine's judgement names it
+    /// a virtual one and holds no finding only a host can have. Technique:
+    /// decision table over the signs (none, one) and the flaws (the host's,
+    /// known unmitigated, not reported). Oracle: the hardware's rule table
+    /// ([`atomos_hardware::fitness::PROCESSOR_VULNERABLE`]) and the kernel's
+    /// lines as a machine of its own writes them.
+    #[test]
+    fn a_virtual_machine_is_named_so_and_holds_no_finding_only_its_host_can_have() {
+        use atomos_hardware::hypervisor::Sign;
+        let virtual_machine = [Sign::Processor, Sign::Firmware("sys_vendor")];
         assert_eq!(
-            asked(Some(&this_machine()), &["true"], Path::new("/")),
-            Answer::Ok
+            super::judged(&virtual_machine, &of_flaws("host")),
+            Answer::Measured(
+                "judged a virtual machine (the processor's hypervisor bit, the firmware's \
+                 sys_vendor): found nothing; not judged the processor's flaws, for \
+                 processor-vulnerable: a virtual machine: its host has it, and lets the guest \
+                 see it only in part"
+                    .to_owned()
+            )
+        );
+        // The breaker: the same virtual machine with its flaws read as its
+        // own -- what a reader blind to the signs would make of it.
+        let read_as_its_own = super::judged(&virtual_machine, &of_flaws("known mds:Vulnerable"));
+        let Answer::Failed(why) = &read_as_its_own else {
+            panic!("{read_as_its_own:?}");
+        };
+        assert!(
+            why.contains(
+                "read `known` where they are `host`, and found the kernel says the \
+                          processor is affected"
+            ),
+            "{why}"
+        );
+        let Answer::Failed(why) = super::judged(&virtual_machine, &of_flaws("not-reported:none"))
+        else {
+            panic!("held");
+        };
+        assert!(
+            why.ends_with("read `not-reported` where they are `host`, and found nothing"),
+            "{why}"
+        );
+        // A machine of its own: named so, and what was found said, never
+        // failed -- a finding is its acknowledgement's to answer.
+        assert_eq!(
+            super::judged(&[], &of_flaws("known mds:Vulnerable")),
+            Answer::Measured(
+                "judged a machine of its own: found the kernel says the processor is affected, \
+                 and no mitigation in effect, by mds (Vulnerable); not judged nothing"
+                    .to_owned()
+            )
         );
     }
 

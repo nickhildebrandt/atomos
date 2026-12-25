@@ -22,7 +22,7 @@
 crates/atomos-wayland-protocols/src/generated/	cargo xtask generate wayland	crates/atomos-wayland-protocols/protocols/	the Wayland protocols' code, never at build time by a macro (M22.74)
 docs/host-tools.md	cargo xtask generate host-tools	ci/tools.tsv	the host's tools as a page, from the one list (decision 0200)
 crates/atomos-wayland-protocols/tests/golden/every-construct/	cargo xtask generate every-construct	crates/atomos-wayland-protocols/tests/fixtures/	the scanner's code of a protocol of every construct, which tests/every_construct.rs compiles
-docs/requirements.md	cargo xtask generate requirements	crates/atomos-config/src/requirements.rs	part: tail	what each part of a machine needs, from the one place the code derives it from (Q-318, STD-UNI-05)
+docs/requirements.md	cargo xtask generate requirements	crates/atomos-config/src/requirements.rs, crates/atomos-hardware/src/fitness.rs	part: tail	what each part of a machine needs, from the one place the code derives it from (Q-318, STD-UNI-05)
 manual/styles/atomos/Terminology.yml	cargo xtask generate vocabulary	manual/terminology.yaml	the words to avoid, as the rule Vale reads (decision 0073)
 manual/styles/config/vocabularies/atomos/accept.txt	cargo xtask generate vocabulary	manual/terminology.yaml	the terms, as the vocabulary Vale reads (decision 0073)
 

@@ -3486,7 +3486,9 @@ Boot's state, the disks and the network ports -- the processor's
 capabilities as CPUID says them, everything else as the kernel does:
 `/sys/devices/system/memory`, `/sys/devices/system/cpu/online`, `kvm`, the
 IOMMU groups, the TPM, the firmware's `SecureBoot` and `SetupMode`
-variables, the disks fixed in the machine and the wired ports. Beside them,
+variables, the disks fixed in the machine, the wired ports, and the
+processor's flaws the kernel says in `/sys/devices/system/cpu/vulnerabilities`
+-- the host's, and judged neither way, in a virtual machine. Beside them,
 the image's minimum and its recommended level, read from the record beside
 the build `--image` names. The comparison is the one the installer makes
 before it writes and the machine's updater before it writes a version: what
@@ -3496,12 +3498,13 @@ what the machine has and holds it to nothing but Secure Boot.
 ```
 $ atomos doctor --image build/gw.efi
 ┌─ This machine ───────────────────────────────────────────────────────────────────────────────────┐
-│ Memory         2048 MiB                                                                          │
-│ Processors     2                                                                                 │
-│ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI, Secure Boot                                     │
-│ Secure Boot    off                                                                               │
-│ Disks          vda of 21.4 GB                                                                    │
-│ Network ports  enp0s2                                                                            │
+│ Memory           2048 MiB                                                                        │
+│ Processors       2                                                                               │
+│ Capabilities     x86-64-v3, AES-NI, TPM 2.0, UEFI, Secure Boot                                   │
+│ Secure Boot      off                                                                             │
+│ Disks            vda of 21.4 GB                                                                  │
+│ Network ports    enp0s2                                                                          │
+│ Processor flaws  a virtual machine: its host has it, and lets the guest see it only in part      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
 │ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
@@ -3510,6 +3513,7 @@ $ atomos doctor --image build/gw.efi
 │ Disks          2 of at least 20.0 GB each                                                        │
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: not judged, neither met nor short: the processor's flaws, for processor-vulnerable: a virtual machine: its host has it, and lets the guest see it only in part
 warning[below-recommended-processors] acknowledged: a household's traffic, measured light enough here
 error[secure-boot-not-enforced]: Secure Boot is off: the firmware starts whatever it is given, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
 error[below-image-minimum]: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of 21.4 GB
@@ -3525,12 +3529,19 @@ recommended level alone is a finding of the catalogue's
 `below-recommended-*`, which holds the installer until the machine's file
 acknowledges it, and is said grey with its reason where the configuration
 acknowledged it, as the build's record carries both -- as the installer says
-it ([findings](warnings/README.md)).
+it ([findings](warnings/README.md)). So is each finding of the hardware's
+rules ([the requirements](requirements.md#what-is-judged-beyond-the-requirements)),
+`processor-vulnerable` among them, judged by what the record says of the
+configuration. What a level or a rule needed and is not reported, or is a
+virtual machine's host's, is one neutral line, `note: not judged, neither
+met nor short: ...`, never a warning; what could not be read is warned of
+as [`hardware-unread`](warnings/hardware-unread.md), naming the file and
+the error.
 
 | Option | Meaning |
 | --- | --- |
 | `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record `<machine>.manifest.json` beside it, as `atomos install --image` takes it |
-| `--json` | What the machine has, what the image needs and every shortfall as JSON on standard output, in the one envelope of every answer (roadmap M3.19): `{"result": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}]}, "findings": [{"id": ..., "kind": ..., "severity": ..., "text": ..., "because": ...}]}`; `requirements` is `null` without `--image`, `severity` is there only where the risk analysis weighed the finding, and `because` only where the configuration acknowledged it, its reason |
+| `--json` | What the machine has, what the image needs and every shortfall as JSON on standard output, in the one envelope of every answer (roadmap M3.19): `{"result": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}], "raised": [{"rule": ..., "evidence": {...}}], "not_judged": [{"subject": ..., "needed_by": ..., "state": ..., "why": ...}]}, "findings": [{"id": ..., "kind": ..., "severity": ..., "text": ..., "because": ...}]}`; `requirements` is `null` without `--image`, `severity` is there only where the risk analysis weighed the finding, and `because` only where the configuration acknowledged it, its reason |
 
 ## `atomos cache <verb>`
 

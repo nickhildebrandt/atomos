@@ -1,7 +1,9 @@
 memory 17179869184
 cores 8
 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+capabilities-not-known none
 secure-boot on
+flaws known
 disk nvme0n1 256060514304 S6EUNX0R123456/1 nvme
 disk sda 512110190592 WD-WX12A3456789
 port enp1s0

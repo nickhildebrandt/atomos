@@ -17,15 +17,22 @@
 //! error of its own, whatever the image: a machine whose firmware starts
 //! anything it is given is not the one atomos runs on. Without an image it
 //! says what the machine has and nothing else it is held to.
+//!
+//! With an image, the hardware's rules judge the machine too
+//! ([`atomos_hardware::fitness::RULES`]), by what the record says of the
+//! configuration: each finding is held as a shortfall of the recommended
+//! level is, and what a level or a rule needed and could not judge -- not
+//! reported, unread, a virtual machine's host's -- is said once, neutrally,
+//! and carried in `--json` as `not_judged`.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Error};
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
-use atomos_hardware::capability::Capability;
+use atomos_hardware::cpuid::Processor;
+use atomos_hardware::fitness::{self, Configuration, Image, NotJudged, Running};
 use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{self, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Requirements};
@@ -48,46 +55,50 @@ pub(crate) const SHORT: u8 = 4;
 /// An image whose record says nothing of its requirements, or hardware that
 /// does not read.
 pub(crate) fn command(arguments: &DoctorArguments, output: &Output) -> Result<ExitCode, Error> {
-    examined(
-        arguments,
-        (Path::new("/"), atomos_hardware::cpuid::capabilities()),
-        output,
-    )
+    examined(arguments, (Path::new("/"), Processor::detected()), output)
 }
 
 /// What the doctor finds of a machine: what it has, what the image needs
-/// where one is named, with what its record acknowledges of the hardware,
-/// how the machine is judged against it, and each shortfall of the
-/// recommended level as it is said.
+/// where one is named, with what its record acknowledges of the hardware
+/// and says of its configuration, how the machine is judged against it, and
+/// each held finding as it is said.
 #[derive(Debug)]
 struct Found {
     inventory: Inventory,
-    image: Option<(Requirements, Acknowledged)>,
+    image: Option<(Requirements, Acknowledged, Image)>,
     judgement: Judgement,
     said: Vec<Said>,
 }
 
 /// What the doctor finds, as `arguments` ask, of the machine whose root is
-/// `root` and whose processor has `processor`.
+/// `root` and whose processor answers as `processor`.
 ///
 /// # Errors
 ///
 /// As [`command`].
 fn found(
     arguments: &DoctorArguments,
-    (root, processor): (&Path, BTreeSet<Capability>),
+    (root, processor): (&Path, Processor),
 ) -> Result<Found, Error> {
     let image = arguments
         .image
         .as_deref()
-        .map(|built| Ok::<_, anyhow::Error>((required(built)?, acknowledged(built)?)))
+        .map(|built| {
+            let requirements = required(built)?;
+            let (acknowledged, configuration) = acknowledged(built)?;
+            let image = Image {
+                configuration,
+                running: running(root, built),
+            };
+            Ok::<_, anyhow::Error>((requirements, acknowledged, image))
+        })
         .transpose()?;
-    let inventory = Inventory::of(root, processor).context("reading this machine's hardware")?;
+    let inventory = Inventory::of(root, &processor).context("reading this machine's hardware")?;
     let (judgement, said) =
         image
             .as_ref()
-            .map_or_else(Default::default, |(requirements, acknowledged)| {
-                let judgement = judged::judged(requirements, &inventory);
+            .map_or_else(Default::default, |(requirements, acknowledged, image)| {
+                let judgement = judged::judged(requirements, Some(image), &inventory);
                 let said = atomos_config::requirements::said(acknowledged, &judgement);
                 (judgement, said)
             });
@@ -100,14 +111,17 @@ fn found(
 }
 
 /// [`command`] on the machine `machine` is, a root and what its processor
-/// has: what it finds said, and what it exits with.
+/// answers: what it finds said, and what it exits with.
 fn examined(
     arguments: &DoctorArguments,
-    machine: (&Path, BTreeSet<Capability>),
+    machine: (&Path, Processor),
     output: &Output,
 ) -> Result<ExitCode, Error> {
     let found = found(arguments, machine)?;
-    let requirements = found.image.as_ref().map(|(requirements, _)| requirements);
+    let requirements = found
+        .image
+        .as_ref()
+        .map(|(requirements, _, _)| requirements);
     if arguments.json {
         atomos_output::answer(&answered(&found)?);
     } else {
@@ -121,6 +135,9 @@ fn examined(
                  names the build whose record says what it needs",
             ),
         }
+    }
+    if let Some(said) = not_judged(&found.judgement.not_judged) {
+        output.note(&said);
     }
     crate::reading::warned(output, &found.said);
     let unenforced = unenforced(found.inventory.secure_boot);
@@ -146,6 +163,20 @@ fn examined(
     Ok(ExitCode::SUCCESS)
 }
 
+/// What the image needed of the machine and could not be judged, as one
+/// neutral line: none where everything it needed is known, or failed to
+/// read -- which `hardware-unread` warns of
+/// ([`atomos_config::requirements::said`]).
+pub(crate) fn not_judged(unknown: &[NotJudged]) -> Option<String> {
+    let neutral: Vec<String> = unknown
+        .iter()
+        .filter(|unknown| !unknown.unread())
+        .map(ToString::to_string)
+        .collect();
+    (!neutral.is_empty())
+        .then(|| format!("not judged, neither met nor short: {}", neutral.join("; ")))
+}
+
 /// What is wrong with Secure Boot in the state `state`: nothing where the
 /// firmware enforces it, or has none -- which the image's minimum, where
 /// one is named, says is short.
@@ -162,6 +193,29 @@ fn unenforced(state: SecureBoot) -> Option<&'static str> {
              is given, and lets anybody enrol their own keys -- enrol the project's (`atomos \
              install` says how), or leave setup mode in the firmware's setup",
         ),
+    }
+}
+
+/// Whether the build at `built` is the system that runs on the machine
+/// whose root is `root`: only where the running system's identity -- the
+/// `IMAGE_ID` and `IMAGE_VERSION` `atomos-init` writes into
+/// `/etc/os-release` from the measured image -- is the configuration and
+/// the version the build's record names. Anything else is another system,
+/// an identity that is not known among it: never guessed from what the
+/// image takes ([`Running`]).
+pub(crate) fn running(root: &Path, built: &Path) -> Running {
+    let machine = atomos_update::machine::Machine::under(root);
+    let runs = machine.named().ok().zip(machine.version().ok());
+    let was_built = record(built).ok().and_then(|(_, record)| {
+        atomos_engine::manifest::named(&record).zip(atomos_engine::manifest::version(&record))
+    });
+    match (runs, was_built) {
+        (Some((name, version)), Some((built_name, built_version)))
+            if name == built_name && version == built_version.to_ascii_uppercase() =>
+        {
+            Running::TheImage
+        }
+        _ => Running::Another,
     }
 }
 
@@ -193,21 +247,25 @@ pub(crate) fn required(built: &Path) -> Result<Requirements, Error> {
     })
 }
 
-/// How the build at `built` says a machine below its recommended level is
-/// told so, as the record beside it carries it.
+/// How the build at `built` says a held finding of the hardware's is told
+/// so, and what its configuration says the hardware's rules apply by, as
+/// the record beside it carries them.
 ///
 /// # Errors
 ///
-/// A record that does not read, or one that does not say.
-fn acknowledged(built: &Path) -> Result<Acknowledged, Error> {
+/// A record that does not read, or one that does not say both.
+fn acknowledged(built: &Path) -> Result<(Acknowledged, Configuration), Error> {
     let (at, record) = record(built)?;
-    atomos_engine::manifest::acknowledged(&record).with_context(|| {
-        format!(
-            "{} says nothing of what the configuration acknowledges of the hardware: build the \
-             machine again with this atomos",
-            at.display()
-        )
-    })
+    let acknowledged = atomos_engine::manifest::acknowledged(&record);
+    acknowledged
+        .zip(atomos_engine::manifest::configuration(&record))
+        .with_context(|| {
+            format!(
+                "{} says nothing of what the configuration acknowledges of the hardware, or of \
+                 what the hardware's rules apply by: build the machine again with this atomos",
+                at.display()
+            )
+        })
 }
 
 /// A summary of `rows`, a dimension a row, under `title`.
@@ -220,12 +278,15 @@ fn table(title: &str, rows: &[[String; 2]]) -> Summary {
 }
 
 /// What the doctor found: what the machine has, what the image needs where
-/// one is named (`null` where none is), and every shortfall.
+/// one is named (`null` where none is), every shortfall, every finding of
+/// the hardware's rules, and what could not be judged.
 #[derive(serde::Serialize)]
 struct Examined<'a> {
     machine: &'a Inventory,
     requirements: Option<&'a Requirements>,
     shortfalls: &'a [Shortfall],
+    raised: &'a [fitness::Finding],
+    not_judged: &'a [NotJudged],
 }
 
 /// The answer `--json` writes of what the doctor `found`, in the one
@@ -250,24 +311,30 @@ fn answered(found: &Found) -> Result<String, Error> {
         .collect();
     let result = Examined {
         machine: &found.inventory,
-        requirements: found.image.as_ref().map(|(requirements, _)| requirements),
+        requirements: found
+            .image
+            .as_ref()
+            .map(|(requirements, _, _)| requirements),
         shortfalls: &found.judgement.shortfalls,
+        raised: &found.judgement.findings,
+        not_judged: &found.judgement.not_judged,
     };
     envelope::written(&result, &findings).context("writing the answer as JSON")
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
     use atomos_config::requirements::Acknowledged;
     use atomos_hardware::capability::Capability;
+    use atomos_hardware::cpuid::Processor;
+    use atomos_hardware::fitness::Running;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
 
-    use super::{SHORT, answered, examined, found, required, unenforced};
+    use super::{SHORT, answered, examined, found, required, running, unenforced};
     use crate::command_line::arguments::DoctorArguments;
 
     const GIB: u64 = 1 << 30;
@@ -323,9 +390,13 @@ pub(crate) mod tests {
         }
     }
 
-    /// What a processor of x86-64-v3 with AES-NI has.
-    pub(crate) fn processor() -> BTreeSet<Capability> {
-        [Capability::MicroarchitectureLevel, Capability::Aes].into()
+    /// What a processor of x86-64-v3 with AES-NI answers, a machine of its
+    /// own's.
+    pub(crate) fn processor() -> Processor {
+        Processor {
+            capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
+            hypervisor: false,
+        }
     }
 
     /// A build at `uki` whose record says `requirements`, and the reasons
@@ -350,6 +421,7 @@ pub(crate) mod tests {
         for (field, said) in [
             ("requirements", requirements.is_some()),
             ("hardware_warnings", acknowledged.is_some()),
+            ("hardware_configuration", acknowledged.is_some()),
         ] {
             if !said && let Some(fields) = record.as_object_mut() {
                 fields.remove(field);
@@ -552,5 +624,165 @@ pub(crate) mod tests {
             .expect("written");
         assert!(none.contains("\"requirements\": null"), "{none}");
         assert!(none.contains("\"shortfalls\": []"), "{none}");
+    }
+
+    #[test]
+    fn the_answer_carries_what_the_rules_raised_and_what_they_did_not_judge() {
+        // Requirement: D-20261224-0220 -- `--json` carries the rules'
+        // findings as `raised` and what they could not judge as
+        // `not_judged`; a fact that could not be read is warned of
+        // (`hardware-unread`), never a neutral line. Technique: partition
+        // over the flaws not listed, listed, and unreadable. Oracle: the
+        // envelope's specification and decision 0308.
+        let directory = tempfile::tempdir().expect("directory");
+        let root = directory.path().join("root");
+        a_machine(&root, 8);
+        let uki = directory.path().join("machine.efi");
+        a_build(&uki, Some(&needing(2 * GIB, 4)), Some(&acknowledging(true)));
+        let examined = found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
+        let text = answered(&examined).expect("written");
+        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        // The hardware's rules (D-20261224-0220): the root lists no flaws,
+        // so nothing is raised, and the flaws are carried as not judged.
+        assert_eq!(answer["result"]["raised"], serde_json::json!([]), "{text}");
+        let unknown = &answer["result"]["not_judged"][0];
+        assert_eq!(unknown["subject"], "the processor's flaws", "{text}");
+        assert_eq!(unknown["needed_by"], "processor-vulnerable");
+        assert_eq!(unknown["state"], "not-reported");
+        assert_eq!(
+            super::not_judged(&examined.judgement.not_judged).as_deref(),
+            Some(
+                "not judged, neither met nor short: the processor's flaws, for \
+                 processor-vulnerable: not reported: the kernel lists no flaws of the processor \
+                 (it lists them on x86 since 4.15)"
+            )
+        );
+        // A flaw the kernel lists unmitigated: raised, with its evidence.
+        let flaws = root.join("sys/devices/system/cpu/vulnerabilities");
+        std::fs::create_dir_all(&flaws).expect("made");
+        std::fs::write(flaws.join("spec_store_bypass"), "Vulnerable\n").expect("written");
+        let vulnerable =
+            found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
+        let answer: serde_json::Value =
+            serde_json::from_str(&answered(&vulnerable).expect("written")).expect("json");
+        assert_eq!(
+            answer["result"]["raised"][0]["rule"],
+            "processor-vulnerable"
+        );
+        assert_eq!(
+            answer["result"]["raised"][0]["evidence"]["facts"][0]["name"],
+            "spec_store_bypass"
+        );
+        assert_eq!(answer["result"]["not_judged"], serde_json::json!([]));
+        // One that cannot be read: warned of, and no neutral line.
+        std::fs::create_dir(flaws.join("mds")).expect("made");
+        let unread = found(&told(Some(uki), true), (&root, processor())).expect("found");
+        assert_eq!(super::not_judged(&unread.judgement.not_judged), None);
+        assert!(
+            unread
+                .said
+                .iter()
+                .any(|said| said.warning.id() == "hardware-unread"),
+            "{:?}",
+            unread.said
+        );
+    }
+
+    #[test]
+    fn a_flaw_that_lacks_microcode_is_judged_only_where_the_image_runs() {
+        // Requirement: the review of 2026-12-25 (decision 0099 as amended
+        // 2026-12-24) -- where the image takes microcode, a flaw the kernel
+        // says lacks it is judged like any other where the image runs, and
+        // said as not judged, naming the command that judges it, where
+        // another system runs; whether it runs is the running system's
+        // identity against the build's record, and an identity not known is
+        // another's. Technique: equivalence partitioning over the identity:
+        // the same image (its version in the boot loader's small letters),
+        // another version, another image, none said. Oracle: the record's
+        // configuration and version, and os-release(5)'s `IMAGE_ID` and
+        // `IMAGE_VERSION`.
+        let directory = tempfile::tempdir().expect("directory");
+        let root = directory.path().join("root");
+        a_machine(&root, 8);
+        let flaws = root.join("sys/devices/system/cpu/vulnerabilities");
+        std::fs::create_dir_all(&flaws).expect("made");
+        std::fs::write(
+            flaws.join("tsa"),
+            "Vulnerable: Clear CPU buffers attempted, no microcode\n",
+        )
+        .expect("written");
+        let uki = directory.path().join("machine.efi");
+        a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledging(false)));
+        let at = uki.with_extension("manifest.json");
+        let mut record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
+        record["hardware_configuration"] = serde_json::json!({ "microcode": true });
+        std::fs::write(&at, record.to_string()).expect("written");
+        let name = record["configuration"].as_str().expect("named").to_owned();
+        let version = record["version"].as_str().expect("versioned").to_owned();
+        let judged = || {
+            let found = found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
+            (
+                found
+                    .judgement
+                    .findings
+                    .iter()
+                    .map(atomos_hardware::fitness::Finding::said)
+                    .collect::<Vec<_>>(),
+                super::not_judged(&found.judgement.not_judged),
+            )
+        };
+        // No identity said: another system.
+        assert_eq!(running(&root, &uki), Running::Another);
+        let (raised, unknown) = judged();
+        assert_eq!(raised, Vec::<String>::new());
+        assert!(
+            unknown
+                .as_deref()
+                .is_some_and(|unknown| unknown.contains("`atomos doctor --image` on the machine")),
+            "{unknown:?}"
+        );
+        let release = root.join("etc/os-release");
+        std::fs::create_dir_all(release.parent().expect("a parent")).expect("made");
+        for (named, versioned, runs) in [
+            (
+                name.as_str(),
+                version.to_ascii_lowercase(),
+                Running::TheImage,
+            ),
+            (name.as_str(), "20261210T0000Z".to_owned(), Running::Another),
+            ("another", version.clone(), Running::Another),
+        ] {
+            std::fs::write(
+                &release,
+                format!("NAME=atomos\nIMAGE_ID={named}\nIMAGE_VERSION=\"{versioned}\"\n"),
+            )
+            .expect("written");
+            assert_eq!(running(&root, &uki), runs, "{named} {versioned}");
+            let (raised, unknown) = judged();
+            match runs {
+                Running::TheImage => {
+                    assert_eq!(unknown, None);
+                    assert_eq!(raised.len(), 1);
+                    assert!(
+                        raised[0].contains(
+                            "tsa (Vulnerable: Clear CPU buffers attempted, no microcode) -- the \
+                             image's microcode is loaded and lacks the fix: update the machine's \
+                             firmware"
+                        ),
+                        "{raised:?}"
+                    );
+                }
+                Running::Another => {
+                    assert_eq!(raised, Vec::<String>::new());
+                    assert!(
+                        unknown.is_some_and(|unknown| unknown.contains("atomos doctor --image"))
+                    );
+                }
+            }
+        }
+        // A build whose record does not read is not the one that runs.
+        std::fs::write(&at, "not JSON").expect("written");
+        assert_eq!(running(&root, &uki), Running::Another);
     }
 }
