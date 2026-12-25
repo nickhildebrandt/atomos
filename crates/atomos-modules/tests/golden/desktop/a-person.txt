@@ -126,7 +126,7 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Hold tty1 for the session of atomos-desktop
-StopPropagatedFrom=atomos-desktop.service
+PartOf=atomos-desktop.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service

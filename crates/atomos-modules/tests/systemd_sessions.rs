@@ -173,9 +173,9 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
 /// session ends with it. Technique: the units `install` writes for one
 /// service, read line by line. Oracle: systemd.exec(5) (`TTYPath=`,
 /// `StandardInput=tty-fail` makes the console the controlling terminal of
-/// the process's session) and systemd.unit(5) (`BindsTo=`,
-/// `StopPropagatedFrom=`: a stop of the session's asked for reaches the
-/// holder), and proc(5) (`oom_score_adj` -1000 takes a process out of the
+/// the process's session) and systemd.unit(5) (`BindsTo=`, `PartOf=`: a
+/// stop or restart of the session's asked for reaches the holder, an end of
+/// the session's own does not), and proc(5) (`oom_score_adj` -1000 takes a process out of the
 /// out-of-memory killer's choice).
 #[test]
 fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_to() {
@@ -215,7 +215,7 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
         ("CapabilityBoundingSet", ""),
         ("RestrictAddressFamilies", "none"),
         ("Conflicts", "getty@tty1.service"),
-        ("StopPropagatedFrom", "thing.service"),
+        ("PartOf", "thing.service"),
         // The session failed for good, or its console's holder gone: the
         // same unit starts.
         ("OnFailure", "atomos-consoles.service"),
@@ -230,8 +230,9 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     // a PID namespace's that systemd's process outside it leads.
     assert!(!holder.contains("PrivatePIDs"), "{holder}");
     // Nothing of the seat but the console, no session of logind's, and
-    // started by its session alone.
-    for absent in ["/dev/dri", "/dev/input", "PAMName=", "[Install]", "PartOf="] {
+    // started by its session alone: `PartOf=` follows a stop or restart,
+    // never a start.
+    for absent in ["/dev/dri", "/dev/input", "PAMName=", "[Install]"] {
         assert!(!holder.contains(absent), "{absent:?} in {holder}");
     }
     // A program that draws in text holds its console itself.
