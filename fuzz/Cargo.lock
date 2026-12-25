@@ -574,6 +574,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-layer-memory",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
@@ -1367,6 +1368,8 @@ dependencies = [
  "atomos-keyring",
  "atomos-kiosk-options",
  "atomos-kubernetes",
+ "atomos-lease-names",
+ "atomos-lease-names-definition",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -1716,6 +1719,7 @@ dependencies = [
 name = "atomos-ingress-definition"
 version = "0.1.0"
 dependencies = [
+ "atomos-hexadecimal",
  "atomos-network-plan",
  "atomos-programs",
  "thiserror",
@@ -1990,6 +1994,31 @@ dependencies = [
 [[package]]
 name = "atomos-layer-memory"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress-definition",
+ "atomos-journal",
+ "atomos-lease-names-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-unbound-control",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-lease-names-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-ingress-definition",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-ledger"
@@ -3620,6 +3649,7 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-bus",
  "atomos-bus-policy",
+ "atomos-cargo",
  "atomos-checksum",
  "atomos-cryptography",
  "atomos-dbus",
