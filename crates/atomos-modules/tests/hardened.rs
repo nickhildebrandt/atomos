@@ -132,14 +132,14 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
 }
 
 #[test]
-fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their_sockets_are_named()
-{
-    // Unbound resolves the `interface:` lines of its configuration, and
-    // `unbound-control` its `control-interface:`, through getifaddrs(3) --
-    // netlink -- and refuses to start where it cannot (stage 3 at 0637d332:
-    // "getifaddrs: Address family not supported by protocol"). Wherever a
-    // file of the resolver's names one, the units that read it may open
-    // netlink.
+fn the_resolver_lists_the_machine_s_addresses_where_its_sockets_are_named() {
+    // Unbound resolves the `interface:` lines of its configuration through
+    // getifaddrs(3) -- netlink -- and refuses to start where it cannot
+    // (stage 3 at 0637d332: "getifaddrs: Address family not supported by
+    // protocol"). Wherever a file of the resolver's names one, its unit may
+    // open netlink. The lease names reach the control socket by its path
+    // and read no file of Unbound's: theirs is `AF_UNIX` alone (networks'
+    // tests).
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let said: Vec<String> = image
         .entries()
@@ -163,23 +163,17 @@ fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    for (directive, unit) in [
-        ("interface:", resolver_unit_file().as_str()),
-        (
-            "control-interface:",
-            "/etc/systemd/system/atomos-lease-names.service",
-        ),
-    ] {
-        assert!(
-            said.iter().any(|line| line.starts_with(directive)),
-            "a served network's resolver names its sockets by {directive}"
-        );
-        let families = families(unit);
-        assert!(
-            families.iter().any(|family| family == "AF_NETLINK"),
-            "{unit} reads {directive} but may not open netlink: {families:?}"
-        );
-    }
+    let unit_file = resolver_unit_file();
+    let (directive, unit) = ("interface:", unit_file.as_str());
+    assert!(
+        said.iter().any(|line| line.starts_with(directive)),
+        "a served network's resolver names its sockets by {directive}"
+    );
+    let families = families(unit);
+    assert!(
+        families.iter().any(|family| family == "AF_NETLINK"),
+        "{unit} reads {directive} but may not open netlink: {families:?}"
+    );
 }
 
 #[test]
