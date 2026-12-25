@@ -4149,6 +4149,7 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-image-names",
+ "atomos-init",
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-settings",
