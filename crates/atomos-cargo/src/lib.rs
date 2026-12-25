@@ -5,7 +5,9 @@
 //! of TOML that refuses what it cannot place; the features cargo resolves
 //! in each build root, as the CI's driver writes them down and the cache
 //! epochs read them ([`resolved`]), and what `cargo tree` answers they are
-//! read from ([`tree`]); and FNV-1a ([`fnv`]).
+//! read from ([`tree`]); and FNV-1a ([`fnv`]). And what of a caller's
+//! environment a build of the workspace never inherits ([`environment`]),
+//! the release's and a test's alike.
 //!
 //! A leaf, depending on nothing of this project (the architecture review's
 //! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
@@ -13,10 +15,13 @@
 //! of two locks, the resolved features' generator -- links it and no crate
 //! of the product, as decisions 0059 and 0200 have the driver build while
 //! the product does not. One reader of each file, one writer of the
-//! resolved features and one hash, for both (§5d rule 28).
+//! resolved features and one hash, for both (§5d rule 28). The harness,
+//! `atomos-testkit`, links it for the list of what a build never inherits
+//! alone, which the driver may not reach through the harness (§5d rule 3).
 
 #![forbid(unsafe_code)]
 
+pub mod environment;
 pub mod fnv;
 pub mod lock;
 pub mod manifest;

@@ -22,11 +22,11 @@
 //! - **A lease's name is answered, and Kea tells nobody.** The name a client
 //!   asks for, qualified with its network's own subdomain -- the one it
 //!   declares, or its name, never the instance's domain itself, where it
-//!   could shadow a public name -- is answered by the
-//!   resolver while its lease lasts ([`PROGRAM`]): read from Kea's own file
-//!   of leases by a service of its own, which holds it to what a client may
-//!   be called. Kea reaches nothing of the resolver's, and the resolver
-//!   reads nothing Kea writes (decision 0076).
+//!   could shadow a public name -- is answered by the resolver while its
+//!   lease lasts: read from Kea's own files of leases by a service of its
+//!   own, `atomos-lease-names` ([`atomos_lease_names`]), which holds it to
+//!   what a client may be called. Kea reaches nothing of the resolver's, and
+//!   the resolver reads nothing Kea writes (decision 0076).
 //! - **Nobody's name is taken.** A client is never given a name no client
 //!   is ([`NEVER_GIVEN`]), a name the network publishes, or the name of a
 //!   machine of the project but by that machine's hardware address -- by
@@ -67,16 +67,15 @@
 //! [decision 0128]: ../../../docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md
 //! [decision 0047]: ../../../docs/decisions/0047-k3s-and-the-cluster-stack.md
 
-use std::fmt::Write as _;
-
 use atomos_config::expectations::{
     NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
 };
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
+use atomos_lease_names::names::{self, Names};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -91,28 +90,21 @@ pub const ID: ModuleId = ModuleId::new("kea");
 /// includes by name.
 pub const SUBNETS: &str = atomos_config::expectations::KEA_SUBNETS;
 
-/// Where what a network's leases may be named is kept, a file per network:
-/// the network, the domain its leases are named under, the labels never
-/// given there, the names the network publishes already, and the names of
-/// the project's other machines that take their address there by DHCP --
-/// each bound to its hardware address, and the names it is answered by
-/// besides (round 15). Root's, read by [`PROGRAM`].
+/// Where what a network's leases may be named is kept, a file per network
+/// ([`atomos_lease_names::names`], its one writer and its one reader): the
+/// network, the domain its leases are named under, the labels never given
+/// there, the names the network publishes already, and the names of the
+/// project's other machines that take their address there by DHCP -- each
+/// bound to its hardware address, and the names it is answered by besides
+/// (round 15). Root's, read by `atomos-lease-names`.
 pub const NAMES: &str = atomos_config::expectations::LEASE_NAMES;
 
-/// The program that tells the resolver the names of the leases.
-pub const PROGRAM: &str = "/usr/lib/atomos/lease-names";
-
-/// Its service, which runs it as a user of its own.
+/// The service that names the leases, as a user of its own.
 pub const NAMING: &str = atomos_config::expectations::NAMING;
 
-/// How long, in seconds, after a reload of Unbound's it tells Unbound the
-/// names once more: Unbound reads its configuration again, which drops
-/// whatever it was told, after its reload returned -- the longest that
-/// leaves a lease unnamed.
-pub const RETOLD: u32 = 10;
-
 /// Where every network's Kea keeps its leases, a file each
-/// ([`atomos_ingress::xdp::leases::file`]), which [`PROGRAM`] reads.
+/// ([`atomos_ingress::xdp::leases::file`]), which `atomos-lease-names`
+/// reads.
 pub const STATE: &str = atomos_ingress::xdp::leases::STATE;
 
 /// The group Kea runs as, which its lease files are readable by.
@@ -258,11 +250,7 @@ pub fn hand_out(
             )?;
         }
     }
-    build
-        .image
-        .write(PROGRAM, program(networks).as_bytes(), 0o755)
-        .map_err(|error| Error::tree(ID, format!("writing {PROGRAM}"), error))?;
-    systemd::install(build.image, ID, &naming())
+    systemd::install(build.image, ID, &naming(networks))
 }
 
 /// The unit of the Kea that serves `network`, atomos's own (decision 0086):
@@ -345,35 +333,36 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
     }
 }
 
-/// The service that tells the resolver the names of the leases: as a user
-/// of its own, in Kea's group to read its leases and in Unbound's to reach
-/// its control socket, and nothing else -- no network, no address family but
-/// the local one and netlink, over which `unbound-control` lists the
-/// machine's addresses (`getifaddrs`) to resolve the `control-interface:` of
-/// Unbound's configuration, and refuses to run where it cannot; nothing
-/// written but what it told the resolver. Bound to
-/// the resolver, which forgets every name it was told when it stops: started
-/// with it, and stopped with it, to tell it every name again. Reloaded with
-/// it, which makes it forget them too: told every name at once, and again
-/// within [`RETOLD`] seconds.
-fn naming() -> systemd::Service {
+/// The service that tells the resolver the names of the leases of
+/// `networks` (`atomos-lease-names`): as a user of its own, in Kea's group
+/// to read its leases and in Unbound's to reach its control socket, and
+/// nothing else -- no network, no address family but the local one;
+/// nothing written but what it told the resolver. Bound to the resolver,
+/// which forgets every name it was told when it stops: started after it is
+/// ready, and stopped with it, to tell it every name again. Reloaded with
+/// it, which makes it forget them too: by systemd's `SIGHUP` once the
+/// resolver's own reload is done, and done once it told the resolver every
+/// name again (`Type=notify-reload`). Started again after a failure -- a
+/// resolver that does not take what it is told -- after a wait that grows.
+fn naming(networks: &[String]) -> systemd::Service {
+    let mut start = vec![atomos_programs::LEASE_NAMES.path.to_owned()];
+    start.extend(networks.iter().cloned());
     systemd::Service {
-        start: vec![PROGRAM.to_owned()],
-        reload: vec![PROGRAM.to_owned(), "again".to_owned()],
+        kind: systemd::Kind::NotifyReload,
+        start,
         reloaded_with: vec![unbound::UNIT.to_owned()],
         network: systemd::Network::Unix,
-        netlink: true,
         groups: vec![GROUP.to_owned(), unbound::ACCOUNT.to_owned()],
         directories: systemd::Directories {
             state: vec![NAMING.to_owned()],
-            runtime: vec![NAMING.to_owned()],
             ..systemd::Directories::default()
         },
         limits: systemd::Limits {
             memory: Some("64M".to_owned()),
-            tasks: Some(16),
+            tasks: Some(4),
             ..systemd::Limits::default()
         },
+        restart: systemd::Restart::Recovering(RECOVERY),
         after: vec![unbound::UNIT.to_owned()],
         bound_to: vec![unbound::UNIT.to_owned()],
         wanted_by: vec![unbound::UNIT.to_owned()],
@@ -709,7 +698,6 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
     // a machine, as two networks it serves do not overlap, and the same at
     // every build, which a lease is kept against.
     let id = u32::from_be_bytes(octets);
-    let base = octets.map(|octet| octet.to_string()).join(".");
     let options = [
         format!("{{ \"name\": \"routers\", \"data\": \"{address}\" }}"),
         format!("{{ \"name\": \"domain-name-servers\", \"data\": \"{address}\" }}"),
@@ -745,279 +733,75 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
         build.image,
         &SystemFile {
             path: lease_names_file(network),
-            contents: names(id, (&base, length), domain, members, taken),
+            contents: names(id, (octets, length), domain, members, taken)?,
             because: format!("what a lease on {network} may be named (decision 0076)"),
         },
     )
 }
 
-/// What a network's leases may be named: the file [`PROGRAM`] reads for the
-/// network numbered `id`, at `base` of `length`, under `domain`.
+/// What a network's leases may be named, as `atomos-lease-names` reads it,
+/// for the network numbered `id`, at `first` of `length`, under `domain`:
+/// the labels [`NEVER_GIVEN`], the names `taken`, and the project's
+/// `members` that lease there.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a domain, a name or a hardware address that
+/// is none, which the check step refuses before a build.
 fn names(
     id: u32,
-    (base, length): (&str, u8),
+    (first, length): ([u8; 4], u8),
     domain: &str,
     members: &[Member],
     taken: &[String],
-) -> String {
-    let mut names = format!(
-        "# The network: Kea's number for it, its first address and its prefix's\n\
-         # length, and the domain a lease's name is under -- one label, qualified\n\
-         # with it.\n\
-         network {id} {base} {length} {domain}\n\
-         # A label no lease here is named by: what a client finds a proxy's\n\
-         # configuration by unasked, and the loopback's name.\n"
-    );
-    for label in NEVER_GIVEN {
-        let _ = writeln!(names, "refused {label}");
-    }
-    // The machine's own name among them, always: never a lease's.
-    names.push_str("# A name the network publishes already, which no lease takes.\n");
-    for name in taken {
-        let _ = writeln!(names, "taken {name}");
-    }
-    if !members.is_empty() {
-        names.push_str(
-            "# A machine of the project that takes its address here: its name, given\n\
-             # to the lease of its hardware address alone -- to none, where that is\n\
-             # not known (-) -- and the names that lease is answered by besides.\n",
-        );
+) -> Result<String, Error> {
+    let name = |text: &str| -> Result<atomos_dns::name::Name, Error> {
+        text.parse().map_err(|_| Error::Unsupported {
+            module: ID,
+            problem: format!("{text:?} is no name, which the check step refuses before a build"),
+        })
+    };
+    let mut written = Names {
+        id,
+        first: first.into(),
+        length,
+        domain: name(domain)?,
+        refused: NEVER_GIVEN
+            .iter()
+            .map(|label| (*label).to_owned())
+            .collect(),
+        taken: Vec::new(),
+        members: Vec::new(),
+    };
+    for taken in taken {
+        written.taken.push(name(taken)?);
     }
     for member in members {
-        let _ = writeln!(
-            names,
-            "reserved {} {}",
-            member.name,
-            member.hardware.as_deref().unwrap_or("-")
-        );
-        if !member.aliases.is_empty() {
-            let _ = writeln!(names, "alias {} {}", member.name, member.aliases.join(" "));
-        }
+        written.members.push(names::Member {
+            name: name(&member.name)?,
+            hardware: match &member.hardware {
+                None => None,
+                Some(card) => {
+                    Some(atomos_ingress::xdp::leases::hardware(card).ok_or_else(|| {
+                        Error::Unsupported {
+                            module: ID,
+                            problem: format!(
+                                "{card:?} is no hardware address, which the check step refuses \
+                             before a build"
+                            ),
+                        }
+                    })?)
+                }
+            },
+            aliases: member
+                .aliases
+                .iter()
+                .map(|alias| name(alias))
+                .collect::<Result<_, _>>()?,
+        });
     }
-    names
+    Ok(names::written(&written))
 }
-
-/// The program that tells the resolver the names of the leases, its places
-/// filled: the lease files of every network of `networks`.
-fn program(networks: &[String]) -> String {
-    let leases: Vec<String> = networks
-        .iter()
-        .map(|network| {
-            atomos_ingress::xdp::leases::of(std::path::Path::new(STATE), network)
-                .display()
-                .to_string()
-        })
-        .collect();
-    PROGRAM_TEXT
-        .replace("@LEASES@", &leases.join(" "))
-        .replace("@NAMES@", NAMES)
-        .replace("@TTL@", &unbound::TTL.to_string())
-        .replace("@RETOLD@", &RETOLD.to_string())
-}
-
-/// What tells the resolver the names of the leases (M5.4, decision 0076).
-///
-/// Kea tells nobody anything: it keeps its leases in its own file, and this
-/// program -- a service of its own, as a user of its own, with nothing but
-/// the right to read that file and to reach Unbound's control socket --
-/// reads them, every time a line is added to it, and tells Unbound what
-/// they are now. Read whole, never followed lease by lease: what Kea's file
-/// says is what is answered, in whatever order Kea wrote it, and a name
-/// missed is answered at the next line. Everything Kea wrote is somebody
-/// else's words, held to what a lease may be called before a byte of it
-/// reaches the resolver: a client names itself, so its name is one label,
-/// lower-cased, under its network's domain -- the only domain Kea's file
-/// may name it under; the address is in the network the lease is on, and
-/// the lease is one Kea still holds.
-///
-/// And nobody's name is taken: a label the network's file refuses, a name
-/// it publishes or answers a lease by besides its own, and a name of the
-/// project's machines but by the lease of the hardware address it is bound
-/// to on its network, are no client's. Of the clients left asking for one
-/// name, the one that holds it keeps it while its lease lasts, and the first
-/// to ask for it is given it when it is free. Each refusal is said once on standard
-/// error, at the journal's warning, with the name, the hardware address and
-/// the address -- what was validated, and nothing else Kea wrote.
-///
-/// What it told Unbound it keeps, so that a name no lease has any more is
-/// taken back, and who holds which name is known at the next reading;
-/// every name a lease has is told again each time, which Unbound keeps
-/// once. Unbound forgets what it was told at a reload, which reads its
-/// configuration again: the service is reloaded with Unbound, and its
-/// reload, `again`, has it tell every name at once and once more [`RETOLD`]
-/// seconds later, by when Unbound has read its configuration. Nothing else
-/// wakes it: it told every name again every ten seconds before, whether or
-/// not anything had changed -- eight programs started each time, which kept
-/// an idle router busy and an emulated one at a fifth of its pace (the long
-/// run at ea0d39c0).
-const PROGRAM_TEXT: &str = r#"#!/bin/sh
-# Written by atomos: tells Unbound the names of the addresses Kea hands out,
-# read from Kea's own file of leases (M5.4, decision 0076).
-# Changes here are replaced on the next build; change the configuration instead.
-set -u
-# Each network's Kea's file of leases: names Kea's state directory and the
-# networks give, of letters, digits, `-` and `_` alone.
-leases='@LEASES@'
-names=@NAMES@
-answered=${STATE_DIRECTORY:?}/answered
-refused=${STATE_DIRECTORY:?}/refused
-ttl=@TTL@
-# What it is told to do, a line each: a line of Kea's, or `again`.
-events=${RUNTIME_DIRECTORY:?}/events
-
-# Its reload: Unbound was reloaded, and forgot every name it was told.
-if [ "${1:-}" = again ]; then
-    echo again > "$events"
-    exit
-fi
-
-# Each network's leases as its Kea reads them at its start: the file its
-# cleanup made, or the two it makes that from, then the file it writes to now.
-files() {
-    for file in $leases; do
-        if [ -f "$file.completed" ]; then
-            echo "$file.completed"
-        else
-            for earlier in "$file.2" "$file.1"; do
-                if [ -f "$earlier" ]; then echo "$earlier"; fi
-            done
-        fi
-        if [ -f "$file" ]; then echo "$file"; fi
-    done
-}
-
-# Every record the leases name now, a line each, as Unbound takes it; and
-# every lease refused its name, a line each in the file of refusals.
-named='
-function number(address, octet,   count, i) {
-    count = split(address, octet, ".")
-    if (count != 4) return -1
-    for (i = 1; i <= 4; i++)
-        if (octet[i] !~ /^[0-9]+$/ || length(octet[i]) > 3 || octet[i] + 0 > 255) return -1
-    return ((octet[1] * 256 + octet[2]) * 256 + octet[3]) * 256 + octet[4]
-}
-function refuse(name, address, why) {
-    print name " " hardware[address] " " address " " why > refusals
-}
-function keeps(one, other, name) {
-    if (holder[name] == one) return 1
-    if (holder[name] == other) return 0
-    if (since[one] != since[other]) return since[one] < since[other]
-    return one < other
-}
-phase == "names" && FNR == 1 { on = "" }
-phase == "names" && $1 == "network" && NF == 5 {
-    on = $2; first[$2] = number($3); size[$2] = 2 ^ (32 - $4); domain[$2] = $5; next
-}
-phase == "names" && $1 == "refused" && NF == 2 && on != "" { never[on, $2] = 1; next }
-phase == "names" && $1 == "taken" && NF == 2 { taken[$2] = 1; next }
-phase == "names" && $1 == "reserved" && NF == 3 && on != "" { bound[$2] = $3; next }
-phase == "names" && $1 == "alias" && NF >= 3 {
-    for (i = 3; i <= NF; i++) { also[$2] = also[$2] " " $i; taken[$i] = 1 }
-    next
-}
-phase == "answered" && NF == 5 && $3 == "IN" && $4 == "A" {
-    name = $1; sub(/\.$/, "", name); holder[name] = $5; next
-}
-phase == "leases" && FNR == 1 {
-    fields = NF
-    for (i = 1; i <= NF; i++) column[$i] = i
-    next
-}
-phase == "leases" && NF == fields && column["address"] && column["hostname"] && column["hwaddr"] {
-    address = $column["address"]
-    subnet[address] = $column["subnet_id"]; hostname[address] = $column["hostname"]
-    expire[address] = $column["expire"]; lifetime[address] = $column["valid_lifetime"]
-    state[address] = $column["state"]; hardware[address] = tolower($column["hwaddr"])
-}
-END {
-    for (address in subnet) {
-        id = subnet[address]
-        if (state[address] != "0" || lifetime[address] + 0 <= 0 || expire[address] + 0 <= now) continue
-        if (!(id in domain)) continue
-        at = number(address)
-        if (at < 0 || at < first[id] || at >= first[id] + size[id]) continue
-        name = tolower(hostname[address]); sub(/\.$/, "", name)
-        label = name; under = ""
-        if (index(name, ".")) { label = substr(name, 1, index(name, ".") - 1); under = substr(name, index(name, ".") + 1) }
-        if (under != "" && under != domain[id]) continue
-        if (length(label) > 63 || label !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) continue
-        name = label "." domain[id]
-        if (hardware[address] !~ /^[0-9a-f][0-9a-f](:[0-9a-f][0-9a-f])*$/) hardware[address] = "-"
-        if ((id, label) in never) { refuse(name, address, "never"); continue }
-        if (name in taken) { refuse(name, address, "published"); continue }
-        if (name in bound && (bound[name] == "-" || bound[name] != hardware[address])) {
-            refuse(name, address, "reserved"); continue
-        }
-        since[address] = expire[address] - lifetime[address]
-        asking[name, ++count[name]] = address
-    }
-    for (name in count) {
-        keeper = asking[name, 1]
-        for (i = 2; i <= count[name]; i++) if (keeps(asking[name, i], keeper, name)) keeper = asking[name, i]
-        for (i = 1; i <= count[name]; i++) if (asking[name, i] != keeper) refuse(name, asking[name, i], "held")
-        split(keeper, octet, ".")
-        print name ". " ttl " IN A " keeper
-        aliases = split(also[name], alias, " ")
-        for (i = 1; i <= aliases; i++) print alias[i] ". " ttl " IN A " keeper
-        print octet[4] "." octet[3] "." octet[2] "." octet[1] ".in-addr.arpa. " ttl " IN PTR " name "."
-    }
-}'
-
-# Why a lease was refused its name, as the journal says it.
-because() {
-    case $1 in
-    never) echo "a name no client is given" ;;
-    published) echo "a name the network publishes already" ;;
-    reserved) echo "the name of a machine of the project, bound to another hardware address or to none" ;;
-    held) echo "held by another lease while it lasts" ;;
-    esac
-}
-
-# Tell Unbound what the leases name now, and take back what they no longer
-# do: a name by its every record, the ones it still has told again after.
-# Every refusal not said before is said first, at the journal's warning.
-tell() {
-    set -- "$names"/*.conf
-    [ -f "$1" ] || return 0
-    [ -f "$answered" ] || : > "$answered"
-    [ -f "$refused" ] || : > "$refused"
-    : > "$refused.new"
-    awk -v now="$(date +%s)" -v ttl="$ttl" -v refusals="$refused.new" "$named" phase=names "$@" \
-        phase=answered "$answered" FS=, phase=leases $(files) | LC_ALL=C sort -u > "$answered.new" \
-        || return 1
-    LC_ALL=C sort -u -o "$refused.new" "$refused.new"
-    LC_ALL=C comm -13 "$refused" "$refused.new" | while read -r name hardware address why; do
-        echo "<4>refused $name to $hardware at $address: $(because "$why")" >&2
-    done
-    mv "$refused.new" "$refused"
-    LC_ALL=C comm -23 "$answered" "$answered.new" | cut -d ' ' -f 1 | LC_ALL=C sort -u \
-        | /usr/sbin/unbound-control local_datas_remove > /dev/null || return 1
-    /usr/sbin/unbound-control local_datas < "$answered.new" > /dev/null || return 1
-    mv "$answered.new" "$answered"
-}
-
-rm -f "$events"
-mkfifo -m 0600 "$events" || exit 1
-# Held open both ways, so that neither a writer nor this reader waits for
-# the other to open it.
-exec 3<> "$events"
-# Every line a Kea adds is a lease handed out, renewed, released or ended --
-# each file followed by its name across Kea's cleanup, which moves it aside
-# and starts another -- its start, and every reload of Unbound's: told at
-# once, and again once Unbound has read its configuration.
-# shellcheck disable=SC2086 # a word each, as the networks name them
-tail -n 1 -F $leases >&3 2> /dev/null &
-echo >&3
-while read -r event <&3; do
-    # A telling that failed -- Unbound not answering yet -- is tried again
-    # every @RETOLD@ seconds until it is told; nothing else waits on a clock.
-    until tell; do sleep @RETOLD@; done
-    if [ "$event" = again ]; then
-        { sleep @RETOLD@ && echo >&3; } &
-    fi
-done
-"#;
 
 /// The module itself, for the registry.
 ///
@@ -1035,6 +819,20 @@ impl Module for Kea {
         &[systemfile::ID, systemd::ID, apt::ID, unbound::ID]
     }
 
+    /// `atomos-lease-names`, everyone's to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::LEASE_NAMES,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine that hands addresses out: the condition its unit is
+    /// written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.hands_out_addresses()
+    }
+
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }
@@ -1049,5 +847,83 @@ impl Module for Kea {
                 step.summary
             ),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Member, names};
+
+    /// A machine of the project leasing on the network, its card and one
+    /// alias.
+    fn member(name: &str, hardware: Option<&str>, alias: &str) -> Member {
+        Member {
+            name: name.to_owned(),
+            hardware: hardware.map(str::to_owned),
+            aliases: vec![alias.to_owned()],
+        }
+    }
+
+    #[test]
+    fn a_name_or_a_card_the_check_step_refuses_is_refused_by_the_writer_too() {
+        // Requirement: the file of names has one typed writer, which writes
+        // nothing a reader would refuse (decision 0076). Technique:
+        // equivalence partitioning on each word the writer is given.
+        // Oracle: the names file's grammar, atomos-dns's name type and Kea's
+        // hardware address.
+        let written = |domain: &str, members: &[Member]| {
+            names(
+                7,
+                ([192, 168, 10, 0], 24),
+                domain,
+                members,
+                &["gw.lan.example.com".to_owned()],
+            )
+        };
+        let desk = member(
+            "desk.lan.example.com",
+            Some("02:00:00:00:00:0a"),
+            "desk.example.com",
+        );
+        let text = written("lan.example.com", std::slice::from_ref(&desk))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            text.contains("\nreserved desk.lan.example.com 02:00:00:00:00:0a\n"),
+            "{text}"
+        );
+        for (domain, members, said) in [
+            (
+                "lan..example.com",
+                Vec::new(),
+                "\"lan..example.com\" is no name",
+            ),
+            (
+                "lan.example.com",
+                vec![member("desk..lan.example.com", None, "desk.example.com")],
+                "\"desk..lan.example.com\" is no name",
+            ),
+            (
+                "lan.example.com",
+                vec![member(
+                    "desk.lan.example.com",
+                    Some("02:00"),
+                    "desk.example.com",
+                )],
+                "\"02:00\" is no hardware address",
+            ),
+            (
+                "lan.example.com",
+                vec![member("desk.lan.example.com", None, "desk..example.com")],
+                "\"desk..example.com\" is no name",
+            ),
+        ] {
+            let refused = written(domain, &members).map_err(|error| atomos_error::said(&error));
+            assert!(
+                refused
+                    .as_ref()
+                    .is_err_and(|refused| refused.contains(said)),
+                "{said}: {refused:?}"
+            );
+        }
     }
 }
