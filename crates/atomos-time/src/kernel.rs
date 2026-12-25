@@ -178,6 +178,7 @@ mod tests {
         one
     }
 
+    /// Verifies: REQ-TIME-189. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_frequency_is_scaled_parts_per_million() {
         let asked = only(Change::Frequency(500e-6), TimexStatus::empty());
@@ -189,6 +190,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-189. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_step_back_is_whole_seconds_back_and_nanoseconds_forward() {
         let asked = only(Change::Step(-1_500_000_000), TimexStatus::empty());
@@ -209,6 +211,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-189. Technique: partition. Oracle: specification.
     #[test]
     fn errors_go_to_the_kernel_in_microseconds_as_given() {
         let asked = only(
@@ -222,6 +225,7 @@ mod tests {
         assert_eq!((asked.esterror, asked.maxerror), (12, 2_000));
     }
 
+    /// Verifies: REQ-TIME-162. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_state_rewrites_the_leap_bits_and_keeps_the_rest() {
         let now = TimexStatus::UNSYNC | TimexStatus::DEL | TimexStatus::NANO;
@@ -240,6 +244,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-188. Technique: partition. Oracle: specification.
     #[test]
     fn the_release_clears_the_kernel_s_own_discipline_alone() {
         let now = TimexStatus::PLL
@@ -256,6 +261,7 @@ mod tests {
         assert_eq!(released.status, TimexStatus::UNSYNC);
     }
 
+    /// Verifies: REQ-TIME-161. Technique: fault-injection. Oracle: observation.
     #[test]
     fn a_change_needs_the_capability_to_set_the_clock() {
         // The errors the kernel holds now, asked again: nothing moves even
@@ -283,6 +289,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-24. Technique: partition. Oracle: observation.
     #[test]
     fn the_machine_s_clocks_are_read_without_privilege() {
         let mut clock = Clock;
@@ -313,5 +320,89 @@ mod tests {
                 nanoseconds: 0
             }
         );
+    }
+
+    /// Verifies: REQ-TIME-24. Technique: scenario, fault-injection. Oracle: specification.
+    ///
+    /// Scenario: what the synchronising process does with the kernel's
+    /// discipline of the clock as it starts (`synchronise`): the frequency
+    /// correction read (`synchronise::frequency`), the mark and the maximum
+    /// error read (`synchronisation`), the wall clock read. Fault injected:
+    /// `CAP_SYS_TIME` taken out of one thread's effective, permitted and
+    /// inheritable sets -- as the unit's empty `CapabilityBoundingSet=`
+    /// leaves the process none -- and out of no other thread's. Judged by
+    /// the row: every read is answered, and every change the steerer makes,
+    /// asked of the kernel by that thread itself, is refused with `EPERM`:
+    /// `SystemCallFilter=@clock` without `ProtectClock=` lets
+    /// `clock_adjtime(2)` through, and the missing capability alone refuses
+    /// it. The changes are asked only once the thread is seen to lack the
+    /// capability, and with the kernel's own values where they have one (a
+    /// step of nought), so that nothing would move even where it was not.
+    #[test]
+    fn a_thread_without_the_capability_reads_the_clock_s_discipline_and_sets_none_of_it() {
+        use atomos_syscall::thread::{
+            CapabilitySet, CapabilitySets, capabilities, set_capabilities,
+        };
+        use atomos_syscall::time::{Timex, clock_adjtime};
+
+        let (held, read, refused) = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let sets = capabilities().expect("the thread's capabilities");
+                    set_capabilities(CapabilitySets {
+                        effective: sets.effective.difference(CapabilitySet::SYS_TIME),
+                        permitted: sets.permitted.difference(CapabilitySet::SYS_TIME),
+                        inheritable: sets.inheritable.difference(CapabilitySet::SYS_TIME),
+                    })
+                    .expect("the capability taken away");
+                    let held = capabilities().expect("the thread's capabilities again");
+                    let mut clock = Clock;
+                    let fraction = crate::synchronise::frequency();
+                    let discipline = clock_adjtime(&Timex::READ).map(|(_, now)| now);
+                    let read = [
+                        discipline.is_ok(),
+                        synchronisation().is_ok(),
+                        clock.marked_synchronised().is_ok(),
+                        clock.now().is_ok(),
+                    ];
+                    let refused = (!held.effective.contains(CapabilitySet::SYS_TIME)).then(|| {
+                        let now = discipline.expect("the kernel says");
+                        let leap = if now.status.contains(TimexStatus::UNSYNC) {
+                            Leap::Unsynchronised
+                        } else if now.status.contains(TimexStatus::INS) {
+                            Leap::Insert
+                        } else if now.status.contains(TimexStatus::DEL) {
+                            Leap::Delete
+                        } else {
+                            Leap::None
+                        };
+                        [
+                            Change::Frequency(fraction),
+                            Change::Step(0),
+                            Change::Errors {
+                                estimated: now.esterror,
+                                maximum: now.maxerror,
+                            },
+                            Change::Status(leap),
+                            Change::Release,
+                        ]
+                        .map(|change| clock.change(change))
+                    });
+                    (held, read, refused)
+                })
+                .join()
+                .expect("the thread ends")
+        });
+        assert!(
+            !held.effective.contains(CapabilitySet::SYS_TIME),
+            "{held:?}"
+        );
+        assert!(
+            !held.permitted.contains(CapabilitySet::SYS_TIME),
+            "{held:?}"
+        );
+        assert_eq!(read, [true; 4]);
+        // EPERM, each of them.
+        assert_eq!(refused, Some([Err(1); 5]));
     }
 }

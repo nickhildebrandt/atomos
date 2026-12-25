@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-TIME-134, REQ-TIME-62. Technique: fuzz. Oracle: invariant.
+//!
 //! An NTP client's request as `atomos-time serve` reads it (RFC 5905, RFC
 //! 8915 section 5): a request read is answered with a packet a client
 //! reads -- the time in the request's own version where plain, never
