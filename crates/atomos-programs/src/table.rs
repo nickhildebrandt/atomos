@@ -18,6 +18,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     needs: &[&ARCHIVE_READER],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-archive-reader`, built by `crates/atomos-archive-reader`.
@@ -32,6 +33,7 @@ pub const ARCHIVE_READER: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-calculator`, built by `crates/atomos-calculator`.
@@ -46,6 +48,7 @@ pub const CALCULATOR: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-camera`, built by `crates/atomos-camera`.
@@ -60,6 +63,7 @@ pub const CAMERA: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-clocks`, built by `crates/atomos-clocks`.
@@ -74,6 +78,7 @@ pub const CLOCKS: Program = Program {
     needs: &[&CLOCKS_ALARMS, &WAKE],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-clocks-alarms`, built by `crates/atomos-clocks-alarms`.
@@ -88,6 +93,7 @@ pub const CLOCKS_ALARMS: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-compositor`, built by `crates/atomos-compositor`.
@@ -102,6 +108,7 @@ pub const COMPOSITOR: Program = Program {
     needs: &[&REALTIME],
     carried: true,
     profile: "release-compositor",
+    undumpable: true,
 };
 
 /// `atomos-connection-table`, built by `crates/atomos-connection-table`.
@@ -116,6 +123,7 @@ pub const CONNECTION_TABLE: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-console`, built by `crates/atomos-console`.
@@ -130,6 +138,7 @@ pub const CONSOLE: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-console-host`, built by `crates/atomos-console-host`.
@@ -144,6 +153,7 @@ pub const CONSOLE_HOST: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-document-scanner`, built by `crates/atomos-document-scanner`.
@@ -158,6 +168,7 @@ pub const DOCUMENT_SCANNER: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-dyndns`, built by `crates/atomos-dyndns`.
@@ -172,6 +183,7 @@ pub const DYNDNS: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-feeds`, built by `crates/atomos-feeds`.
@@ -186,6 +198,7 @@ pub const FEEDS: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-files`, built by `crates/atomos-files`.
@@ -200,6 +213,7 @@ pub const FILES: Program = Program {
     needs: &[&FILES_THUMBNAILER],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-files-thumbnailer`, built by `crates/atomos-files-thumbnailer`.
@@ -214,6 +228,7 @@ pub const FILES_THUMBNAILER: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-forecasts`, built by `crates/atomos-forecasts`.
@@ -228,6 +243,7 @@ pub const FORECASTS: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-greeter`, built by `crates/atomos-greeter`.
@@ -242,6 +258,7 @@ pub const GREETER: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-hotplug`, built by `crates/atomos-hotplug`.
@@ -256,6 +273,7 @@ pub const HOTPLUG: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-ingress`, built by `crates/atomos-ingress`.
@@ -270,6 +288,7 @@ pub const INGRESS: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-init`, built by `crates/atomos-init`.
@@ -284,6 +303,7 @@ pub const INIT: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-keyring`, built by `crates/atomos-keyring`.
@@ -298,6 +318,7 @@ pub const KEYRING: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-location`, built by `crates/atomos-location`.
@@ -312,6 +333,7 @@ pub const LOCATION: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-login`, built by `crates/atomos-login`.
@@ -326,6 +348,7 @@ pub const LOGIN: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-network-manager`, built by `crates/atomos-network-manager`.
@@ -340,6 +363,7 @@ pub const NETWORK_MANAGER: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-node`, built by `crates/atomos-node`.
@@ -354,6 +378,7 @@ pub const NODE: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-notifications`, built by `crates/atomos-notifications`.
@@ -368,6 +393,7 @@ pub const NOTIFICATIONS: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-picture-loader`, built by `crates/atomos-picture-loader`.
@@ -382,6 +408,7 @@ pub const PICTURE_LOADER: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-polkit-agent`, built by `crates/atomos-polkit-agent`.
@@ -396,6 +423,7 @@ pub const POLKIT_AGENT: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-pools`, built by `crates/atomos-pools`.
@@ -410,6 +438,7 @@ pub const POOLS: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-portal`, built by `crates/atomos-portal`.
@@ -424,6 +453,7 @@ pub const PORTAL: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-power`, built by `crates/atomos-power`.
@@ -438,6 +468,7 @@ pub const POWER: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-printd`, built by `crates/atomos-printd`.
@@ -452,6 +483,7 @@ pub const PRINTD: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-realtime`, built by `crates/atomos-realtime`.
@@ -466,6 +498,7 @@ pub const REALTIME: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-reflect`, built by `crates/atomos-reflect`.
@@ -480,6 +513,7 @@ pub const REFLECT: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-scand`, built by `crates/atomos-scand`.
@@ -494,6 +528,7 @@ pub const SCAND: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-search-feed`, built by `crates/atomos-search-feed`.
@@ -508,6 +543,7 @@ pub const SEARCH_FEED: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-secret-service`, built by `crates/atomos-secret-service`.
@@ -522,6 +558,7 @@ pub const SECRET_SERVICE: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-settingsd`, built by `crates/atomos-settingsd`.
@@ -536,6 +573,7 @@ pub const SETTINGSD: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-shell`, built by `crates/atomos-shell`.
@@ -550,6 +588,7 @@ pub const SHELL: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-sound-recorder`, built by `crates/atomos-sound-recorder`.
@@ -564,6 +603,7 @@ pub const SOUND_RECORDER: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-system-monitor`, built by `crates/atomos-system-monitor`.
@@ -578,6 +618,7 @@ pub const SYSTEM_MONITOR: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-system-settings`, built by `crates/atomos-system-settings`.
@@ -592,6 +633,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-testd`, built by `crates/atomos-testd`.
@@ -606,6 +648,7 @@ pub const TESTD: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-text-editor`, built by `crates/atomos-text-editor`.
@@ -620,6 +663,7 @@ pub const TEXT_EDITOR: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-time`, built by `crates/atomos-time`.
@@ -634,6 +678,7 @@ pub const TIME: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-trial-generator`, built by `crates/atomos-trial-generator`.
@@ -648,6 +693,7 @@ pub const TRIAL_GENERATOR: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-update`, built by `crates/atomos-update`.
@@ -662,6 +708,7 @@ pub const UPDATE: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-wake`, built by `crates/atomos-wake`.
@@ -676,6 +723,7 @@ pub const WAKE: Program = Program {
     needs: &[],
     carried: true,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-weather`, built by `crates/atomos-weather`.
@@ -690,6 +738,7 @@ pub const WEATHER: Program = Program {
     needs: &[],
     carried: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// Every program of atomos's an image may carry, by name.

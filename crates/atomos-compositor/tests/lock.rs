@@ -29,6 +29,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};
 
 use common::desktop::{active, held};
+use common::record::holds;
 use common::returns::{
     dark_until_suspended_and_lit, darkening_session, shown_full, withheld_until_it_draws,
 };
@@ -548,13 +549,6 @@ impl Systemd {
     }
 }
 
-/// What the record `file` holds.
-fn holds(file: &File) -> Vec<u8> {
-    let mut bytes = [0; 4];
-    let length = file.read_at(&mut bytes, 0).expect("read");
-    bytes[..length].to_vec()
-}
-
 /// The record `file`, as systemd hands it back to the compositor it starts
 /// next: the same file.
 fn handed_back(file: &File) -> Handed {
@@ -630,6 +624,58 @@ fn a_compositor_that_comes_back_to_a_locked_session_draws_and_tells_no_client_un
     assert_eq!(holds(&record), [UNLOCKED]);
     drawn(&mut world, &window.surface);
     assert_eq!(world.pixel(160, 120), RED_READ);
+}
+
+#[test]
+fn a_compositor_killed_while_its_lock_engages_comes_back_locked() {
+    // State transition, the kill while locking: the lock accepted and
+    // engaged, its client not yet told `locked`, nothing of the lock yet
+    // drawn. The record was written locked before the lock engaged, so the
+    // successor -- a compositor that ends here without a word, as one
+    // killed does -- starts locked. Oracle: S3, "written locked before a
+    // lock engages".
+    let systemd = Systemd::new();
+    let mut before = World::kept(systemd.record(Handed::default()));
+    let record = systemd.stored();
+    let locker = lock_client(&mut before);
+    assert!(before.session.desktop().is_locked());
+    assert!(
+        locker.guest.told.lock.is_empty(),
+        "{:?}",
+        locker.guest.told.lock
+    );
+    assert_eq!(holds(&record), [LOCKED]);
+    drop(before);
+    let world = World::kept(systemd.record(handed_back(&record)));
+    assert!(world.session.desktop().is_locked());
+    assert_eq!(holds(&record), [LOCKED]);
+}
+
+#[test]
+fn a_compositor_killed_while_an_unlock_is_on_its_way_comes_back_locked() {
+    // State transition, the kill while unlocking: the lock client was told
+    // `locked`, asked to unlock, and its request is on the connection,
+    // unread, when the compositor ends. The record is written unlocked only
+    // once the unlock is released, so the successor starts locked, and the
+    // unlock must be asked again -- by a lock client, after the login
+    // daemon's proof. Oracle: S3, "unlocked, written once an unlock is
+    // released".
+    let systemd = Systemd::new();
+    let mut before = World::kept(systemd.record(Handed::default()));
+    let record = systemd.stored();
+    let mut locker = lock_client(&mut before);
+    let _surface = lock_screen(&mut before, &mut locker);
+    let lock = locker.lock.clone();
+    before.as_guest(&mut locker.guest, |world| {
+        lock.unlock_and_destroy();
+        world.connection.flush().expect("the unlock sent");
+    });
+    assert!(before.session.desktop().is_locked());
+    assert_eq!(holds(&record), [LOCKED]);
+    drop(before);
+    let world = World::kept(systemd.record(handed_back(&record)));
+    assert!(world.session.desktop().is_locked());
+    assert_eq!(holds(&record), [LOCKED]);
 }
 
 #[test]

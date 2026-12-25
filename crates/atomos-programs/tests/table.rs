@@ -61,10 +61,11 @@ struct Declared {
     needs: Vec<String>,
     carried: bool,
     profile: String,
+    undumpable: bool,
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 8] = [
+const FACTS: [&str; 9] = [
     "role",
     "host",
     "identifier",
@@ -73,6 +74,7 @@ const FACTS: [&str; 8] = [
     "data",
     "carried",
     "profile",
+    "undumpable",
 ];
 
 /// The program `package` declares, of its one binary `name`, or none for a
@@ -170,6 +172,7 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         needs,
         carried: truth("carried", true)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
+        undumpable: truth("undumpable", false)?,
     }))
 }
 
@@ -263,7 +266,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              path: {path:?},\n    identifier: {identifier},\n    \
              data: &[{data}],\n    \
              desktop: {desktop},\n    needs: &[{needs}],\n    carried: {carried},\n    \
-             profile: {profile:?},\n}};\n",
+             profile: {profile:?},\n    undumpable: {undumpable},\n}};\n",
             name = declared.name,
             package = declared.package,
             constant = constant(&declared.name),
@@ -273,6 +276,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             data = data.join(", "),
             carried = declared.carried,
             profile = declared.profile,
+            undumpable = declared.undumpable,
         );
     }
     text.push_str(
@@ -404,6 +408,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         assert_eq!(program.package, declared.package);
         assert_eq!(program.role, declared.role);
         assert_eq!(program.identifier, declared.identifier.as_deref());
+        assert_eq!(program.undumpable, declared.undumpable);
         assert_eq!(
             program
                 .needs
@@ -467,6 +472,27 @@ fn the_facts_of_every_program_hold_together() {
     }
 }
 
+/// Requirement: a program declared undumpable is laid executable and not
+/// readable by those who run it, so that the kernel starts it undumpable
+/// from its `execve(2)` on (`prctl(2)`, `PR_SET_DUMPABLE`: a program that is
+/// not readable); every other is readable and executable by all; the
+/// compositor, handed the lock's record at its start, is undumpable (lane
+/// lockrecord's decision). Technique: partition of the two declarations.
+/// Oracle: the permission bits as `chmod(1)` writes them -- the owner's,
+/// root's, whole; the others' read bit clear exactly where undumpable.
+#[test]
+fn an_undumpable_program_is_laid_executable_and_unreadable_to_those_who_run_it() {
+    for program in PROGRAMS {
+        let mode = program.mode();
+        assert_eq!(mode & 0o700, 0o700, "{program:?}");
+        assert_eq!(mode & 0o011, 0o011, "{program:?}");
+        assert_eq!(mode & 0o044 == 0, program.undumpable, "{program:?}");
+        assert_eq!(mode & 0o7022, 0, "{program:?}");
+    }
+    assert_eq!(atomos_programs::COMPOSITOR.mode(), 0o711);
+    assert_eq!(atomos_programs::CALCULATOR.mode(), 0o755);
+}
+
 /// Requirement: what a crate declares is refused where it cannot be a
 /// program's facts (the reading never passes over a fact). Technique: one
 /// breaker per refusal, on a workspace of one member. Oracle: the
@@ -520,6 +546,11 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "role = \"app\"\ndesktop = \"yes\"\n",
             true,
             "`desktop`, which is true or false",
+        ),
+        (
+            "role = \"service\"\nundumpable = \"yes\"\n",
+            true,
+            "`undumpable`, which is true or false",
         ),
         (
             "role = \"app\"\nidentifier = true\n",

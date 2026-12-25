@@ -181,6 +181,16 @@ pub struct Program {
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
+    /// Whether its process is undumpable from its `execve(2)` on, before
+    /// its first instruction: no other process of the user it runs as may
+    /// trace it, read or write its memory, or open its descriptors anew
+    /// through its `/proc/<pid>/fd` -- not even in the moment before it
+    /// could make itself so (`PR_SET_DUMPABLE`). It is laid executable and
+    /// not readable by those who run it ([`Program::mode`]): the kernel
+    /// starts a program its user may not read undumpable (`would_dump` in
+    /// `fs/exec.c`; `prctl(2)`, `PR_SET_DUMPABLE`). The compositor, which is
+    /// handed the lock's record at its start (`atomos_compositor::lock_record`).
+    pub undumpable: bool,
 }
 
 /// Where the icons of the `hicolor` theme are (the Icon Theme
@@ -188,6 +198,14 @@ pub struct Program {
 pub const ICONS: &str = "/usr/share/icons/hicolor";
 
 impl Program {
+    /// The permission bits its file is laid with, owned by root: `0711`,
+    /// executable alone by those who run it, where it is
+    /// [`undumpable`](Program::undumpable); `0755` otherwise.
+    #[must_use]
+    pub const fn mode(&self) -> u32 {
+        if self.undumpable { 0o711 } else { 0o755 }
+    }
+
     /// Whether it carries data of `kind`.
     #[must_use]
     pub fn carries(&self, kind: Datum) -> bool {
@@ -319,6 +337,7 @@ mod tests {
         needs: &[],
         carried: true,
         profile: "release",
+        undumpable: false,
     };
 
     /// Requirement: each kind of data a program carries is laid where the
