@@ -10,9 +10,10 @@
 //!   sound card: PipeWire, its session manager WirePlumber, and its own
 //!   compatibility layers for programs written for another interface,
 //!   PulseAudio's protocol (`pipewire-pulse`) and ALSA's default device
-//!   (`pipewire-alsa`). atomos lays no other sound server; a project's own
-//!   package list could still add one, which no check refuses or warns of
-//!   yet: that is `validate`'s, as the risk analysis decides (M22.147). The
+//!   (`pipewire-alsa`). atomos lays no other sound server, and no image
+//!   carries one ([`atomos_config::media::OTHER_SERVERS`], M22.147): a
+//!   project's `packages` naming one is refused at its line, and the build
+//!   refuses one a package needs. The
 //!   bluetooth family WirePlumber will need for headsets is M22.20's to add.
 //! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
 //!   with a realtime priority limit of 95 would hand that limit to every
