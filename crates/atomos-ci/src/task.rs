@@ -2366,7 +2366,7 @@ mod tests {
                     &whole,
                     (&passed, unread),
                     &output,
-                    (&quiet, signal),
+                    (&quiet, signal, Duration::from_mins(4)),
                     directory
                 )
             )

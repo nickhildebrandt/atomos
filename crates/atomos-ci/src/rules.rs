@@ -1406,6 +1406,7 @@ mod tests {
         // A list the rule judges every file by, and one by one too (as the
         // data places' rule its own): touched, the rule reads every file.
         const LISTED: Rule = Rule {
+            id: "C-OURS-1",
             paragraph: "\u{a7}0",
             holds: "every file of crates/ is listed",
             class: Class::Positive,
