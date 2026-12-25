@@ -950,3 +950,4 @@ crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a n
 crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
+crates/atomos-frametrace/src/suites.rs	Duration::from_millis(500)	the processor time a run measured, handed to the host-load guard under test

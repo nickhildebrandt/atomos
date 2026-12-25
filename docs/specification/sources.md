@@ -2266,7 +2266,8 @@ entered by the block that adds it.
 | M22.29 | amended 2026-12-23 | in force | R22.35, R22.59 |
 | M22.30 | - | in force | REQ-PERIPHERAL-108, R22.20, R22.22 |
 | M22.31 | amended 2026-12-23 | in force | REQ-TEST-53, REQ-TEST-54, REQ-TEST-55, REQ-TEST-56, REQ-TEST-57, REQ-TEST-58, REQ-TEST-59, REQ-TEST-60, REQ-TEST-61, REQ-TEST-62, REQ-TEST-63, REQ-TEST-64, REQ-TEST-65, REQ-TEST-66, REQ-TEST-67, REQ-TEST-68, REQ-TEST-69, REQ-TEST-70, REQ-TEST-71, REQ-TEST-72, REQ-TEST-73, REQ-TEST-74, REQ-TEST-75, REQ-TEST-76, REQ-TEST-410, REQ-TEST-411, R20.3, R21.1, R22.10, R22.12, R22.31, R22.53, R22.54 |
-| M22.32 | - | in force | REQ-TEST-412, REQ-TEST-413, R16.2, R16.3, R21.4, R22.4, R22.5, R22.7, R22.8, R22.9, R22.45 |
+| M22.32 | amended 2026-12-25 | in force | REQ-TEST-412, REQ-TEST-413, R16.2, R16.3, R21.4, R22.4, R22.5, R22.7, R22.8, R22.9, R22.45 |
+| M22.429 | - | in force | none: no requirement of the DESKTOP pages names it yet |
 | M22.33 | amended 2026-12-22 | in force | REQ-TEST-100, REQ-TEST-103, REQ-TEST-414, REQ-TEST-415, R20.2, R20.3, R21.4, R22.17, R22.21, R22.49, R22.55, R22.57 |
 | M22.34 | amended 2026-12-20 | in force | none: a standing upkeep process of watching upstream, counted from 1.0 |
 | M22.35 | - | in force | REQ-BUS-12, REQ-BUS-13, REQ-BUS-16, REQ-BUS-23, REQ-BUS-27 |
