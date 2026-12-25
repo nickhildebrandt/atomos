@@ -43,7 +43,10 @@
 //! - the driver, as its reaper starts it, leads a group of its own too, so
 //!   that what ends the reaper's group -- `kill -KILL -- -<group>`,
 //!   `timeout -k` -- ends the reaper alone, whose end the driver hears and
-//!   ends its jobs on ([`Program::start_leading_a_group`]).
+//!   ends its jobs on ([`Program::start_leading_a_group`]);
+//! - a process of the driver's own that set a test program's conditions on
+//!   itself becomes that program, its group and streams kept
+//!   ([`Program::replace_this_process`], the flakes stage's).
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -950,13 +953,14 @@ pub fn grown(path: &Path, offset: u64) -> Result<(Vec<u8>, u64), std::io::Error>
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::time::{Duration, Instant};
 
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Exit, GRACE, Program, Started, Waited, fixed_mask, grown};
+    use super::{Error, Exit, GRACE, Program, Started, Waited, fixed_mask, grown, of_the_runner};
 
     #[test]
     fn a_program_runs_in_the_fixed_environment_and_says_what_it_says() {
@@ -972,11 +976,12 @@ mod tests {
             .output(Timeout::Start.duration())
             .expect("ran");
         assert_eq!(said.exit, Exit::Code(3));
-        // The test runs under cargo, which set its package's variables and
-        // its libraries' path, as `cargo run` sets them for the driver: none
-        // reaches the program.
+        // The test runs under cargo, or the flakes stage, which set its
+        // package's variables, as `cargo run` sets them for the driver, and
+        // cargo its libraries' path: none reaches the program -- the path
+        // is the runner's, whether the test's runner set it or not.
         assert_eq!(std::env::var("CARGO_PKG_NAME").as_deref(), Ok("atomos-ci"));
-        assert!(std::env::var_os("LD_LIBRARY_PATH").is_some());
+        assert!(of_the_runner(OsStr::new("LD_LIBRARY_PATH")));
         assert_eq!(
             String::from_utf8_lossy(&said.output),
             "C.UTF-8 UTC de_DE.UTF-8 none none none"

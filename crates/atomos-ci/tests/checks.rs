@@ -8,7 +8,7 @@
 //! names ([`PORTED`], [`CONSTRUCTED`], [`OWNED`], [`DRIVEN`]), are held
 //! to `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
 //! or one the breakers' list names as the check its breakers break
-//! (`flakes_rounds`, `skip`): what can fail a stage, by either name.
+//! (`skip`, `fuzz_seeds`): what can fail a stage, by either name.
 //!
 //! The golden file was written from `ci/run-all.sh` as it stood at
 //! f5c315f82, the last commit whose shell ran the stages itself: the same
@@ -53,6 +53,9 @@ const ADDED: &[(&str, &str)] = &[
 /// executors, refused by Clippy and cargo-deny as rows of `ci/owners.tsv`
 /// (§7a rule 17).
 const PORTED: &[(&str, &str, &str, &str)] = &[
+    // The block flakesbase: the flakes stage's rounds, the driver's own job
+    // (crate::flakes), no rule.
+    ("flakes", "flakes_rounds", "rounds", ""),
     ("commit", "check_block_commits", "messages", ""),
     ("commit", "check_dropped_languages", "messages", ""),
     ("commit", "check_one_commit_message", "messages", ""),
@@ -213,6 +216,15 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
 /// generated table; the schema's rules, tests of `atomos-config` on the serde
 /// walk, which the `coverage` stage runs whole.
 const OWNED: &[(&str, &str, &str, &str)] = &[
+    // The block flakesbase: the flakes stage's breakers, which the contract
+    // stage ran in every gate, are the driver's own tests now -- fixtures
+    // each failing under one condition alone, run by the stage's runner.
+    (
+        "coverage",
+        "flakes_rounds",
+        "atomos-xtask",
+        "each_fixture_is_named_as_it_fails_and_nothing_else",
+    ),
     (
         "coverage",
         "check_cache_epoch",

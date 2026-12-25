@@ -18,7 +18,7 @@ use std::time::Instant;
 use atomos_dns::message::{Message, TYPE_PTR};
 use atomos_error::said;
 use atomos_mdns::browse::{Browse, MULTICAST, MULTICAST_V6, Unasked, WINDOW};
-use atomos_syscall::net::netdevice;
+use atomos_syscall_process::netdevice;
 use atomos_testkit::timeout::Timeout;
 
 use common::{Card, LOOPBACK, Responder, complete, question, reply, sent, uscan};
