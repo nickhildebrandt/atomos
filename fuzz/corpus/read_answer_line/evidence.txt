@@ -1,0 +1,1 @@
+TESTD ok system:hostname/live [hostname:4]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw-digest=57 sha256:99c6c08d24b77f11d7ad88454a3557c80f9caeb80b277d13524475ee895efd03	at=1798134594123
