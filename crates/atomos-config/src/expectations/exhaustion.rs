@@ -48,6 +48,16 @@ const ATTACKERS: &str = "atomos-attack-.service";
 /// the process it starts, and ten for the rest.
 const ATTACK_SECONDS: u32 = 30;
 
+/// How long an attack's claim is given once its attacker's time to meet
+/// its bound is over, in seconds -- and how long its units run at most, so
+/// that none ends before the claim does: a unit's own count of the forks
+/// it was refused goes with its cgroup, which a check the attack held up
+/// past the units' end no longer finds (the breaking run of 2026-12-25: a
+/// fork bomb's units ended at their 40 s while the check that would have
+/// read their refusals was held up, and the claim said no bound was met).
+/// The claim's cleanup ends them as soon as it is done.
+const WITHIN: u32 = 50;
+
 /// How long an attacker is given to meet its bound, in seconds: what one
 /// that does meets in one or two.
 const AT_ITS_WORST: u32 = 10;
@@ -155,7 +165,7 @@ fn attack(attack: Attack<'_>) -> Expectation {
          $(sized)\"; \
          spawns || fail \"the base could not start a process while {what}\"; \
          {judged}{noted}cleanup",
-        runtime = worst + ATTACK_SECONDS,
+        runtime = worst + WITHIN,
         properties = quoted(properties),
         script = quoted(script),
         judged = judged(what),
@@ -166,7 +176,7 @@ fn attack(attack: Attack<'_>) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
-            argv: bash(worst + 50, &script),
+            argv: bash(worst + WITHIN, &script),
         },
     }
 }
