@@ -68,7 +68,7 @@ pub enum DocumentType {
 
 impl DocumentType {
     /// Both, as the scan menu lists them.
-    pub const ALL: [Self; 2] = [Self::Text, Self::Photo];
+    pub(crate) const ALL: [Self; 2] = [Self::Text, Self::Photo];
 
     /// The word the settings write it with, upstream's.
     #[must_use]
@@ -118,7 +118,7 @@ pub enum PageSide {
 
 impl PageSide {
     /// Both choices.
-    pub const ALL: [Self; 2] = [Self::Front, Self::Both];
+    pub(crate) const ALL: [Self; 2] = [Self::Front, Self::Both];
 
     /// The word the settings write it with, upstream's.
     #[must_use]

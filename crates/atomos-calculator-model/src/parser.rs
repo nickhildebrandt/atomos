@@ -35,7 +35,7 @@ use crate::lexer::{Names, Token, TokenKind};
 use crate::text::Text;
 
 /// The index of a node in its tree.
-pub type NodeId = usize;
+pub(crate) type NodeId = usize;
 
 /// What precedence a whole bracket level adds (`Precedence.DEPTH`).
 pub const DEPTH: u32 = 13;
@@ -83,7 +83,7 @@ pub enum Associativity {
 
 /// One argument of a function call: its tree, or why it could not be
 /// parsed, which the call fails with when it is evaluated.
-pub type Argument = Result<Tree, Error>;
+pub(crate) type Argument = Result<Tree, Error>;
 
 /// What a node of the tree is (upstream's `ParseNode` subclasses).
 #[derive(Debug, Clone, PartialEq)]
@@ -221,13 +221,13 @@ pub struct Tree {
 impl Tree {
     /// The node of an index.
     #[must_use]
-    pub fn node(&self, id: NodeId) -> &Node {
+    pub(crate) fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id]
     }
 
     /// The first token of a node.
     #[must_use]
-    pub fn first_token(&self, id: NodeId) -> Option<&Token> {
+    pub(crate) fn first_token(&self, id: NodeId) -> Option<&Token> {
         let tokens = &self.nodes[id].tokens;
         if tokens.is_empty() {
             None
@@ -238,7 +238,7 @@ impl Tree {
 
     /// The last token of a node.
     #[must_use]
-    pub fn last_token(&self, id: NodeId) -> Option<&Token> {
+    pub(crate) fn last_token(&self, id: NodeId) -> Option<&Token> {
         let tokens = &self.nodes[id].tokens;
         if tokens.is_empty() {
             None
@@ -249,7 +249,7 @@ impl Tree {
 
     /// The characters of a node's tokens.
     #[must_use]
-    pub fn span(&self, id: NodeId) -> Range<usize> {
+    pub(crate) fn span(&self, id: NodeId) -> Range<usize> {
         let start = self.first_token(id).map_or(0, |token| token.span.start);
         let end = self.last_token(id).map_or(start, |token| token.span.end);
         start..end
@@ -264,7 +264,7 @@ impl Tree {
     /// the `0`, before the walk down its left, which ends at the last `%`,
     /// and `71/0%%` failed over the span 5..4.
     #[must_use]
-    pub fn operands_span(&self, left: NodeId, right: NodeId) -> Range<usize> {
+    pub(crate) fn operands_span(&self, left: NodeId, right: NodeId) -> Range<usize> {
         self.written(left).start..self.written(right).end
     }
 

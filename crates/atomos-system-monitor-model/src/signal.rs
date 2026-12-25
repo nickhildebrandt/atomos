@@ -111,32 +111,32 @@ pub const CANNOT_KILL: Message = Message::new("Cannot Kill Process");
 /// why: [`Error::errno`] in words (upstream's `src/action-impls/gsm-kill.c`).
 pub const KILL_FAILED: Message = Message::new("Kill failed on %i: %s");
 /// The question before ending one process, `%s` its name.
-pub const END_ONE: Message = Message::new("End %s?");
+pub(crate) const END_ONE: Message = Message::new("End %s?");
 /// The question before forcing one process to stop.
-pub const FORCE_STOP_ONE: Message = Message::new("Force Stop %s?");
+pub(crate) const FORCE_STOP_ONE: Message = Message::new("Force Stop %s?");
 /// The question before pausing one process.
-pub const PAUSE_ONE: Message = Message::new("Temporarily Stop %s?");
+pub(crate) const PAUSE_ONE: Message = Message::new("Temporarily Stop %s?");
 /// The question before ending several, `%d` how many.
-pub const END_SELECTED: Message =
+pub(crate) const END_SELECTED: Message =
     Message::counted("End Selected Process?", "End %d Selected Processes?");
 /// The question before forcing several to stop.
-pub const FORCE_STOP_SELECTED: Message = Message::counted(
+pub(crate) const FORCE_STOP_SELECTED: Message = Message::counted(
     "Force Stop Selected Process?",
     "Force Stop %d Selected Processes?",
 );
 /// The question before pausing several.
-pub const PAUSE_SELECTED: Message = Message::counted(
+pub(crate) const PAUSE_SELECTED: Message = Message::counted(
     "Temporarily Stop Selected Process?",
     "Temporarily Stop %d Selected Processes?",
 );
 /// What ending risks.
-pub const END_WARNING: Message =
+pub(crate) const END_WARNING: Message =
     Message::new("Ending processes can result in data loss, crashes, and system failures");
 /// What forcing a stop risks.
-pub const FORCE_STOP_WARNING: Message =
+pub(crate) const FORCE_STOP_WARNING: Message =
     Message::new("Force stopping processes can result in data loss, crashes, and system failures");
 /// What pausing risks.
-pub const PAUSE_WARNING: Message = Message::new(
+pub(crate) const PAUSE_WARNING: Message = Message::new(
     "Stopping (pausing) processes can result in data loss, crashes, and system failures",
 );
 /// The button that ends.
@@ -188,7 +188,7 @@ impl FromStr for Action {
 impl Action {
     /// The word it is named by, the window's action's target.
     #[must_use]
-    pub const fn word(self) -> &'static str {
+    pub(crate) const fn word(self) -> &'static str {
         match self {
             Self::End => "end",
             Self::ForceStop => "force-stop",
@@ -199,7 +199,7 @@ impl Action {
 
     /// The signal it sends.
     #[must_use]
-    pub const fn signal(self) -> Signal {
+    pub(crate) const fn signal(self) -> Signal {
         match self {
             Self::End => Signal::TERM,
             Self::ForceStop => Signal::KILL,

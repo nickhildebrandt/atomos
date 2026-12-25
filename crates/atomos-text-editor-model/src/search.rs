@@ -54,7 +54,7 @@ impl Keywords {
     /// How the entry ranks for a search: the better of its keywords'
     /// matches; none where neither matches.
     #[must_use]
-    pub fn rank(&self, search: &Pattern) -> Option<Rank> {
+    pub(crate) fn rank(&self, search: &Pattern) -> Option<Rank> {
         let title = search.fuzzy(&self.title).map(|found| found.rank());
         let subtitle = search.fuzzy(&self.subtitle).map(|found| found.rank());
         title.max(subtitle)
