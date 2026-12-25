@@ -126,26 +126,25 @@ pub(crate) struct Hop {
 impl Store {
     /// The store at `at`, made where it is not there yet: the directory's
     /// owner's alone -- and locked, waiting for another command to let it
-    /// go for `wait` at most, counted on `clock` ([`crate::material::locked`]).
+    /// go for `wait` at most ([`crate::material::locked`]).
     ///
     /// # Errors
     ///
     /// The directory cannot be made, or made its owner's, or its lock
     /// cannot be taken or is held past `wait`.
-    pub(crate) fn at(
-        at: PathBuf,
-        wait: std::time::Duration,
-        clock: &dyn atomos_monotonic::Clock,
-    ) -> Result<Self, Error> {
+    pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self, Error> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&at).with_context(|| format!("making {}", at.display()))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the store of published versions is its owner's alone at 0700"
+        )]
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
             .with_context(|| format!("making {} its owner's", at.display()))?;
         let lock = crate::material::locked(
             &at.join(LOCK),
             &format!("publishing the versions kept in {}", at.display()),
             wait,
-            clock,
         )?;
         Ok(Self { at, _lock: lock })
     }
@@ -277,6 +276,11 @@ impl Store {
             .zip(&to)
             .chain([(&record_at, &staged.join(RECORD))])
         {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a built version's files are copied into the store as they were built, \
+                        each synced: an image's files, which atomos never starts"
+            )]
             std::fs::copy(from, to)
                 .and_then(|_| std::fs::File::open(to)?.sync_all())
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
@@ -526,8 +530,8 @@ pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::E
         &warnings::NOT_PRUNED,
         format!(
             "{machine} runs {version}, pushed and marked good -- the push succeeded -- \
-             and the store could not be pruned of what it no longer keeps: {}; every later \
-             publication tries again",
+           and the store could not be pruned of what it no longer keeps: {}; every later \
+           publication tries again",
             atomos_error::said(refused)
         ),
     )
@@ -666,7 +670,7 @@ const _: () = assert!(
             .denied
             .is_empty(),
     "atomos's release has no floor and no denied release: the publish chain reads its skipping \
-     alone"
+   alone"
 );
 
 /// The pushes that bring a machine running `running` to `target`, which
@@ -733,7 +737,6 @@ pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Ho
 
 #[cfg(test)]
 mod tests {
-    use atomos_monotonic::Moved;
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq};
 
     use super::{Hop, Kept, chain};
@@ -844,7 +847,7 @@ mod tests {
     fn a_record_whose_declaration_has_a_line_changed_is_refused_by_its_image_s_digest() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let first = super::Hop {
             version: "20240101t0000z".to_owned(),
             requires: None,
@@ -889,7 +892,7 @@ mod tests {
     fn what_a_version_declares_is_its_own_record_s_held_to_what_its_image_says() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let hop = |version: &str| super::Hop {
             version: version.to_owned(),
             requires: None,
@@ -998,7 +1001,7 @@ mod tests {
     fn a_machine_runs_a_kept_version_only_as_the_system_kept_under_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let version = "20240101t0000z";
         let uki = store.part(version, atomos_update::manifest::Part::Uki);
         let runs = |root_hash: &[u8; 32]| {
@@ -1040,7 +1043,7 @@ mod tests {
     fn a_record_that_declares_nothing_or_what_does_not_read_describes_nothing() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let hop = super::Hop {
             version: "20240101t0000z".to_owned(),
             requires: None,
@@ -1087,7 +1090,7 @@ mod tests {
         use atomos_update::manifest::Part;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let mut hop = super::Hop {
             version: "20240101t0000z".to_owned(),
             requires: None,
@@ -1192,7 +1195,7 @@ mod tests {
     fn a_version_whose_generation_does_not_read_is_passed_over_and_said() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         // One whose record carries no base-files, one of another version,
         // and one that reads.
         for (name, written) in [
@@ -1239,15 +1242,13 @@ mod tests {
 
     #[test]
     fn a_store_says_what_it_cannot_make_list_or_keep_and_passes_over_what_is_no_version() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         // A directory that is another's is never taken for the store.
-        let others = super::Store::at("/".into(), super::LOCK_WAIT, &Moved::new());
+        let others = super::Store::at("/".into(), super::LOCK_WAIT);
         let said = atomos_error::said(others.expect_err("root's").as_ref());
         assert!(said.starts_with("making / its owner's"), "{said}");
-        let store =
-            super::Store::at(at.join("published"), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.join("published"), super::LOCK_WAIT).expect("made");
         // Passed over: a directory with no record, one whose record names
         // no release, and one whose record is of another version.
         for (name, written) in [
@@ -1316,10 +1317,9 @@ mod tests {
         let locked = staged.join("locked");
         std::fs::create_dir_all(&locked).expect("made");
         std::fs::write(locked.join("held"), "").expect("written");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("locked");
+        atomos_testkit::mode::set(&locked, 0o500).expect("locked");
         refused("taking away ");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
-            .expect("unlocked");
+        atomos_testkit::mode::set(&locked, 0o700).expect("unlocked");
         let kept = store.keep(&uki).expect("kept");
         assert_eq!(kept.version, "20240601t0000z");
         // The same build kept again: kept as it is. Another image of the
@@ -1382,9 +1382,8 @@ mod tests {
 
     #[test]
     fn a_version_is_taken_away_whole_and_what_cannot_be_is_said_and_tried_again() {
-        use std::os::unix::fs::PermissionsExt as _;
         let mode = |path: &std::path::Path, mode| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+            atomos_testkit::mode::set(path, mode).expect("set");
         };
         let (barrier, between, newest, next) = (
             "20240501t0000z",
@@ -1394,7 +1393,7 @@ mod tests {
         );
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone(), super::LOCK_WAIT, &Moved::new()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let recorded = |version: &str| {
             std::fs::create_dir(at.join(version)).expect("made");
             std::fs::write(
@@ -1483,9 +1482,9 @@ mod tests {
             (
                 "not-pruned",
                 "gw runs 20240701t0000z, pushed and marked good -- the push succeeded \
-                 -- and the store could not be pruned of what it no longer keeps: taking away \
-                 /keys/published/20240601t0000z.gone: permission denied; every later \
-                 publication tries again"
+               -- and the store could not be pruned of what it no longer keeps: taking away \
+               /keys/published/20240601t0000z.gone: permission denied; every later \
+               publication tries again"
             )
         );
     }
@@ -1494,35 +1493,51 @@ mod tests {
     fn one_command_uses_a_store_at_a_time_and_another_is_told_which_lock_holds_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store =
-            super::Store::at(at.clone(), std::time::Duration::ZERO, &Moved::new()).expect("taken");
-        let held = super::Store::at(at.clone(), std::time::Duration::ZERO, &Moved::new())
-            .expect_err("held");
+        let store = super::Store::at(at.clone(), std::time::Duration::ZERO).expect("taken");
+        let held = super::Store::at(at.clone(), std::time::Duration::ZERO).expect_err("held");
         let said = atomos_error::said(held.as_ref());
         assert!(
             said.starts_with(&format!(
                 "{} is held by another command publishing the versions kept in {}, and was not \
-                 let go within 0 seconds",
+               let go within 0 seconds",
                 at.join(super::LOCK).display(),
                 at.display()
             )),
             "{said}"
         );
         // Waited for, and taken once it is let go: let go the moment the
-        // second, having found it held, pauses -- the wait seen by its own
-        // event -- and taken on the next try.
-        let letting_go = crate::material::tests::LettingGo::of(store);
-        let again =
-            super::Store::at(at.clone(), super::LOCK_WAIT, &letting_go).expect("taken once let go");
-        assert_eq!(letting_go.waited(), (1, crate::material::LOCK_POLL));
+        // second, having found it held, waits in flock(2) -- the wait seen
+        // by its own event, as the kernel says it -- and taken then.
+        let (named, name) = std::sync::mpsc::channel();
+        let waiting = {
+            let at = at.clone();
+            std::thread::spawn(move || {
+                named
+                    .send(atomos_testkit::blocked::this_thread())
+                    .expect("the test waits");
+                super::Store::at(at, super::LOCK_WAIT)
+            })
+        };
+        let thread = name.recv().expect("named");
+        assert!(
+            atomos_testkit::blocked::blocked_in(
+                &thread,
+                atomos_testkit::blocked::Call::Flock,
+                super::LOCK_WAIT
+            ),
+            "the second command waits in flock(2)"
+        );
+        drop(store);
+        let again = waiting
+            .join()
+            .expect("the second command ended")
+            .expect("taken once let go");
         drop(again);
-        super::Store::at(at, std::time::Duration::ZERO, &Moved::new())
-            .expect("let go, and taken again");
+        super::Store::at(at, std::time::Duration::ZERO).expect("let go, and taken again");
     }
 
     #[test]
     fn a_manifest_that_cannot_be_kept_before_or_put_in_place_is_said() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let read = |file: &str| std::fs::read_to_string(at.join(file)).expect("there");
@@ -1531,10 +1546,10 @@ mod tests {
         assert!(!at.join(super::BEFORE).exists());
         std::fs::write(at.join(super::MANIFEST), "published").expect("written");
         // A directory nothing is written into: said, nothing changed.
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o500)).expect("locked");
+        atomos_testkit::mode::set(at, 0o500).expect("locked");
         let unkept = super::kept_before(at).err();
         let unput = super::put(at, "planned", true).err();
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
+        atomos_testkit::mode::set(at, 0o700).expect("unlocked");
         let said =
             |error: Option<anyhow::Error>| atomos_error::said(error.expect("refused").as_ref());
         let unkept = said(unkept);
