@@ -79,8 +79,8 @@ impl Converter {
         imp.source_units.replace(by_category(sources));
         imp.target_units.replace(by_category(targets));
         let mut categories: Vec<&'static Category> = units::categories().iter().collect();
-        categories.sort_by_cached_key(|category| {
-            glib::CollationKey::from(translated(category.name).as_str())
+        categories.sort_by(|one, other| {
+            atomos_matching::compare_names(&translated(one.name), &translated(other.name))
         });
         let names: Vec<String> = categories
             .iter()
