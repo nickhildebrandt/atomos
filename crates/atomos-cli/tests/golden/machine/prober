@@ -24,11 +24,11 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 none
 -no-reboot
 -chardev
-file,id=serial,path=<run>/prober.serial.log
+file,id=serial,path=<run>/prober.serial.log,append=on
 -serial
 chardev:serial
 -chardev
-socket,id=monitor,path=prober.qmp.sock,server=on,wait=off
+socket,id=monitor,fd=3,server=on,wait=off
 -mon
 chardev=monitor,mode=control
 -chardev
@@ -64,6 +64,6 @@ name=opt/de.ts13.atomos/clock,file=<run>/clock
 -device
 virtio-serial-pci,addr=0x1e
 -chardev
-socket,id=port0,path=prober.asked.sock,server=on,wait=off
+socket,id=port0,fd=4,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd

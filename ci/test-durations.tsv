@@ -663,3 +663,11 @@ crates/atomos-printd/tests/sending.rs	Duration::from_hours(1)	the service's wait
 crates/atomos-camera/tests/window/capture.rs	Duration::from_millis(2_500)	how long a held recording runs before its counter is read, the subject: past one of the window's ticks a second apart, the counter stands at nought while no frame came
 crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
+crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(50)	the deadline a wait for a session is given, which no session comes up within; the wait is to last it and say none
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(30)	the deadline a wait is given that nothing makes ready before it: the wait is to last it and answer nought
+crates/atomos-syscall/src/process.rs	Duration::from_millis(30)	the deadline a running process's end is waited for to: the wait is to last it and say that it has not ended
+crates/atomos-syscall-process/src/locked.rs	Duration::from_millis(50)	the deadline of a wait for a lock another holds past it: the wait is to last it and say the lock held
+crates/atomos-keyring/src/watch.rs	Duration::from_millis(50)	how far ahead of the wall clock the watch's timer is set: the wait is to last it
+crates/atomos-keyring/src/watch.rs	Duration::from_millis(45)	the least the wait for a timer set 50 ms ahead lasts on the monotonic clock: 50 ms less what the kernel's slewing of the wall clock may take from it, with room
+crates/atomos-qemu/src/serial.rs	Duration::from_millis(30)	the deadline a wait on the log is given that nothing written or said ends before it: the wait is to last it and say the deadline
+crates/atomos-testkit/src/blocked.rs	Duration::from_millis(20)	how long a thread that never waits in the call asked for is looked at: the look is to last it and say no

@@ -18,7 +18,7 @@ the period it does it by:
 
 | Mechanism | Where | Its period | Short |
 | --- | --- | --- | --- |
-| The servers' intermediate, issued at every start, renewed thirty days before it ends | `atomos-keyring` watch | a year; checked every day | an hour; checked every minute, renewed five minutes before |
+| The servers' intermediate, issued at every start, renewed thirty days before it ends | `atomos-keyring` watch | a year; woken at the renewal, a failure tried again every day | an hour; renewed five minutes before, a failure tried again every minute |
 | A server certificate (`issue`), for as long as its intermediate | `atomos-keyring` | as the intermediate | as the intermediate |
 | The root's warning, sixty days before it ends | `atomos-keyring` watch | ten years | never reached: claimed apart (`trust:root_lasts`) |
 | The journal's retention, by the clock as the time service set it (decision 0295) | `journal`, `atomos-time retain-journal` hourly | `retention.security_evidence` days | hours |
@@ -33,8 +33,8 @@ alone: the test fitting puts `systemd.setenv=ATOMOS_PERIODS=short` on the
 command line of a machine under test on the virtual clock, systemd gives
 every unit the variable, and what keeps a period reads it. Nothing in an
 image as built says it. **Built for the keyring**: its intermediate ends an
-hour after it is issued, renewed five minutes before, looked at every minute
-([`atomos-keyring`](../boot/atomos-keyring.md)).
+hour after it is issued, renewed five minutes before, a failure tried again
+every minute ([`atomos-keyring`](../boot/atomos-keyring.md)).
 
 ## What is claimed after
 

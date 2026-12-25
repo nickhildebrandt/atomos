@@ -393,7 +393,7 @@ impl Supervisor {
                 number: WAYLAND_SOCKET_NUMBER,
             },
         ];
-        let process = pidfd_spawn(&self.executed, &arguments, &environment, &descriptors)?;
+        let process = pidfd_spawn(&self.executed, &arguments, &environment, &descriptors, None)?;
         Ok((process, [shell_near, wayland_near]))
     }
 }

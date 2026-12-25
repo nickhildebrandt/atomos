@@ -19,8 +19,10 @@
 //! read with no lift, so the lift is to stand in it. And the tester's
 //! machine, `atomos-cli`'s `testing/qemu.rs`, starts the three programs
 //! §15.9 grants it and no other: each `Command::new` there is called with
-//! one of the constants `atomos-qemu` names them by, `QEMU`, `SWTPM` and
-//! `SWTPM_SETUP`, imported from it.
+//! one of the constants `atomos-qemu` names them by, `SWTPM` and
+//! `SWTPM_SETUP` -- `QEMU` too -- imported from it, and `pidfd_spawn` is
+//! named there only as the first argument of a call of `started`, the
+//! method of `atomos-qemu`'s machine that starts `QEMU` and nothing else.
 //!
 //! A path is read as the file's `use` declarations, `extern crate` renames
 //! and type aliases bring it in -- under another name, in a group, by a
@@ -91,6 +93,13 @@ const MACHINE_PROGRAMS: [&str; 3] = ["QEMU", "SWTPM", "SWTPM_SETUP"];
 /// The function the machine starts them through.
 const START: &str = "std::process::Command::new";
 
+/// The function the machine hands to [`STARTED`], which starts QEMU by it.
+const SPAWN: &str = "atomos_syscall::spawn::pidfd_spawn";
+
+/// The method of `atomos-qemu`'s machine that starts QEMU, and nothing
+/// else, by the function it is handed first.
+const STARTED: &str = "started";
+
 /// A path as its words, each read as the compiler reads it.
 type Words = Vec<String>;
 
@@ -131,6 +140,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
         .collect();
     let own = crate_of(path);
     let started = paths.started(&imports);
+    let handed: BTreeSet<(usize, usize)> = paths.handed.iter().copied().collect();
     let mut findings = Vec::new();
     let mut lines = BTreeSet::new();
     let mut found = |span: Span, message: String| {
@@ -188,6 +198,16 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
                          grants this file: start one of them by the constant {MACHINE_CRATE} \
                          names it by",
                         MACHINE_PROGRAMS.join(", ")
+                    ),
+                );
+            } else if path == MACHINE && row.item == SPAWN && !handed.contains(&place(*span)) {
+                found(
+                    *span,
+                    format!(
+                        "starts a program by {SPAWN} otherwise than handing it to {MACHINE_CRATE}'s \
+                         {STARTED}, which starts QEMU by it: the three \u{a7}15.9 grants this file \
+                         are QEMU so, and {} by {START} and their constants",
+                        MACHINE_PROGRAMS[1..].join(" and ")
                     ),
                 );
             }
@@ -480,6 +500,9 @@ struct Paths {
     /// Each call of a path with a path as its first argument: the place of
     /// the function's first word, and the argument's words.
     calls: Vec<((usize, usize), Words)>,
+    /// The place of each path's first word that is the first argument of a
+    /// call of the method [`STARTED`].
+    handed: Vec<(usize, usize)>,
 }
 
 impl Paths {
@@ -719,6 +742,16 @@ impl<'ast> Visit<'ast> for Paths {
             ));
         }
         visit::visit_expr_call(self, call);
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        if call.method == STARTED
+            && let Some(syn::Expr::Path(argument)) = call.args.first()
+            && let Some(first) = argument.path.segments.first()
+        {
+            self.handed.push(place(first.ident.span()));
+        }
+        visit::visit_expr_method_call(self, call);
     }
 }
 

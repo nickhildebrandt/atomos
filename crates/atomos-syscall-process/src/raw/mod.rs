@@ -120,6 +120,10 @@ unsafe impl Zeroable for libc::siginfo_t {}
 // SAFETY: SC-4 -- as above, two `timeval`s of integers and fourteen
 // `long`s, read only after `wait4` wrote them.
 unsafe impl Zeroable for libc::rusage {}
+// SAFETY: SC-4 -- as above, integers and a union of an integer and a
+// pointer, null when zero, which `timer_create` reads with
+// `SIGEV_THREAD_ID` as the thread's ID set before the call.
+unsafe impl Zeroable for libc::sigevent {}
 
 #[cfg(test)]
 mod tests {
@@ -360,6 +364,28 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // a lock waited for until a deadline (CONTRIBUTING §5d rule 42,
+            // roadmap M0.186): `flock(2)` made once, ended by a timer of the
+            // waiting thread's own -- its thread's ID, the timer made with
+            // its event zeroed, armed and deleted -- whose signal a handler
+            // that does nothing catches without `SA_RESTART`, unblocked in
+            // that thread for the wait: the set and the mask before, and the
+            // mask set again.
+            "flock",
+            "gettid",
+            "Zeroable for sigevent",
+            "timer_create",
+            "timer_settime",
+            "timer_delete",
+            "sigaction for interrupting",
+            "sigaddset for thread_mask",
+            "pthread_sigmask for thread_mask",
+            "pthread_sigmask for set_thread_mask",
+            // the directory a child of `pidfd_spawn` works in, recorded as
+            // the first of its actions (decision 0139): QEMU started in its
+            // machine's directory with exactly the descriptors it is handed
+            // (roadmap M0.186).
+            "posix_spawn_file_actions_addchdir_np",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

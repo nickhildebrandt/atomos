@@ -182,23 +182,33 @@ pub fn pidfd_open(pid: Pid, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
 
 /// Whether the process a descriptor names has ended, reaped or not: a
 /// pidfd is ready to read once it has (`pidfd_open(2)`), asked without
-/// waiting. A process a check found in its place is only still there where
-/// it has not: R22.35 asks it after the check.
+/// waiting -- [`pidfd_ended_by`] now. A process a check found in its place
+/// is only still there where it has not: R22.35 asks it after the check.
 ///
 /// # Errors
 ///
 /// What the kernel answered to `ppoll(2)`, which it answers for no
 /// descriptor of a pidfd.
 pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
-    let now = crate::time::Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
+    pidfd_ended_by(process, std::time::Instant::now())
+}
+
+/// Whether the process a descriptor names ended by `deadline`, reaped or
+/// not: the wait blocks until its pidfd is ready to read, the kernel's word
+/// that it ended (`pidfd_open(2)`), or until `deadline` -- never a look
+/// again after a pause. A signal handled meanwhile ends no wait early
+/// ([`crate::event::poll_until`]).
+///
+/// # Errors
+///
+/// What the kernel answered to `ppoll(2)` but [`Errno::INTR`]: it answers
+/// none for a pidfd.
+pub fn pidfd_ended_by(process: impl AsFd, deadline: std::time::Instant) -> Result<bool, Errno> {
     let mut asked = [crate::event::PollFd::new(
         &process,
         crate::event::PollFlags::IN,
     )];
-    crate::event::poll(&mut asked, Some(&now)).map(|ready| ready > 0)
+    crate::event::poll_until(&mut asked, Some(deadline)).map(|ready| ready > 0)
 }
 
 /// `getpid(2)`: this process's ID.
@@ -623,8 +633,8 @@ mod tests {
 
     use super::{
         ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Scheduling, SchedulingPolicy, Signal,
-        SignalSet, pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity,
-        sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
+        SignalSet, pidfd_ended, pidfd_ended_by, sched_getaffinity, sched_getscheduler,
+        sched_setaffinity, sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
     };
     use crate::fs::Mode;
     use crate::raw::process::forked;
@@ -828,7 +838,7 @@ mod tests {
     )]
     fn a_child_is_waited_for_by_its_pidfd_however_it_ended() {
         let exited =
-            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 7"], &[], &[]).expect("started");
+            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 7"], &[], &[], None).expect("started");
         assert_eq!(
             waitid_pidfd(&exited, WaitIdOptions::EXITED),
             Ok(Some(ChildStatus::Exited(7)))
@@ -838,7 +848,8 @@ mod tests {
             waitid_pidfd(&exited, WaitIdOptions::EXITED),
             Err(Errno::CHILD)
         );
-        let waiting = pidfd_spawn(c"/bin/sleep", &[c"sleep", c"60"], &[], &[]).expect("started");
+        let waiting =
+            pidfd_spawn(c"/bin/sleep", &[c"sleep", c"60"], &[], &[], None).expect("started");
         assert_eq!(
             waitid_pidfd(&waiting, WaitIdOptions::EXITED | WaitIdOptions::NOHANG),
             Ok(None)
@@ -856,8 +867,14 @@ mod tests {
         reason = "pidfd_spawn, whose children this test waits for (ci/owners.tsv)"
     )]
     fn a_stopped_child_is_seen_by_its_pidfd_and_left_for_its_reaper() {
-        let stopping =
-            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"kill -STOP $$"], &[], &[]).expect("started");
+        let stopping = pidfd_spawn(
+            c"/bin/sh",
+            &[c"sh", c"-c", c"kill -STOP $$"],
+            &[],
+            &[],
+            None,
+        )
+        .expect("started");
         // Only looked at: the stop is said again, and the child has not
         // ended for a wait for its end. Read before the child is killed, so
         // that a failed assertion leaves no stopped process behind; the
@@ -880,7 +897,7 @@ mod tests {
         // A child that ends without stopping: said as no stop, and its end
         // is still its reaper's to take.
         let ending =
-            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 5"], &[], &[]).expect("started");
+            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 5"], &[], &[], None).expect("started");
         assert_eq!(
             watched(ending.as_fd(), Timeout::Start, || waitid_pidfd_stopped(
                 &ending
@@ -1064,6 +1081,9 @@ mod tests {
         assert_eq!(status, 0);
     }
 
+    /// State transition, oracle `pidfd_open(2)`: running -- a bound passes
+    /// and it has not ended --, ended and not reaped -- the wait woken by
+    /// the end, long before its bound --, reaped -- ended still.
     #[test]
     fn a_process_s_end_is_seen_through_its_pidfd_before_it_is_reaped() {
         let mut child = atomos_testkit::run::command("sleep")
@@ -1073,24 +1093,25 @@ mod tests {
         let pid = Pid::from_child(child.id()).expect("a child's ID");
         let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
         assert_eq!(pidfd_ended(&process), Ok(false), "a running process");
+        let short = std::time::Duration::from_millis(30);
+        let began = std::time::Instant::now();
+        assert_eq!(
+            pidfd_ended_by(&process, began + short),
+            Ok(false),
+            "a running process, waited for to the bound"
+        );
+        assert!(began.elapsed() >= short, "{:?}", began.elapsed());
         child.kill().expect("killed");
         // Ended, and not yet reaped: the kernel still has it, as a zombie,
-        // and says so by the pidfd ready to read -- waited for a minute at
-        // most, as this crate cannot reach atomos-testkit's categories,
-        // which depend on it (§5d rule 35).
-        let minute = crate::time::Timespec {
-            tv_sec: 60,
-            tv_nsec: 0,
-        };
-        let ready = crate::event::poll(
-            &mut [crate::event::PollFd::new(
-                &process,
-                crate::event::PollFlags::IN,
-            )],
-            Some(&minute),
-        )
-        .expect("its end waited for");
-        assert_eq!(ready, 1, "the end is seen");
+        // and says so by the pidfd ready to read.
+        let bound = Timeout::Answer.duration();
+        let began = std::time::Instant::now();
+        assert_eq!(
+            pidfd_ended_by(&process, began + bound),
+            Ok(true),
+            "the end is seen"
+        );
+        assert!(began.elapsed() < bound, "woken by the end, not the bound");
         assert_eq!(pidfd_ended(&process), Ok(true), "an ended process");
         child.wait().expect("reaped");
         assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");

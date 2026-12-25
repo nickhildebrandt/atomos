@@ -85,7 +85,7 @@
 //! running in their groups, but their input is closed, and a write of
 //! theirs to an output nobody reads ends them with `SIGPIPE`.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{PipeReader, PipeWriter, Write};
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
@@ -581,19 +581,46 @@ pub fn cleared(program: impl AsRef<OsStr>) -> Command {
     cleared
 }
 
-/// `command` given its buses, before what its test names: those of this
-/// process where the testkit gave them ([`bus::GIVEN`]), and
-/// [`bus::CLOSED`] in their place where it did not, whatever this process's
-/// environment says.
+/// `command` given its buses, before what its test names ([`its_buses`]).
 fn given_its_buses(command: &mut Command) {
+    command.envs(its_buses());
+}
+
+/// The variables a program the testkit starts is given over the test
+/// process's environment: its buses, those of this process where the
+/// testkit gave them ([`bus::GIVEN`]), and [`bus::CLOSED`] in their place
+/// where it did not, whatever this process's environment says; and the
+/// mark that it gave them.
+fn its_buses() -> [(&'static str, OsString); 3] {
     let given = std::env::var_os(bus::GIVEN).is_some();
-    for variable in [bus::SYSTEM_BUS, bus::SESSION_BUS] {
-        match std::env::var_os(variable) {
-            Some(address) if given => command.env(variable, address),
-            _ => command.env(variable, bus::CLOSED),
-        };
-    }
-    command.env(bus::GIVEN, "1");
+    let bus = |variable| match std::env::var_os(variable) {
+        Some(address) if given => address,
+        _ => OsString::from(bus::CLOSED),
+    };
+    [
+        (bus::SYSTEM_BUS, bus(bus::SYSTEM_BUS)),
+        (bus::SESSION_BUS, bus(bus::SESSION_BUS)),
+        (bus::GIVEN, OsString::from("1")),
+    ]
+}
+
+/// The environment [`command`] gives a program, whole: the test process's,
+/// its buses as [`command`] gives them -- for the one program the testkit
+/// starts otherwise than by a `Command`, QEMU, which
+/// `atomos_qemu::machine::Machine::started` starts with exactly the
+/// descriptors it is handed.
+#[must_use]
+pub fn environment() -> Vec<(OsString, OsString)> {
+    let buses = its_buses();
+    let mut environment: Vec<(OsString, OsString)> = std::env::vars_os()
+        .filter(|(name, _)| !buses.iter().any(|(bus, _)| name == bus))
+        .collect();
+    environment.extend(
+        buses
+            .into_iter()
+            .map(|(name, value)| (OsString::from(name), value)),
+    );
+    environment
 }
 
 /// A program a test keeps running beside it while it runs -- a server it
@@ -1038,8 +1065,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Accounting, Error, Heard, Kept, Overrun, Run, ceiling, cleared, ended, ended_within,
-        orphanless, stat_field, test_started, waited_for_a_processor,
+        Accounting, Error, Heard, Kept, Overrun, Run, ceiling, cleared, command, ended,
+        ended_within, orphanless, stat_field, test_started, waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1103,6 +1130,31 @@ mod tests {
                 "NAMED=by the test".to_owned(),
             ]
         );
+    }
+
+    /// Equivalence partitioning of a program's environment by how it is
+    /// started, oracle `env(1)` under `command`: the environment handed to a
+    /// program started otherwise is the one `command` gives, variable for
+    /// variable -- the test process's, its buses as the testkit gives them.
+    #[test]
+    fn the_environment_handed_whole_is_the_one_a_command_gives() {
+        let out = command("/usr/bin/env")
+            .arg("-0")
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(out.status.success(), "{out:?}");
+        let mut given: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect();
+        given.sort();
+        let mut handed: Vec<String> = super::environment()
+            .into_iter()
+            .map(|(name, value)| format!("{}={}", name.to_string_lossy(), value.to_string_lossy()))
+            .collect();
+        handed.sort();
+        assert_eq!(handed, given);
+        assert!(handed.contains(&format!("{}=1", bus::GIVEN)), "{handed:?}");
     }
 
     #[test]
@@ -1541,6 +1593,7 @@ mod tests {
             &[c"sh", c"-c", c"kill -STOP $$"],
             &[],
             &[],
+            None,
         )
         .expect("started");
         let stopped = super::watched(child.as_fd(), Timeout::Start, || {
@@ -1571,7 +1624,7 @@ mod tests {
         // Never stops: without the watchdog the wait for its stop would
         // last its ten minutes.
         let child =
-            atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[])
+            atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[], None)
                 .expect("started");
         let started = Instant::now();
         let stopped = super::watched_for(child.as_fd(), Duration::from_millis(100), || {

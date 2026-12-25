@@ -77,3 +77,14 @@ every wired segment the image is on: such a wire is a switch of two ports,
 `wire.<index>`, each card a datagram port of it as on a shared segment.
 What a guest sees does not change: a card and its link, carrying the same
 frames.
+
+Every socket QEMU serves -- QMP's, the serial line's where a test types at
+it, a wire's end that listens, a port's -- is no longer made by QEMU: it
+is bound and listening at its name before QEMU starts and handed to it as
+a descriptor, told by its number, `fd=3` and on in the order the machine
+is told (`atomos_qemu::machine::Machine::served`), and for a wire's end
+`addr.type=fd,addr.str=<n>`. So each is connected to at once, and nothing
+waits for QEMU to listen. The serial line's log, made empty before QEMU
+starts, is appended to (`append=on`, `logappend=on`) rather than cut by
+QEMU, so that what follows it reads on from where it was. What a guest
+sees does not change.

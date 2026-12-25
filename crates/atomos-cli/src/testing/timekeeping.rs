@@ -15,22 +15,21 @@
 //! says: a numbered question, and a line answered under its number, the
 //! nanoseconds since the Unix epoch -- or `!` and why there is no time to
 //! answer. Each answer is read when it is asked, as the machine's clock is a
-//! moment later something else.
+//! moment later something else. The port's socket listens from before the
+//! prober's QEMU starts, made and handed to it
+//! ([`atomos_qemu::machine::Machine::started`]): it is connected to at once,
+//! and the first question waits in it until QEMU, once it is up, reads it.
 
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::SystemTime;
 
 use anyhow::{Context as _, Error};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::monitor;
 use atomos_test_world::clock::serve;
-
-/// How long the prober's QEMU is given to listen on the port's socket once
-/// it was started.
-const LISTENING: Duration = Duration::from_secs(30);
 
 /// The world's clock answered on `port`, the socket of the prober's port in
 /// `directory`, the run's, from a thread of its own until the prober's QEMU
@@ -67,7 +66,10 @@ pub(super) fn answering(directory: &Path, port: PathBuf, machine: PathBuf) -> Re
             };
             world(SystemTime::now(), behind)
         };
-        let ended = listened(&opened, &port, Instant::now() + LISTENING)
+        let ended = opened
+            .address(&port)
+            .map_err(std::io::Error::from)
+            .and_then(UnixStream::connect)
             .and_then(|stream| serve(BufReader::new(stream.try_clone()?), stream, now));
         if let Err(error) = ended {
             let _ = std::fs::write(
@@ -101,42 +103,17 @@ fn world(host: SystemTime, behind: Option<i64>) -> Result<u128, String> {
         })
 }
 
-/// The prober's port at `socket` in `directory`, connected to once its QEMU
-/// listens -- tried until `until`.
-fn listened(
-    directory: &Directory,
-    socket: &Path,
-    until: Instant,
-) -> Result<UnixStream, std::io::Error> {
-    let address = directory.address(socket).map_err(std::io::Error::from)?;
-    loop {
-        match UnixStream::connect(&address) {
-            Ok(stream) => return Ok(stream),
-            Err(error) if Instant::now() >= until => return Err(error),
-            Err(_) => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the port until the prober's QEMU listens on it; the event \
-                              would be QEMU's own word that it is up, its parent's exit under \
-                              -daemonize once its character devices listen"
-                )]
-                std::thread::sleep(Duration::from_millis(100));
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
-    use std::time::{Duration, Instant, SystemTime};
+    use std::time::{Duration, SystemTime};
 
     use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_test_world::clock;
 
-    use super::{listened, world};
+    use super::world;
 
     #[test]
     fn the_world_s_time_is_the_host_s_less_how_far_the_machine_is_behind() {
@@ -156,46 +133,6 @@ mod tests {
         assert_eq!(
             world(SystemTime::UNIX_EPOCH, Some(1)),
             Err("the machine's clock, 1000000 ns behind the host's, is before 1970".to_owned())
-        );
-    }
-
-    #[test]
-    fn the_port_is_connected_to_once_its_qemu_listens() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let socket = directory.path().join("prober.clock.sock");
-        let listener = UnixListener::bind(&socket).expect("bound");
-        let opened = atomos_qemu::directory::Directory::open(directory.path()).expect("opened");
-        assert!(listened(&opened, &socket, Instant::now()).is_ok());
-        // A port listened on only a moment after it is first tried: tried
-        // again until it is.
-        let later = directory.path().join("later.clock.sock");
-        let listening = {
-            let later = later.clone();
-            std::thread::spawn(move || {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): a first refused try of `listened` before the \
-                              port listens; the event would be that refused try, which `listened` \
-                              reports to no one"
-                )]
-                std::thread::sleep(Duration::from_millis(250));
-                UnixListener::bind(&later).expect("bound")
-            })
-        };
-        let until = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-        assert!(listened(&opened, &later, until).is_ok());
-        drop(listening.join().expect("the listener"));
-        // A port nobody listens on is given up on when its time is up.
-        drop(listener);
-        std::fs::remove_file(&socket).expect("removed");
-        assert!(listened(&opened, &socket, Instant::now()).is_err());
-        assert!(
-            listened(
-                &opened,
-                std::path::Path::new("/elsewhere/clock.sock"),
-                Instant::now()
-            )
-            .is_err()
         );
     }
 
@@ -332,6 +269,34 @@ mod tests {
         let written = std::fs::read_to_string(&log).expect("written");
         assert!(
             written.starts_with("the world's clock is not answered: "),
+            "{written}"
+        );
+    }
+
+    /// Fault injection: a port nothing serves -- its QEMU never started, or
+    /// gone -- is given up on at its first try, which is the only one, and
+    /// why is written beside it.
+    #[test]
+    fn a_port_nothing_serves_is_given_up_on_at_once_and_why_written_beside_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let port = directory.path().join("prober.clock.sock");
+        super::answering(directory.path(), port, "/elsewhere/image.qmp.sock".into())
+            .expect("answering on the port");
+        let log = directory.path().join("prober.clock.log");
+        let said = |log: &std::path::Path| {
+            std::fs::read_to_string(log)
+                .is_ok_and(|written| written.starts_with("the world's clock is not answered: "))
+        };
+        let _ = atomos_testkit::watched::until(
+            directory.path(),
+            WatchFlags::CLOSE_WRITE,
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+            || said(&log),
+        );
+        let written = std::fs::read_to_string(&log).expect("written");
+        assert!(
+            written.starts_with("the world's clock is not answered: ")
+                && written.contains("No such file"),
             "{written}"
         );
     }

@@ -122,7 +122,7 @@ pub(crate) fn started_as_a_component(
         },
     ];
     descriptors.extend(socket.map(|source| Descriptor { source, number: 3 }));
-    pidfd_spawn(&program, &argv, &environment, &descriptors)
+    pidfd_spawn(&program, &argv, &environment, &descriptors, None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
