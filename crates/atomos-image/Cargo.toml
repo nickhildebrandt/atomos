@@ -25,9 +25,6 @@ atomos-init = { workspace = true }
 # verity partition's root hash and salt, as the kernel command line writes
 # them.
 hex = { workspace = true }
-# A dlopen note's description, a JSON array (UAPI.12), read by the JSON
-# reader every crate of atomos reads JSON with.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 # libzstd, linked rather than invoked (decision 0008) -- Debian's, dynamically,
 # found by pkg-config (decision 0039). Default features off: the ones we drop

@@ -83,7 +83,7 @@ the order a caller shows them:
    built in. The environment is the only root the compile ever saw, so a
    library of the machine that builds cannot be linked; a program that
    names one the environment lacks is refused all the same. The search is
-   glibc's, read by atomos's one ELF reader (`atomos_image::elf`): the
+   glibc's, read by atomos's one ELF reader (`atomos_elf`): the
    libraries already loaded, the `DT_RPATH` of every object above (where
    the asking one has no `DT_RUNPATH`), its own `DT_RUNPATH` with
    `$ORIGIN` its directory, then glibc's trusted directories in glibc's

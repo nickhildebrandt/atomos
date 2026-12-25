@@ -2,7 +2,10 @@
 
 //! The one reader of ELF files atomos has: what a program or a library
 //! asks of the dynamic loader, as its headers say it (the System V gABI,
-//! its x86-64 supplement, and the extensions glibc's loader reads).
+//! its x86-64 supplement, and the extensions glibc's loader reads), and
+//! what an object's sections hold. A leaf every crate may reach, the
+//! build, the kernel's modules and the CI's driver alike (CONTRIBUTING
+//! §5), so that no second reader of ELF is ever written.
 //!
 //! Every program atomos puts into an image is linked dynamically (decision
 //! 0039), and what it needs comes from the image itself; `atomos-init`,
@@ -22,12 +25,6 @@
 //!   takes, each with its version, and the versions it defines and
 //!   requires -- and whether it takes `dlopen` at all
 //!   ([`Symbols::opens_libraries`]);
-//! - [`measured`]: asked of one program apart, whether it keeps LLVM's
-//!   coverage counters, which its section headers say: a program built for
-//!   measuring does, and an image whose `atomos-init` does is a measured
-//!   image (roadmap M0.101). One built to ship never does. Nothing else
-//!   here reads a section header: the loader uses none, and a library out
-//!   of a package is read as the loader reads it;
 //! - [`hardening`]: how it was linked to be hard to exploit -- RELRO,
 //!   `BIND_NOW`, position independence, a stack that is not executable,
 //!   and CET's indirect branch tracking and shadow stack --, as its program
@@ -35,24 +32,67 @@
 //!   what the recipe's build profile asks of the compiler and the linker
 //!   (decision 0300), read back from what they made.
 //!
+//! Each of those reads the file as the loader does, through its segments,
+//! and never through a section header: the loader uses none, and a library
+//! out of a package is read as the loader reads it. Two questions only a
+//! section answers, through the section headers:
+//!
+//! - [`section()`]: the bytes of a section by its name, of a relocatable
+//!   object as much as of a program or a library -- a kernel module's
+//!   `.modinfo`, which says what the module needs (roadmap M15.71);
+//! - [`measured`]: asked of one program apart, whether it keeps LLVM's
+//!   coverage counters: a program built for measuring does, and an image
+//!   whose `atomos-init` does is a measured image (roadmap M0.101). One
+//!   built to ship never does.
+//!
 //! No other reader of ELF is written, and no `readelf` is asked
 //! (CONTRIBUTING §3): a question about a binary is a function here.
 //!
 //! A parser of somebody's bytes -- a library out of a recipe or a
-//! package -- and so pure functions that refuse every way of running out of
-//! them.
+//! package, a module out of a kernel's build -- and so pure functions that
+//! refuse every way of running out of them.
+//!
+//! ```
+//! # fn main() -> Result<(), atomos_elf::Error> {
+//! // A program for x86-64 that names its loader and needs the C library,
+//! // as a test makes one.
+//! let mut program = atomos_testkit::elf::Builder::new();
+//! program
+//!     .file_type(2)
+//!     .interpreter("/lib64/ld-linux-x86-64.so.2")
+//!     .named(1, "libc.so.6");
+//! let object = atomos_elf::read(&program.bytes())?;
+//! assert_eq!(object.interpreter.as_deref(), Some("/lib64/ld-linux-x86-64.so.2"));
+//! assert_eq!(object.needed, ["libc.so.6"]);
+//!
+//! // A kernel module's object, read for its `.modinfo`.
+//! let mut module = atomos_testkit::elf::Builder::relocatable();
+//! module.section(
+//!     ".modinfo",
+//!     atomos_testkit::elf::SHT_PROGBITS,
+//!     b"name=bridge\0depends=stp,llc\0",
+//! );
+//! let module = module.bytes();
+//! let modinfo = atomos_elf::section(&module, b".modinfo")?;
+//! assert_eq!(modinfo, Some(&b"name=bridge\0depends=stp,llc\0"[..]));
+//! # Ok(())
+//! # }
+//! ```
+
+#![forbid(unsafe_code)]
 
 pub mod dlopen;
 mod dynamic;
 mod note;
 mod search;
+mod section;
 mod symbols;
 
 use dlopen::{Dlopen, Malformed};
 use dynamic::{
     DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, Dynamic, Header,
     PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, slice,
-    u16_at, u32_at, u64_at,
+    u16_at, u32_at,
 };
 
 pub use search::{Closure, Loaded, Loader, Unmet, closure};
@@ -102,7 +142,11 @@ pub enum Error {
     /// An object file or a core dump.
     #[error("it is not a program: an object file, or a core dump")]
     NotProgram,
-    /// The file header is cut short.
+    /// A core dump, or a file of another type ([`section()`]).
+    #[error("it is not an object file, a program or a library: a core dump, or of another type")]
+    NotObject,
+    /// The file is shorter than its file header's 64 bytes, whatever the
+    /// class or machine of what it holds of one.
     #[error("its header stops in the middle")]
     HeaderCut,
     /// A binary for another machine.
@@ -138,15 +182,22 @@ pub enum Error {
     /// that is not a file's name.
     #[error("a library it needs, its own name or a directory it searches is not named properly")]
     LibraryUnnamed,
-    /// The section headers point past the file ([`measured`]).
+    /// The section headers point past the file ([`section()`],
+    /// [`measured`]).
     #[error("its section headers are outside the file")]
     SectionsOutside,
-    /// The names of its sections point past the file ([`measured`]).
+    /// The names of its sections point past the file ([`section()`],
+    /// [`measured`]).
     #[error("the names of its sections are outside the file")]
     SectionNamesOutside,
-    /// Section headers of another size than ELF64's ([`measured`]).
+    /// Section headers of another size than ELF64's ([`section()`],
+    /// [`measured`]).
     #[error("its section headers are not 64 bytes each")]
     SectionHeaderSize,
+    /// The section asked for says its bytes lie past the file
+    /// ([`section()`]).
+    #[error("the section asked for is outside the file")]
+    SectionOutside,
     /// The property note points past the file ([`hardening`]).
     #[error("its property note is outside the file")]
     PropertiesOutside,
@@ -246,34 +297,47 @@ const GNU_PROPERTY_X86_FEATURE_1_AND: u32 = 0xc000_0002;
 const GNU_PROPERTY_X86_FEATURE_1_IBT: u32 = 0x1;
 const GNU_PROPERTY_X86_FEATURE_1_SHSTK: u32 = 0x2;
 
-/// Whether `binary` is ELF64, little-endian, for x86-64, and a program or
-/// a shared library -- what the loader loads.
+/// The file types (`e_type`): a relocatable object, as a compiler or the
+/// kernel's build leaves one -- a kernel module among them --, a program
+/// linked at a fixed address, and a shared object, which a program linked
+/// `-pie` is too.
+const ET_REL: u16 = 1;
+const ET_EXEC: u16 = 2;
+const ET_DYN: u16 = 3;
+
+/// The size of ELF64's file header (`sizeof (Elf64_Ehdr)`).
+const HEADER: usize = 64;
+
+/// Whether `binary` is ELF64, little-endian, for x86-64, and of one of
+/// the file types `kinds`.
 ///
 /// # Errors
 ///
-/// [`Error`]: what it is instead.
-fn identified(binary: &[u8]) -> Result<(), Error> {
+/// [`Error`]: what it is instead; `other` where it is of another type.
+fn identified(binary: &[u8], kinds: &[u16], other: Error) -> Result<(), Error> {
     let magic = binary.get(..4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
         return Err(Error::NotElf);
     }
-    if binary.get(4) != Some(&2) {
+    // A file shorter than the header is a header cut short, whatever its
+    // class or machine says, never one the loader's search would pass by
+    // ([`Error::foreign`]): glibc's `open_verify` refuses a file shorter
+    // than its `Ehdr` before it reads a field of it, and the load fails.
+    let header = binary.get(..HEADER).ok_or(Error::HeaderCut)?;
+    if header.get(4) != Some(&2) {
         return Err(Error::Not64Bit);
     }
-    if binary.get(5) != Some(&1) {
+    if header.get(5) != Some(&1) {
         return Err(Error::BigEndian);
     }
-    match u16_at(binary, 0x10) {
-        // A position-independent program and a shared library are both of
-        // the second kind; an object file or a core is neither.
-        Some(2 | 3) => {}
-        Some(_) => return Err(Error::NotProgram),
-        None => return Err(Error::HeaderCut),
+    if !u16_at(header, 0x10).is_some_and(|kind| kinds.contains(&kind)) {
+        return Err(other);
     }
-    if u16_at(binary, 0x12) != Some(62) {
-        return Err(Error::NotX86_64);
+    if u16_at(header, 0x12) == Some(62) {
+        Ok(())
+    } else {
+        Err(Error::NotX86_64)
     }
-    Ok(())
 }
 
 /// Whether a name is a file's: not empty, and no `/` in it.
@@ -288,7 +352,10 @@ fn a_file_name(name: &str) -> bool {
 ///
 /// [`Error`]: what is wrong with it, for a message that names the file.
 pub fn read(binary: &[u8]) -> Result<Object, Error> {
-    identified(binary)?;
+    // What the loader loads: a program, and a shared library, which a
+    // position-independent program is too; neither an object file nor a
+    // core dump.
+    identified(binary, &[ET_EXEC, ET_DYN], Error::NotProgram)?;
     let headers = program_headers(binary)?;
     let interpreter = headers
         .iter()
@@ -400,9 +467,31 @@ pub fn symbols(binary: &[u8]) -> Result<Symbols, Error> {
 /// [`Error::SectionNamesOutside`] for section headers that cannot be read.
 pub fn measured(binary: &[u8]) -> Result<bool, Error> {
     read(binary)?;
-    Ok(sections(binary)?
+    Ok(section::sections(binary)?
         .iter()
-        .any(|name| name.as_slice() == COUNTERS.as_bytes()))
+        .any(|each| each.name == COUNTERS.as_bytes()))
+}
+
+/// The bytes of the section named `name` of `binary` -- a relocatable
+/// object, a program or a library for this machine --, as its section
+/// headers say them: the first section of that name that holds bytes in
+/// the file, one of `SHT_NOBITS` passed by; `None` where it has none, and
+/// where it has no section headers or no table of their names.
+///
+/// # Errors
+///
+/// As [`read`] for what is no ELF64 file for x86-64, and
+/// [`Error::NotObject`] for a core dump or a file of no type;
+/// [`Error::SectionsOutside`], [`Error::SectionHeaderSize`] or
+/// [`Error::SectionNamesOutside`] for section headers that cannot be read,
+/// and [`Error::SectionOutside`] for the section's bytes past the file.
+pub fn section<'a>(binary: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, Error> {
+    identified(binary, &[ET_REL, ET_EXEC, ET_DYN], Error::NotObject)?;
+    section::sections(binary)?
+        .iter()
+        .find(|each| each.name == name && each.kind != section::SHT_NOBITS)
+        .map(|found| slice(binary, found.offset, found.size).ok_or(Error::SectionOutside))
+        .transpose()
 }
 
 /// How `binary`, a program or a library [`read`] reads, was linked to be
@@ -432,7 +521,7 @@ pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
         .transpose()?
         .unwrap_or(0);
     Ok(Hardening {
-        position_independent: u16_at(binary, 0x10) == Some(3),
+        position_independent: u16_at(binary, 0x10) == Some(ET_DYN),
         relro: headers.iter().any(|header| header.kind == PT_GNU_RELRO),
         bind_now: bind_now || flags & DF_BIND_NOW != 0 || flags_1 & DF_1_NOW != 0,
         // The last stack header, as the kernel's loader and glibc's each
@@ -488,110 +577,6 @@ fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
     Ok(features)
 }
 
-/// The name of every section, as the table of section names says it: none
-/// for a binary that has no section headers, as a stripped-down one may not.
-/// Where the file header cannot hold their count or the table's index --
-/// 0xff00 sections and more -- the first section's header holds each, as
-/// the System V ABI has it.
-///
-/// # Errors
-///
-/// [`Error::SectionsOutside`] for headers past the file,
-/// [`Error::SectionHeaderSize`] for headers of another size than ELF64's,
-/// and [`Error::SectionNamesOutside`] for a table of names, or a name, past
-/// its section.
-fn sections(binary: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
-    let offset = u64_at(binary, 0x28).ok_or(Error::HeaderCut)?;
-    let size = u64::from(u16_at(binary, 0x3a).ok_or(Error::HeaderCut)?);
-    let mut count = u64::from(u16_at(binary, 0x3c).ok_or(Error::HeaderCut)?);
-    let mut names_index = u32::from(u16_at(binary, 0x3e).ok_or(Error::HeaderCut)?);
-    if offset == 0 {
-        return Ok(Vec::new());
-    }
-    // Every header ELF64's size: of none, a count from the first one's
-    // would be read again and again at one place.
-    if size != 64 {
-        return Err(Error::SectionHeaderSize);
-    }
-    let first = section_header(binary, offset, size, 0)?;
-    if count == 0 {
-        count = first.size;
-    }
-    if names_index == SHN_XINDEX {
-        names_index = first.link;
-    }
-    // Sections without a table of their names (SHN_UNDEF): none is named
-    // anything, LLVM's counters' section neither.
-    if names_index == 0 {
-        return Ok(Vec::new());
-    }
-    let headers = (0..count)
-        .map(|index| section_header(binary, offset, size, index))
-        .collect::<Result<Vec<SectionHeader>, Error>>()?;
-    let names = usize::try_from(names_index)
-        .ok()
-        .and_then(|index| headers.get(index))
-        .and_then(|header| slice(binary, header.offset, header.size))
-        .ok_or(Error::SectionNamesOutside)?;
-    headers
-        .iter()
-        .map(|header| {
-            let start = usize::try_from(header.name)
-                .ok()
-                .filter(|start| *start < names.len())
-                .ok_or(Error::SectionNamesOutside)?;
-            Ok(names[start..]
-                .split(|byte| *byte == 0)
-                .next()
-                .unwrap_or_default()
-                .to_vec())
-        })
-        .collect()
-}
-
-/// The file header's index of the table of section names that says the
-/// first section's header holds it instead.
-const SHN_XINDEX: u32 = 0xffff;
-
-/// A section header: its name, as an offset into the table of names, where
-/// in the file the section lies and how long it is, and the field another
-/// section is named by.
-struct SectionHeader {
-    name: u32,
-    offset: u64,
-    size: u64,
-    link: u32,
-}
-
-/// The section header at `index` of the table at `offset`, each `size`
-/// bytes.
-///
-/// # Errors
-///
-/// [`Error::SectionsOutside`]: it lies past the file.
-fn section_header(
-    binary: &[u8],
-    offset: u64,
-    size: u64,
-    index: u64,
-) -> Result<SectionHeader, Error> {
-    let outside = Error::SectionsOutside;
-    let at = index
-        .checked_mul(size)
-        .and_then(|from| offset.checked_add(from))
-        .and_then(|at| usize::try_from(at).ok())
-        .ok_or(outside)?;
-    let header = binary
-        .get(at..at.checked_add(64).ok_or(outside)?)
-        .ok_or(outside)?;
-    Ok(SectionHeader {
-        name: u32_at(header, 0).ok_or(outside)?,
-        offset: u64_at(header, 24).ok_or(outside)?,
-        size: u64_at(header, 32).ok_or(outside)?,
-        link: u32_at(header, 40).ok_or(outside)?,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_testkit::elf::Builder;
@@ -601,81 +586,78 @@ mod tests {
         COUNTERS, Error, Hardening, Object, Symbols, dlopen, hardening, measured, read, symbols,
     };
 
-    /// A minimal ELF program: the header, the program headers given, and
-    /// then `tail` at offset 0x200.
-    fn elf(headers: &[(u32, u64, u64, u64)], tail: &[u8]) -> Vec<u8> {
-        let mut out = vec![0u8; 0x200];
-        out[..4].copy_from_slice(b"\x7fELF");
-        out[4] = 2;
-        out[5] = 1;
-        out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
-        out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-        out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-        out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
-        out[0x38..0x3a].copy_from_slice(&u16::try_from(headers.len()).unwrap_or(0).to_le_bytes());
-        for (index, (kind, offset, address, size)) in headers.iter().enumerate() {
-            let at = 0x40 + index * 56;
-            out[at..at + 4].copy_from_slice(&kind.to_le_bytes());
-            out[at + 8..at + 16].copy_from_slice(&offset.to_le_bytes());
-            out[at + 16..at + 24].copy_from_slice(&address.to_le_bytes());
-            out[at + 32..at + 40].copy_from_slice(&size.to_le_bytes());
-            // ELF64's property notes are aligned to eight bytes.
-            if *kind == PROPERTY {
-                out[at + 48..at + 56].copy_from_slice(&8u64.to_le_bytes());
-            }
-        }
-        out.extend_from_slice(tail);
-        out
+    /// Where the `nth` program header of the type `kind` begins in
+    /// `binary`, as the one writer of a test's ELF files laid them: from
+    /// 0x40, 56 bytes each.
+    fn program_header(binary: &[u8], kind: u32, nth: usize) -> usize {
+        (0..usize::from(u16::from_le_bytes([binary[0x38], binary[0x39]])))
+            .map(|index| 0x40 + index * 56)
+            .filter(|at| binary[*at..*at + 4] == kind.to_le_bytes())
+            .nth(nth)
+            .expect("a program header of the type asked for")
     }
 
-    fn dynamic(entries: &[(u64, u64)]) -> Vec<u8> {
-        entries
-            .iter()
-            .flat_map(|(tag, value)| [tag.to_le_bytes(), value.to_le_bytes()].concat())
-            .collect()
+    /// Where in the file the segment of the first program header of the
+    /// type `kind` begins (`p_offset`).
+    fn segment_offset(binary: &[u8], kind: u32) -> usize {
+        let at = program_header(binary, kind, 0) + 8;
+        usize::try_from(u64::from_le_bytes(
+            binary[at..at + 8].try_into().expect("eight bytes"),
+        ))
+        .expect("an offset")
     }
 
+    /// The type of a program header of a dynamic section (`PT_DYNAMIC`).
+    const DYNAMIC: u32 = 2;
+
+    /// `binary` with `bytes` written over it at `at`, as a fault is
+    /// injected into what the one writer wrote.
+    fn patched(mut binary: Vec<u8>, at: usize, bytes: &[u8]) -> Vec<u8> {
+        binary[at..at + bytes.len()].copy_from_slice(bytes);
+        binary
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification.
+    /// A program loaded at an address its file offsets are not -- as every
+    /// program linked without `-pie` is, at 0x400000 -- says its loader and
+    /// its libraries, each address translated to its place in the file
+    /// through the segment that loads it (the gABI's `p_offset` and
+    /// `p_vaddr`). Held to: the System V gABI.
     #[test]
     fn a_dynamic_program_says_its_loader_and_its_libraries() {
-        // At 0x200: the interpreter's name; at 0x240 the names; at 0x280 the
-        // dynamic section. One segment loads all of it at 0x10000.
-        let mut tail = vec![0u8; 0x100];
-        let interpreter = b"/lib64/ld-linux-x86-64.so.2\0";
-        tail[..interpreter.len()].copy_from_slice(interpreter);
-        let names = b"\0libgcc_s.so.1\0libc.so.6\0";
-        tail[0x40..0x40 + names.len()].copy_from_slice(names);
-        let section = dynamic(&[
-            (1, 1),
-            (1, 15),
-            (5, 0x10240),
-            (10, names.len() as u64),
-            (0, 0),
-        ]);
-        tail[0x80..0x80 + section.len()].copy_from_slice(&section);
-        let binary = elf(
-            &[
-                (3, 0x200, 0x10200, interpreter.len() as u64),
-                (1, 0x200, 0x10200, 0x100),
-                (2, 0x280, 0x10280, section.len() as u64),
-            ],
-            &tail,
-        );
-        assert_eq!(
-            read(&binary),
-            Ok(Object {
-                interpreter: Some("/lib64/ld-linux-x86-64.so.2".to_owned()),
-                soname: None,
-                needed: vec!["libgcc_s.so.1".to_owned(), "libc.so.6".to_owned()],
-                runpath: None,
-                rpath: None,
-            })
-        );
+        for base in [0x1_0000, 0x40_0000] {
+            let mut program = Builder::new();
+            program
+                .file_type(2)
+                .load_at(base)
+                .interpreter("/lib64/ld-linux-x86-64.so.2")
+                .named(1, "libgcc_s.so.1")
+                .named(1, "libc.so.6");
+            assert_eq!(
+                read(&program.bytes()),
+                Ok(Object {
+                    interpreter: Some("/lib64/ld-linux-x86-64.so.2".to_owned()),
+                    soname: None,
+                    needed: vec!["libgcc_s.so.1".to_owned(), "libc.so.6".to_owned()],
+                    runpath: None,
+                    rpath: None,
+                }),
+                "loaded at {base:#x}"
+            );
+        }
     }
 
+    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification.
+    /// A program linked statically, with no dynamic segment, needs nothing
+    /// and neither defines nor takes a symbol. Held to: the gABI, where the
+    /// dynamic section is what a program asks of the loader.
     #[test]
     fn a_static_program_needs_nothing() {
+        let mut program = Builder::new();
+        program.file_type(2).statically_linked();
+        let program = program.bytes();
         assert_eq!(
-            read(&elf(&[(1, 0, 0, 0x200)], &[])),
+            read(&program),
             Ok(Object {
                 interpreter: None,
                 soname: None,
@@ -684,62 +666,43 @@ mod tests {
                 rpath: None,
             })
         );
-        // Without a dynamic segment it neither defines nor takes a symbol.
-        assert_eq!(
-            symbols(&elf(&[(1, 0, 0, 0x200)], &[])),
-            Ok(Symbols::default())
-        );
+        assert_eq!(symbols(&program), Ok(Symbols::default()));
     }
 
-    /// `binary` given section headers at its end, one each of `names`, and
-    /// the table of their names as the section `names_at` of them; `count`
-    /// and `index` are what the file header says of them, the first
-    /// header's size and link field set to `first`'s.
-    fn sectioned(
-        mut binary: Vec<u8>,
-        names: &[&str],
-        (count, index, names_at): (u16, u16, usize),
-        first: (u64, u32),
-    ) -> Vec<u8> {
-        let table: Vec<u8> = names
-            .iter()
-            .flat_map(|name| [name.as_bytes(), b"\0"].concat())
-            .collect();
-        let table_at = binary.len() as u64;
-        binary.extend_from_slice(&table);
-        let headers_at = binary.len() as u64;
-        let mut offset = 0u32;
-        for (at, name) in names.iter().enumerate() {
-            let mut header = [0u8; 64];
-            header[..4].copy_from_slice(&offset.to_le_bytes());
-            if at == names_at {
-                header[24..32].copy_from_slice(&table_at.to_le_bytes());
-                header[32..40].copy_from_slice(&(table.len() as u64).to_le_bytes());
-            }
-            if at == 0 {
-                header[32..40].copy_from_slice(&first.0.to_le_bytes());
-                header[40..44].copy_from_slice(&first.1.to_le_bytes());
-            }
-            binary.extend_from_slice(&header);
-            offset += u32::try_from(name.len() + 1).unwrap_or(u32::MAX);
+    /// A program linked statically, with a section of each of `names` and
+    /// the table of their names, as the one writer of a test's ELF files
+    /// lays them -- numbered as extended where `extended` says so.
+    fn sectioned(names: &[&str], extended: bool) -> Vec<u8> {
+        let mut program = Builder::new();
+        program.statically_linked();
+        for name in names {
+            program.section(name, atomos_testkit::elf::SHT_PROGBITS, b"");
         }
-        binary[0x28..0x30].copy_from_slice(&headers_at.to_le_bytes());
-        binary[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
-        binary[0x3c..0x3e].copy_from_slice(&count.to_le_bytes());
-        binary[0x3e..0x40].copy_from_slice(&index.to_le_bytes());
-        binary
+        if extended {
+            program.extended_numbering();
+        }
+        program.bytes()
+    }
+
+    /// Where the section headers begin, as the file header says it.
+    fn headers(binary: &[u8]) -> usize {
+        usize::try_from(u64::from_le_bytes(
+            binary[0x28..0x30].try_into().expect("eight bytes"),
+        ))
+        .expect("an offset")
     }
 
     #[test]
     fn a_program_that_keeps_llvm_s_counters_is_measured_and_one_that_does_not_is_not() {
-        let program = || elf(&[(1, 0, 0, 0x200)], &[]);
-        let asked = |names: &[&str]| measured(&sectioned(program(), names, (3, 1, 1), (0, 0)));
-        assert_eq!(asked(&["", ".shstrtab", COUNTERS]), Ok(true));
-        assert_eq!(asked(&["", ".shstrtab", ".text"]), Ok(false));
+        assert_eq!(measured(&sectioned(&[COUNTERS], false)), Ok(true));
+        assert_eq!(measured(&sectioned(&[".text"], false)), Ok(false));
         // A name that only begins as the counters' does is another section.
-        assert_eq!(asked(&["", ".shstrtab", "__llvm_prf_cntsx"]), Ok(false));
+        assert_eq!(
+            measured(&sectioned(&["__llvm_prf_cntsx"], false)),
+            Ok(false)
+        );
         // Without section headers, as a program stripped of them is.
-        assert_eq!(measured(&program()), Ok(false));
+        assert_eq!(measured(&sectioned(&[], false)), Ok(false));
         // And what is no program is said as read says it.
         assert_eq!(measured(b"MZ"), read(b"MZ").map(|_| false));
     }
@@ -747,13 +710,9 @@ mod tests {
     #[test]
     fn more_sections_than_the_file_header_holds_are_counted_by_the_first_header() {
         // A count of none and the index SHN_XINDEX in the file header: the
-        // first header holds three, and the table's index, 2.
-        let binary = sectioned(
-            elf(&[(1, 0, 0, 0x200)], &[]),
-            &["", COUNTERS, ".shstrtab"],
-            (0, 0xffff, 2),
-            (3, 2),
-        );
+        // first header holds the count, and the table's index.
+        let binary = sectioned(&[COUNTERS], true);
+        assert_eq!(binary[0x3c..0x40], [0, 0, 0xff, 0xff]);
         assert_eq!(measured(&binary), Ok(true));
     }
 
@@ -761,41 +720,37 @@ mod tests {
     fn sections_without_a_table_of_names_name_nothing_and_are_read() {
         // SHN_UNDEF in the file header: the sections are there, their names
         // are not, and the program is read as one without LLVM's counters.
-        let binary = sectioned(
-            elf(&[(1, 0, 0, 0x200)], &[]),
-            &["", COUNTERS, ".shstrtab"],
-            (3, 0, 2),
-            (0, 0),
-        );
+        let mut binary = sectioned(&[COUNTERS], false);
+        binary[0x3e..0x40].copy_from_slice(&0u16.to_le_bytes());
         assert_eq!(measured(&binary), Ok(false));
     }
 
     #[test]
     fn section_headers_and_names_outside_the_file_are_refused() {
-        let program = || elf(&[(1, 0, 0, 0x200)], &[]);
-        let names = ["", ".shstrtab", COUNTERS];
+        let program = || sectioned(&[COUNTERS], false);
+        let with = |at: usize, bytes: &[u8]| {
+            let mut changed = program();
+            changed[at..at + bytes.len()].copy_from_slice(bytes);
+            changed
+        };
         // The headers' start moved past the end of the file.
-        let mut past = sectioned(program(), &names, (3, 1, 1), (0, 0));
-        past[0x28..0x30].copy_from_slice(&u64::MAX.to_le_bytes());
+        let past = with(0x28, &u64::MAX.to_le_bytes());
         assert_eq!(measured(&past), Err(Error::SectionsOutside));
         // One header more than the file holds.
-        let more = sectioned(program(), &names, (4, 1, 1), (0, 0));
+        let more = with(0x3c, &4u16.to_le_bytes());
         assert_eq!(measured(&more), Err(Error::SectionsOutside));
         // The table of names said to be a section there is not.
-        let unnamed = sectioned(program(), &names, (3, 7, 1), (0, 0));
+        let unnamed = with(0x3e, &7u16.to_le_bytes());
         assert_eq!(measured(&unnamed), Err(Error::SectionNamesOutside));
         // A name past the end of its table.
-        let mut long = sectioned(program(), &names, (3, 1, 1), (0, 0));
-        let at = long.len() - 64;
-        long[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        let long = with(headers(&program()) + 64, &u32::MAX.to_le_bytes());
         assert_eq!(measured(&long), Err(Error::SectionNamesOutside));
         // Headers that say they are of no size, which would be read at one
         // place for as many as the first header counts.
-        let mut sizeless = sectioned(program(), &names, (0, 1, 1), (u64::MAX, 0));
-        sizeless[0x3a..0x3c].copy_from_slice(&0u16.to_le_bytes());
+        let sizeless = with(0x3a, &0u16.to_le_bytes());
         assert_eq!(measured(&sizeless), Err(Error::SectionHeaderSize));
         // Every truncation is an answer, never a panic.
-        let whole = sectioned(program(), &names, (3, 1, 1), (0, 0));
+        let whole = program();
         for length in 0..whole.len() {
             let _ = measured(&whole[..length]);
         }
@@ -803,11 +758,12 @@ mod tests {
         // header, and neither does read, of a library out of a package or
         // of a program (the review of M0.101).
         for broken in [&past, &more, &unnamed, &long, &sizeless] {
-            assert_eq!(read(broken), read(&program()));
+            assert_eq!(read(broken), read(&sectioned(&[], false)));
         }
     }
 
-    /// A property note of GNU's, its properties each a type and a value.
+    /// A property note of GNU's (`NT_GNU_PROPERTY_TYPE_0`), its properties
+    /// each a type and a value, as ELF64 aligns it, to eight bytes.
     fn note(properties: &[(u32, &[u8])]) -> Vec<u8> {
         let mut description = Vec::new();
         for (kind, value) in properties {
@@ -816,13 +772,7 @@ mod tests {
             description.extend_from_slice(value);
             description.resize(description.len().next_multiple_of(8), 0);
         }
-        let mut out = Vec::new();
-        out.extend_from_slice(&4u32.to_le_bytes());
-        out.extend_from_slice(&u32::try_from(description.len()).unwrap_or(0).to_le_bytes());
-        out.extend_from_slice(&5u32.to_le_bytes());
-        out.extend_from_slice(b"GNU\0");
-        out.extend_from_slice(&description);
-        out
+        atomos_testkit::elf::note(b"GNU", 5, &description, 8)
     }
 
     /// The program headers' types this builds a hardened library of.
@@ -830,31 +780,46 @@ mod tests {
     const STACK: u32 = 0x6474_e551;
     const PROPERTY: u32 = 0x6474_e553;
 
-    /// A library as the base line's profile links one: its dynamic section
-    /// (`flags`, `flags_1`) at 0x200, its property note (`features`) at
-    /// 0x240, and every program header given in `kinds`.
+    /// A library as the base line's profile links one, with `flags` and
+    /// `flags_1` in its dynamic section.
     fn library(
         kinds: &[u32],
         (flags, flags_1): (u64, u64),
         properties: &[(u32, &[u8])],
     ) -> Vec<u8> {
-        let mut tail = vec![0u8; 0x40];
-        let section = dynamic(&[(30, flags), (0x6fff_fffb, flags_1), (0, 0)]);
-        tail[..section.len()].copy_from_slice(&section);
-        let notes = note(properties);
-        tail.extend_from_slice(&notes);
-        let headers: Vec<(u32, u64, u64, u64)> = kinds
-            .iter()
-            .map(|kind| match *kind {
-                2 => (2, 0x200, 0x200, section.len() as u64),
-                PROPERTY => (PROPERTY, 0x240, 0x240, notes.len() as u64),
-                other => (other, 0, 0, 0),
-            })
-            .collect();
-        elf(&headers, &tail)
+        library_tagged(kinds, &[(30, flags), (0x6fff_fffb, flags_1)], properties)
     }
 
-    const ALL: [u32; 4] = [2, RELRO, STACK, PROPERTY];
+    /// A library as the one writer of a test's ELF files lays it: its
+    /// dynamic section holding `tags` where `kinds` has one (else linked
+    /// statically), its property note of `properties`, and a program
+    /// header of each of the other `kinds`, in their order.
+    fn library_tagged(kinds: &[u32], tags: &[(u64, u64)], properties: &[(u32, &[u8])]) -> Vec<u8> {
+        let mut fixture = Builder::new();
+        if kinds.contains(&DYNAMIC) {
+            for (tag, value) in tags {
+                fixture.tag(*tag, *value);
+            }
+        } else {
+            fixture.statically_linked();
+        }
+        for kind in kinds {
+            match *kind {
+                DYNAMIC => {}
+                PROPERTY => {
+                    let notes = note(properties);
+                    let at = fixture.blob(&notes);
+                    fixture.segment(PROPERTY, at, notes.len() as u64, 8);
+                }
+                other => {
+                    fixture.segment(other, 0, 0, 0);
+                }
+            }
+        }
+        fixture.bytes()
+    }
+
+    const ALL: [u32; 4] = [DYNAMIC, RELRO, STACK, PROPERTY];
     const BOTH: &[u8] = &3u32.to_le_bytes();
 
     /// Requirement: what the build profile asks of the linker -- RELRO,
@@ -887,8 +852,7 @@ mod tests {
         assert!(without(&ALL, (0, 0x1), &[(x86, BOTH)]).bind_now);
         assert!(!without(&ALL, (0x2, 0x8), &[(x86, BOTH)]).bind_now);
         // The tag of its own says it as well.
-        let mut tagged = library(&ALL, (0, 0), &[(x86, BOTH)]);
-        tagged[0x200..0x208].copy_from_slice(&24u64.to_le_bytes());
+        let tagged = library_tagged(&ALL, &[(24, 0), (0x6fff_fffb, 0)], &[(x86, BOTH)]);
         assert!(hardening(&tagged).expect("read").bind_now);
         // No dynamic section: nothing bound at all, nothing said.
         assert!(!without(&[RELRO, STACK, PROPERTY], (0x8, 0), &[(x86, BOTH)]).bind_now);
@@ -896,18 +860,23 @@ mod tests {
         assert!(!without(&[2, RELRO, PROPERTY], (0x8, 0), &[(x86, BOTH)]).stack_not_executable);
         // A stack header that says executable.
         let mut executable = library(&ALL, (0x8, 0), &[(x86, BOTH)]);
-        executable[0x40 + 2 * 56 + 4] = 7;
+        let stack = program_header(&executable, STACK, 0) + 4;
+        executable[stack] = 7;
         assert!(!hardening(&executable).expect("read").stack_not_executable);
         // Two stack headers: the last one says it.
         let mut twice = library(
-            &[2, RELRO, STACK, PROPERTY, STACK],
+            &[DYNAMIC, RELRO, STACK, PROPERTY, STACK],
             (0x8, 0),
             &[(x86, BOTH)],
         );
-        twice[0x40 + 4 * 56 + 4] = 7;
+        let (first, last) = (
+            program_header(&twice, STACK, 0) + 4,
+            program_header(&twice, STACK, 1) + 4,
+        );
+        twice[last] = 7;
         assert!(!hardening(&twice).expect("read").stack_not_executable);
-        twice[0x40 + 4 * 56 + 4] = 6;
-        twice[0x40 + 2 * 56 + 4] = 7;
+        twice[last] = 6;
+        twice[first] = 7;
         assert!(hardening(&twice).expect("read").stack_not_executable);
         // A program linked without -pie.
         let mut fixed = library(&ALL, (0x8, 0), &[(x86, BOTH)]);
@@ -935,14 +904,15 @@ mod tests {
     #[test]
     fn only_gnu_s_property_note_says_the_control_flow_features() {
         let mut library = library(&ALL, (0x8, 0), &[(0xc000_0002, BOTH)]);
+        let note = segment_offset(&library, PROPERTY);
         // The owner's name: "GNU" becomes "GNV".
-        let name = 0x200 + 0x40 + 14;
+        let name = note + 14;
         library[name] = b'V';
         let read = hardening(&library).expect("read");
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
         library[name] = b'U';
         // The note's type: 5 becomes 1, a version note.
-        library[0x200 + 0x40 + 8] = 1;
+        library[note + 8] = 1;
         let read = hardening(&library).expect("read");
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
     }
@@ -954,10 +924,10 @@ mod tests {
     #[test]
     fn a_property_note_past_its_end_is_refused_never_read() {
         let whole = library(&ALL, (0x8, 0), &[(0xc000_0002, BOTH)]);
-        let at = 0x200 + 0x40;
+        let at = segment_offset(&whole, PROPERTY);
         // The segment moved past the end of the file.
         let mut outside = whole.clone();
-        let header = 0x40 + 3 * 56;
+        let header = program_header(&whole, PROPERTY, 0);
         outside[header + 8..header + 16].copy_from_slice(&u64::MAX.to_le_bytes());
         assert_eq!(hardening(&outside), Err(Error::PropertiesOutside));
         // A description longer than the segment.
@@ -983,6 +953,13 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-4. Technique: partition and
+    /// boundary values of the header's length. Oracle: specification.
+    /// What is no ELF file, or one of another class, byte order, type or
+    /// machine, says what it is; a file shorter than the file header says
+    /// its header stops, whatever its class or machine says -- glibc's
+    /// `open_verify` refuses one before it reads a field. Held to: the
+    /// gABI's file header and glibc's dl-load.c.
     #[test]
     fn what_is_not_a_program_for_this_machine_says_so() {
         let said = |binary: &[u8]| read(binary).map_err(|error| atomos_error::said(&error));
@@ -994,27 +971,50 @@ mod tests {
             said(b"\x7fE"),
             Err("it is too short to be a binary".to_owned())
         );
-        let mut arm = elf(&[], &[]);
-        arm[0x12] = 183;
+        let whole = Builder::new().bytes();
+        let i386 = patched(whole.clone(), 4, &[1]);
+        let arm = patched(whole.clone(), 0x12, &183u16.to_le_bytes());
+        // Cut anywhere short of the file header's 64 bytes: a header that
+        // stops, never a binary of another class or machine -- of this
+        // machine's, of another class and of another machine alike.
+        for length in 4..64 {
+            for (cut, of) in [(&whole, "x86-64"), (&i386, "a 32-bit"), (&arm, "an ARM")] {
+                assert_eq!(
+                    read(&cut[..length]),
+                    Err(Error::HeaderCut),
+                    "{of} binary cut at {length}"
+                );
+            }
+        }
+        // Whole, each is what it says.
+        assert_eq!(read(&i386[..64]), Err(Error::Not64Bit));
         assert_eq!(said(&arm), Err("it is not a binary for x86-64".to_owned()));
-        let mut object = elf(&[], &[]);
-        object[0x10] = 1;
+        let object = patched(whole.clone(), 0x10, &[1]);
         assert!(said(&object).is_err_and(|why| why.contains("object file")));
     }
 
+    /// Verifies: REQ-IMAGE-1. Technique: boundary values and every
+    /// truncation. Oracle: specification. An interpreter, a dynamic section
+    /// and a table of names each pointing past the end of the file are
+    /// refused, never read, and no truncation ends in a panic
+    /// (CONTRIBUTING section 7: every parser boundary). Held to: the error
+    /// each names.
     #[test]
     fn nothing_outside_the_file_is_read() {
-        // An interpreter, a dynamic section and a table of names each pointing
-        // past the end: refused, never read.
-        assert!(read(&elf(&[(3, 0x1_0000, 0, 8)], &[])).is_err());
-        assert!(read(&elf(&[(2, 0x1_0000, 0, 32)], &[])).is_err());
-        let section = dynamic(&[(1, 0), (5, 0x9_0000), (10, 8), (0, 0)]);
-        assert!(read(&elf(&[(2, 0x200, 0, section.len() as u64)], &section)).is_err());
+        let mut program = Builder::new();
+        program.interpreter("/lib64/ld-linux-x86-64.so.2");
+        let program = program.bytes();
+        let interpreter = program_header(&program, 3, 0) + 8;
+        let past = patched(program.clone(), interpreter, &0x1_0000u64.to_le_bytes());
+        assert_eq!(read(&past), Err(Error::InterpreterOutside));
+        let dynamic = program_header(&program, DYNAMIC, 0) + 8;
+        let past = patched(program, dynamic, &0x1_0000u64.to_le_bytes());
+        assert_eq!(read(&past), Err(Error::DynamicOutside));
+        let mut names = Builder::new();
+        names.tag(1, 0).tag(5, 0x9_0000).tag(10, 8);
+        assert_eq!(read(&names.bytes()), Err(Error::NamesUnloaded));
         // Every truncation of a good program is an answer, never a panic.
-        let mut tail = vec![0u8; 0x80];
-        let section = dynamic(&[(0, 0)]);
-        tail[..section.len()].copy_from_slice(&section);
-        let whole = elf(&[(2, 0x200, 0, section.len() as u64)], &tail);
+        let whole = Builder::new().bytes();
         for length in 0..whole.len() {
             let _ = read(&whole[..length]);
         }
@@ -1106,44 +1106,36 @@ mod tests {
         let mut runpath = Builder::new();
         runpath.tag(29, 0x9999);
         assert_eq!(refused(&runpath), Err(Error::LibraryUnnamed));
-        // No table at all, and one a segment says is past the file.
-        let section = dynamic(&[(1, 0), (0, 0)]);
-        assert_eq!(
-            read(&elf(&[(2, 0x200, 0, section.len() as u64)], &section)),
-            Err(Error::NamesMissing)
-        );
-        let section = dynamic(&[(1, 0), (5, 0x1_0000), (10, 8), (0, 0)]);
-        assert_eq!(
-            read(&elf(
-                &[
-                    (2, 0x200, 0, section.len() as u64),
-                    (1, 0x9000_0000, 0x1_0000, 0x100)
-                ],
-                &section
-            )),
-            Err(Error::NamesOutside)
-        );
+        // No table at all: the writer's DT_STRTAB and DT_STRSZ, the dynamic
+        // section's first two entries, made DT_DEBUG.
+        let mut missing = Builder::new();
+        missing.tag(1, 0);
+        let missing = missing.bytes();
+        let at = segment_offset(&missing, DYNAMIC);
+        let missing = patched(missing, at, &21u64.to_le_bytes());
+        let missing = patched(missing, at + 16, &21u64.to_le_bytes());
+        assert_eq!(read(&missing), Err(Error::NamesMissing));
+        // A table a segment loads that the segment says is past the file.
+        let mut outside = Builder::new();
+        outside
+            .tag(1, 0)
+            .tag(5, 0x1_0000)
+            .tag(10, 8)
+            .segment(1, 0x1_0000, 0x100, 0x1000);
+        let outside = outside.bytes();
+        let loads = program_header(&outside, 1, 1) + 8;
+        let outside = patched(outside, loads, &0x9000_0000u64.to_le_bytes());
+        assert_eq!(read(&outside), Err(Error::NamesOutside));
         // An address so high that the table's end wraps around.
-        let section = dynamic(&[(1, 0), (5, u64::MAX), (10, 8), (0, 0)]);
-        assert_eq!(
-            read(&elf(&[(2, 0x200, 0, section.len() as u64)], &section)),
-            Err(Error::NamesUnloaded)
-        );
+        let mut wraps = Builder::new();
+        wraps.tag(1, 0).tag(5, u64::MAX).tag(10, 8);
+        assert_eq!(read(&wraps.bytes()), Err(Error::NamesUnloaded));
     }
 
     /// A note of `owner`'s, of the type `kind`, as a segment aligned to
     /// four bytes lays it.
     fn note4(owner: &[u8], kind: u32, description: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(&u32::try_from(owner.len() + 1).unwrap_or(0).to_le_bytes());
-        out.extend_from_slice(&u32::try_from(description.len()).unwrap_or(0).to_le_bytes());
-        out.extend_from_slice(&kind.to_le_bytes());
-        out.extend_from_slice(owner);
-        out.push(0);
-        out.resize(out.len().next_multiple_of(4), 0);
-        out.extend_from_slice(description);
-        out.resize(out.len().next_multiple_of(4), 0);
-        out
+        atomos_testkit::elf::note(owner, kind, description, 4)
     }
 
     /// The type of a dlopen note.
@@ -1261,7 +1253,7 @@ mod tests {
     #[test]
     fn a_property_segment_not_aligned_to_eight_bytes_says_no_feature() {
         let mut library = library(&ALL, (0x8, 0), &[(0xc000_0002, BOTH)]);
-        let align = 0x40 + 3 * 56 + 48;
+        let align = program_header(&library, PROPERTY, 0) + 48;
         library[align..align + 8].copy_from_slice(&4u64.to_le_bytes());
         let read = hardening(&library).expect("read");
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);

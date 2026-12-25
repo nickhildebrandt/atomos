@@ -352,7 +352,7 @@ fn built_and_built_again(work: &Path) {
         // What the stand-in made them of: the environment's static busybox,
         // and what it was given.
         assert_eq!(program.bytes, built.programs[0].bytes, "{}", program.name);
-        let read = atomos_image::elf::read(&program.bytes).expect("a program");
+        let read = atomos_elf::read(&program.bytes).expect("a program");
         assert_eq!(read.interpreter, None, "{}: static", program.name);
         assert!(program.links.is_empty(), "{}: static", program.name);
     }
@@ -475,7 +475,7 @@ fn linked_from_elsewhere(work: &Path) {
     );
     let Err(programs::Error::Unloadable {
         program,
-        why: atomos_image::elf::Unmet::Interpreter { interpreter, .. },
+        why: atomos_elf::Unmet::Interpreter { interpreter, .. },
     }) = built
     else {
         panic!("refused otherwise: {}", outcome(&built));

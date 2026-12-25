@@ -2,7 +2,7 @@
 
 //! Verifies: REQ-IMAGE-2. Technique: property. Oracle: invariant.
 //!
-//! A dlopen note's description as `atomos_image::elf::dlopen::read` reads it:
+//! A dlopen note's description as `atomos_elf::dlopen::read` reads it:
 //! the JSON array of the libraries a program or a library loads itself,
 //! each with its feature, its priority and its alternatives (UAPI.12) --
 //! what the build reads of every binary that carries one, for the edges it
@@ -13,7 +13,7 @@
 
 /// One run: the input read as a note's description.
 fn exercise(data: &[u8]) {
-    match atomos_image::elf::dlopen::read(data) {
+    match atomos_elf::dlopen::read(data) {
         Ok(entries) => {
             for entry in entries {
                 assert!(!entry.sonames.is_empty());

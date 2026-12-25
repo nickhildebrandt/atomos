@@ -1,26 +1,62 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An ELF64 object for x86-64 of a test's making, as far as the loader
-//! reads it: the file header, the program headers, and every table laid out
-//! from 0x400 in one segment the file loads at the address of its offset, so
-//! that an address a table is named by is where it is in the file. The tests
-//! of `atomos_image::elf`, the one reader of ELF, and of what draws edges
-//! from what it reads build their objects with it. And what a test's
-//! initramfs lays of the build machine's to start a program, found by that
-//! reader's search ([`with_their_libraries`]).
+//! The one writer of a test's ELF files: an ELF64 object for x86-64 of a
+//! test's making, as far as the loader and a reader of its sections read
+//! it -- the file header, the program headers, every table laid out from
+//! 0x400 in one segment the file loads from its start, at 0 or at the
+//! address it is given ([`Builder::load_at`]), as a program linked without
+//! `-pie` is loaded at 0x400000, and the section headers with the table of
+//! their names after it. A shared object
+//! or a program linked dynamically ([`Builder::new`]), a program linked
+//! statically ([`Builder::statically_linked`]) and a relocatable object, as
+//! a compiler or the kernel's build leaves one ([`Builder::relocatable`]).
+//! The tests of `atomos_elf`, the one reader of ELF, and of everything
+//! that reads a binary through it build their files with it. And what a
+//! test's initramfs lays of the build machine's to start a program, found
+//! by that reader's search ([`with_their_libraries`]).
 
 /// Where the first table lies: past the file header and room for fifteen
 /// program headers.
 const DATA: u64 = 0x400;
 
+/// The file header's index of the table of section names that says the
+/// first section's header holds it instead (`SHN_XINDEX`).
+const SHN_XINDEX: u16 = 0xffff;
+
+/// A section's type that holds what its program gives it
+/// (`SHT_PROGBITS`): code, data, a kernel module's `.modinfo`.
+pub const SHT_PROGBITS: u32 = 1;
+
+/// A section's type: a table of names (`SHT_STRTAB`).
+const SHT_STRTAB: u32 = 3;
+
+/// A section's type that holds no bytes in the file (`SHT_NOBITS`), as
+/// `.bss` does.
+pub const SHT_NOBITS: u32 = 8;
+
+/// How the object is linked, which says what of the loader's it carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Linking {
+    /// A loaded segment and a dynamic section, with its table of names.
+    Dynamically,
+    /// A loaded segment and no dynamic section.
+    Statically,
+    /// No program header at all, as a compiler leaves an object.
+    Relocatable,
+}
+
 /// An object being built.
 #[derive(Debug, Clone)]
 pub struct Builder {
     kind: u16,
+    linking: Linking,
+    base: u64,
     strings: Vec<u8>,
     dynamic: Vec<(u64, u64)>,
     blobs: Vec<u8>,
     segments: Vec<(u32, u64, u64, u64)>,
+    sections: Vec<(String, u32, Vec<u8>)>,
+    extended: bool,
 }
 
 impl Builder {
@@ -28,6 +64,26 @@ impl Builder {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A relocatable object (`ET_REL`) with nothing in it yet: no program
+    /// header and no dynamic section, as a compiler leaves an object and
+    /// the kernel's build a module. What it holds are its sections
+    /// ([`Self::section`]).
+    #[must_use]
+    pub fn relocatable() -> Self {
+        Self {
+            kind: 1,
+            linking: Linking::Relocatable,
+            ..Self::default()
+        }
+    }
+
+    /// Linked statically: no dynamic section and no table of names, its
+    /// loaded segment and the segments added its only program headers.
+    pub fn statically_linked(&mut self) -> &mut Self {
+        self.linking = Linking::Statically;
+        self
     }
 
     /// Where `text` is in the table of names, added to it.
@@ -51,11 +107,22 @@ impl Builder {
         self.tag(tag, at)
     }
 
+    /// Loaded at `address`: the address its loaded segment, and with it
+    /// the file's first byte, is mapped to, so that every table lies at its
+    /// address less `address` in the file -- as a program linked without
+    /// `-pie` is loaded at 0x400000. Where none is given, 0, every address
+    /// the offset of what it names. Given before [`Self::blob`] or a
+    /// table's address is taken.
+    pub fn load_at(&mut self, address: u64) -> &mut Self {
+        self.base = address;
+        self
+    }
+
     /// The address `bytes` are loaded at, laid out at the next multiple of
     /// eight.
     pub fn blob(&mut self, bytes: &[u8]) -> u64 {
         self.blobs.resize(self.blobs.len().next_multiple_of(8), 0);
-        let at = DATA + self.blobs.len() as u64;
+        let at = self.base + DATA + self.blobs.len() as u64;
         self.blobs.extend_from_slice(bytes);
         at
     }
@@ -85,64 +152,101 @@ impl Builder {
     /// A segment of notes (`PT_NOTE`, aligned to four bytes) holding one
     /// note of `owner`'s, of the type `kind`, with `description`.
     pub fn note(&mut self, owner: &[u8], kind: u32, description: &[u8]) -> &mut Self {
-        let mut note = Vec::new();
-        for field in [owner.len() + 1, description.len()] {
-            note.extend_from_slice(&u32::try_from(field).unwrap_or(u32::MAX).to_le_bytes());
-        }
-        note.extend_from_slice(&kind.to_le_bytes());
-        note.extend_from_slice(owner);
-        note.push(0);
-        note.resize(note.len().next_multiple_of(4), 0);
-        note.extend_from_slice(description);
-        note.resize(note.len().next_multiple_of(4), 0);
+        let note = note(owner, kind, description, 4);
         let at = self.blob(&note);
         self.segment(4, at, note.len() as u64, 4)
     }
 
-    /// The object's bytes: its table of names and its dynamic section,
-    /// `DT_STRTAB` and `DT_STRSZ` added before every other tag, laid after
-    /// every other table.
+    /// A section named `name`, of the type `kind` (`sh_type`), holding
+    /// `bytes`, after those added before it. Its header follows the first,
+    /// empty one, and the table of the sections' names, `.shstrtab`, is the
+    /// last.
+    pub fn section(&mut self, name: &str, kind: u32, bytes: &[u8]) -> &mut Self {
+        self.sections.push((name.to_owned(), kind, bytes.to_vec()));
+        self
+    }
+
+    /// Its sections numbered as those of an object of more than 65,279
+    /// sections are (`SHN_XINDEX`): their count and the index of the table
+    /// of their names in the first section's header, the file header saying
+    /// none and `SHN_XINDEX`.
+    pub fn extended_numbering(&mut self) -> &mut Self {
+        self.extended = true;
+        self
+    }
+
+    /// The object's bytes: where it is linked dynamically, its table of
+    /// names and its dynamic section, `DT_STRTAB` and `DT_STRSZ` added
+    /// before every other tag, laid after every other table; then each
+    /// section's bytes and the table of their names; and, past what is
+    /// loaded, the section headers, where it has a section.
+    ///
+    /// # Panics
+    ///
+    /// Where an object not linked dynamically was given a tag or a name of
+    /// its dynamic section, which it has none to hold; where a relocatable
+    /// object was given a segment or an address to be loaded at, which it
+    /// has no program header to hold; where a segment lies below the
+    /// address the object is loaded at, before its file begins; and where
+    /// 65,280 sections or more are not numbered as extended, as the file
+    /// header cannot count them.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
+        assert!(
+            self.linking == Linking::Dynamically
+                || (self.dynamic.is_empty() && self.strings.len() == 1),
+            "only an object linked dynamically holds a dynamic section and its names"
+        );
+        assert!(
+            self.linking != Linking::Relocatable || (self.segments.is_empty() && self.base == 0),
+            "a relocatable object holds no segment and is loaded nowhere"
+        );
         let mut built = Self {
-            kind: self.kind,
             strings: Vec::new(),
-            dynamic: self.dynamic.clone(),
-            blobs: self.blobs.clone(),
-            segments: self.segments.clone(),
+            sections: Vec::new(),
+            ..self.clone()
         };
-        // The table's tags first, so that a test's own, later, take their
-        // place as the loader takes the last of a tag.
-        let strings = built.blob(&self.strings);
-        built
-            .dynamic
-            .splice(0..0, [(5, strings), (10, self.strings.len() as u64)]);
-        built.dynamic.push((0, 0));
-        let section: Vec<u8> = built
-            .dynamic
-            .iter()
-            .flat_map(|(tag, value)| [tag.to_le_bytes(), value.to_le_bytes()].concat())
-            .collect();
-        let dynamic = built.blob(&section);
-        let mut headers = vec![
-            (1, 0, DATA + built.blobs.len() as u64, 0x1000),
-            (2, dynamic, section.len() as u64, 8),
-        ];
-        headers.extend(built.segments.iter().copied());
+        let mut headers = Vec::new();
+        if self.linking == Linking::Dynamically {
+            // The table's tags first, so that a test's own, later, take their
+            // place as the loader takes the last of a tag.
+            let strings = built.blob(&self.strings);
+            built
+                .dynamic
+                .splice(0..0, [(5, strings), (10, self.strings.len() as u64)]);
+            built.dynamic.push((0, 0));
+            let section: Vec<u8> = built
+                .dynamic
+                .iter()
+                .flat_map(|(tag, value)| [tag.to_le_bytes(), value.to_le_bytes()].concat())
+                .collect();
+            let dynamic = built.blob(&section);
+            headers.push((2, dynamic, section.len() as u64, 8));
+        }
+        let sections = built.lay_sections(&self.sections);
+        if self.linking != Linking::Relocatable {
+            headers.insert(0, (1, self.base, DATA + built.blobs.len() as u64, 0x1000));
+            headers.extend(built.segments.iter().copied());
+        }
         let mut out = vec![0u8; usize::try_from(DATA).unwrap_or(0)];
         out[..4].copy_from_slice(b"\x7fELF");
         out[4] = 2;
         out[5] = 1;
         out[0x10..0x12].copy_from_slice(&self.kind.to_le_bytes());
         out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-        out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-        out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+        if self.linking != Linking::Relocatable {
+            out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+            out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+        }
         out[0x38..0x3a].copy_from_slice(&u16::try_from(headers.len()).unwrap_or(0).to_le_bytes());
         for (index, (kind, address, size, align)) in headers.iter().enumerate() {
             let at = 0x40 + index * 56;
             out[at..at + 4].copy_from_slice(&kind.to_le_bytes());
+            let offset = address
+                .checked_sub(self.base)
+                .expect("a segment at or above the address the object is loaded at");
             for (field, value) in [
-                (8, address),
+                (8, &offset),
                 (16, address),
                 (32, size),
                 (40, size),
@@ -152,7 +256,78 @@ impl Builder {
             }
         }
         out.extend_from_slice(&built.blobs);
+        if !sections.is_empty() {
+            self.section_headers(&mut out, &sections);
+        }
         out
+    }
+
+    /// Each of `sections` laid out as a table is, and the table of their
+    /// names after them: for each, the place of its name in that table,
+    /// its type, where its bytes lie and how many there are -- the empty
+    /// first section's first and the table's last. None where there is no
+    /// section.
+    fn lay_sections(&mut self, sections: &[(String, u32, Vec<u8>)]) -> Vec<(u32, u32, u64, u64)> {
+        if sections.is_empty() {
+            return Vec::new();
+        }
+        let mut names = vec![0u8];
+        let mut name = |text: &str| {
+            let at = u32::try_from(names.len()).unwrap_or(u32::MAX);
+            names.extend_from_slice(text.as_bytes());
+            names.push(0);
+            at
+        };
+        let offsets: Vec<u32> = sections.iter().map(|(text, ..)| name(text)).collect();
+        let table = name(".shstrtab");
+        let mut placed = vec![(0, 0, 0, 0)];
+        for ((_, kind, bytes), at) in sections.iter().zip(offsets) {
+            let offset = self.blob(bytes) - self.base;
+            placed.push((at, *kind, offset, bytes.len() as u64));
+        }
+        let offset = self.blob(&names) - self.base;
+        placed.push((table, SHT_STRTAB, offset, names.len() as u64));
+        placed
+    }
+
+    /// The section headers of `sections`, as [`Self::lay_sections`] laid them,
+    /// appended to `out` at the next multiple of eight, and the file header
+    /// told where they are and how many, by the numbering asked for.
+    fn section_headers(&self, out: &mut Vec<u8>, sections: &[(u32, u32, u64, u64)]) {
+        out.resize(out.len().next_multiple_of(8), 0);
+        let table = out.len() as u64;
+        let count = sections.len() as u64;
+        let names = count - 1;
+        for (index, (name, kind, at, size)) in sections.iter().enumerate() {
+            let mut header = [0u8; 64];
+            header[..4].copy_from_slice(&name.to_le_bytes());
+            header[4..8].copy_from_slice(&kind.to_le_bytes());
+            header[0x18..0x20].copy_from_slice(&at.to_le_bytes());
+            header[0x20..0x28].copy_from_slice(&size.to_le_bytes());
+            if index == 0 && self.extended {
+                header[0x20..0x28].copy_from_slice(&count.to_le_bytes());
+                let names = u32::try_from(names).expect("fewer sections than a u32 counts");
+                header[0x28..0x2c].copy_from_slice(&names.to_le_bytes());
+            }
+            if index != 0 {
+                header[0x30..0x38].copy_from_slice(&1u64.to_le_bytes());
+            }
+            out.extend_from_slice(&header);
+        }
+        // The file header holds a count and an index below 0xff00 alone
+        // (SHN_LORESERVE); more is numbered as extended.
+        let (count, names) = if self.extended {
+            (0, SHN_XINDEX)
+        } else {
+            let below = |value: u64| u16::try_from(value).ok().filter(|value| *value < 0xff00);
+            below(count)
+                .zip(below(names))
+                .expect("fewer than 65,280 sections, or numbered as extended")
+        };
+        out[0x28..0x30].copy_from_slice(&table.to_le_bytes());
+        out[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
+        out[0x3c..0x3e].copy_from_slice(&count.to_le_bytes());
+        out[0x3e..0x40].copy_from_slice(&names.to_le_bytes());
     }
 }
 
@@ -161,18 +336,42 @@ impl Default for Builder {
     fn default() -> Self {
         Self {
             kind: 3,
+            linking: Linking::Dynamically,
+            base: 0,
             strings: vec![0],
             dynamic: Vec::new(),
             blobs: Vec::new(),
             segments: Vec::new(),
+            sections: Vec::new(),
+            extended: false,
         }
     }
+}
+
+/// A note of `owner`'s, of the type `kind`, holding `description`, as a
+/// segment of notes aligned to `align` lays it (the System V gABI's note
+/// section): the sizes of the name and of the description and the type,
+/// then the name and the description, each padded to `align` -- four for a
+/// note of most kinds, eight for ELF64's property notes.
+#[must_use]
+pub fn note(owner: &[u8], kind: u32, description: &[u8], align: usize) -> Vec<u8> {
+    let mut note = Vec::new();
+    for field in [owner.len() + 1, description.len()] {
+        note.extend_from_slice(&u32::try_from(field).unwrap_or(u32::MAX).to_le_bytes());
+    }
+    note.extend_from_slice(&kind.to_le_bytes());
+    note.extend_from_slice(owner);
+    note.push(0);
+    note.resize(note.len().next_multiple_of(align), 0);
+    note.extend_from_slice(description);
+    note.resize(note.len().next_multiple_of(align), 0);
+    note
 }
 
 /// Each of `programs` -- its path relative to the root, and its bytes --
 /// with what the loader loads to start it, each once, out of the tree at
 /// `root` (the build machine's `/` for a test's initramfs), as the one
-/// search finds it ([`atomos_image::elf::closure`] over glibc's trusted
+/// search finds it ([`atomos_elf::closure`] over glibc's trusted
 /// directories): the loader at the path the programs name it by, and each
 /// library under the name the search found it by -- the name a program
 /// needs, which on Debian is a link to a versioned file -- in the directory
@@ -199,11 +398,11 @@ pub fn with_their_libraries(
     let mut out = Vec::new();
     let mut added = std::collections::BTreeSet::new();
     for (path, binary) in programs {
-        let closure = atomos_image::elf::closure(
+        let closure = atomos_elf::closure(
             &format!("/{path}"),
             String::new(),
             &binary,
-            &atomos_image::elf::Loader::trusted(),
+            &atomos_elf::Loader::trusted(),
             |candidate| {
                 let found = inside(&in_tree(candidate))?;
                 // Kept for the test's run, as a tree's bytes are for a
@@ -249,7 +448,7 @@ pub fn with_their_libraries(
 mod tests {
     use std::os::unix::fs::symlink;
 
-    use super::{Builder, with_their_libraries};
+    use super::{Builder, SHT_PROGBITS, with_their_libraries};
 
     /// A tree as Debian lays one: `/lib` a link to `usr/lib`, the loader at
     /// `/lib64`, and a library whose name a program needs a link to its
@@ -334,5 +533,141 @@ mod tests {
     fn a_program_whose_library_is_left_out_is_refused_naming_it() {
         let (tree, ..) = debian_tree();
         let _ = with_their_libraries(tree.path(), vec![("usr/bin/x", program(&["libgone.so.1"]))]);
+    }
+
+    /// Verifies: REQ-IMAGE-325, REQ-IMAGE-1. Technique: partition. Oracle:
+    /// specification. The writer lays a relocatable object as a compiler
+    /// and the kernel's build leave one -- no program header, no dynamic
+    /// section, its sections and the table of their names last -- and a
+    /// program linked statically with its loaded segment alone, as the
+    /// System V gABI's file header says them at its offsets.
+    #[test]
+    fn each_form_of_linking_lays_the_program_headers_it_has() {
+        let half = |bytes: &[u8], at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        let object = Builder::relocatable()
+            .section(".modinfo", SHT_PROGBITS, b"name=a\0")
+            .bytes();
+        assert_eq!((half(&object, 0x10), half(&object, 0x12)), (1, 62));
+        assert_eq!(half(&object, 0x38), 0, "no program header");
+        assert_eq!((half(&object, 0x3c), half(&object, 0x3e)), (3, 2));
+        let program = Builder::new().file_type(2).statically_linked().bytes();
+        assert_eq!(half(&program, 0x38), 1, "the loaded segment alone");
+        assert_eq!(half(&program, 0x3c), 0, "no section");
+        assert_eq!(
+            half(&Builder::new().bytes(), 0x38),
+            2,
+            "and the dynamic one"
+        );
+        let mut extended = Builder::relocatable();
+        extended
+            .section(".modinfo", SHT_PROGBITS, b"")
+            .extended_numbering();
+        let extended = extended.bytes();
+        assert_eq!((half(&extended, 0x3c), half(&extended, 0x3e)), (0, 0xffff));
+    }
+
+    /// Verifies: REQ-IMAGE-325. Technique: fault-injection. Oracle:
+    /// specification. A relocatable object is given no segment, which it
+    /// has no program header to hold.
+    #[test]
+    #[should_panic(expected = "a relocatable object holds no segment and is loaded nowhere")]
+    fn a_relocatable_object_given_a_segment_is_refused() {
+        let _ = Builder::relocatable().segment(1, 0, 0, 1).bytes();
+    }
+
+    /// Verifies: REQ-IMAGE-325. Technique: fault-injection. Oracle:
+    /// specification. Nor an address to be loaded at, which no program
+    /// header of it says.
+    #[test]
+    #[should_panic(expected = "a relocatable object holds no segment and is loaded nowhere")]
+    fn a_relocatable_object_given_an_address_is_refused() {
+        let _ = Builder::relocatable().load_at(0x40_0000).bytes();
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: fault-injection. Oracle:
+    /// specification. A program linked statically is given no library to
+    /// need and no name of a dynamic section, which it has none to hold --
+    /// never written without them, so that a test of what such a program
+    /// needs would pass without asking (the review of elfleaf, finding 3).
+    #[test]
+    #[should_panic(expected = "only an object linked dynamically holds a dynamic section")]
+    fn a_static_program_given_a_library_to_need_is_refused() {
+        let _ = Builder::new()
+            .named(1, "libc.so.6")
+            .statically_linked()
+            .bytes();
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: fault-injection. Oracle:
+    /// specification. Nor a name in a table of names alone.
+    #[test]
+    #[should_panic(expected = "only an object linked dynamically holds a dynamic section")]
+    fn a_static_program_given_a_name_is_refused() {
+        let mut program = Builder::new();
+        program.string("libc.so.6");
+        let _ = program.statically_linked().bytes();
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification.
+    /// An object loaded at an address lays its loaded segment there from
+    /// the file's first byte, and every table at its address less it in
+    /// the file, as the System V gABI's program header says a segment by
+    /// its offset (`p_offset`) and its address (`p_vaddr`); one loaded at
+    /// none, at its offset.
+    #[test]
+    fn an_object_loaded_at_an_address_lays_each_table_at_its_address_less_it() {
+        let word = |bytes: &[u8], at: usize| {
+            u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
+        };
+        for base in [0, 0x40_0000] {
+            let mut program = Builder::new();
+            let interpreter = b"/lib64/ld-linux-x86-64.so.2\0";
+            program
+                .load_at(base)
+                .interpreter("/lib64/ld-linux-x86-64.so.2");
+            let bytes = program.bytes();
+            // The loaded segment: offset 0, at the address given.
+            assert_eq!((word(&bytes, 0x48), word(&bytes, 0x50)), (0, base));
+            // The interpreter's, the third header, after the dynamic one.
+            let header = 0x40 + 2 * 56;
+            assert_eq!(bytes[header..header + 4], 3u32.to_le_bytes());
+            let (offset, address) = (word(&bytes, header + 8), word(&bytes, header + 16));
+            assert_eq!(address - offset, base, "at {base:#x}");
+            let offset = usize::try_from(offset).expect("an offset");
+            assert_eq!(&bytes[offset..offset + interpreter.len()], interpreter);
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-1. Technique: fault-injection. Oracle:
+    /// specification. A segment below the address the object is loaded at
+    /// would begin before the file does, and is refused.
+    #[test]
+    #[should_panic(expected = "a segment at or above the address the object is loaded at")]
+    fn a_segment_below_the_load_address_is_refused() {
+        let _ = Builder::new()
+            .load_at(0x40_0000)
+            .segment(4, 0x1000, 8, 4)
+            .bytes();
+    }
+
+    /// Verifies: REQ-IMAGE-2. Technique: partition. Oracle: specification.
+    /// A note is laid as the gABI's note section says one: the sizes of
+    /// its owner's name (with its NUL) and of its description, its type,
+    /// then the name and the description, each padded to the segment's
+    /// alignment.
+    #[test]
+    fn a_note_is_its_sizes_its_type_and_its_padded_name_and_description() {
+        let mut four = Vec::new();
+        for word in [4u32, 3, 5] {
+            four.extend_from_slice(&word.to_le_bytes());
+        }
+        four.extend_from_slice(b"GNU\0abc\0");
+        assert_eq!(super::note(b"GNU", 5, b"abc", 4), four);
+        let mut eight = Vec::new();
+        for word in [3u32, 3, 1] {
+            eight.extend_from_slice(&word.to_le_bytes());
+        }
+        eight.extend_from_slice(b"XY\0\0abc\0\0\0\0\0");
+        assert_eq!(super::note(b"XY", 1, b"abc", 8), eight);
     }
 }

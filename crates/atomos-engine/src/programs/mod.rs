@@ -406,7 +406,7 @@ pub enum Error {
         program: &'static str,
         /// Why, as the loader's search says it.
         #[source]
-        why: atomos_image::elf::Unmet,
+        why: atomos_elf::Unmet,
     },
     /// A stage went past its limit.
     #[error(transparent)]
@@ -1621,28 +1621,13 @@ mod tests {
         );
     }
 
-    /// A program that needs its loader, `interpreter`, and nothing else: an
-    /// ELF header and one program header, `PT_INTERP`, naming it.
+    /// A program that needs its loader, `interpreter`, and nothing else, as
+    /// the one writer of a test's ELF files makes one.
     fn needing(interpreter: &str) -> Vec<u8> {
-        let mut out = vec![0_u8; 120];
-        out[..4].copy_from_slice(b"\x7fELF");
-        out[4] = 2;
-        out[5] = 1;
-        out[6] = 1;
-        out[0x10..0x12].copy_from_slice(&2_u16.to_le_bytes());
-        out[0x12..0x14].copy_from_slice(&62_u16.to_le_bytes());
-        out[0x20..0x28].copy_from_slice(&64_u64.to_le_bytes());
-        out[0x34..0x36].copy_from_slice(&64_u16.to_le_bytes());
-        out[0x36..0x38].copy_from_slice(&56_u16.to_le_bytes());
-        out[0x38..0x3a].copy_from_slice(&1_u16.to_le_bytes());
-        out[64..68].copy_from_slice(&3_u32.to_le_bytes());
-        out[72..80].copy_from_slice(&120_u64.to_le_bytes());
-        let length = interpreter.len() as u64 + 1;
-        out[96..104].copy_from_slice(&length.to_le_bytes());
-        out[104..112].copy_from_slice(&length.to_le_bytes());
-        out.extend_from_slice(interpreter.as_bytes());
-        out.push(0);
-        out
+        atomos_testkit::elf::Builder::new()
+            .file_type(2)
+            .interpreter(interpreter)
+            .bytes()
     }
 
     #[test]
@@ -1738,9 +1723,9 @@ mod tests {
         assert_eq!(program, "atomos-connection-table");
         assert_eq!(
             why,
-            atomos_image::elf::Unmet::Unreadable {
+            atomos_elf::Unmet::Unreadable {
                 path: format!("{OUT}/atomos-connection-table"),
-                why: atomos_image::elf::Error::NotElf,
+                why: atomos_elf::Error::NotElf,
             }
         );
     }

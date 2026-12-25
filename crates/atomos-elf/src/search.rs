@@ -360,7 +360,7 @@ mod tests {
     use atomos_testkit::elf::Builder;
 
     use super::{Closure, Loaded, Loader, Unmet, closure};
-    use crate::elf::{Error, read};
+    use crate::{Error, read};
 
     /// An object: its own name, what it needs, its `DT_RUNPATH` and its
     /// `DT_RPATH`, each where given.
@@ -740,6 +740,23 @@ mod tests {
                 .map(|objects| objects[2].0.clone()),
             Ok("/lib/libc.so.6".to_owned())
         );
+        // The same 32-bit library cut to 40 bytes, shorter than the file
+        // header: glibc's `open_verify` refuses it as too short before it
+        // reads its class, and the load fails -- never passed by for the
+        // whole library further on (the review of elfleaf, finding 2).
+        let mut cut = Tree::new();
+        let mut i386 = library("libc.so.6", &[]);
+        i386[4] = 1;
+        i386.truncate(40);
+        cut.file("/lib/x86_64-linux-gnu/libc.so.6", i386)
+            .file("/lib/libc.so.6", library("libc.so.6", &[]));
+        assert_eq!(
+            cut.closure("/usr/bin/app", &app),
+            Err(Unmet::Unreadable {
+                path: "/lib/x86_64-linux-gnu/libc.so.6".to_owned(),
+                why: Error::HeaderCut,
+            })
+        );
         // A linker script where a library is looked for.
         tree.file(
             "/lib/x86_64-linux-gnu/libc.so.6",
@@ -768,12 +785,13 @@ mod tests {
                 interpreter: "/lib64/ld-linux-x86-64.so.2".to_owned(),
             })
         );
+        // A loader cut short after its magic: a header that stops.
         nowhere.file("/lib64/ld-linux-x86-64.so.2", b"\x7fELF".to_vec());
         assert_eq!(
             nowhere.closure("/usr/bin/app", &app),
             Err(Unmet::Unreadable {
                 path: "/lib64/ld-linux-x86-64.so.2".to_owned(),
-                why: Error::Not64Bit,
+                why: Error::HeaderCut,
             })
         );
         let missing = Tree::new().closure("/usr/bin/app", &app);

@@ -514,7 +514,7 @@ pub enum Error {
         /// Which program.
         program: &'static str,
         /// What is wrong with it.
-        why: atomos_image::elf::Error,
+        why: atomos_elf::Error,
     },
 
     /// A program atomos puts into the image cannot be started out of it:
@@ -526,7 +526,7 @@ pub enum Error {
         program: &'static str,
         /// Why, as the loader's search says it.
         #[source]
-        why: atomos_image::elf::Unmet,
+        why: atomos_elf::Unmet,
     },
 
     /// The archive could not be built.
@@ -753,7 +753,7 @@ pub fn ingredients(
             rootfs,
             &tree,
             version,
-            atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
+            atomos_elf::measured(init).map_err(|why| Error::Unusable {
                 program: "atomos-init",
                 why,
             })?,
@@ -764,7 +764,7 @@ pub fn ingredients(
 /// The drivers of a measured image's share ([`crate::measured::DRIVERS`]),
 /// by their files' names, in the order they load in, taken out of the image
 /// as its kernel's tree says: where the `init` is `measured` -- keeps
-/// LLVM's coverage counters ([`atomos_image::elf::measured`]) --, and none
+/// LLVM's coverage counters ([`atomos_elf::measured`]) --, and none
 /// where it is not, as no `atomos-init` that ships is.
 ///
 /// # Errors
@@ -806,7 +806,7 @@ fn measurement_drivers(
 /// the path the image holds it at -- with the links on the way there, so
 /// that the loader's own path and the directories it searches resolve in
 /// the initramfs as they do in the image. The loader's search is the one
-/// reader's ([`atomos_image::elf::closure`]) over glibc's trusted
+/// reader's ([`atomos_elf::closure`]) over glibc's trusted
 /// directories: the initramfs has no cache of the loader's.
 ///
 /// # Errors
@@ -827,7 +827,7 @@ pub(crate) fn needed(
     rootfs: &Rootfs,
     path: &str,
     program: &[u8],
-) -> Result<Vec<(String, Content)>, atomos_image::elf::Unmet> {
+) -> Result<Vec<(String, Content)>, atomos_elf::Unmet> {
     let entries = rootfs.entries();
     // Each file the loader opens known by where it really is, the program
     // too where the image holds it: its `$ORIGIN` is the kernel's.
@@ -835,11 +835,11 @@ pub(crate) fn needed(
         Some((at, ..)) => (format!("/{at}"), at),
         None => (path.to_owned(), String::new()),
     };
-    let closure = atomos_image::elf::closure(
+    let closure = atomos_elf::closure(
         &path,
         at,
         program,
-        &atomos_image::elf::Loader::trusted(),
+        &atomos_elf::Loader::trusted(),
         |candidate| followed(entries, candidate).map(|(at, bytes, _)| (at, bytes)),
     )?;
     let mut out: BTreeMap<String, Content> = BTreeMap::new();
@@ -2537,7 +2537,7 @@ mod tests {
         // Laid where the image holds nothing, its origin is where it is laid.
         assert!(matches!(
             laid("/init"),
-            Err(atomos_image::elf::Unmet::Library { library, .. }) if library == "libapp.so"
+            Err(atomos_elf::Unmet::Library { library, .. }) if library == "libapp.so"
         ));
     }
 

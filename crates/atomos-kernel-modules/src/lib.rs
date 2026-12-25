@@ -18,7 +18,9 @@
 //! four rules -- one ignored soft dependencies, one matched no alias, one
 //! listed a soft dependency by hand -- were three too many, and no crate
 //! both sides may reach held them (§5d rule 28). It depends on nothing of
-//! this project, so that PID 1 links it as the build does.
+//! this project but `atomos-elf`, the one reader of ELF and a leaf, by
+//! which it finds a module's `.modinfo`, so that PID 1 links it as the
+//! build does.
 //!
 //! - [`Name`]: a module's name, as kmod compares one.
 //! - [`dependencies`], [`soft`], [`aliases`], [`builtin`]: one reader and

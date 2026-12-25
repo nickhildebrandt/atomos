@@ -1239,6 +1239,7 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
+| `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; pure, a leaf every crate may reach |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
@@ -2018,10 +2019,11 @@ inherited from the workspace, each by the crate it is:
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
   sandbox, the test daemon and the hardware harness's rollback read.
-- `atomos-kernel-modules` depends on nothing of this project. Both sides
-  read the kernel's modules (§5d rule 28): PID 1 loads the drivers of the
-  disks and its own declarations from the initramfs's `modules.dep`,
-  `modules.softdep` and `modules.alias`, in the order modprobe would; the
+- `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
+  module's `.modinfo` among its sections. Both sides read the kernel's
+  modules (§5d rule 28): PID 1 loads the drivers of the disks and its own
+  declarations from the initramfs's `modules.dep`, `modules.softdep` and
+  `modules.alias`, in the order modprobe would; the
   build reads the same files of the image's kernel to choose the
   initramfs's modules from their roots and to order the measurement
   image's drivers; `atomos-modules` reads a module's `.modinfo` and the
@@ -2035,6 +2037,20 @@ inherited from the workspace, each by the crate it is:
   for the modules PID 1 declares it loads -- the initramfs's roots -- as
   `atomos-image` reaches it for the ESP: the lower crate holds what both
   sides need.
+- `atomos-elf` depends on nothing of this project: the one reader of ELF
+  files (roadmap M15.62), a leaf so that every crate that reads a binary
+  reads it by one code, below every edge (the owner's "one way", Q-339,
+  roadmap M15.133). The build reads every program and library of a tree
+  by it -- what each asks of the loader, the loader's search for each
+  library, its dlopen notes, its symbols, how it was hardened and whether
+  init keeps LLVM's counters --; `atomos-kernel-modules` finds a module's
+  `.modinfo` by it, which `atomos-image` could not hold, since the image's
+  crate reaches PID 1's and PID 1 the modules'; the CI's driver asks it
+  whether a program its preflight needs static names a loader, which
+  takes no crate of the product into the driver (decision 0059); and the
+  harness reads by it what a program is linked against, beside the one
+  writer of a test's ELF files it holds (`atomos_testkit::elf`). No
+  `readelf` is asked (§3): a question about a binary is a function there.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
@@ -2303,18 +2319,20 @@ inherited from the workspace, each by the crate it is:
   of a lock a fold's merge of one reads each side with and whose writer of
   the resolved features `cargo xtask features` writes with, and on
   `atomos-debian`, the one reader of dpkg's status, which its preflight
-  reads the host's tools from (decision 0273); its `hardware` task starts
-  the hardware harness's program on a machine under test over SSH and
-  reads its records by its own copy of their format, linking nothing of
-  the harness (decision 0263);
-  `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo` and
-  `atomos-debian` are leaves. None
-  of them links the product, so that the driver compiles in seconds after a
-  change of it and builds while a product crate does not, as the commit-msg
-  hook needs (decisions 0059 and 0200), and nothing depends on them but
-  the test kit on `atomos-secret-patterns`, its records' redaction. The
-  program runs in the repository, or copied into a test guest to record a
-  trace there, never on a machine atomos builds.
+  reads the host's tools from (decision 0273), and on `atomos-elf`, the
+  one reader of ELF, which its preflight asks whether a program it needs
+  linked statically names a loader (roadmap M15.133); its `hardware` task
+  starts the hardware harness's program on a machine under test over SSH
+  and reads its records by its own copy of their format, linking nothing
+  of the harness (decision 0263);
+  `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo`,
+  `atomos-debian` and `atomos-elf` are leaves, and none of them links the
+  product, so that the driver compiles in seconds after a change of it and
+  builds while a product crate does not, as the commit-msg hook needs
+  (decisions 0059 and 0200). The test kit links `atomos-secret-patterns`,
+  its records' redaction. The program runs in the repository, or copied
+  into a test guest to record a trace there, never on a machine atomos
+  builds.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
   (decision 0071), on `atomos-output`, on `atomos-error`, whose one line
@@ -2388,9 +2406,11 @@ inherited from the workspace, each by the crate it is:
   to put inside it, on `atomos-qemu`, which it boots them on, and on
   `atomos-journal`, as whose accepting loop the directory it serves a guest
   waits out a failure to accept. Today it links the hypervisor,
-  `atomos-image` and the journal's crate, and, for the D-Bus bus of a
-  test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
-  client, and, for the stand-in resolvers of a network of a test's own,
+  `atomos-elf`, the one reader of ELF, by which it reads what a program is
+  linked against and what the loader loads to start one, and the
+  journal's crate -- the image's crate only for its acceptance tests --,
+  and, for the D-Bus bus of a test's own, `atomos-bus`, the broker it
+  hosts, and `atomos-dbus`, its client, and, for the stand-in resolvers of a network of a test's own,
   `atomos-dns`, DNS's wire format (decision 0271), for the IPP printer a
   test stands up, `atomos-device-simulator`, the one server of a simulated
   device (decision 0224), and, for a QEMU test's evidence, `atomos-output`,
