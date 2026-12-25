@@ -24,7 +24,7 @@ fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
 
 // --- what an account is ------------------------------------------------
 
-/// Verifies: R18.4. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-182. Technique: partition. Oracle: specification.
 #[test]
 fn an_account_s_subordinate_ids_are_in_both_files_and_one_without_has_no_line() {
     // subuid(5) and subgid(5): `name:first:count`, one line per account
@@ -109,7 +109,7 @@ fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
         .expect("a passwd file");
     let ids = install(&mut rootfs, &Account::person("ada"));
     assert_eq!((ids.uid, ids.gid), (36_399, 36_399));
-    // And one the configuration moved is given where it was moved to.
+    // And one whose entry writes its id (`uid`) is given that one.
     let moved = install(&mut rootfs, &Account::person("grace").wanting(50_000));
     assert_eq!(moved.uid, 50_000);
 }

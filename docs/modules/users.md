@@ -24,6 +24,7 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
 | `users[].shell` | absolute path | none: a choice | on a person's account | The login shell of a person's account; `/bin/bash` is recommended. Refused on a service user |
 | `users[].service` | boolean | — | yes | `true` makes this a service user, `false` a person's account: a fact atomos does not guess ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
+| `users[].uid` | integer | the id its name leads to | no | The account's id. It may be written on any account; it is needed where the one its name leads to would be another declared account's too, which the check refuses naming both and a free id: the number its files on a pool or a mounted home carry (Q-125). A person's from 1000 to 59999, a service user's from 100 to 999 |
 
 One field outside the block reaches this module too: `ssh.users[].keys`. With
 `keys: [generate]`, the build makes a pair, the private half goes to the operator
@@ -37,7 +38,8 @@ What each kind of account gets:
 
 | | A person (`service: false`) | A service user (`service: true`) |
 | --- | --- | --- |
-| User id | The one its name leads to, from 1000 to 59999 (Q-125) | The one its name leads to, from 100 to 999, the system range |
+| User id | The one its name leads to, from 1000 to 59999, or its `uid` (Q-125) | The one its name leads to, from 100 to 999, the system range, or its `uid` |
+| Subordinate ids | 65536 in `/etc/subuid` and `/etc/subgid`, the block its id leads to (Q-575) | None |
 | Primary group | Its own, of the same name and, where free, the same number | The same |
 | Password | None: `!` in `/etc/shadow`, which no hash can produce | The same |
 | Shell | `shell` | `/usr/sbin/nologin` |
@@ -97,12 +99,13 @@ step refuses every field that would contradict one of them.
 | --- | --- | --- | --- |
 | `users:exists/<name>` | L2 | `getent passwd <name>` | The system knows the account |
 | `users:shell/<name>` | L2 | `getent passwd <name>` shows the shell — for a service user, `/usr/sbin/nologin` | The account has the shell it was given, or refuses a login |
+| `users:id/<name>` | L2 | `id -u <name>` answers the `uid` the entry writes, and nothing else | A written id is a fact, the number the account's files on a pool or a mounted home carry: the account has it, not one an account the image had moved it to. Accounts with a `uid` only |
 | `users:service_id/<name>` | L2 | `id -u <name>` is below 1000 | A service user is a system account. Service users only |
 | `users:service_home/<name>` | L2 | `getent passwd <name>` shows `/nonexistent` | A service user has nowhere to live. Service users only |
 | `users:no_password/<name>` | L2 | The account's entry in `/etc/shadow`, read by the test daemon, is locked: its password field begins with `!` or `*`, which no hash does — not merely no hash, because an empty field lets a login with no password in. `passwd`, which once said so, is on no image ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)) | The negative claim, and the one that matters: nobody gets in with a password. The account database's answer: asking the running system would need a password to try |
 | `users:runs_as/<name>` | L3 | `runuser -u <name> -- id -un` prints the name | A process can run as the account, and is it |
 | `users:group/<name>/<group>` | L3 | A process running as the account (`runuser … id -nG`) has the group, as a whole word | The membership is in effect, not only written. One per group. Broken by taking the account out of the group's members in `/etc/group`, written there, as `gpasswd` is on no image |
-| `users:subordinate/<name>` | L2 | `/etc/subuid` and `/etc/subgid` each hold `<name>:<first>:65536`, a whole block of 65536 ids between `0x70000000` and `0x7FFE0000`, the one the person's name leads to (the next free one where two names lead to one, the first by name keeping it) | A person's user namespace maps a range of ids of its own, as rootless containers need (Q-575; the workflow suite proves the namespace); the range stays with the name, so what a container left in the home keeps its owners, and stays clear of systemd's container ranges and of 2^31. Persons only |
+| `users:subordinate/<name>` | L2 | `/etc/subuid` and `/etc/subgid` each hold `<name>:<first>:65536`, a whole block of 65536 ids between `0x70000000` and `0x7FFE0000`, the one the person's id leads to (the id modulo the blocks' count; two persons whose ids lead to one are refused) | A person's user namespace maps a range of ids of its own, as rootless containers need (Q-575; the workflow suite proves the namespace); the range stays with the entry, so what a container left in the home keeps its owners, and stays clear of systemd's container ranges and of 2^31. Persons only |
 
 One more is made about every image, with or without this block:
 `system:root/no_password`, L2 — `root` is locked too.
@@ -150,6 +153,29 @@ the image can say whether the package came. A name atomos gives a service
 account of its own — `atomos-restore`, which the [backup](backup.md)'s
 restore runs as — is refused by the check step too, whatever kind of account
 declares it.
+
+**Two accounts whose numbers would meet.** Each account's id is its
+entry's alone -- the one its name leads to, or its `uid` -- and so is a
+person's block of subordinate ids, so that nobody's number moves when
+another account of the file comes or goes. Two whose names lead to one id, or two
+persons whose ids lead to one block, are refused, naming both lines and a
+free id; write it as the `uid` of the one that is new, so that the other
+keeps the number its files on a pool or a mounted home carry (Q-125).
+The same holds against the image: where a pool or a mount keeps files that
+outlive it, the build refuses a declared account whose id an account the
+image already has holds -- one a package made -- naming who holds it and a
+`uid` to write; and once a build gave an account its id, the project's
+lock list keeps it, and a later build that would give it another is
+refused, naming both and the `uid` that keeps the first:
+
+```yaml refused users.name
+# gw01.atomos.yaml
+users:
+  - name: alice
+    service: false
+  - name: akzd
+    service: false
+```
 
 **A group nothing makes.** The check step knows the groups Debian makes —
 base-passwd's, and the ones a package creates when it is installed — and the

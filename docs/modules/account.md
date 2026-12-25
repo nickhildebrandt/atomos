@@ -20,9 +20,10 @@ what `useradd` gives a new user besides: a range of 65536 subordinate ids in
 maps -- a rootless container needs it, and the workflow suite proves such a namespace (Q-575, M4.79). The
 range is a whole block of 65536 ids, aligned so that its lower 16 bits are
 the id inside the container, in the stretch systemd's `UIDS-GIDS.md` leaves
-unused between its containers' ranges and 2^31; the block comes from the
-person's name, as the id does (Q-125), so it stays the same across builds
-and what a container left in the home keeps its owners. Not shadow's
+unused between its containers' ranges and 2^31; the block is the person's
+id modulo the blocks' count, of the entry alone as the id is (Q-125), so it
+stays the same across builds and what a container left in the home keeps
+its owners; two persons whose ids lead to one block are refused. Not shadow's
 `SUB_UID_MIN` of 100000, whose ranges run into systemd's container ranges
 and past 2^31, which some kernel code reads as a signed number.
 
@@ -66,7 +67,7 @@ something for it to own.
 | `shell` | `Login(path)`, or `None` for `/usr/sbin/nologin` |
 | `home` | `Own` (`/home/<name>`), `At(path)` for an account whose state lives elsewhere, or `None` (`/nonexistent`) |
 | `groups` | Groups it joins beside its own; each must exist |
-| `wanted` | The id it is to have where it is free: the one its name leads to, unless the configuration's other accounts moved it (Q-125) |
+| `wanted` | The id it is to have where it is free: the one its name leads to, or the one its entry writes (`uid`, Q-125) |
 
 `Account::person(name)` and `Account::service(name)` start from the two usual
 shapes; `with_shell`, `in_groups`, `wanting` and `at_home` change one thing
@@ -116,16 +117,23 @@ Decided here, and no caller can change it:
   its own. An account with no keys gets no file at all.
 - **`/etc/skel` is not copied.** A home directory filled with files nobody wrote
   down is the opposite of a declared root filesystem.
-- **An id comes from the name** (Q-125). The first eight bytes of the name's
-  SHA-256, taken modulo the range's length, lead to a number in the account's
-  range; that is its id, so the same name keeps its number whatever else is
-  added, removed or reordered — a pool or a mounted filesystem holds its files'
-  owners as numbers, and the lowest free id, which this was before, moved every
-  account after one that was removed. Two declared names that lead to one
-  number: the first by name keeps it, the other is given the next free one, and
-  every build says so. An account the image already has — the root's, or
-  one a package made — holding the number: the next free one, and the build
-  says that too, from the finished tree, every time. Nothing is written down,
+- **An id comes from the entry** (Q-125, amended 2026-12-24). The first
+  eight bytes of the name's SHA-256, taken modulo the range's length, lead to
+  a number in the account's range; that is its id, unless the entry writes
+  one (`uid`). It is the entry's alone, so an account keeps its number
+  whatever else is added, removed or reordered — a pool or a mounted
+  filesystem holds its files' owners as numbers, and the lowest free id,
+  which this was before, moved every account after one that was removed. Two
+  declared accounts that would share a number are refused by the check,
+  naming both and a free `uid` to write on the one that is new: given the
+  next free one in the order of the names, as they were until 2026-12-24, a
+  person declared later and first by name took another's number, and the
+  files a pool kept of one person became another's. A person's block of
+  subordinate ids (`/etc/subuid`, `/etc/subgid`) is the id modulo the
+  blocks' count, so it too is the entry's alone, and two persons whose ids
+  lead to one block are refused alike. An account the image already has —
+  the root's, or one a package made — holding the number: the next free one,
+  and the build says so, from the finished tree, every time. Nothing is written down,
   and the same configuration on the same archive state still gives the same ids
   ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). The accounts
   packages make are theirs: Debian's `adduser` gives them the lowest free
@@ -157,7 +165,7 @@ level one:
 | Test | What it proves |
 | --- | --- |
 | `an_account_is_in_passwd_with_a_group_of_its_own` | The passwd line, and a group of the same id with no other members |
-| `a_person_gets_the_id_their_name_leads_to_whoever_came_first`, `an_id_the_image_already_gives_is_passed_for_the_next_free_one` | Each name's own number, in either order; the next free one past an account the image had, or where the configuration moved it |
+| `a_person_gets_the_id_their_name_leads_to_whoever_came_first`, `an_id_the_image_already_gives_is_passed_for_the_next_free_one` | Each name's own number, in either order; the next free one past an account the image had, and the one an entry writes |
 | `a_service_account_is_in_the_range_the_system_keeps_for_them`, `a_service_user_is_the_same_six_things_every_time` | The six properties of §12b, one by one |
 | `nothing_can_log_in_with_a_password_because_there_is_none_to_have` | `!` in `shadow` and `gshadow`, empty ageing fields |
 | `the_password_file_keeps_the_mode_and_owner_the_image_gave_it`, `what_was_in_the_files_is_still_in_them` | `0640 root:shadow` survives; the root's accounts survive |
@@ -175,7 +183,7 @@ the `users` block and answered on the booted machine:
 | `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
 | `users:no_password/<name>` | L2 | The account's entry in `/etc/shadow` is locked, as the test daemon reads it. The negative claim, and the one that matters |
 | `users:group/<name>/<group>` | L3 | A process running as the account has the group, as a whole word |
-| `users:subordinate/<name>` | L2 | `/etc/subuid` and `/etc/subgid` hold the person's range of subordinate ids, the block the person's name leads to (`atomos_config::accounts::subordinates`) |
+| `users:subordinate/<name>` | L2 | `/etc/subuid` and `/etc/subgid` hold the person's range of subordinate ids, the block the person's id leads to, the id its entry gives (`atomos_config::accounts::subordinate`) |
 
 The acceptance boot of the office gateway example answers these for its one
 account, `nick`.

@@ -4,7 +4,8 @@
 //!
 //! The positive claims are that the account exists, that something can run as
 //! it, that what runs as it is in the groups it was given, that it carries
-//! the keys it was given, and that a person has a range of subordinate ids.
+//! the keys it was given, that an id written for it is its id, and that a
+//! person has a range of subordinate ids.
 //! The negative one matters more: that the account **cannot** be logged
 //! into with a password. Section 20 says key pairs only,
 //! and a claim that is never checked from that side is how a forgotten
@@ -15,7 +16,7 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
 use crate::schema::User;
 
 /// What every account claims, and what a service account and a key add.
@@ -65,6 +66,20 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 needle: user.login_shell().to_owned(),
             },
         });
+
+        // A written id is a fact: the number the account's files on a pool
+        // or a mounted home carry (Q-125), so the account has it, as the
+        // kernel says it -- not another one an account the image had moved
+        // it to. Broken by the account's line given another.
+        if let Some(uid) = &user.uid {
+            out.push(Expectation {
+                breaker: accounts(&with_field(name, 3, &(uid.value ^ 1).to_string())),
+                id: format!("users:id/{name}"),
+                level: Level::Two,
+                origin: Origin::declared("users.uid", uid.defined.line()),
+                check: answers(&format!("id -u {}", quoted(name)), &uid.value.to_string()),
+            });
+        }
 
         // And what a service user is: a system account with a group of its own
         // and nowhere to live. Asked of the running machine, because the six
@@ -122,15 +137,14 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 
 /// What a person's range of subordinate ids is, in both files (Q-575: a
 /// user namespace of the person's own maps it): the range the
-/// person's name leads to ([`crate::accounts::subordinates`]), broken by
+/// person's entry gives ([`crate::accounts::subordinate`]), broken by
 /// taking the person's line out of the user ids' file.
 fn subordinate_ranges(users: &[User]) -> Vec<Expectation> {
-    let ranges = crate::accounts::subordinates(users);
     users
         .iter()
         .filter_map(|user| {
             let name = &user.name.value;
-            let range = ranges.get(name)?;
+            let range = crate::accounts::subordinate(user)?;
             let line = format!("{name}:{}:{}", range.start, range.len());
             let (uids, gids) = (
                 crate::accounts::SUBORDINATE_UIDS,

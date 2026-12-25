@@ -1223,25 +1223,32 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     );
 }
 
+/// Verifies: REQ-PERM-183. Technique: partition. Oracle: specification.
 #[test]
-fn a_person_s_home_a_mount_holds_is_given_to_them_at_every_start() {
-    // A subvolume made by hand is root's: the rules make its top the
-    // person's, once the local filesystems are mounted -- and a mount that
-    // holds no home writes none.
+fn no_start_gives_a_person_s_home_a_mount_holds_to_anybody() {
+    // A home's top is given once, by whoever makes its filesystem
+    // (`mkfs.ext4 -E root_owner=`): the image writes no rule that gives it
+    // at a start -- which would give a top another account's files are
+    // under to the person, and every file in it to nobody (§11e) -- and no
+    // unit of its names the home.
     let image = build(
         "target: vm\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
-         mounts:\n  - path: /home/ada\n    label: work\n    subvolume: home-ada\n  - path: \
-         /srv/work\n    label: work\n",
+         mounts:\n  - path: /home/ada\n    label: work\n    subvolume: home-ada\n",
         &Recording::default(),
     );
-    let rules = text(&image, atomos_config::schema::mounts::HOMES_OWNED);
-    assert!(rules.ends_with("d /home/ada 0700 ada ada -\n"), "{rules}");
-    assert_eq!(rules.matches("\nd ").count(), 1, "the home alone:\n{rules}");
-    let image = build(
-        "target: vm\nmounts:\n  - path: /srv/work\n    label: work\n",
-        &Recording::default(),
-    );
-    assert!(!image.exists(atomos_config::schema::mounts::HOMES_OWNED));
+    assert!(!image.exists("/etc/tmpfiles.d/atomos-homes.conf"));
+    for path in image.entries().keys().filter(|path| {
+        path.starts_with("etc/tmpfiles.d/") || path.starts_with("etc/systemd/system/")
+    }) {
+        let said = image
+            .read(&format!("/{path}"))
+            .map_or_default(String::from_utf8_lossy);
+        // The mount itself is the one unit that names the path.
+        assert!(
+            !said.contains("/home/ada") || path.ends_with("home-ada.mount"),
+            "{path}:\n{said}"
+        );
+    }
 }
 
 /// The service units of `image` written for the machine that run as root,

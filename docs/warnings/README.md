@@ -98,9 +98,7 @@ earlier answer stood in), `archive-never-answered` (there was none),
 `packages-not-checked` (no module said where it installs from),
 `indexes-unread` (the indexes could not be read) and `lock-behind-archive`
 (the archive answered, with a state newer than the lock list's) are raised
-by exclusive states of one build; `account-id-displaced` (another declared
-account's name leads to the same id) and `account-id-held-by-the-image` (an
-account of the root or of a package holds it) by different holders;
+by exclusive states of one build;
 `not-tested` (no test could run) and `prober-doubts-itself` (a test ran, and
 the machine that asks did not hold its own claims) by a test that did not
 run and one that did; `pool-without-integrity` (one copy of a pool's
@@ -201,8 +199,6 @@ Each held entry's own impact:
 | [`metrics-bypasses-login`](metrics-bypasses-login.md) | high |
 | [`metrics-bearer-token`](metrics-bearer-token.md) | medium |
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
-| [`account-id-displaced`](account-id-displaced.md) | medium |
-| [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
@@ -278,7 +274,7 @@ both. One that nothing raises is refused,
 first command that knows every finding of its entry: each entry says where
 its findings are first known -- the configuration, which `validate` and
 `build` read alike, so both refuse it on one path; the tree the build
-assembles, so only the build can (`account-id-held-by-the-image`); or the
+assembles, so only the build can (none is held today); or the
 hardware, which only a place that knows the machine's hardware raises, and
 neither `validate` nor a build ever does.
 
@@ -367,8 +363,6 @@ rather than left to answer nothing:
 | [`metrics-bypasses-login`](metrics-bypasses-login.md) | security | A workload's metrics are read past its login | held until acknowledged | workload |
 | [`metrics-bearer-token`](metrics-bearer-token.md) | security | A workload's metrics are read with a bearer token | held until acknowledged | workload |
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
-| [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
-| [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
 | [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |

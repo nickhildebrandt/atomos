@@ -144,10 +144,12 @@ desktop and its apps on D-Bus.
    **A person is an account and its number together.** The accounts are
    the image's `/etc/passwd`, which the build alone writes and a new
    version alone changes, at a boot, and the service reads them at each
-   start. An account's number is derived from its name (Q-125), so within
+   start. An account's number is its entry's own -- its `uid` where written, else
+   the one its name leads to (Q-125 as amended 2026-12-24), so within
    a run no account goes and no number passes to another; across versions
-   a number can -- an account removed leaves it to one whose name led
-   there too and that had the next free number until then -- and so the
+   a number can -- an account removed leaves it free for one added later
+   whose name leads there or whose `uid` writes it (Q-125 as amended
+   2026-12-24) -- and so the
    directory is named by the account's name as well, the one stable
    identity an image's account has (it has no userdb UUID, and no
    Identity id until Identity's Unix client gives the desktop its

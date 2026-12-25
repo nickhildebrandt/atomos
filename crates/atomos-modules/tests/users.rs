@@ -176,15 +176,15 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     );
 }
 
-/// Verifies: R18.4. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-182. Technique: partition. Oracle: specification.
 #[test]
-fn a_person_gets_the_subordinate_ids_its_name_leads_to_and_a_service_none() {
+fn a_person_gets_the_subordinate_ids_its_entry_leads_to_and_a_service_none() {
     // Partition over the kind of account: the person's range is the one
-    // `subordinates` gives its name, in both files, and in the step, so that
+    // `subordinate` gives its entry, in both files, and in the step, so that
     // another range is another step; the service account has no line.
     let image = common::build_on(PROJECT, A_SERVICE_AND_ITS_USER, &Nothing);
     let config = common::on(PROJECT, A_SERVICE_AND_ITS_USER);
-    let range = atomos_config::accounts::subordinates(&config.users)["ada"].clone();
+    let range = atomos_config::accounts::subordinate(&config.users[0]).expect("ada's range");
     for file in ["/etc/subuid", "/etc/subgid"] {
         let fields = line(&image, file, "ada");
         assert_eq!(
@@ -203,7 +203,7 @@ fn a_person_gets_the_subordinate_ids_its_name_leads_to_and_a_service_none() {
     );
 }
 
-/// Verifies: R18.4. Technique: error guessing. Oracle: specification.
+/// Verifies: REQ-PERM-182. Technique: error guessing. Oracle: specification.
 #[test]
 fn a_step_whose_subordinate_ids_are_no_number_is_refused() {
     // The planner writes the first subordinate id as a number; a step with

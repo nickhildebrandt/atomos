@@ -188,28 +188,6 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ),
         ));
     }
-    // Two names that lead to one id (Q-125): the second by name is given
-    // another, and keeps it only while the first is there -- which matters
-    // where its files outlive the image, on a pool.
-    if !config.pools.is_empty() {
-        for (user, own, given, holder) in crate::accounts::displaced(&config.users) {
-            let name = &user.name.value;
-            out.push(
-                Warning::held(
-                    &warnings::ACCOUNT_ID_DISPLACED,
-                    format!("id: {given}; its own: {own}; held by: {holder}"),
-                    format!(
-                        "the account {name:?} has id {given} rather than {own}, the one its name \
-                     leads to: {holder:?} comes before it by name and leads there too. It keeps \
-                     {given} while {holder:?} is declared, and moves to {own} -- with its files on \
-                     a pool now owned by a number nobody has -- if {holder:?} goes"
-                    ),
-                )
-                .of(name.clone())
-                .at("users.name", crate::schema::at(&user.name)),
-            );
-        }
-    }
     out.extend(state_in_memory(config));
     out
 }
@@ -1189,45 +1167,6 @@ mod tests {
         )
         .expect("parses");
         assert_eq!(super::derive(&account), Vec::new());
-    }
-
-    #[test]
-    fn an_account_given_another_id_than_its_own_is_said_where_a_pool_keeps_its_files() {
-        let accounts = "users:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    service: \
-                        true\n";
-        let displaced = |more: &str| {
-            super::derive(
-                &crate::recommended::alone("gw.atomos.yaml", "gw", &format!("{accounts}{more}"))
-                    .expect("parses"),
-            )
-            .into_iter()
-            .filter(|warning| warning.id() == "account-id-displaced")
-            .collect::<Vec<_>>()
-        };
-        // No pool: nothing of the account outlives the image, and an id
-        // that moves moves nothing.
-        assert_eq!(displaced(""), Vec::new());
-        let said = displaced(
-            "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-             path: /srv\n",
-        );
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert!(
-            said[0]
-                .text
-                .starts_with("the account \"svcaal\" has id 506 rather than 505"),
-            "{}",
-            said[0].text
-        );
-        assert!(said[0].text.contains("\"svcaai\" comes before it by name"));
-        assert_eq!(said[0].subject.as_deref(), Some("svcaal"));
-        assert_eq!(
-            said[0]
-                .at
-                .as_ref()
-                .map(|(field, location)| (field.as_str(), location.line)),
-            Some(("users.name", 2))
-        );
     }
 
     #[test]
