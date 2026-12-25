@@ -4,6 +4,11 @@
 //! their switching, the header's button, the keys, the styles and the
 //! languages, and the settings it keeps of itself.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::path::Path;
 
 use adw::prelude::*;
