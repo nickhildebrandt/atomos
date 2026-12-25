@@ -9,7 +9,7 @@
 
 use atomos_config::schema::networks::OBSERVER_UNIT;
 use atomos_config::schema::telemetry::PROGRAM;
-use atomos_modulekit::module::Module as _;
+use atomos_modulekit::module::Legacy as _;
 use atomos_node::isolation::settings::{FILE, Kept, Settings};
 
 use crate::common;
