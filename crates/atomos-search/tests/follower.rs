@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Changes as _, Index, OwnGroup};
@@ -37,17 +38,18 @@ use atomos_testkit::timeout::Timeout;
 use common::opened;
 
 /// What was said, as the follower says it, heard by the test.
-type Said = Box<dyn Fn(Priority, &str) + Sync>;
+type Said = Box<dyn Fn(Priority, &'static Message, &str) + Sync>;
 
-/// A way to say that the test hears.
+/// A way to say that the test hears: each line as the program's stream
+/// holds it, its message's name before its text.
 fn heard() -> (Said, Receiver<(Priority, String)>) {
     let (said, heard) = mpsc::channel::<(Priority, String)>();
     let said = Mutex::new(said);
-    let say = move |priority: Priority, text: &str| {
+    let say = move |priority: Priority, message: &'static Message, text: &str| {
         let _ = said
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .send((priority, text.to_owned()));
+            .send((priority, format!("[{}] {text}", message.name)));
     };
     (Box::new(say), heard)
 }
@@ -102,7 +104,8 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
         heard.try_recv().expect("said"),
         (
             Priority::Info,
-            "the feed was granted, for the home and 1 datasets beneath it".to_owned()
+            "[search-feed-granted] the feed was granted, for the home and 1 datasets beneath it"
+                .to_owned()
         )
     );
 
@@ -117,7 +120,10 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
     let (priority, text) = heard.try_recv().expect("said");
     assert_eq!(priority, Priority::Notice);
     assert!(
-        text.starts_with("the home is followed by the service's own marks, the feed not granted: "),
+        text.starts_with(
+            "[search-feed-not-granted] the home is followed by the service's own marks, the feed \
+             not granted: "
+        ),
         "{text}"
     );
 
@@ -133,7 +139,8 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
     assert_eq!(priority, Priority::Warning);
     assert!(
         text.starts_with(
-            "the home is walked at the start alone, no group of the service's own made: "
+            "[search-home-unfollowed] the home is walked at the start alone, no group of the \
+             service's own made: "
         ),
         "{text}"
     );
@@ -165,12 +172,17 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
     .expect("ended as asked");
     let lines: Vec<(Priority, String)> = heard.try_iter().collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
-    assert!(lines[0].1.starts_with("walked: 1 names"), "{lines:?}");
+    assert!(
+        lines[0]
+            .1
+            .starts_with("[search-home-walked] walked: 1 names"),
+        "{lines:?}"
+    );
     assert_eq!(
         lines[1],
         (
             Priority::Info,
-            format!("kept the index at {}", kept.display())
+            format!("[search-index-kept] kept the index at {}", kept.display())
         )
     );
     assert_eq!(kept_paths(&kept), ["notes.txt"]);
@@ -213,9 +225,9 @@ fn a_change_is_kept_once_it_is_due() {
                 &say,
             )
         });
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         fs::write(home.path().join("made.txt"), b"").expect("made");
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         assert_eq!(kept_paths(&kept), ["made.txt"]);
         serving::stopped(&stop).expect("stopped");
         following.join().expect("followed").expect("ended as asked");
@@ -252,7 +264,7 @@ fn changes_lost_are_said_and_the_home_walked_again() {
                 &say,
             )
         });
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         {
             // The follower cannot take the index while it is read here:
             // the changes wait in the kernel's queue meanwhile.
@@ -261,9 +273,12 @@ fn changes_lost_are_said_and_the_home_walked_again() {
                 fs::write(home.path().join(number.to_string()), b"").expect("written");
             }
         }
-        let (priority, _) = next_starting(&heard, "the kernel's queue of changes overflowed");
+        let (priority, _) = next_starting(
+            &heard,
+            "[search-changes-lost] the kernel's queue of changes overflowed",
+        );
         assert_eq!(priority, Priority::Notice);
-        let (_, walked) = next_starting(&heard, "walked again: 17000 names");
+        let (_, walked) = next_starting(&heard, "[search-home-walked] walked again: 17000 names");
         assert!(walked.contains(" directories listed"), "{walked}");
         serving::stopped(&stop).expect("stopped");
         following.join().expect("followed").expect("ended as asked");
@@ -301,7 +316,10 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
         &say,
     )
     .expect("ended as asked");
-    let (priority, text) = next_starting(&heard, "2 directories could not be marked");
+    let (priority, text) = next_starting(
+        &heard,
+        "[search-directories-unmarked] 2 directories could not be marked",
+    );
     assert_eq!(priority, Priority::Warning);
     assert!(text.contains("the next session's walk"), "{text}");
     // A walk of the whole home again counts them afresh, not twice.
@@ -341,7 +359,7 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
             )
         });
         let theirs = theirs;
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         // Asked within the bound, without a byte passed on first.
         let mut ready = [PollFd::new(&theirs, PollFlags::IN)];
         let bound = Timespec {
@@ -365,7 +383,9 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
     });
     let lines: Vec<String> = heard.try_iter().map(|(_, text)| text).collect();
     assert!(
-        lines.iter().all(|line| !line.starts_with("kept the index")),
+        lines
+            .iter()
+            .all(|line| !line.starts_with("[search-index-kept] kept the index")),
         "nothing kept again for an answer of nothing: {lines:?}"
     );
 }
@@ -397,7 +417,10 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
     .expect_err("the feed's service gone");
     assert!(matches!(ended, follower::Error::Followed(_)), "{ended:?}");
     assert_ne!(atomos_error::said(&ended), "");
-    let (priority, text) = next_starting(&heard, "the index could not be kept at ");
+    let (priority, text) = next_starting(
+        &heard,
+        "[search-index-not-kept] the index could not be kept at ",
+    );
     assert_eq!(priority, Priority::Warning);
     assert!(text.contains("file/names"), "{text}");
 }
@@ -434,7 +457,7 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
         fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).expect("unlocked");
     }
     // The first of the two, as one thread lists them in order.
-    let (_, walked) = next_starting(&heard, "walked: 2 names");
+    let (_, walked) = next_starting(&heard, "[search-home-walked] walked: 2 names");
     assert!(
         walked.contains("2 not listed (a-locked first: ") && walked.contains("ermission denied"),
         "{walked}"
@@ -485,8 +508,8 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
     // test's word to go on; none once the test's sender is gone.
     let (going_on, held) = mpsc::channel::<()>();
     let held = Mutex::new(held);
-    let say = move |priority: Priority, text: &str| {
-        said(priority, text);
+    let say = move |priority: Priority, message: &'static Message, text: &str| {
+        said(priority, message, text);
         if text.starts_with("kept the index") {
             let _ = held.lock().unwrap_or_else(PoisonError::into_inner).recv();
         }
@@ -505,10 +528,10 @@ fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() 
         });
         // Kept after the walk; then, kept at once after a change, it is
         // held while a file is made and the ask made.
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         going_on.send(()).expect("told");
         fs::write(home.path().join("before.txt"), b"").expect("made");
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         fs::write(home.path().join("caught.txt"), b"").expect("made");
         assert_eq!(catching_up.ask(), 1);
         going_on.send(()).expect("told");
@@ -584,7 +607,7 @@ fn a_home_that_never_rests_is_caught_up_with_by_one_reading() {
                 (&theirs).write_all(&0_u32.to_le_bytes()).expect("answered");
             }
         });
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         assert_eq!(catching_up.ask(), 1);
         let met = met(&catching_up);
         let asked_then = asked.load(Ordering::SeqCst);
@@ -674,7 +697,7 @@ fn a_feed_that_fails_while_catching_up_ends_the_follower_and_meets_no_ask() {
                 &say,
             )
         });
-        next_starting(&heard, "kept the index");
+        next_starting(&heard, "[search-index-kept] kept the index");
         // Asked at once after the walk: nothing waits.
         asked(&theirs);
         (&theirs).write_all(&0_u32.to_le_bytes()).expect("answered");

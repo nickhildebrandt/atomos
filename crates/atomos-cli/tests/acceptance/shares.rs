@@ -383,12 +383,12 @@ const TEST_SLICE: &str = "atomos.slice";
 #[test]
 fn a_unit_gone_before_a_readout_is_held_to_what_was_said_as_it_ended() {
     let said = "\
-[   39.70] atomos-update[1991]: atomos-update: atomos-update-receive@2-10.0.2.15:7443-10.0.2.2:37380.service held at most 2621440 bytes
+[   39.70] atomos-update[1991]: [unit-memory-peak] atomos-update-receive@2-10.0.2.15:7443-10.0.2.2:37380.service held at most 2621440 bytes
 [   39.83] systemd[1]: atomos-update-receive@2-10.0.2.15:7443-10.0.2.2:37380.service: Consumed 1.072s CPU time, 2.4M memory peak.
 [   39.84] systemd[1]: atomos-keyring.service: Consumed 251ms CPU time, 130.7M memory peak.
-[   40.01] atomos-update[1991]: atomos-update: the push of tester at [::ffff:10.0.2.2]:37380 ended: written 20261226T0422Z
-[   41.00] atomos-update[2000]: atomos-update: atomos-update-raise.service held at most 3100000 bytes
-[   42.00] atomos-update[2001]: atomos-update: atomos-update-raise.service held at most 3300000 bytes
+[   40.01] atomos-update[1991]: [push-ended] the push of tester at [::ffff:10.0.2.2]:37380 ended: written 20261226T0422Z
+[   41.00] atomos-update[2000]: [unit-memory-peak] atomos-update-raise.service held at most 3100000 bytes
+[   42.00] atomos-update[2001]: [unit-memory-peak] atomos-update-raise.service held at most 3300000 bytes
 ";
     let held = held_as_its_units_stopped(said, "test");
     let units: BTreeMap<&str, u64> = held.of("unit").collect();
@@ -456,7 +456,7 @@ fn a_receiver_over_a_push_s_share_turns_the_run_red() {
     let share = push.share_with(1, 0);
     let receiver = "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service";
     let judged = |bytes: u64| {
-        let said = format!("atomos-update: {receiver} held at most {bytes} bytes\n");
+        let said = format!("[unit-memory-peak] {receiver} held at most {bytes} bytes\n");
         std::panic::catch_unwind(|| {
             every_part_within_its_share(
                 &held_as_its_units_stopped(&said, "test"),

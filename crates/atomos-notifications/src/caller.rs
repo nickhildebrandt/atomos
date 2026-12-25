@@ -33,6 +33,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_journal::Priority;
+use atomos_journal::message::notifications::NOTIFICATION_REFUSED;
 use atomos_peer::Refusal;
 use atomos_peer::unit::{self, AppId};
 
@@ -124,7 +125,8 @@ pub fn told(
         .inspect_err(|error| {
             atomos_journal::say(
                 Priority::Notice,
-                &format!("a notification was refused: {}", atomos_error::said(error)),
+                &NOTIFICATION_REFUSED,
+                format_args!("a notification was refused: {}", atomos_error::said(error)),
             );
         })
         .ok()

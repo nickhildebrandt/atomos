@@ -5,12 +5,17 @@
 //! so before its first entry, and only then (decision 0256).
 
 use atomos_journal::entry::Entry;
+use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal as _, Priority, Process, keep_the_stream, record, say};
 
 #[test]
 fn the_stream_is_kept_only_where_it_is_asked_for_before_the_first_entry() {
     assert!(keep_the_stream(), "asked for first, the stream is kept");
-    say(Priority::Info, "said on standard error, as text");
+    say(
+        Priority::Info,
+        &ENTRIES_LEFT_OUT,
+        "said on standard error, as text",
+    );
     assert!(!keep_the_stream(), "the process's journal is made once");
 }
 
@@ -27,9 +32,17 @@ const CHILD: &str = "ATOMOS_JOURNAL_TEST_CHILD";
 #[test]
 fn say_record_and_a_handed_journal_reach_the_one_journal_of_the_process() {
     if std::env::var_os(CHILD).is_some() {
-        say(Priority::Info, "said");
-        record(&Entry::new(Priority::Warning, "recorded"));
-        Process.record(&Entry::new(Priority::Notice, "handed through"));
+        say(Priority::Info, &ENTRIES_LEFT_OUT, "said");
+        record(&Entry::new(
+            Priority::Warning,
+            &ENTRIES_LEFT_OUT,
+            "recorded",
+        ));
+        Process.record(&Entry::new(
+            Priority::Notice,
+            &ENTRIES_LEFT_OUT,
+            "handed through",
+        ));
         return;
     }
     let program = std::env::current_exe()
@@ -47,6 +60,7 @@ fn say_record_and_a_handed_journal_reach_the_one_journal_of_the_process() {
     assert!(ran.status.success(), "{ran:?}");
     assert_eq!(
         String::from_utf8_lossy(&ran.stderr),
-        "<6>said\n<4>recorded\n<5>handed through\n"
+        "<6>[entries-left-out] said\n<4>[entries-left-out] recorded\n\
+         <5>[entries-left-out] handed through\n"
     );
 }

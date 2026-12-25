@@ -468,8 +468,9 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
         run("2026-12-24T16:00:00Z"),
         (
             0,
-            "<6>atomos-exchange-rates: the ECB's rates of 2026-12-23 are kept\n<6>atomos-exchange-rates: \
-             the ECB has not published the rates of 2026-12-24 yet\n"
+            "<6>[exchange-rates-kept] the ECB's rates of 2026-12-23 are kept\n\
+             <6>[exchange-rates-not-published] the ECB has not published the rates of 2026-12-24 \
+             yet\n"
                 .to_owned()
         )
     );
@@ -478,8 +479,8 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
         run("2026-12-24T17:00:00Z"),
         (
             0,
-            "<6>atomos-exchange-rates: the ECB's newest rates are of 2026-12-23, as held; it has \
-             not published those of 2026-12-24 yet\n"
+            "<6>[exchange-rates-not-published] the ECB's newest rates are of 2026-12-23, as held; \
+             it has not published those of 2026-12-24 yet\n"
                 .to_owned()
         )
     );
@@ -488,8 +489,8 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
         run("2026-12-24T12:00:00Z"),
         (
             0,
-            "<7>atomos-exchange-rates: the rates of 2026-12-23 held are the newest published; the \
-             ECB was not asked\n"
+            "<7>[exchange-rates-current] the rates of 2026-12-23 held are the newest published; \
+             the ECB was not asked\n"
                 .to_owned()
         )
     );
@@ -505,8 +506,8 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
         run("2026-12-24T17:00:00Z"),
         (
             0,
-            "<4>atomos-exchange-rates: the ECB's document is of 2026-12-25, after 2026-12-24, the \
-             day in Frankfurt by the machine's clock; the rates held stay\n"
+            "<4>[exchange-rates-ahead-of-the-clock] the ECB's document is of 2026-12-25, after \
+             2026-12-24, the day in Frankfurt by the machine's clock; the rates held stay\n"
                 .to_owned()
         )
     );
@@ -522,7 +523,8 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
         run("2026-12-24T17:00:00Z"),
         (
             0,
-            "<4>atomos-exchange-rates: the ECB answered 404; the rates held stay\n".to_owned()
+            "<4>[exchange-rates-not-fetched] the ECB answered 404; the rates held stay\n"
+                .to_owned()
         )
     );
     published.publish(
@@ -536,7 +538,7 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
     assert_eq!(status, 0);
     assert!(
         said.starts_with(
-            "<4>atomos-exchange-rates: the reference rates' document, at line 1, column 1: "
+            "<4>[exchange-rates-not-fetched] the reference rates' document, at line 1, column 1: "
         ) && said.ends_with("; the rates held stay\n"),
         "{said}"
     );
@@ -567,9 +569,10 @@ fn the_fetcher_fails_only_for_its_own_fault() {
     let (status, said) = run(Some(held.clone()));
     assert_eq!(status, 0);
     assert!(
-        said.starts_with("<4>atomos-exchange-rates: the rates held are no day's reference rates: ")
-            && said.contains("; the ECB's are fetched in their place\n")
-            && said.ends_with("<6>atomos-exchange-rates: the ECB's rates of 2026-12-24 are kept\n"),
+        said.starts_with(
+            "<4>[exchange-rates-held-unreadable] the rates held are no day's reference rates: "
+        ) && said.contains("; the ECB's are fetched in their place\n")
+            && said.ends_with("<6>[exchange-rates-kept] the ECB's rates of 2026-12-24 are kept\n"),
         "{said}"
     );
     // Not kept: the directory is gone.
@@ -587,7 +590,7 @@ fn the_fetcher_fails_only_for_its_own_fault() {
     );
     assert!(
         said.lines()
-            .starts_with("<3>atomos-exchange-rates: the rates fetched could not be kept: "),
+            .starts_with("<3>[exchange-rates-not-kept] the rates fetched could not be kept: "),
         "{}",
         said.lines()
     );
@@ -599,7 +602,8 @@ fn the_fetcher_fails_only_for_its_own_fault() {
     assert_eq!(status, 1);
     assert!(
         said.contains(
-            "\n<3>atomos-exchange-rates: the rates held that do not read could not be set aside: "
+            "\n<3>[exchange-rates-not-kept] the rates held that do not read could not be set \
+             aside: "
         ),
         "{said}"
     );
@@ -608,7 +612,7 @@ fn the_fetcher_fails_only_for_its_own_fault() {
     assert_eq!(status, 1);
     assert_eq!(
         said,
-        "<3>atomos-exchange-rates: it keeps the rates in the cache directory systemd names, and \
+        "<3>[exchange-rates-no-cache] it keeps the rates in the cache directory systemd names, and \
          systemd named none (CACHE_DIRECTORY)\n"
     );
 }

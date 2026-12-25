@@ -138,7 +138,8 @@ use std::path::PathBuf;
 
 use atomos_hardware::throttling::{Found, Gpus, Silence, Throttling, Unsaid};
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED, Message};
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_journal::{Journal, Priority};
 
 use crate::desktop::WindowNumber;

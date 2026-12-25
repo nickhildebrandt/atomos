@@ -37,7 +37,11 @@ use atomos_ipp::message::{Attribute, Group, Message, OutOfBand, Tag, Value};
 use atomos_ipp::printer::Description;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::Ticket;
-use atomos_journal::Priority;
+use atomos_journal::message::printd::{
+    PRINT_DIRECTORY_UNREAD, PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER, PRINT_REQUEST_FAILED,
+    PRINTER_KEY_CHANGED, PRINTERS_NOT_BROWSED,
+};
+use atomos_journal::{Journal, Priority};
 
 use crate::directory::{self, Entry, Printers, Rights};
 use crate::jobs::{Job, Patience, State};
@@ -220,7 +224,7 @@ pub struct Service {
     pub(crate) patience: Patience,
     held: Mutex<Held>,
     pub(crate) changed: Condvar,
-    journal: Mutex<Box<dyn atomos_journal::Journal + Send>>,
+    journal: Mutex<Box<dyn Journal + Send>>,
     /// When it started, which its printers' up time counts from.
     started: Instant,
 }
@@ -244,7 +248,7 @@ impl Service {
         discovery: Box<dyn Discovery>,
         places: Places,
         patience: Patience,
-        journal: Box<dyn atomos_journal::Journal + Send>,
+        journal: Box<dyn Journal + Send>,
     ) -> Self {
         let service = Self {
             discovery,
@@ -267,11 +271,11 @@ impl Service {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `text` said on the journal at `priority`, from the line that calls it.
-    #[track_caller]
-    pub(crate) fn say(&self, priority: Priority, text: impl std::fmt::Display) {
-        let mut journal = self.journal.lock().unwrap_or_else(PoisonError::into_inner);
-        crate::say(&mut **journal, priority, text);
+    /// The service's journal, locked, handed to `said`: what its threads
+    /// say goes there, each entry through atomos-journal's `say` from the
+    /// line that says it.
+    pub(crate) fn journal(&self, said: impl FnOnce(&mut dyn Journal)) {
+        said(&mut **self.journal.lock().unwrap_or_else(PoisonError::into_inner));
     }
 
     /// Whether the service holds no job that is not over: it may end -- a
@@ -296,13 +300,17 @@ impl Service {
         };
         for entry in entries.flatten() {
             if let Err(error) = std::fs::remove_file(entry.path()) {
-                self.say(
-                    Priority::Warning,
-                    format_args!(
-                        "a document a run before this one left could not be removed: {}",
-                        atomos_error::said(&error)
-                    ),
-                );
+                self.journal(|journal| {
+                    journal.say(
+                        Priority::Warning,
+                        &PRINT_DOCUMENT_NOT_REMOVED,
+                        format_args!(
+                            "{}, a document a run before this one left, could not be removed: {}",
+                            entry.path().display(),
+                            atomos_error::said(&error)
+                        ),
+                    );
+                });
             }
         }
     }
@@ -310,10 +318,13 @@ impl Service {
     /// What a request could not be answered for, `what`, said with `error`
     /// on the journal, and the refusal that says it to the caller.
     fn internal(&self, what: &str, error: &dyn std::error::Error) -> Refusal {
-        self.say(
-            Priority::Error,
-            format_args!("{what}: {}", atomos_error::said(error)),
-        );
+        self.journal(|journal| {
+            journal.say(
+                Priority::Error,
+                &PRINT_REQUEST_FAILED,
+                format_args!("{what}: {}", atomos_error::said(error)),
+            );
+        });
         Refusal::new(status::INTERNAL, what)
     }
 
@@ -344,14 +355,17 @@ impl Service {
     /// A file of the directory that could not be read, said on the journal
     /// and to the caller.
     fn unread(&self, path: &Path, error: &dyn std::error::Error) -> Refusal {
-        self.say(
-            Priority::Error,
-            format_args!(
-                "{} could not be read, and no printer is served until it is: {}",
-                path.display(),
-                atomos_error::said(error)
-            ),
-        );
+        self.journal(|journal| {
+            journal.say(
+                Priority::Error,
+                &PRINT_DIRECTORY_UNREAD,
+                format_args!(
+                    "{} could not be read, and no printer is served until it is: {}",
+                    path.display(),
+                    atomos_error::said(error)
+                ),
+            );
+        });
         Refusal::new(
             status::INTERNAL,
             "the print service's printers could not be read; the journal says why",
@@ -377,13 +391,16 @@ impl Service {
                 atomos_ipp::dnssd::printers(&instances, &|address| self.discovery.admits(address))
             }
             Err(error) => {
-                self.say(
-                    Priority::Warning,
-                    format_args!(
-                        "the local network could not be asked for printers: {}",
-                        atomos_error::said(&error)
-                    ),
-                );
+                self.journal(|journal| {
+                    journal.say(
+                        Priority::Warning,
+                        &PRINTERS_NOT_BROWSED,
+                        format_args!(
+                            "the local network could not be asked for printers: {}",
+                            atomos_error::said(&error)
+                        ),
+                    );
+                });
                 Vec::new()
             }
         };
@@ -403,13 +420,16 @@ impl Service {
         let standing =
             printers::standing(entry, printers::advertised_as(entry, &advertised), account);
         if let Standing::KeyChanged { presented } = &standing {
-            self.say(
-                Priority::Warning,
-                format_args!(
-                    "the printer {} showed the key {presented}, not the one confirmed for it",
-                    entry.name
-                ),
-            );
+            self.journal(|journal| {
+                journal.say(
+                    Priority::Warning,
+                    &PRINTER_KEY_CHANGED,
+                    format_args!(
+                        "the printer {} showed the key {presented}, not the one confirmed for it",
+                        entry.name
+                    ),
+                );
+            });
         }
         self.held()
             .standings
@@ -841,8 +861,8 @@ impl Service {
     pub(crate) fn ended(&self, id: i32, state: State) {
         // Its document goes first, so that a job seen over has none kept.
         self.unspooled(id);
-        let line = ending(&mut self.held(), id, state);
-        self.announced(line);
+        let over = ending(&mut self.held(), id, state);
+        self.announced(over.as_ref());
     }
 
     /// The document of the job `id` removed, where it is kept.
@@ -850,21 +870,36 @@ impl Service {
         if let Err(error) = std::fs::remove_file(self.spooled(id))
             && error.kind() != std::io::ErrorKind::NotFound
         {
-            self.say(
-                Priority::Warning,
-                format_args!(
-                    "the document of job {id} could not be removed: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            self.journal(|journal| {
+                journal.say(
+                    Priority::Warning,
+                    &PRINT_DOCUMENT_NOT_REMOVED,
+                    format_args!(
+                        "the document of job {id} could not be removed: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+            });
         }
     }
 
-    /// A job's outcome, where one ended, said on the journal, and the
-    /// workers told.
-    fn announced(&self, line: Option<String>) {
-        if let Some(line) = line {
-            self.say(Priority::Notice, line);
+    /// The outcome of `over`, where a job ended, said on the journal --
+    /// its line, and each of its values a field of the entry's own -- and
+    /// the workers told.
+    fn announced(&self, over: Option<&Job>) {
+        if let Some(job) = over {
+            let line = outcome::line(job);
+            let values = outcome::fields(job);
+            let fields: Vec<_> = values
+                .iter()
+                .map(|(name, value)| (name.clone(), value.as_str()))
+                .collect();
+            self.journal(|journal| {
+                journal.record(
+                    &atomos_journal::entry::Entry::new(Priority::Notice, &PRINT_JOB_OVER, &line)
+                        .with(&fields),
+                );
+            });
             self.changed.notify_all();
         }
     }
@@ -1035,10 +1070,10 @@ impl Service {
             drop(held);
             self.changed.notify_all();
         } else {
-            let line = ending(&mut held, id, State::Cancelled);
+            let over = ending(&mut held, id, State::Cancelled);
             drop(held);
             self.unspooled(id);
-            self.announced(line);
+            self.announced(over.as_ref());
         }
         Ok(())
     }
@@ -1328,12 +1363,12 @@ fn is_printable(value: &str) -> bool {
 }
 
 /// The job `id` of `held` moved to `state`, where it is not over yet, and
-/// no longer due: its outcome's line, where it ended.
-fn ending(held: &mut Held, id: i32, state: State) -> Option<String> {
+/// no longer due: the job as it ended, where it did.
+fn ending(held: &mut Held, id: i32, state: State) -> Option<Job> {
     held.due.remove(&id);
     let job = held.jobs.get_mut(&id)?;
     job.moved(state).ok()?;
-    Some(outcome::line(job))
+    Some(job.clone())
 }
 
 /// The oldest jobs over forgotten, past [`KEPT_OVER`].
@@ -1718,14 +1753,19 @@ mod tests {
     use atomos_cryptography::tls::Fingerprint;
     use atomos_ipp::message::Value;
     use atomos_ipp::printer::{Choices, Description, State};
+    use atomos_journal::Priority;
+    use atomos_journal::entry::FieldName;
+    use atomos_journal::message::printd::{PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER};
     use proptest::prelude::*;
 
     use super::{
         Places, Service, bounded, job_number, job_uuid, media_size, printer_attributes,
         printer_name,
     };
+    use crate::Shared;
     use crate::directory::Entry;
     use crate::jobs::{self, Job, PATIENCE};
+    use crate::outcome;
     use crate::printers::{Described, Network, Standing};
 
     /// The office printer of the directory, the default where `default`.
@@ -2133,7 +2173,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
+        let journal = Shared::default();
         let service = std::sync::Arc::new(Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
@@ -2145,10 +2185,8 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal),
+            Box::new(journal.clone()),
         ));
-        let said =
-            || std::fs::read_to_string(directory.path().join("journal")).expect("the journal");
         // Cancelled while its document was kept: not queued, and the
         // document goes with it.
         let id = service.admitted(incoming()).expect("admitted");
@@ -2158,27 +2196,54 @@ mod tests {
         assert!(!service.spooled(id).exists());
         assert_eq!(service.jobs()[0].state, jobs::State::Cancelled);
         assert_eq!(service.held().workers.len(), 0, "no worker started");
-        assert_eq!(said().lines().count(), 1, "{}", said());
+        assert_eq!(journal.recording().said(), ["print-job-over"]);
+        assert_eq!(over(&journal, id), ["canceled"]);
         // A job over, or none, ends no more and says nothing.
         service.ended(id, jobs::State::Completed);
         service.ended(99, jobs::State::Completed);
-        assert_eq!(said().lines().count(), 1, "{}", said());
+        assert_eq!(journal.recording().said(), ["print-job-over"]);
         // A document that cannot be removed is said, and the job ends.
         let other = service.admitted(incoming()).expect("admitted");
         std::fs::create_dir(service.spooled(other)).expect("a directory in its place");
         service.ended(other, jobs::State::Cancelled);
-        assert!(
-            said().contains(&format!(
-                "<4>atomos-printd: the document of job {other} could not be removed: "
-            )),
-            "{}",
-            said()
+        let recording = journal.recording();
+        assert_eq!(
+            recording.said(),
+            [
+                "print-job-over",
+                "print-document-not-removed",
+                "print-job-over"
+            ]
         );
+        let kept = recording.of(&PRINT_DOCUMENT_NOT_REMOVED);
+        assert_eq!(kept[0].priority, Priority::Warning);
         assert!(
-            said().contains(&format!("job {other} is over: ")),
-            "{}",
-            said()
+            kept[0].text.contains(&format!(" {other} ")),
+            "{recording:?}"
         );
+        assert_eq!(over(&journal, other), ["canceled"]);
+    }
+
+    /// The final states of the outcomes `journal` holds of the job `id`,
+    /// by their fields, each said at the notice level.
+    fn over(journal: &Shared, id: i32) -> Vec<String> {
+        let field = |entry: &atomos_journal::Recorded, name: &FieldName| {
+            entry
+                .fields
+                .iter()
+                .find(|(field, _)| field == name.word())
+                .map(|(_, value)| value.clone())
+        };
+        journal
+            .recording()
+            .of(&PRINT_JOB_OVER)
+            .into_iter()
+            .filter(|entry| field(entry, &outcome::JOB) == Some(id.to_string()))
+            .map(|entry| {
+                assert_eq!(entry.priority, Priority::Notice, "{entry:?}");
+                field(entry, &outcome::STATE).unwrap_or_default()
+            })
+            .collect()
     }
 
     /// Verifies: M12.72 (a job whose document is being kept is neither
@@ -2229,7 +2294,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
+        let journal = Shared::default();
         let service = std::sync::Arc::new(Service::new(
             Box::new(Network::default()),
             Places {
@@ -2244,10 +2309,8 @@ mod tests {
                 incoming: std::time::Duration::ZERO,
                 ..PATIENCE
             },
-            Box::new(journal),
+            Box::new(journal.clone()),
         ));
-        let said =
-            || std::fs::read_to_string(directory.path().join("journal")).expect("the journal");
         // Kept: then queued, it ends cancelled, its document gone.
         let id = service.admitted(incoming()).expect("admitted");
         let mut slow = Slow {
@@ -2278,12 +2341,12 @@ mod tests {
                 .map(|job| &job.state),
             Some(&jobs::State::Cancelled)
         );
-        assert_eq!(said().lines().count(), 2, "{}", said());
-        assert!(
-            said().contains(&format!("job {other} is over: ")),
-            "{}",
-            said()
+        assert_eq!(
+            journal.recording().said(),
+            ["print-job-over", "print-job-over"]
         );
+        assert_eq!(over(&journal, id), ["canceled"]);
+        assert_eq!(over(&journal, other), ["canceled"]);
     }
 
     /// Verifies: §6 (a document that breaks off as it is read is the
@@ -2307,7 +2370,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
+        let journal = Shared::default();
         let service = Service::new(
             Box::new(Network::default()),
             Places {
@@ -2318,7 +2381,7 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal),
+            Box::new(journal.clone()),
         );
         let id = service.admitted(incoming()).expect("admitted");
         let refusal = service.spool(id, &mut Broken(false)).expect_err("refused");
@@ -2331,9 +2394,6 @@ mod tests {
         );
         assert!(!service.spooled(id).exists());
         assert_eq!(service.jobs()[0].size, 0);
-        assert_eq!(
-            std::fs::read_to_string(directory.path().join("journal")).expect("the journal"),
-            ""
-        );
+        assert_eq!(journal.recording(), atomos_journal::Recording::default());
     }
 }

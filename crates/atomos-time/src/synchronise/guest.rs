@@ -3,11 +3,11 @@
 //! The hypervisor's clock as a source of the synchroniser's: read, measured
 //! as a reference clock, and handed to the system (decision 0207).
 
-use std::io::Write;
 use std::time::Instant;
 
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::time::HYPERVISOR_CLOCK_UNREAD;
+use atomos_journal::{Journal, Priority};
 use atomos_ntp::configuration::{SourceConfiguration, SourceId};
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::source::Measurement;
@@ -18,7 +18,6 @@ use super::{
     HYPERVISOR_ACCURACY, HYPERVISOR_EVERY, HYPERVISOR_NOISE, Synchroniser, seconds, timestamp,
 };
 use crate::hypervisor::{Reads, Unread};
-use crate::program::say;
 
 impl Synchroniser {
     /// The source identity of the hypervisor's clock: after every server's.
@@ -59,9 +58,9 @@ impl Synchroniser {
                     } else {
                         "the clock is kept from its servers alone"
                     };
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Warning,
+                        &HYPERVISOR_CLOCK_UNREAD,
                         format_args!("the hypervisor's clock is not there, and {kept}: {reason}"),
                     );
                 }
@@ -86,9 +85,9 @@ impl Synchroniser {
             Err(error) => {
                 let reason = said(&error);
                 if guest.reason.as_deref() != Some(reason.as_str()) {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Warning,
+                        &HYPERVISOR_CLOCK_UNREAD,
                         format_args!("the hypervisor's clock could not be read: {reason}"),
                     );
                 }
@@ -140,6 +139,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
+    use atomos_journal::message::time::HYPERVISOR_CLOCK_UNREAD;
+    use atomos_journal::{Priority, Recording};
     use atomos_ntp::packet::NtpLeapIndicator;
     use atomos_ntp::time::NtpDuration;
     use atomos_syscall::ptp::Reading;
@@ -183,7 +184,7 @@ mod tests {
     fn the_hypervisor_s_clock_alone_steps_the_clock_and_synchronises_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let ((first, last, rounds), changes, _) =
             steering(directory.path(), (&behind, EPOCH), || {
                 let mut synchroniser = synchroniser(&[], true, directory.path());
@@ -224,7 +225,7 @@ mod tests {
             1
         );
         assert!(changes.contains(&Change::Status(Leap::None)), "{changes:?}");
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     /// A guest `behind` nanoseconds behind its hypervisor's clock, read
@@ -236,7 +237,7 @@ mod tests {
     fn set_whole_and_then_marked(behind: i64) {
         let directory = tempfile::tempdir().expect("a directory");
         let cell = Arc::new(Mutex::new(behind));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let ((), changes, _) = steering(directory.path(), (&cell, EPOCH), || {
             let mut synchroniser = synchroniser(&[], true, directory.path());
             let mut hypervisor = Ahead {
@@ -274,7 +275,7 @@ mod tests {
             "{behind}: {maxima:?}"
         );
         assert_eq!(*cell.lock().expect("the cell"), 0);
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     /// Verifies: REQ-TIME-73, REQ-TIME-44. Technique: boundary. Oracle: specification.
@@ -341,16 +342,16 @@ mod tests {
             Err(Unread::Refused(Errno::NOTTY)),
             Err(Unread::Refused(Errno::NOTTY)),
         ]));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
-        let lines = said(&journal);
+        assert_eq!(said(&journal), ["hypervisor-clock-unread"], "{journal:?}");
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
         assert!(
-            lines.starts_with(
-                "<4>atomos-time: the hypervisor's clock is not there, and no server is \
-                 configured: nothing this machine reaches can set its clock: the kernel holds \
-                 no PTP clock of KVM's"
+            journal.entries[0].text.starts_with(
+                "the hypervisor's clock is not there, and no server is configured: nothing this \
+                 machine reaches can set its clock: the kernel holds no PTP clock of KVM's"
             ),
-            "{lines}"
+            "{journal:?}"
         );
         // Not read again until what tells of it wakes the round: never by
         // a timer of its own.
@@ -366,7 +367,7 @@ mod tests {
         // Woken, and still none: said no second time.
         due(&mut synchroniser);
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
-        assert_eq!(said(&journal).matches("is not there").count(), 1);
+        assert_eq!(said(&journal), ["hypervisor-clock-unread"], "{journal:?}");
         // A device that does not answer is said once while it says the
         // same, and read again each second.
         for _ in 0..2 {
@@ -374,10 +375,9 @@ mod tests {
             synchroniser.hypervisor(&mut hypervisor, &mut journal);
         }
         assert_eq!(
-            said(&journal)
-                .matches("could not be read: the kernel refused to read it")
-                .count(),
-            1
+            said(&journal),
+            ["hypervisor-clock-unread", "hypervisor-clock-unread"],
+            "{journal:?}"
         );
         let next = synchroniser.guest.as_ref().expect("a guest").next;
         assert!(next.is_some_and(|next| next > Instant::now()), "{next:?}");
@@ -404,20 +404,14 @@ mod tests {
     fn a_hypervisor_s_clock_missed_beside_a_server_leaves_the_clock_to_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], true, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.hypervisor(
             &mut Prepared(VecDeque::from([Err(Unread::Unregistered)])),
             &mut journal,
         );
-        // Its absence is said with what keeps the clock now: the server.
-        let lines = said(&journal);
-        assert!(
-            lines.starts_with(
-                "<4>atomos-time: the hypervisor's clock is not there, and the clock is kept \
-                 from its servers alone: "
-            ),
-            "{lines}"
-        );
+        // Its absence is said, with what keeps the clock now: the server.
+        assert_eq!(said(&journal), ["hypervisor-clock-unread"], "{journal:?}");
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
         // And the waiters are not told that nothing can set it.
         assert!(!synchroniser.unsettable());
     }
@@ -636,7 +630,7 @@ mod tests {
             .path()
             .join(atomos_time_record::waiting::UNSETTABLE);
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let ((on_time, (within, missed, marked), (withdrawn, taken_away)), _, _) =
             steering(directory.path(), (&behind, EPOCH), || {
                 let mut hypervisor = Ahead {
@@ -677,13 +671,6 @@ mod tests {
         assert!(!within);
         assert!(missed && marked);
         assert!(!withdrawn && taken_away);
-        assert!(
-            said(&journal).contains(
-                "the hypervisor's clock is not there, and no server is configured: nothing this \
-                 machine reaches can set its clock"
-            ),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(journal.of(&HYPERVISOR_CLOCK_UNREAD).len(), 1, "{journal:?}");
     }
 }
