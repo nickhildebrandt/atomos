@@ -28,6 +28,8 @@ version = "48.7"
 # GTK.
 atomos-gettext = { workspace = true }
 atomos-json = { workspace = true }
+# The people's list in the desktop's one order of names (decision 0205).
+atomos-matching = { workspace = true }
 # The login daemon's interface's name, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
