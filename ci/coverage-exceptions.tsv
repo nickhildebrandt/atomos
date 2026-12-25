@@ -5,7 +5,7 @@
 # and how it is covered instead.
 # An exception of some lines alone names them first, in a column of its
 # own -- `lines: 130-134,140` or `lines: 48` -- and the rest of its file is
-# held to 100 % (ci/coverage.py); a row without it excepts its whole file.
+# held to 100 % (atomos_ci::coverage); a row without it excepts its whole file.
 # Every row is a debt or the owner's grant (CONTRIBUTING §10, rule
 # C-LISTS-1): a debt says its last day and the roadmap row whose work ends
 # it, a column each, after the path and the column naming its lines, where

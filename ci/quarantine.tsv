@@ -1,14 +1,18 @@
 # The quarantine of flaky tests (CONTRIBUTING §7a rule 15 and §10, rules
 # C-QUARANTINE-1 and C-QUARANTINE-2; decision 0259 §9, Q-643): a test whose
 # flakiness is proven -- failed: and runs: measured under one condition:,
-# captured: two captures of one tree that differ in outcome -- with the lane
+# captured: the commit the proof ran on, a tree without the change that
+# lists it, and two captures of it that differ in outcome -- with the lane
 # that mends it (owner:), the day it entered (entered:), and a debt whose last
-# day is at most seven days after that, until: and row:, the roadmap row whose
-# work mends it. Each row is a breach of §7 -- a test that fails now and then
-# is let through a gate -- and so the list is of exceptions. A test of
-# security is never here. The driver runs a failed test held here five times
-# in all; failing sometimes, its job comes out quarantined and the run exits
-# 2, never 0. A row may cite granted: Q-643, the owner's standing grant for
+# day is seven days after that, until: and row:, the roadmap row whose work
+# mends it (decision 0358). Each row is a breach of §7 -- a test that fails
+# now and then is let through a gate -- and so the list is of exceptions. A
+# test of security -- a guarded crate's, or one tracing a requirement of the
+# quality security -- is never here: its registry class refuses it. The
+# driver honours a row only where its proof's commit is of the base's
+# history, and runs a failed test held here five times in all; failing
+# sometimes, its job comes out quarantined, named, and the run exits 2, never
+# 0; past its last day it fails again. A row may cite granted: Q-643, the owner's standing grant for
 # this list alone. Its target is the test program as cargo builds it, its hash
 # taken off; its signature the failure's cause in normal form, as the driver
 # says it (atomos_conformance::quarantine::signature). Every row has a row of

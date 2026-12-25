@@ -1,6 +1,6 @@
 # 0259 -- The test strategy: every test verifies a written requirement, by a named technique, against a named oracle, to the depth its risk demands
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 as the builder's
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 as the builder's
 framework within the owner's brief (voice, about 10:30: "everything tested
 the way it professionally, academically, scientifically belongs"; about
 10:35: every quality characteristic, in depth; the coordinator's additions
@@ -32,7 +32,10 @@ the rules and checks that hold the project's standards: one registry of
 ids, check classes, budgets and expiring debt (the coordinator, R8-4:
 this record is the parent of verification) · **Paragraphs:** §5c, §7,
 §7a (new), §10 · roadmap M0.128 to M0.142, M0.155 · [the
-escape ledger](../escapes.md)
+escape ledger](../escapes.md) · **Amended by:** [0358](0358-what-stops-a-landing.md), 2026-12-25
+(section 9: the quarantine's proof on a commit of the base's history,
+its last day seven days after entry, security refused by the registry
+class)
 
 ## Context
 

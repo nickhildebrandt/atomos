@@ -54,15 +54,17 @@ pub const FACTOR: f64 = 3.0;
 
 /// The results of a job's or a step's runs the rule counts: a run whose
 /// jobs passed -- kept as [`PASSED`], or as the judge's word on its time
-/// ([`crate::judge`]: `high`, `moved`, or `slow`, which failed the run on
-/// its time alone, its jobs having run to their end) -- and one that hung,
+/// ([`crate::judge`]: `high`, `moved`, `slow`, or `slow-again`, which
+/// failed the run on its time alone, its jobs having run to their end) --
+/// and one that hung,
 /// which took its deadline at least. A run that failed is measured by
 /// nothing: it may have failed at once.
-pub const COUNTED: [&str; 5] = [
+pub const COUNTED: [&str; 6] = [
     crate::judge::PASSING[0],
     crate::judge::PASSING[1],
     crate::judge::PASSING[2],
     crate::judge::SLOW,
+    crate::judge::SLOW_AGAIN,
     HUNG,
 ];
 
@@ -568,7 +570,7 @@ mod tests {
         Row {
             when: "1797800000".to_owned(),
             tier: "feature".to_owned(),
-            commit: "6fa85eb5".to_owned(),
+            tree: "6fa85eb5".to_owned(),
             seconds,
             result: result.to_owned(),
             name: name.to_owned(),
@@ -612,7 +614,7 @@ mod tests {
                 basis: Basis::Measured { runs: 5 },
             }
         );
-        for word in ["ok", "high", "moved", "slow"] {
+        for word in ["ok", "high", "moved", "slow", "slow-again"] {
             assert!(passed(word), "{word}");
         }
         for word in ["hung", "failed", "new", ""] {

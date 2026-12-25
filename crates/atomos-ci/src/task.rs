@@ -8,7 +8,7 @@
 //!   it, with the same stages, tiers and exit codes: 0 everything ran and
 //!   passed, 2 every job passed but something was skipped, 1 a job failed,
 //!   3 a usage error;
-//! - `cargo xtask judge <history> <tier>` and `judge --replay <history>
+//! - `cargo xtask judge <history> <tier> <tree>` and `judge --replay <history>
 //!   <tier>` -- the judge of times ([`crate::judge`]), on the clock;
 //! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
 //!   work of a job of a run's plan ([`crate::plan::own`]), which the run
@@ -40,6 +40,10 @@
 //! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
 //!   processes that ended inside a call, set apart ([`crate::conservation`]),
 //!   which the coverage stage starts;
+//! - `cargo xtask coverage <exports> <host|machines>` -- what a coverage run
+//!   measured, judged against the lists: a change's own lines in the
+//!   feature tier, the whole tree otherwise ([`crate::coverage`]), which the
+//!   coverage stage starts;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -156,6 +160,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "control-groups" => crate::control_groups::main(rest),
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
+        "coverage" => crate::coverage::main(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -188,8 +193,8 @@ fn usage() -> String {
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
          \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
          \x20                    working tree, then cargo fmt\n\
-         \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
-         \x20                    a run's times judged against a machine's history\n\
+         \x20 judge <history> <tier> <tree>, judge --replay <history> <tier>\n\
+         \x20                    a run's times on a tree judged against a machine's history\n\
          \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
          \x20                    the acceptance tests' recipes built before them, and held after\n\
          \x20 job <stage>/<name> [<argument>...]\n\
@@ -223,6 +228,9 @@ fn usage() -> String {
          \x20 conservation <run> <lcov> <tools>\n\
          \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
          \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
+         \x20 coverage <exports> <host|machines>\n\
+         \x20                    what a coverage run measured judged against the lists: a change's own\n\
+         \x20                    lines in the feature tier, the whole tree otherwise (ATOMOS_COVERAGE_SCOPE)\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -825,6 +833,63 @@ fn planned(asked: &Asked) -> Result<(Plan, PathBuf), Error> {
 }
 
 /// A run of the pipeline: its status.
+/// A run's jobs, its stages' times and what is said of the stages run
+/// again.
+type Retimed = (Vec<Done>, Vec<times::Timed>, Vec<String>);
+
+/// Each stage of a run of `plan`, its jobs `done`, judged by the machine's
+/// `history` of stages before it and kept in its history `directory`; one
+/// that compiles nothing and was more than twice its level run again at
+/// once, on the same tree, and judged again by the first run kept
+/// (decision 0358) -- but where the run was interrupted.
+fn timed_and_kept(
+    plan: &Plan,
+    done: Vec<Done>,
+    history: &[history::Row],
+    setting: &Setting<'_>,
+    (directory, tree): (&Path, &str),
+) -> Result<Retimed, Error> {
+    let timed = times::timed(plan, &done, history, tree);
+    let slow = times::again(&timed, &done, tree);
+    if slow.is_empty() || setting.interrupted.load(Ordering::SeqCst) != 0 {
+        times::kept_stages(plan, &timed, directory, tree)?;
+        return Ok((done, timed, Vec::new()));
+    }
+    ran_again(plan, &slow, (done, timed), setting, (directory, tree))
+}
+
+/// The stages `slow` of a run of `plan` -- its jobs `done`, its stages'
+/// times `timed` -- run again at once, on the same tree, in a directory of
+/// the run's own (`again`), each judged against the machine's history
+/// `directory` with the first run's times kept in it, so that one slow
+/// again is `slow-again` (decision 0358): the run's jobs and times with
+/// theirs in place, and what is said of both runs of each.
+fn ran_again(
+    plan: &Plan,
+    slow: &[Stage],
+    (done, timed): (Vec<Done>, Vec<times::Timed>),
+    setting: &Setting<'_>,
+    (directory, tree): (&Path, &str),
+) -> Result<Retimed, Error> {
+    times::kept_stages(plan, &timed, directory, tree)?;
+    let again = times::planned_again(plan, slow);
+    let place = setting.directory.join("again");
+    let redone = run::execute(
+        &again,
+        &Setting {
+            directory: &place,
+            ..*setting
+        },
+    )
+    .map_err(Error::Run)?;
+    let stages = history::read_file(&directory.join(STAGES))?;
+    let retimed = times::timed(&again, &redone, &stages, tree);
+    times::kept_stages(&again, &retimed, directory, tree)?;
+    let said = times::said_again(&timed, &retimed);
+    let (done, timed) = times::merged(plan, (done, timed), &again, (redone, retimed));
+    Ok((done, timed, said))
+}
+
 fn pipeline(
     asked: &Asked,
     output: &Output,
@@ -906,34 +971,35 @@ fn pipeline(
     // stage told none refuses to run, as it does outside the driver.
     let driver = found(std::env::current_exe())?;
     environment.push(("ATOMOS_CI_DRIVER".to_owned(), driver.display().to_string()));
+    // The tree the run gates, by its name, read before any job writes:
+    // every time the run keeps is kept under it, the shell script's too,
+    // so that two runs of one tree are known as such (decision 0358).
+    let tree = tree_of(&root, &|name| std::env::var_os(name), output);
+    environment.push((TREE.to_owned(), tree.clone()));
     if !hook {
         environment.extend(revision(&root)?);
     }
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
-    let done = run::execute(
-        &plan,
-        &Setting {
-            root: &root,
-            driver: &driver,
-            directory: &directory,
-            environment: &environment,
-            jobserver: &jobserver,
-            output,
-            interrupted,
-            keep_going: asked.keep_going,
-            deadline: &deadline_of,
-        },
-    )
-    .map_err(Error::Run)?;
-    drop(holder);
+    let setting = Setting {
+        root: &root,
+        driver: &driver,
+        directory: &directory,
+        environment: &environment,
+        jobserver: &jobserver,
+        output,
+        interrupted,
+        keep_going: asked.keep_going,
+        deadline: &deadline_of,
+    };
+    let done = run::execute(&plan, &setting).map_err(Error::Run)?;
     let took = began.elapsed();
-    let commit = short_commit(&root);
-    // Each stage judged by its runs before this one, then kept.
-    let timed = times::timed(&plan, &done, &stages);
-    let said = times::said(&plan, &timed, &done, took, bound.as_ref());
-    times::kept(&plan, &done, &timed, &history, &commit, (took, &said))?;
+    let (done, timed, again) = timed_and_kept(&plan, done, &stages, &setting, (&history, &tree))?;
+    drop(holder);
+    let mut said = times::said(&plan, &timed, &done, took, bound.as_ref());
+    said.notes.extend(again);
+    times::kept_whole(&plan, &done, &history, &tree, (took, &said))?;
     let signal = interrupted.load(Ordering::SeqCst);
     Ok(summarised(
         &plan,
@@ -969,19 +1035,29 @@ fn run_name() -> String {
     format!("{seconds}-{}", std::process::id())
 }
 
-/// The commit `HEAD` names, short, as the history keeps it: `-` where
-/// there is none yet.
-fn short_commit(root: &Path) -> String {
-    Program::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
-        .current_dir(root)
-        .output(Duration::from_secs(60))
-        .ok()
-        .filter(|said| said.exit.success())
-        .map_or_else(
-            || "-".to_owned(),
-            |said| String::from_utf8_lossy(&said.output).trim().to_owned(),
-        )
+/// The variable that names the tree a run gates to its jobs.
+pub const TREE: &str = "ATOMOS_CI_TREE";
+
+/// The name of the tree the working directory at `root` holds, as the
+/// history keeps it ([`crate::repository::tree_name`]), its objects written
+/// in the person's own directory the variables `variable` reads name
+/// ([`crate::repository::scratch`]): `-`, no tree's, where it could not be
+/// said -- and then said why, since no run of it can be slow twice.
+fn tree_of(root: &Path, variable: &dyn Fn(&str) -> Option<OsString>, output: &Output) -> String {
+    let named = crate::repository::scratch(variable)
+        .ok_or(crate::repository::Error::Placeless)
+        .and_then(|within| crate::repository::tree_name(root, &within));
+    match named {
+        Ok(name) => name,
+        Err(error) => {
+            output.note(&format!(
+                "the run's tree has no name, and its times are kept under none, which no \
+                 later run shares (decision 0358): {}",
+                atomos_error::said(&error)
+            ));
+            crate::judge::UNKNOWN_TREE.to_owned()
+        }
+    }
 }
 
 /// The build directories swept, as every whole run starts
@@ -1235,9 +1311,16 @@ fn judge(arguments: &[String]) -> ExitCode {
         Some((first, rest)) if first == "--replay" => (true, rest),
         _ => (false, arguments),
     };
-    let [path, tier] = rest else {
-        usage_error("judge takes a history and a tier: judge [--replay] <history> <tier>");
-        return ExitCode::from(USAGE);
+    let (path, tier, tree) = match rest {
+        [path, tier] if replay => (path, tier, crate::judge::UNKNOWN_TREE),
+        [path, tier, tree] if !replay => (path, tier, tree.as_str()),
+        _ => {
+            usage_error(
+                "judge takes a history, a tier and the tree the run was on: judge <history> \
+                 <tier> <tree>, judge --replay <history> <tier>",
+            );
+            return ExitCode::from(USAGE);
+        }
     };
     let history = match history::read_file(Path::new(path)) {
         Ok(history) => history,
@@ -1261,7 +1344,7 @@ fn judge(arguments: &[String]) -> ExitCode {
             ),
         );
     }
-    match crate::judge::judge(&history, tier, &results) {
+    match crate::judge::judge(&history, tier, tree, &results) {
         Ok(answer) => {
             atomos_output::answer(&answer);
             ExitCode::SUCCESS
@@ -1858,6 +1941,48 @@ mod tests {
     use crate::plan::{self, Asked, GIB};
     use crate::run::{Done, Outcome};
     use crate::times::Said;
+
+    /// Verifies: REQ-CI-780. Technique: partition -- a run whose objects
+    /// have a place of the person's own, and one with none. Oracle: Git's
+    /// tree name of the checkout, and `-`, no tree's, which no later run
+    /// shares.
+    #[test]
+    fn a_run_s_tree_is_named_where_its_objects_have_a_place() {
+        let output = Output::new(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = &directory.path().join("repository");
+        std::fs::create_dir(root).expect("made");
+        std::fs::write(root.join("a"), "a\n").expect("written");
+        let said = crate::process::Program::new("git")
+            .args(["init", "-q"])
+            .current_dir(root)
+            .output(atomos_testkit::timeout::Timeout::Start.duration())
+            .expect("git ran");
+        assert!(said.exit.success(), "{said:?}");
+        assert_eq!(super::tree_of(root, &|_| None, &output), "-");
+        let home = directory.path().join("cache");
+        let named = super::tree_of(
+            root,
+            &|name| (name == "XDG_CACHE_HOME").then(|| home.as_os_str().to_owned()),
+            &output,
+        );
+        assert_eq!(named.len(), 40, "{named}");
+        assert!(
+            named.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{named}"
+        );
+    }
+
+    /// Verifies: REQ-CI-778. Technique: error guessing -- the coverage's
+    /// task named with nothing to judge. Oracle: the task's usage, and the
+    /// status a usage error ends with.
+    #[test]
+    fn the_coverage_task_is_the_driver_s() {
+        assert_eq!(
+            super::main(["xtask", "coverage"].map(super::OsString::from).to_vec()),
+            std::process::ExitCode::from(super::USAGE)
+        );
+    }
 
     #[test]
     fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {

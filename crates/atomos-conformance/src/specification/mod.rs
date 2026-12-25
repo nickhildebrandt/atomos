@@ -738,6 +738,9 @@ pub struct Requirement {
     pub path: String,
     /// Its line on the page.
     pub line: usize,
+    /// Its quality key: `functional.correctness`, `security.integrity`
+    /// -- the characteristic of ISO/IEC 25010:2023 and its subcharacteristic.
+    pub quality: String,
     /// Its integrity level: `critical`, `major` or `minor`.
     pub level: String,
     /// Whether it is in force rather than superseded, met or not.
@@ -748,6 +751,20 @@ pub struct Requirement {
     pub carrier: Option<String>,
     /// Its Source cell, as written.
     pub source: String,
+}
+
+impl Requirement {
+    /// Whether it is a requirement of security: its quality key's
+    /// characteristic is security (`security`, `security.integrity`), the
+    /// class the quarantine never holds a test of (decision 0259 §9;
+    /// decision 0358).
+    #[must_use]
+    pub fn is_security(&self) -> bool {
+        self.quality
+            .split('.')
+            .next()
+            .is_some_and(|characteristic| characteristic.trim() == "security")
+    }
 }
 
 /// Every requirement the book's pages define, in the order of their pages
@@ -772,6 +789,7 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
                         id: cell(0).to_owned(),
                         path: path.to_owned(),
                         line: row.line,
+                        quality: cell(4).to_owned(),
                         level: cell(5).to_owned(),
                         in_force: cell(3) == "in force" || cell(3).starts_with(pages::NOT_MET),
                         carrier: cell(3).strip_prefix(pages::NOT_MET).map(ToOwned::to_owned),
