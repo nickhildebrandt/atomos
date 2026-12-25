@@ -18,6 +18,10 @@
 //! - [`Denied`]: a generation never routed through, with the upstream
 //!   advisory that says why.
 //! - [`Mixed`]: how many generations apart a group's members may run.
+//! - [`Numbering`]: which of a release's version numbers name its
+//!   generation -- the numbers whose change may change what is stored.
+//! - [`Upstream`]: an upstream project's rules -- its numbering and its
+//!   [`Compatibility`] -- for a component atomos ships from its releases.
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -126,6 +130,81 @@ impl fmt::Display for Mixed {
             Self::None => formatter.write_str("none"),
         }
     }
+}
+
+/// Which of a release's version numbers name the generation it is of: the
+/// numbers whose change may change the form of what it stores, while a
+/// release that changes only a later number keeps the form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Numbering {
+    /// The major alone: a PostgreSQL major, whose data directory
+    /// `pg_upgrade` converts, while a minor release keeps it.
+    Major,
+    /// The major and the minor: a Kubernetes or an etcd minor, an OpenZFS
+    /// series, whose patch releases store as the series does.
+    Minor,
+}
+
+impl Numbering {
+    /// The word a declaration's canonical form writes.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Major => "major",
+            Self::Minor => "minor",
+        }
+    }
+
+    /// How many leading numbers a generation has.
+    const fn length(self) -> usize {
+        match self {
+            Self::Major => 1,
+            Self::Minor => 2,
+        }
+    }
+
+    /// The generation the release `version` is of, as its project spells
+    /// it -- `2.4.5`, `v1.35.4+k3s1`, `18.1`, `18rc1` -- or nothing where
+    /// it does not begin with as many numbers as a generation has: after a
+    /// `v` where there is one, each number in decimal digits with no
+    /// leading zero, separated by full stops, the last followed by
+    /// anything or nothing.
+    #[must_use]
+    pub fn generation(self, version: &str) -> Option<Generation> {
+        let unprefixed = version.strip_prefix('v').unwrap_or(version);
+        let length = self.length();
+        let mut numbers = [0; Self::Minor.length()];
+        let mut rest = unprefixed;
+        for (place, number) in numbers[..length].iter_mut().enumerate() {
+            let end = rest
+                .find(|letter: char| !letter.is_ascii_digit())
+                .unwrap_or(rest.len());
+            let (digits, after) = rest.split_at(end);
+            if digits.is_empty() || (digits.len() > 1 && digits.starts_with('0')) {
+                return None;
+            }
+            *number = digits.parse().ok()?;
+            rest = if place + 1 < length {
+                after.strip_prefix('.')?
+            } else {
+                after
+            };
+        }
+        Some(Generation::of(&numbers[..length]))
+    }
+}
+
+/// An upstream project's rules for a component atomos ships from its
+/// releases: which of a release's numbers name its generation, and how
+/// its generations may follow each other. A row of the table of upstream
+/// components (`atomos_modules::generations`), declared with
+/// [`crate::migration::Component::upstream`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Upstream {
+    /// Which of a release's version numbers name its generation.
+    pub numbering: Numbering,
+    /// Its step rules and mixed-version window.
+    pub compatibility: Compatibility,
 }
 
 /// A component's step rules and its mixed-version window: what a plan may
@@ -248,9 +327,9 @@ impl fmt::Display for Refused {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::{prop_assert_eq, proptest};
+    use proptest::prelude::{prop_assert_eq, prop_oneof, proptest};
 
-    use super::{Compatibility, Denied, Floor, Mixed, Refused, Skipping};
+    use super::{Compatibility, Denied, Floor, Mixed, Numbering, Refused, Skipping};
     use crate::migration::names::Generation;
 
     /// A component of these rules.
@@ -415,7 +494,124 @@ mod tests {
         let _ = Mixed::n_minus(std::hint::black_box(0));
     }
 
+    /// Verifies: REQ-MIGRATIONS-53. Technique: partition, decision-table, boundary. Oracle: specification.
+    #[test]
+    fn a_release_is_of_the_generation_its_leading_numbers_name() {
+        // Partition: each upstream's spelling of a release -- OpenZFS's,
+        // k3s's with its `v` and build, PostgreSQL's major and minor and a
+        // candidate's -- and each refused class once: too few numbers, an
+        // empty number, a leading zero, a letter first, a number too large.
+        // Decision table of a number's refusal, "empty, or longer than one
+        // digit and beginning with 0", its MC/DC set on the second number:
+        // empty `2.4.5`/`2..4`; longer `2.0.1`/`2.00.1`; begins with 0
+        // `2.14.1`/`2.04.1`. Boundary: the largest number and one past it.
+        let minor = |numbers: &[u32]| Some(Generation::of(numbers));
+        for (version, generation) in [
+            ("2.4.5", minor(&[2, 4])),
+            ("v1.35.4+k3s1", minor(&[1, 35])),
+            ("3.6", minor(&[3, 6])),
+            ("3.10rc2", minor(&[3, 10])),
+            ("0.9.1", minor(&[0, 9])),
+            ("2.0.1", minor(&[2, 0])),
+            ("2.14.1", minor(&[2, 14])),
+            ("2.4294967295", minor(&[2, 4_294_967_295])),
+            ("18", None),
+            ("2..4", None),
+            ("2.00.1", None),
+            ("2.04.1", None),
+            ("x2.4", None),
+            ("vv2.4", None),
+            ("2.4294967296", None),
+            ("", None),
+        ] {
+            assert_eq!(
+                Numbering::Minor.generation(version),
+                generation,
+                "{version}"
+            );
+        }
+        for (version, generation) in [
+            ("18.1", Some(Generation::of(&[18]))),
+            ("18rc1", Some(Generation::of(&[18]))),
+            ("18", Some(Generation::of(&[18]))),
+            ("018", None),
+            ("rc", None),
+        ] {
+            assert_eq!(
+                Numbering::Major.generation(version),
+                generation,
+                "{version}"
+            );
+        }
+        assert_eq!(
+            [Numbering::Major.word(), Numbering::Minor.word()],
+            ["major", "minor"]
+        );
+    }
+
+    /// The first `count` numbers of `version` by the grammar
+    /// `v? N ( . N )*`, where an `N` is `0` or a run of digits that does not
+    /// begin with `0`, the digit after it none, and its value within a u32:
+    /// the oracle the reader is held to, written from the grammar.
+    fn by_the_grammar(version: &str, count: usize) -> Option<Vec<u32>> {
+        let mut letters = version.chars().peekable();
+        if letters.peek() == Some(&'v') {
+            letters.next();
+        }
+        let mut numbers = Vec::new();
+        while numbers.len() < count {
+            if !numbers.is_empty() && letters.next() != Some('.') {
+                return None;
+            }
+            let mut run = String::new();
+            while let Some(&digit) = letters.peek().filter(|letter| letter.is_ascii_digit()) {
+                run.push(digit);
+                letters.next();
+            }
+            let well_formed = run == "0" || (!run.is_empty() && !run.starts_with('0'));
+            numbers.push(run.parse::<u32>().ok().filter(|_| well_formed)?);
+        }
+        Some(numbers)
+    }
+
     proptest! {
+        /// Verifies: REQ-MIGRATIONS-53. Technique: property. Oracle: specification.
+        #[test]
+        fn a_patch_release_is_of_its_series_generation(
+            major in 0_u32..100, minor in 0_u32..100, patch in 0_u32..100, build in "[+~-][a-z0-9]{0,6}",
+        ) {
+            // Oracle: a generation is the leading numbers alone, whatever
+            // follows them (the patch, a build's suffix).
+            let version = format!("{major}.{minor}.{patch}{build}");
+            prop_assert_eq!(Numbering::Minor.generation(&version), Some(Generation::of(&[major, minor])));
+            prop_assert_eq!(Numbering::Major.generation(&version), Some(Generation::of(&[major])));
+            prop_assert_eq!(Numbering::Minor.generation(&format!("v{version}")), Some(Generation::of(&[major, minor])));
+        }
+
+        /// Verifies: REQ-MIGRATIONS-53. Technique: property. Oracle: reference.
+        #[test]
+        fn a_text_reads_as_the_generation_its_grammar_gives_and_as_none_otherwise(
+            version in prop_oneof![
+                "v?[0-9.a-z+]{0,12}",
+                "v?(0|[1-9][0-9]{0,10}|0[0-9]{1,2})(\\.(0|[1-9][0-9]{0,10}|0[0-9]{1,2}))?[.a-z+0-9]{0,4}",
+            ],
+        ) {
+            // Both directions, against a second reading by the grammar
+            // itself: a text reads as Some exactly where it begins, after
+            // one `v`, with as many numbers as the numbering has -- each `0`
+            // or a digit run without a leading zero, ending where the digits
+            // end, within a u32, separated by a full stop -- and the numbers
+            // read are those; every other text reads as none. So neither a
+            // reader that refuses all nor one that reads `2.45` as `2.4`
+            // passes.
+            for numbering in [Numbering::Major, Numbering::Minor] {
+                let read = numbering
+                    .generation(&version)
+                    .map(|generation| generation.numbers().to_vec());
+                prop_assert_eq!(read, by_the_grammar(&version, numbering.length()), "{}", version);
+            }
+        }
+
         /// Verifies: REQ-MIGRATIONS-5. Technique: property, boundary. Oracle: specification.
         #[test]
         fn n_minus_k_admits_exactly_the_generations_within_k(k in 1_u32..64, distance in 0_u32..128) {

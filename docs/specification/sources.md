@@ -1959,7 +1959,7 @@ entered by the block that adds it.
 | M17.39 | - | in force | owed: FLEET |
 | M17.40 | - | in force | owed: FLEET, DESKTOP |
 | M17.41 | amended 2026-12-20 | in force | none: decision records and their amendments written |
-| M16.1 | amended 2026-12-20 | in force | REQ-MIGRATIONS-2, REQ-MIGRATIONS-3, REQ-MIGRATIONS-4, REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-MIGRATIONS-7, REQ-MIGRATIONS-9, REQ-MIGRATIONS-13, REQ-MIGRATIONS-14, REQ-MIGRATIONS-18, REQ-MIGRATIONS-19, REQ-UPDATE-172 |
+| M16.1 | amended 2026-12-20 | in force | REQ-MIGRATIONS-2, REQ-MIGRATIONS-3, REQ-MIGRATIONS-4, REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-MIGRATIONS-7, REQ-MIGRATIONS-9, REQ-MIGRATIONS-13, REQ-MIGRATIONS-14, REQ-MIGRATIONS-18, REQ-MIGRATIONS-19, REQ-MIGRATIONS-53, REQ-MIGRATIONS-54, REQ-UPDATE-172 |
 | M16.2 | amended 2026-12-20 | in force | REQ-UPDATE-172, REQ-UPDATE-173; owed: FLEET |
 | M16.3 | amended 2026-12-20 | in force | REQ-UPDATE-179; owed: TEST |
 | M16.4 | amended 2026-12-20 | in force | REQ-UPDATE-182 |
@@ -1971,7 +1971,7 @@ entered by the block that adds it.
 | M16.10 | amended 2026-12-20 | in force | REQ-UPDATE-176 |
 | M16.11 | - | in force | owed: STORAGE |
 | M16.12 | - | in force | REQ-UPDATE-175; owed: TEST |
-| M16.13 | amended 2026-12-20 | in force | REQ-MIGRATIONS-18; owed: CLUSTER |
+| M16.13 | amended 2026-12-20 | in force | REQ-MIGRATIONS-18, REQ-MIGRATIONS-53, REQ-MIGRATIONS-54; owed: CLUSTER |
 | M16.14 | amended 2026-12-20 | superseded by Q-605 | owed: CLUSTER |
 | M16.15 | - | in force | owed: CLUSTER |
 | M16.16 | - | in force | REQ-MIGRATIONS-18, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-171; owed: STORAGE |

@@ -9056,6 +9056,35 @@ release's version is never written to decide whether a file is read.
 Formats that are somebody else's keep their own versions: qcow2's header,
 Argon2's parameters, OpenPGP's packets, an OCI manifest's media type.
 
+**Whoever raises a component across a generation writes its migration and its
+upgrade test in the same block** (the owner's D-20261224-0130-2: every
+component follows the newest stable release, "migrated where needed"; roadmap
+M16.13). A component whose state outlives an image and whose release a module
+pins in its code -- OpenZFS today, k3s once its module ships it -- is declared
+with `Component::upstream`: the upstream's row of `atomos_modules::generations`,
+whose numbering says which of a release's numbers name its generation, and a
+`Pin` naming the constant the module builds or fetches from and the first
+generation atomos shipped. A PostgreSQL major is each cluster's and is raised
+only by a planned major upgrade, never by an atomos release (DAS-1300), and
+etcd ships inside k3s with no pin of its own: their carriers (M5.9, M16.13)
+model them, and this paragraph says no more of them. A patch release keeps the
+generation and is asked nothing. A raise across a generation is refused
+wherever the module registry is made -- every `atomos validate`, every build,
+every test that makes it -- until the component's migrations reach the new
+generation (`migration-shipped-generation-not-newest`), and every migration of
+such a component names a claim among its checks
+(`migration-upstream-without-its-claim`). What the rules cannot see is the
+block's to write and the review's to hold: the migration's steps follow the
+upstream's own procedure, and the claim it names is the one its stage-3 test
+runs -- a machine of the former release filled by the module's fixture,
+updated, its data compared with the same fixture read on a fresh installation
+of the new release, then the fallback forced before bless and the data
+compared again
+([the upgrade paths](docs/build/migrations.md#upgrade-paths-a-raise-brings-its-migration-and-its-test)).
+Until stage-3 claims have a registry (roadmap M16.13), a claim's name is
+checked against nothing. atomos's own components (`Component::own`) are held
+to the reader's rule above instead.
+
 ## §14 Runtime model
 
 **Synchronous, with threads. No async, no tokio in the engine tree.** The engine

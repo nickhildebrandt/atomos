@@ -9,6 +9,9 @@
 //!
 //! ```text
 //! component\t<name>\t<skipping>\t<mixed>     each component
+//! ships\tupstream\t<numbering>\t<release>\t<first>
+//!                                          what a build ships of it, or
+//! ships\town                               atomos's own
 //! floor\t<to>\t<at least>                    its floors, as declared
 //! denied\t<generation>\t<advisory>           its denied generations
 //! source\t<text>                             where its rules come from
@@ -44,7 +47,7 @@ use crate::migration::declaration::{
     Basis, Check, Declaration, Impact, MigrationStep, Operation, Phase, Scope, Shape, Trigger,
 };
 use crate::migration::isolation::Isolation;
-use crate::migration::{Component, Migrations};
+use crate::migration::{Component, Migrations, Shipped};
 
 /// The declarations of the module `module` in their one text.
 #[must_use]
@@ -132,6 +135,19 @@ fn write_component(text: &mut String, component: &Component) {
             &rules.mixed.to_string(),
         ],
     );
+    match component.shipped() {
+        Shipped::Upstream { numbering, pin } => line(
+            text,
+            &[
+                "ships",
+                "upstream",
+                numbering.word(),
+                &escaped(pin.version),
+                &pin.first.to_string(),
+            ],
+        ),
+        Shipped::Own => line(text, &["ships", "own"]),
+    }
     for floor in rules.floors {
         line(
             text,
@@ -325,8 +341,10 @@ mod tests {
     };
     use crate::migration::isolation::{Isolate, Isolation};
     use crate::migration::names::{Generation, Identifier, Name, Percent};
-    use crate::migration::rules::{Compatibility, Denied, Floor, Mixed, Skipping};
-    use crate::migration::{Component, Migrations};
+    use crate::migration::rules::{
+        Compatibility, Denied, Floor, Mixed, Numbering, Skipping, Upstream,
+    };
+    use crate::migration::{Component, Migrations, Pin, Shipped};
 
     const DIGEST: &str = "registry.example/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     const RULES: Compatibility = Compatibility {
@@ -345,7 +363,7 @@ mod tests {
 
     /// The component `store`, atomos's own.
     fn store() -> Component {
-        Component::new(Name::new("store"), Compatibility::OWN)
+        Component::own(Name::new("store"), Compatibility::OWN)
     }
 
     /// `migration` alone, of its component `store`.
@@ -442,11 +460,21 @@ mod tests {
         .unwrap();
         around(Migrations::new())
             .component(
-                Component::new(Name::new("etcd"), RULES)
-                    .migration(widen.declaration().clone())
-                    .migration(upgrade.declaration().clone()),
+                Component::upstream(
+                    Name::new("etcd"),
+                    &Upstream {
+                        numbering: Numbering::Minor,
+                        compatibility: RULES,
+                    },
+                    Pin {
+                        version: "v3.6.5\tbuild",
+                        first: Generation::of(&[3, 5]),
+                    },
+                )
+                .migration(widen.declaration().clone())
+                .migration(upgrade.declaration().clone()),
             )
-            .component(Component::new(Name::new("audit-log"), Compatibility::OWN))
+            .component(Component::own(Name::new("audit-log"), Compatibility::OWN))
     }
 
     /// `migrations`, and the sample's applications and isolations, each set
@@ -497,8 +525,10 @@ mod tests {
         let own = escaped(Compatibility::OWN.source);
         let expected = format!(
             "component\taudit-log\tfree\tn-minus 1\n\
+             ships\town\n\
              source\t{own}\n\
              component\tetcd\tone-step\tn-minus 1\n\
+             ships\tupstream\tminor\tv3.6.5\\tbuild\t3.5\n\
              floor\t3.6\t3.5.32\n\
              denied\t3.7\tupstream:\\tnot\\nrecommended \\\\ ever\n\
              source\ta test's\n\
@@ -572,7 +602,7 @@ mod tests {
             )
             .unwrap();
             let text = text("kit", &alone(&migration));
-            text.lines().skip(3).take(4).collect::<Vec<_>>().join("|")
+            text.lines().skip(4).take(4).collect::<Vec<_>>().join("|")
         };
         let online = Shape::Collective { exclusive: false };
         assert_eq!(
@@ -875,6 +905,25 @@ mod tests {
         ]
     }
 
+    /// What a build ships of a component: atomos's own, or an upstream's
+    /// pinned release -- one whose spelling holds a tab, the one cut before
+    /// it, another first generation, and another numbering.
+    fn any_shipped() -> impl Strategy<Value = Shipped> {
+        let pinned = |numbering, version, first| {
+            Just(Shipped::Upstream {
+                numbering,
+                pin: Pin { version, first },
+            })
+        };
+        prop_oneof![
+            Just(Shipped::Own),
+            pinned(Numbering::Minor, "3.6.5", Generation::of(&[3, 5])),
+            pinned(Numbering::Minor, "3.6.5\t", Generation::of(&[3, 5])),
+            pinned(Numbering::Minor, "3.6.5", Generation::of(&[3, 6])),
+            pinned(Numbering::Major, "3.6.5", Generation::of(&[3, 5])),
+        ]
+    }
+
     fn any_start() -> impl Strategy<Value = Start> {
         prop_oneof![
             Just(Start::Plain),
@@ -929,11 +978,26 @@ mod tests {
         )
     }
 
-    /// A module's declarations: a component of `rules`, the applications
-    /// `starts` names and the isolations of `rows`.
-    fn declared(rules: Compatibility, starts: &[(bool, Start)], rows: &[Row]) -> Migrations {
+    /// A module's declarations: a component of `rules` of which a build
+    /// ships what `shipped` says, the applications `starts` names and the
+    /// isolations of `rows`.
+    fn declared(
+        (rules, shipped): (Compatibility, Shipped),
+        starts: &[(bool, Start)],
+        rows: &[Row],
+    ) -> Migrations {
         let migrations = starts.iter().fold(
-            Migrations::new().component(Component::new(Name::new("store"), rules)),
+            Migrations::new().component(match shipped {
+                Shipped::Upstream { numbering, pin } => Component::upstream(
+                    Name::new("store"),
+                    &Upstream {
+                        numbering,
+                        compatibility: rules,
+                    },
+                    pin,
+                ),
+                Shipped::Own => Component::own(Name::new("store"), rules),
+            }),
             |migrations, &(wiki, start)| {
                 let name = if wiki { "wiki" } else { "chat" };
                 migrations.application(Application::new(Name::new(name), start))
@@ -957,20 +1021,21 @@ mod tests {
         #[test]
         fn two_modules_rules_applications_and_isolations_are_written_alike_exactly_when_equal(
             one in (
-                any_rules(),
+                (any_rules(), any_shipped()),
                 proptest::collection::vec((proptest::bool::ANY, any_start()), 0..3),
                 proptest::collection::vec(any_row(), 0..3),
             ),
             other in (
-                any_rules(),
+                (any_rules(), any_shipped()),
                 proptest::collection::vec((proptest::bool::ANY, any_start()), 0..3),
                 proptest::collection::vec(any_row(), 0..3),
             ),
         ) {
             // Property; oracle: what the plan's digest needs of its input --
-            // equal step rules, applications and isolations give equal
-            // bytes, and different ones different bytes, whatever order the
-            // applications and isolations were declared in.
+            // equal step rules, releases shipped, applications and
+            // isolations give equal bytes, and different ones different
+            // bytes, whatever order the applications and isolations were
+            // declared in.
             let sorted = |starts: &[(bool, Start)], rows: &[Row]| {
                 let (mut starts, mut rows) = (starts.to_vec(), rows.to_vec());
                 starts.sort_unstable();
