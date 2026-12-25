@@ -2194,7 +2194,6 @@ can test.
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and the planner of M16.2 with a reference reconciler and a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78); and the judgement over claimants (decision 0276, M3.167): where two holders' claims meet and what follows, one finding a root cause -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader |
-| `atomos-name-order` | The order a person reads file names in, written one way: numbers by their value, a dot before any other character, case and accents weighed only between names alike -- GLib's filename collation key and GNOME Files's names sorted last -- for every list of files of the atomos Desktop, Files's and the Image Viewer's |
 | `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
@@ -2211,7 +2210,7 @@ can test.
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
-| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before |
+| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types and orders names: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, the ranking from what a person used and chose before, and one order of names |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the desktop shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-search-feed-interface` | What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it |
@@ -3828,12 +3827,6 @@ inherited from the workspace, each by the crate it is:
   the image, reads the moment of the snapshot an earlier version of a file
   lies in (M22.23); a second reader of the grammar would let the two
   disagree about which snapshots are the backup's.
-- `atomos-name-order` depends on nothing of this project. Every list of
-  files of the atomos Desktop orders names by it: Files's views and the
-  Image Viewer's pictures of a folder, which a person walks in the order
-  Files shows them. Both models may reach only leaves (the desktop's
-  rulebook, R3.1), and a second copy of the order would let the two
-  disagree about which picture comes next.
 - `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
   module's `.modinfo` among its sections. Both sides read the kernel's
   modules (§5d rule 28): PID 1 loads the drivers of the disks and its own
@@ -4686,7 +4679,7 @@ inherited from the workspace, each by the crate it is:
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
   message's placeholders, and `atomos-matching`, by which every list and
-  search of the desktop matches what is typed (decision 0205), the
+  search of the desktop matches what is typed and orders names (decision 0205), the
   Calculator's on `atomos-multiprecision`
   too, whose numbers it counts with, the Archive Manager's on
   `atomos-archive`, the formats' writers it writes by and never their
@@ -4736,17 +4729,17 @@ inherited from the workspace, each by the crate it is:
   whose places they keep by identifier, the Clocks on
   `atomos-palette`, whose accents their rows and live items carry
   (decision 0267); an app that keeps a file or a directory of its own, on
-  `atomos-syscall-process`, whose replacement, move and temporary
-  directory are the one way (§5d rule 52); an app that names a file by
-  its URI, on `atomos-uri` (decision 0366); no app depends on another app.
-  `atomos-places` depends on `atomos-matching` alone of this project, by
-  which its search matches (decision 0205): the table, its reader, its
-  search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
+  `atomos-syscall-process`, whose replacement, move and temporary directory are the one way
+  (§5d rule 52); an app that names a file by its URI, on `atomos-uri` (decision 0366); no
+  app depends on another app. `atomos-places` depends on `atomos-matching` alone of this
+  project, by which its search matches (decision 0205): the table, its reader, its search
+  and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
   `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
   animations (decision 0257), `atomos-palette`, whose accents it
   draws as the label colours (decision 0267), `atomos-matching`, by
-  which its command search matches (decision 0205), and
+  which its command search matches and the one order of names its sorter
+  of names orders by (decision 0205), and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
@@ -4834,8 +4827,13 @@ inherited from the workspace, each by the crate it is:
   file format both a test and, once the desktop module installs an app, the
   build write.
   `atomos-matching` depends on nothing of this project: a folding, a
-  score and a ranking from use are pure -- the store of a person's use a
-  value whose file its keeper reads and replaces.
+  score, a ranking from use and an order of names are pure -- the store
+  of a person's use a value whose file its keeper reads and replaces.
+  Every list of files orders by its order of names too, with the names
+  Files puts last (`compare_file_names`): Files's views and the Image
+  Viewer's pictures of a folder, which a person walks in the order Files
+  shows them, so that a second copy of the order cannot let the two
+  disagree about which picture comes next.
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-test-harness` depends on `atomos-arguments`, which reads a test
