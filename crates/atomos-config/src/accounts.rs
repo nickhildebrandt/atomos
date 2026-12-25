@@ -183,6 +183,13 @@ pub const REALTIME: Own = Own {
     module: "desktop",
 };
 
+/// The signer, which uses a key the machine's TPM holds, in the TPM's group
+/// (roadmap M4.69): `atomos_signer::USER`.
+pub const SIGNER: Own = Own {
+    name: "atomos-signer",
+    module: "signer",
+};
+
 /// The feed of the search of a person's file names, its service's name, on
 /// a machine with the desktop (decision 0262).
 pub const SEARCH_FEED: Own = Own {
@@ -216,6 +223,7 @@ pub const ATOMOS: &[Own] = &[
     BLUETOOTH,
     REALTIME,
     SEARCH_FEED,
+    SIGNER,
 ];
 
 /// A hub's receiving accounts, one a machine it pulls, each named

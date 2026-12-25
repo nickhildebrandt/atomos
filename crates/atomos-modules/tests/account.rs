@@ -765,7 +765,11 @@ fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
     );
     // A service that wants users' id: the user id is free, the group id is
     // users', so its own group takes the next.
-    let service = install(&mut rootfs, &Account::service("svc").wanting(100));
+    let svc = atomos_config::accounts::Own {
+        name: "svc",
+        module: "test",
+    };
+    let service = install(&mut rootfs, &Account::service(&svc).wanting(100));
     assert_eq!(service.uid, 100);
     assert_ne!(service.gid, 100);
 
@@ -809,8 +813,14 @@ fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
 
     // An account of a laid name is refused, never merged into or replaced.
     for name in ["kvm", "nobody", "root"] {
-        let refused =
-            account::install(&mut rootfs, &Account::service(name)).expect_err("a laid name");
+        let refused = account::install(
+            &mut rootfs,
+            &Account::service(&atomos_config::accounts::Own {
+                name,
+                module: "test",
+            }),
+        )
+        .expect_err("a laid name");
         assert!(
             atomos_error::said(&refused).contains("already has"),
             "{name}: {}",
