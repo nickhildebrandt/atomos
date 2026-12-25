@@ -6,6 +6,8 @@
 //! for the next window; the File Systems page's Free column and its every
 //! file system.
 
+use std::path::PathBuf;
+
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_system_monitor::dates;
@@ -14,6 +16,7 @@ use atomos_system_monitor::process::written;
 use atomos_system_monitor::processes_page::ProcessesPage;
 use atomos_system_monitor::settings::{self, keys, table};
 use atomos_system_monitor::window::Window;
+use atomos_system_monitor_model::file_systems::FileSystem as FileSystemValue;
 use atomos_system_monitor_model::proc::stat::State;
 use atomos_system_monitor_model::processes::{Column, Process as Value};
 
@@ -62,6 +65,10 @@ pub(crate) fn columns_tests() -> Vec<Test> {
         Test::new("every_file_system_is_listed_when_asked", || {
             super::silent(all_file_systems);
         }),
+        Test::new(
+            "the_file_systems_sort_in_the_desktop_s_one_order_of_names",
+            || super::silent(file_systems_ordered),
+        ),
         Test::new("the_added_columns_are_drawn_and_named", || {
             super::silent(drawn_columns);
         }),
@@ -584,6 +591,47 @@ fn free() {
         .unwrap_or_else(|| panic!("no /home"));
     assert_eq!(home.free(), 280 << 30);
     assert_eq!(home.free_text(), "300.6\u{a0}GB");
+    window.destroy();
+}
+
+/// Verifies: R23.4. Technique: partition, names apart by case, accent and
+/// number. Oracle: specification (decision 0205 item 5: the lower case
+/// first, an accent beside its letter, numbers by their value; GLib's
+/// collation in the C locale would put `B` before `a`, `file10` before
+/// `file2` and `\u{C9}` last).
+fn file_systems_ordered() {
+    let window = scripted();
+    let page = window.file_systems_page();
+    let named = ["a", "b", "B", "e", "\u{C9}", "file2", "file10"];
+    let shown: Vec<FileSystemValue> = ["b", "B", "a", "\u{C9}", "e", "file10", "file2"]
+        .into_iter()
+        .map(|device| FileSystemValue {
+            device: device.to_owned(),
+            directory: PathBuf::from("/").join(device),
+            kind: "ext4".to_owned(),
+            total: 1 << 30,
+            free: 1 << 29,
+            available: 1 << 29,
+            used: 1 << 29,
+        })
+        .collect();
+    page.show(&shown);
+    let view = file_systems_view(&window);
+    view.sort_by_column(Some(&column(&view, "device")), gtk::SortType::Ascending);
+    let devices: Vec<String> = page
+        .rows()
+        .iter()
+        .map(|row| row.property::<String>("device"))
+        .collect();
+    assert_eq!(devices, named);
+    view.sort_by_column(Some(&column(&view, "directory")), gtk::SortType::Ascending);
+    let directories: Vec<String> = page
+        .rows()
+        .iter()
+        .map(|row| row.property::<String>("directory"))
+        .collect();
+    let expected: Vec<String> = named.iter().map(|name| format!("/{name}")).collect();
+    assert_eq!(directories, expected);
     window.destroy();
 }
 

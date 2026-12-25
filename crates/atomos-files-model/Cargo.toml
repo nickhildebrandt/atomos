@@ -54,14 +54,12 @@ atomos-gettext = { workspace = true }
 # search service could not be asked for (decision 0256).
 atomos-journal = { workspace = true }
 # A name searched for as a person types it, case and accents folded away
-# by the desktop's one folding, as every list and search of it matches
-# (decision 0205).
+# by the desktop's one folding, as every list and search of it matches,
+# and a view's sort by name in the one order of names (decision 0205).
 atomos-matching = { workspace = true }
 # The kernel's mount table, whose mounts a person reached are the
 # sidebar's drives.
 atomos-mounts = { workspace = true }
-# The one order of file names, a view's sort by name (`order`).
-atomos-name-order = { workspace = true }
 # A folder's search asked of the person's search service by Files' own
 # question `Find` (roadmap M22.54): the service's interface crate, never
 # the service (§5d rule 4).
