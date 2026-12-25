@@ -16,9 +16,9 @@
 //! moved the mark). The brackets around them are then taken in as upstream
 //! took them (`error_token_fix_parenthesis`, :1469-1530).
 
-use super::Editor;
 use super::buffer::Splice;
 use super::history::ANSWER_NAME;
+use super::{Editor, Presentation};
 use crate::error::{Error, Kind};
 use crate::number::{AngleUnit, literal};
 use crate::serialiser::Format;
@@ -158,9 +158,27 @@ impl Editor {
         self.reformat_separators();
     }
 
+    /// Switches the result the display shows to the next form it offers
+    /// (Q-601): the decimal, the improper fraction and the mixed number in
+    /// turn, one step of the history, so that undo shows the form before.
+    /// Nothing happens where the display shows no result, or one with a
+    /// single form.
+    pub fn switch_form(&mut self) {
+        let forms = self.forms();
+        if forms.len() < 2 {
+            return;
+        }
+        self.command(|editor| {
+            editor.push_undo_stack();
+            editor.presentation.form = editor.presentation.form.next(&forms);
+            editor.reformat_answer();
+        });
+    }
+
     /// Writes the answer's span anew as the serialiser writes the answer
-    /// now (`reformat_ans`); a failure to write it is the status line's,
-    /// which is emptied otherwise.
+    /// now, in the form it is shown in where it still offers it, else as a
+    /// decimal (`reformat_ans`); a failure to write it is the status
+    /// line's, which is emptied otherwise.
     fn reformat_answer(&mut self) {
         let Some((start, end)) = self.buffer.answer() else {
             return;
@@ -168,8 +186,10 @@ impl Editor {
         self.serialiser.representation_base =
             self.state.record.answer_base.unwrap_or(self.settings.base);
         let answer = self.state.record.answer.clone();
-        let (written, failure) = self.written(&answer);
+        let (shown, failure) = self.shown(&answer, self.presentation.form);
         self.serialiser.representation_base = self.settings.base;
+        self.presentation = Presentation::of(&shown);
+        let written = shown.text;
         let shown: String = self.buffer.characters()[start..end].iter().collect();
         if shown != written {
             let saved = self.flags;

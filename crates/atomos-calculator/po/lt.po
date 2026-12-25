@@ -170,6 +170,9 @@ msgstr "_Kopijuoti"
 msgid "_Paste"
 msgstr "Į_dėti"
 
+msgid "Approximately"
+msgstr ""
+
 msgctxt "shortcuts dialog"
 msgid "Equation"
 msgstr "Rezultatas"
@@ -2372,6 +2375,19 @@ msgstr "Ankstesnis rezultatas"
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
 msgstr "Kitas rezultatas"
+
+msgctxt "shortcuts dialog"
+msgid "Show Result as Fraction or Decimal"
+msgstr ""
+
+msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Fraction"
+msgstr ""
+
+msgid "Show as Mixed Number"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"

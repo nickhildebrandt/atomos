@@ -8,7 +8,11 @@
 //!   bits: it ends in a value or an error, never in a panic; an error's
 //!   span lies within the text; where it took more steps than the budget
 //!   holds, it ended in the budget's failure; a value is written in every
-//!   format, each a text or an error;
+//!   format, each a text or an error, and shown in every form it offers
+//!   (Q-601): a fraction never marked approximate and read back as its exact
+//!   value, a value without its exact rational marked, and an exact
+//!   value's decimal marked exactly where its digits, read by this target's
+//!   own rational arithmetic, are another;
 //! - an assignment or a definition it makes is applied and the text
 //!   evaluated again with it;
 //! - the text is evaluated as the program evaluates it: under
@@ -35,14 +39,16 @@ use atomos_calculator_model::budget::{Budget, Limits, STACK_BYTES};
 use atomos_calculator_model::editor::{CursorGravity, Editor, NumberMode};
 use atomos_calculator_model::equation::{self, ENGLISH_KEYWORDS, Effect, Environment, Settings};
 use atomos_calculator_model::error::Kind;
+use atomos_calculator_model::form::{Form, Shown};
 use atomos_calculator_model::functions::Functions;
-use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, Number};
+use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, Number, literal};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::units::value::{self, Notation};
 use atomos_calculator_model::variables::Variables;
 use atomos_calculator_model::workspace::scope::{Reading, Scope};
 use atomos_calculator_model::workspace::worksheet;
+use atomos_multiprecision::{Integer, Rational};
 
 /// The precision the runs evaluate at: below the program's 2000 bits, so a
 /// run stays fast, and above a double's, so the paths of exact and rounded
@@ -119,10 +125,106 @@ fn evaluate_once(
                     assert!(!text.is_empty(), "a value is written as something");
                 }
                 let _ = serialiser.write_dms(&evaluation.value, &mut writing);
+                for form in Form::ALL {
+                    if let Ok(shown) = serialiser.show(&evaluation.value, form, &mut writing) {
+                        shown_as_its_value(&serialiser, &evaluation.value, &shown);
+                    }
+                }
             }
             evaluation.effect
         }
     }
+}
+
+/// A value shown in a form is the value (Q-601): a fraction is exact and
+/// reads back as the value's exact rational; a value without its exact
+/// rational is marked; and a decimal of an exact value, written in decimal,
+/// is marked exactly where its digits -- read by [`decimal_value`], this
+/// target's own reading, not the serialiser's -- are another value.
+fn shown_as_its_value(serialiser: &Serialiser, value: &Number, shown: &Shown) {
+    assert!(!shown.text.is_empty(), "a value is shown as something");
+    let precision = value.precision();
+    if shown.form.is_fraction() {
+        assert!(!shown.approximate, "a fraction is exact");
+        let read = literal::read(&shown.text, 10, precision)
+            .ok()
+            .and_then(|number| number.exact().cloned());
+        assert_eq!(
+            read.as_ref(),
+            value.exact(),
+            "{:?} reads back as its value",
+            shown.text
+        );
+    } else if value.is_finite() {
+        match value.exact() {
+            None => assert!(
+                shown.approximate,
+                "{:?}, a value without its exact rational, is marked",
+                shown.text
+            ),
+            Some(exact) if serialiser.base == 10 && serialiser.representation_base == 10 => {
+                if let Some(digits) = decimal_value(serialiser, &shown.text) {
+                    assert_eq!(
+                        shown.approximate,
+                        digits != *exact,
+                        "{:?} is marked where its digits are not its value",
+                        shown.text
+                    );
+                }
+            }
+            Some(_) => {}
+        }
+    }
+}
+
+/// The value a decimal stands for, read by rational arithmetic: a sign
+/// (U+2212), digits with the serialiser's group separator between them,
+/// its radix and digits, and `\u{d7}10` with a superscript exponent of at
+/// most 4096; nothing for any other text.
+fn decimal_value(serialiser: &Serialiser, text: &str) -> Option<Rational> {
+    const SUPERSCRIPTS: [char; 10] = [
+        '\u{2070}', '\u{b9}', '\u{b2}', '\u{b3}', '\u{2074}', '\u{2075}', '\u{2076}', '\u{2077}',
+        '\u{2078}', '\u{2079}',
+    ];
+    let (mantissa, exponent) = text.split_once("\u{d7}10").unwrap_or((text, ""));
+    let (negative, mantissa) = match mantissa.strip_prefix('\u{2212}') {
+        Some(rest) => (true, rest),
+        None => (false, mantissa),
+    };
+    let separator = serialiser.group_separator();
+    let mantissa: String = mantissa.chars().filter(|c| *c != separator).collect();
+    let (whole, fraction) = mantissa
+        .split_once(serialiser.radix)
+        .unwrap_or((&mantissa, ""));
+    let decimal = |part: &str| part.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() || !decimal(whole) || !decimal(fraction) {
+        return None;
+    }
+    let (exponent_negative, exponent) = match exponent.strip_prefix('\u{207b}') {
+        Some(rest) => (true, rest),
+        None => (false, exponent),
+    };
+    let mut places: i64 = 0;
+    for digit in exponent.chars() {
+        let value = SUPERSCRIPTS.iter().position(|c| *c == digit)?;
+        places = places * 10 + i64::try_from(value).ok()?;
+        if places > 4096 {
+            return None;
+        }
+    }
+    let places =
+        if exponent_negative { -places } else { places } - i64::try_from(fraction.len()).ok()?;
+    let digits = Rational::from(Integer::read(&format!("{whole}{fraction}"), 10).ok()?);
+    let power = Rational::from(Integer::natural_power(
+        10,
+        u32::try_from(places.unsigned_abs()).ok()?,
+    )?);
+    let magnitude = if places < 0 {
+        digits / power
+    } else {
+        digits * power
+    };
+    Some(if negative { -magnitude } else { magnitude })
 }
 
 /// The expression evaluated, its effect applied, and evaluated again.

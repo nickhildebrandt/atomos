@@ -6,7 +6,11 @@
 //! A literal is digits of its base -- any of Unicode's decimal digits, as
 //! GLib's `g_unichar_isxdigit` takes them, and `a`-`f` -- with an optional
 //! sign, a radix point (`.` only) and fraction digits, or a vulgar fraction
-//! character as its last; its base is a subscript suffix (`1010\u{2082}`), a
+//! character as its last; or a fraction as Unicode writes one, digits,
+//! U+2044 FRACTION SLASH and digits, with a whole part and U+2009 THIN
+//! SPACE before it where it is a mixed number (`1\u{2009}3\u{2044}4`, the
+//! forms [`crate::form`] writes, so that every result read back is its
+//! value); its base is a subscript suffix (`1010\u{2082}`), a
 //! prefix (`0b`, `0o`, `0x`) or the default, and suffix and prefix must
 //! agree. A literal with a degree sign is sexagesimal: degrees, minutes and
 //! seconds (`1\u{b0}30\u{2032}`), its value in degrees. Every number read is
@@ -15,6 +19,7 @@
 
 use atomos_multiprecision::{Integer, Rational};
 
+use crate::form::{FRACTION_SLASH, WHOLE_SEPARATOR};
 use crate::number::Number;
 
 /// The text is no number of the base.
@@ -245,11 +250,24 @@ pub fn read(text: &str, default_base: u32, precision: u32) -> Result<Number, Mal
         }
         _ => {}
     }
+    let digits_start = index;
     let (whole, after_whole) = digits_of_base(&characters, index, base);
     index = after_whole;
     let mut value = Rational::from(whole);
     let mut has_fraction = false;
     if let Some(character) = characters.get(index) {
+        let fraction = match *character {
+            _ if index == digits_start => None,
+            FRACTION_SLASH => Some(fraction_of(&characters[digits_start..end], base)),
+            WHOLE_SEPARATOR => Some(
+                fraction_of(&characters[index + 1..end], base).map(|fraction| &value + fraction),
+            ),
+            _ => None,
+        };
+        if let Some(fraction) = fraction {
+            let fraction = fraction.ok_or(Malformed)?;
+            return Ok(Number::of_rational(precision, signed(fraction, negate)));
+        }
         if let Some((_, numerator, denominator)) = FRACTIONS
             .iter()
             .find(|(fraction, _, _)| fraction == character)
@@ -289,6 +307,19 @@ fn digits_of_base(characters: &[char], start: usize, base: u32) -> (Integer, usi
         .collect();
     let end = start + digits.len();
     (integer_of_digits(&digits, base), end)
+}
+
+/// A fraction written as Unicode defines one, and nothing else: digits of
+/// the base, U+2044 FRACTION SLASH, digits of the base, the denominator not
+/// zero.
+fn fraction_of(characters: &[char], base: u32) -> Option<Rational> {
+    let (numerator, slash) = digits_of_base(characters, 0, base);
+    if slash == 0 || characters.get(slash) != Some(&FRACTION_SLASH) {
+        return None;
+    }
+    let (denominator, end) = digits_of_base(characters, slash + 1, base);
+    (end > slash + 1 && end == characters.len() && !denominator.is_zero())
+        .then(|| Rational::fraction(numerator, denominator))
 }
 
 /// The value, negated where a minus sign said so.

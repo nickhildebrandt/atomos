@@ -2,7 +2,8 @@
 
 //! The Calculator's own icons, compiled into the program as one GResource
 //! (decision 0109): the views' symbolic icons, which the view picker and
-//! the tabs show (roadmap M12.53), in `data/resources/calculator.gresource`,
+//! the tabs show (roadmap M12.53), and the switch of a result's form's
+//! ([`FORM_ICON`], Q-601), in `data/resources/calculator.gresource`,
 //! which `data/resources/make-resource.sh` compiles once and a test holds
 //! to GLib's compiler.
 
@@ -14,6 +15,10 @@ use atomos_journal::Priority;
 /// Where the resource's icons are, as GTK's icon theme looks a resource
 /// path through: `scalable/actions/<name>.svg` under it.
 pub const ICONS: &str = "/de/ts13/atomos/Calculator/icons";
+
+/// The icon of the display's switch between a result's decimal and its
+/// fractions, which `data/ui/display.ui` names.
+pub const FORM_ICON: &str = "calculator-fraction-symbolic";
 
 /// Bytes aligned as GLib reads a resource in place: data that is not
 /// aligned to eight bytes it copies first.
@@ -57,18 +62,19 @@ pub fn icons(display: &gtk::gdk::Display) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ICONS, loaded, register};
+    use super::{FORM_ICON, ICONS, loaded, register};
 
     #[test]
-    fn every_view_s_icon_is_in_the_resource() {
+    fn every_view_s_icon_and_the_form_s_are_in_the_resource() {
         register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // Twice is once.
         register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        for view in crate::settings::View::ALL {
-            let path = format!(
-                "{ICONS}/scalable/actions/{}.svg",
-                crate::window::view_icon(view)
-            );
+        let icons = crate::settings::View::ALL
+            .into_iter()
+            .map(crate::window::view_icon)
+            .chain([FORM_ICON]);
+        for icon in icons {
+            let path = format!("{ICONS}/scalable/actions/{icon}.svg");
             let bytes = gio::resources_lookup_data(&path, gio::ResourceLookupFlags::NONE)
                 .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
             assert!(

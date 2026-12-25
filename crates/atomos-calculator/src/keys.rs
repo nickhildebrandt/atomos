@@ -20,13 +20,16 @@
 //! end: a departure from the rulebook's R23.3, whose keys are libadwaita's
 //! own. `Ctrl+T` opens a tab (R23.9), and so no longer writes tau, which
 //! the Scientific view's list of constants and the word `tau` still do.
+//! `Shift+Ctrl+F` switches a result between its decimal and its fractions
+//! (Q-601), which upstream had none of: F for the fraction, shifted since
+//! `Ctrl+F` factorises as upstream's does, and a key no text view binds.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 
 use crate::messages;
 
 /// Every key of the Calculator, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 44] = [
+pub const TABLE: [Shortcut; 45] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_NEW_WINDOW,
@@ -290,5 +293,11 @@ pub const TABLE: [Shortcut; 44] = [
         title: messages::SHORTCUT_FACTORISE,
         action: None,
         keys: &["<Control>f"],
+    },
+    Shortcut {
+        section: messages::SECTION_EQUATION,
+        title: messages::SHORTCUT_SWITCH_FORM,
+        action: Some("win.switch-form"),
+        keys: &["<Shift><Control>f"],
     },
 ];

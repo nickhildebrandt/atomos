@@ -4,6 +4,7 @@
 	Inverse Modifier	new in the port: the key's accessible name, upstream's tooltip without its key hint
 	Exponent	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
 	Factorial	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Approximately	new in the port: the marker of a result whose text is not its value, its tooltip and its accessible description (the owner, Q-601)
 	Copy _Result	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the row menu item that copies the answer
 	Copy _Calculation	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the row menu item that copies the whole calculation, equation = answer
 	Search History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: its search entry; upstream's history had no search
@@ -94,6 +95,10 @@ shortcuts dialog	Switch to Programming View	new in the port: a key of the views 
 shortcuts dialog	Switch to Financial View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
 shortcuts dialog	Switch to Conversion View	new in the port: a key of the views (roadmap M12.53); upstream switched modes
 shortcuts dialog	Show or Hide the Keypad	new in the port: a key of the views (roadmap M12.53); upstream switched modes
+shortcuts dialog	Show Result as Fraction or Decimal	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
+	Show as Decimal	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
+	Show as Fraction	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
+	Show as Mixed Number	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
 	Conversion mode supports conversions between common units and number bases.	new in the port: the metainfo's paragraph on conversion mode without currencies, which the port does not convert
 	Show the history	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the summary of the show-history setting, which keeps whether the pane is shown beside the keys
 	Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing.	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the description of the show-history setting

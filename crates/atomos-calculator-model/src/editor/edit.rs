@@ -14,10 +14,11 @@
 
 use std::ops::Range;
 
-use super::{Editor, HistoryEntry};
+use super::{Editor, HistoryEntry, Presentation};
 use crate::budget::{Budget, Limits};
 use crate::equation::Effect;
 use crate::error::Error;
+use crate::form::{Form, Shown};
 use crate::number::Number;
 use crate::serialiser::Format;
 use crate::text::{self, Text};
@@ -158,44 +159,50 @@ impl Editor {
     /// to the word size.
     pub fn set_number(&mut self, value: &Number) {
         self.command(|editor| {
-            let (written, failure) = editor.written(value);
-            editor.show_number(&written, failure, value.clone(), false, None);
+            let (shown, failure) = editor.shown(value, Form::Decimal);
+            editor.show_number(&shown, failure, value.clone(), None, None);
         });
     }
 
     /// Shows a solve's answer in its representation base (`set_number` with
-    /// `history` true), and says what the history view adds.
+    /// `history` true), as a decimal -- the form every result starts in,
+    /// whatever the last was shown in -- and says what the history view
+    /// adds.
     pub(crate) fn set_result(&mut self, value: Number, representation_base: u32) -> HistoryEntry {
         self.command(|editor| {
             let base = editor.settings.base;
             editor.serialiser.representation_base = representation_base;
-            let (written, failure) = editor.written(&value);
+            let (shown, failure) = editor.shown(&value, Form::Decimal);
+            editor.solves = editor.solves.wrapping_add(1);
             let entry = HistoryEntry {
                 equation: editor.display().replace("\\cdot", "\u{d7}"),
                 answer: value.clone(),
                 base,
                 representation_base,
+                solve: editor.solves,
             };
             let answer_base = (representation_base != base).then_some(representation_base);
-            editor.show_number(&written, failure, value, true, answer_base);
+            editor.show_number(&shown, failure, value, Some(entry.solve), answer_base);
             entry
         })
     }
 
-    /// Shows a written number as the answer: the whole text its span, the
-    /// value the answer, the serialiser back in the settings' base, and a
-    /// failure to write it on the status line.
+    /// Shows a written number as the answer: the whole text its span, its
+    /// form and its marker the answer's, the value the answer, the
+    /// serialiser back in the settings' base, and a failure to write it on
+    /// the status line.
     fn show_number(
         &mut self,
-        written: &str,
+        shown: &Shown,
         failure: Option<Error>,
         value: Number,
-        is_real_answer: bool,
+        solve: Option<u64>,
         answer_base: Option<u32>,
     ) {
-        self.set_text(written);
+        self.set_text(&shown.text);
+        self.presentation = Presentation::of(shown);
         self.state.record.answer = value;
-        self.state.record.is_real_answer = is_real_answer;
+        self.state.record.solve = solve;
         self.state.record.answer_base = answer_base;
         self.buffer.set_answer(Some((0, self.buffer.length())));
         self.serialiser.representation_base = self.settings.base;
@@ -279,7 +286,15 @@ impl Editor {
 
     /// Whether a solve made the answer the display shows (`is_real_ans`).
     pub(crate) fn is_real_answer(&self) -> bool {
-        self.state.record.is_real_answer
+        self.state.record.solve.is_some()
+    }
+
+    /// The solve whose answer the display shows as its result, by its
+    /// number among the editor's solves ([`HistoryEntry::solve`]); none
+    /// where the display shows no result a solve made.
+    #[must_use]
+    pub fn shown_solve(&self) -> Option<u64> {
+        self.state.record.solve.filter(|_| self.is_result())
     }
 
     /// A number as the serialiser writes it; zero where it cannot, as
@@ -291,10 +306,24 @@ impl Editor {
     /// A number as the serialiser writes it, and the failure where it
     /// cannot, with zero written instead (`to_string` and its `error`).
     pub(super) fn written(&self, value: &Number) -> (String, Option<Error>) {
+        let (shown, failure) = self.shown(value, Form::Decimal);
+        (shown.text, failure)
+    }
+
+    /// A number as the serialiser shows it in a form, and the failure where
+    /// it cannot, with zero shown instead, exactly.
+    pub(super) fn shown(&self, value: &Number, form: Form) -> (Shown, Option<Error>) {
         let mut budget = Budget::new(Limits::interactive());
-        match self.serialiser.write(value, &mut budget) {
-            Ok(written) => (written, None),
-            Err(error) => (self.serialiser.zero(), Some(error)),
+        match self.serialiser.show(value, form, &mut budget) {
+            Ok(shown) => (shown, None),
+            Err(error) => (
+                Shown {
+                    text: self.serialiser.zero(),
+                    form: Form::Decimal,
+                    approximate: false,
+                },
+                Some(error),
+            ),
         }
     }
 }
