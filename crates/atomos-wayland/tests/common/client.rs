@@ -305,6 +305,13 @@ wayland_client::delegate_noop!(Heard: WlRegion);
 wayland_client::delegate_noop!(Heard: WlShmPool);
 wayland_client::delegate_noop!(Heard: XdgPositioner);
 wayland_client::delegate_noop!(Heard: ignore WlTouch);
+// The pacing protocols' objects are told nothing.
+wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::fifo::client::wp_fifo_manager_v1::WpFifoManagerV1);
+wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::fifo::client::wp_fifo_v1::WpFifoV1);
+wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::commit_timing::client::wp_commit_timing_manager_v1::WpCommitTimingManagerV1);
+wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::commit_timing::client::wp_commit_timer_v1::WpCommitTimerV1);
+wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::tearing_control::client::wp_tearing_control_manager_v1::WpTearingControlManagerV1);
+wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::tearing_control::client::wp_tearing_control_v1::WpTearingControlV1);
 wayland_client::delegate_noop!(Heard: ignore atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1);
 
 impl Dispatch<WlSurface, ()> for Heard {
