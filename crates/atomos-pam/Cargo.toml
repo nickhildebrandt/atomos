@@ -1,0 +1,41 @@
+[package]
+name = "atomos-pam"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Linux-PAM's binding, the login daemon's alone: a transaction started, authenticated and its account checked through a conversation, over declarations bindgen generated from Linux-PAM's headers -- the one crate that links libpam (decision 0039)"
+
+[package.metadata.atomos]
+domain = "desktop/session/login"
+
+[dependencies]
+# A conversation's answers -- a password among them -- wiped when they go,
+# on this side of the library as on PAM's (DQ-12), and never printed
+# (decision 0156).
+atomos-secret = { workspace = true }
+# The flags a call is made with, `|` and `contains` kept whole.
+bitflags = { workspace = true }
+# The C library's `malloc` and `free`, whose memory PAM takes the
+# conversation's answers in and frees (PAM-4).
+libc = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The conversation's answers handed to PAM as properties: every shape of
+# answer and every failing allocation, each block released and wiped (§7,
+# PAM-4).
+proptest = { workspace = true }
+# A test's PAM configuration directory, removed when the test ends (§5d
+# rule 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

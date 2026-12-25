@@ -902,12 +902,12 @@ struct Typed {
     said: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
 }
 
-impl atomos_syscall::pam::Conversation for Typed {
+impl atomos_pam::Conversation for Typed {
     fn converse(
         &mut self,
-        messages: &[atomos_syscall::pam::Message],
-    ) -> Option<Vec<Option<atomos_syscall::pam::Answer>>> {
-        use atomos_syscall::pam::Style;
+        messages: &[atomos_pam::Message],
+    ) -> Option<Vec<Option<atomos_pam::Answer>>> {
+        use atomos_pam::Style;
         Some(
             messages
                 .iter()
@@ -927,10 +927,7 @@ impl atomos_syscall::pam::Conversation for Typed {
 /// A transaction of the service `console`, whose stack is the one every
 /// program of the machine's is given (decision 0270): `pam_exec` runs
 /// `atomos-login verify` with the password, and its verdict is PAM's.
-fn console(
-    bed: &Bed,
-    password: &'static str,
-) -> (Result<(), atomos_syscall::pam::Status>, Vec<String>) {
+fn console(bed: &Bed, password: &'static str) -> (Result<(), atomos_pam::Status>, Vec<String>) {
     let pam = bed.directory.path().join("pam.d");
     std::fs::write(
         pam.join("console"),
@@ -950,10 +947,8 @@ fn console(
         password,
         said: std::rc::Rc::clone(&said),
     };
-    let ended = atomos_syscall::pam::Pam::start("console", Some("alice"), typed, Some(&pam))
-        .and_then(|mut started| {
-            started.authenticate(atomos_syscall::pam::Flags::DISALLOW_NULL_AUTHTOK)
-        });
+    let ended = atomos_pam::Pam::start("console", Some("alice"), typed, Some(&pam))
+        .and_then(|mut started| started.authenticate(atomos_pam::Flags::DISALLOW_NULL_AUTHTOK));
     (ended, said.take())
 }
 

@@ -223,9 +223,14 @@ PAM is told who asks: `PAM_RUSER` is `root` for a program through
 person's whose lock screen asks, so `pam_unix`'s line of each failure
 tells the greeter from a lock screen.
 
-PAM's binding is `atomos_syscall::pam` (DQ-12): Linux-PAM declared by hand
-in `atomos-syscall`'s `raw` module under its preconditions PAM-1 to PAM-5,
-the conversation PAM calls back its one function of more than one call.
+PAM's binding is the crate `atomos-pam` (DQ-12), which the login daemon
+alone depends on, so that no other program asks for libpam when it is
+linked ([decision 0039](../decisions/0039-linked-against-debian.md)): its
+declarations of Linux-PAM generated from the library's headers by `cargo
+xtask binding` ([decision
+0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md)), its
+`raw` module under the preconditions PAM-1 to PAM-6, the conversation PAM
+calls back its one function of more than one call.
 
 ## One judge for every way in
 
@@ -384,7 +389,7 @@ the caller check by logind session (`atomos-peer`'s `session`), PAM's
 transaction and its fail-closed cases, the session start through systemd;
 since 2026-12-22 (decision 0270) the password policy at the door, the
 per-account wait in place of the machine's lockout, root's `verify` for
-programs through `pam_exec`; Linux-PAM's binding in `atomos-syscall`; a fuzz target for
+programs through `pam_exec`; Linux-PAM's binding (the crate `atomos-pam` since 2026-12-24); a fuzz target for
 the greeter's calls (`read_login_call`); the DQ-3 spike's QEMU test, which
 judges a real kiosk session with the caller check's matcher.
 

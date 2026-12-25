@@ -12,10 +12,6 @@ description = "The kernel's interface as atomos calls it: every system call atom
 domain = "foundation"
 
 [dependencies]
-# A PAM conversation's answers -- a password among them -- wiped when they
-# go, on this side of the library as on PAM's (DQ-12), and never printed
-# (decision 0156).
-atomos-secret = { workspace = true }
 # A process's own calls -- the error number, its signals, the process
 # groups and children it ends and waits for, its mask, its terminal --
 # moved beneath this crate so that the CI's driver builds without it

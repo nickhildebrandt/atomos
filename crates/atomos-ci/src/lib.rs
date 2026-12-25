@@ -37,8 +37,8 @@
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
-//! replayed ([`replay`]), atomos-openssl's binding held to its generator
-//! ([`binding`]), the `contract` stage's audit of the one crate that
+//! replayed ([`replay`]), the generated bindings to C libraries held to
+//! their generator ([`binding`]), the `contract` stage's audit of the one crate that
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
 //! currency ([`toolchain`]), and in stage 3 the lists of compromised
 //! passwords built again from their pinned sources ([`password_lists`]),

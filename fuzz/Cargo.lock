@@ -1174,6 +1174,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-pam",
  "atomos-password-policy",
  "atomos-peer",
  "atomos-secret",
@@ -1440,6 +1441,16 @@ dependencies = [
 [[package]]
 name = "atomos-palette"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-pam"
+version = "0.1.0"
+dependencies = [
+ "atomos-secret",
+ "bitflags",
+ "libc",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-password-policy"
@@ -1991,7 +2002,6 @@ dependencies = [
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
- "atomos-secret",
  "atomos-syscall-process",
  "bitflags",
  "libc",

@@ -135,7 +135,7 @@
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
 //! - **SC-17** A function this crate declares by hand, in an `extern`
-//!   block of its own where `libc` declares none -- Linux-PAM's, glibc's
+//!   block of its own where `libc` declares none -- glibc's
 //!   `pidfd_spawn` -- is declared as its header declares it: each
 //!   parameter and its result of the header's C type, a pointer `const`
 //!   where the header's is. A declaration that differed would be a call
@@ -167,7 +167,6 @@ pub(crate) mod io;
 pub(crate) mod landlock;
 pub(crate) mod mount;
 pub(crate) mod net;
-pub(crate) mod pam;
 pub(crate) mod ppp;
 pub(crate) mod process;
 pub(crate) mod pseudo_terminal;

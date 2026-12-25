@@ -29,7 +29,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
   13  deps/features             1 core, 0.50 GiB; the release tier runs it
                                 what Cargo resolves in each build root, held to the file the cache epochs read, the driver's own program: cargo xtask job deps/features
   14  deps/binding              1 core, 0.50 GiB; the release tier runs it
-                                atomos-openssl's binding generated again and compared byte for byte, the driver's own program: cargo xtask job deps/binding
+                                the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask job deps/binding
   15  secrets/scan              1 core, 0.50 GiB; the release tier runs it
                                 the scope's files and every version its commits wrote, read with git, the driver's own program: cargo xtask job secrets/scan
   16  docs/rules                1 core, 0.50 GiB; the release tier runs it

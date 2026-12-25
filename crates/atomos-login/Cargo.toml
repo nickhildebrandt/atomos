@@ -32,6 +32,9 @@ atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # Its interface's name, built from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# PAM's transactions (DQ-12): Linux-PAM's binding, which this program
+# alone links (decision 0039).
+atomos-pam = { workspace = true }
 # The project's password policy (decision 0270): an answer's normal form,
 # the list of compromised passwords a right one is looked up in, and the
 # throttle every account's failed attempts are counted by.
@@ -42,7 +45,7 @@ atomos-peer = { workspace = true }
 # A password on its way from the greeter to PAM, wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
-# PAM's transactions (DQ-12).
+# The process's signals it waits for, and the account it runs as.
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).

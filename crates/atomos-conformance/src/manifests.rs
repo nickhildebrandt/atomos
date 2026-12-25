@@ -1735,6 +1735,12 @@ mod tests {
             "is not in the index, so nothing says which way the crates may depend",
         ),
         (
+            "C-CRATES-2",
+            "a crate that links the login daemon's binding of Linux-PAM, which its row permits",
+            "atomos-keyring depends on atomos-pam (a normal dependency), whose library \
+             atomos-login alone links, whatever a row permits",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",

@@ -70,7 +70,11 @@ const PLACES: &[&str] = crate::RUST_SOURCES;
 /// covers the crate beneath it, atomos-syscall-process, whose `raw/` is
 /// part of atomos-syscall's moved there with its SAFETY comments unchanged
 /// (decision 0200): the same calls and the same `unsafe` in one more place,
-/// no exception of its own. Adding a path here is a visible diff.
+/// no exception of its own; and atomos-pam's module of calls into
+/// Linux-PAM, the part of atomos-syscall's moved out of it so that the
+/// login daemon alone links the library (decision 0039, roadmap M4.131),
+/// its declarations generated as atomos-openssl's are. Adding a path here
+/// is a visible diff.
 const ALLOWLIST: &[&str] = &[
     "crates/atomos-syscall/src/raw/",
     "crates/atomos-graphics/src/raw.rs",
@@ -79,6 +83,7 @@ const ALLOWLIST: &[&str] = &[
     "crates/atomos-syscall-process/src/raw/",
     "crates/atomos-giac/src/raw.rs",
     "crates/atomos-openssl/src/raw/",
+    "crates/atomos-pam/src/raw/",
 ];
 
 /// The crate roots that carry `deny` in place of `forbid`: a crate that
@@ -93,6 +98,7 @@ const DENY_ROOTS: &[&str] = &[
     "crates/atomos-syscall-process/src/lib.rs",
     "crates/atomos-giac/src/lib.rs",
     "crates/atomos-openssl/src/lib.rs",
+    "crates/atomos-pam/src/lib.rs",
 ];
 
 /// The levels that lift a lint.
@@ -104,9 +110,10 @@ const SPACE: [char; 5] = [' ', '\t', '\u{b}', '\u{c}', '\r'];
 
 /// What a root without `forbid` is told.
 const UNFORBIDDEN: &str = "must carry #![forbid(unsafe_code)]: add it at the crate root; only \
-                           atomos-syscall (and atomos-syscall-process beneath it), \
-                           atomos-graphics, atomos-textdomain, atomos-multiprecision, \
-                           atomos-giac and atomos-openssl are exempt, and they use deny";
+                           atomos-syscall (and atomos-syscall-process beneath it and \
+                           atomos-pam beside it), atomos-graphics, atomos-textdomain, \
+                           atomos-multiprecision, atomos-giac and atomos-openssl are exempt, \
+                           and they use deny";
 
 /// What an exception's root without `deny` is told.
 const UNDENIED: &str = "must carry #![deny(unsafe_code)] (Q-004)";
@@ -114,12 +121,14 @@ const UNDENIED: &str = "must carry #![deny(unsafe_code)] (Q-004)";
 /// What a file that lifts the lint off the allowed sites is told.
 const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only in the six \
                                 exceptions' allowlisted modules, on atomos-syscall's, \
-                                atomos-syscall-process's and atomos-openssl's raw/mod.rs, \
+                                atomos-syscall-process's, atomos-pam's and atomos-openssl's \
+                                raw/mod.rs, \
                                 atomos-graphics' raw.rs, atomos-textdomain's raw.rs, \
                                 atomos-multiprecision's raw.rs and atomos-giac's raw.rs): a \
                                 system call belongs in atomos-syscall's \
                                 raw module (or atomos-syscall-process's, beneath it), a call \
-                                into Mesa in atomos-graphics' raw module, a call into the C \
+                                into Linux-PAM in atomos-pam's, a call into Mesa in \
+                                atomos-graphics' raw module, a call into the C \
                                 library's gettext in atomos-textdomain's, one into GMP, MPFR or \
                                 MPC in atomos-multiprecision's, the call into Giac in \
                                 atomos-giac's, a call into OpenSSL in atomos-openssl's, not \
@@ -1010,6 +1019,7 @@ mod tests {
             "crates/atomos-textdomain/src/raw.rs",
             "crates/atomos-multiprecision/src/raw.rs",
             "crates/atomos-giac/src/raw.rs",
+            "crates/atomos-pam/src/raw/ffi.rs",
         ] {
             assert!(is_allowlisted(path), "{path}");
         }
@@ -1026,6 +1036,7 @@ mod tests {
             "crates/atomos-syscall/src/raw/mod.rs",
             "crates/atomos-syscall-process/src/raw/mod.rs",
             "crates/atomos-giac/src/raw.rs",
+            "crates/atomos-pam/src/raw/mod.rs",
         ] {
             assert!(is_allow_site(path), "{path}");
         }

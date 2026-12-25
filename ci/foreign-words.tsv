@@ -58,12 +58,16 @@ unrealize	GTK's virtual function GtkWidget::unrealize, which gtk-rs's WidgetImpl
 crates/atomos-syscall-process/src/errno.rs:canceled	the kernel's ECANCELED, errno(3)'s name for it
 crates/atomos-syscall/src/net/message.rs:msg	the kernel's MSG_* flags of a send and a receive, as sendmsg(2), recvmsg(2) and linux-raw-sys name them
 crates/atomos-syscall/src/net/mod.rs:msg	the kernel's MSG_* flags of a receive, as recv(2) and linux-raw-sys name them
-crates/atomos-syscall/src/raw/pam.rs:msg	struct pam_message's fields (msg_style, msg) and PAM_MAX_NUM_MSG, as Linux-PAM's pam_appl.h names them
-crates/atomos-syscall/src/raw/pam.rs:err	Linux-PAM's status names (PAM_BUF_ERR, PAM_CONV_ERR and their kin), as _pam_types.h fixes them
-crates/atomos-syscall/src/raw/pam.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fixes it
-crates/atomos-syscall/src/pam.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them and pam_strerror(3) documents them
-crates/atomos-syscall/src/pam.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fixes it
-crates/atomos-syscall/tests/pam.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
+crates/atomos-pam/src/raw/mod.rs:msg	struct pam_message's fields (msg_style, msg) and PAM_MAX_NUM_MSG, as Linux-PAM's pam_appl.h names them
+crates/atomos-pam/src/raw/mod.rs:err	Linux-PAM's status names (PAM_BUF_ERR, PAM_CONV_ERR and their kin), as _pam_types.h fixes them
+crates/atomos-pam/src/raw/mod.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fixes it
+crates/atomos-pam/src/lib.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them and pam_strerror(3) documents them
+crates/atomos-pam/src/lib.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fixes it
+crates/atomos-pam/src/lib.rs:msg	Linux-PAM's message styles (PAM_ERROR_MSG and its kin), as _pam_types.h fixes them
+crates/atomos-pam/src/raw/ffi.rs:msg	Linux-PAM's pam_appl.h and _pam_types.h: struct pam_message's fields (msg_style, msg), the conversation's num_msg and the styles' names (bindgen's translation, decision 0261)
+crates/atomos-pam/src/raw/ffi.rs:err	Linux-PAM's status names (PAM_BUF_ERR and its kin), as _pam_types.h fixes them (bindgen's translation, decision 0261)
+crates/atomos-pam/src/raw/ffi.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fixes it (bindgen's translation, decision 0261)
+crates/atomos-pam/tests/transaction.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
 crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
