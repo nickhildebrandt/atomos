@@ -10,9 +10,10 @@ servers:
   - name: ptbtime1.ptb.de
   - name: ptbtime4.ptb.de
   - name: sth1.nts.netnod.se
-  - name: sth2.nts.netnod.se
-  - name: ntppool3.time.nl
-  - name: ntppool4.time.nl
+  - name: gbg1.nts.netnod.se
+  - name: bevtime1.metrologie.at
+  - name: bevtime2.metrologie.at
+  - name: time.cloudflare.com
 epoch: 1754697600
 == /etc/group  file, 0644, 0:0
 root:x:0:
