@@ -334,7 +334,12 @@ pub fn set_socket_bindtodevice(socket: impl AsFd, card: Option<&str>) -> Result<
         }
         Some(name) => name.as_bytes(),
     };
-    raw::net::bind_to_device(socket.as_fd(), name)
+    raw::net::setsockopt_bytes(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_BINDTODEVICE,
+        name,
+    )
 }
 
 /// `setsockopt(SO_RCVBUF)`: the most the socket's receive queue holds,
@@ -386,6 +391,125 @@ pub fn set_socket_reuseport(socket: impl AsFd, reuse: bool) -> Result<(), Errno>
         libc::SOL_SOCKET,
         libc::SO_REUSEPORT,
         &flag(reuse),
+    )
+}
+
+/// `setsockopt(TCP_NODELAY)`: whether a TCP socket sends what it is
+/// given at once, rather than holding a small segment back while one is
+/// unacknowledged (Nagle's algorithm, RFC 896): a server that writes each
+/// answer whole sets it.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOPROTOOPT` for a socket that is no TCP's.
+pub fn set_tcp_nodelay(socket: impl AsFd, immediate: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_NODELAY,
+        &flag(immediate),
+    )
+}
+
+/// `getsockopt(TCP_NODELAY)`: whether a TCP socket sends at once.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn tcp_nodelay(socket: impl AsFd) -> Result<bool, Errno> {
+    let set: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::IPPROTO_TCP, libc::TCP_NODELAY)?;
+    Ok(set != 0)
+}
+
+/// The longest name of a congestion control (`TCP_CA_NAME_MAX` less its
+/// NUL).
+const LONGEST_CONGESTION_CONTROL: usize = 15;
+
+/// `setsockopt(TCP_CONGESTION)`: the congestion control of this one TCP
+/// socket, by its name -- `bbr`, `cubic` -- whatever the machine's
+/// default (`net.ipv4.tcp_congestion_control`), so that no machine-wide
+/// setting changes for one service. A process without `CAP_NET_ADMIN`
+/// may name only those `net.ipv4.tcp_allowed_congestion_control` lists.
+///
+/// # Errors
+///
+/// [`Errno::NOENT`] for a name no congestion control of the kernel has --
+/// none, longer than 15 bytes, or with a NUL among them -- and for one
+/// whose module is not loaded where the process may not load it;
+/// [`Errno::PERM`] for one the process may not choose.
+pub fn set_tcp_congestion(socket: impl AsFd, name: &str) -> Result<(), Errno> {
+    if name.is_empty() || name.len() > LONGEST_CONGESTION_CONTROL || name.contains('\0') {
+        return Err(Errno::NOENT);
+    }
+    raw::net::setsockopt_bytes(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_CONGESTION,
+        name.as_bytes(),
+    )
+}
+
+/// `getsockopt(TCP_CONGESTION)`: the name of a TCP socket's congestion
+/// control.
+///
+/// # Errors
+///
+/// What the kernel answered; [`Errno::INVAL`] for a name that is no text.
+pub fn tcp_congestion(socket: impl AsFd) -> Result<String, Errno> {
+    let mut name = [0_u8; LONGEST_CONGESTION_CONTROL + 1];
+    let length = raw::net::getsockopt_bytes(
+        socket.as_fd(),
+        libc::IPPROTO_TCP,
+        libc::TCP_CONGESTION,
+        &mut name,
+    )?;
+    let name = &name[..length];
+    let name = name.split(|&byte| byte == 0).next().unwrap_or(name);
+    String::from_utf8(name.to_vec()).map_err(|_| Errno::INVAL)
+}
+
+/// `setsockopt(UDP_GRO)`: whether a UDP socket may be handed datagrams of
+/// one sender joined into one buffer, each of the size a control message
+/// says ([`super::datagrams`]).
+///
+/// # Errors
+///
+/// What the kernel answered: `EOPNOTSUPP` for a socket of a family that
+/// has no such options, `ENOPROTOOPT` for one of IP's that is no UDP's.
+pub fn set_udp_gro(socket: impl AsFd, joined: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(socket.as_fd(), libc::SOL_UDP, libc::UDP_GRO, &flag(joined))
+}
+
+/// `setsockopt(IP_RECVTOS)`: whether each IPv4 datagram received comes
+/// with its type of service, the two bits of ECN among it
+/// ([`super::datagrams::Datagram::ecn`]).
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_ip_recvtos(socket: impl AsFd, told: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IP,
+        libc::IP_RECVTOS,
+        &flag(told),
+    )
+}
+
+/// `setsockopt(IPV6_RECVTCLASS)`: whether each IPv6 datagram received
+/// comes with its traffic class, the two bits of ECN among it.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOPROTOOPT` for a socket that is no IPv6
+/// one.
+pub fn set_ipv6_recvtclass(socket: impl AsFd, told: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_RECVTCLASS,
+        &flag(told),
     )
 }
 
@@ -679,6 +803,57 @@ mod tests {
     use crate::time::Timespec;
 
     #[test]
+    fn a_tcp_socket_sends_at_once_where_it_is_told_to() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
+        assert_eq!(super::tcp_nodelay(&socket), Ok(false));
+        super::set_tcp_nodelay(&socket, true).expect("set");
+        assert_eq!(super::tcp_nodelay(&socket), Ok(true));
+        let datagram =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
+        assert_eq!(
+            super::set_tcp_nodelay(&datagram, true),
+            Err(Errno::from_raw_os_error(libc::ENOPROTOOPT))
+        );
+    }
+
+    #[test]
+    fn a_tcp_socket_s_congestion_control_is_its_own_and_read_back() {
+        // `reno` is built into every kernel and allowed to every process
+        // (tcp(7)), whatever the machine's default.
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
+        super::set_tcp_congestion(&socket, "reno").expect("set");
+        assert_eq!(super::tcp_congestion(&socket).as_deref(), Ok("reno"));
+        let other =
+            crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
+        let default = std::fs::read_to_string("/proc/sys/net/ipv4/tcp_congestion_control")
+            .expect("the machine's default");
+        assert_eq!(super::tcp_congestion(&other).as_deref(), Ok(default.trim()));
+        for unknown in ["", "no-such-control", "sixteen-bytes-xx", "re\0no"] {
+            assert_eq!(
+                super::set_tcp_congestion(&socket, unknown),
+                Err(Errno::NOENT),
+                "{unknown:?}"
+            );
+        }
+        assert_eq!(super::tcp_congestion(&socket).as_deref(), Ok("reno"));
+    }
+
+    #[test]
+    fn a_udp_socket_takes_its_offload_and_its_codepoints_and_another_refuses_them() {
+        let udp = crate::net::socket(AddressFamily::INET6, SocketType::DGRAM, None).expect("made");
+        super::set_udp_gro(&udp, true).expect("joined");
+        super::set_ip_recvtos(&udp, true).expect("told");
+        super::set_ipv6_recvtclass(&udp, true).expect("told");
+        let unix = crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        assert_eq!(
+            super::set_udp_gro(&unix, true),
+            Err(Errno::from_raw_os_error(libc::EOPNOTSUPP))
+        );
+    }
+
+    #[test]
     fn a_receive_queue_is_kept_at_twice_what_is_asked() {
         let socket =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
@@ -942,7 +1117,12 @@ mod tests {
             );
             assert_eq!(bound_index(&socket), 0, "nothing was asked of the kernel");
             assert_eq!(
-                crate::raw::net::bind_to_device(std::os::fd::AsFd::as_fd(&socket), cut.as_bytes()),
+                crate::raw::net::setsockopt_bytes(
+                    std::os::fd::AsFd::as_fd(&socket),
+                    libc::SOL_SOCKET,
+                    libc::SO_BINDTODEVICE,
+                    cut.as_bytes(),
+                ),
                 Ok(())
             );
             assert_eq!(bound_index(&socket), index, "the kernel cut the name short");

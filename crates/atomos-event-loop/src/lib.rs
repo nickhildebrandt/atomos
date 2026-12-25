@@ -4,14 +4,15 @@
 // the MIT licence, whose notice is in this crate's ATTRIBUTION.md; adopted
 // and changed for atomos as decision 0149 records.
 
-//! The atomos compositor's event loop: descriptors, timers and signals
-//! waited for on one epoll instance, each source's events handed to the
-//! callback it was inserted with (decision 0149).
+//! atomos's event loop, the compositor's and the reactor's: descriptors,
+//! timers and signals waited for on one epoll instance, each source's
+//! events handed to the callback it was inserted with (decision 0149).
 //!
 //! It is calloop adopted: its design -- an [`EventLoop`] of sources, each an
 //! [`EventSource`] with a callback, composed sources telling their parts
 //! apart by [`Token`]s, timers kept by the loop rather than the kernel --
-//! cut down to what the compositor and atomos-wayland use, and made over
+//! cut down to what the compositor, atomos-wayland and atomos-reactor use,
+//! and made over
 //! [`atomos_syscall`]'s safe calls: `epoll_pwait2(2)`; one
 //! `timerfd_create(2)` descriptor every timed wait ends by, as epoll's own
 //! timeout is stretched by the timer slack (measurement 0137); and
@@ -19,11 +20,15 @@
 //! no thread and no logging; a source's failure is the error
 //! [`EventLoop::dispatch`] returns.
 //!
-//! Five sources are here:
+//! Six sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it has something to read,
 //!   or until it hangs up alone, level-triggered, and paused by leaving
 //!   the epoll set;
+//! - [`DuplexSource`]: a connected socket waited for until it has
+//!   something to read, and for room to write while its holder's end,
+//!   [`Duplex`], asks -- changed at once, as a write the kernel had no
+//!   room for is left over;
 //! - [`Timer`]: a deadline, kept in the loop's own heap, which ends the
 //!   wait at it;
 //! - [`Signals`]: signals blocked in the calling thread and read from a
@@ -56,6 +61,7 @@
 #![forbid(unsafe_code)]
 
 mod channel;
+mod duplex;
 mod error;
 mod event_loop;
 mod generic;
@@ -67,6 +73,7 @@ mod timer;
 mod token;
 
 pub use channel::{Channel, Received, Refused, Sender, channel};
+pub use duplex::{Duplex, DuplexSource};
 pub use error::Error;
 pub use event_loop::{EventLoop, LoopHandle};
 pub use generic::Generic;
