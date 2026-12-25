@@ -188,7 +188,7 @@ impl EntryPath {
 
     /// The path with `folder`, which it lies under, replaced by `with`.
     #[must_use]
-    pub fn moved(&self, folder: &Self, with: &Self) -> Self {
+    pub(crate) fn moved(&self, folder: &Self, with: &Self) -> Self {
         match self.below(folder) {
             Some(below) if !with.is_root() => {
                 let mut bytes = with.bytes.clone();

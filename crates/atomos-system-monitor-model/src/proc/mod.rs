@@ -32,7 +32,7 @@ pub mod uptime;
 /// `/proc` (`USER_HZ`, which `sysconf(_SC_CLK_TCK)` answers): a hundred a
 /// second on every architecture atomos builds for -- x86-64 and arm64 take
 /// `include/asm-generic/param.h`'s -- whatever the kernel's own `HZ`.
-pub const USER_HZ: u64 = 100;
+pub(crate) const USER_HZ: u64 = 100;
 
 /// Why a file was not read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

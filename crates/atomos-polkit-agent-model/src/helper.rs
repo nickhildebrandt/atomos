@@ -281,12 +281,6 @@ impl Lines {
         }
         said
     }
-
-    /// Whether a line was begun and not ended.
-    #[must_use]
-    pub fn unfinished(&self) -> bool {
-        !self.pending.is_empty()
-    }
 }
 
 #[cfg(test)]
@@ -452,7 +446,6 @@ mod tests {
     fn lines_are_read_however_the_bytes_arrive() {
         let mut lines = Lines::default();
         assert_eq!(lines.read(b"PAM_TEXT_INFO hel"), []);
-        assert!(lines.unfinished());
         assert_eq!(
             lines.read(b"lo\nPAM_PROMPT_ECHO_OFF Password: \nSUCC"),
             [
@@ -464,7 +457,7 @@ mod tests {
             ]
         );
         assert_eq!(lines.read(b"ESS\n"), [Ok(Said::Success)]);
-        assert!(!lines.unfinished());
+        assert_eq!(lines, Lines::default(), "nothing is left begun");
     }
 
     #[test]

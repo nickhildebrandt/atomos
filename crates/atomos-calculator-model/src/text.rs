@@ -84,41 +84,42 @@ pub fn messages() -> Vec<Message> {
 /// `arg 0`.
 pub const ARGUMENT_OF_ZERO: Message = Message::new("Argument not defined for zero");
 /// A bitwise AND of what is no natural number.
-pub const BITWISE_AND_NATURAL: Message =
+pub(crate) const BITWISE_AND_NATURAL: Message =
     Message::new("Bitwise AND is only defined for non-negative integers");
 /// A bitwise NAND of what is no natural number.
-pub const BITWISE_NAND_NATURAL: Message =
+pub(crate) const BITWISE_NAND_NATURAL: Message =
     Message::new("Bitwise NAND is only defined for non-negative integers");
 /// A bitwise NOR of what is no natural number.
-pub const BITWISE_NOR_NATURAL: Message =
+pub(crate) const BITWISE_NOR_NATURAL: Message =
     Message::new("Bitwise NOR is only defined for non-negative integers");
 /// A bitwise NOT of what is no natural number.
-pub const BITWISE_NOT_NATURAL: Message =
+pub(crate) const BITWISE_NOT_NATURAL: Message =
     Message::new("Bitwise NOT is only defined for non-negative integers");
 /// A bitwise OR of what is no natural number.
-pub const BITWISE_OR_NATURAL: Message =
+pub(crate) const BITWISE_OR_NATURAL: Message =
     Message::new("Bitwise OR is only defined for non-negative integers");
 /// A bitwise XNOR of what is no natural number.
-pub const BITWISE_XNOR_NATURAL: Message =
+pub(crate) const BITWISE_XNOR_NATURAL: Message =
     Message::new("Bitwise XNOR is only defined for non-negative integers");
 /// A bitwise XOR of what is no natural number.
-pub const BITWISE_XOR_NATURAL: Message =
+pub(crate) const BITWISE_XOR_NATURAL: Message =
     Message::new("Bitwise XOR is only defined for non-negative integers");
 /// The ceiling of a complex number.
 pub const CEILING_REAL: Message = Message::new("Ceiling is only defined for real numbers");
 /// `ncr` of what is no natural number.
-pub const COMBINATION_NATURAL: Message =
+pub(crate) const COMBINATION_NATURAL: Message =
     Message::new("Combination is only defined for non-negative integers");
 /// `ncr` with `n < r`.
-pub const COMBINATION_ORDER: Message = Message::new("Combination is undefined if n is less than r");
+pub(crate) const COMBINATION_ORDER: Message =
+    Message::new("Combination is undefined if n is less than r");
 /// A division by zero.
 pub const DIVISION_BY_ZERO: Message = Message::new("Division by zero is undefined");
 /// An exponent beyond the budget's bound.
 pub const EXPONENT_TOO_LARGE: Message = Message::new("Exponent is too large");
 /// A factorial beyond the budget's bound.
-pub const FACTORIAL_TOO_LARGE: Message = Message::new("Factorial is too large");
+pub(crate) const FACTORIAL_TOO_LARGE: Message = Message::new("Factorial is too large");
 /// The factorial of a negative integer.
-pub const FACTORIAL_NEGATIVE: Message =
+pub(crate) const FACTORIAL_NEGATIVE: Message =
     Message::new("Factorial is undefined for negative integers");
 /// The factorial of a complex number.
 pub const FACTORIAL_COMPLEX: Message =
@@ -126,16 +127,16 @@ pub const FACTORIAL_COMPLEX: Message =
 /// The floor of a complex number.
 pub const FLOOR_REAL: Message = Message::new("Floor is only defined for real numbers");
 /// `gcd` of what is no integer.
-pub const GCD_INTEGER: Message =
+pub(crate) const GCD_INTEGER: Message =
     Message::new("Greatest common divisor is only defined for integers");
 /// `cos\u{207b}\u{b9}` outside its domain.
 pub const INVERSE_COSINE_DOMAIN: Message =
     Message::new("Inverse cosine is undefined for values outside [-1, 1]");
 /// `cosh\u{207b}\u{b9}` below one.
-pub const INVERSE_HYPERBOLIC_COSINE_DOMAIN: Message =
+pub(crate) const INVERSE_HYPERBOLIC_COSINE_DOMAIN: Message =
     Message::new("Inverse hyperbolic cosine is undefined for values less than one");
 /// `tanh\u{207b}\u{b9}` outside its domain.
-pub const INVERSE_HYPERBOLIC_TANGENT_DOMAIN: Message =
+pub(crate) const INVERSE_HYPERBOLIC_TANGENT_DOMAIN: Message =
     Message::new("Inverse hyperbolic tangent is undefined for values outside [-1, 1]");
 /// `sin\u{207b}\u{b9}` outside its domain.
 pub const INVERSE_SINE_DOMAIN: Message =
@@ -144,17 +145,20 @@ pub const INVERSE_SINE_DOMAIN: Message =
 pub const INVERSE_TANGENT_DOMAIN: Message =
     Message::new("Inverse tangent is undefined for values i and -i");
 /// `lcm` of what is no integer.
-pub const LCM_INTEGER: Message = Message::new("Least common multiple is only defined for integers");
+pub(crate) const LCM_INTEGER: Message =
+    Message::new("Least common multiple is only defined for integers");
 /// The logarithm of zero.
 pub const LOGARITHM_OF_ZERO: Message = Message::new("Logarithm of zero is undefined");
 /// A logarithm to the base 0 or 1.
 pub const LOGARITHM_BASE: Message = Message::new("Logarithm with base 0 or 1 is undefined");
 /// `max` of a complex number.
-pub const MAXIMUM_REAL: Message = Message::new("Maximum value is only defined for real numbers");
+pub(crate) const MAXIMUM_REAL: Message =
+    Message::new("Maximum value is only defined for real numbers");
 /// `median` of a complex number.
-pub const MEDIAN_REAL: Message = Message::new("Median is only defined for real numbers");
+pub(crate) const MEDIAN_REAL: Message = Message::new("Median is only defined for real numbers");
 /// `min` of a complex number.
-pub const MINIMUM_REAL: Message = Message::new("Minimum value is only defined for real numbers");
+pub(crate) const MINIMUM_REAL: Message =
+    Message::new("Minimum value is only defined for real numbers");
 /// A modular exponent beyond the budget's bound.
 pub const MODULAR_EXPONENT_TOO_LARGE: Message = Message::new("Modular exponent is too large");
 /// `mod` of a complex number.
@@ -164,23 +168,24 @@ pub const OVERFLOW: Message = Message::new("Overflow error");
 /// A value that does not fit the word size.
 pub const WORD_OVERFLOW: Message = Message::new("Overflow. Try a bigger word size");
 /// `npr` of what is no natural number.
-pub const PERMUTATION_NATURAL: Message =
+pub(crate) const PERMUTATION_NATURAL: Message =
     Message::new("Permutation is only defined for non-negative integers");
 /// A permutation beyond the budget's bound.
 pub const PERMUTATION_TOO_LARGE: Message = Message::new("Permutation is too large");
 /// `npr` with `n < r`.
-pub const PERMUTATION_ORDER: Message = Message::new("Permutation is undefined if n is less than r");
+pub(crate) const PERMUTATION_ORDER: Message =
+    Message::new("Permutation is undefined if n is less than r");
 /// A root degree beyond the budget's bound.
 pub const ROOT_TOO_LARGE: Message = Message::new("Root is too large");
 /// Rounding a complex number.
-pub const ROUND_REAL: Message = Message::new("Round is only defined for real numbers");
+pub(crate) const ROUND_REAL: Message = Message::new("Round is only defined for real numbers");
 /// A shift of what is no integer.
 pub const SHIFT_INTEGER: Message = Message::new("Shift is only possible on integers");
 /// `bswap` of what is no integer.
 pub const SWAP_ENDIANNESS_INTEGER: Message =
     Message::new("Swap endianness is only possible on integers");
 /// The tangent at 90 degrees and its multiples of 180.
-pub const TANGENT_UNDEFINED: Message = Message::new(
+pub(crate) const TANGENT_UNDEFINED: Message = Message::new(
     "Tangent is undefined for angles that are multiples of \u{3c0} (180\u{b0}) from \u{3c0}\u{2215}2 (90\u{b0})",
 );
 /// Zero to a negative power.
@@ -201,29 +206,30 @@ pub const ZERO_POWER_ZERO: Message = Message::new("Zero raised to zero is undefi
 /// The conversion keyword, which a translation may change (`1 m in cm`).
 pub const KEYWORD_IN: Message = Message::new("in");
 /// The conversion keyword's second form (`1 m to cm`).
-pub const KEYWORD_TO: Message = Message::new("to");
+pub(crate) const KEYWORD_TO: Message = Message::new("to");
 /// A radix point that no digit follows.
-pub const MISSING_DECIMAL_DIGITS: Message = Message::new("Missing digits after decimal point");
+pub(crate) const MISSING_DECIMAL_DIGITS: Message =
+    Message::new("Missing digits after decimal point");
 /// A superscript minus that no superscript digit follows.
-pub const MISSING_MINUS_DIGITS: Message = Message::new("Missing digits after minus sign");
+pub(crate) const MISSING_MINUS_DIGITS: Message = Message::new("Missing digits after minus sign");
 /// Degrees and minutes without the minute sign.
-pub const MISSING_MINUTE_SYMBOL: Message = Message::new("Missing minute symbol (\u{2032})");
+pub(crate) const MISSING_MINUTE_SYMBOL: Message = Message::new("Missing minute symbol (\u{2032})");
 /// Degrees, minutes and seconds without the second sign.
-pub const MISSING_SECOND_SYMBOL: Message = Message::new("Missing second symbol (\u{2033})");
+pub(crate) const MISSING_SECOND_SYMBOL: Message = Message::new("Missing second symbol (\u{2033})");
 
 // The messages of lib/equation-parser.vala and lib/function-manager.vala.
 
 /// A function called with nothing between its brackets.
-pub const FUNCTION_MISSING_ARGUMENTS: Message =
+pub(crate) const FUNCTION_MISSING_ARGUMENTS: Message =
     Message::new("Function \u{201c}%s\u{201d} is missing arguments");
 /// A function that takes one argument, given more.
-pub const FUNCTION_ONE_ARGUMENT: Message =
+pub(crate) const FUNCTION_ONE_ARGUMENT: Message =
     Message::new("Function \u{201c}%s\u{201d} takes 1 argument");
 /// `log`, given more than two arguments.
-pub const FUNCTION_ONE_OR_TWO_ARGUMENTS: Message =
+pub(crate) const FUNCTION_ONE_OR_TWO_ARGUMENTS: Message =
     Message::new("Function \u{201c}%s\u{201d} takes 1 or 2 arguments");
 /// `stdev` and `var`, given one argument.
-pub const FUNCTION_TWO_ARGUMENTS_AT_LEAST: Message =
+pub(crate) const FUNCTION_TWO_ARGUMENTS_AT_LEAST: Message =
     Message::new("Function \u{201c}%s\u{201d} takes at least 2 arguments");
 /// A function given another number of arguments than it takes.
 pub const FUNCTION_ARGUMENT_COUNT: Message = Message::counted(
@@ -234,7 +240,7 @@ pub const FUNCTION_ARGUMENT_COUNT: Message = Message::counted(
 // The messages of lib/evaluation-budget.vala.
 
 /// The deadline passed, or the evaluation was cancelled.
-pub const EVALUATION_TIMED_OUT: Message = Message::new("Evaluation timed out");
+pub(crate) const EVALUATION_TIMED_OUT: Message = Message::new("Evaluation timed out");
 /// More steps than the budget allows.
 pub const EVALUATION_TOO_MANY_STEPS: Message = Message::new("Evaluation requires too many steps");
 /// More tokens than the budget allows, or brackets nested too deep.
@@ -247,34 +253,34 @@ pub const RESULT_TOO_LARGE: Message = Message::new("Result is too large");
 // The messages of lib/serializer.vala.
 
 /// A value beyond what the fixed format shows.
-pub const FIXED_FORMAT_TOO_LONG: Message =
+pub(crate) const FIXED_FORMAT_TOO_LONG: Message =
     Message::new("The result is too long to display in fixed format. Try other result formats");
 
 // The status messages of lib/math-equation.vala.
 
 /// An evaluation running for longer than a moment.
-pub const CALCULATING: Message = Message::new("Calculating");
+pub(crate) const CALCULATING: Message = Message::new("Calculating");
 /// A function name the expression calls that is not defined.
-pub const FUNCTION_NOT_DEFINED: Message =
+pub(crate) const FUNCTION_NOT_DEFINED: Message =
     Message::new("Function \u{201c}%s\u{201d} is not defined");
 /// An expression the grammar does not take.
 pub const MALFORMED_EXPRESSION: Message = Message::new("Malformed expression");
 /// Factorising what is no integer.
-pub const FACTORISE_INTEGER: Message = Message::new("Need an integer to factorize");
+pub(crate) const FACTORISE_INTEGER: Message = Message::new("Need an integer to factorize");
 /// Redo with nothing undone.
-pub const NO_REDO_HISTORY: Message = Message::new("No redo history");
+pub(crate) const NO_REDO_HISTORY: Message = Message::new("No redo history");
 /// Storing a display that holds no number.
-pub const NO_SANE_VALUE: Message = Message::new("No sane value to store");
+pub(crate) const NO_SANE_VALUE: Message = Message::new("No sane value to store");
 /// Undo with nothing done.
-pub const NO_UNDO_HISTORY: Message = Message::new("No undo history");
+pub(crate) const NO_UNDO_HISTORY: Message = Message::new("No undo history");
 /// A message that is its argument alone.
-pub const VERBATIM: Message = Message::new("%s");
+pub(crate) const VERBATIM: Message = Message::new("%s");
 /// A conversion between units of two categories.
-pub const UNKNOWN_CONVERSION: Message = Message::new("Unknown conversion");
+pub(crate) const UNKNOWN_CONVERSION: Message = Message::new("Unknown conversion");
 /// A unit the conversion names that is not defined.
-pub const UNKNOWN_UNIT: Message = Message::new("Unknown unit \u{201c}%s\u{201d}");
+pub(crate) const UNKNOWN_UNIT: Message = Message::new("Unknown unit \u{201c}%s\u{201d}");
 /// A variable the expression names that is not defined.
-pub const UNKNOWN_VARIABLE: Message = Message::new("Unknown variable \u{201c}%s\u{201d}");
+pub(crate) const UNKNOWN_VARIABLE: Message = Message::new("Unknown variable \u{201c}%s\u{201d}");
 
 // The messages this port adds, for what GNOME Calculator 51.1 said badly
 // or not at all (the porting specification, section 13).
@@ -300,7 +306,7 @@ pub const FUNCTION_CIRCLE: Message =
     Message::new("Function \u{201c}%s\u{201d} would call itself: %s");
 /// A function defined where the workspace holds the most it may: the
 /// most.
-pub const FUNCTIONS_TOO_MANY: Message =
+pub(crate) const FUNCTIONS_TOO_MANY: Message =
     Message::new("A worksheet holds at most %s functions: delete one first");
 /// An assignment to a name that is a function.
 pub const ASSIGNMENT_TO_FUNCTION: Message =
