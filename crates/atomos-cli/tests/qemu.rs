@@ -1770,6 +1770,12 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         said.contains("some eight hours of its own passed"),
         "{said}"
     );
+    // And its resources sampled through those hours and judged by their
+    // slope (roadmap M0.138), each said with its figures.
+    assert!(
+        said.contains("resources last thirty days by their slope, 0 exhaust"),
+        "{said}"
+    );
 }
 
 #[test]

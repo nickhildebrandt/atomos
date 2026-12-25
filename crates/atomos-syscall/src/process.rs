@@ -380,6 +380,17 @@ pub fn prlimit(pid: Option<Pid>, resource: Resource, limit: Rlimit) -> Result<Rl
     raw::process::prlimit(pid, resource.raw(), Some(&limit.raw())).map(Rlimit::of)
 }
 
+/// `prlimit(2)` asked to set nothing: the process `pid`'s limit of
+/// `resource`, as it is.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for a process that is gone,
+/// [`Errno::PERM`] for another user's without `CAP_SYS_RESOURCE`.
+pub fn limit_of(pid: Pid, resource: Resource) -> Result<Rlimit, Errno> {
+    raw::process::prlimit(pid.as_raw_nonzero().get(), resource.raw(), None).map(Rlimit::of)
+}
+
 /// A thread's scheduling policy, as sched(7) names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SchedulingPolicy {
@@ -749,6 +760,8 @@ mod tests {
             .expect("started");
         let pid = Pid::from_child(child.id()).expect("a child's ID");
         let limit = super::getrlimit(Resource::Nofile).expect("read");
+        // A child's limit is read as its parent gave it, and read alone.
+        assert_eq!(super::limit_of(pid, Resource::Nofile), Ok(limit));
         assert_eq!(
             super::prlimit(Some(pid), Resource::Nofile, limit).map(|_| ()),
             Ok(())

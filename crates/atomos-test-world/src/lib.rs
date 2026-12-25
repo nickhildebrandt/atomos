@@ -48,6 +48,13 @@
 //! prober, is a line `atomos test` reads its record of the run from; that
 //! line is held here too ([`answer`]).
 //!
+//! ## The long run's resources
+//!
+//! What the daemon on a machine on the virtual clock samples of its
+//! resources through the long run, and judges by their slope, is said a
+//! line each that `atomos test` reads; the judgement and the line are held
+//! here too ([`endurance`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -62,6 +69,7 @@
 
 pub mod answer;
 pub mod clock;
+pub mod endurance;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

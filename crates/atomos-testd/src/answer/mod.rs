@@ -478,16 +478,22 @@ impl Bound {
     }
 }
 
-/// The bytes `MemAvailable` says in a `/proc/meminfo`, which counts in
-/// kibibytes, or why it says none.
+/// The bytes `MemAvailable` says in a `/proc/meminfo`, or why it says none.
 fn available_memory(meminfo: &str) -> Result<u64, String> {
+    memory_field(meminfo, "MemAvailable")
+}
+
+/// The bytes `field` says in a `/proc/meminfo`, which counts in kibibytes,
+/// or why it says none: what the claims about the room and the long run's
+/// samples read memory by.
+pub(crate) fn memory_field(meminfo: &str, field: &str) -> Result<u64, String> {
     meminfo
         .lines()
-        .find_map(|line| line.strip_prefix("MemAvailable:"))
+        .find_map(|line| line.strip_prefix(field)?.strip_prefix(':'))
         .and_then(|rest| rest.trim().strip_suffix("kB"))
         .and_then(|kibibytes| kibibytes.trim().parse::<u64>().ok())
         .map(|kibibytes| kibibytes.saturating_mul(1024))
-        .ok_or_else(|| "/proc/meminfo says no MemAvailable in kB".to_owned())
+        .ok_or_else(|| format!("/proc/meminfo says no {field} in kB"))
 }
 
 /// A command that is to be refused: it fails, and what it complained of --
