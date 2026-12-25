@@ -46,7 +46,7 @@ const MACHINE: &str = "";
 
 /// A machine that acknowledges a finding nothing raises, which the build
 /// refuses once it knows every finding the image raises (decision 0154).
-const STALE: &str = "acknowledge:\n  - warning: account-id-displaced\n    subject: nick\n    \
+const STALE: &str = "acknowledge:\n  - warning: root-over-ssh\n    \
                      because: a test's acknowledgement nothing answers\n";
 
 /// The project [`VAULTED`] is a machine of: the network it dials.

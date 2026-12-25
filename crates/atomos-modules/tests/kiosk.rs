@@ -453,7 +453,7 @@ fn the_kiosk_s_account_holds_what_every_login_together_may_by_the_id_the_plan_ga
     use atomos_modulekit::module::Legacy as _;
 
     let config = common::alone(&kiosk(""));
-    let planned = atomos_config::accounts::planned(&config.users)["kiosk"];
+    let planned = atomos_config::accounts::id_of(&config.users, "kiosk").expect("its id");
     let steps = atomos_modules::kiosk::Kiosk
         .steps(&config, &atomos_modulekit::material::Generated::default())
         .expect("its steps");

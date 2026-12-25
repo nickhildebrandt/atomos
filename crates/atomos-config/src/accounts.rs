@@ -19,10 +19,12 @@
 //!   `data/package-accounts.py` from the archive's own files, and written
 //!   again when the release changes.
 //!
-//! And the ids the accounts a configuration declares are given (Q-125): each
-//! derived from its name, so that the same name keeps its number whatever
-//! else is added, removed or reordered -- a pool or a mounted filesystem holds
-//! owners as numbers, and keeps them across builds.
+//! And the ids the accounts a configuration declares are given (Q-125,
+//! amended 2026-12-24): each the entry's own -- the `uid` it writes, else
+//! derived from its name -- and a person's block of subordinate ids from that
+//! id, so that an account keeps its numbers whatever other account is added,
+//! removed or reordered: a pool or a mounted filesystem holds owners as
+//! numbers, and keeps them across builds. Two that would meet are refused.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
@@ -62,40 +64,25 @@ pub const SUBORDINATE_COUNT: u32 = 65_536;
 /// of 100000, whose ranges run into the containers' and past 2^31.
 pub const SUBORDINATE_BLOCKS: Range<u32> = 0x7000..0x7FFE;
 
-/// Every person's range of subordinate ids, by name: the block their name
-/// leads to ([`derived`]), or -- on the rare collision -- the next free one
-/// after it, given in the order of the names, as [`planned`] gives ids. From
-/// the name rather than the id the account is given, so that the range is
-/// the one at every build, also where a package took the id the name leads
-/// to, and what a container left in the person's home keeps its owners. A
-/// service account, which logs in nowhere, has none; nor has a person past
-/// the 4094th, where the blocks are all taken.
+/// A person's range of subordinate ids: the block their id leads to, the id
+/// modulo the blocks' count -- of the id [`id`] gives the entry, which is the
+/// entry's own, so that no other account declared, removed or renamed moves
+/// it, and what a container left in the person's home keeps its owners.
+/// Modulo rather than a digest, so that ids written one after another
+/// (`uid`) never share a block; two persons whose ids do are refused by the
+/// check, naming both. A service account, which logs in nowhere, has none.
 #[must_use]
-pub fn subordinates(users: &[User]) -> BTreeMap<String, Range<u32>> {
-    let mut persons: Vec<&str> = users
-        .iter()
-        .filter(|user| !user.is_a_service())
-        .map(|user| user.name.value.as_str())
-        .collect();
-    persons.sort_unstable();
-    let mut taken = BTreeSet::new();
-    persons
-        .into_iter()
-        .filter_map(|name| {
-            let block = first_free(
-                &taken,
-                SUBORDINATE_BLOCKS,
-                derived(name, SUBORDINATE_BLOCKS),
-            )?;
-            taken.insert(block);
-            // A block below 2^15 times 2^16 ids, and one more, is below 2^31.
-            let first = block.saturating_mul(SUBORDINATE_COUNT);
-            Some((
-                name.to_owned(),
-                first..first.saturating_add(SUBORDINATE_COUNT),
-            ))
-        })
-        .collect()
+pub fn subordinate(user: &User) -> Option<Range<u32>> {
+    (!user.is_a_service()).then(|| block(id(user)))
+}
+
+/// The range of subordinate ids the block `id` leads to holds
+/// ([`subordinate`]).
+fn block(id: u32) -> Range<u32> {
+    let blocks = SUBORDINATE_BLOCKS.end - SUBORDINATE_BLOCKS.start;
+    // A block below 2^15 times 2^16 ids, and one more, is below 2^31.
+    let first = (SUBORDINATE_BLOCKS.start + id % blocks).saturating_mul(SUBORDINATE_COUNT);
+    first..first.saturating_add(SUBORDINATE_COUNT)
 }
 
 /// The ids systemd hands its users of the moment (`DynamicUser=yes`), each
@@ -317,7 +304,9 @@ pub const ATOMOS: &[Own] = &[
 /// records of the clock in older boots' journals, by `_UID` (decision
 /// 0295) -- would count for nobody, or for another, once the number moved.
 /// The account module makes one at that number or refuses the build, and
-/// moves any other account off it, as [`planned`] does a declared one.
+/// moves any other account off it: a declared account whose own number
+/// ([`id`]) that is, is refused where its files outlive the image
+/// ([`not_held`]), as one whose number any account of the image holds.
 pub const NUMBERED_BY_NAME: &[Own] = &[TIME_STEERER];
 
 /// Whether `name` is one of [`NUMBERED_BY_NAME`].
@@ -509,66 +498,246 @@ pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option
         .find(|id| !taken.contains(id))
 }
 
-/// Every declared account's id, by name: the one its name leads to, or -- on
-/// the rare collision -- the next free one after it, given in the order of
-/// the names, so that which of two gets its own does not depend on which was
-/// written first. An account a package or the root has may hold the
-/// number too; that only the build sees, and it says so.
+/// A declared account's id: the one its entry writes (`uid`), or else the
+/// one its name leads to (Q-125, amended 2026-12-24) -- of that entry alone,
+/// so that no other account declared, removed or renamed ever moves it. Two
+/// declared accounts with one id are refused by the check, naming both and
+/// the `uid` that parts them ([`shared`]), never given another: a pool or a
+/// mounted home holds its files' owners as numbers. An account the image
+/// already has may hold the number too; that only the build sees, and it
+/// says so.
 #[must_use]
-pub fn planned(users: &[User]) -> BTreeMap<String, u32> {
-    let mut by_name: Vec<&User> = users.iter().collect();
-    by_name.sort_by(|one, other| one.name.value.cmp(&other.name.value));
-    // The numbers atomos keeps for its own accounts by their names are no
-    // declared account's, whichever is made first.
-    let mut taken: BTreeSet<u32> = kept_numbers().into_keys().collect();
-    let mut planned = BTreeMap::new();
-    for user in by_name {
-        let range = range_of(user);
-        let own = derived(&user.name.value, range.clone());
-        // A range the declared accounts have filled leaves this one its own
-        // number, and making it is where that is refused, as a range full.
-        let id = first_free(&taken, range, own).unwrap_or(own);
-        taken.insert(id);
-        planned.insert(user.name.value.clone(), id);
-    }
-    planned
+pub fn id(user: &User) -> u32 {
+    user.uid.as_ref().map_or_else(
+        || derived(&user.name.value, range_of(user)),
+        |uid| uid.value,
+    )
 }
 
-/// The declared accounts that did not get the id their name leads to, because
-/// another declared account's name led there first: the one moved, its own
-/// number, the number it has, and the account that has its own.
+/// The id of the declared account called `name` ([`id`]), if one is.
 #[must_use]
-pub fn displaced(users: &[User]) -> Vec<(&User, u32, u32, String)> {
-    let planned = planned(users);
-    let kept = kept_numbers();
-    let holder: BTreeMap<u32, &str> = planned
+pub fn id_of(users: &[User], name: &str) -> Option<u32> {
+    users.iter().find(|user| user.name.value == name).map(id)
+}
+
+/// Two declared accounts the one number each has would give to both: the
+/// first such pair in the order of the file, and what they share.
+#[derive(Debug, Clone, Copy)]
+pub struct Shared<'a> {
+    /// The account written first.
+    pub first: &'a User,
+    /// The account written after it.
+    pub second: &'a User,
+    /// What both would have.
+    pub number: Number,
+}
+
+/// A number an account has of its entry alone: its id, or a person's block
+/// of subordinate ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Number {
+    /// The account's id.
+    Id(u32),
+    /// The block of subordinate ids, by its first id.
+    Block(u32),
+}
+
+/// The first two declared accounts that would share an id, or two persons
+/// a block of subordinate ids ([`id`], [`subordinate`]), in the order of
+/// the file. Each account's numbers worked out once.
+#[must_use]
+pub fn shared(users: &[User]) -> Option<Shared<'_>> {
+    let numbered: Vec<(&User, u32, Option<u32>)> = users
         .iter()
-        .map(|(name, id)| (*id, name.as_str()))
-        .collect();
-    users
-        .iter()
-        .filter_map(|user| {
-            let name = &user.name.value;
-            let own = derived(name, range_of(user));
-            let given = *planned.get(name)?;
-            (given != own).then(|| {
-                let other = holder
-                    .get(&own)
-                    .or_else(|| kept.get(&own))
-                    .copied()
-                    .unwrap_or_default()
-                    .to_owned();
-                (user, own, given, other)
-            })
+        .map(|user| {
+            let id = id(user);
+            let block = (!user.is_a_service()).then(|| block(id).start);
+            (user, id, block)
         })
-        .collect()
+        .collect();
+    numbered
+        .iter()
+        .enumerate()
+        .find_map(|(at, &(second, id, block))| {
+            numbered[..at]
+                .iter()
+                .find_map(|&(first, other_id, other_block)| {
+                    let number = if other_id == id {
+                        Number::Id(id)
+                    } else {
+                        Number::Block(block.filter(|start| Some(*start) == other_block)?)
+                    };
+                    Some(Shared {
+                        first,
+                        second,
+                        number,
+                    })
+                })
+        })
+}
+
+/// The first id in `user`'s range from its own on, round to the range's
+/// start again, that no other declared account has, nor -- for a person --
+/// leads to a block another person has: the `uid` a refusal of [`shared`]
+/// proposes.
+#[must_use]
+pub fn unshared(users: &[User], user: &User) -> Option<u32> {
+    unheld(users, user, &BTreeSet::new())
+}
+
+/// [`unshared`], and no id of `held` either: the ids the accounts of an
+/// image have that the file does not declare.
+#[must_use]
+pub fn unheld(users: &[User], user: &User, held: &BTreeSet<u32>) -> Option<u32> {
+    let others: Vec<&User> = users
+        .iter()
+        .filter(|other| other.name.value != user.name.value)
+        .collect();
+    let mut ids: BTreeSet<u32> = others.iter().map(|other| id(other)).collect();
+    ids.extend(held);
+    let blocks: BTreeSet<u32> = others
+        .iter()
+        .filter_map(|other| subordinate(other))
+        .map(|range| range.start)
+        .collect();
+    let (range, from) = (range_of(user), id(user));
+    (from..range.end)
+        .chain(range.start..from)
+        .find(|candidate| {
+            !ids.contains(candidate)
+                && (user.is_a_service() || !blocks.contains(&block(*candidate).start))
+        })
+}
+
+/// Where a refusal of `user`'s id points: its `uid` where written, else its
+/// name.
+fn anchored(user: &User) -> (crate::error::Location, &'static str) {
+    user.uid.as_ref().map_or_else(
+        || (crate::schema::at(&user.name), "users.name"),
+        |uid| (crate::schema::at(uid), "users.uid"),
+    )
+}
+
+/// The ids a built image gives the accounts of the file at `path`, as its
+/// `/etc/passwd` names them (`given`), refused where an account the image
+/// already had holds one's own -- on a machine with a pool or a mount
+/// (`outlived`), whose files keep their owners as numbers across versions:
+/// naming who holds it and a `uid` to write that no account of the image or
+/// of the file has (REQ-PERM-184). Never given another: an id the image
+/// holds is held for as long as the image does, and the next version
+/// without it gives it back.
+///
+/// # Errors
+///
+/// [`crate::error::Error::Invalid`] at the first such account, its `uid`
+/// where written, else its name.
+pub fn not_held(
+    path: &str,
+    (users, outlived): (&[User], bool),
+    given: &BTreeMap<String, u32>,
+) -> Result<(), crate::error::Error> {
+    if !outlived {
+        return Ok(());
+    }
+    let declared: BTreeSet<&str> = users.iter().map(|user| user.name.value.as_str()).collect();
+    let held: BTreeSet<u32> = given
+        .iter()
+        .filter(|(name, _)| !declared.contains(name.as_str()))
+        .map(|(_, id)| *id)
+        .collect();
+    // The first account the tree gave another id than its own because an
+    // account of the image's holds its own.
+    let found = users.iter().find_map(|user| {
+        let (name, own) = (&user.name.value, id(user));
+        let has = given.get(name)?;
+        if *has == own {
+            return None;
+        }
+        given
+            .iter()
+            .find(|(holder, id)| **id == own && *holder != name)
+            .map(|(holder, _)| (user, own, holder))
+    });
+    let Some((user, own, holder)) = found else {
+        return Ok(());
+    };
+    let name = &user.name.value;
+    let proposed = unheld(users, user, &held).map_or_else(
+        || "every id of its range is another account's".to_owned(),
+        |free| format!("`uid: {free}` is free"),
+    );
+    let (location, field) = anchored(user);
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: format!(
+            "{name:?}'s id, {own}, is held by {holder:?}, which the image already has"
+        ),
+        expected: "an id no account of the image has: a pool or a mounted filesystem keeps its \
+                   files' owners as numbers, and the id would pass to another account with the \
+                   next version that changes who holds it"
+            .to_owned(),
+        found: format!("{own}, {holder}'s in the image"),
+        remedy: format!("write a `uid` of its own on {name:?} -- {proposed}"),
+    }
+    .at())
+}
+
+/// The ids a built image gives the accounts of the file at `path`
+/// (`given`), held to the ones the project's lock list keeps for the image
+/// (`kept`): an account's id, once a build gave it, is its own, and a later
+/// version that would give it another is refused, naming both and the
+/// `uid` that keeps the first (REQ-PERM-185). An account the lock list does
+/// not keep yet is given what its entry gives.
+///
+/// # Errors
+///
+/// [`crate::error::Error::Invalid`] at the first account that would move,
+/// its `uid` where written, else its name.
+pub fn kept(
+    path: &str,
+    users: &[User],
+    (given, kept): (&BTreeMap<String, u32>, &BTreeMap<String, u32>),
+) -> Result<(), crate::error::Error> {
+    for user in users {
+        let name = &user.name.value;
+        let (Some(has), Some(was)) = (given.get(name), kept.get(name)) else {
+            continue;
+        };
+        if has == was {
+            continue;
+        }
+        let (location, field) = anchored(user);
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: field.to_owned(),
+            problem: format!(
+                "{name:?} would have the id {has}, and the project's lock list keeps {was} for it"
+            ),
+            expected: format!(
+                "the id it was given, {was}: the files it owns on a pool or a mounted filesystem \
+                 carry it"
+            ),
+            found: has.to_string(),
+            remedy: format!(
+                "write `uid: {was}` on {name:?}, which keeps the id its files carry; an account \
+                 that is to have another id is a new one, and its files are given over by hand"
+            ),
+        }
+        .at());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::{
-        Kind, Maker, PEOPLE, SERVICES, derived, displaced, first_free, maker, nearest, planned,
-        release,
+        Kind, Maker, Number, PEOPLE, SERVICES, block, derived, first_free, id, maker, nearest,
+        release, shared, unshared,
     };
 
     #[test]
@@ -645,29 +814,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_account_keeps_its_id_whatever_else_comes_goes_or_moves() {
-        let both = planned(&users(
-            "  - name: alice\n    service: false\n  - name: bob\n    service: false\n",
-        ));
-        let alone = planned(&users("  - name: bob\n    service: false\n"));
-        let turned = planned(&users(
-            "  - name: bob\n    service: false\n  - name: alice\n    service: false\n",
-        ));
-        assert_eq!(both["bob"], 17_650);
-        assert_eq!(alone["bob"], both["bob"], "alice removed");
-        assert_eq!(turned, both, "the order of the file");
-        assert_eq!(
-            planned(&users("  - name: metrics\n    service: true\n"))["metrics"],
-            109
-        );
+    /// Each account read on its own, so that two that would share a number
+    /// stand side by side, as the check that refuses them sees them.
+    fn apart(sources: &[&str]) -> Vec<crate::schema::User> {
+        sources.iter().flat_map(|source| users(source)).collect()
     }
 
     /// Decision 0295's records, taken by the steerer's number: an account
     /// numbered by its name has the number its name leads to -- pinned, as
     /// the derivation is --, no account base-passwd fixes has it, and a
-    /// declared account whose name leads there is given the next free one,
-    /// written first or last, and said moved by the account that keeps it.
+    /// declared account whose name leads there keeps that number as its own,
+    /// written first or last, and is refused by the build where its files
+    /// outlive the image, naming the account that keeps it.
     #[test]
     fn an_account_numbered_by_its_name_keeps_its_number_whatever_is_declared_beside_it() {
         assert_eq!(
@@ -685,42 +843,119 @@ mod tests {
             "  - name: svc709\n    service: true\n  - name: aaa\n    service: true\n",
         ] {
             let declared = users(source);
-            assert_eq!(planned(&declared)["svc709"], 470, "{source}");
-            let moved: Vec<_> = displaced(&declared)
-                .into_iter()
-                .map(|(user, own, given, holder)| (user.name.value.as_str(), own, given, holder))
-                .collect();
-            assert_eq!(
-                moved,
-                [("svc709", 469, 470, "atomos-time-steer".to_owned())],
-                "{source}"
+            assert_eq!(super::id_of(&declared, "svc709"), Some(469), "{source}");
+            // The image's account module gives it the next free one beside
+            // the steerer; where its files outlive the image, the build
+            // refuses that, naming the steerer.
+            let given = std::collections::BTreeMap::from([
+                ("svc709".to_owned(), 470),
+                ("atomos-time-steer".to_owned(), 469),
+            ]);
+            let Err(refused) = super::not_held("gw.atomos.yaml", (&declared, true), &given) else {
+                panic!("svc709 moved off its own number on a machine whose files outlive it");
+            };
+            let said = atomos_error::said(&refused);
+            assert!(
+                said.contains("held by \"atomos-time-steer\""),
+                "{source}: {said}"
             );
+            assert!(super::not_held("gw.atomos.yaml", (&declared, false), &given).is_ok());
         }
     }
 
     #[test]
-    fn of_two_names_that_lead_to_one_id_the_first_by_name_has_it() {
-        // svcaai and svcaal lead to 505 among services; whichever is written
-        // first, svcaai keeps it and svcaal is given the next free one.
-        for source in [
-            "  - name: svcaal\n    service: true\n  - name: svcaai\n    service: true\n",
-            "  - name: svcaai\n    service: true\n  - name: svcaal\n    service: true\n",
-        ] {
-            let declared = users(source);
-            let ids = planned(&declared);
-            assert_eq!((ids["svcaai"], ids["svcaal"]), (505, 506), "{source}");
-            let moved: Vec<_> = displaced(&declared)
-                .into_iter()
-                .map(|(user, own, given, holder)| (user.name.value.as_str(), own, given, holder))
-                .collect();
-            assert_eq!(moved, vec![("svcaal", 505, 506, "svcaai".to_owned())]);
-        }
-        assert!(
-            displaced(&users(
-                "  - name: alice\n    service: false\n  - name: bob\n    service: false\n"
-            ))
-            .is_empty()
+    fn an_account_s_id_is_its_entry_s_alone_written_or_from_its_name() {
+        // Partition: a person, a service, each with and without `uid`; the
+        // account beside it changes nothing.
+        let both =
+            users("  - name: alice\n    service: false\n  - name: bob\n    service: false\n");
+        let alone = users("  - name: bob\n    service: false\n");
+        assert_eq!((id(&both[0]), id(&both[1])), (43_207, 17_650));
+        assert_eq!(id(&alone[0]), id(&both[1]), "alice removed");
+        assert_eq!(id(&users("  - name: metrics\n    service: true\n")[0]), 109);
+        let written = users(
+            "  - name: alice\n    service: false\n    uid: 43208\n  - name: metrics\n    \
+             service: true\n    uid: 999\n",
         );
+        assert_eq!((id(&written[0]), id(&written[1])), (43_208, 999));
+    }
+
+    /// Verifies: REQ-PERM-181. Technique: equivalence partition. Oracle: specification.
+    #[test]
+    fn two_accounts_that_would_share_an_id_are_found_with_a_free_one_proposed() {
+        // svcaai and svcaal lead to 505 among services; akzd and alice to
+        // 43207 among persons. Found in the order of the file, with what
+        // they share; the id proposed is the next one nobody has.
+        let services = apart(&[
+            "  - name: svcaal\n    service: true\n",
+            "  - name: svcaai\n    service: true\n",
+        ]);
+        let found = shared(&services).expect("505 twice");
+        assert_eq!(
+            (
+                found.first.name.value.as_str(),
+                found.second.name.value.as_str(),
+                found.number
+            ),
+            ("svcaal", "svcaai", Number::Id(505))
+        );
+        assert_eq!(unshared(&services, found.second), Some(506));
+        let persons = apart(&[
+            "  - name: alice\n    service: false\n",
+            "  - name: akzd\n    service: false\n",
+        ]);
+        assert_eq!(
+            shared(&persons).map(|found| found.number),
+            Some(Number::Id(43_207))
+        );
+        // Written apart, nothing is shared.
+        let parted = apart(&[
+            "  - name: alice\n    service: false\n",
+            "  - name: akzd\n    service: false\n    uid: 43208\n",
+        ]);
+        assert!(shared(&parted).is_none(), "{:?}", shared(&parted));
+    }
+
+    /// Verifies: REQ-PERM-182. Technique: boundary. Oracle: specification.
+    #[test]
+    fn two_persons_whose_ids_lead_to_one_block_are_found_and_ids_in_a_row_never_are() {
+        // co and da lead to 29879 and 42161, both block 0x74c5; the id
+        // proposed for da is the next whose id and block are free. Ids
+        // written one after another, 4094 of them, share no block: the
+        // block is the id modulo the blocks' count.
+        let persons = apart(&[
+            "  - name: co\n    service: false\n",
+            "  - name: da\n    service: false\n",
+        ]);
+        let found = shared(&persons).expect("block 0x74c5 twice");
+        assert_eq!(found.number, Number::Block(0x74c5_0000));
+        assert_eq!(unshared(&persons, found.second), Some(42_162));
+        let blocks: BTreeSet<u32> = (1000..1000 + 4094).map(|id| block(id).start).collect();
+        assert_eq!(blocks.len(), 4094);
+        assert_eq!(block(1000), block(1000 + 4094));
+    }
+
+    /// Verifies: REQ-PERM-181. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_id_proposed_goes_round_to_the_start_of_the_range_and_a_full_one_has_none() {
+        // The range's last id held by another: the first id of the range.
+        let held = apart(&[
+            "  - name: first\n    service: true\n    uid: 999\n",
+            "  - name: second\n    service: true\n    uid: 999\n",
+        ]);
+        assert_eq!(unshared(&held, &held[1]), Some(100));
+        let alone = users("  - name: svcaai\n    service: true\n");
+        assert_eq!(unshared(&alone, &alone[0]), Some(505));
+        let mut all: Vec<_> = SERVICES
+            .flat_map(|uid| {
+                users(&format!(
+                    "  - name: s{uid}\n    service: true\n    uid: {uid}\n"
+                ))
+            })
+            .collect();
+        all.extend(users("  - name: svcaai\n    service: true\n"));
+        let last = all.last().expect("the newcomer");
+        assert_eq!(unshared(&all, last), None);
     }
 
     #[test]
