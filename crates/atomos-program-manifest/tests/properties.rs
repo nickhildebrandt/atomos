@@ -142,7 +142,6 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
                         pam: "thing".to_owned(),
                         console: 3,
                         screen,
-                        state: None,
                     }),
                     person_bus: screen.map(|_| PersonBus {
                         uid: 1000,
