@@ -232,3 +232,24 @@ becomes "What follows from a configuration".
 > in every project (the owner's answer of 2026-12-22 to evening item 15.3:
 > what is global stands in the project). The machine's `journal` block is
 > removed and refused at its line.
+
+> **Amended 2026-12-24** (foldp; [decision 0094](0094-one-state-model.md)
+> amended the same day): the journal's size is still no field, and atomos
+> writes no `SystemMaxUse=`: journald fills a tenth of its filesystem, 4 GiB
+> at most, by its own rule (journald.conf(5)), which atomos states and does
+> not repeat -- the pool's size is known only once the machine runs, and
+> journald reads its configuration as it starts, before the pool. The
+> journal's dataset keeps that tenth of the pool and the room of journald's
+> writes above it, from one function (`schema::storage::journal_reservation`)
+> that the unit setting it, the claim and the least pool read. Both causes
+> of the reds were real: a journal at its limit refused its rotation, and a
+> journal far from it refused a file made while journald's pages were
+> written (0094's figures). The room is sized for the claims' own load on a
+> full pool -- a hundredth of the pool, at least 128 MiB, at most 512 MiB.
+> Below a pool of about 50 GiB, a full pool with sustained logging at some
+> hundred lines a second may lose lines for seconds, and the journal says
+> how many. The most, 512 MiB, was proven on a pool of 2 GiB with the room
+> set by hand to it (three rounds of the claims with a service logging 200
+> lines a second and four processes spinning, QEMU, 2026-12-24), not on a
+> pool of 50 GiB. journald takes lines again by itself once the flood ends (the test
+> `a_journal_flooded_on_a_full_pool_loses_no_line_in_silence_and_takes_lines_again_by_itself`).
