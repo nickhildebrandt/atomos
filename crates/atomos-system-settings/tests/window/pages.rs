@@ -18,6 +18,7 @@ use atomos_system_settings::page::Page;
 use atomos_system_settings::sources::Sources;
 use atomos_system_settings::window::Window;
 use atomos_system_settings_model::panel::{ALL, Panel};
+use atomos_system_settings_model::power::PROFILE_ACTION;
 use atomos_system_settings_model::text::Text;
 use atomos_system_settings_model::view::{Group, Kind, Row, View};
 use atomos_system_settings_model::{datetime, keyboard};
@@ -198,11 +199,7 @@ fn power_chosen() {
     let (_directory, sources) = sources(Some(&service), None);
     let window = window_on(sources);
     fed(&window, Panel::Power);
-    act(
-        &window,
-        "win.power-profile",
-        Some(&"performance".to_variant()),
-    );
+    act(&window, PROFILE_ACTION, Some(&"performance".to_variant()));
     until("the mode is asked of the service", || {
         service
             .asked()
@@ -230,11 +227,7 @@ fn power_refused() {
     let (_directory, sources) = sources(Some(&service), None);
     let window = window_on(sources);
     fed(&window, Panel::Power);
-    act(
-        &window,
-        "win.power-profile",
-        Some(&"performance".to_variant()),
-    );
+    act(&window, PROFILE_ACTION, Some(&"performance".to_variant()));
     until("the refusal is said", || {
         texts(&window)
             .iter()
@@ -264,11 +257,7 @@ fn silent() {
     answered.answer = SHORT;
     let window = window_on(answered);
     fed(&window, Panel::Power);
-    act(
-        &window,
-        "win.power-profile",
-        Some(&"performance".to_variant()),
-    );
+    act(&window, PROFILE_ACTION, Some(&"performance".to_variant()));
     until("the silence is said", || {
         texts(&window)
             .iter()
