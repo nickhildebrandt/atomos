@@ -50,6 +50,7 @@ pub mod networks;
 pub mod nss;
 pub mod packages;
 pub mod reflect;
+pub mod rooms;
 pub mod services;
 pub mod setup;
 pub mod signer;

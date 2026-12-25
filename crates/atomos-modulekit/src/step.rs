@@ -18,6 +18,7 @@ use crate::download::{Download, Pin, Wanted};
 use crate::effects::{Place, Places};
 use crate::limit::Limit;
 use crate::module::ModuleId;
+use crate::room::Room;
 use crate::sources::{Kind, Need};
 
 /// Where the configuration asked for a step, so that a step that fails can say
@@ -105,6 +106,15 @@ pub struct Step {
     /// a program in the sandbox -- or nothing declared, taken as everything.
     pub writes: Option<Places>,
 
+    /// How much the programs it runs in the sandbox may write (Q-308): the
+    /// bound of each run's upper layer, a tmpfs the kernel holds to it.
+    /// Nothing for a step that runs none -- and a program a step without
+    /// one runs is refused, so that no run is without its bound. Declared
+    /// by the step itself ([`Step::bounded`]); grown by the engine for what
+    /// the step installs, as its limit is. Not part of the key: how much
+    /// work may write does not decide what it produces.
+    pub room: Option<Room>,
+
     /// The Debian packages this step installs, by name (Q-090). Every name of
     /// every step is looked up in the archive's signed index before any step
     /// runs, so that a typo is refused together with every other one, before
@@ -135,6 +145,7 @@ impl Step {
             takes_over: Vec::new(),
             reads: None,
             writes: None,
+            room: None,
             installs: Vec::new(),
             downloads: Vec::new(),
         }
@@ -239,6 +250,15 @@ impl Step {
     #[must_use]
     pub fn writes_anything(mut self) -> Self {
         self.writes = Some(Places::Everything);
+        self
+    }
+
+    /// Say how much the programs this step runs may write (Q-308): in the
+    /// image, or in an environment the build facility gives it. In place of
+    /// any room it said before: what a step does last decides.
+    #[must_use]
+    pub fn bounded(mut self, room: Room) -> Self {
+        self.room = Some(room);
         self
     }
 
