@@ -573,29 +573,281 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
 /// most.
 const DEFAULT_BURST: u32 = 5;
 
-/// The public port's threshold, which the flood's probe is sent under.
+/// The public port's threshold.
 const PUBLIC_PORT: &str = "handshakes.uplink.tcp8080";
 
-/// What `behaviour.sh` is told of the public port's threshold in
-/// `written`, which the flood sends its probe under: the rate and the
-/// burst.
-fn under_threshold(written: &str) -> [(&'static str, String); 2] {
-    let (rate, burst) = limit(written, PUBLIC_PORT);
-    [
-        ("THRESHOLD", rate.to_string()),
-        ("BURST", burst.to_string()),
-    ]
+/// What stands in the way of the flood's probe to the public port
+/// (`behaviour.sh`'s `THRESHOLD`).
+#[derive(Debug, Clone, Copy)]
+enum Threshold {
+    /// The port's threshold: probes are sent until the router's tracker
+    /// says one's SYN came over it, and that probe's answer is the flood's.
+    Exceeded,
+    /// None -- a ruleset without the threshold, or an address it does not
+    /// judge: the first probe's answer is the flood's.
+    Absent,
 }
 
-/// [`behaviour`] asked `what` of `ruleset`, whose flood's probe is sent
-/// under the threshold of `written`.
-fn flooded_behaviour(image: &Rootfs, written: &str, ruleset: &str, what: &str) -> String {
-    let told = under_threshold(written);
-    let environment: Vec<(&str, &str)> = told
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    behaviour(image, ruleset, what, &environment)
+impl Threshold {
+    /// The word `behaviour.sh` takes for it.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Exceeded => "exceeded",
+            Self::Absent => "absent",
+        }
+    }
+}
+
+/// [`behaviour`] asked `what` of `ruleset`, under a flood whose probe meets
+/// `threshold`.
+fn flooded_behaviour(image: &Rootfs, ruleset: &str, what: &str, threshold: Threshold) -> String {
+    behaviour(image, ruleset, what, &[("THRESHOLD", threshold.word())])
+}
+
+/// Each probe the flood of `said` sent, in order, as it said once it was
+/// calmed (`packets.py flood`): what the router's tracker did with its SYN
+/// -- `tracked`, `untracked`, `tracked,untracked` where the kernel sent it
+/// again, or `unseen` -- and its answer.
+fn probes(said: &str) -> Vec<(&str, &str)> {
+    said.lines()
+        .filter_map(|line| line.strip_prefix("probe "))
+        .map(|rest| {
+            rest.split_once(' ')
+                .and_then(|(_, rest)| rest.split_once(": "))
+                .unwrap_or_else(|| panic!("a probe says what met its SYN and its answer:\n{said}"))
+        })
+        .collect()
+}
+
+/// The flood's probe (`packets.py flood`), as its answers are judged.
+#[derive(Debug, Clone, Copy)]
+enum Probe {
+    /// A raw SYN from the world's address, sent once.
+    Synack,
+    /// A connection the kernel makes from a client that sends no
+    /// timestamps, its SYN sent again while unanswered.
+    Options,
+    /// A connection the kernel makes to the router's address on `private`,
+    /// its SYN sent again while unanswered.
+    Connect,
+}
+
+impl Probe {
+    /// Whether `answer` is the one below the threshold, where the tracker
+    /// takes the SYN: the listener's SYN-ACK, with its window; every option
+    /// the client offered agreed; for another network's address, no
+    /// connection, as it is dropped as it arrives.
+    fn below(self, answer: &str) -> bool {
+        match self {
+            Self::Synack => the_listener_s(answer),
+            Self::Options => answer == "options: timestamps 0 sack 1 wscale 1",
+            Self::Connect => answer == "connected: 0 of 1",
+        }
+    }
+
+    /// What the flood says of a probe nothing answered within its 3 s.
+    const fn unanswered(self) -> &'static str {
+        match self {
+            Self::Synack => "synack: none",
+            Self::Options => "options: none, unanswered",
+            Self::Connect => "connected: 0 of 1",
+        }
+    }
+
+    /// Whether the kernel sends the probe's SYN again: a connection it
+    /// makes, not a raw SYN.
+    const fn sent_again(self) -> bool {
+        !matches!(self, Self::Synack)
+    }
+}
+
+/// The flood's answer in `said` over the port's threshold
+/// ([`Threshold::Exceeded`]): that of its last probe, whose one SYN came over
+/// the threshold and was kept from the tracker. Each probe before it is
+/// judged by what met its SYN: one the tracker took found a token, and was
+/// answered as below the threshold; one the router never took in was
+/// answered by nothing; one the kernel sent again, its SYNs judged apart,
+/// has no premise to be judged by -- and a raw SYN is never sent again.
+fn over_the_threshold(said: &str, probe: Probe) -> &str {
+    let probes = probes(said);
+    let Some(((met, answer), earlier)) = probes.split_last() else {
+        panic!("the flood sent no probe:\n{said}")
+    };
+    assert_eq!(
+        *met, "untracked",
+        "the last probe's SYN came over the threshold:\n{said}"
+    );
+    for (met, answer) in earlier {
+        match *met {
+            "tracked" => assert!(
+                probe.below(answer),
+                "{answer}, below the threshold:\n{said}"
+            ),
+            "unseen" => assert_eq!(
+                *answer,
+                probe.unanswered(),
+                "a probe the router never took in is unanswered:\n{said}"
+            ),
+            "tracked,untracked" => assert!(
+                probe.sent_again(),
+                "{probe:?}: a probe sent once, its SYN judged twice:\n{said}"
+            ),
+            _ => panic!("{met}: a probe before the last one, over the threshold:\n{said}"),
+        }
+    }
+    answer
+}
+
+/// Whether `answer` is the listener's own SYN-ACK: with its window, which
+/// the proxy, before the server's connection exists, does not have.
+fn the_listener_s(answer: &str) -> bool {
+    answer.starts_with("synack: flags 0x12 window ")
+        && !answer.starts_with("synack: flags 0x12 window 0 ")
+}
+
+/// A probe's line says what the tracker did with its SYN and its answer,
+/// each probe in the order the flood sent it (the line's classes: tracked,
+/// untracked, sent again, unseen).
+#[test]
+fn a_probe_s_line_says_what_the_tracker_did_with_its_syn_and_its_answer() {
+    let said = "flooded synack: flags 0x12 window 0 scale 7\nprobe 1 tracked: synack: flags \
+                0x12 window 64240 scale 7\nprobe 2 tracked,untracked: connected: 1 of 1\nprobe \
+                3 unseen: synack: none\nprobe 4 untracked: synack: flags 0x12 window 0 scale 7\n";
+    assert_eq!(
+        probes(said),
+        [
+            ("tracked", "synack: flags 0x12 window 64240 scale 7"),
+            ("tracked,untracked", "connected: 1 of 1"),
+            ("unseen", "synack: none"),
+            ("untracked", "synack: flags 0x12 window 0 scale 7")
+        ]
+    );
+}
+
+/// A line that begins as a probe's and does not say both is refused.
+#[test]
+#[should_panic(expected = "a probe says what met its SYN and its answer")]
+fn a_probe_s_line_without_its_answer_is_refused() {
+    probes("probe 1 tracked\n");
+}
+
+/// Over the threshold, the flood's answer is the last probe's, whose SYN
+/// came over it; a probe before it whose SYN the tracker took is the
+/// listener's, below the threshold.
+#[test]
+fn the_flood_s_answer_is_its_last_probe_s_whose_syn_came_over_the_threshold() {
+    let said = "probe 1 tracked: synack: flags 0x12 window 64240 scale 7\nprobe 2 untracked: \
+                synack: flags 0x12 window 0 scale 7\n";
+    assert_eq!(
+        over_the_threshold(said, Probe::Synack),
+        "synack: flags 0x12 window 0 scale 7"
+    );
+}
+
+/// A probe the router never took in went unanswered, and a connection the
+/// kernel sent again, its SYNs judged apart, is not judged, whatever
+/// answered it.
+#[test]
+fn a_probe_never_taken_in_is_unanswered_and_one_sent_again_is_not_judged() {
+    let said = "probe 1 unseen: connected: 0 of 1\nprobe 2 tracked,untracked: connected: 1 of \
+                1\nprobe 3 untracked: connected: 1 of 1\n";
+    assert_eq!(
+        over_the_threshold(said, Probe::Connect),
+        "connected: 1 of 1"
+    );
+}
+
+/// A probe the router never took in, yet answered, is refused: nothing
+/// but the router answers it.
+#[test]
+#[should_panic(expected = "a probe the router never took in is unanswered")]
+fn an_answered_probe_the_router_never_took_in_is_refused() {
+    over_the_threshold(
+        "probe 1 unseen: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: flags \
+         0x12 window 0 scale 7\n",
+        Probe::Synack,
+    );
+}
+
+/// A raw SYN is sent once: one whose SYN the tracker both took and did not
+/// is refused.
+#[test]
+#[should_panic(expected = "a probe sent once, its SYN judged twice")]
+fn a_raw_syn_judged_twice_is_refused() {
+    over_the_threshold(
+        "probe 1 tracked,untracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: \
+         synack: flags 0x12 window 0 scale 7\n",
+        Probe::Synack,
+    );
+}
+
+/// A flood whose last probe's SYN the tracker took never came over the
+/// threshold, and has no answer over it.
+#[test]
+#[should_panic(expected = "the last probe's SYN came over the threshold")]
+fn a_flood_whose_last_probe_found_a_token_has_no_answer_over_the_threshold() {
+    over_the_threshold(
+        "probe 1 tracked: synack: flags 0x12 window 64240 scale 7\n",
+        Probe::Synack,
+    );
+}
+
+/// Nor one whose last probe was sent again: which of its SYNs was answered
+/// is not known.
+#[test]
+#[should_panic(expected = "the last probe's SYN came over the threshold")]
+fn a_flood_whose_last_probe_was_sent_again_has_no_answer_over_the_threshold() {
+    over_the_threshold(
+        "probe 1 tracked,untracked: connected: 1 of 1\n",
+        Probe::Connect,
+    );
+}
+
+/// A probe before the last one whose SYN the tracker took, answered by the
+/// proxy, is refused: below the threshold the listener answers.
+#[test]
+#[should_panic(expected = "below the threshold")]
+fn a_probe_below_the_threshold_answered_by_the_proxy_is_refused() {
+    over_the_threshold(
+        "probe 1 tracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
+         flags 0x12 window 0 scale 7\n",
+        Probe::Synack,
+    );
+}
+
+/// Below the threshold, the client without timestamps agrees every option
+/// it offered; the proxy's answer is refused there.
+#[test]
+#[should_panic(expected = "below the threshold")]
+fn a_connection_below_the_threshold_that_lost_its_options_is_refused() {
+    over_the_threshold(
+        "probe 1 tracked: options: timestamps 0 sack 0 wscale 0\nprobe 2 untracked: options: \
+         timestamps 0 sack 0 wscale 0\n",
+        Probe::Options,
+    );
+}
+
+/// A probe over the threshold ends the probing: one before the last is
+/// refused.
+#[test]
+#[should_panic(expected = "a probe before the last one, over the threshold")]
+fn a_probe_over_the_threshold_before_the_last_is_refused() {
+    over_the_threshold(
+        "probe 1 untracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
+         flags 0x12 window 0 scale 7\n",
+        Probe::Synack,
+    );
+}
+
+/// The flood says how long it lasted and how many probes it sent.
+#[test]
+fn a_flood_says_how_long_it_lasted_and_how_many_probes_it_sent() {
+    assert_eq!(
+        flood_lasted(
+            "probe 1 untracked: synack: none\nflood: 3001 SYNs in 0.100 s, its probe sent 2 times\n"
+        ),
+        (0.1, 2)
+    );
 }
 
 /// How long the flood of `said` lasted, in seconds, and how many times it
@@ -656,17 +908,22 @@ fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
 fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
     let image = public(PUBLIC);
     let written = rules(&image);
-    let said = flooded_behaviour(&image, &written, &written, "synproxy");
+    let said = flooded_behaviour(&image, &written, "synproxy", Threshold::Exceeded);
     // Under no flood the listener answers itself, with its window, at the
     // scale the proxy announces in its stead.
     assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
     assert!(!said.starts_with("synack: flags 0x12 window 0 "), "{said}");
     assert!(said.contains(" scale 7\nflooded "), "{said}");
-    // Under one, the proxy: no window before the server's connection
-    // exists, and the server's own window scale.
+    // Under one, the proxy, for the SYN that came over the port's threshold:
+    // no window before the server's connection exists, and the server's own
+    // window scale. A probe whose SYN found a token was the listener's.
     assert!(
         said.contains("flooded synack: flags 0x12 window 0 scale 7"),
         "{said}"
+    );
+    assert_eq!(
+        over_the_threshold(&said, Probe::Synack),
+        "synack: flags 0x12 window 0 scale 7"
     );
     assert!(said.contains("connected: 10 of 10"), "{said}");
     let tracked: u32 = said
@@ -679,9 +936,9 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
     // client's own: its SYN before the flood, its ten connections and the
     // flood's probes. Timed, not assumed: a flood a loaded machine slows
     // lasts longer, and lets more through.
-    let (seconds, probes) = flood_lasted(&said);
+    let (seconds, probes_sent) = flood_lasted(&said);
     let (rate, burst) = limit(&written, PUBLIC_PORT);
-    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes);
+    let bound = f64::from(rate) * seconds + f64::from(burst + 1 + 10 + probes_sent);
     assert!(
         f64::from(tracked) <= bound,
         "{tracked} entries for 30,000 forged SYNs in {seconds} s, at most {bound}:\n{said}"
@@ -695,10 +952,15 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
          timestamp sack-perm",
         "accept",
     );
-    let plain = flooded_behaviour(&image, &written, &plain, "synproxy");
+    let plain = flooded_behaviour(&image, &plain, "synproxy", Threshold::Absent);
     assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
     assert!(!plain.contains(" window 0 "), "{plain}");
     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
+    let probed = probes(&plain);
+    assert!(
+        matches!(probed[..], [("tracked", answer)] if the_listener_s(answer)),
+        "{plain}"
+    );
     let tracked: u32 = plain
         .lines()
         .find_map(|line| line.strip_prefix("tracked: "))
@@ -713,16 +975,25 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
     // The SYN proxy answers for the addresses of the network a SYN came in
     // on alone: under a flood to the public port, a client of the world
     // asking for the router's address on `private` is tracked, and dropped
-    // as it arrives, as it is under no flood.
+    // as it arrives, as it is under no flood: the port's threshold, which
+    // judges the router's addresses on `uplink` alone, never stands in its
+    // way.
     let image = public(PUBLIC);
     let written = rules(&image);
-    let said = flooded_behaviour(&image, &written, &written, "elsewhere");
+    let said = flooded_behaviour(&image, &written, "elsewhere", Threshold::Absent);
     assert!(said.contains("elsewhere connected: 0 of 1"), "{said}");
-    // Without the restriction, the flood carries it past the arrival check:
-    // the proxy answers it, and hands it on over the loopback.
+    assert_eq!(probes(&said), [("tracked", "connected: 0 of 1")], "{said}");
+    // Without the restriction, the flood carries it past the arrival check
+    // once its SYN comes over the threshold: the proxy answers it, and hands
+    // it on over the loopback. One that found a token was tracked, and
+    // dropped.
     let open = written.replace(" fib daddr . iif type local", "");
-    let opened = flooded_behaviour(&image, &written, &open, "elsewhere");
+    let opened = flooded_behaviour(&image, &open, "elsewhere", Threshold::Exceeded);
     assert!(opened.contains("elsewhere connected: 1 of 1"), "{opened}");
+    assert_eq!(
+        over_the_threshold(&opened, Probe::Connect),
+        "connected: 1 of 1"
+    );
 }
 
 #[test]
@@ -928,7 +1199,7 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
 fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     let image = public(PUBLIC);
     let written = rules(&image);
-    let said = flooded_behaviour(&image, &written, &written, "timestamps");
+    let said = flooded_behaviour(&image, &written, "timestamps", Threshold::Exceeded);
     // Under no flood the handshake is the listener's, and agrees every
     // option the client offered -- window scaling and SACK -- though it
     // sends no timestamp.
@@ -936,25 +1207,36 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
         said.contains("calm options: timestamps 0 sack 1 wscale 1"),
         "{said}"
     );
-    // Under one the SYN proxy answers, whose cookie keeps no option without
-    // a timestamp to carry it: the cost the manual names.
+    // Under one the SYN proxy answers the SYN that came over the port's
+    // threshold, whose cookie keeps no option without a timestamp to carry it:
+    // the cost the manual names. One that found a token was the listener's,
+    // which agreed them all.
     assert!(
         said.contains("flooded options: timestamps 0 sack 0 wscale 0"),
         "{said}"
+    );
+    assert_eq!(
+        over_the_threshold(&said, Probe::Options),
+        "options: timestamps 0 sack 0 wscale 0"
     );
     // Proxied always, as the review found it, the client loses them even
     // under no flood.
     let always = flooded_behaviour(
         &image,
-        &written,
         &written.replace(
             " limit name \"handshakes.uplink.tcp8080\" notrack",
             " notrack",
         ),
         "timestamps",
+        Threshold::Absent,
     );
     assert!(
         always.contains("calm options: timestamps 0 sack 0 wscale 0"),
+        "{always}"
+    );
+    // Its every SYN kept from the tracker, the flood's probe's too.
+    assert!(
+        matches!(probes(&always)[..], [("untracked", _)]),
         "{always}"
     );
 }
