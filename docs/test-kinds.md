@@ -89,6 +89,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-time | yes | yes | yes | yes |
 | atomos-time-record | yes | no -- one record, its reader and its writer, held by its unit tests on files of a directory of the test's own; the time service's and atomos-testd's tests hold it as each writes and reads it | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
+| atomos-example-operation | yes | no -- data alone, held to the examples as checked out by its unit tests, and taken by the bench's tests and by the effect stage's test of each example, which builds every example it founds | no -- it reads nothing: constants and two rules over a text, each partition held by its unit tests | no -- it reads nothing anybody hands it |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-openssl | yes | yes | yes | no -- its parsers are fuzzed through `atomos-cryptography`'s `decode_certificate` (X.509 in DER and PEM), `decode_key` (PKCS #8, a traditional private key and SPKI, in PEM) and `decode_encrypted_key` (encrypted PKCS #8 in PEM, its PBES2 parameters among them), which call them and nothing else; no crate but `atomos-cryptography` may name this one (decision 0261) |

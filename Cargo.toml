@@ -190,6 +190,7 @@ members = [
     "crates/atomos-openssl",
     "crates/atomos-realtime",
     "crates/atomos-toolchain-file",
+    "crates/atomos-example-operation",
     "crates/atomos-netlink",
     "crates/atomos-publicsuffix",
     "crates/atomos-bluetooth",
@@ -445,6 +446,7 @@ atomos-escl-simulator = { path = "crates/atomos-escl-simulator", version = "0.1.
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-error = { path = "crates/atomos-error", version = "0.1.0" }
+atomos-example-operation = { path = "crates/atomos-example-operation", version = "0.1.0" }
 atomos-catalogue = { path = "crates/atomos-catalogue", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
