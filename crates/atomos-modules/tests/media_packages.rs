@@ -5,7 +5,7 @@
 //! what the consent's guard refuses, and the whole closure measured and
 //! free of RTKit and polkit. Its size is never gated (the owner, 2026-12-22):
 //! the oracle says it, as the build's summary says an image's packages and
-//! size.
+//! size. And every other sound server the build refuses is one Debian has.
 //!
 //! Behind the `network` feature: it fetches the index from Debian's archive.
 
@@ -13,6 +13,7 @@
 
 mod common;
 
+use atomos_config::media::{OTHER_SERVERS, other_server};
 use atomos_config::proprietary::patent_pool;
 use atomos_modules::media::packages;
 
@@ -114,5 +115,151 @@ fn the_media_stack_s_closure_is_measured_and_holds_neither_rtkit_nor_polkit() {
     // RTKit and no polkit: nothing the stack pulls in brings either.
     for name in ["rtkit", "polkitd"] {
         assert!(!added.contains(&name), "{name} among {added:?}");
+    }
+}
+
+/// The packages of the release's `sound` section that call themselves a
+/// server or a daemon and are no sound server beside PipeWire, by kind,
+/// each judged from its record (2026-12-25): what serves its programs is
+/// PipeWire, or a server [`OTHER_SERVERS`] names and the build refuses with
+/// whatever needs it.
+const NO_SOUND_SERVER: &[(&str, &[&str])] = &[
+    (
+        "a client, a part or a module of a sound server, which brings the \
+         server it needs where it needs one",
+        &[
+            "a2jmidid",
+            "libpipewire-0.3-modules-xrdp",
+            "meterbridge",
+            "osspd-alsa",
+            "osspd-pulseaudio",
+            "pulseaudio-equalizer",
+            "pulseaudio-module-bluetooth",
+            "pulseaudio-module-gsettings",
+            "pulseaudio-module-jack",
+            "pulseaudio-module-lirc",
+            "pulseaudio-module-raop",
+            "pulseaudio-module-zeroconf",
+            "pulseaudio-utils",
+            "qjackctl",
+            "qjackrcd",
+        ],
+    ),
+    (
+        "a player, a synthesiser or a call that plays through a sound server, \
+         served over a network or a bus rather than serving other programs' sound",
+        &[
+            "alsaplayer-daemon",
+            "ample",
+            "jamulus",
+            "mopidy",
+            "mpd",
+            "mumble-server",
+            "shairplay",
+            "snapserver",
+            "sonic-pi-server",
+            "supercollider-server",
+            "supercollider-supernova",
+            "tone-generator",
+            "xmms2",
+        ],
+    ),
+    (
+        "a client of a player, a stream or a media server, or what it plays over",
+        &[
+            "ario",
+            "ario-common",
+            "cantata",
+            "ezstream",
+            "icecast2",
+            "mopidy-dleyna",
+            "ncmpcpp",
+            "plattenalbum",
+            "sonata",
+            "supysonic",
+            "xmms2-plugin-smb",
+            "ymuse",
+        ],
+    ),
+    (
+        "a speech server, a MIDI link or a FireWire mixer's control",
+        &[
+            "dsmidiwifi",
+            "eflite",
+            "ffado-dbus-server",
+            "multispeech",
+            "multispeech-common",
+        ],
+    ),
+];
+
+/// Verifies: R18.7. Technique: partition. Oracle: reference.
+///
+/// Every sound server atomos refuses is a package of the release, and so
+/// is each layer of PipeWire's a refusal names instead; every package of
+/// the release's `sound` section whose description calls it a server or a
+/// daemon is one of them or judged none ([`NO_SOUND_SERVER`]), so that a
+/// server the release adds fails here until it is judged; PipeWire with all
+/// its layers installs none of the servers, while a package that needs one
+/// -- JACK's control panel, PulseAudio's Bluetooth module -- installs one
+/// of them, which is why the build holds what a package needs to the list
+/// and `validate` alone does not suffice.
+#[test]
+#[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
+fn every_other_sound_server_is_one_debian_has() {
+    let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
+    let layers = ["pipewire-jack", "libspa-0.2-bluetooth"];
+    let named: Vec<&str> = OTHER_SERVERS
+        .iter()
+        .map(|server| server.package)
+        .chain(layers)
+        .collect();
+    let missing: Vec<&&str> = named
+        .iter()
+        .filter(|name| index.field(name, "Version").is_none())
+        .collect();
+    assert!(missing.is_empty(), "not packages: {missing:?}");
+    let available = index.ask(&["dumpavail"]);
+    assert!(available.status.success(), "apt-cache dumpavail");
+    let judged = |name: &str| {
+        other_server(name).is_some()
+            || NO_SOUND_SERVER
+                .iter()
+                .any(|(_, names)| names.contains(&name))
+    };
+    let unjudged: std::collections::BTreeSet<String> = String::from_utf8_lossy(&available.stdout)
+        .split("\n\n")
+        .filter_map(|record| {
+            let field = |key: &str| {
+                record
+                    .lines()
+                    .find_map(|line| line.strip_prefix(&format!("{key}: ")))
+            };
+            let described = field("Description")?.to_lowercase();
+            let sound = field("Section").is_some_and(|section| section.ends_with("sound"));
+            let serving = described.contains("server") || described.contains("daemon");
+            let name = field("Package")?;
+            (sound && serving && !judged(name)).then(|| name.to_owned())
+        })
+        .collect();
+    assert!(
+        unjudged.is_empty(),
+        "sound packages that call themselves a server or a daemon, neither refused nor judged \
+         none: {unjudged:?}"
+    );
+    let mut pipewire = packages(true, false);
+    pipewire.extend(layers);
+    let with_layers = index.installed(&pipewire);
+    let servers: Vec<&String> = with_layers
+        .iter()
+        .filter(|name| other_server(name).is_some())
+        .collect();
+    assert!(servers.is_empty(), "PipeWire's layers bring {servers:?}");
+    for needing in ["qjackctl", "pulseaudio-module-bluetooth"] {
+        let installed = index.installed(&[needing]);
+        assert!(
+            installed.iter().any(|name| other_server(name).is_some()),
+            "{needing} needs no server of the list: {installed:?}"
+        );
     }
 }
