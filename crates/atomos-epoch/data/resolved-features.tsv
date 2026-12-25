@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	cc0b8d93d7c88377
+inputs	2a39462c5a37a1e0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -26,6 +26,7 @@ workspace	atomos-archive-encoder 0.1.0	-
 workspace	atomos-archive-manager 0.1.0	-
 workspace	atomos-archive-manager-model 0.1.0	-
 workspace	atomos-archive-reader 0.1.0	-
+workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
@@ -526,6 +527,7 @@ workspace-tests	atomos-archive-encoder 0.1.0	-
 workspace-tests	atomos-archive-manager 0.1.0	-
 workspace-tests	atomos-archive-manager-model 0.1.0	-
 workspace-tests	atomos-archive-reader 0.1.0	-
+workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
@@ -1016,6 +1018,7 @@ atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	assert_matches 1.5.0	-
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
+atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
@@ -1193,6 +1196,7 @@ atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	assert_matches 1.5.0	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
+atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-

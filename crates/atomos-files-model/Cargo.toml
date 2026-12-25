@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded"
 
 [dependencies]
+# The moment of a snapshot of the backup's, read from its name by the one
+# reader both sides share: when an earlier version was kept.
+atomos-backup-moment = { workspace = true }
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).
 atomos-confinement = { workspace = true }

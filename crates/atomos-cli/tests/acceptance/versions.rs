@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Earlier versions of a person's files on a booted desktop (roadmap
+//! M22.23; the owner, 2026-12-18): `ada`'s home a dataset of the machine's
+//! pool, snapshotted by the backup's names, read by her from the dataset's
+//! snapshot directory -- ZFS mounting a snapshot as she looks into it, the
+//! kernel judging each file by the rights it had then -- and an earlier
+//! version restored beside the file in Files, by the keys a person presses.
+//!
+//! Files reads the snapshots itself: no service of atomos's lists or opens
+//! them, and nothing gives Files a right `ada` does not have. That the
+//! directory suffices is what this case measures, with a breaker for each
+//! boundary: a snapshot is read-only; a file that was not hers to read when
+//! it was kept stays unreadable; another account reads nothing of her
+//! home's snapshots; and a snapshot open while it is thinned stays until it
+//! is closed.
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, asked, booted_from, credential};
+use atomos_testkit::timeout::Timeout;
+
+use super::building::{
+    built_with_its_desktop_answering, enrolled_firmware, its_raw_disk, signing_keys, started_from,
+};
+use super::desktop::{as_ada, as_ada_until, every_app_stopped, its_hardware, settled};
+use super::kept::{vault_secret, with_ssh_forwarded};
+use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
+use super::pooled::as_root;
+use super::vaulted::{PASSPHRASE, admitted};
+use super::vm::{changed_in_its_project, looked_up_by_nobody};
+use crate::common::fixtures::edited;
+
+/// What the bounded fixture is given beside its desktop: a pool whose one
+/// dataset is `ada`'s home, and the vault that opens at boot by the
+/// passphrase its hypervisor hands it, as every test machine's does.
+const HOME_ON_A_POOL: &str = "pools:
+  - name: data
+    capacity: 2GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: ada
+        path: /home/ada
+vault:
+  unlock: hypervisor
+updates:
+  reachable_from: [lan]
+";
+
+/// The bounded fixture's last acknowledgement, which [`UNBACKED`] follows.
+const ROOT_ACKNOWLEDGED: &str =
+    "    because: the test logs in as root with the key its build made\n";
+
+/// The pool's data has no backup: acknowledged as the pooled fixture does,
+/// the test's disk thrown away with the test. The case takes its snapshots
+/// itself, by the backup's names, as the backup takes them where there is
+/// a hub.
+const UNBACKED: &str = "  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the test's disk is thrown away with the test
+";
+
+/// The moments of the two snapshots the case takes, as the backup names
+/// them (Q-454), oldest first.
+const MOMENTS: [&str; 2] = ["20261223T020000Z", "20261224T020000Z"];
+
+/// Where `ada` reads the snapshot of `moment` of her home.
+fn snapshot_of(moment: &str) -> String {
+    format!("/home/ada/.zfs/snapshot/atomos-{moment}")
+}
+
+/// The machine: the bounded fixture with `ada`'s desktop session, her home
+/// the dataset `data/ada` of its pool, built in `at` and started. Answers
+/// the machine, the port its SSH is reached at, `ada`'s key and root's.
+pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, PathBuf, PathBuf) {
+    let key = at.join("key");
+    let made = atomos_testkit::run::command("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "versions@test", "-f"])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no key was made");
+    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
+    let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        let keyed = edited(&fixture, EXAMPLE_KEY, public.trim());
+        format!(
+            "{}\ndesktop:\n  users: [ada]\n{HOME_ON_A_POOL}",
+            edited(
+                &keyed,
+                ROOT_ACKNOWLEDGED,
+                &format!("{ROOT_ACKNOWLEDGED}{UNBACKED}")
+            )
+        )
+    });
+    looked_up_by_nobody(at);
+    admitted(at.as_os_str());
+    signing_keys(&at.join("keys"));
+    built_with_its_desktop_answering(at, &configuration.display().to_string(), &[PASSPHRASE]);
+    its_raw_disk(at);
+    let own = vault_secret(at, "passphrase_bounded");
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            at,
+            &machine::Machine {
+                disks: vec![booted_from(&started_from(at))],
+                ports: vec![asked(at)],
+                credentials: vec![credential("atomos.vault", &own)],
+                ..its_hardware(at, network)
+            },
+        )
+    });
+    (machine, port, key, at.join("keys/ssh-root"))
+}
+
+/// Earlier versions of `ada`'s files, on the machine of
+/// [`a_desktop_whose_home_is_a_dataset`]: her files written, her home
+/// snapshotted as the backup names its snapshots, changed and snapshotted
+/// again -- in Files between the two, the file's one version opened from its
+/// context menu and restored beside it; each read back from the snapshot
+/// directory by her, with the time the first look and a later one take said
+/// for the record; and the boundaries broken.
+pub(crate) fn earlier_versions_of_a_person_s_files(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    // The dataset given to ada as a home a mount holds is given to its
+    // person at every start (`HOMES_OWNED`: hers, 0700). No rule of the
+    // image's does so for a dataset yet -- home datasets are M6.27's --
+    // so root does it here, and the case measures Files on the home that
+    // row is to make.
+    as_root(port, root, "chown ada: /home/ada && chmod 0700 /home/ada");
+    as_ada(
+        port,
+        key,
+        "mkdir -p ~/Kept ~/Closed && printf 'first\\n' > ~/Kept/report.txt && \
+         printf 'closed then\\n' > ~/Closed/secret.txt && chmod 000 ~/Closed/secret.txt",
+        "ada's files could not be written",
+    );
+    let snapshotted = |moment: &str| {
+        as_root(
+            port,
+            root,
+            &format!("zfs snapshot data/ada@atomos-{moment}"),
+        );
+    };
+    snapshotted(MOMENTS[0]);
+    // Saved as an editor saves, a new file in the old one's place; the
+    // secret opened to her since.
+    as_ada(
+        port,
+        key,
+        "printf 'second\\n' > ~/Kept/report.new && mv ~/Kept/report.new ~/Kept/report.txt && \
+         chmod 600 ~/Closed/secret.txt",
+        "ada's files could not be changed",
+    );
+    // Files first, in its app's unit as every app runs: the one version
+    // there is, restored beside the file.
+    restored_in_files(machine, port, key);
+    snapshotted(MOMENTS[1]);
+    as_ada(
+        port,
+        key,
+        "printf 'now\\n' > ~/Kept/report.txt",
+        "ada's file could not be saved",
+    );
+    // The measurement: the snapshot directory read by ada herself, the
+    // first look at the newer snapshot mounting it, the second finding it
+    // mounted.
+    let read = as_ada(
+        port,
+        key,
+        &format!(
+            "ls ~/.zfs/snapshot && for look in first again; do \
+               s=$(date +%s%N); cat {1}/Kept/report.txt; e=$(date +%s%N); \
+               echo \"$look look: $(( (e - s) / 1000 )) us\"; done && \
+             cat {0}/Kept/report.txt && findmnt -n -o SOURCE,FSTYPE,OPTIONS {1}",
+            snapshot_of(MOMENTS[0]),
+            snapshot_of(MOMENTS[1])
+        ),
+        "ada read no snapshot of her home",
+    );
+    println!("ada's snapshots, read by her:\n{read}");
+    let lines: Vec<&str> = read.lines().collect();
+    assert!(
+        lines.contains(&format!("atomos-{}", MOMENTS[0]).as_str())
+            && lines.contains(&format!("atomos-{}", MOMENTS[1]).as_str()),
+        "{read}"
+    );
+    assert_eq!(
+        lines.iter().filter(|line| **line == "second").count(),
+        2,
+        "{read}"
+    );
+    assert!(lines.contains(&"first"), "{read}");
+    // findmnt aligns its columns: the mount read by its fields.
+    let snapshot = format!("data/ada@atomos-{}", MOMENTS[1]);
+    assert!(
+        lines.iter().any(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            matches!(fields.as_slice(), [source, "zfs", options]
+                if *source == snapshot && options.split(',').any(|option| option == "ro"))
+        }),
+        "the snapshot is mounted read-only as the dataset's: {read}"
+    );
+    boundaries_hold(port, (key, root));
+    thinned_while_open(port, (key, root));
+}
+
+/// The breakers of the boundaries: what ada may not do with a snapshot,
+/// and what another account may not read of it.
+fn boundaries_hold(port: u16, (key, root): (&Path, &Path)) {
+    let written = as_ada(
+        port,
+        key,
+        &format!(
+            "touch {}/Kept/report.txt 2>&1 || true",
+            snapshot_of(MOMENTS[0])
+        ),
+        "the write into a snapshot",
+    );
+    assert!(written.contains("Read-only file system"), "{written}");
+    let then = as_ada(
+        port,
+        key,
+        &format!(
+            "cat ~/Closed/secret.txt && cat {}/Closed/secret.txt 2>&1 || true",
+            snapshot_of(MOMENTS[0])
+        ),
+        "the file that was not hers to read then",
+    );
+    assert!(
+        then.starts_with("closed then\n") && then.contains("Permission denied"),
+        "readable now, and not as it was kept: {then}"
+    );
+    let another = as_root(
+        port,
+        root,
+        &format!(
+            "runuser -u nobody -- cat {}/Kept/report.txt 2>&1 || true",
+            snapshot_of(MOMENTS[0])
+        ),
+    );
+    assert!(
+        another.contains("Permission denied"),
+        "another account read ada's snapshot: {another}"
+    );
+}
+
+/// In Files, by the keys a person presses: the folder `~/Kept` shown, its
+/// one file chosen, its context menu's "Earlier Versions…" by its access
+/// key; in the dialog the newest version has the focus, Tab moves into its
+/// buttons -- "Restore" first, without an access key, which each row would
+/// repeat -- and Return presses it; the version copied beside the file
+/// under a name of its own.
+fn restored_in_files(machine: &Machine, port: u16, key: &Path) {
+    const FILES: &str = "de.ts13.atomos.Files";
+    every_app_stopped(machine, port, key);
+    as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
+             'asa{{sv}}' 1 file:///home/ada/Kept 0",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(FILES)
+        ),
+        "Files was not asked to show the folder",
+    );
+    let _ = settled(machine, "Files over the folder");
+    let asked = Instant::now();
+    for keys in [
+        &["ctrl", "a"][..],
+        &["shift", "f10"],
+        &["e"],
+        &["tab"],
+        &["ret"],
+    ] {
+        machine
+            .press_together(keys)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let _ = settled(machine, &format!("after {keys:?}"));
+    }
+    let restored = as_ada_until(
+        port,
+        key,
+        "cat ~/Kept/'report (2).txt' 2>/dev/null || true",
+        "Files restored no version",
+        |said| said == "first\n",
+    );
+    println!(
+        "Files restored the version in {:.1} s: {restored:?}",
+        asked.elapsed().as_secs_f64()
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop app-{FILES}.service"),
+        "Files could not be stopped",
+    );
+}
+
+/// The decision table's "thinned while open": the snapshot open in a
+/// process is not destroyed -- ZFS finds it busy, and the backup's thinning
+/// keeps it until the next run -- and once closed it is.
+fn thinned_while_open(port: u16, (key, root): (&Path, &Path)) {
+    let dataset = format!("data/ada@atomos-{}", MOMENTS[1]);
+    let open = as_root(
+        port,
+        root,
+        &format!(
+            "exec 3< {}/Kept/report.txt && {{ zfs destroy {dataset} 2>&1; echo \"destroyed: $?\"; \
+             cat <&3; }}",
+            snapshot_of(MOMENTS[1])
+        ),
+    );
+    println!("the snapshot thinned while it is open: {open}");
+    assert!(
+        open.contains("destroyed: 1") && open.contains("busy") && open.ends_with("second\n"),
+        "{open}"
+    );
+    let closed = as_root(
+        port,
+        root,
+        &format!("zfs destroy {dataset} && echo destroyed"),
+    );
+    assert_eq!(closed, "destroyed\n");
+    let gone = as_ada(
+        port,
+        key,
+        "ls ~/.zfs/snapshot",
+        "ada's snapshots after the thinning",
+    );
+    assert_eq!(gone, format!("atomos-{}\n", MOMENTS[0]));
+}
