@@ -103,6 +103,9 @@ pub struct Window {
     /// The sidebar's section of drives, and how many places come before
     /// them.
     pub(super) drives: RefCell<Option<(atomos_desktop_kit::sidebar::SidebarSection, usize)>>,
+    /// How many readings of the mount table have ended, a table that could
+    /// not be read too.
+    pub(super) drives_read: Cell<u32>,
     /// The thumbnails its tabs ask for, made a few at a time.
     pub(super) thumbnails: Queue,
     /// The toast shown last.
@@ -146,6 +149,7 @@ impl Default for Window {
             connected: RefCell::default(),
             machine: OnceCell::default(),
             drives: RefCell::default(),
+            drives_read: Cell::default(),
             thumbnails: Queue::default(),
             toast: RefCell::default(),
             closed: RefCell::default(),
