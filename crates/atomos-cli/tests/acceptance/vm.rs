@@ -374,6 +374,7 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
             "{claim} was not answered:\n{round}"
         );
     }
+    super::booted::every_failure_read(round);
     assert!(
         !answers.iter().any(|line| line.starts_with("TESTD failed ")),
         "a claim failed once the pool was there:\n{round}"
