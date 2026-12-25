@@ -14,7 +14,8 @@
 use std::process::ExitCode;
 
 use atomos_bus::program;
-use atomos_journal::Priority;
+use atomos_journal::message::bus::BUS_STARTED_WRONGLY;
+use atomos_journal::{Journal, Priority};
 
 /// The status the broker ends with where it was started without its
 /// controller: `EX_USAGE` of sysexits(3).
@@ -34,10 +35,11 @@ fn main() -> ExitCode {
     let controller = match atomos_syscall::io::take_inherited(1) {
         Ok(mut handed) if handed.len() == 1 => handed.remove(0),
         _ => {
-            program::say(
-                &mut std::io::stderr(),
+            let journal: &mut dyn Journal = &mut std::io::stderr();
+            journal.say(
                 Priority::Error,
-                &format!(
+                &BUS_STARTED_WRONGLY,
+                format_args!(
                     "atomos-bus is started by its launcher, which hands it its controller at \
                      descriptor {}",
                     program::CONTROLLER
