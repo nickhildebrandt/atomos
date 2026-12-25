@@ -529,6 +529,33 @@ fn unsayable_user(service: &Service) -> Option<String> {
 
 /// What in a service's login session a unit file cannot say, if anything.
 fn unsayable_session(service: &Service) -> Option<String> {
+    if service.session.is_some() && service.console.is_some() {
+        return Some(
+            "a session's unit holds no console of its own: its console's holder is a unit \
+             beside it, which the module writes (decision 0293, rule 2)"
+                .to_owned(),
+        );
+    }
+    if let Some(console) = service.console
+        && service.user != User::Root(super::Root::ConsoleHolder)
+    {
+        return Some(format!(
+            "tty{console} is held by the holder of a compositor's session's console alone, a \
+             case of root's (decision 0293, rule 2)"
+        ));
+    }
+    if service.user == User::Root(super::Root::ConsoleHolder) && service.console.is_none() {
+        return Some(
+            "the holder of a console holds one: it is given the console it holds".to_owned(),
+        );
+    }
+    if let Some(console) = service.console
+        && !(1..=63).contains(&console)
+    {
+        return Some(format!(
+            "tty{console} is not a virtual console: they are numbered from 1 to 63"
+        ));
+    }
     if let Some(session) = &service.session {
         if service.user == User::Dynamic {
             return Some(

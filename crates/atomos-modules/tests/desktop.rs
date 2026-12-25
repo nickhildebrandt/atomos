@@ -275,10 +275,13 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "ProtectHome=yes\n",
         "SystemCallFilter=@system-service\n",
         "MemoryDenyWriteExecute=yes\n",
-        // Its devices from logind alone: a /dev of its own with the console
-        // and the render nodes in it, and no card or input device.
+        // Its devices from logind alone: a /dev of its own with the render
+        // nodes in it, and no console, card or input device.
         "PrivateDevices=yes\n",
-        "BindPaths=/dev/tty1\n",
+        // Its console is its holder's, which it lives no longer than
+        // (decision 0293, rule 2).
+        "TTYPath=/dev/tty1\n",
+        "BindsTo=atomos-desktop-console.service\n",
         // Its clients by its socket, and udev's word over netlink, in the
         // machine's own network namespace, where udev says it.
         "RestrictAddressFamilies=AF_NETLINK AF_UNIX\n",
@@ -302,11 +305,24 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "/dev/input",
         "Excepted from the baseline",
         "PrivateNetwork",
+        "StandardInput=",
+        "BindPaths=/dev/tty1",
         // Not set for every machine: the drawing unit's file says it.
         "GALLIUM_DRIVER",
         "GSK_RENDERER",
     ] {
         assert!(!unit.contains(absent), "{absent:?} in {unit}");
+    }
+    // The console's holder, root's, run by the init the image carries.
+    let holder = text(&image, "/etc/systemd/system/atomos-desktop-console.service");
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-init hold-the-console\n",
+        "StandardInput=tty-fail\n",
+        "StopPropagatedFrom=atomos-desktop.service\n",
+        "OnFailure=atomos-consoles.service\n",
+        "OOMScoreAdjust=-1000\n",
+    ] {
+        assert!(holder.contains(line), "{line:?} in {holder}");
     }
     assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-desktop.service"));
     let pam = text(&image, "/etc/pam.d/atomos-desktop");

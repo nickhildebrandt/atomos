@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The console the compositor holds, and the consoles it never switches
-//! (decision 0293, rule 2).
+//! The console the compositor is shown on, which it does not hold, and the
+//! consoles it never switches (decision 0293, rule 2).
 //!
-//! The session's unit hands the compositor its virtual console as its
-//! controlling terminal (`StandardInput=tty-fail`), and so the console is
-//! taken: the kernel gives a console to one session as its terminal, and
-//! no other process of the person can make it theirs -- logind makes the
-//! console the person's own file when the session takes control, and a
-//! console no session holds any process of theirs could open and take.
-//! But the kernel lets every process whose controlling terminal a console
-//! is switch the consoles (`VT_ACTIVATE`, `VT_SETACTIVATE`), and answer a
-//! switch logind waits on (`VT_RELDISP`), in front or behind: a session
-//! behind another could bring itself to the front, and with it whatever it
-//! wanted the person to see.
+//! The kernel gives a console to one session as its terminal, and lets
+//! every process whose controlling terminal a console is switch the
+//! consoles (`VT_ACTIVATE`, `VT_SETACTIVATE`), and answer a switch logind
+//! waits on (`VT_RELDISP`), in front or behind: a session behind another
+//! could bring itself to the front, and with it whatever it wanted the
+//! person to see. A console no session holds goes to the next leader of a
+//! session without one that opens it -- and logind makes the console the
+//! person's own file when the session takes control. So the console is
+//! never the compositor's: its end, which the person can bring about, and
+//! its giving the console up would leave the console to any process of
+//! the person's. The compositor's session's unit gives it no terminal, and
+//! the console is held for the session's life by a process of root's that
+//! leads a session of its own and holds the console's descriptor alone --
+//! `atomos-init hold-the-console`, its unit the session's unit is bound
+//! to.
 //!
-//! The compositor needs none of it. It asks logind for a switch
-//! (`SwitchTo`), which logind's policy decides, and logind itself holds the
-//! console's switching. So before anything else runs -- no thread, no
-//! client, no library that could be steered -- it puts itself under a
-//! seccomp filter that ends it at any `ioctl` of the console's own kind
-//! (`linux/vt.h`, requests 0x5600 to 0x56ff with no argument size encoded),
-//! for good: the kernel keeps a filter through every `fork` and `execve`,
-//! and nothing lifts it. Everything else runs as it did.
+//! The compositor needs no switch of its own either. It asks logind for a
+//! switch (`SwitchTo`), which logind's policy decides, and logind itself
+//! holds the console's switching. So on a device's screen, the console's,
+//! before anything else runs -- no thread, no client, no library that could
+//! be steered; its command line read, and nothing more -- it puts itself
+//! under a seccomp filter that ends it at any `ioctl` of the console's own
+//! kind (`linux/vt.h`, requests 0x5600 to 0x56ff with no argument size
+//! encoded), for good: the kernel keeps a filter through every `fork` and
+//! `execve`, and nothing lifts it. Everything else runs as it did. Where
+//! the filter cannot be put in place, the compositor does not serve. A
+//! headless screen has no console to guard, and the filter is not asked
+//! there.
 
 use atomos_syscall::seccomp::{
     AUDIT_ARCH_X86_64, Action, Instruction, SystemCall, Unknown, X32_SYSTEM_CALL_BIT,
@@ -83,7 +91,8 @@ pub fn filter(answer: Action) -> Result<[Instruction; 12], Error> {
 
 /// The calling thread, and every thread and process it makes from now on,
 /// put under [`filter`] with the process ended at a console's request: the
-/// first thing the compositor does, before it has a thread of its own.
+/// first thing the compositor does on a device's screen, before it has a
+/// thread of its own.
 ///
 /// # Errors
 ///
