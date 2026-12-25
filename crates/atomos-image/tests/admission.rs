@@ -8,8 +8,7 @@
 
 use std::path::Path;
 
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::certificate::Certificate;
 use atomos_image::admission::{self, Admitted, Refusal, SIGNERS, Unread};
 use atomos_image::signed_data::{Error, Signatory, Unvouched, Vouching};
 use atomos_testkit::secure_boot::{ANOTHER, DbKey, NEXT, PROJECT};
@@ -95,26 +94,22 @@ fn believing(keys: &[&DbKey]) -> Vouching {
 }
 
 /// A certificate of a P-384 key, which no firmware verifies a signature
-/// by, in PEM.
-fn of_an_ec_key() -> String {
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("an EC key");
-    certificate::issue(
-        &Request {
-            subject: "not RSA",
-            serial: Serial::Random,
-            from: 1_767_225_600,
-            until: 1_767_225_600 + 86_400,
-            role: Role::Leaf,
-            purpose: None,
-            names: &[],
-            permitted: None,
-        },
-        &key.public().expect("public"),
-        Issuer::Itself(&key),
-    )
-    .and_then(|certificate| certificate.pem())
-    .expect("issued")
-}
+/// by, in PEM: self-signed, `CN=not RSA`, a leaf whose key's use is a
+/// digital signature, valid from 2026-12-30 for ten years. Frozen, as no
+/// profile of `atomos-pki`'s issues one (decision 0346); its key was not
+/// kept.
+const OF_AN_EC_KEY: &str = "-----BEGIN CERTIFICATE-----\n\
+MIIBwzCCAUmgAwIBAgIUf1wxtGCNBFUqYzF1LR8di98l5SswCgYIKoZIzj0EAwMw\n\
+EjEQMA4GA1UEAwwHbm90IFJTQTAeFw0yNjEyMzAwMjM3MjNaFw0zNjEyMjcwMjM3\n\
+MjNaMBIxEDAOBgNVBAMMB25vdCBSU0EwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAASV\n\
+Qobni8TFjP4sCcu2ZWsdC8pUzsTDH1Lm/5mEjyS7lxe3AU7VKOcled0rR9FKBueZ\n\
+E9AetUgIrMy1l3kn3ZU6DqlGVblah2SX9XJjNSQ9WgY4e5PwoZh5Oi0o3TmbqWWj\n\
+YDBeMB0GA1UdDgQWBBSkhS7xmeQiHmWN4bcC0C63bXhS6jAfBgNVHSMEGDAWgBSk\n\
+hS7xmeQiHmWN4bcC0C63bXhS6jAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIH\n\
+gDAKBggqhkjOPQQDAwNoADBlAjA5sRc8d92K7nFKnIg6h3lYQKmPo/QIR8Mz+oWc\n\
+ms27rD21/aL05TyoBE33VucolR4CMQDPJ2yaw3GSgTZ+tWOv6A9ed+JsaJH+HVcQ\n\
+/zdKTRcbTuFPGDY1maB3p9QB5PVoMDI=\n\
+-----END CERTIFICATE-----\n";
 
 #[test]
 fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
@@ -260,7 +255,7 @@ fn several_certificates_are_believed_and_what_is_none_is_refused_by_name() {
     assert_eq!(unusable("not pem"), "the text holds no certificate in PEM");
     let broken = unusable("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n");
     assert!(broken.starts_with("not X.509 in PEM: "), "{broken}");
-    let refused = Vouching::read_pem(&of_an_ec_key()).expect_err("an EC certificate");
+    let refused = Vouching::read_pem(OF_AN_EC_KEY).expect_err("an EC certificate");
     assert_eq!(
         refused.to_string(),
         "secure boot: the db certificate: its key is no RSA key of 2048, 3072 or 4096 bits and \
