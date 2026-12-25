@@ -204,10 +204,13 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
 }
 
 /// The programs of atomos's own every image carries, which the prober
-/// takes as the test was given them: the init, and the time service
-/// (decision 0207).
-const EVERY_IMAGE_S: [&atomos_programs::Program; 2] =
-    [&atomos_programs::INIT, &atomos_programs::TIME];
+/// takes as the test was given them: the init, the time service (decision
+/// 0207) and the health watch (roadmap M7.16).
+const EVERY_IMAGE_S: [&atomos_programs::Program; 3] = [
+    &atomos_programs::INIT,
+    &atomos_programs::TIME,
+    &atomos_programs::NODE_HEALTH,
+];
 
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,

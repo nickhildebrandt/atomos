@@ -342,6 +342,20 @@ pub const NODE: Program = Program {
     profile: "release",
 };
 
+/// `atomos-node-health`, built by `crates/atomos-node-health`.
+pub const NODE_HEALTH: Program = Program {
+    name: "atomos-node-health",
+    package: "atomos-node-health",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-node-health",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: true,
+    profile: "release",
+};
+
 /// `atomos-notifications`, built by `crates/atomos-notifications`.
 pub const NOTIFICATIONS: Program = Program {
     name: "atomos-notifications",
@@ -690,6 +704,7 @@ pub const PROGRAMS: &[Program] = &[
     LOGIN,
     NETWORK_MANAGER,
     NODE,
+    NODE_HEALTH,
     NOTIFICATIONS,
     PICTURE_LOADER,
     POLKIT_AGENT,

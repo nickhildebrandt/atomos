@@ -113,6 +113,13 @@ crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code u
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(90)	a value the code under test adds or answers
+crates/atomos-node-health/src/kernel.rs	Duration::from_millis(1)	the period of the timer under test, which wakes the wait it is set for
+crates/atomos-node-health/tests/program.rs	Duration::from_mins(1)	the period the watch paces its timer with, a minute, which the test reads back
+crates/atomos-node-health/tests/program.rs	Duration::from_secs(180)	the watchdog's time the test's systemd names to the watch
+crates/atomos-node-health/tests/program.rs	Duration::from_secs(90)	half the watchdog's time, which the watch hands each wait and the test reads back
+crates/atomos-testd/src/woken.rs	Duration::from_secs(600)	the span the line asks for, which the test reads back as the pause the daemon takes
+crates/atomos-testkit/src/qemu/mod.rs	Duration::from_secs(1)	the span the line asks for, which the test reads back on the line told
+crates/atomos-cli/tests/qemu/woken.rs	Duration::from_mins(30)	the span of the machine's own time the measurement counts the watch's wakes over
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(32)	a value the code under test answers

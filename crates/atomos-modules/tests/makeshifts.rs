@@ -246,9 +246,9 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
             "{said}"
         );
     }
-    // The list admits the sensors' shell in their unit, and nowhere else.
+    // The list admits the raise's shell in its unit, and nowhere else.
     assert_eq!(
-        refusal_of(&Service::new("atomos-sensors", "The sensors").running(&shell)),
+        refusal_of(&Service::new("atomos-update-raise", "The raise").running(&shell)),
         None
     );
 }

@@ -336,6 +336,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-network-plan",
+ "atomos-node-health",
  "atomos-password-policy",
  "atomos-programs",
  "atomos-secret",
@@ -717,6 +718,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-network-pppoe",
  "atomos-node",
+ "atomos-node-health",
  "atomos-notifications",
  "atomos-ntp",
  "atomos-oci",
@@ -1155,6 +1157,19 @@ dependencies = [
  "thiserror",
  "ureq",
  "zstd",
+]
+
+[[package]]
+name = "atomos-node-health"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "thiserror",
 ]
 
 [[package]]

@@ -7,6 +7,9 @@
 
 use std::path::Path;
 
+/// Where the kernel says how full its connection table is, and how large.
+pub(crate) const NETFILTER: &str = "/proc/sys/net/netfilter";
+
 /// The connections the table holds, and the most it may.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Tracked {
