@@ -8,8 +8,9 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
-run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
 hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
     BUILD_SHARED_LIBS ON
     BROTLI_BUILD_TOOLS OFF
@@ -88,6 +89,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-openssl --without-gnutls --without-mbedtls --without-wolfssl --without-rustls --without-ca-bundle --without-ca-path --with-ca-fallback --with-nghttp2 --without-ngtcp2 --without-nghttp3 --without-quiche --with-libpsl --with-zlib --with-brotli --with-zstd --without-libidn2 --without-libssh2 --without-libssh --without-gssapi --without-libgsasl --disable-kerberos-auth --disable-negotiate-auth --disable-ldap --disable-ldaps --disable-dict --disable-file --disable-ftp --disable-gopher --disable-imap --disable-mqtt --disable-pop3 --disable-rtsp --disable-smtp --disable-telnet --disable-tftp --disable-websockets --disable-ipfs --enable-ipv6 --enable-threaded-resolver --disable-ares --enable-unix-sockets --enable-symbol-hiding --disable-docs --disable-manual --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define USE_OPENSSL 1
@@ -137,7 +139,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional USE_MANUAL false
     checked whether to build static libraries no
 run in /source: make
-run in /source: make test TFLAGS=-n
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcurl.so.4.8.0 0644
@@ -151,6 +152,7 @@ output development file /usr/share/aclocal/libcurl.m4 0644
 output development file /usr/bin/curl-config 0755
 output development file /usr/bin/wcurl 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make test TFLAGS=-n
 == expat 2.11.0 (R_2_11_0, autotools build, check: make check)
 switch --without-xmlwf -- configure.ac:211-215@R_2_11_0 -- row M24.18 -- held: conditional WITH_XMLWF false
 switch --without-examples -- configure.ac:217-221@R_2_11_0 -- row M24.18 -- held: conditional WITH_EXAMPLES false
@@ -169,6 +171,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --without-xmlwf --without-examples --with-tests --without-docbook --with-arc4random-buf --without-arc4random --without-getentropy --without-getrandom --without-sys-getrandom --without-dev-urandom --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional WITH_XMLWF false
@@ -183,7 +186,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define XML_DEV_URANDOM not defined
     checked whether to build static libraries no
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libexpat.so.1.14.0 0644
@@ -198,6 +200,7 @@ output development directory /usr/lib/cmake/expat-2.11.0
 output development file /usr/share/doc/expat/AUTHORS 0644
 output development file /usr/share/doc/expat/changelog 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == gmp 6.3.0 (gmp-6.3.0, autotools build, check: make check)
 switch --build=haswell-pc-linux-gnu -- doc/gmp.texi:663-679@gmp-6.3.0 configure.ac:1957-1962@gmp-6.3.0 configure.ac:281-282@gmp-6.3.0 -- decision 0301 -- held: define HAVE_HOST_CPU_haswell 1
 switch --disable-fat -- configure.ac:238-245@gmp-6.3.0 configure.ac:3233@gmp-6.3.0 -- decision 0301 -- held: define WANT_FAT_BINARY not defined
@@ -209,6 +212,7 @@ environment CXX=g++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --enable-option-checking=fatal --build=haswell-pc-linux-gnu --disable-fat --disable-cxx --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define HAVE_HOST_CPU_haswell 1
@@ -216,7 +220,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional WANT_CXX false
     checked whether to build static libraries no
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libgmp.so.10.5.0 0644
@@ -229,6 +232,7 @@ output development file /usr/share/info/gmp.info 0644 licence GFDL-1.3-or-later
 output development file /usr/share/info/gmp.info-1 0644 licence GFDL-1.3-or-later
 output development file /usr/share/info/gmp.info-2 0644 licence GFDL-1.3-or-later
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == jemalloc 5.4.0 (5.4.0, autotools build, check: make check)
 switch --disable-cxx -- configure.ac:315-324@5.4.0 configure.ac:379-381@5.4.0 -- decision D-20261223-0556-4 -- held: define JEMALLOC_ENABLE_CXX not defined
 switch --disable-prof -- configure.ac:1540-1550@5.4.0 configure.ac:1648-1653@5.4.0 -- decision D-20261223-0556-4 -- held: define JEMALLOC_PROF not defined
@@ -245,6 +249,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-cxx --disable-prof --disable-dss --disable-static --enable-libdl --enable-syscall --with-lg-page=12 --with-lg-hugepage=21 --with-lg-vaddr=48
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define JEMALLOC_ENABLE_CXX not defined
@@ -257,7 +262,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define LG_HUGEPAGE 21
     define LG_VADDR 48
 run in /source: make
-run in /source: make check
 run in /source: make install_include install_lib DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libjemalloc.so.2 0644
@@ -265,10 +269,12 @@ output development directory /usr/include/jemalloc
 output development link /usr/lib/libjemalloc.so -> libjemalloc.so.2
 output development file /usr/lib/pkgconfig/jemalloc.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == libbz2-rs 0.2.8 (v0.2.8, cargo build, check: none: the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
 environment SOURCE_DATE_EPOCH=1797362862
 environment CC=clang
 environment CXX=clang++
+environment PKG_CONFIG_LIBDIR=
 environment CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 environment CARGO_PROFILE_RELEASE_LTO=fat
 environment CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
@@ -299,6 +305,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 create /source/NEWS, empty, where the release has none
 run in /source: autoreconf --force --install --verbose
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static --without-python3 --disable-cap-audit --disable-deprecated
@@ -308,7 +315,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional BUILD_CAP_AUDIT false
     conditional BUILD_DEPRECATED false
 run in /source: make
-run in /source: make -C src check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcap-ng.so.0.0.0 0644 licence LGPL-2.1-or-later
@@ -328,6 +334,7 @@ output development file /usr/bin/filecap 0755 licence GPL-2.0-or-later
 output development directory /usr/share/bash-completion
 output development directory /usr/share/man
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make -C src check
 == libcap 2.78 (libcap-2.78, makefile build, check: make test, with the build's variables)
 switch SHARED=yes -- Make.Rules:115-118@libcap-2.78 libcap/Makefile:43-52,113-136,156-163@libcap-2.78 -- row M24.18 -- held: SHARED yes
 switch PTHREADS=no -- Make.Rules:125-148@libcap-2.78 libcap/Makefile:47-57,160-162,173-181@libcap-2.78 -- decision D-20261223-0556-4 -- held: PTHREADS no
@@ -338,6 +345,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --directory=libcap --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no into /effective/make-database
 hold /effective/make-database, GNU make's data base, to the switches asked, and keep what it took as /effective/switches:
@@ -347,7 +355,6 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     PTHREADS no
     USE_GPERF no
 run in /source: make --directory=libcap libcap.pc libcap.so CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no
-run in /source: make --directory=libcap test CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no
 run in /source: make --directory=libcap install-shared-cap CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcap.so.2.78 0644
@@ -356,6 +363,7 @@ output development link /usr/lib/libcap.so -> libcap.so.2
 output development file /usr/include/sys/capability.h 0644
 output development file /usr/lib/pkgconfig/libcap.pc 0644
 effective /effective/switches read from /effective/make-database, GNU make's data base
+check: run in /source: make --directory=libcap test CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no
 == libffi 3.8.3 (v3.8.3, autotools build, check: make check)
 switch --enable-exec-static-tramp -- configure.ac:404-423@v3.8.3 src/tramp.c:188-209@v3.8.3 -- row M24.18 -- held: define FFI_EXEC_STATIC_TRAMP 1
 switch --disable-docs -- configure.ac:345-349@v3.8.3 Makefile.am:11-19@v3.8.3 -- decision D-20261223-0309 -- held: conditional BUILD_DOCS false
@@ -367,6 +375,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-builddir --enable-exec-static-tramp --disable-docs --disable-static --enable-symvers
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define FFI_EXEC_STATIC_TRAMP 1
@@ -374,7 +383,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
     conditional LIBFFI_BUILD_VERSIONED_SHLIB_GNU true
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libffi.so.8.5.3 0644
@@ -389,6 +397,7 @@ output development file /usr/share/man/man3/ffi_call.3 0644
 output development file /usr/share/man/man3/ffi_prep_cif.3 0644
 output development file /usr/share/man/man3/ffi_prep_cif_var.3 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == libgcrypt 1.12.5 (libgcrypt-1.12.5, autotools build, check: make check)
 switch --disable-doc -- configure.ac:4568-4573@libgcrypt-1.12.5 -- decision D-20261223-0309 -- held: conditional BUILD_DOC false
 switch --enable-aesni-support -- configure.ac:622-628@libgcrypt-1.12.5 configure.ac:3597-3600@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AESNI_SUPPORT 1
@@ -408,6 +417,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-doc --enable-aesni-support --enable-shaext-support --enable-pclmul-support --enable-sse41-support --enable-avx-support --enable-avx2-support --enable-avx512-support --enable-gfni-support --enable-drng-support --enable-padlock-support --enable-jent-support
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional BUILD_DOC false
@@ -423,7 +433,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define ENABLE_PADLOCK_SUPPORT 1
     define ENABLE_JENT_SUPPORT 1
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libgcrypt.so.20.9.0 0644
@@ -437,6 +446,7 @@ output development file /usr/bin/dumpsexp 0755
 output development file /usr/bin/hmac256 0755
 output development file /usr/bin/mpicalc 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == libpsl 0.23.3 (0.23.3, meson build, check: meson test)
 switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
 switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src/meson.build:1-5,51@0.23.3 -- row M24.18 -- held: builtin true
@@ -448,6 +458,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=true
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     auto_features disabled
@@ -456,7 +467,6 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     docs false
     tests true
 run in /source: meson compile -C /build
-run in /build: meson test
 run in /source: meson install -C /build --no-rebuild --destdir /destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libpsl.so.5.3.8 0644 licence MIT AND BSD-3-Clause AND MPL-2.0
@@ -469,6 +479,7 @@ output development file /usr/bin/psl-make-dafsa 0755 licence BSD-3-Clause
 output development file /usr/share/man/man1/psl.1 0644
 output development file /usr/share/man/man1/psl-make-dafsa.1 0644
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
 == libseccomp 2.6.2 (v2.6.2, autotools build, check: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live)
 switch --disable-python -- configure.ac:111-124@v2.6.2 -- decision D-20261213-0000-4 -- held: conditional ENABLE_PYTHON false
 switch --disable-static -- configure.ac:59@v2.6.2 m4/ltoptions.m4:214-245@v2.6.2 -- row M24.18 -- held: checked whether to build static libraries no
@@ -478,12 +489,12 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-python --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional ENABLE_PYTHON false
     checked whether to build static libraries no
 run in /source: make
-run in /source: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libseccomp.so.2.6.2 0644
@@ -531,6 +542,7 @@ output development file /usr/share/man/man3/seccomp_syscall_resolve_num_arch.3 0
 output development file /usr/share/man/man3/seccomp_transaction_start.3 0644
 output development file /usr/share/man/man3/seccomp_version.3 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live
 == libtirpc 1.3.8 (libtirpc-1-3-8, autotools build, check: none: the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24))
 switch --disable-gssapi -- configure.ac:35-62@libtirpc-1-3-8 -- decision D-20261220-0000-39 -- held: conditional GSS false
 switch --disable-authdes -- configure.ac:64-70@libtirpc-1-3-8 src/Makefile.am:41-43@libtirpc-1-3-8 -- row M24.18 -- held: conditional AUTHDES false
@@ -544,6 +556,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-gssapi --disable-authdes --disable-rpcdb --enable-ipv6 --enable-symvers --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional GSS false
@@ -595,6 +608,7 @@ environment CXX=g++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-hashes=yescrypt --disable-obsolete-api --disable-xcrypt-compat-files --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     output hashes_enabled ,yescrypt,
@@ -602,7 +616,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional ENABLE_XCRYPT_COMPAT_FILES false
     checked whether to build static libraries no
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcrypt.so.2.0.0 0644
@@ -623,6 +636,7 @@ output development file /usr/share/man/man3/crypt_ra.3 0644
 output development file /usr/share/man/man3/crypt_rn.3 0644
 output development file /usr/share/man/man5/crypt.5 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == lz4 1.11.1 (v1.11.1, makefile build, check: make in tests test-lz4-essentials, with the build's variables)
 switch BUILD_SHARED=yes -- lib/Makefile:46,209-211,224-225,312-324@v1.11.1 lib/README.md:151@v1.11.1 -- row M24.18 -- held: BUILD_SHARED yes
 switch BUILD_STATIC=no -- lib/Makefile:47,153-157,177-179,296-311@v1.11.1 lib/README.md:152@v1.11.1 -- row M24.18 -- held: BUILD_STATIC no
@@ -633,6 +647,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --directory=lib --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1 into /effective/make-database
 hold /effective/make-database, GNU make's data base, to the switches asked, and keep what it took as /effective/switches:
@@ -642,7 +657,6 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     BUILD_STATIC no
     MULTITHREAD 1
 run in /source: make --directory=lib lib-release CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1
-run in /source: make --directory=tests test-lz4-essentials CC=clang CXX=clang++ BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1
 run in /source: make --directory=lib install CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1 DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/liblz4.so.1.11.1 0644
@@ -654,6 +668,7 @@ output development file /usr/include/lz4frame.h 0644
 output development file /usr/lib/pkgconfig/liblz4.pc 0644
 output development directory /usr/bin
 effective /effective/switches read from /effective/make-database, GNU make's data base
+check: run in /source: make --directory=tests test-lz4-essentials CC=clang CXX=clang++ BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1
 == mpfr 4.2.2 (mpfr-4.2.2, autotools build, check: make check)
 switch --enable-thread-safe -- configure.ac:206-214@mpfr-4.2.2 acinclude.m4:583-640@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_USE_THREAD_SAFE 1
 switch --disable-shared-cache -- configure.ac:216-225@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_WANT_SHARED_CACHE not defined
@@ -666,6 +681,7 @@ environment CXX=g++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-thread-safe --disable-shared-cache --disable-decimal-float --disable-float128 --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define MPFR_USE_THREAD_SAFE 1
@@ -674,7 +690,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define MPFR_WANT_FLOAT128 not defined
     checked whether to build static libraries no
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libmpfr.so.6.2.2 0644
@@ -687,6 +702,7 @@ output development file /usr/lib/libmpfr.la 0644
 output development file /usr/share/info/mpfr.info 0644 licence GFDL-1.3-or-later
 output development directory /usr/share/doc/mpfr
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == ncurses 6.6 (v6_6, autotools build, check: none: ncurses has no suite the shipped library runs: make check links ncurses/'s debug drivers, of which hardscroll and hashmap need a library configured --with-trace (tty/hardscroll.c:305-310), which adds 38 exports to libtinfow and 10 to libncursesw, and runs report_ctype against the uninstalled shared library without a library path (ncurses/Makefile.in:369-374); the header targets are one shell loop whose status is its last compile's (include/Makefile.in:166-175); test/'s programs are interactive)
 switch --with-shared -- configure.in:301-307@v6_6 -- row M24.18 -- held: checked if you want to build shared libraries yes
 switch --without-normal -- configure.in:309-315@v6_6 -- row M24.18 -- held: checked if you want to build static libraries no
@@ -710,6 +726,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 hold /source/configure to taking every option asked:
     --with-shared
     --with-normal
@@ -837,6 +854,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./Configure linux-x86_64 --prefix=/usr --libdir=/usr/lib --openssldir=/etc/ssl enable-ktls enable-ec_nistp_64_gcc_128 enable-tls1 enable-tls1_1 enable-legacy enable-md4 enable-des enable-rc4 enable-deprecated no-aria no-bf no-camellia no-cast no-comp no-docs no-ec2m no-engine no-gost no-idea no-mdc2 no-psk no-quic no-rc2 no-rc5 no-seed no-sm2 no-sm3 no-sm4 no-srp no-weak-ssl-ciphers no-whirlpool no-ssl3 no-ssl3-method no-dtls1 no-dtls1-method
 capture in /source: perl configdata.pm --options into /effective/configdata-options
 hold /effective/configdata-options, OpenSSL's configdata.pm --options, to the switches asked, and keep what it took as /effective/switches:
@@ -876,7 +894,6 @@ hold /effective/configdata-options, OpenSSL's configdata.pm --options, to the sw
     dtls1 disabled
     dtls1-method disabled
 run in /source: make
-run in /source: make test
 run in /source: make install_sw install_ssldirs DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/openssl 0755
@@ -891,6 +908,7 @@ output development file /usr/lib/pkgconfig/libcrypto.pc 0644
 output development file /usr/lib/pkgconfig/libssl.pc 0644
 output development file /usr/lib/pkgconfig/openssl.pc 0644
 effective /effective/switches read from /effective/configdata-options, OpenSSL's configdata.pm --options
+check: run in /source: make test
 == pcre2 10.50 (pcre2-10.50, cmake build, check: ctest --output-on-failure)
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:348@pcre2-10.50 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
 switch -DBUILD_STATIC_LIBS=OFF -- CMakeLists.txt:350@pcre2-10.50 -- row M24.18 -- held: BUILD_STATIC_LIBS OFF
@@ -908,8 +926,9 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
-run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_UNICODE=ON -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=ON -DPCRE2_SYMVERS=ON
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_UNICODE=ON -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=ON -DPCRE2_SYMVERS=ON
 hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
     BUILD_SHARED_LIBS ON
     BUILD_STATIC_LIBS OFF
@@ -922,7 +941,6 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     PCRE2_BUILD_TESTS ON
     PCRE2_SYMVERS ON
 run in /source: cmake --build /build
-run in /build: ctest --output-on-failure
 run in /source: cmake --install /build
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libpcre2-8.so.0.17.0 0644
@@ -1049,6 +1067,7 @@ output development file /usr/share/man/man3/pcre2_substring_number_from_name.3 0
 output development file /usr/share/man/man3/pcre2syntax.3 0644
 output development file /usr/share/man/man3/pcre2unicode.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+check: run in /build: ctest --output-on-failure
 == systemd 263 (v263, meson build, check: meson test)
 switch -Dmode=release -- meson_options.txt:12-13@v263 meson.build:58-59,647-652@v263 -- row M24.78 -- held: mode release
 switch -Dexperimental=disabled -- meson_options.txt:14-15@v263 meson.build:61-65@v263 -- row M24.78 -- held: experimental disabled
@@ -1153,6 +1172,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     auto_features disabled
@@ -1254,7 +1274,6 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     systemd-journal-gid 921
     systemd-resolve-uid 127
 run in /source: meson compile -C /build
-run in /build: meson test
 run in /source: meson install -C /build --no-rebuild --destdir /destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/bootctl 0755
@@ -1457,6 +1476,7 @@ output left out /usr/lib/systemd/systemd-nsresourcework
 output left out /usr/lib/systemd/system/systemd-nsresourced.service
 output left out /usr/lib/systemd/system/systemd-nsresourced.socket
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
 == util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
 switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261223-0251 -- held: conditional BUILD_MOUNT false
 switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
@@ -1486,6 +1506,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-all-programs --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --disable-libmount-udev-support --enable-libmount-mountfd-support --enable-widechar --without-selinux --without-audit --without-btrfs --without-econf --without-cryptsetup --disable-asciidoc --disable-poman --disable-bash-completion --disable-nls
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional BUILD_MOUNT false
@@ -1511,7 +1532,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional BUILD_BASH_COMPLETION false
     define ENABLE_NLS not defined
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libblkid.so.1.1.0 0644 licence LGPL-2.1-or-later
@@ -1540,6 +1560,7 @@ output development file /usr/lib/pkgconfig/mount.pc 0644
 output development file /usr/lib/pkgconfig/smartcols.pc 0644
 output development file /usr/lib/pkgconfig/uuid.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == xz 5.8.5 (v5.8.5, autotools build, check: make check)
 switch --disable-xz -- configure.ac:496-499@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_XZ false
 switch --disable-xzdec -- configure.ac:501-505@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_XZDEC false
@@ -1561,6 +1582,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-lzma-links --disable-scripts --disable-doc --disable-microlzma --enable-lzip-decoder --enable-threads --enable-symbol-versions --enable-clmul-crc --enable-nls --disable-static
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     conditional COND_XZ false
@@ -1578,7 +1600,6 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define ENABLE_NLS 1
     checked whether to build static libraries no
 run in /source: make
-run in /source: make check
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/liblzma.so.5.8.5 0644
@@ -1615,11 +1636,13 @@ output development link /usr/lib/liblzma.so -> liblzma.so.5.8.5
 output development file /usr/lib/pkgconfig/liblzma.pc 0644
 output development file /usr/lib/liblzma.la 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == zlib-rs 0.6.10 (v0.6.10, cargo build, check: none: the release's suite, test-libz-rs-sys, compares against C zlib-ng built through crates.io's libz-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
 switch gz -- libz-rs-sys-cdylib/Cargo.toml:41@v0.6.10 -- row M24.18 -- held: gz enabled
 environment SOURCE_DATE_EPOCH=1797362165
 environment CC=clang
 environment CXX=clang++
+environment PKG_CONFIG_LIBDIR=
 environment CARGO_PROFILE_RELEASE_OPT_LEVEL=3
 environment CARGO_PROFILE_RELEASE_LTO=fat
 environment CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
@@ -1654,6 +1677,7 @@ environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
 capture in /source: make --directory=lib --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1 into /effective/make-database
 hold /effective/make-database, GNU make's data base, to the switches asked, and keep what it took as /effective/switches:
@@ -1665,7 +1689,6 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     ZSTD_LIB_DECOMPRESSION 1
     ZSTD_LIB_DICTBUILDER 1
 run in /source: make --directory=lib libzstd-release libzstd.pc CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1
-run in /source: make --directory=tests check CC=clang CXX=clang++ ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1
 run in /source: make --directory=lib install-shared install-includes install-pc CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1 DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libzstd.so.1.6.0 0644
@@ -1676,3 +1699,4 @@ output development file /usr/include/zstd_errors.h 0644
 output development file /usr/include/zdict.h 0644
 output development file /usr/lib/pkgconfig/libzstd.pc 0644
 effective /effective/switches read from /effective/make-database, GNU make's data base
+check: run in /source: make --directory=tests check CC=clang CXX=clang++ ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1

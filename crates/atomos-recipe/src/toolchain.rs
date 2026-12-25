@@ -11,7 +11,7 @@
 //! the official LLVM release fetched finished (D-20261224-0014), and its
 //! passes, each a recipe of the line built in one of three places. Its
 //! [`Toolchain::key`] is made to be every other recipe's environment
-//! ([`super::Inputs::environment`]) once the build facility runs the passes
+//! ([`super::key::Environment`]) once the build facility runs the passes
 //! (M24.4) -- nothing takes it yet: a changed environment, compiler, pass,
 //! switch, source, baseline or profile is to rebuild the whole line, and
 //! nothing else.
@@ -57,13 +57,16 @@
 //! recipe names ([`super::system::LevelOption`]), and the sysroot's and the
 //! destination's passes take the line's compile line, as every recipe does.
 
+use atomos_cryptography::digest::Framed;
 use serde::Deserialize;
 
+use super::key::{self, Digest};
+use super::outputs::Outputs;
 use super::plan::{self, Machines, Placement, Plan, Step};
 use super::source::Source;
 use super::system::{Build, Switch, Targets, Unbuildable, Written};
 use super::value::{Citations, Name, Version, Word};
-use super::{Framed, Inputs, Line, Recipe, Refused};
+use super::{Line, Recipe, Refused};
 
 /// The machine the line's code runs on, by its GNU name: the toolchain's
 /// target, and the host of everything the sysroot's and the destination's
@@ -273,6 +276,19 @@ pub enum Unplanned {
         /// The pass's place in the order, from 1.
         pass: usize,
     },
+    /// A pass whose recipe declares inputs: a pass is built from the
+    /// passes before it and the environment, and the toolchain's key holds
+    /// no input's artefact.
+    #[error(
+        "pass {pass} builds {recipe}, which declares inputs: a pass is built from the passes \
+         before it, never from another recipe's artefact"
+    )]
+    Inputs {
+        /// The pass's place in the order, from 1.
+        pass: usize,
+        /// The recipe named.
+        recipe: String,
+    },
     /// A switch of the pass that its recipe's build does not take.
     #[error("pass {pass} has a switch its recipe's build does not take")]
     Switch {
@@ -321,7 +337,8 @@ impl Toolchain {
     /// # Errors
     ///
     /// [`Unplanned`], for the first pass that names no recipe of `recipes`,
-    /// one of a kind no pass builds, or one without its reason; a
+    /// one of a kind no pass builds, one whose recipe declares inputs, or
+    /// one without its reason; a
     /// requirement of a recipe no pass builds or of a package the
     /// environment lacks; or when none builds into the destination.
     pub fn passes<'a>(&'a self, recipes: &'a [Recipe]) -> Result<Vec<Planned<'a>>, Unplanned> {
@@ -340,6 +357,12 @@ impl Toolchain {
                     pass: number,
                     recipe: recipe.name.to_string(),
                     build: recipe.build.kind(),
+                });
+            }
+            if recipe.inputs.iter().next().is_some() {
+                return Err(Unplanned::Inputs {
+                    pass: number,
+                    recipe: recipe.name.to_string(),
                 });
             }
             // The kernel's headers are installed, never configured or made:
@@ -425,14 +448,19 @@ impl Toolchain {
     }
 
     /// The toolchain's key: what every other recipe of the line is to be
-    /// built with ([`super::Inputs::environment`]) once the build facility
-    /// runs the passes (M24.4); nothing calls it yet. It is made of the key of the
+    /// built with ([`super::key::Environment`]) once the build facility
+    /// runs the passes (M24.4); nothing calls it yet. It is made of the
     /// Debian environment its packages are laid in (`environment`, the
-    /// bootstrapper's), the compiler's pin, the sysroot's links, every
-    /// pass's recipe and place, plan and recipe key -- every source and
-    /// switch, the baseline and the profile -- the proof, and the engine's
-    /// `epoch`; and nothing that does not make its bytes: no pass's reason,
-    /// no requirement's citation.
+    /// bootstrapper's: its output digest and its description's), the
+    /// compiler's pin, the sysroot's links, every pass's recipe and place,
+    /// its plan's build ([`Plan::build_text`]) and check, and the `source`
+    /// part of its recipe's key ([`super::key`]) -- every source and switch
+    /// -- the `line` part once, the baseline and the profile, the proof, and
+    /// the `protocol`, the epoch of the code that carries a plan out; and
+    /// nothing that does not make its bytes: no pass's reason, no
+    /// requirement's citation, no output's owner or licence. A pass's
+    /// recipe is keyed by these parts and not by its whole key, which names
+    /// the compilers the line is built with: the toolchain makes them.
     ///
     /// # Errors
     ///
@@ -441,24 +469,29 @@ impl Toolchain {
         &self,
         recipes: &[Recipe],
         line: &Line,
-        (environment, epoch): (&[u8; 32], &[u8]),
+        (environment, protocol): (&key::Environment, &Digest),
     ) -> Result<[u8; 32], Unplanned> {
         let passes = self.passes(recipes)?;
         let mut framed = Framed::new("atomos toolchain");
         framed
-            .field(environment)
+            .field(&environment.output)
+            .field(&environment.description)
             .field(self.compiler.name.as_str().as_bytes());
         self.compiler.source.pin.keyed(&mut framed);
         framed.field(sysroot().to_string().as_bytes());
-        let inputs = Inputs { environment, epoch };
         for (planned, plan) in passes.iter().zip(placed(&passes, line)) {
+            let checked = plan.check_text();
             framed
                 .field(planned.recipe.name.as_str().as_bytes())
                 .field(planned.pass.place.word().as_bytes())
-                .field(plan.to_string().as_bytes())
-                .field(&planned.recipe.keyed(line, inputs, &plan));
+                .field(plan.build_text().as_bytes())
+                .field(checked.as_bytes())
+                .field(&key::source(planned.recipe).digest);
         }
-        framed.field(probed().to_string().as_bytes()).field(epoch);
+        framed
+            .field(&key::line_part(line).digest)
+            .field(probed().to_string().as_bytes())
+            .field(protocol);
         Ok(framed.finish())
     }
 }
@@ -523,8 +556,9 @@ fn sysroot() -> Plan {
     Plan {
         environment: Vec::new(),
         steps: linked(&SYSROOT_LINKS).collect(),
-        outputs: Vec::new(),
+        outputs: Outputs::default(),
         effective: None,
+        check: Vec::new(),
     }
 }
 
@@ -586,8 +620,9 @@ fn probed() -> Plan {
     Plan {
         environment: vec![("PATH".to_owned(), PATH.to_owned())],
         steps,
-        outputs: Vec::new(),
+        outputs: Outputs::default(),
         effective: None,
+        check: Vec::new(),
     }
 }
 
@@ -685,6 +720,30 @@ mod tests {
             atomos_error::said(&symbol).contains("the build's record is unread"),
             "{}",
             atomos_error::said(&symbol)
+        );
+        // A pass's recipe with an input, which the toolchain's key would
+        // not hold.
+        let mut inputs = recipes.clone();
+        let binutils = inputs
+            .iter()
+            .position(|recipe| recipe.name.as_str() == "binutils")
+            .expect("binutils");
+        let text = format!(
+            "{}inputs:\n  - link: zlib-rs\n    verified_in: [configure.ac:1]\n",
+            include_str!("../data/recipes/binutils.yaml")
+        );
+        inputs[binutils] = crate::read("binutils", &text).expect("binutils with an input");
+        let fed = toolchain(LINE)
+            .passes(&inputs)
+            .expect_err("a pass with an input");
+        assert!(
+            matches!(&fed, Unplanned::Inputs { recipe, .. } if recipe == "binutils"),
+            "{fed:?}"
+        );
+        assert!(
+            atomos_error::said(&fed).contains("which declares inputs"),
+            "{}",
+            atomos_error::said(&fed)
         );
         let unshipped = refused(LINE.replace("place: destination", "place: sysroot"));
         assert_eq!(unshipped, Unplanned::NothingShipped);

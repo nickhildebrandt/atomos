@@ -26,9 +26,15 @@
 //!   would fail the one it is there to remove. The store's entries are
 //!   written down beside it.
 //! - **`recipes held`**, at the stage's end, holds the store to what was
-//!   written down: an entry more is a recipe a test built itself, which the
-//!   warming missed -- a configuration whose recipe no example's reaches --
-//!   and fails the stage, named.
+//!   written down: an entry more is a recipe something kept there that was
+//!   not this job.
+//!
+//! The job alone keeps: each test's cache holds the flag that its recipes
+//! are served only (`atomos_engine::store::RECIPES_SERVED_ONLY`, laid by
+//! the acceptance tests' `shared_with_every_test`), so that a recipe the
+//! warming missed -- a configuration whose recipe no example's reaches --
+//! fails the test that asked at once, by its key, and is never built there.
+//! The caches this job builds in hold no such flag.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
