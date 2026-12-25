@@ -114,6 +114,19 @@ table inet atomos {
 		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local limit name "handshakes.home.tcp80" notrack
 	}
 
+	chain early_output {
+		# What this machine sends, before the connection tracker looks at it.
+		type filter hook output priority raw; policy accept;
+		# The SYN proxy's own answer, a SYN-ACK without a window, which
+		# no listener sends: kept from the tracker as the SYN it answers
+		# was. Tracked, it meets the entry a client's earlier connection
+		# from the same port left, closed and still remembered, which
+		# shifts its sequence number and timestamp by that connection's
+		# offsets: the cookie the client answers is no longer the
+		# proxy's, and the client is never handed on (measurement 0354).
+		meta nfproto ipv4 tcp sport 80 tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0 notrack
+	}
+
 	chain input {
 		type filter hook input priority filter; policy drop;
 

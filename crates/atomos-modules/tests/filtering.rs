@@ -7,10 +7,13 @@
 //! The ruleset's text is held here, and what a packet meets in it is asked
 //! of nftables and the kernel themselves, in network namespaces of a user
 //! namespace of the test's own: a flood of forged SYNs, a forged source, a
-//! bogon, a fragment, an idle translated connection, and a connection from
-//! afar by a second way out ([`behaviour`]).
+//! bogon, a fragment, an idle translated connection, a connection from
+//! afar by a second way out, and a client connecting again from its port
+//! ([`behaviour`]).
 
 mod common;
+
+use std::collections::BTreeSet;
 
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -903,6 +906,11 @@ fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
     assert_eq!(limit(&written, PUBLIC_PORT).1, DEFAULT_BURST, "{written}");
 }
 
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-215. Technique: scenario, under
+/// load -- a flood of forged SYNs over the port's threshold, and a client
+/// connecting through it. Oracle: the kernel's own: the answers on the
+/// wire, the tracker's count, the router's record of what met each SYN and
+/// what reached the server on the loopback, and the SYN proxy's counters.
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
@@ -926,6 +934,14 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
         "synack: flags 0x12 window 0 scale 7"
     );
     assert!(said.contains("connected: 10 of 10"), "{said}");
+    // Every connection the proxy alone answered reached the server over the
+    // loopback, and no answer to a cookie was refused: a client the proxy
+    // answered and never handed on would probe the window it was given,
+    // none, for as long as it lives (measurement 0354, section 5).
+    assert_eq!(counter(&said, "cookie_invalid"), 0, "{said}");
+    let proxied = proxied(&said);
+    assert!(!proxied.is_empty(), "{said}");
+    assert!(proxied.is_subset(&observed(&said, "handed")), "{said}");
     let tracked: u32 = said
         .lines()
         .find_map(|line| line.strip_prefix("tracked: "))
@@ -946,13 +962,15 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
 
     // Without the proxy -- the port accepted as any other -- the server
     // answers itself, with its window, at the scale the proxy announces; and
-    // every forged SYN is an entry.
+    // every forged SYN is an entry. Its flood is calmed once its count is
+    // out (`tracked`): the kernel's one hash of every namespace's entries
+    // holds the runs beside it too.
     let plain = without(&written, "notrack").replace(
         "fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 \
          timestamp sack-perm",
         "accept",
     );
-    let plain = flooded_behaviour(&image, &plain, "synproxy", Threshold::Absent);
+    let plain = flooded_behaviour(&image, &plain, "tracked", Threshold::Absent);
     assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
     assert!(!plain.contains(" window 0 "), "{plain}");
     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
@@ -967,6 +985,182 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
         .and_then(|count| count.trim().parse().ok())
         .unwrap_or_else(|| panic!("{plain}"));
     assert!(tracked > 25_000, "{tracked}:\n{plain}");
+}
+
+/// The SYN proxy's counter `name`, as `packets.py counters` said it in
+/// `said`.
+fn counter(said: &str, name: &str) -> u64 {
+    said.lines()
+        .find_map(|line| line.strip_prefix("synproxy: "))
+        .and_then(|counters| {
+            let words: Vec<&str> = counters.split(' ').collect();
+            words
+                .chunks(2)
+                .find(|pair| pair[0] == name)
+                .and_then(|pair| pair.get(1)?.parse().ok())
+        })
+        .unwrap_or_else(|| panic!("no {name} in:\n{said}"))
+}
+
+/// The source ports of the flood's record's set `name`, as `packets.py
+/// observed` said them in `said`.
+fn observed(said: &str, name: &str) -> BTreeSet<u16> {
+    let prefix = format!("observed {name}:");
+    let ports = said
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
+        .unwrap_or_else(|| panic!("no {name} in:\n{said}"));
+    ports
+        .split_whitespace()
+        .map(|port| {
+            port.parse()
+                .unwrap_or_else(|_| panic!("{name} holds {port:?}, no port, in:\n{said}"))
+        })
+        .collect()
+}
+
+/// The first port the kernel picks for a connection of its own
+/// (`ip_local_port_range`): the client's connections from it on, the
+/// flood's probes below it (`packets.py flood`).
+const KERNEL_S_PORTS: u16 = 32_768;
+
+/// The client's connections whose every SYN the threshold kept from the
+/// tracker -- those the SYN proxy alone answered -- by their source ports,
+/// as the flood's record in `said` holds them.
+fn proxied(said: &str) -> BTreeSet<u16> {
+    let tracked = observed(said, "tracked");
+    observed(said, "untracked")
+        .into_iter()
+        .filter(|port| *port >= KERNEL_S_PORTS && !tracked.contains(port))
+        .collect()
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: equivalence classes of the
+/// record's ports -- a probe's, a connection kept from the tracker, one
+/// tracked, one sent twice and judged apart, an empty set. Oracle:
+/// specification (`packets.py`'s `counters` and `observed` lines).
+#[test]
+fn the_fixture_s_counters_and_record_are_read_as_it_says_them() {
+    let said = "connected: 10 of 10\nsynproxy: cookie_invalid 3 cookie_valid 9 cookie_retrans \
+                0\nobserved untracked: 20001 40000 40001 40002\nobserved tracked: 40001 \
+                40003\nobserved handed: \n";
+    assert_eq!(counter(said, "cookie_invalid"), 3);
+    assert_eq!(counter(said, "cookie_valid"), 9);
+    assert_eq!(counter(said, "cookie_retrans"), 0);
+    assert_eq!(observed(said, "handed"), BTreeSet::new());
+    assert_eq!(proxied(said), BTreeSet::from([40_000, 40_002]));
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: error guessing -- a counter not
+/// said. Oracle: specification (the reader refuses what the fixture did not
+/// say).
+#[test]
+#[should_panic(expected = "no cookie_invalid in")]
+fn a_counter_the_fixture_did_not_say_is_refused() {
+    counter("connected: 10 of 10\n", "cookie_invalid");
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: error guessing -- a set the
+/// fixture did not say. Oracle: specification (the reader refuses what
+/// the fixture did not say, as such).
+#[test]
+#[should_panic(expected = "no handed in")]
+fn a_record_the_fixture_did_not_say_is_refused() {
+    observed("observed tracked: 40000\n", "handed");
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: error guessing -- a set said
+/// with a word that is no port. Oracle: specification (the reader names
+/// the word it cannot read as a port).
+#[test]
+#[should_panic(expected = "handed holds \"some\", no port")]
+fn a_record_of_a_word_that_is_no_port_is_refused_naming_it() {
+    observed("observed handed: 40000 some\n", "handed");
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: partition -- one proxied port,
+/// two, and one port proxied on two ways out. Oracle: specification (the
+/// kernel's SYN proxy answers a SYN with a SYN-ACK of no window,
+/// `synproxy_send_client_synack`, which a listener never sends).
+#[test]
+fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
+    let two = PUBLIC.replace("speaks: [http/8080]", "speaks: [http/8080, https/8443]");
+    let (project, both_ways) = two_ways_out();
+    for (project, source, ports) in [
+        (PROJECT, PUBLIC, &[8080][..]),
+        (PROJECT, two.as_str(), &[8080, 8443][..]),
+        (project.as_str(), both_ways.as_str(), &[8080][..]),
+    ] {
+        let written = rules(&image_of(project, source));
+        let early_output = written
+            .split_once("\tchain early_output {\n")
+            .and_then(|(_, rest)| rest.split_once("\n\t}\n"))
+            .map_or_else(
+                || panic!("no early_output in:\n{written}"),
+                |(chain, _)| chain,
+            );
+        assert!(
+            early_output.contains("type filter hook output priority raw; policy accept;"),
+            "{early_output}"
+        );
+        let answers: Vec<&str> = early_output
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#') && line.contains("tcp sport"))
+            .collect();
+        let wanted: Vec<String> = ports
+            .iter()
+            .map(|port| {
+                format!(
+                    "meta nfproto ipv4 tcp sport {port} tcp flags & (fin|syn|rst|ack) == syn|ack \
+                     tcp window 0 notrack"
+                )
+            })
+            .collect();
+        assert_eq!(answers, wanted, "{written}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: scenario, and fault injection --
+/// the cause put back. Oracle: the kernel's own: the connections a client
+/// makes through the ruleset, and the SYN proxy's counters.
+///
+/// A client whose server closes first keeps no `TIME_WAIT`, and may connect
+/// from the same port again while the tracker still remembers its first
+/// connection, closed. Every SYN proxied, as under a flood: both are handed
+/// on. With the proxy's answer tracked, as the kernel leaves it, the second
+/// answer meets the first's entry, which shifts its sequence number and
+/// timestamp by the first connection's offsets: the cookie the client
+/// answers is no longer the proxy's, and the client, connected, is never
+/// handed on (measurement 0354, section 5).
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_client_that_connects_again_from_its_port_is_handed_on_both_times() {
+    let image = public(PUBLIC);
+    let always = rules(&image).replace(
+        " limit name \"handshakes.uplink.tcp8080\" notrack",
+        " notrack",
+    );
+    let said = behaviour(&image, &always, "again", &[]);
+    assert!(
+        said.contains("again: first greeted, second greeted"),
+        "{said}"
+    );
+    assert_eq!(counter(&said, "cookie_valid"), 2, "{said}");
+    assert_eq!(counter(&said, "cookie_invalid"), 0, "{said}");
+
+    let tracked = without(&always, "tcp window 0");
+    assert_ne!(tracked, always);
+    // The second client takes the shifted answer and is connected, and no
+    // SYN goes to the server for it; whether its ACK reaches the cookie
+    // check, and is counted refused, varies with the earlier entry's state
+    // (measurement 0354, section 5).
+    let broken = behaviour(&image, &tracked, "again", &[]);
+    assert!(
+        broken.contains("again: first greeted, second connected, not greeted"),
+        "{broken}"
+    );
+    assert_eq!(counter(&broken, "cookie_valid"), 1, "{broken}");
 }
 
 #[test]

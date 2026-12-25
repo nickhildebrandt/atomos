@@ -485,6 +485,7 @@ All of it is derived; there is no field.
 | `chain early`, `prerouting` at `raw` (-300), every machine | The loopback accepted; martian sources dropped; `0.0.0.0/8` but to the limited broadcast or local multicast; seven TCP flag combinations no stack sends -- none at all, SYN with FIN or RST, FIN with RST, and FIN, PSH or URG without ACK | The tracker would look each one up only to call it invalid |
 | `chain early`, every machine | `fib saddr . mark . iif oif missing drop`: strict reverse-path filtering; on a `WireGuard` tunnel loose, `fib saddr oif missing`. The unspecified source the kernel's lookup lets by itself. Where there are several ways out, what arrives by one is first marked with that one's routing table, `meta mark set iifname map { ... }`, and the mark taken off after the check: the lookup of a sender on the internet asks the table of the way out the packet came by, not the first's | A client cannot make this machine answer into another network, nor an internet sender pass as an inside one, nor a sender on the internet be refused by the second way out while the first is up. The kernel's own `rp_filter` is off ([`hardening`](hardening.md#hardening)): it would look every forwarded packet's route up a second time |
 | `chain early`, a network the internet reaches into | A SYN, `tcp flags & (fin\|syn\|rst\|ack) == syn`, to each TCP opening there, for an address of the network it came in on (`fib daddr . iif type local`), `limit name "handshakes.<network>.tcp<port>" notrack` -- a limit of its own per opening | The SYN proxy's first half, under pressure alone. The limits are a file the ruleset includes, `/etc/atomos/handshakes.nft`, which `atomos-connection-table` writes at every start for the table it sizes, before the ruleset loads: a sixteenth of the table over 120 s over the machine's proxied openings -- 68 a second for one on the least table, 349 on a router of 4 GiB -- so that a flood below every threshold holds no more of it than one client's forwarded connections may, for `syn_sent`'s two minutes at the longest. The image carries the least table's, should the unit not work the size out. Below it a SYN is tracked, the service answers it itself, and the client keeps every option it offered -- where the proxy would drop window scaling, SACK and ECN from a client that sends no timestamp, Windows' default. **The ceiling:** a public service that takes more SYNs a second than its threshold honestly is answered by the proxy for as long as it does, its clients without timestamps without window scaling and SACK |
+| `chain early_output`, a network the internet reaches into | `meta nfproto ipv4 tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack` on each TCP opening the SYN proxy answers | The proxy's own answer, kept from the tracker as the SYN it answers was. The kernel sends it with no entry -- the SYN was untracked -- so the tracker would look it up afresh, and a client connecting again from the port of a connection it remembers, closed, finds that entry: its sequence number and timestamp shifted by the earlier connection's offsets, the cookie the client answers is no longer the proxy's, and the client is never handed on (measurement 0354, section 5). The window tells it apart: a listener's SYN-ACK announces one, the proxy's none (`synproxy_send_client_synack`), so the service's own answers below the threshold stay tracked. **What it cannot mend:** under a flood, a client the proxy answered still hangs for good when one packet after its cookie is lost -- its handshake ACK on the way, or the proxy's SYN to the server -- if its MSS is 1460, as most clients' is: the kernel checks its later probes' cookie one below the SYN's sequence number, which never passes. Only the kernel can mend that; until it does, about one answered client in two hundred hangs during an attack on a path that loses 0.5 % |
 | `chain early`, a network the internet reaches into | `udp dport <port> fib daddr . iif type local notrack` on each `WireGuard` port there, an access's or a link's; and in `early_output`, `oifname "<network>" udp sport <port> notrack` | A forged datagram is no entry of the table, where each would be one, unreplied. Its guard is `WireGuard`'s own: a handshake costs a sender a cookie once the device is under load, and every sender's handshakes are limited (`wg_ratelimiter`); the ruleset's ceiling counts new connections, which an untracked packet never is, so none is written there |
 | `chain translation`, `postrouting` at `srcnat`, a machine that translates | `oifname { <ways out> } ct timeout set "translated"`, before each `masquerade` | The idle timeout of a translated connection, [above](#hardening). After the tracker, not in `early`: a timeout object binds only to an entry the tracker has made and not yet confirmed, and a rule before it matches and sets nothing -- the oracle `only_a_translated_connection_is_forgotten_idle_in_hours` found it so. A `nat` chain sees each new connection once, forwarded or the machine's own |
 | `chain ways_out`, `output` at `mangle`, `type route`, several ways out | `ip saddr @own.<way out> meta mark set <table>`, the set learnt in `input` from what arrives by the way out asking for an address of the machine's (`update @own.<way out> { ip daddr }`, kept five days) | What this machine sends from its address on one way out leaves by that one, whichever is first: an answer by the way its question came -- the SYN proxy's, the kernel's own and an untracked one alike, as each carries the address. The mark is the way out's table, whose rules ask it ([networks](networks.md)); the address is learnt rather than written, as a way out handed one may be handed another |
@@ -758,18 +759,22 @@ network namespaces of a user namespace of the test's own
 its rules by the same run without them: a SYN under no flood is answered
 by the listener itself, at the scale the proxy announces; 30,000 SYNs from
 forged sources leave fewer than a thousand entries in the table -- what
-passes below the threshold -- while a client connects ten times in ten, and
-the proxy's SYN-ACK offers no window at the server's own scale -- without
-the proxy, every forged SYN is an entry; a client that sends no timestamp
-agrees window scaling and SACK under no flood and neither under one, and
-under no flood too where the proxy answers always; a client's
-question as another network's address is never answered there; a bogon's
-connection is refused at a public address and taken where the router's own
-address is special-purpose; a fragment for the router is dropped and one
-through it is not, and flags no stack sends are counted; a client without
-an address still asks for one; and a connection from afar, by a second way
-out whose provider's router forwards it, is answered while the first way
-out is up, and not without either mark.
+passes below the threshold -- while a client connects ten times in ten,
+every connection the proxy alone answered reaches the server over the
+loopback and no answer to a cookie is refused, and the proxy's SYN-ACK
+offers no window at the server's own scale -- without the proxy, every
+forged SYN is an entry; a client that connects again from its port, its
+earlier connection still remembered, is handed on both times, and not once
+the proxy's answer is tracked (measurement 0354, section 5); a client that
+sends no timestamp agrees window scaling and SACK under no flood and
+neither under one, and under no flood too where the proxy answers always; a
+client's question as another network's address is never answered there; a
+bogon's connection is refused at a public address and taken where the
+router's own address is special-purpose; a fragment for the router is
+dropped and one through it is not, and flags no stack sends are counted; a
+client without an address still asks for one; and a connection from afar,
+by a second way out whose provider's router forwards it, is answered while
+the first way out is up, and not without either mark.
 
 The router's namespace runs under the per-interface settings the image
 applies at its start -- its `/etc/sysctl.d`, the ARP filter of
