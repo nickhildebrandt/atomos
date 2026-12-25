@@ -8,10 +8,21 @@
 //!
 //! A filter is made of the instructions [`Instruction`] makes -- loads of a
 //! byte, a half-word or a word of the packet at a fixed offset or past an
-//! IPv4 header's length, a mask, jumps on constants, and the answers
-//! [`Instruction::accept`] and [`Instruction::reject`] -- and of no other:
-//! no load of the kernel's ancillary data, no scratch memory, no
-//! arithmetic that can divide by nought. A [`Filter`] is a program of them
+//! IPv4 header's length, a mask, a remainder by a constant that is never
+//! nought, jumps on constants, and the answers [`Instruction::accept`],
+//! [`Instruction::reject`], [`Instruction::answer`] and
+//! [`Instruction::answer_accumulator`] -- and of no other: no load of the
+//! kernel's ancillary data, no scratch memory, no arithmetic that can
+//! divide by nought.
+//!
+//! The same program may instead choose the socket of an `SO_REUSEPORT`
+//! group a datagram is handed to ([`attach_to_reuseport_group`],
+//! `SO_ATTACH_REUSEPORT_CBPF`, socket(7)): there its answer is the
+//! socket's place in the group, counted from nought in the order the
+//! sockets were bound, and an answer past the last place leaves the choice
+//! to the kernel's hash of the datagram's addresses and ports. Such a
+//! program reads the datagram from its UDP payload on, and needs no
+//! privilege. A [`Filter`] is a program of them
 //! the kernel takes: [`Filter::new`] refuses, as the kernel's
 //! `bpf_check_classic` would, one that is empty, longer than 4,096
 //! instructions, jumps past its end or ends without an answer.
@@ -22,6 +33,7 @@
 //! relies on, since a socket's filter is what its owner chose, not what a
 //! later holder of the descriptor wants.
 
+use std::num::NonZeroU32;
 use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
@@ -70,8 +82,12 @@ const JUMP_IF_GREATER: u16 = 0x25;
 const JUMP_IF_AT_LEAST: u16 = 0x35;
 /// `BPF_JMP | BPF_JSET | BPF_K`.
 const JUMP_IF_ANY_SET: u16 = 0x45;
+/// `BPF_ALU | BPF_MOD | BPF_K`: the accumulator's remainder by a constant.
+const MODULO: u16 = 0x94;
 /// `BPF_RET | BPF_K`: a constant answered, the bytes of the packet kept.
 const RETURN: u16 = 0x06;
+/// `BPF_RET | BPF_A`: the accumulator answered.
+const RETURN_ACCUMULATOR: u16 = 0x16;
 
 /// What [`Instruction::accept`] answers: every byte of the packet kept.
 const WHOLE: u32 = u32::MAX;
@@ -118,6 +134,12 @@ impl Instruction {
         Self::of(AND, mask, 0, 0)
     }
 
+    /// The accumulator's remainder by `divisor`, which is never nought.
+    #[must_use]
+    pub const fn modulo(divisor: NonZeroU32) -> Self {
+        Self::of(MODULO, divisor.get(), 0, 0)
+    }
+
     /// On past `if_true` instructions where the accumulator is `value`,
     /// past `if_false` where not.
     #[must_use]
@@ -158,6 +180,21 @@ impl Instruction {
         Self::of(RETURN, 0, 0, 0)
     }
 
+    /// `value` answered: of a socket's filter, the bytes of the packet
+    /// kept, nought dropping it; of an `SO_REUSEPORT` group's, the place
+    /// of the socket that takes it.
+    #[must_use]
+    pub const fn answer(value: u32) -> Self {
+        Self::of(RETURN, value, 0, 0)
+    }
+
+    /// The accumulator answered, as [`answer`](Self::answer) answers a
+    /// constant.
+    #[must_use]
+    pub const fn answer_accumulator() -> Self {
+        Self::of(RETURN_ACCUMULATOR, 0, 0, 0)
+    }
+
     /// An instruction of its four fields.
     const fn of(code: u16, constant: u32, jump_if_true: u8, jump_if_false: u8) -> Self {
         Self {
@@ -175,7 +212,7 @@ impl Instruction {
 
     /// Whether it answers: the program ends there.
     const fn answers(self) -> bool {
-        self.code == RETURN
+        self.code == RETURN || self.code == RETURN_ACCUMULATOR
     }
 
     /// The instruction as the kernel reads it.
@@ -208,7 +245,7 @@ pub enum Invalid {
         at: usize,
     },
     /// Its last instruction does not answer.
-    #[error("the filter's last instruction does not answer: it must accept or reject")]
+    #[error("the filter's last instruction does not answer: it must accept, reject or answer")]
     Unanswered,
 }
 
@@ -269,9 +306,32 @@ pub fn attach_and_lock(socket: impl AsFd, filter: &Filter) -> Result<(), Errno> 
     raw::net::setsockopt(socket, libc::SOL_SOCKET, libc::SO_LOCK_FILTER, &1)
 }
 
+/// `setsockopt(SO_ATTACH_REUSEPORT_CBPF)`: `filter` chooses, for every
+/// datagram or connection that arrives for the `SO_REUSEPORT` group the
+/// socket is bound in, the socket of the group that takes it -- its answer
+/// is that socket's place, in the order the group's sockets were bound;
+/// an answer past the last place leaves the choice to the kernel's hash.
+/// The program reads a datagram from its UDP payload on. It is the
+/// group's, whichever of its sockets it is attached through, and a later
+/// one replaces it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a socket bound in no
+/// group, nor set to join one where it is bound (`SO_REUSEPORT`).
+pub fn attach_to_reuseport_group(socket: impl AsFd, filter: &Filter) -> Result<(), Errno> {
+    let program: Vec<libc::sock_filter> = filter
+        .program
+        .iter()
+        .map(|instruction| instruction.raw())
+        .collect();
+    raw::net::attach_reuseport_filter(socket.as_fd(), &program)
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4};
+    use std::num::NonZeroU32;
     use std::os::fd::{AsFd as _, OwnedFd};
 
     use atomos_syscall_process::Errno;
@@ -320,8 +380,13 @@ mod tests {
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_greater(value, yes, no)),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_at_least(value, yes, no)),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_any_set(value, yes, no)),
+            (1..=u32::MAX).prop_map(|divisor| {
+                Instruction::modulo(NonZeroU32::new(divisor).expect("never nought"))
+            }),
             proptest::strategy::Just(Instruction::accept()),
             proptest::strategy::Just(Instruction::reject()),
+            any::<u32>().prop_map(Instruction::answer),
+            proptest::strategy::Just(Instruction::answer_accumulator()),
         ]
     }
 
@@ -439,7 +504,20 @@ mod tests {
         ] {
             assert_eq!(code(jump), kernel::BPF_JMP | theirs | kernel::BPF_K);
         }
+        assert_eq!(
+            code(Instruction::modulo(NonZeroU32::MIN)),
+            kernel::BPF_ALU | kernel::BPF_MOD | kernel::BPF_K
+        );
         assert_eq!(code(Instruction::accept()), kernel::BPF_RET | kernel::BPF_K);
+        assert_eq!(
+            code(Instruction::answer(7)),
+            kernel::BPF_RET | kernel::BPF_K
+        );
+        assert_eq!(Instruction::answer(7).raw().k, 7);
+        assert_eq!(
+            code(Instruction::answer_accumulator()),
+            kernel::BPF_RET | kernel::BPF_A
+        );
         assert_eq!(Instruction::accept().raw().k, u32::MAX);
         assert_eq!(Instruction::reject().raw().k, 0);
         assert_eq!(
@@ -458,9 +536,95 @@ mod tests {
             (libc::SO_ATTACH_FILTER, linux_raw_sys::net::SO_ATTACH_FILTER),
             (libc::SO_DETACH_FILTER, linux_raw_sys::net::SO_DETACH_FILTER),
             (libc::SO_LOCK_FILTER, linux_raw_sys::net::SO_LOCK_FILTER),
+            (
+                crate::raw::net::SO_ATTACH_REUSEPORT_CBPF,
+                linux_raw_sys::net::SO_ATTACH_REUSEPORT_CBPF,
+            ),
         ] {
             assert_eq!(ours.cast_unsigned(), theirs);
         }
+    }
+
+    /// `count` datagram sockets of the loopback's, each not waiting and
+    /// set to share their port, bound in this order to one port: an
+    /// `SO_REUSEPORT` group whose places are their indices; and its
+    /// address.
+    fn group(count: usize) -> (Vec<OwnedFd>, SocketAddrV4) {
+        let mut sockets: Vec<OwnedFd> = Vec::new();
+        let mut at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0);
+        for _ in 0..count {
+            let socket = crate::net::socket_waiting(
+                AddressFamily::INET,
+                SocketType::DGRAM,
+                None,
+                crate::net::Waiting::Returns,
+            )
+            .expect("made");
+            crate::net::sockopt::set_socket_reuseport(&socket, true).expect("shared");
+            crate::net::bind(&socket, &at).expect("bound");
+            at = SocketAddrV4::try_from(crate::net::getsockname(&socket).expect("its address"))
+                .expect("IPv4");
+            sockets.push(socket);
+        }
+        (sockets, at)
+    }
+
+    /// The place in `sockets` of the one that took the datagram sent last,
+    /// waited for by poll(2), and its first byte.
+    fn taken_by(sockets: &[OwnedFd]) -> (usize, u8) {
+        let mut ready: Vec<PollFd<'_>> = sockets
+            .iter()
+            .map(|socket| PollFd::new(socket, PollFlags::IN))
+            .collect();
+        let within = Timespec {
+            tv_sec: 30,
+            tv_nsec: 0,
+        };
+        assert_eq!(crate::event::poll(&mut ready, Some(&within)), Ok(1));
+        let place = ready
+            .iter()
+            .position(|polled| polled.revents().contains(PollFlags::IN))
+            .expect("one ready");
+        let mut buffer = [0_u8; 8];
+        let (put, _) =
+            crate::net::recv(&sockets[place], &mut buffer, RecvFlags::DONTWAIT).expect("received");
+        assert_eq!(put, 2);
+        (place, buffer[0])
+    }
+
+    /// Verifies: REQ-SYSCALL-2. Technique: partition. Oracle: observation.
+    #[test]
+    fn a_group_s_filter_hands_each_datagram_to_the_socket_its_answer_places() {
+        // The kernel is the oracle: four sockets bound in order, a program
+        // answering the payload's first byte modulo four, and each
+        // datagram taken by the socket of that place -- the byte the QUIC
+        // steering reads from a connection's ID.
+        let (sockets, at) = group(4);
+        let four = NonZeroU32::new(4).expect("four");
+        let steering = Filter::new(&[
+            Instruction::load(Size::Byte, 0),
+            Instruction::modulo(four),
+            Instruction::answer_accumulator(),
+        ])
+        .expect("a filter");
+        super::attach_to_reuseport_group(&sockets[2], &steering).expect("attached");
+        let (sender, _) = bound();
+        for byte in [0_u8, 1, 2, 3, 4, 5, 6, 7, 250, 255] {
+            crate::net::sendto(&sender, &[byte, 0], &at).expect("sent");
+            assert_eq!(taken_by(&sockets), (usize::from(byte % 4), byte));
+        }
+        // An answer past the last place is the kernel's hash's to place:
+        // one socket of the group takes it, whichever.
+        let elsewhere = Filter::new(&[Instruction::answer(99)]).expect("a filter");
+        super::attach_to_reuseport_group(&sockets[0], &elsewhere).expect("replaced");
+        crate::net::sendto(&sender, &[42, 0], &at).expect("sent");
+        assert_eq!(taken_by(&sockets).1, 42);
+        // A socket bound in no group has none to filter.
+        let (alone, _) = bound();
+        assert_eq!(
+            super::attach_to_reuseport_group(&alone, &steering),
+            Err(Errno::INVAL)
+        );
     }
 
     proptest! {
