@@ -21,23 +21,24 @@
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289); a touchpad's
-//! gestures through libinput to the program under the pointer (roadmap
-//! M22.425); the scan service finding ten scanners behind the machine,
-//! scanning, cancelling and outliving a lost network (decision 0224,
-//! roadmap M22.96); an app's unsaved work holding the session's end
-//! (decision 0209); an app on a monitor whose density asks for a scale of
-//! 1.5, drawn at it on the KMS path and clicked where it is drawn (roadmap
-//! M22.9); the desktop alone and with one application chosen, each
-//! claiming what it carries (roadmap M22.298); and the desktop with every
-//! app open drawing nothing it need not at rest (M22.426). And a file made
-//! in the person's home found by the shell's search provider (decision
-//! 0205, roadmap M22.48). In the person's session, a change of the
-//! machine's zone followed by the Clocks and their alarm service (decision
-//! 0331). And a person's earlier versions of their files, read from their
-//! home's snapshots and restored in Files (roadmap M22.23). And the
-//! desktop at rest holding no more than GNOME on the same machine
-//! (measurement 0389).
+//! cursor plane, moved without a frame (decision 0289); a Vulkan client
+//! in FIFO mode paced by fifo-v1's barriers and never held on a workspace
+//! not shown (rules R22.62); a touchpad's gestures through libinput to the
+//! program under the pointer (roadmap M22.425); the scan service finding
+//! ten scanners behind the machine, scanning, cancelling and outliving a
+//! lost network (decision 0224, roadmap M22.96); an app's unsaved work
+//! holding the session's end (decision 0209); an app on a monitor whose
+//! density asks for a scale of 1.5, drawn at it on the KMS path and
+//! clicked where it is drawn (roadmap M22.9); the desktop alone and with
+//! one application chosen, each claiming what it carries (roadmap
+//! M22.298); and the desktop with every app open drawing nothing it need
+//! not at rest (M22.426). And a file made in the person's home found by
+//! the shell's search provider (decision 0205, roadmap M22.48). In the
+//! person's session, a change of the machine's zone followed by the Clocks
+//! and their alarm service (decision 0331). And a person's earlier versions
+//! of their files, read from their home's snapshots and restored in Files
+//! (roadmap M22.23). And the desktop at rest holding no more than GNOME on
+//! the same machine (measurement 0389).
 
 use std::path::Path;
 use std::time::Duration;
@@ -1307,6 +1308,21 @@ fn a_touchpad_s_gestures_reach_the_program_under_the_pointer_through_libinput() 
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: R22.62. Technique: scenario. Oracle: observation -- vkcube in
+/// FIFO mode on the software Vulkan waits for a barrier at each present
+/// and ends, on the screen and with its window on a workspace not shown,
+/// where no frame answers a hidden surface's frame callbacks (R22.29) and
+/// a client waiting for them waits for good (D-20261224-0540); covered,
+/// it presents no faster than the screen's refresh, its times held to.
+#[test]
+fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered() {
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = acceptance::pacing::a_desktop_machine_with_the_cube(&at).session();
+    acceptance::pacing::a_cube_in_fifo_mode_runs_to_its_end_shown_and_covered(&machine, port, &key);
 }
 
 /// The most the host's processors may have been wanted, in per cent of the

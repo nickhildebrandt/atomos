@@ -23,8 +23,9 @@
 //! click pastes -- `ext_data_control`, the clipboard history's view
 //! of both selections, `atomos_clipboard_history` for atomos's own
 //! `atomos_clipboard_history_v1`, by which the history keeps what was copied
-//! after its program closed, and `pointer_gestures`, a touchpad's swipe,
-//! pinch and hold:
+//! after its program closed, `pointer_gestures`, a touchpad's swipe, pinch
+//! and hold, and the three that pace a client's frames: `fifo`,
+//! `commit_timing` and `tearing_control`:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `wayland-server`; `client`, with the feature
