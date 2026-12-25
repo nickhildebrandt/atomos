@@ -173,6 +173,9 @@ enum Failure {
     /// The vault refused.
     #[error("the vault does not open")]
     Vault(#[from] atomos_vault::Error),
+    /// The kernel made no timer for the watch over what the keyring issued.
+    #[error("the watch over the certificates the keyring issues has no timer")]
+    Watch(#[source] atomos_event_loop::Error),
     /// The table of NetworkManager's secrets cannot be read.
     #[error("the table at {TABLE} cannot be read")]
     Table(#[source] std::io::Error),
@@ -264,6 +267,7 @@ impl Failure {
             | Self::Credentials(_)
             | Self::Socket(..)
             | Self::Mark(..)
+            | Self::Watch(_)
             | Self::Giving(_) => return None,
         })
     }
