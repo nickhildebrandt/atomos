@@ -619,6 +619,17 @@ pub fn pppoe_vlan(network: &str) -> String {
     derived(network, "_vlan")
 }
 
+/// One interface a network is on a machine ([`super::Config::interfaces`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interface {
+    /// Its name, as the kernel has it.
+    pub name: String,
+    /// Whether what arrives on it carries a hardware address: the wire's
+    /// does, a tunnel's does not -- so what is counted by hardware is
+    /// counted on the wire alone.
+    pub wired: bool,
+}
+
 /// The name of the `WireGuard` interface beside a network with a wire, which
 /// an access's peers are on (Q-132): the network's name and `-wg`, shortened
 /// as the kernel's fifteen characters require. No network's name ends in
