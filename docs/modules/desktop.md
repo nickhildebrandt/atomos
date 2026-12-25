@@ -672,12 +672,16 @@ itself. No person is granted a card's node anyway: the `hardening` module's
 udev rule takes Debian's `uaccess` tag off every `/dev/dri/card*`, which a
 process that becomes DRM's master would otherwise read every session's
 framebuffers through ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
-rule 1). It keeps its console as its controlling terminal, so that no
-other process of the person's can take it, and the first thing it does is
-put itself under a seccomp filter that ends it at any request of the
-console's own kind (`VT_ACTIVATE` among them): the kernel lets the process
-whose terminal a console is switch the consoles, and a session behind
-another could otherwise bring itself to the front (rule 2). Its switches
+rule 1). It holds no terminal and has no console in its `/dev`: the kernel
+lets the process whose terminal a console is switch the consoles, and gives
+a console no session holds to the next leader of a session that opens it --
+any process of the person's, whose file logind made the console. So the
+console is held for the session's life by `atomos-desktop-console.service`,
+`atomos-init hold-the-console` in root's name, the leader of a session of
+its own that holds the console's descriptor and nothing else; the session's
+unit is bound to it, and ends with it (rule 2). The first thing the
+compositor does is put itself under a seccomp filter that ends it at any
+request of the console's own kind (`VT_ACTIVATE` among them). Its switches
 are logind's `SwitchTo`. As the session leaves the front it removes every
 framebuffer it made and lets go of every buffer that held its picture, and
 as the screen locks it draws into new ones (rules 3 and 4); it gives no

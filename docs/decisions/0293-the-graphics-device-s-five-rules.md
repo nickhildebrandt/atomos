@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-22 · **Status:** accepted (the owner, by voice,
 2026-12-22 22:16: one compositor per session, "the five rules, each with a
-test"; block graphicsdevice) · **Paragraphs:** §3, §5, §7, §12 · roadmap
+test"; block graphicsdevice); amended 2026-12-24 (block consolekept,
+roadmap M22.185, the way decided by the coordinator on 2026-12-24: the
+console held for the session's life by a process of root's, the compositor
+holding no terminal; rule 2) · **Paragraphs:** §3, §5, §7, §12 · roadmap
 M22.185, M22.16, M22.17 · **Builds on:**
 [0113](0113-the-graphics-exception-crate.md),
 [0116](0116-the-compositor-s-input-through-logind-and-libinput.md),
@@ -65,13 +68,32 @@ that fails where the rule is broken.
    on every machine, and the desktop machine's QEMU test: every card refused
    to the person in front, from a login of hers.
 2. **Only the session in front and the login daemon switch.**
-   - The compositor keeps its console as its controlling terminal
-     (`StandardInput=tty-fail`, as every session on a console does). The
-     kernel gives a console to one session as its terminal, so no other
-     process of the person's can take it -- and it would otherwise: logind
-     makes the console the person's own file as the session takes control
-     (`session_prepare_vt`), and a console no session holds is any of the
-     person's processes' to open and take as its terminal.
+   - The console is held for the session's life by a process of root's,
+     never by the compositor (amended 2026-12-24, block consolekept; the
+     coordinator's decision). The kernel gives a console to one session as
+     its terminal, so no other process of the person's can take it -- and
+     it would otherwise: logind makes the console the person's own file as
+     the session takes control (`session_prepare_vt`), and a console no
+     session holds is any of the person's processes' to open and take as
+     its terminal. A session leads its console only while its leader lives
+     and holds it: the compositor, in the person's name, could be ended by
+     any process of the person's, give the console up (`TIOCNOTTY`), or
+     have its last descriptor closed -- its PAM process, `(sd-pam)`, ended,
+     logind's control released and taken again -- and a process of the
+     person's took the console each time and switched from it (the block's
+     measurements on the
+     desktop machine, below). So the session's unit gives the compositor no
+     terminal and no console in its `/dev`; `<unit>-console.service`, which
+     the `systemd-unit` module writes beside every compositor's session's
+     unit, runs `atomos-init hold-the-console` as root with no capability
+     and no socket, the console its standard input and the controlling
+     terminal of a session it leads (`StandardInput=tty-fail`), reset and
+     hung up around it. The holder makes sure it leads the session whose
+     terminal the console is, says so, and holds the descriptor and nothing
+     else -- no device of the seat, no input, no answer to anyone -- until
+     the session's stop. The session's unit is bound to it (`BindsTo=`):
+     the holder gone, the session ends. A text session's program still
+     holds its console itself.
    - The compositor, as the first thing it does -- before a thread, a
      client or a library that could be steered -- puts itself under a
      seccomp filter that ends it at any `ioctl` of the console's own kind
@@ -102,10 +124,20 @@ that fails where the rule is broken.
    - *Tests:* the compositor's: its filter run by the kernel, a request of
      the console's kind answered by the filter and a block device's run, and
      the compositor's own filter ending a process of its own at
-     `VT_OPENQRY`. The QEMU test: the compositor's process holds tty1 as
-     its terminal, has no capability, has `no_new_privs` and a filter, and
-     said it put itself under it; the person's login -- a session leader
-     with no terminal -- opens tty1, which logind made hers, and does not
+     `VT_OPENQRY`. The holder's: its process's state read past a name with
+     brackets, a device's number written as the kernel writes a terminal's,
+     a terminal that is not its session's refused, and the program held on
+     a pseudo-terminal until its stop (`0`) or until the terminal is hung
+     up under it (`1`). The `systemd-unit` module's: the holder's unit and
+     the session's bound to it, and a console held by anything but its
+     holder refused. The QEMU test: the holder, root's with no capability,
+     out of the out-of-memory killer's reach (`OOMScoreAdjust=-1000`, read
+     from the running unit and from its `oom_score_adj`), leads the session
+     whose terminal tty1 is and said so; the compositor's
+     process holds no terminal, has no capability, has `no_new_privs` and
+     a filter, and said it put itself under it; the person's login -- a
+     session leader with no terminal -- opens tty1, which logind made hers,
+     and does not
      get it as its terminal; logind refuses her a switch; her own chord,
      pressed on the machine's keyboard, is refused by logind
      (`org.freedesktop.DBus.Error.AccessDenied`, no owner of polkit's name
@@ -114,7 +146,20 @@ that fails where the rule is broken.
      the program's and the same compositor and program in front, and the
      kiosk session's own test (`tests/kiosk.rs`) holds that the chord asks
      logind and is said refused. Once the authority answers, that refusal
-     is what breaks if the rule is missing.
+     is what breaks if the rule is missing. Last, the console against every
+     way the person's processes took it while the compositor held it, each
+     accepted then (the block consolekept's runs on the desktop machine,
+     below, and again without the holder, the unit as it was) and refused
+     now, while a process of the person's -- the leader of a session of its
+     own with no terminal -- opens tty1 and asks a switch over and over,
+     and opens it every time: the compositor ended by that process; a
+     compositor taken over, a stand-in in its place in the session's own
+     unit, that has logind take control, finds no console in its `/dev`,
+     gives up a terminal it has not (`TIOCNOTTY`, refused) and asks a
+     switch (refused); and one that ends its session's `(sd-pam)` and has
+     logind release control and take it again. Last, the holder ended by
+     root: the session ends with it and the consoles are put back on the
+     screen, and the window between is said (below, "What waits").
 3. **Who goes to the back first lets go of every buffer with content.** As
    the session leaves the front -- logind's word, a frame refused for want
    of master, or a pause logind asks -- the compositor removes every
@@ -190,6 +235,29 @@ that fails where the rule is broken.
   longer remove it); a switch away from a session that goes on running
   takes the same frame when the greeter's hand-over (M22.17) leaves one
   there.
+- **The console between its holder's end and the session's.** The holder
+  is root's, and no process of the person's can end it: root alone can.
+  The kernel's out-of-memory killer cannot, for the holder's unit takes it
+  out of the killer's choice (`OOMScoreAdjust=-1000`): it holds one
+  descriptor and no data, so its end would free nothing, and the QEMU
+  test reads the value from the running unit and from the holder's
+  `oom_score_adj` (the coordinator, 2026-12-25). Whoever is root needs no
+  race for a console, so the window is accepted and named here (the
+  coordinator, 2026-12-25). The kernel frees a console
+  as its session's leader ends, and the session's unit stops only once
+  systemd has seen the holder's end; until logind gives the console back
+  to root as the session ends, the console is the person's file and no
+  session's. Measured on the desktop machine (2026-12-24): root's
+  `SIGKILL` to the holder at 681.396 s of uptime, a process of the
+  person's that raced for the console took it at 681.40 s and its
+  `VT_ACTIVATE` was accepted; the consoles were on the screen at 681.63 s
+  and the session stopped at 682.54 s, the console root's again. Closing
+  it needs the console no file of the person's while a session holds it,
+  which logind's `TakeControl` makes it (`session_prepare_vt`), or the
+  person's processes kept from virtual consoles by their control groups'
+  device policy -- each a decision of its own, and neither taken while
+  root alone can open the window. The QEMU test holds that the session
+  ends and the console is root's after, and says what the racer did.
 - **The console's own framebuffer.** The kernel's text console (fbcon, on
   DRM's fbdev emulation) keeps its last text in a framebuffer of its own,
   which the compositor in front, as master, can read. What it shows is the
@@ -233,13 +301,43 @@ that fails where the rule is broken.
 - **No terminal for the compositor** (`StandardInput=null`, this block's
   first build): with the console nobody's terminal, any process of the
   person's could take it, since logind made it hers, and switch from it --
-  door 2 wider than before. Its own review found it.
+  door 2 wider than before. Its own review found it. The compositor holds
+  no terminal now (amended 2026-12-24) because the console is the
+  terminal of its holder's session, which no process of the person's can
+  end.
+- **The compositor holding its console, its filter ending it at
+  `TIOCNOTTY`** (block consolekept's first round, 2026-12-24): a leader of
+  tty1 in the person's name that gave it up handed it to a process of
+  the person's in the same hundredth of a second, which switched the
+  consoles (`VT_ACTIVATE` accepted) and again three seconds later; the
+  filter closed that way, but not the two past any filter on `ioctl`: the
+  compositor's end -- the person's `SIGKILL` to it, the switch accepted 10
+  to 40 ms after, and the same at a clean stop of the session -- and the
+  console's last descriptor closed through logind -- `(sd-pam)` ended,
+  control released and taken again, the switch accepted, which
+  `(sd-pam)`'s descriptor had refused through 2.9 million tries while it
+  lived.
+  `setsid` was no way (the leader's refused with `EPERM`, a child's
+  session took nothing: 617,448 tries refused). The coordinator chose the
+  holder; with it, the filter's branch for `TIOCNOTTY` went, since the
+  compositor has no terminal to give up.
+- **No virtual console the person's apps can open**
+  (`InaccessiblePaths=` on the units of the person's user slice): it
+  leaves the person's remote and text logins able to open it, and takes a
+  device from every app; the holder closes the console to all of them
+  alike.
 - **`GEM_FLINK` in the same filter:** a request nothing in the process
   makes, and one a compositor taken over needs no more than the picture it
   already has; rule 5 is a test of the kernel's table, as the study found.
 - **A keeper that never gives up master** (the study's variant c'): it
   closes doors 1 and 2 by construction, but is a new privileged service
   that sees every picture; the owner chose one compositor per session.
+  The console's holder (amended 2026-12-24) is no such keeper: it holds
+  the console's descriptor alone -- no card, no master, no input device,
+  no picture, no socket and no answer to anyone -- in root's name with no
+  capability, and does nothing while it holds it. What it closes is the
+  console's terminal, which the kernel ties to a session's leader; every
+  device of the seat is still the compositor's from logind.
 
 ## Consequences
 

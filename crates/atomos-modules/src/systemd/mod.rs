@@ -281,6 +281,12 @@ pub struct Service {
     /// is stopped, started again when one is -- and nothing else of theirs,
     /// neither their start nor their failure.
     pub part_of: Vec<String>,
+    /// Units whose stop it follows (`StopPropagatedFrom=`): stopped when a
+    /// stop of one is asked for, a restart's among them -- what the
+    /// console's holder follows of its session. A crash that the session's
+    /// own restart answers (`RestartMode=direct`) left the holder holding
+    /// the console where it was measured (the desktop machine's test).
+    pub stopped_with: Vec<String>,
     /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
     /// by [`Service::reload`], each time one of them is, while it runs.
     pub reloaded_with: Vec<String>,
@@ -312,6 +318,12 @@ pub struct Service {
     /// The person's own bus, for a unit of the person's session that serves
     /// on it or calls over it: `None` for one that speaks to none.
     pub person_bus: Option<PersonBus>,
+    /// The virtual console it holds as the controlling terminal of a session
+    /// of its own, by number, given it by systemd on its standard input: for
+    /// the holder of a compositor's session's console alone, which the
+    /// module writes beside the session's unit itself (decision 0293, rule
+    /// 2). Never beside [`Service::session`].
+    pub console: Option<u8>,
     /// The socket systemd listens on for it, for a service its first
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
@@ -788,6 +800,16 @@ pub enum Root {
     /// opens it. The one call it makes asks no capability, and it runs to
     /// its end.
     Consoles,
+    /// What holds a compositor's session's virtual console for the
+    /// session's life (decision 0293, rule 2): the leader of a session of its
+    /// own whose controlling terminal the console is, so that no process of
+    /// the person's -- whose file logind makes the console, and to whom the
+    /// kernel hands a console no session holds -- ever takes it and switches
+    /// the consoles from it. In root's name, because a process in the
+    /// person's name, as the compositor is, is one the person can end, and
+    /// with it its hold. It holds the one descriptor and nothing else: no
+    /// device, no capability, no socket, no answer to anyone.
+    ConsoleHolder,
     /// What sizes one of the kernel's tables by the machine's memory at
     /// every start -- the ARC's most (decision 0054), the connection table
     /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
@@ -835,6 +857,11 @@ impl Root {
                 "it starts every container's processes, and signals and waits for them by their \
                  numbers",
             ),
+            Self::ConsoleHolder => Some(
+                "it leads the session whose controlling terminal the console is itself, the \
+                 process its unit's stop ends: never one of a PID namespace's that systemd's \
+                 process outside it would lead. It reads no process but its own",
+            ),
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -859,6 +886,7 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
+            | Self::ConsoleHolder
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::ContainerHost => false,
@@ -908,6 +936,12 @@ impl Root {
                 "puts the consoles back on the screen where a failure would leave the \
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
                  to its group, which a failed boot may not have reached"
+            }
+            Self::ConsoleHolder => {
+                "holds the session's console as the leader of its own session, which no \
+                 process of the person's may end: a process in the person's name, as the \
+                 compositor is, would let the console go to the person's processes as it ended \
+                 (decision 0293)"
             }
             Self::Sizing => {
                 "sizes what the kernel holds by the machine's memory: what it writes -- a \
@@ -1510,6 +1544,7 @@ impl Service {
             requires: Vec::new(),
             bound_to: Vec::new(),
             part_of: Vec::new(),
+            stopped_with: Vec::new(),
             reloaded_with: Vec::new(),
             on_failure: Vec::new(),
             mounts: Vec::new(),
@@ -1519,6 +1554,7 @@ impl Service {
             exception: None,
             session: None,
             person_bus: None,
+            console: None,
             listening: None,
             accepting: None,
             serving: None,
@@ -1774,6 +1810,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("Conflicts", &shutdown),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
+        ("StopPropagatedFrom", &service.stopped_with),
         ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &service.wants),
         ("Upholds", &service.upholds),
@@ -1800,6 +1837,19 @@ fn what_it_is(out: &mut String, service: &Service) {
         let getty = format!("getty@tty{}.service", session.console);
         let _ = writeln!(out, "Conflicts={getty}");
         let _ = writeln!(out, "After={getty} systemd-user-sessions.service");
+        if session.screen == Screen::NodesFromLogind {
+            // A compositor's console is its holder's, which the session
+            // lives no longer than (`session::console_holder`).
+            let holder = format!("{}.service", session::holder_name(&service.name));
+            let _ = writeln!(out, "BindsTo={holder}");
+            let _ = writeln!(out, "After={holder}");
+        }
+    }
+    if let Some(console) = service.console {
+        // The console's getty makes way for its holder as well.
+        let getty = format!("getty@tty{console}.service");
+        let _ = writeln!(out, "Conflicts={getty}");
+        let _ = writeln!(out, "After={getty}");
     }
 }
 
@@ -1973,6 +2023,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     if let Some(session) = &service.session {
         session_on_its_console(out, session, service.directories.group_access);
     }
+    if let Some(console) = service.console {
+        session::console_held(out, console);
+    }
 
     if let Some(directory) = &service.working_directory {
         // The rest of the line as it stands, quotes and backslashes included:
@@ -2144,18 +2197,25 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     }
 }
 
-/// A session opened through PAM on its console, which the service holds as
-/// its terminal: what logind needs to make the session the console's, and to
-/// hand it the screen.
+/// A session opened through PAM on its console: what logind needs to make
+/// the session the console's, and to hand it the screen. PAM is told the
+/// console by its path (`TTYPath=`), which is what makes the session the
+/// console's for logind. A program that draws in text holds the console as
+/// its terminal; a compositor holds none -- the console's holder does
+/// ([`session::console_holder`], decision 0293, rule 2), and the session's
+/// unit leaves the console alone: a hang-up of its own would take the
+/// console from the holder.
 fn session_on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
     let tty = format!("tty{}", session.console);
     let _ = writeln!(out, "PAMName={}", session.pam);
     let _ = writeln!(out, "TTYPath=/dev/{tty}");
-    for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
-        let _ = writeln!(out, "{directive}=yes");
+    if session.screen == Screen::Text {
+        for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
+            let _ = writeln!(out, "{directive}=yes");
+        }
+        // It has to be the console's, or it is not the session on the screen.
+        let _ = writeln!(out, "StandardInput=tty-fail");
     }
-    // It has to be the console's, or it is not the session on the screen.
-    let _ = writeln!(out, "StandardInput=tty-fail");
     // What it makes under /run is the account's alone, as a session's runtime
     // directory is -- but where its group is given more, in its directories.
     if group_access == GroupAccess::None {
@@ -2194,8 +2254,10 @@ fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
         // not hold (ptrace's access check, proc(5)); a root case with none
         // that reads the machine's processes by number would be shown none
         // of the units that ask it. Its /proc is still the processes alone
-        // (ProcSubset=pid).
-        "ProtectProc" if sees_the_machine_s_processes(service) => {
+        // (ProcSubset=pid). The console's holder, among the machine's
+        // processes to lead its own session, reads its own alone, which
+        // hidepid= leaves it.
+        "ProtectProc" if reads_the_machine_s_processes(service) => {
             Some("it reads the machine's processes by number, which hidepid= would hide from it.")
         }
         "ProtectClock" => protect_clock_left_out(service),
@@ -2236,6 +2298,9 @@ fn what_was_decided(out: &mut String, service: &Service) {
         let _ = writeln!(out, "PrivateDevices=yes");
     }
     session_and_bus_confined(out, service.session.as_ref(), service.person_bus.as_ref());
+    if let Some(console) = service.console {
+        session::console_reached(out, console);
+    }
 
     for (directive, value) in BASELINE {
         // An excepted unit is missing exactly the directives its case cannot
@@ -2319,10 +2384,12 @@ fn excepted(out: &mut String, exception: Exception) {
 }
 
 /// What [`install`] writes for `service`: its unit, a link for each target
-/// that wants it, and the preset's line that enables it -- what a step that
-/// runs no program says it writes (Q-106).
+/// that wants it, its socket's, its console holder's, and the preset's line
+/// that enables it -- what a step that runs no program says it writes
+/// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
+    let holder = session::console_holder(service);
     let enabled =
         !service.wanted_by.is_empty() || service.listening.is_some() || service.accepting.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
@@ -2348,6 +2415,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .into_iter()
                 .flatten(),
         )
+        .chain(holder.iter().flat_map(written_by))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
@@ -2515,6 +2583,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             format!("enabling {file} for {target}"),
         )?;
     }
+    if let Some(holder) = session::console_holder(service) {
+        install(rootfs, module, &holder)?;
+    }
     if let Some(contents) = service.socket_unit() {
         let socket = format!("{}.socket", service.name);
         write_unit(
@@ -2559,6 +2630,13 @@ pub(super) fn socket_target(service: &Service) -> &'static str {
     } else {
         "sockets.target"
     }
+}
+
+/// Whether `service` is one of root's cases among the machine's processes
+/// that reads others by number: all of them but the console's holder,
+/// which reads its own alone.
+fn reads_the_machine_s_processes(service: &Service) -> bool {
+    sees_the_machine_s_processes(service) && service.user != User::Root(Root::ConsoleHolder)
 }
 
 /// The module, for the registry.
