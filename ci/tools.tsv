@@ -70,6 +70,7 @@ package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	locales	-	tests	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9); and glibc's locale sources, /usr/share/i18n/locales, which the host's localedef compiles in atomos-textdomain's tests/conventions.rs
 package	systemd	-	tests	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
+package	systemd-boot-efi	-	tests	systemd's own UEFI stub, /usr/lib/systemd/boot/efi/linuxx64.efi.stub, the PE image GNU objdump reads beside the one PE reader -- Debian's stub, a UKI made on it and that UKI signed (ci/oracles.tsv, atomos-image)
 package	nftables	-	tests	nft --check, the oracle of the rulesets atomos writes; of priority important
 package	gpgv	-	tests	gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important
 package	dbus-daemon	-	tests	the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165); the differential tests of atomos-bus ask Debian's pinned (decision 0077)
