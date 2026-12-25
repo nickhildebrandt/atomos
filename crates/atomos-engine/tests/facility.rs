@@ -1155,7 +1155,12 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             &mut image,
             &atomos_modulekit::sources::Sources::new("/nonexistent"),
             (&Asked, supplies),
-            &Cache::none(),
+            (
+                &Cache::none(),
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
             &atomos_engine::progress::Silent,
         )
         .expect("built");
@@ -1256,7 +1261,12 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
                     ..supplies
                 }),
             ),
-            &steps,
+            (
+                &steps,
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
             &atomos_engine::progress::Silent,
         )
         .expect("built");
@@ -1314,7 +1324,12 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
                     usage: cache.usage(),
                 }),
             ),
-            &cache,
+            (
+                &cache,
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
             &atomos_engine::progress::Silent,
         )
         .expect("built");

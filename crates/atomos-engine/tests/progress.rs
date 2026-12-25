@@ -74,7 +74,12 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             &mut Rootfs::new(),
             &Sources::new("/nonexistent"),
             (&atomos_modulekit::sandbox::Refusing, None),
-            &cache,
+            (
+                &cache,
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
             &recorded,
         )
         .unwrap_or_else(|error| panic!("round {round}: {}", atomos_error::said(&error)));

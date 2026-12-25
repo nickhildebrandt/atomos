@@ -877,6 +877,7 @@ mod tests {
                 summary: "Install packages: vim".to_owned(),
                 key,
                 outcome: crate::miss::Outcome::Ran(crate::miss::Miss::Absent),
+                cost: crate::accounting::Cost::default(),
             }],
             packages: record.packages,
             initramfs: record.initramfs,
