@@ -68,6 +68,79 @@ fn what_the_build_writes_is_what_the_program_reads_and_says() {
     }
 }
 
+/// A gateway that keeps its domain at No-IP's update host, which speaks
+/// TLS 1.2 alone (`atomos_cryptography::policy::TLS_1_2_ALONE`), the
+/// project acknowledging the finding it raises as that finding says to --
+/// its digest, and a review day a year from today, the longest Q-412
+/// allows.
+fn acknowledged() -> (String, String) {
+    let blocks = "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n";
+    let file = |acknowledge: &str| {
+        format!(
+            "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\n\
+             dyndns:\n  dyndns2: https://dynupdate.no-ip.com/nic/update\n  \
+             username: office\n  password: vault:dyndns\n{acknowledge}"
+        )
+    };
+    let finding = atomos_config::caveats::derive(&common::on(blocks, &file("")))
+        .into_iter()
+        .find(|finding| finding.id() == "tls-1-2-alone")
+        .expect("raised");
+    let item: String = finding
+        .acknowledgement_item("the provider's update host speaks nothing newer")
+        .lines()
+        .flat_map(|line| ["  ", line, "\n"])
+        .collect();
+    (blocks.to_owned(), file(&format!("acknowledge:\n{item}")))
+}
+
+/// Requirement: D-20261222-2056-2 -- the build names the one provider the
+/// program speaks TLS 1.2 with where the project acknowledges it, and no
+/// other; the program reads it as that provider's alone and says so, and
+/// the machine's claim asks for those words. Technique: the acknowledged
+/// provider of TLS 1.2 alone, and a provider of TLS 1.3. Oracle: the
+/// program's own reader.
+#[test]
+fn the_acknowledged_provider_of_tls_1_2_is_written_read_and_claimed_alone() {
+    let (blocks, source) = acknowledged();
+    let case = (blocks.as_str(), source.as_str());
+    let image = common::build_case(case, &Recording::default());
+    let written = text(&image, SETTINGS);
+    assert!(
+        written.contains("\ntls_1_2 dynupdate.no-ip.com\n"),
+        "{written}"
+    );
+    let read = atomos_dyndns::settings::read(&written).expect("read");
+    assert_eq!(
+        read.keeping,
+        atomos_dyndns::settings::Keeping::Dyndns2 {
+            server: "https://dynupdate.no-ip.com/nic/update".to_owned(),
+            username: "office".to_owned(),
+            tls_1_2: Some("dynupdate.no-ip.com".to_owned()),
+        }
+    );
+    let claim = expectations::derive(&common::assembled_case(case))
+        .into_iter()
+        .find(|claim| claim.id == "dyndns:reads/tls_1_2")
+        .expect("claimed");
+    let Check::CommandOutputContains { needle, .. } = &claim.check else {
+        panic!("{claim:?}");
+    };
+    assert_eq!(
+        needle,
+        "; TLS 1.2 is spoken with dynupdate.no-ip.com alone, as the project acknowledges"
+    );
+    assert!(read.said().contains(needle.as_str()), "{}", read.said());
+    // A provider of TLS 1.3: no such line, and no such claim.
+    let image = common::build_case(BEHIND, &Recording::default());
+    assert!(!text(&image, SETTINGS).contains("tls_1_2"));
+    assert!(
+        !expectations::derive(&common::assembled_case(BEHIND))
+            .iter()
+            .any(|claim| claim.id == "dyndns:reads/tls_1_2")
+    );
+}
+
 #[test]
 fn the_address_learned_is_asked_as_the_program_says_it() {
     let image = common::build_case(KEYED, &Recording::default());
