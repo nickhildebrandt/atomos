@@ -803,6 +803,37 @@ impl Asked<'_> {
         }
     }
 
+    /// Why `updates.reachable_from` does not apply to the machine, where it
+    /// does not ([`Self::updates`]).
+    fn updates_not_applying(&self) -> Option<&'static str> {
+        if self.entry.instances.value == Instances::Many {
+            Some(
+                "a class runs no receiver: its devices would answer with one key between them, \
+             which a stolen one would give away for all, and take their versions by their \
+             installer stick, or from a Management Server once there is one",
+            )
+        } else if self
+            .machine
+            .target
+            .as_ref()
+            .is_some_and(|target| !target.value.delivered())
+        {
+            Some(
+                "a machine of the test world alone is never delivered (decision 0277 §5), so no \
+             version is pushed to it",
+            )
+        } else if self.machine.networks.is_empty() {
+            Some("the machine is on no network, so nothing reaches it to push a version")
+        } else if !pushes(self.project) {
+            Some(
+                "its project admits no administrator who signs and pushes a version: admit one \
+             with `atomos admin`, or take it out",
+            )
+        } else {
+            None
+        }
+    }
+
     /// `updates.reachable_from`: a choice on a single machine on a network,
     /// of a project that admits an administrator who pushes versions --
     /// recommended, decision 0098's rule, the networks the project runs
@@ -813,25 +844,11 @@ impl Asked<'_> {
     ///
     /// Written where it does not apply, it is refused: on a class, which
     /// runs no receiver while its devices would answer with one key between
-    /// them (`unbuilt-receiver`); on a machine on no network, which nothing
+    /// them (`unbuilt-receiver`); on a machine of the test world alone, which
+    /// nothing delivers; on a machine on no network, which nothing
     /// reaches; and in a project nobody pushes a version in.
     fn updates(&self, missing: &mut Vec<Missing>) -> Result<(), Error> {
-        let not_applying = if self.entry.instances.value == Instances::Many {
-            Some(
-                "a class runs no receiver: its devices would answer with one key between them, \
-                 which a stolen one would give away for all, and take their versions by their \
-                 installer stick, or from a Management Server once there is one",
-            )
-        } else if self.machine.networks.is_empty() {
-            Some("the machine is on no network, so nothing reaches it to push a version")
-        } else if !pushes(self.project) {
-            Some(
-                "its project admits no administrator who signs and pushes a version: admit one \
-                 with `atomos admin`, or take it out",
-            )
-        } else {
-            None
-        };
+        let not_applying = self.updates_not_applying();
         match (not_applying, &self.machine.updates) {
             (Some(why), Some(updates)) => {
                 return Err(refused(

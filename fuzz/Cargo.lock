@@ -1676,6 +1676,7 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-statement",
  "atomos-status",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-sysroot",
@@ -3935,6 +3936,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-suite-report"
+version = "0.1.0"
+dependencies = [
+ "atomos-json",
+ "atomos-xml",
+ "atomos-yaml",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -4151,6 +4163,7 @@ dependencies = [
  "atomos-session-driver",
  "atomos-signer",
  "atomos-statistics",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
