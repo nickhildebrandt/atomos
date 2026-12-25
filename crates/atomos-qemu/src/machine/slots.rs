@@ -7,7 +7,7 @@
 
 use super::{
     BLOCK, Bus, DISPLAY_SLOT, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine, SATA_PORTS,
-    Sound, USB_PORTS,
+    Sound, USB_PORTS, USB_SOUND_PORT,
 };
 
 /// A device of a machine that takes a slot, as an error names it.
@@ -25,7 +25,7 @@ pub enum Device {
     Sound,
     /// The share its programs keep their counters in.
     Measurement,
-    /// The xHCI controller its USB sticks are on.
+    /// The xHCI controller its USB sticks, or a USB sound card, are on.
     Usb,
 }
 
@@ -61,7 +61,8 @@ pub struct Slots {
     pub sound: Option<u8>,
     /// The share of its measurement, where it is measured.
     pub measurement: Option<u8>,
-    /// Its xHCI controller, where it has a USB stick.
+    /// Its xHCI controller, where it has a USB stick or a USB port for a
+    /// sound card.
     pub usb: Option<u8>,
 }
 
@@ -103,7 +104,8 @@ impl Machine {
     /// A device bound outside the slots a device may be bound to, or to the
     /// slot of another; a SATA disk or a USB stick bound to a slot; no slot
     /// left for a device; more SATA disks or USB sticks than their
-    /// controller has ports; an `NVMe` disk without a serial; a SATA disk or
+    /// controller has ports, or USB sticks on the port of its USB sound
+    /// card; an `NVMe` disk without a serial; a SATA disk or
     /// a directory of 4096-byte sectors.
     pub fn slots(&self) -> Result<Slots, Error> {
         let on = |bus: Bus| self.disks.iter().filter(|disk| disk.bus == bus).count();
@@ -114,6 +116,9 @@ impl Machine {
         let usb = on(Bus::Usb);
         if usb > USB_PORTS {
             return Err(Error::UsbPorts { disks: usb });
+        }
+        if self.sound == Sound::HdaAndUsbPort && usb >= USB_SOUND_PORT {
+            return Err(Error::SoundPort { disks: usb });
         }
         let mut taken = Taken([None; 32]);
         for (index, disk) in self.disks.iter().enumerate() {
@@ -175,14 +180,14 @@ impl Machine {
             Identity::Virtual => None,
         };
         let sound = match self.sound {
-            Sound::Hda => Some(taken.highest(Device::Sound)?),
+            Sound::Hda | Sound::HdaAndUsbPort => Some(taken.highest(Device::Sound)?),
             Sound::None => None,
         };
         let measurement = match self.measurement {
             Some(_) => Some(taken.highest(Device::Measurement)?),
             None => None,
         };
-        let usb = if usb == 0 {
+        let usb = if usb == 0 && self.sound != Sound::HdaAndUsbPort {
             None
         } else {
             Some(taken.highest(Device::Usb)?)

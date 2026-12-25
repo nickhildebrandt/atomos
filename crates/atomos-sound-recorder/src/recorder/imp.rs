@@ -13,12 +13,15 @@ use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
 
 use super::{Error, Kept, Status};
+use crate::devices::Source;
 
 /// A recording being captured.
 #[derive(Debug)]
 pub(super) struct Capture {
     /// The pipeline.
     pub(super) pipeline: gstreamer::Pipeline,
+    /// Its source, replaced where its sound server went.
+    pub(super) source: Source,
     /// The watch of its bus, removed as it is dropped.
     pub(super) _watch: Option<gstreamer::bus::BusWatchGuard>,
     /// The file it writes.
