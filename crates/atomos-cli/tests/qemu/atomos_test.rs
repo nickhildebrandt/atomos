@@ -298,6 +298,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // installer's to write (decision 0141).
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     every_file_is_the_one_the_record_names(&record, &at, &said);
+    crate::acceptance::concordance::joined_to_its_run(&at, &at.join("keys"), &record);
     assert_eq!(
         names_in(&at)
             .into_iter()

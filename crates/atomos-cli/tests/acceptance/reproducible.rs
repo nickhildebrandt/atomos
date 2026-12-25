@@ -146,6 +146,13 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
             String::from_utf8_lossy(&out.stderr)
         );
         assert!(out.status.success(), "the build again failed:\n{said}");
+        // Built again, an image of the run as the first build was: joined to
+        // the others, whether its steps came from the cache or ran again.
+        super::concordance::joined_to_its_run(
+            at,
+            &at.join("keys"),
+            &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
+        );
         let record = record_of(at);
         let steps = record["steps"].as_array().expect("a list of steps");
         // The UKI, which [`built`] read.

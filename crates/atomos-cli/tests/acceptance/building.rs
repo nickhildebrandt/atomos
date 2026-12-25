@@ -378,8 +378,10 @@ fn takes_updates(source: &Path) -> bool {
 }
 
 /// What `build`, an `atomos build` of `configuration` into `at`, made:
-/// with `typed` on its standard input, held to its record, and `test` as
-/// [`built`] says. A virtual machine's disk written from it by the
+/// with `typed` on its standard input, held to its record -- and to every
+/// other image its run built, one build of each thing they share
+/// ([`super::concordance::joined_to_its_run`]) -- and `test` as [`built`]
+/// says. A virtual machine's disk written from it by the
 /// installer, as its operator writes it ([`installer_written`], decision
 /// 0141): the one raw image every hypervisor imports, `image.img`
 /// ([`its_raw_disk`]), which a test of it starts from beneath an overlay of
@@ -413,6 +415,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
     the_record_is_of_this_build(&record, &said);
+    super::concordance::joined_to_its_run(at, &at.join("keys"), &record);
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
