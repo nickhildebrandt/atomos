@@ -195,6 +195,18 @@ listing put back, 3 of 40 runs failed on atomos-build15 at a load of 176
 to 195 ("look 114: [...] lacks ..."); a first form, the siblings short
 and timed, failed 4 of 40 with 160 of them and 1 of 40 with 48.
 
+**A second proof, of the other half of the cause** (testleftovers, the
+same day, found apart; laid here by the coordinator's ruling of
+2026-12-26): a process's list read through every thread of it lost a
+child to a thread that ended meanwhile -- `next_tid` ends the walk where
+the thread it stands on has ended -- in 102 of 60,000 looks on
+atomos-build12, threads ending at moments spread over 0.4 ms while
+another read the list of the process that had started the child (its
+test's own words; the run's capture is not in its commit, so how the
+looks were divided is not said here). That block mended it by
+reading the starting thread's own list; the walk by parents mends it as
+well, and stays the one way (CONTRIBUTING §5d rule 43).
+
 **Cost:** a listing reads every process's `stat`: 200 listings on
 atomos-build13, 10,149 processes, took 158 ms at the median, 200 ms at
 the 95th percentile and 303 ms at most. Its callers ask once per

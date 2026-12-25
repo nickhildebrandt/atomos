@@ -1,8 +1,9 @@
-# Every test ever entered in ci/quarantine.tsv, by its test and the cause it
+# Every test ever entered in ci/quarantine.tsv, by its test -- the lists' one
+# identity of a test, as the quarantine names it -- and the cause it
 # failed of, and the day it entered (CONTRIBUTING §10, rule C-QUARANTINE-1;
 # decision 0259 §9: a test is not entered a second time for the same cause).
 # Each row is a fact the rule needs -- that this cause was in quarantine once
 # -- and so the list is data; it only grows: a row is never taken off or
 # changed.
 # kind: data
-# columns:	crate	target	test	signature	entered	why
+# columns:	test	signature	entered	why

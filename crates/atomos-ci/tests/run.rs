@@ -352,11 +352,14 @@ fn a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes() {
     );
 }
 
-/// Whether the process `pid` still runs: neither gone nor a zombie.
+/// Whether the process `pid` still runs: neither gone nor a zombie, one
+/// not yet reaped (`Z`) or being reaped (`X`, until the kernel lets its ID
+/// go) -- which a reaper that waits for its orphans as they end, the
+/// runner's stage, does at any moment.
 fn alive(pid: &str) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
         stat.rsplit_once(") ")
-            .is_some_and(|(_, rest)| !rest.starts_with('Z'))
+            .is_some_and(|(_, rest)| !rest.starts_with(['Z', 'X']))
     })
 }
 

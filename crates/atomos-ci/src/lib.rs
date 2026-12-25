@@ -121,6 +121,7 @@ pub mod listing;
 pub mod machine;
 pub mod model;
 pub mod obsolete;
+pub mod orphans;
 pub mod partition;
 pub mod password_lists;
 pub mod plan;

@@ -13,11 +13,14 @@
 //!
 //! ```text
 //! # kind: exceptions
-//! # columns:<TAB>crate<TAB>target<TAB>test<TAB>signature<TAB>[failed:]<TAB>[runs:]<TAB>[condition:]<TAB>[captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why
+//! # columns:<TAB>test<TAB>signature<TAB>[failed:]<TAB>[runs:]<TAB>[condition:]<TAB>[captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why
 //! ```
 //!
-//! each row a debt -- `until:` and `row:` before its why, the owner's
-//! standing grant `granted: Q-643` after them where the row is new. The
+//! each row a test, named by the lists' one identity
+//! ([`TestIdentity`], `<crate>/<lib|bin|test>/<target>/<full name>`), and a
+//! debt read by their one core ([`Debt`]) -- `until:` and `row:` before its
+//! why, the owner's standing grant `granted: Q-643` after them where the
+//! row is new. The
 //! driver reads which tests are quarantined by [`read`], writes the
 //! cause of a failure it sees by [`signature`], and says where an entry
 //! stands by [`standing`]. Every entry is kept in the ledger, [`LEDGER`],
@@ -39,6 +42,8 @@ mod trace;
 
 use std::collections::BTreeSet;
 
+use crate::lists::debt::{Debt, Unstated};
+use crate::lists::identity::{TargetKind, TestIdentity};
 use crate::lists::{Column, Kind, Row, declared, rows};
 use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree};
 
@@ -76,7 +81,12 @@ const SPECIFICATION: &str = "docs/specification/";
 
 /// The named columns of the quarantine's rows, in order: what a row is
 /// about.
-const NAMED: [&str; 4] = ["crate", "target", "test", "signature"];
+const NAMED: [&str; 2] = ["test", "signature"];
+
+/// The named columns the quarantine's rows had before the lists' one
+/// identity named a test, which a list declaring them is told of
+/// (archreview-r50 R50-9(a); decision 0082: no former form is read).
+const FORMER: [&str; 4] = ["crate", "target", "test", "signature"];
 
 /// The keyed columns of the quarantine's rows, in order, each with how its
 /// value is written.
@@ -93,25 +103,19 @@ const KEYED: [(&str, &str); 6] = [
 ];
 
 /// The named columns of the ledger's rows, in order.
-const LEDGER_NAMED: [&str; 5] = ["crate", "target", "test", "signature", "entered"];
+const LEDGER_NAMED: [&str; 3] = ["test", "signature", "entered"];
 
 /// A test in quarantine: a row of [`LIST`], read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     /// Its line in the list, from one.
     pub line: usize,
-    /// The package of the test, as its manifest names it: `atomos-files`.
-    pub krate: String,
-    /// The test program, as cargo builds it, its `-<hash>` taken off: for a
-    /// library's unit tests the library's crate name, written with
-    /// underscores (`atomos_config`); for `tests/window.rs` `window`; for a
-    /// binary's unit tests the binary's name, with underscores. The driver
-    /// reads it from a log's `Running <path>` lines, which name only the
-    /// program's file. Lower-case letters, digits and `_` alone.
-    pub target: String,
-    /// The test's path within its program, as libtest names it:
-    /// `browser::tests::a_window_opens`.
-    pub test: String,
+    /// The test, by the lists' one identity: its crate, its program's
+    /// target -- its kind and the name cargo gives it -- and its full name
+    /// as libtest lists it (`atomos-files/test/window/a_window_opens`). The
+    /// driver knows a failed test by the same identity, the target as the
+    /// test programs' runner recorded it from cargo.
+    pub test: TestIdentity,
     /// The cause it fails by, in its normal form ([`signature`]).
     pub signature: String,
     /// How many of the runs measured failed.
@@ -127,12 +131,10 @@ pub struct Entry {
     pub owner: String,
     /// The day it entered.
     pub entered: Day,
-    /// Its last day: the debt's `until:`.
-    pub until: Day,
-    /// The roadmap row whose work mends it: the debt's `row:`.
-    pub row: String,
-    /// The owner's grant it cites, [`GRANT`] where the row is new.
-    pub granted: Option<String>,
+    /// Its debt, read by the lists' one core: its last day (`until:`), the
+    /// roadmap row whose work mends it (`row:`) and the owner's grant it
+    /// cites, [`GRANT`] where the row is new.
+    pub debt: Debt,
 }
 
 /// Where a quarantined test stands on a day (decision 0259 §9's
@@ -156,7 +158,7 @@ pub enum Standing {
 pub fn standing(entry: &Entry, today: Day, clean_in_a_row: u32) -> Standing {
     if clean_in_a_row >= MENDED_AFTER {
         Standing::Mended
-    } else if today > entry.until {
+    } else if today > entry.debt.until {
         Standing::Expired
     } else {
         Standing::Quarantined
@@ -169,9 +171,9 @@ pub fn standing(entry: &Entry, today: Day, clean_in_a_row: u32) -> Standing {
 pub struct Guarded {
     /// The crate, as its manifest names it.
     pub krate: &'static str,
-    /// The test program, as [`Entry::target`] names it, where only it is
-    /// guarded.
-    pub target: Option<&'static str>,
+    /// The test program, by its target's kind and name as a
+    /// [`TestIdentity`] names them, where only it is guarded.
+    pub target: Option<(TargetKind, &'static str)>,
     /// The module, a path within its program, where only it is guarded.
     pub module: Option<&'static str>,
     /// What of security its tests are, in decision 0259 §9's words.
@@ -188,11 +190,12 @@ const fn whole(krate: &'static str, why: &'static str) -> Guarded {
     }
 }
 
-/// The guarded test program `target` of `krate`.
+/// The guarded test program of `krate` built from its integration test
+/// `target`, `tests/<target>.rs` or `tests/<target>/main.rs`.
 const fn program(krate: &'static str, target: &'static str, why: &'static str) -> Guarded {
     Guarded {
         krate,
-        target: Some(target),
+        target: Some((TargetKind::Test, target)),
         module: None,
         why,
     }
@@ -208,7 +211,8 @@ const fn module(krate: &'static str, module: &'static str, why: &'static str) ->
     }
 }
 
-/// The guarded module `module` of the test program `target` of `krate`.
+/// The guarded module `module` of the test program of `krate` built from
+/// its integration test `target`.
 const fn within(
     krate: &'static str,
     target: &'static str,
@@ -217,7 +221,7 @@ const fn within(
 ) -> Guarded {
     Guarded {
         krate,
-        target: Some(target),
+        target: Some((TargetKind::Test, target)),
         module: Some(module),
         why,
     }
@@ -300,17 +304,19 @@ pub const GUARDED: &[Guarded] = &[
     within("atomos-config", "expectations", "vault", VAULT),
 ];
 
-/// The part of [`GUARDED`] the test `test` of the program `target` of
-/// `krate` is in, where it is a test of security: a whole crate's, a
-/// program's where the program is it, or a module's where the test's path
-/// lies beneath it.
+/// The part of [`GUARDED`] the test `test` is in, where it is a test of
+/// security: a whole crate's, a program's where the program is it, or a
+/// module's where the test's path lies beneath it.
 #[must_use]
-pub fn guarded(krate: &str, target: &str, test: &str) -> Option<&'static Guarded> {
+pub fn guarded(test: &TestIdentity) -> Option<&'static Guarded> {
     GUARDED.iter().find(|part| {
-        part.krate == krate
-            && part.target.is_none_or(|guarded| guarded == target)
+        part.krate == test.crate_name
+            && part
+                .target
+                .is_none_or(|(kind, name)| test.target.kind == kind && test.target.name == name)
             && part.module.is_none_or(|module| {
-                test.strip_prefix(module)
+                test.test
+                    .strip_prefix(module)
                     .is_some_and(|rest| rest.starts_with("::"))
             })
     })
@@ -511,11 +517,18 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, String)>> {
     }
 }
 
-/// The columns the quarantine declares.
-fn columns() -> Vec<Column> {
-    NAMED
+/// The columns named `names`, in order.
+fn named(names: &[&str]) -> Vec<Column> {
+    names
         .iter()
         .map(|name| Column::Named((*name).to_owned()))
+        .collect()
+}
+
+/// The columns the quarantine declares.
+fn columns() -> Vec<Column> {
+    named(&NAMED)
+        .into_iter()
         .chain(
             KEYED
                 .iter()
@@ -550,14 +563,24 @@ fn read_each(text: &str) -> (Vec<Entry>, Vec<(usize, String)>) {
         }
     };
     if declaration.kind != Kind::Exceptions || declaration.columns != columns() {
+        let former = declaration.columns.starts_with(&named(&FORMER));
         return (
             Vec::new(),
             vec![(
                 0,
-                "declares another list than the quarantine: write `# kind: exceptions` and `# \
-                 columns:<TAB>crate<TAB>target<TAB>test<TAB>signature<TAB>[failed:]<TAB>[runs:]\
-                 <TAB>[condition:]<TAB>[captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why`"
-                    .to_owned(),
+                format!(
+                    "declares {}: write `# kind: exceptions` and `# columns:<TAB>test<TAB>\
+                     signature<TAB>[failed:]<TAB>[runs:]<TAB>[condition:]<TAB>[captured:]<TAB>\
+                     [owner:]<TAB>[entered:]<TAB>why`, a test named by the lists' one identity \
+                     `<crate>/<lib|bin|test>/<target>/<full name>`",
+                    if former {
+                        "the quarantine's former columns crate, target and test, which one test \
+                         column replaced (archreview-r50 R50-9(a); decision 0082: no former form \
+                         is read before 1.0)"
+                    } else {
+                        "another list than the quarantine"
+                    }
+                ),
             )],
         );
     }
@@ -611,16 +634,20 @@ enum Unread {
          where it passed>`, two distinct references, one space between"
     )]
     NotTwoCaptures(String),
-    /// A row without its last day.
-    #[error("has no last day: {DEBT}")]
-    NoLastDay,
-    /// A row without the roadmap row that mends it.
-    #[error("names no roadmap row that mends it: {DEBT}")]
-    NoMendingRow,
+    /// A test that is not named by the lists' one identity.
+    #[error(
+        "names the test `{0}`: write it as the lists' one identity names a test, \
+         `<crate>/<lib|bin|test>/<target>/<full name>` -- the target as cargo names it, \
+         `atomos-files/test/window/browser::tests::a_window_opens` -- never a pattern"
+    )]
+    NoTest(String),
+    /// A column of the row's debt missing or not of its form.
+    #[error("{0} -- {DEBT}")]
+    Debt(Unstated),
     /// A ledger not declared as one.
     #[error(
         "{LEDGER} does not read as the ledger: declare `# kind: data` and `# \
-         columns:<TAB>crate<TAB>target<TAB>test<TAB>signature<TAB>entered<TAB>why`"
+         columns:<TAB>test<TAB>signature<TAB>entered<TAB>why`"
     )]
     NoLedger,
 }
@@ -660,9 +687,8 @@ fn day(key: &str, said: &str) -> Result<Day, Unread> {
 }
 
 /// What a row without a debt's columns is told.
-const DEBT: &str = "a quarantine is a debt: write `until: <YYYY-MM-DD>` and `row: \
-                    M<milestone>.<item>` before its why -- a grant alone holds no test out of a \
-                    gate's way";
+const DEBT: &str = "a quarantine is a debt, its last day and the roadmap row that mends it, and \
+                    a grant alone holds no test out of a gate's way";
 
 /// The value `result` holds, or none, its why put into `wrong`.
 fn noted<T>(wrong: &mut Vec<String>, result: Result<T, Unread>) -> Option<T> {
@@ -672,16 +698,14 @@ fn noted<T>(wrong: &mut Vec<String>, result: Result<T, Unread>) -> Option<T> {
 /// The entry `row` is, or every field of it that does not read.
 fn entry(row: &Row) -> Result<Entry, Vec<String>> {
     let mut wrong = Vec::new();
-    let mut named = row.subject.split('\t').map(str::to_owned);
-    let mut next = || named.next().unwrap_or_default();
-    let (krate, target, test, signature) = (next(), next(), next(), next());
-    if !is_program(&target) {
-        wrong.push(format!(
-            "names the test program `{target}`: write the program's name as cargo builds it, its \
-             `-<hash>` taken off -- `atomos_config` for a library's unit tests, `window` for \
-             tests/window.rs -- lower-case letters, digits and `_`"
-        ));
-    }
+    let (named, signature) = row
+        .subject
+        .split_once('\t')
+        .unwrap_or((row.subject.as_str(), ""));
+    let test = noted(
+        &mut wrong,
+        TestIdentity::of(named).ok_or_else(|| Unread::NoTest(named.to_owned())),
+    );
     let failed = noted(&mut wrong, count(row, "failed"));
     let runs = noted(&mut wrong, count(row, "runs"));
     let condition = noted(&mut wrong, keyed(row, "condition").map(str::to_owned));
@@ -704,53 +728,41 @@ fn entry(row: &Row) -> Result<Entry, Vec<String>> {
         &mut wrong,
         keyed(row, "entered").and_then(|said| day("entered", said)),
     );
-    let until = noted(
-        &mut wrong,
-        row.until
-            .as_deref()
-            .ok_or(Unread::NoLastDay)
-            .and_then(|said| day("until", said)),
-    );
-    let ended_by = noted(&mut wrong, row.ended_by.clone().ok_or(Unread::NoMendingRow));
+    let debt = Debt::of(row)
+        .map_err(|unstated| {
+            wrong.extend(
+                unstated
+                    .into_iter()
+                    .map(|why| Unread::Debt(why).to_string()),
+            );
+        })
+        .ok();
     match (
-        failed, runs, condition, captured, owner, entered, until, ended_by,
+        test, failed, runs, condition, captured, owner, entered, debt,
     ) {
         (
+            Some(test),
             Some(failed),
             Some(runs),
             Some(condition),
             Some(captured),
             Some(owner),
             Some(entered),
-            Some(until),
-            Some(ended_by),
-        ) if wrong.is_empty() => Ok(Entry {
+            Some(debt),
+        ) => Ok(Entry {
             line: row.line,
-            krate,
-            target,
             test,
-            signature,
+            signature: signature.to_owned(),
             failed,
             runs,
             condition,
             captured,
             owner,
             entered,
-            until,
-            row: ended_by,
-            granted: row.granted.clone(),
+            debt,
         }),
         _ => Err(wrong),
     }
-}
-
-/// Whether `name` is a test program's name: lower-case letters, digits and
-/// `_`, one or more.
-fn is_program(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 /// Whether `name` is a lane's: lower-case letters, digits and `-`, one or
@@ -874,10 +886,10 @@ fn ledger(text: &str) -> Result<Vec<Row>, Unread> {
 }
 
 /// What a row of the ledger or an entry is about without its day: the
-/// cause it entered for, its crate, program, test and signature without
+/// cause it entered for, its test as written and its signature without
 /// its line ([`unlined`]).
-fn cause(krate: &str, target: &str, test: &str, signature: &str) -> String {
-    [krate, target, test, &unlined(signature)].join("\t")
+fn cause(test: &str, signature: &str) -> String {
+    [test, &unlined(signature)].join("\t")
 }
 
 /// The cause a row of the ledger is of: its subject without its day, its
@@ -885,8 +897,8 @@ fn cause(krate: &str, target: &str, test: &str, signature: &str) -> String {
 fn ledger_cause(row: &Row) -> String {
     let mut fields = row.subject.split('\t');
     let mut next = || fields.next().unwrap_or_default();
-    let (krate, target, test, signature) = (next(), next(), next(), next());
-    cause(krate, target, test, signature)
+    let (test, signature) = (next(), next());
+    cause(test, signature)
 }
 
 /// Whether the file at `path` of `tree` reads as [`PROOF`] reads it: the
@@ -904,7 +916,7 @@ fn entered_causes(tree: &Tree) -> BTreeSet<String> {
     text(tree, LIST)
         .map_or_default(|text| read_each(&text).0)
         .iter()
-        .map(|entry| cause(&entry.krate, &entry.target, &entry.test, &entry.signature))
+        .map(|entry| cause(&entry.test.to_string(), &entry.signature))
         .collect()
 }
 
@@ -921,7 +933,7 @@ fn grown(change: &Change<'_>) -> Vec<Finding> {
         .map_or_default(|rows| rows.iter().map(ledger_cause).collect());
     let entries_before = entered_causes(change.before);
     for entry in read_each(&list).0 {
-        let cause = cause(&entry.krate, &entry.target, &entry.test, &entry.signature);
+        let cause = cause(&entry.test.to_string(), &entry.signature);
         if ledger_before.contains(&cause) && !entries_before.contains(&cause) {
             found.push(finding(
                 PROOF_ID,
@@ -991,15 +1003,9 @@ fn proven(tree: &Tree, today: Day) -> Vec<Finding> {
     for entry in &entries {
         let said = |why: String| finding(PROOF_ID, LIST, entry.line, why);
         found.extend(unproven(entry, today).into_iter().map(said));
+        let test = entry.test.to_string();
         // Its row of the ledger as it is written: the signature whole.
-        let subject = [
-            entry.krate.as_str(),
-            &entry.target,
-            &entry.test,
-            &entry.signature,
-            &entry.entered.to_string(),
-        ]
-        .join("\t");
+        let subject = [test.as_str(), &entry.signature, &entry.entered.to_string()].join("\t");
         if let Some(held) = &held
             && !held.iter().any(|row| row.subject == subject)
         {
@@ -1048,12 +1054,12 @@ fn unproven(entry: &Entry, today: Day) -> Vec<String> {
         ));
     }
     let last = entry.entered.plus(HORIZON_DAYS);
-    if entry.until > last {
+    if entry.debt.until > last {
         wrong.push(format!(
             "{test} stands until {}, more than {HORIZON_DAYS} days after it entered on {}: a \
              test is in quarantine at most seven days (decision 0259 §9) -- set until: no later \
              than {last}",
-            entry.until, entry.entered
+            entry.debt.until, entry.entered
         ));
     }
     if !is_normal(&entry.signature) {
@@ -1100,7 +1106,7 @@ fn kept(change: &Change<'_>) -> Vec<Finding> {
                          the row back as it was",
                         was.subject
                             .split('\t')
-                            .nth(2)
+                            .next()
                             .unwrap_or(was.subject.as_str()),
                         was.subject.rsplit('\t').next().unwrap_or_default()
                     ),
@@ -1121,16 +1127,16 @@ fn unguarded(tree: &Tree, _today: Day) -> Vec<Finding> {
         .0
         .iter()
         .filter_map(|entry| {
-            let part = guarded(&entry.krate, &entry.target, &entry.test)?;
-            let why = trace::refused(tree, entry, &requirements)?;
+            let part = guarded(&entry.test)?;
+            let why = trace::refused(tree, &entry.test, &requirements)?;
             Some(finding(
                 SECURITY_ID,
                 LIST,
                 entry.line,
                 format!(
-                    "{} of {} is a test of {}, and a test of {} is never in quarantine (decision \
-                     0259 §9): {why} -- mend it, or trace it to requirements all outside security",
-                    entry.test, entry.krate, part.why, part.why
+                    "{} is a test of {}, and a test of {} is never in quarantine (decision 0259 \
+                     §9): {why} -- mend it, or trace it to requirements all outside security",
+                    entry.test, part.why, part.why
                 ),
             ))
         })

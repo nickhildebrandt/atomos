@@ -15,15 +15,16 @@ use super::{
     Standing, grown, guarded, is_normal, normalised, proven as held, read, signature, standing,
     unguarded, unlined,
 };
+use crate::lists::debt::Debt;
+use crate::lists::identity::TestIdentity;
 use crate::{Change, Day, History, Step, Tree, check_history};
 
 /// The quarantine's header.
-const HEADER: &str = "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsignature\t[failed:]\t\
-                      [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t\
+                      [condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
 /// The ledger's header.
-const LEDGER_HEADER: &str =
-    "# kind: data\n# columns:\tcrate\ttarget\ttest\tsignature\tentered\twhy\n";
+const LEDGER_HEADER: &str = "# kind: data\n# columns:\ttest\tsignature\tentered\twhy\n";
 
 /// The signature of the tests' failure, in its normal form.
 const CAUSE: &str = "src/window.rs:61: assertion failed: <n> windows";
@@ -38,7 +39,7 @@ fn day(text: &str) -> Day {
 /// standing until `until`.
 fn row(signature: &str, failed: u32, runs: u32, entered: &str, until: &str) -> String {
     format!(
-        "atomos-files\twindow\tbrowser::tests::a_window_opens\t{signature}\tfailed: {failed}\t\
+        "atomos-files/test/window/browser::tests::a_window_opens\t{signature}\tfailed: {failed}\t\
          runs: {runs}\tcondition: stage 2 coverage\tcaptured: gate-1.log gate-2.log\towner: \
          00-windowflakes\tentered: {entered}\tuntil: {until}\trow: M0.180\tgranted: Q-643\twhy\n"
     )
@@ -48,7 +49,7 @@ fn row(signature: &str, failed: u32, runs: u32, entered: &str, until: &str) -> S
 /// `entered`.
 fn entered(signature: &str, entered: &str) -> String {
     format!(
-        "atomos-files\twindow\tbrowser::tests::a_window_opens\t{signature}\t{entered}\tentered\n"
+        "atomos-files/test/window/browser::tests::a_window_opens\t{signature}\t{entered}\tentered\n"
     )
 }
 
@@ -97,9 +98,8 @@ fn judged(failed: u32, runs: u32, entered_on: &str, until: &str) -> Vec<String> 
 fn entry(entered_on: Day, until: Day) -> Entry {
     Entry {
         line: 3,
-        krate: "atomos-files".to_owned(),
-        target: "window".to_owned(),
-        test: "browser::tests::a_window_opens".to_owned(),
+        test: TestIdentity::of("atomos-files/test/window/browser::tests::a_window_opens")
+            .expect("a test"),
         signature: CAUSE.to_owned(),
         failed: 3,
         runs: 41,
@@ -107,9 +107,11 @@ fn entry(entered_on: Day, until: Day) -> Entry {
         captured: vec!["gate-1.log".to_owned(), "gate-2.log".to_owned()],
         owner: "00-windowflakes".to_owned(),
         entered: entered_on,
-        until,
-        row: "M0.180".to_owned(),
-        granted: Some("Q-643".to_owned()),
+        debt: Debt {
+            until,
+            row: "M0.180".to_owned(),
+            granted: Some("Q-643".to_owned()),
+        },
     }
 }
 
@@ -132,7 +134,7 @@ fn a_row_reads_into_its_entry() {
     );
     let without_grant = text.replace("\tgranted: Q-643", "");
     let ungranted = read(&without_grant).expect("read");
-    assert_eq!(ungranted[0].granted, None);
+    assert_eq!(ungranted[0].debt.granted, None);
     assert_eq!(read(HEADER), Ok(Vec::new()));
 }
 
@@ -149,9 +151,22 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
     };
     assert_eq!(wrong("a\tb\n")[0].0, 0);
     assert!(
-        wrong("# kind: data\n# columns:\tcrate\ttarget\ttest\tsignature\twhy\n")[0]
+        wrong("# kind: data\n# columns:\ttest\tsignature\twhy\n")[0]
             .1
             .starts_with("declares another list than the quarantine")
+    );
+    // The former columns, which one identity replaced: said as such, and
+    // never read (decision 0082).
+    let former = HEADER.replace("\ttest\tsignature", "\tcrate\ttarget\ttest\tsignature");
+    assert!(
+        wrong(&format!(
+            "{former}atomos-files\twindow\tbrowser::tests::a_window_opens\t{CAUSE}\twhy\n"
+        ))[0]
+            .1
+            .starts_with(
+                "declares the quarantine's former columns crate, target and test, which one test \
+                 column replaced"
+            )
     );
     assert!(
         wrong(&HEADER.replace("exceptions", "data"))[0]
@@ -165,7 +180,7 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
             "has an empty column: separate its columns by one tab each".to_owned()
         )]
     );
-    let said: Vec<String> = wrong(&format!("{HEADER}atomos-a\tlib-x\tt\ts\twhy\n"))
+    let said: Vec<String> = wrong(&format!("{HEADER}atomos-a/lib-x/t\ts\twhy\n"))
         .into_iter()
         .map(|(line, why)| {
             assert_eq!(line, 3);
@@ -179,9 +194,9 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
         "has no `failed:` column",
         "has no `owner:` column",
         "has no `runs:` column",
-        "has no last day",
-        "names no roadmap row",
-        "names the test program `lib-x`",
+        "has no last day: write `until: <YYYY-MM-DD>` before its why",
+        "names no roadmap row that ends it",
+        "names the test `atomos-a/lib-x/t`",
     ] {
         assert!(
             said.iter().any(|why| why.starts_with(field)),
@@ -199,7 +214,9 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
             ),
             (
                 3,
-                "`until: 2026-13-01` is no day of the calendar: write `until: <YYYY-MM-DD>`"
+                "`until: 2026-13-01` is no day of the calendar: write `until: <YYYY-MM-DD>` -- a \
+                 quarantine is a debt, its last day and the roadmap row that mends it, and a grant \
+                 alone holds no test out of a gate's way"
                     .to_owned()
             ),
         ]
@@ -511,11 +528,10 @@ fn the_ledger_only_grows() {
     let found = proven(&base, &changed, "2026-12-23");
     assert_eq!(
         found,
-        [
-            "ci/quarantine-entries.tsv:3:0: the row of browser::tests::a_window_opens entered \
-          2026-12-01 that the ledger before holds is gone or changed: the ledger only grows, so \
-          that no cause enters twice -- put the row back as it was (C-QUARANTINE-1, \u{a7}10)"
-        ]
+        ["ci/quarantine-entries.tsv:3:0: the row of \
+          atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01 that the \
+          ledger before holds is gone or changed: the ledger only grows, so that no cause enters \
+          twice -- put the row back as it was (C-QUARANTINE-1, \u{a7}10)"]
     );
     assert_eq!(proven(&base, &Tree::new(), "2026-12-23").len(), 1);
 }
@@ -535,7 +551,7 @@ fn entered_with(rules: Option<String>) -> Vec<String> {
     tree.insert(
         LIST,
         format!(
-            "{HEADER}atomos-ingress\tatomos_ingress\trules::tests::a_port_opens\tsrc/rules.rs:9: x\t\
+            "{HEADER}atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: x\t\
              failed: 1\truns: 2\tcondition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\t\
              until: 2026-12-30\trow: M0.180\twhy\n"
         ),
@@ -609,7 +625,7 @@ fn a_test_of_a_crate_the_tree_does_not_hold_is_refused() {
     assert!(
         found.len() == 1
             && found[0].contains(
-                "its function is found in no file of the test program atomos_ingress of \
+                "its function is found in no file of the test program lib/atomos_ingress of \
                  atomos-ingress"
             ),
         "{found:?}"
@@ -623,95 +639,73 @@ fn a_test_of_a_crate_the_tree_does_not_hold_is_refused() {
 #[test]
 fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
     let why =
-        |krate: &str, target: &str, test: &str| guarded(krate, target, test).map(|part| part.why);
+        |written: &str| guarded(&TestIdentity::of(written).expect("a test")).map(|part| part.why);
     assert_eq!(
-        why("atomos-vault", "atomos_vault", "a"),
+        why("atomos-vault/lib/atomos_vault/a"),
         Some("the vault and its keys")
     );
-    assert_eq!(why("atomos-config", "filtering", "a"), Some("the firewall"));
-    assert_eq!(why("atomos-config", "atomos_config", "a"), None);
+    assert_eq!(why("atomos-config/test/filtering/a"), Some("the firewall"));
+    // A program is guarded by its kind and its name: a binary of the
+    // guarded test program's name is another program.
+    assert_eq!(why("atomos-config/bin/filtering/a"), None);
+    assert_eq!(why("atomos-config/lib/atomos_config/a"), None);
     assert_eq!(
-        why(
-            "atomos-config",
-            "atomos_config",
-            "expectations::updates::tests::a"
-        ),
+        why("atomos-config/lib/atomos_config/expectations::updates::tests::a"),
         Some("updates")
     );
     assert_eq!(
-        why(
-            "atomos-config",
-            "atomos_config",
-            "expectations::updates_x::a"
-        ),
+        why("atomos-config/lib/atomos_config/expectations::updates_x::a"),
         None
     );
     assert_eq!(
-        why("atomos-config", "atomos_config", "expectations::updates"),
+        why("atomos-config/lib/atomos_config/expectations::updates"),
         None
     );
     assert_eq!(
-        why(
-            "atomos-network-manager",
-            "atomos_network_manager",
-            "supplicant::tests::a"
-        ),
+        why("atomos-network-manager/lib/atomos_network_manager/supplicant::tests::a"),
         Some("permissions")
     );
     // The tests the brief names as never admissible, each where it lives.
     assert_eq!(
-        why(
-            "atomos-network-manager",
-            "supplicant",
-            "a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over"
-        ),
+        why("atomos-network-manager/test/supplicant/\
+             a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over"),
         Some("permissions")
     );
-    for target in ["atomos_cli", "atomos"] {
+    for target in ["lib/atomos_cli", "bin/atomos"] {
         assert_eq!(
-            why(
-                "atomos-cli",
-                target,
-                "publish::tests::a_machine_a_generation_behind_and_more_is_pushed_each_barrier_and_each_proven_first"
-            ),
+            why(&format!(
+                "atomos-cli/{target}/publish::tests::\
+                 a_machine_a_generation_behind_and_more_is_pushed_each_barrier_and_each_proven_first"
+            )),
             Some("updates")
         );
     }
-    assert_eq!(why("atomos-cli", "atomos_cli", "dns::tests::a"), None);
+    assert_eq!(why("atomos-cli/lib/atomos_cli/dns::tests::a"), None);
     assert_eq!(
-        why(
-            "atomos-modules",
-            "firewall",
-            "a_configuration_that_never_mentions_a_firewall_still_gets_one"
-        ),
+        why("atomos-modules/test/firewall/\
+             a_configuration_that_never_mentions_a_firewall_still_gets_one"),
         Some("the firewall")
     );
     assert_eq!(
-        why(
-            "atomos-modules",
-            "atomos_modules",
-            "firewall::tests::a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout"
-        ),
+        why("atomos-modules/lib/atomos_modules/firewall::tests::\
+             a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout"),
         Some("the firewall")
     );
     assert_eq!(
-        why(
-            "atomos-config",
-            "expectations",
-            "firewall::every_ordered_pair_of_networks_is_claimed_one_way_or_the_other"
-        ),
+        why("atomos-config/test/expectations/firewall::\
+             every_ordered_pair_of_networks_is_claimed_one_way_or_the_other"),
         Some("the firewall")
     );
     assert_eq!(
-        why("atomos-config", "expectations", "vault::a"),
+        why("atomos-config/test/expectations/vault::a"),
         Some("the vault and its keys")
     );
     // A module of one program guards that program's alone.
-    assert_eq!(why("atomos-config", "expectations", "dns::a"), None);
-    assert_eq!(why("atomos-config", "atomos_config", "firewall::a"), None);
-    assert_eq!(why("atomos-node", "shipped", "a"), Some("signatures"));
-    assert_eq!(why("atomos-node", "atomos_node", "a"), None);
-    assert_eq!(why("atomos-files", "window", "a"), None);
+    assert_eq!(why("atomos-config/test/expectations/dns::a"), None);
+    assert_eq!(why("atomos-config/lib/atomos_config/firewall::a"), None);
+    assert_eq!(why("atomos-node/test/shipped/a"), Some("signatures"));
+    assert_eq!(why("atomos-node/lib/atomos_node/a"), None);
+    assert_eq!(why("atomos-files/test/window/a"), None);
 }
 
 /// Example over the registry: the rule over the tests of security reads
@@ -745,8 +739,10 @@ fn the_security_rule_reads_every_guarded_crate() {
 fn every_guarded_part_is_of_one_kind() {
     for part in GUARDED {
         let built = match (part.target, part.module) {
-            (Some(target), Some(beneath)) => super::within(part.krate, target, beneath, part.why),
-            (Some(target), None) => super::program(part.krate, target, part.why),
+            (Some((_, target)), Some(beneath)) => {
+                super::within(part.krate, target, beneath, part.why)
+            }
+            (Some((_, target)), None) => super::program(part.krate, target, part.why),
             (None, Some(beneath)) => super::module(part.krate, beneath, part.why),
             (None, None) => super::whole(part.krate, part.why),
         };
@@ -764,10 +760,10 @@ fn a_binary_s_tests_are_found_in_its_root() {
     tree.insert(
         LIST,
         format!(
-            "{HEADER}atomos-init\tatomos_init\ta_unit_starts\tsrc/main.rs:1: x\tfailed: 1\truns: 2\t\
+            "{HEADER}atomos-init/bin/atomos-init/a_unit_starts\tsrc/main.rs:1: x\tfailed: 1\truns: 2\t\
              condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
              row: M0.180\twhy\n\
-             atomos-init\tmount_all\tits::a_mount_holds\tsrc/bin/x.rs:1: x\tfailed: 1\truns: 2\t\
+             atomos-init/bin/mount-all/its::a_mount_holds\tsrc/bin/x.rs:1: x\tfailed: 1\truns: 2\t\
              condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
              row: M0.180\twhy\n"
         ),
@@ -823,13 +819,15 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
         [
-            "ci/quarantine-entries.tsv:3:0: the row of browser::tests::a_window_opens entered \
-             2026-12-01 that the ledger before holds is gone or changed: the ledger only grows, so \
-             that no cause enters twice -- put the row back as it was -- by one, against the base \
+            "ci/quarantine-entries.tsv:3:0: the row of \
+             atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01 that the \
+             ledger before holds is gone or changed: the ledger only grows, so that no cause \
+             enters twice -- put the row back as it was -- by one, against the base \
              (C-QUARANTINE-1, \u{a7}10)",
-            "ci/quarantine-entries.tsv:3:0: the row of browser::tests::a_window_opens entered \
-             2026-12-01 that the ledger before holds is gone or changed: the ledger only grows, so \
-             that no cause enters twice -- put the row back as it was -- by two, against one \
+            "ci/quarantine-entries.tsv:3:0: the row of \
+             atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01 that the \
+             ledger before holds is gone or changed: the ledger only grows, so that no cause \
+             enters twice -- put the row back as it was -- by two, against one \
              (C-QUARANTINE-1, \u{a7}10)"
         ]
     );

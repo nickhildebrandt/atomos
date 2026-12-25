@@ -27,7 +27,7 @@ use atomos_weather::window::{Location, REFRESH_LIMIT, RETRY_FIRST, RETRY_LIMIT, 
 use atomos_weather_model::kept::LIMIT;
 use serde_json::json;
 
-use crate::service::{Answer, fake};
+use crate::service::{self, Answer, fake};
 use crate::{
     OSLO, act, fresh_settings, in_oslo, now, of_type, part, registered, said, scratch, settled,
     sources, test, toasted, until, window, window_on, window_with,
@@ -211,11 +211,13 @@ fn read_back() {
 }
 
 /// Refresh asks the service again, keeping the page; so does the forecast's
-/// expiry, by one timer.
+/// expiry, by one timer. Each window asks a fake service of its own, which
+/// no other party's asking reaches (the service's module says why).
 fn refreshed() {
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
-    let shown = window("hourly");
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    let own = service::own();
+    let sources = crate::sources_of(&own);
+    let shown = window_on(&in_oslo("hourly"), &sources);
+    own.answer(Answer::CURRENT, Answer::CURRENT);
     // The spinner is shown as the action runs, before the main loop does:
     // once it runs, the fake's answer may already have come.
     WidgetExt::activate_action(&shown, "win.refresh", None)
@@ -223,22 +225,26 @@ fn refreshed() {
     assert_eq!(shown.refresh_face(), "spinner");
     until("the forecast again", || !shown.busy());
     assert_eq!(shown.refresh_face(), "icon");
-    assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Forecast"]);
+    assert_eq!(own.seen(), vec!["de.ts13.atomos.Forecasts.Forecast"]);
     shown.destroy();
     // A forecast that expires a moment after it arrives is asked again.
-    fake().answer(Answer::Forecast { age: 300, left: 1 }, Answer::CURRENT);
-    let expiring = window("hourly");
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    let own = service::own();
+    let sources = crate::sources_of(&own);
+    own.answer(Answer::Forecast { age: 300, left: 1 }, Answer::CURRENT);
+    let expiring = window_on(&in_oslo("hourly"), &sources);
+    own.answer(Answer::CURRENT, Answer::CURRENT);
     until("the expired forecast asked again", || {
-        !fake().seen().is_empty() && !expiring.busy()
+        !own.seen().is_empty() && !expiring.busy()
     });
+    assert_eq!(own.seen(), vec!["de.ts13.atomos.Forecasts.Forecast"]);
     expiring.destroy();
     // Without a place, Refresh asks nothing.
-    let welcome = window_with(&fresh_settings());
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    let own = service::own();
+    let welcome = window_on(&fresh_settings(), &crate::sources_of(&own));
+    own.answer(Answer::CURRENT, Answer::CURRENT);
     welcome.refresh();
     settled();
-    assert_eq!(fake().seen(), Vec::<String>::new());
+    assert_eq!(own.seen(), Vec::<String>::new());
     welcome.destroy();
 }
 

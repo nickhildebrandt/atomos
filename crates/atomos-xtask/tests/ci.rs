@@ -2329,12 +2329,15 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
     ] {
         let fixture = Fixture::new(TOOLS);
         // A build holds the profile directory, a sweep the run lock: each
-        // by flock(1), until the test ends it.
+        // by flock(1), until the test ends it -- flock turned into the
+        // program that holds the lock (`--no-fork`), so that the end the
+        // test gives the holder ends what holds the lock, and nothing of it
+        // outlives the test.
         let lock = fixture.root().join(held);
         std::fs::create_dir_all(lock.parent().expect("a directory")).expect("made");
         std::fs::write(&lock, "").expect("written");
         let mut holder = atomos_testkit::run::command("flock")
-            .arg("--exclusive")
+            .args(["--exclusive", "--no-fork"])
             .arg(&lock)
             .args(["sleep", "600"])
             .stdin(std::process::Stdio::null())

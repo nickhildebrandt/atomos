@@ -21,7 +21,7 @@ use atomos_weather::settings::{SCHEMA, keys};
 use serde_json::json;
 
 use crate::provider::shell;
-use crate::service::{Answer, fake};
+use crate::service::{self, Answer, fake};
 use crate::{OSLO, in_oslo, said, settled, test, until};
 
 /// The tests of the date menu's entry.
@@ -50,12 +50,23 @@ pub(crate) fn date_menu_tests() -> Vec<Test> {
 /// What the date menu's entries were last said to be: read, or why not.
 type Said = Option<Result<Vec<Item>, String>>;
 
-/// The entries once `done` holds of them: those `GetItems` answers, and
-/// then those each `ItemsChanged` says, the latest kept. Each arrives as a
-/// dispatch of the main context, which wakes the wait; the wait nests no
-/// other, which would take a change's dispatch from it.
+/// The application's entries once `done` holds of them ([`served_by`]).
 fn served_when(
     shell: &gio::DBusConnection,
+    what: &str,
+    done: impl Fn(&[Item]) -> bool,
+) -> Vec<Item> {
+    served_by(shell, SCHEMA, what, done)
+}
+
+/// The entries the connection `serving` names serves once `done` holds of
+/// them: those `GetItems` answers, and then those each `ItemsChanged`
+/// says, the latest kept. Each arrives as a dispatch of the main context,
+/// which wakes the wait; the wait nests no other, which would take a
+/// change's dispatch from it.
+fn served_by(
+    shell: &gio::DBusConnection,
+    serving: &str,
     what: &str,
     done: impl Fn(&[Item]) -> bool,
 ) -> Vec<Item> {
@@ -65,7 +76,7 @@ fn served_when(
     // from the application in the order it sent them.
     let kept = last.clone();
     let subscription = shell.subscribe_to_signal(
-        Some(SCHEMA),
+        Some(serving),
         Some(DATE_MENU),
         Some(ITEMS_CHANGED),
         Some(OBJECT),
@@ -79,7 +90,7 @@ fn served_when(
     );
     let kept = last.clone();
     shell.call(
-        Some(SCHEMA),
+        Some(serving),
         OBJECT,
         DATE_MENU,
         GET_ITEMS,
@@ -115,14 +126,27 @@ fn set(settings: &gio::Settings, key: &str, value: &str) {
 
 /// The place shown: one entry, Oslo, described by its held forecast with
 /// its condition's picture, a click showing it; asked with `Held` alone.
-/// Nothing held: the name alone, and the Weather's own picture.
+/// Nothing held: the name alone, and the Weather's own picture. The entry
+/// is the application's as the shell reads it, served on a connection of
+/// the test's own and asking a fake service of its own, which no other
+/// party's asking reaches (the service's module says why).
 fn place_shown() {
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    let own = service::own();
     let settings = in_oslo("hourly");
-    crate::registered();
+    let serving = shell();
+    let _menu = DateMenu::on(
+        &serving,
+        &crate::registered(),
+        &crate::sources_of(&own),
+        Places::system(),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let menu = serving
+        .unique_name()
+        .unwrap_or_else(|| panic!("a connection to the bus has a name"));
     let shell = shell();
     let word = format!("place:{OSLO}");
-    let entries = served_when(&shell, "Oslo described", |entries| {
+    let entries = served_by(&shell, &menu, "Oslo described", |entries| {
         entries.len() == 1 && entries[0].id == word && entries[0].subtitle.is_some()
     });
     let entry = &entries[0];
@@ -137,17 +161,17 @@ fn place_shown() {
     let action = entry.action.clone().unwrap_or_else(|| panic!("no action"));
     assert_eq!(action.name, SHOW_PLACE);
     assert_eq!(action.target.as_deref(), Some(word.as_str()));
+    let seen = own.seen();
     assert!(
-        fake()
-            .seen()
-            .iter()
-            .all(|method| method == "de.ts13.atomos.Forecasts.Held"),
-        "the date menu asks the service nothing but Held: {:?}",
-        fake().seen()
+        !seen.is_empty()
+            && seen
+                .iter()
+                .all(|method| method == "de.ts13.atomos.Forecasts.Held"),
+        "the date menu asks the service with Held alone: {seen:?}"
     );
-    fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
+    own.answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     set(&settings, keys::SHOWN, "NO/Bergen");
-    let entries = served_when(&shell, "Bergen named", |entries| {
+    let entries = served_by(&shell, &menu, "Bergen named", |entries| {
         entries.len() == 1 && entries[0].id == "place:NO/Bergen"
     });
     assert_eq!(entries[0].subtitle, None);
@@ -158,12 +182,12 @@ fn place_shown() {
         .application(&crate::registered())
         .build();
     other.destroy();
-    let entries = served_when(&shell, "Bergen kept", |entries| {
+    let entries = served_by(&shell, &menu, "Bergen kept", |entries| {
         entries.len() == 1 && entries[0].id == "place:NO/Bergen"
     });
     assert_eq!(entries[0].title, "Bergen");
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
     let _ = shell.close_sync(gio::Cancellable::NONE);
+    let _ = serving.close_sync(gio::Cancellable::NONE);
 }
 
 /// A change of the place shown is said by `ItemsChanged`, whole.

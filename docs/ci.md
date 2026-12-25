@@ -289,6 +289,24 @@ going whether asked or not (archreview-r48 R48-5, the coordinator,
 2026-12-24 07:05); the plan's jobs depend on none of each other, so no job is left
 unrun by another's failure.
 
+**A test program that leaves a process running fails its step**
+(CONTRIBUTING §5d rule 50, REQ-CI-672; decision 0144, amended
+2026-12-24). Each program of the test steps, and of the flakes stage, is
+started through the driver's stage, `cargo xtask programs enter`, which
+is the reaper of everything the program leaves: a child not waited for, a
+double fork's grandchild, a daemon in a session of its own. As the
+program ends, each process still running is named on the step's log, one
+line each -- `the program left a process running as it ended, ended now:
+sleep (4242: sleep 1200)`, its name, ID and command line -- killed with
+its group and reaped, and so is what it started in turn. The step's
+status is then the program's own where it failed, and **125** where it
+passed; a program a signal ended reads as 128 and the signal's number --
+`ended with status 139` is a `SIGSEGV`, `137` a `SIGKILL` -- with the line
+`the program was ended by SIGSEGV`; a negative status is the stage's own
+death by that signal. 126 is a program the stage could not start, and
+says why. Such a failure names no test, so it is `unnamed`: a test that
+leaves a process on purpose is mended, never quarantined.
+
 **Each test of a test job, judged** (decision 0259 §9, Q-643; roadmap
 M0.134). As a job that runs the workspace's test programs ends --
 `affected`, `mechanism`, `coverage`; an acceptance test is never run
@@ -323,7 +341,10 @@ no test of that program: it is passed over, neither recorded nor counted.
 The repetitions classify and turn nothing green: failing every time it is
 `broken`, sometimes
 `flaky`, and a program that failed without naming a test is `unnamed`, a
-class of its own. A flaky test `ci/quarantine.tsv` holds in force, every
+class of its own. A flaky test `ci/quarantine.tsv` holds in force -- its
+row naming it by the lists' one identity,
+`<crate>/<lib|bin|test>/<target>/<full name>`, the program's target as the
+runner recorded it from cargo's artifact messages -- every
 run of it failing of the row's cause -- its signature, the panic's site and
 message in their normal form, matched without the site's line, so that an
 edit that moves the test makes no new cause -- is `quarantined`; only a row the run's base
@@ -336,7 +357,7 @@ run as often all the same, and its every outcome counted: failing in its
 repetitions, it leaves a job whose stage found nothing quarantined too, never
 passed; a job that failed with nothing found stays failed; a job that
 passed but for an allowed skip comes out quarantined, each skip said beside
-its test. `cargo xtask rerun <run> <test> [--program <name>] [--times <n>]`
+its test. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
 runs a test of a run's record again as its stage ran it -- its program
 whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a

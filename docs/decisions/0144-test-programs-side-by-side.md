@@ -333,6 +333,45 @@ group of a program asked to end -- past its deadline, or with the run
 asked of it never outlives it, where the first runner reaped the program
 alone; one that ended by itself is left its own, as before.
 
+*Amended 2026-12-24* (testleftovers, roadmap M0.400; foldac's report,
+open item 1): a program that ends and leaves a process running fails its
+step. A test that started `sleep 1200` and returned passed, and nothing
+said that a process outlived it: a process group holds no process that
+made a session of its own, and the run's reaper only noted, at the run's
+end, what its jobs had left. The stage, `cargo xtask programs enter`,
+now stays: it makes itself the reaper of the program's orphans
+(`PR_SET_CHILD_SUBREAPER`), starts the program through a second stage of
+the driver's, `cargo xtask programs bond`, which binds the program to the
+stage as the stage is bound to the runner, and waits for it, reaping each
+orphan that ends meanwhile. As the program ends, whatever it left still
+running -- a child not waited for, a double fork's grandchild, a process
+in a session of its own -- is named on the program's log
+(`atomos_ci::orphans`) and killed, and the stage ends with the program's
+status where that failed and 125 where it passed; a process the kernel is
+ending already (killed, not yet waited for) outlives nothing and is not
+named. A control group would hold no more -- what another process starts
+for the program is in neither -- and needs a delegation a person's
+machine need not give, where a reaper of orphans is any process's own
+property, so the stage is the same for a slot's user on a build VM and on
+a person's machine. A program the stage cannot wait for fails, said; one
+a signal ended is said so and ends the stage with 128 and the signal's
+number, as a shell says it.
+
+*Amended 2026-12-24* (testleftovers, archreview-r50 R50-9(a)): a step's
+recording holds, beside how cargo started each program, the target of its
+crate cargo built it from -- its kind and its name -- as the lists' one
+identity of a test names a test's program. Cargo hands its runner no word
+of it, and a crate's library and its main binary build their unit tests
+into files of one name, so the recording pass asks cargo for its artifact
+messages on its standard output
+(`--message-format=json-render-diagnostics`, its diagnostics on its
+standard error as before) and `cargo xtask programs targets` writes each
+program's target from the message
+whose `executable` is its file; a step whose program no message names, or
+names as an example or a benchmark, fails, naming it. The judging of a
+failed test reads the target from there (`ci/quarantine.tsv`, CONTRIBUTING
+§10).
+
 ## Consequences
 
 - The same tests run, with the same arguments, in the same directories and

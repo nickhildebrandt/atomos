@@ -679,8 +679,7 @@ fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> Result<(), std::io::
 /// the run reports. Where no thread can be made for the reaping, `child`
 /// is left a zombie until the test process ends.
 fn ended_whole(mut child: Child) {
-    let _ = Pid::from_child(child.id())
-        .map(|group| atomos_syscall_process::process::kill_process_group(group, Signal::KILL));
+    killed_with_its_group(&child);
     let _ = std::thread::Builder::new().spawn(move || {
         let _ = child.wait();
     });
@@ -728,6 +727,55 @@ pub const STATE_HOME: &str = "XDG_STATE_HOME";
 /// construction -- [`command`] and [`cleared`], the one way a test starts a
 /// program, give it.
 pub const NO_STATE: &str = "/dev/null/atomos-tests-are-given-no-state";
+
+/// `server` ended at once with the group it leads, where it leads one --
+/// `SIGKILL` to each process in the group, and to `server` itself -- and
+/// with each child it has then, in its group or not, and reaped: a server
+/// a test started in a group of its own ([`orphanless`] with
+/// `process_group(0)`) ends with what it started, which would outlive the
+/// test otherwise (CONTRIBUTING §5d rule 50) -- a compositor's helper
+/// clients among it, which Weston starts each in a session of its own
+/// (`setsid(2)`), outside its group; one that leads none and started
+/// nothing ends alone. What it started the kernel hands to the reaper of
+/// the test's orphans as `server` ends.
+pub fn ended_with_its_group(server: &mut Child) {
+    let started = children(server.id());
+    killed_with_its_group(server);
+    for child in started {
+        let _ = atomos_syscall_process::process::kill_process(child, Signal::KILL);
+    }
+    let _ = server.wait();
+}
+
+/// The children of the process `id` as the kernel lists them, those of
+/// each of its threads (`/proc/<pid>/task/<tid>/children`, which Debian's
+/// kernels list); none where it lists none.
+fn children(id: u32) -> Vec<Pid> {
+    let tasks = std::fs::read_dir(format!("/proc/{id}/task"))
+        .into_iter()
+        .flatten();
+    tasks
+        .flatten()
+        .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+        .flat_map(|listed| {
+            listed
+                .split_whitespace()
+                .filter_map(|pid| pid.parse().ok())
+                .filter_map(Pid::from_raw)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// `SIGKILL` to the group `child` leads, where it leads one, and to
+/// `child`: unreaped, its ID and its group's are its own. A signal that
+/// reaches nobody alive is no failure.
+fn killed_with_its_group(child: &Child) {
+    let _ = Pid::from_child(child.id()).map(|pid| {
+        let _ = atomos_syscall_process::process::kill_process_group(pid, Signal::KILL);
+        atomos_syscall_process::process::kill_process(pid, Signal::KILL)
+    });
+}
 
 /// The command of `program`, as the testkit starts every program: with
 /// the test process's environment, but both D-Bus buses at [`bus::CLOSED`]
@@ -1537,9 +1585,9 @@ mod tests {
 
     use super::{
         Account, Accounting, Answer, Bound, Counts, Error, Heard, Kept, NO_STATE, Run,
-        SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended, ended_within,
-        orphanless, pinned, pinned_orphanless, runnable, started, stat_field, test_started,
-        waited_for_a_processor,
+        SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended,
+        ended_with_its_group, ended_within, orphanless, pinned, pinned_orphanless, runnable,
+        started, stat_field, test_started, waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1562,14 +1610,15 @@ mod tests {
     }
 
     /// Whether the process `pid` has ended: no longer there, or a zombie
-    /// nobody has reaped yet.
+    /// nobody has reaped yet (`Z`) or one being reaped (`X`, until the
+    /// kernel lets its ID go), as a reaper of orphans does at any moment.
     fn has_ended(pid: &str) -> bool {
         let Ok(stat) = std::fs::read_to_string(Path::new("/proc").join(pid).join("stat")) else {
             return true;
         };
         // The state follows the command's name, which may hold a `)`.
         stat.rsplit_once(") ")
-            .is_some_and(|(_, after)| after.starts_with('Z'))
+            .is_some_and(|(_, after)| after.starts_with(['Z', 'X']))
     }
 
     /// The process `pid` ended within [`Timeout::Answer`]: a process the
@@ -2783,6 +2832,71 @@ mod tests {
         assert_eq!(
             waitid_pidfd(&child, WaitIdOptions::EXITED),
             Ok(Some(ChildStatus::Killed(Signal::KILL)))
+        );
+    }
+
+    /// Scenario, oracle the kernel's pidfd (`pidfd_open(2)`): a server in a
+    /// group of its own that started a process into its group, ended with
+    /// its group -- both end, the server reaped.
+    #[test]
+    fn a_server_ended_with_its_group_ends_what_it_started_into_it_and_one_without_ends_alone() {
+        use std::io::BufRead as _;
+        use std::os::unix::process::CommandExt as _;
+
+        let mut server = orphanless("/bin/sh")
+            .args(["-c", "sleep 600 & echo $!; wait"])
+            .process_group(0)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("the server started");
+        let mut said = String::new();
+        std::io::BufReader::new(server.stdout.take().expect("its output"))
+            .read_line(&mut said)
+            .expect("its word");
+        let started: u32 = said.trim().parse().expect("the ID of what it started");
+        ended_with_its_group(&mut server);
+        // Reaped, killed: the status its wait kept.
+        let status = server.try_wait().expect("its status");
+        assert_eq!(
+            status.and_then(|status| std::os::unix::process::ExitStatusExt::signal(&status)),
+            Some(9)
+        );
+        assert_eq!(
+            crate::processes::ended_within(started, Timeout::Answer.duration()).ok(),
+            Some(true),
+            "what it started ended with it"
+        );
+        // What it started into a session of its own, outside its group, as
+        // Weston starts its helper clients, ends with it too.
+        let mut server = orphanless("/bin/sh")
+            .args(["-c", "setsid sleep 600 & echo $!; wait"])
+            .process_group(0)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("the server started");
+        let mut said = String::new();
+        std::io::BufReader::new(server.stdout.take().expect("its output"))
+            .read_line(&mut said)
+            .expect("its word");
+        let started: u32 = said.trim().parse().expect("the ID of what it started");
+        ended_with_its_group(&mut server);
+        assert_eq!(
+            crate::processes::ended_within(started, Timeout::Answer.duration()).ok(),
+            Some(true),
+            "what it started into a session of its own ended with it"
+        );
+        // One that leads no group ends alone, at once.
+        let mut alone = orphanless("/bin/sleep")
+            .arg("600")
+            .spawn()
+            .expect("the server started");
+        ended_with_its_group(&mut alone);
+        let status = alone.try_wait().expect("its status");
+        assert_eq!(
+            status.and_then(|status| std::os::unix::process::ExitStatusExt::signal(&status)),
+            Some(9)
         );
     }
 }

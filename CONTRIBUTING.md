@@ -4302,6 +4302,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     children is not whole: it resumes by position, and passes a living
     child by where a sibling before it is reaped while it is read
     (2026-12-24); the listing of `/proc` resumes by process number. A
+    test that ends what it finds stops each process it finds (`SIGSTOP`)
+    and walks again until nothing new appears
+    (`atomos_testkit::processes::stopped_descendants`): a stopped process
+    starts nothing, so nothing it forks while the walk reads outlives the
+    test. Where one binary's tests run side by side, a test starts the
+    walk at the process it started itself, or names its own by a mark
+    only it sets -- never by the thread that started them. A
     program that leaves its parent behind (a daemon's double fork) is no
     descendant, and is told the port or the file it was handed instead. A
     port is the server's as the kernel says it is (rule 37), and traffic
@@ -4729,7 +4736,12 @@ a curve's name -- a value stepped on a timer, an opacity set on each tick
     test's end the testkit asserts each one released, by what the handle
     names (that device, that pool, that cgroup), never by a listing of
     the machine's: a build machine runs other gates' tests beside it
-    (rule 43).
+    (rule 43). A process a test starts is waited for to its end by what
+    started it, before the test ends: one that still runs as its test
+    program ends -- a child not waited for, a double fork's grandchild, a
+    daemon in a session of its own -- fails the program's step, named on
+    its log and ended (REQ-CI-672). A test that leaves one on purpose is
+    mended, never excepted.
 
 **Enforcement of rule 50:** in part by construction where a gate runs
 the tests: every test program runs as a user that is not root, whom the
@@ -4754,6 +4766,13 @@ finds such an object made in a test but through its handle -- a
 `mount`, a `LOOP_CTL_*`, a `zpool create`, a control group's `mkdir` --
 roadmap M0.406; until then review holds it (a handle no test holds is
 code no member calls).
+A process: by construction, the stage each program of the
+test steps and of the flakes stage is started through, `cargo xtask
+programs enter`, which is the reaper of everything the program leaves
+(`PR_SET_CHILD_SUBREAPER`, a process's own property, the same for a
+slot's user on a build VM and for a person without a delegated control
+group) and fails the step that left a process running
+(`atomos_ci::programs::stage`; roadmap M0.400).
 
 
 52. **A file's content is replaced one way: whole, and on the disk once
@@ -8139,10 +8158,13 @@ test waits on a server held every program after it, and the hundred and more
 oracle groups, each a few seconds of one core, ran one at a time on a build
 VM of 64. So cargo is asked only how it starts each program: it runs them
 through the driver's `cargo xtask programs record` as its runner, which notes each
-program's arguments, directory and whole environment and starts nothing, and
-a step fails where cargo says it ran a program the runner did not note, or
-doc tests, which rustdoc runs past it, and where its command starts no
-cargo, which would run its tests itself; the doc tests are a job of the
+program's arguments, directory and whole environment and starts nothing,
+and the target of its crate each program is built from is written beside
+it from cargo's artifact messages (`cargo xtask programs targets`), never
+guessed from the program's file; a step fails where cargo says it ran a
+program the runner did not note, or doc tests, which rustdoc runs past it,
+where its messages name no target of a program, and where its command
+starts no `cargo test`, which would run its tests itself; the doc tests are a job of the
 docbuild stage's own, which the driver starts as cargo itself. A crate's binary, which its
 integration tests start by `CARGO_BIN_EXE_<name>`, is linked to one path by
 every build of the crate, whatever the features its dependencies were
@@ -8184,15 +8206,17 @@ their own timeouts. Each program runs in a process group of its own, its
 standard input closed, ended whole at its deadline and by an interrupt of
 the run, and killed by the kernel where the runner dies first (each is
 started through the driver's own stage, `cargo xtask programs enter`,
-which binds it to the runner by `PR_SET_PDEATHSIG` and, for a network of
-its own, sits between util-linux's `unshare --user --map-current-user
---net --keep-caps`, which makes the namespaces, and `setpriv
---inh-caps=-all --ambient-caps=-all`, which gives every capability up
-before the program: the driver forbids `unsafe`, and its own code adds no
-system call between a fork and an exec, where std's `Command` makes only
-its own); what each
-said is shown in the order cargo started them, and one that failed is named
-as cargo names it. The same tests run as before, with the same arguments, in
+which binds itself to the runner by `PR_SET_PDEATHSIG`, the program to
+itself through `cargo xtask programs bond`, and, for a network of its
+own, sits between util-linux's `unshare --user --map-current-user --net
+--keep-caps`, which makes the namespaces, and `setpriv --inh-caps=-all
+--ambient-caps=-all`, which gives every capability up before the program:
+the driver forbids `unsafe`, and its own code adds no system call between
+a fork and an exec, where std's `Command` makes only its own). The stage
+is the reaper of the program's orphans and waits for the program: a
+process still running as the program ends fails its step, named on its
+log and ended (rule 50); what each said is shown in the order cargo
+started them, and one that failed is named as cargo names it. The same tests run as before, with the same arguments, in
 the same directories and environments; only programs now run beside each
 other. §5d's rules 31, 36, 37 and 40 require every test to be safe for that
 -- the tests of one program always ran side by side -- but a test that waits
@@ -8732,21 +8756,30 @@ its reason: data, outside `ci/`.
 ### The quarantine of flaky tests (C-QUARANTINE-1, C-QUARANTINE-2)
 
 `ci/quarantine.tsv` is a list of exceptions in this grammar (§7a rule 15;
-decision 0259 §9, Q-643): a row is a test -- its crate, its program as
-cargo builds it (`window`, a library's `atomos_files`), its name and its
-failure's signature in normal form (the panic's file and line, its
-message's first line, numbers as `<n>`, hashes as `<h>`, paths as
-`<path>`) -- with `failed:` and `runs:` as measured under one
+decision 0259 §9, Q-643): a row is a test -- named in one `test` column by
+the lists' one identity, `<crate>/<lib|bin|test>/<target>/<full name>`
+(`atomos-files/test/window/browser::tests::a_window_opens`, a library's
+unit tests `atomos-files/lib/atomos_files/...`), the target as cargo names
+it -- and its failure's signature in normal form (the panic's file and
+line, its message's first line, numbers as `<n>`, hashes as `<h>`, paths
+as `<path>`), with `failed:` and `runs:` as measured under one
 `condition:`, `captured:` two captures of one tree that differ in
 outcome, `owner:` the lane that mends it, `entered:` its day, and a debt's
-`until:` and `row:`. Its bound is seven days, the list's own: no day
+`until:` and `row:`, read by the lists' one core as every list's debt is
+(archreview-r50 R50-9(a)). The driver knows a failed test by the same
+identity: the runner writes into each step's recording the target cargo
+built each program from, as cargo's artifact messages name it, never
+guessed from the program's file, whose name a crate's library and its
+main binary share. Its bound is seven days, the list's own: no day
 later than seven after it entered. `ci/quarantine-entries.tsv` is its
 ledger, data that only grows: every row ever entered, by its test and
 cause.
 
 **C-QUARANTINE-1** (class P, stage 1, `atomos-conformance`): a row that
-does not read, that is not proven -- failed at least once and less often
-than it ran, two distinct captures -- that has no owner, no debt, an entry
+does not read -- a test that is no such identity, or the former columns
+crate, target and test, which are refused, never read (decision 0082) --
+that is not proven -- failed at least once and less often than it ran,
+two distinct captures -- that has no owner, no debt of its form, an entry
 after today or a last day beyond its seven, a signature not in normal
 form, or no row of the ledger fails; the ledger holds one row a cause;
 and commit by commit, a ledger row taken away or changed, and a test

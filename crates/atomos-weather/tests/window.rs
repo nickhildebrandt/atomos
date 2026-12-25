@@ -90,10 +90,15 @@ thread_local! {
     static APPLICATION: adw::Application = application::application(&sources());
 }
 
-/// The fake service, and the tests' clock.
+/// The fake service of the process, and the tests' clock.
 pub(crate) fn sources() -> Sources {
+    sources_of(service::fake())
+}
+
+/// The fake service `fake`, and the tests' clock.
+pub(crate) fn sources_of(fake: &service::Fake) -> Sources {
     Sources {
-        forecasts: Service::at(service::fake().path()),
+        forecasts: Service::at(fake.path()),
         clock: CLOCK.with(Clone::clone),
     }
 }

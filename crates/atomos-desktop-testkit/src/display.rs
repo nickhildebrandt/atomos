@@ -48,6 +48,7 @@ use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -176,9 +177,11 @@ pub(crate) struct Running(pub(crate) Child);
 impl Drop for Running {
     fn drop(&mut self) {
         // Already ended is as good as killed, and a drop has nobody to tell
-        // that it was.
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        // that it was. Ended with its group and its children: what it
+        // started -- Weston's helper clients, `weston-desktop-shell` and
+        // `weston-keyboard`, each in a session of its own -- ends with it,
+        // and outlives no test.
+        atomos_testkit::run::ended_with_its_group(&mut self.0);
     }
 }
 
@@ -218,6 +221,9 @@ impl Display {
         let compositor = started(
             WESTON,
             orphanless(WESTON)
+                // A group of its own, ended with it; its helper clients, each
+                // in a session of its own, end with it as its children.
+                .process_group(0)
                 .args([
                     "--backend=headless",
                     "--renderer=noop",
