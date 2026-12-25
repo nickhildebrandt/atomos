@@ -301,14 +301,23 @@ const UNIX_ALONE: &str = "for at in 127.0.0.1 ::1; do \
      *) echo \"the receiver opened a socket to $at: $said\" >&2; exit 1;; esac; done";
 
 /// What the receiver's sandbox is asked, in it, of `/run`: that it holds
-/// the sockets it hands a connection to, `sockets`, and no other.
+/// the sockets it hands a connection to, `sockets`, and no other. Asked in
+/// two tasks at once at most -- the shell and `find`, which the command
+/// substitution runs in its own place -- of the four the receiver's
+/// instance may run (`RECEIVER_TASKS` of atomos-modules): a fork more than
+/// its bound is refused, and a pipeline through `sort` and `tr` made five
+/// and was answered only as the shell tried again (the router's QEMU run of
+/// 2026-12-25: "fork rejected by pids controller"). The rest is the
+/// shell's own words.
 fn sees_its_sockets(sockets: &[String]) -> String {
-    let mut wanted = sockets.to_vec();
-    wanted.sort();
     format!(
-        "found=$(find /run -type s 2>/dev/null | sort | tr \"\\n\" \" \"); [ \"$found\" = \"{} \" ] || \
-         {{ echo \"the receiver sees the sockets $found\" >&2; exit 1; }}",
-        wanted.join(" ")
+        "found=$(find /run -type s 2>/dev/null); seen=0; for socket in $found; do \
+         case \" {} \" in *\" $socket \"*) seen=$((seen + 1)) ;; *) echo \"the receiver sees \
+         the socket $socket, which is none of its own\" >&2; exit 1 ;; esac; done; \
+         [ \"$seen\" = {} ] || {{ echo \"the receiver sees $seen of its {} sockets\" >&2; exit 1; }}",
+        sockets.join(" "),
+        sockets.len(),
+        sockets.len()
     )
 }
 
@@ -1400,9 +1409,9 @@ echo '{said}'
         };
         assert!(
             argv[2].contains(
-                "= \"/run/atomos-update/push-a /run/atomos-update/push-b \
-                 /run/atomos-update/report \" ]"
-            ),
+                "case \" /run/atomos-update/push-a /run/atomos-update/push-b \
+                 /run/atomos-update/report \" in"
+            ) && argv[2].contains("[ \"$$seen\" = 3 ]"),
             "{}",
             argv[2]
         );
@@ -1465,7 +1474,7 @@ echo '{said}'
             sockets_asked(&["another.sock"]),
             (
                 false,
-                "the receiver sees the sockets /run/another.sock /run/atomos-update/report \n"
+                "the receiver sees the socket /run/another.sock, which is none of its own\n"
                     .to_owned()
             )
         );
