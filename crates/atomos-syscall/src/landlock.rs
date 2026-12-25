@@ -128,6 +128,29 @@ pub fn landlock_create_ruleset(handled: Handled) -> Result<OwnedFd, Errno> {
     })
 }
 
+/// `landlock_add_rule(2)` of a rule of a file hierarchy
+/// (`LANDLOCK_RULE_PATH_BENEATH`): `allowed` granted to `ruleset` in the file
+/// or directory `parent` and everything beneath it, whatever path it is
+/// reached by. `parent` may be opened as a path alone (`O_PATH`).
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a set holding a bit this crate does not name
+/// (SC-8), before the kernel is asked; what the kernel answered:
+/// [`Errno::INVAL`] for a right the ruleset does not handle, or one of a
+/// directory granted on a file; `ENOMSG` for no right at all;
+/// `EBADFD` for a descriptor that is no ruleset.
+pub fn landlock_add_path_beneath(
+    ruleset: impl AsFd,
+    allowed: AccessFs,
+    parent: impl AsFd,
+) -> Result<(), Errno> {
+    if !allowed.difference(AccessFs::all()).is_empty() {
+        return Err(Errno::INVAL);
+    }
+    raw::landlock::add_path_beneath(ruleset.as_fd(), allowed.bits(), parent.as_fd())
+}
+
 /// `landlock_restrict_self(2)`: the calling thread confined to `ruleset`'s
 /// domain, on top of any it is in, for good. A thread may confine itself
 /// only with `no_new_privs` set, or with `CAP_SYS_ADMIN`.
@@ -147,8 +170,8 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        AccessFs, AccessNet, Handled, Scope, landlock_abi_version, landlock_create_ruleset,
-        landlock_restrict_self,
+        AccessFs, AccessNet, Handled, Scope, landlock_abi_version, landlock_add_path_beneath,
+        landlock_create_ruleset, landlock_restrict_self,
     };
 
     /// Every right of ABI 6.
@@ -233,6 +256,91 @@ mod tests {
         );
         // Landlock confines the thread that asked, and this one is not it.
         std::fs::File::open("/etc/hostname").expect("opened here");
+    }
+
+    /// Verifies: decision 0310 (the admission service writes beneath what it
+    /// is granted alone). Technique: partition -- a write beneath the
+    /// granted directory, one beside it, and a read, which the ruleset does
+    /// not handle. Oracle: landlock(7), "path beneath" rules.
+    #[test]
+    fn a_thread_confined_to_one_hierarchy_writes_beneath_it_alone() {
+        let place = tempfile::tempdir().expect("a directory");
+        let granted = place.path().join("granted");
+        let beside = place.path().join("beside");
+        std::fs::create_dir_all(granted.join("deeper")).expect("made");
+        std::fs::create_dir(&beside).expect("made");
+        std::fs::write(granted.join("deeper/switch"), "0").expect("written");
+        std::fs::write(beside.join("switch"), "0").expect("written");
+        let writes = AccessFs::WRITE_FILE | AccessFs::TRUNCATE;
+        let ruleset = landlock_create_ruleset(Handled {
+            fs: writes | AccessFs::MAKE_REG,
+            net: AccessNet::empty(),
+            scoped: Scope::empty(),
+        })
+        .expect("made");
+        let parent = std::fs::File::open(&granted).expect("opened");
+        landlock_add_path_beneath(&ruleset, writes, &parent).expect("a rule");
+        let (inside, outside, read, made) = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            landlock_restrict_self(&ruleset).expect("confined");
+            (
+                std::fs::write(granted.join("deeper/switch"), "1"),
+                std::fs::write(beside.join("switch"), "1"),
+                std::fs::read(beside.join("switch")),
+                std::fs::write(granted.join("new"), "1"),
+            )
+        })
+        .join()
+        .expect("the thread ended");
+        inside.expect("written beneath the granted directory");
+        assert_eq!(
+            outside.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+        assert_eq!(read.expect("read"), b"0");
+        // Making a file is handled and granted nowhere.
+        assert_eq!(
+            made.map_err(|error| error.kind()),
+            Err(ErrorKind::PermissionDenied)
+        );
+    }
+
+    /// Verifies: decision 0310. Technique: partition of what a rule may
+    /// name: an unknown right, a right the ruleset does not handle, no
+    /// right at all, and a directory's right on a file. Oracle:
+    /// `landlock_add_rule(2)`, ERRORS.
+    #[test]
+    fn a_rule_of_unknown_unhandled_no_or_a_directory_s_rights_on_a_file_is_refused() {
+        let ruleset = landlock_create_ruleset(Handled {
+            fs: AccessFs::WRITE_FILE | AccessFs::MAKE_REG,
+            net: AccessNet::empty(),
+            scoped: Scope::empty(),
+        })
+        .expect("made");
+        let place = tempfile::tempdir().expect("a directory");
+        let directory = std::fs::File::open(place.path()).expect("opened");
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::from_bits_retain(1 << 40), &directory),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::READ_FILE, &directory),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::empty(), &directory),
+            Err(Errno::from_raw_os_error(libc::ENOMSG))
+        );
+        std::fs::write(place.path().join("file"), "").expect("written");
+        let file = std::fs::File::open(place.path().join("file")).expect("opened");
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::MAKE_REG, &file),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&directory, AccessFs::WRITE_FILE, &directory),
+            Err(Errno::from_raw_os_error(libc::EBADFD))
+        );
     }
 
     #[test]

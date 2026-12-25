@@ -50,6 +50,11 @@ atomos-catalogue = { workspace = true }
 # model's engine its edges are (decision 0159).
 atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
+# The confinement of a program action, which the build sandbox lays on
+# every program it runs: limits, a Landlock domain over the tree and the
+# seccomp deny filter (roadmap M15.93), one mechanism with the desktop's
+# helpers' (decision 0139).
+atomos-confinement = { workspace = true }
 # Every cache key, every package and output digest, a member's GUID,
 # randomness and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -84,6 +89,9 @@ atomos-init = { workspace = true }
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The loopback of the sandbox's network brought up over route netlink,
+# framed and answered once (decision 0312).
+atomos-netlink = { workspace = true }
 atomos-oci = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
@@ -123,6 +131,10 @@ hex = { workspace = true }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = { workspace = true }
+# The request that brings the loopback up and the kernel's answer
+# (decision 0121), as atomos-netlink frames and reads them.
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

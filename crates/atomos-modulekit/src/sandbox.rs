@@ -534,6 +534,15 @@ pub trait Sandbox: Sync {
         with(&[]);
     }
 
+    /// What the programs of its runs so far left running as each ended,
+    /// each said in a sentence -- the program, and the process by its
+    /// command line -- and ended with the program: what the build raises
+    /// as `command-left-a-process` (roadmap M15.93, the study's D-17). None for a
+    /// sandbox that runs nothing.
+    fn left_running(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The build facility a recipe is built with ([`crate::facility`]):
     /// none for a sandbox that a build gives nothing more than itself.
     fn facility(&self) -> Option<&dyn Facility> {
