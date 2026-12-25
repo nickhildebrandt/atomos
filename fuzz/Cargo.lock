@@ -338,6 +338,7 @@ dependencies = [
  "atomos-debian",
  "atomos-diff",
  "atomos-dns",
+ "atomos-elf",
  "atomos-error",
  "atomos-frametrace",
  "atomos-intake",
@@ -639,6 +640,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-elf"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
@@ -654,6 +663,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
+ "atomos-elf",
  "atomos-epoch",
  "atomos-error",
  "atomos-graph",
@@ -872,6 +882,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-document-scanner-model",
  "atomos-dyndns",
+ "atomos-elf",
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
@@ -1128,7 +1139,6 @@ dependencies = [
  "atomos-cryptography",
  "atomos-init",
  "hex",
- "serde_json",
  "thiserror",
  "zstd",
 ]
@@ -1227,6 +1237,7 @@ dependencies = [
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
+ "atomos-elf",
  "thiserror",
 ]
 
@@ -2325,9 +2336,9 @@ dependencies = [
  "atomos-device-simulator",
  "atomos-diff",
  "atomos-dns",
+ "atomos-elf",
  "atomos-error",
  "atomos-http",
- "atomos-image",
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",

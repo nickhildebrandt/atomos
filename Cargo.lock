@@ -527,6 +527,7 @@ dependencies = [
  "atomos-debian",
  "atomos-diff",
  "atomos-dns",
+ "atomos-elf",
  "atomos-error",
  "atomos-frametrace",
  "atomos-intake",
@@ -561,6 +562,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-doc-model",
+ "atomos-elf",
  "atomos-engine",
  "atomos-error",
  "atomos-feeds",
@@ -1203,6 +1205,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-elf"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
@@ -1220,6 +1233,7 @@ dependencies = [
  "atomos-cyclonedx",
  "atomos-debian",
  "atomos-dns",
+ "atomos-elf",
  "atomos-epoch",
  "atomos-error",
  "atomos-graph",
@@ -1694,7 +1708,6 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
  "zstd",
@@ -1835,6 +1848,7 @@ dependencies = [
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
+ "atomos-elf",
  "atomos-error",
  "atomos-testkit",
  "liblzma",
@@ -2404,6 +2418,7 @@ dependencies = [
 name = "atomos-openssl"
 version = "0.1.0"
 dependencies = [
+ "atomos-elf",
  "atomos-error",
  "atomos-testkit",
  "bitflags",
@@ -2895,9 +2910,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-elf",
  "atomos-error",
  "atomos-hardware",
- "atomos-image",
  "atomos-release-index",
  "atomos-testkit",
  "atomos-yaml",
@@ -3584,6 +3599,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-config",
  "atomos-cryptography",
+ "atomos-elf",
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
@@ -3679,6 +3695,7 @@ dependencies = [
  "atomos-device-simulator",
  "atomos-diff",
  "atomos-dns",
+ "atomos-elf",
  "atomos-engine",
  "atomos-error",
  "atomos-hardware",

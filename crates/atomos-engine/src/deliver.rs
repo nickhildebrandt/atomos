@@ -527,7 +527,7 @@ pub enum Error {
         /// Which program.
         program: &'static str,
         /// What is wrong with it.
-        why: atomos_image::elf::Error,
+        why: atomos_elf::Error,
     },
 
     /// A program atomos puts into the image cannot be started out of it:
@@ -539,7 +539,7 @@ pub enum Error {
         program: &'static str,
         /// Why, as the loader's search says it.
         #[source]
-        why: atomos_image::elf::Unmet,
+        why: atomos_elf::Unmet,
     },
 
     /// A path a program atomos puts into the image is started or linked by
@@ -771,7 +771,7 @@ pub fn ingredients(
             Vec::new()
         },
         init_needs: needs(rootfs, &format!("/{INIT}"), init, "atomos-init")?,
-        measurement: if atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
+        measurement: if atomos_elf::measured(init).map_err(|why| Error::Unusable {
             program: "atomos-init",
             why,
         })? {
@@ -788,7 +788,7 @@ pub fn ingredients(
 /// The drivers of a measured image's share ([`crate::measured::DRIVERS`]),
 /// by their files' names, in the order they load in, taken out of the image
 /// as its kernel's tree says: of an image whose `init` keeps LLVM's
-/// coverage counters ([`atomos_image::elf::measured`]), as no
+/// coverage counters ([`atomos_elf::measured`]), as no
 /// `atomos-init` that ships does.
 ///
 /// # Errors
@@ -826,7 +826,7 @@ fn measurement_drivers(
 /// the path the image holds it at -- with the links on the way there, so
 /// that the loader's own path and the directories it searches resolve in
 /// the initramfs as they do in the image. The loader's search is the one
-/// reader's ([`atomos_image::elf::closure`]) over glibc's trusted
+/// reader's ([`atomos_elf::closure`]) over glibc's trusted
 /// directories: the initramfs has no cache of the loader's.
 ///
 /// # Errors
@@ -852,7 +852,7 @@ pub fn needs(
 pub(crate) enum Unmet {
     /// What the loader would not find in the tree, or what only the
     /// machine decides, as the loader's search says it.
-    Loader(atomos_image::elf::Unmet),
+    Loader(atomos_elf::Unmet),
     /// A path the loader looks at goes round the tree's links.
     Unresolvable(Unresolvable),
 }
@@ -885,11 +885,11 @@ pub(crate) fn needed(
     // closure is made of is taken from here, never walked a second time.
     let walked: std::cell::RefCell<BTreeMap<String, (Resolved, &[u8])>> =
         std::cell::RefCell::new(BTreeMap::new());
-    let closure = atomos_image::elf::closure(
+    let closure = atomos_elf::closure(
         &path,
         at,
         program,
-        &atomos_image::elf::Loader::trusted(),
+        &atomos_elf::Loader::trusted(),
         |candidate| {
             let (resolved, bytes) = found(candidate)?;
             let key = resolved.key.clone();
@@ -1604,7 +1604,7 @@ mod tests {
         // Laid where the image holds nothing, its origin is where it is laid.
         assert!(matches!(
             laid("/init"),
-            Err(Unmet::Loader(atomos_image::elf::Unmet::Library { library, .. })) if library == "libapp.so"
+            Err(Unmet::Loader(atomos_elf::Unmet::Library { library, .. })) if library == "libapp.so"
         ));
     }
 
