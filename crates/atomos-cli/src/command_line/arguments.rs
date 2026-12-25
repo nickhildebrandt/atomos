@@ -1658,6 +1658,13 @@ pub enum Pins {
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
+
+        /// Where the cryptographic material this build produces is kept, and
+        /// read from again so that an update keeps the machine's identity.
+        /// Defaults to the machine's own directory in the project's keys,
+        /// `atomos.project.keys/<machine>/`.
+        #[arg(long)]
+        keys: Option<PathBuf>,
     },
 }
 

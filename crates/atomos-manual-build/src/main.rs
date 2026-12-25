@@ -182,9 +182,9 @@ enum SiteTask {
         /// beneath it. Defaults to a placeholder, `https://atomos.invalid/`.
         #[arg(long)]
         url: Option<String>,
-        /// The day the build is dated by, `YYYY-MM-DD`: the revision's, as
-        /// `ci/revision.py` states it. `security.txt` expires 364 days
-        /// after it; without it, none is written.
+        /// The day the build is dated by, `YYYY-MM-DD`: the revision's, the
+        /// day part of the time `ci/revision.py` states. `security.txt`
+        /// expires 364 days after it; without it, none is written.
         #[arg(long)]
         date: Option<String>,
         /// The Impressum: a text file of the publisher's details, kept

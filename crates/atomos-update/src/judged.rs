@@ -199,12 +199,14 @@ pub enum Refusal {
         shortfalls: String,
     },
     /// Another system than the one that runs, under the same version: two
-    /// images of one moment of their inputs.
+    /// images of one version, whose inputs' newest moment it is -- built
+    /// from lock lists that moved apart, or beside other machine settings
+    /// or programs given by path, which `atomos publish` refuses to
+    /// publish (roadmap M9.78).
     #[error(
         "the manifest brings {version}, another system than the one that runs under the same \
-         version: two images of the same inputs' moment are told apart by nothing a machine \
-         orders by, so nothing is written; a configuration changed alone gets a version of its \
-         own once the configuration is a locked input (M9.78)"
+         version: two images of one version are told apart by nothing a machine orders by, so \
+         nothing is written -- an input changed gives a later version"
     )]
     Twin {
         /// The version it brings, and the one that runs.
@@ -867,9 +869,8 @@ mod tests {
         assert_eq!(
             twin.to_string(),
             "the manifest brings 20261201T0800Z, another system than the one that runs under the \
-             same version: two images of the same inputs' moment are told apart by nothing a \
-             machine orders by, so nothing is written; a configuration changed alone gets a \
-             version of its own once the configuration is a locked input (M9.78)"
+             same version: two images of one version are told apart by nothing a machine orders \
+             by, so nothing is written -- an input changed gives a later version"
         );
     }
 

@@ -172,6 +172,7 @@ atomos lock update
     --desktop <DESKTOP>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
+    --keys <KEYS>
 
 atomos module
 

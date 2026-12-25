@@ -1436,15 +1436,17 @@ it was, saying
 release file, index and package is verified as it always is.
 
 - **By default** the build adds to the lock list what the machine installs
-  beyond it and takes off what it no longer installs, as a step of the
-  route, `Update lock list …`, before the image is put in place; where
-  anything changed it says what in a summary of its own. A project with no
-  lock list gets one from its first build.
+  beyond it and takes off what it no longer installs, and locks the
+  machine's configuration, signing keys and vault and this atomos as it
+  took them, each with its moment, as a step of the route, `Update lock list …`, before the image is
+  put in place; where anything changed it says what in a summary of its
+  own. A project with no lock list gets one from its first build.
 - **`--locked`** takes it and nothing else, and changes nothing in it: a
   package step that asks for a package the lock list does not pin for the
-  machine is refused, `not as locked: …`, before anything is fetched, and
-  so is a finished image that holds more or less than it pins. CI and
-  publishing build with it.
+  machine is refused, `not as locked: …`, before anything is fetched, as is
+  a configuration, signing keys or vault of the machine or an atomos other
+  than the one it holds, naming both and `atomos lock update`, and so is a finished image that
+  holds more or less than it pins. CI and publishing build with it.
 
 A file a module downloads from a publisher that signs nothing -- DB-IP's
 monthly country database -- is pinned in the same lock list, by address,
@@ -1545,12 +1547,14 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
 | `--fresh` | Do every step again, and nothing more (Q-307): no step's result, recipe's result or table read from an index is taken from the cache, and what the steps produce is kept, so the next build is warm. The downloads still come from the cache -- every package, index and pinned file -- each held to the checksum its signed list or pin names on this read as on every read, and fetched again where it does not hold ([the cache](build/cache.md#a-download-is-held-on-every-read)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068). One machine at a time |
-| `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
+| `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine, or a configuration, signing keys or vault of the machine or an atomos other than the one it holds, is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test` |
 
-A build's version is the moment of its locked inputs, to the minute
-(Q-325), unless `ATOMOS_BUILD_VERSION` names another: a moment to the
+A build's version is the newest moment of its locked inputs -- its
+configuration, signing keys and vault, this atomos, the archive's suites,
+its downloads -- to the
+minute (Q-325, [the lock list](build/packages.md#the-projects-lock-list)), unless `ATOMOS_BUILD_VERSION` names another: a moment to the
 minute, written as a version is, `20261214T0517Z`; anything else is refused
 before the build starts. It is for two builds of the same inputs that must
 be two versions -- an update and the version it updates, in a test of the
@@ -1721,7 +1725,12 @@ asks the archive, and every other is built on the state it found, so that
 the lock list names one state of the archive for all of them. The images go
 into the cache, `lock/<machine file>/` -- nobody boots them, and the next
 raise builds over them -- and nothing is placed beside the project but the
-lock list. Its summary says what changed: the archive's suites that moved, and each package upgraded, added, removed or now
+lock list, which also locks each image's configuration, signing keys and
+vault and this atomos as they are now, each with its moment ([the
+packages](build/packages.md#the-projects-lock-list)). Its summary says what
+changed: each image whose configuration, keys or vault changed, an atomos of
+another commit or none held now, the archive's suites that moved -- a suite signed again naming the
+same indexes keeps the moment it had -- and each package upgraded, added, removed or now
 installed by other images, and whether any change came from the security
 archive. Every [download](build/packages.md#a-download-pinned-in-the-lock-list)
 is fetched afresh, and the summary says, where any changed, each download
@@ -1741,6 +1750,7 @@ $ atomos lock update examples/office
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--program <name>=<path>` | The programs the images carry, as `build`'s, every one but `atomos-testd` |
+| `--keys <dir>` | Where each machine's keys are kept, as `build`'s: the keys the lock list locks are those, and a build with the same `--keys` takes them `--locked` |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -3294,13 +3304,14 @@ version that `.osrel` names to the version kept: a record that declares
 nothing or another declaration than its image, or an image without a
 version, is refused, nothing pushed -- take the version's directory in the
 store away and publish a build of the version again. A build of
-a version kept already whose UKI is another -- the configuration changed
-and built again from the same lock -- is refused before it is kept: lock
-the inputs again (`atomos lock update`) once the archive moved on, for a
-version of its own (roadmap M9.78). A machine that runs the target version
-as another system than the one kept under it -- installed from the
-configuration before it changed -- is refused the same way, never "runs it
-already". It is what
+a version kept already whose UKI is another is refused before it is kept,
+naming the input that differs between the two builds' records -- two lock
+lists that moved apart from one -- or, where every input is the same, that
+what differs is beside them: programs given by path or built from a tree
+that was not its commit (roadmap M9.78). An input changed and locked gives
+a later version, so a configuration, a signing key or a secret changed
+alone is a version of its own. A machine that runs the target version as another system than the one
+kept under it is refused the same way, never "runs it already". It is what
 the machine counts the update by, and what its writer holds to the image it
 brings. Before anything is pushed, each hop is counted as the
 machine will count it, against the version published before and the lower

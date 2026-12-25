@@ -21,7 +21,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Error};
-use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
+use atomos_config::schema::Config;
+use atomos_cryptography::digest::Framed;
+use atomos_engine::build::Prepared;
+use atomos_engine::lock::{Changes, Current, DownloadChanges, Kind, Lock, Locking, Mode, Rebuilt};
 use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
 
@@ -76,20 +79,102 @@ pub(crate) struct Taking {
 }
 
 impl Taking {
-    /// The lock list as the engine takes it, for the image `image`.
-    pub(crate) fn locking(&self, image: &str) -> Locking {
+    /// The lock list as the engine takes it, for the image `image` of the
+    /// configuration and atomos `current`.
+    pub(crate) fn locking(&self, image: &str, current: Current) -> Locking {
         Locking {
             lock: self.lock.clone(),
             image: image.to_owned(),
             mode: self.mode,
+            current: Some(current),
         }
     }
 }
 
-/// The lock list as the engine takes it for the image `image`, where the
-/// build takes one.
-pub(crate) fn locking(taking: Option<&Taking>, image: &str) -> Option<Locking> {
-    taking.map(|taking| taking.locking(image))
+/// The lock list as the engine takes it for the image of `config`, where
+/// the build takes one: with the image's own inputs as the build takes them,
+/// `own` -- its configuration ([`configuration`]), the public halves of its
+/// keys ([`keys`]) and the vault it carries ([`vault`]) -- and this atomos,
+/// by the commit it was built from and that commit's time (decision 0068).
+pub(crate) fn locking(
+    taking: Option<&Taking>,
+    config: &Config,
+    own: &[(Kind, [u8; 32])],
+) -> Option<Locking> {
+    let current = Current::of(own, (atomos_version::COMMIT, atomos_version::COMMITTED));
+    taking.map(|taking| taking.locking(&config.name.value, current))
+}
+
+/// The SHA-256 of the configuration `config` as its build read it: each of
+/// its files as that reading rendered it, by its name
+/// ([`crate::reading::Read::rendered`]); every file beside it its steps read
+/// ([`Prepared::read_beside`]); the restore orders `atomos restore` wrote
+/// beside the machine's keys, which it carries (Q-300); and what it
+/// declares of whom its machine trusts and how it brakes, as the image
+/// states it (M9.76) -- no key material, which the keys and the vault are inputs of their own for. What
+/// the lock list holds the image's configuration by, so that one changed
+/// alone gives the image a version of its own (roadmap M9.78).
+pub(crate) fn configuration(
+    rendered: &[(String, String)],
+    config: &Config,
+    prepared: &Prepared,
+) -> [u8; 32] {
+    let mut digest = Framed::new("atomos configuration");
+    for (name, text) in rendered {
+        digest.field(name.as_bytes()).field(text.as_bytes());
+    }
+    digest.field(&prepared.read_beside());
+    let orders: Vec<String> = config
+        .backup
+        .iter()
+        .flat_map(|backed| &backed.orders)
+        .map(atomos_config::schema::backup::Order::line)
+        .collect();
+    digest.field(&(orders.len() as u64).to_le_bytes());
+    for order in &orders {
+        digest.field(order.as_bytes());
+    }
+    let declared = config
+        .published
+        .as_ref()
+        .map_or_default(|published| published.declaration().lines());
+    digest.field(declared.as_bytes());
+    digest.finish()
+}
+
+/// The SHA-256 of the public halves of the keys an image is signed with,
+/// and of those of the key material it carries: the Secure Boot db
+/// certificate, as DER, the PCR policy key's public half, as PEM, and each
+/// pair's public half by its name, as `public` names them -- never a
+/// secret, whose digest could be guessed where it is short. What the lock
+/// list holds the image's keys by.
+///
+/// # Errors
+///
+/// A PCR policy key whose public half OpenSSL cannot write.
+pub(crate) fn keys<'a>(
+    db: &atomos_engine::secure_boot::Signer,
+    policy: &atomos_engine::pcr_policy::PolicyKey,
+    public: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<[u8; 32], Error> {
+    let pem = policy
+        .public_pem()
+        .context("the PCR policy key's public half")?;
+    let mut digest = Framed::new("atomos signing keys");
+    digest.field(db.certificate()).field(&pem);
+    for (name, half) in public {
+        digest.field(name.as_bytes()).field(half.as_bytes());
+    }
+    Ok(digest.finish())
+}
+
+/// The SHA-256 of the vault an image carries, `written`, as the encrypted
+/// file it is: sealed again only where a secret in it changed, so that a
+/// secret rotated moves it -- and nothing secret is digested.
+pub(crate) fn vault(written: &str) -> [u8; 32] {
+    let mut digest = Framed::new("atomos vault");
+    digest.field(written.as_bytes());
+    digest.finish()
 }
 
 /// Where a project keeps its lock list: beside its file, by its name,
@@ -234,10 +319,11 @@ pub(crate) fn kept(taking: &Taking, left: Option<&Lock>) -> Result<Changes, Erro
     let (Some(path), Some(left)) = (&taking.written_to, left) else {
         return Ok(Changes::default());
     };
-    let left = left.clone().settled(&taking.lock);
-    let changes = taking.lock.changes(&left);
+    // Each input's moment as the lock list the build took holds it: the
+    // engine took them so ([`Lock::advanced`]).
+    let changes = taking.lock.changes(left);
     if !changes.is_empty() {
-        write(path, &left)?;
+        write(path, left)?;
     }
     Ok(changes)
 }
@@ -281,19 +367,10 @@ pub(crate) fn updated(
     Ok((!changes.is_empty()).then(|| said(path, &changes)))
 }
 
-/// What changed in the lock list at `path`, laid out: the archive's suites
-/// that moved, each package upgraded, added, removed or now installed by
-/// other images, and -- where any changed -- each download pinned at
-/// another file, added, removed or now downloaded by other images.
-pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
-    let mut summary = Summary::new(format!("Lock list {}", path.display()));
-    if changes.is_empty() {
-        summary.row([
-            "Changed",
-            "nothing: the archive and the images are as it names them",
-        ]);
-        return summary;
-    }
+/// The rows of [`said`] for the inputs beside the packages: the images
+/// whose configuration, keys or vault changed, the atomos that builds where
+/// it is another, and the archive's suites that moved.
+fn inputs_said(summary: &mut Summary, changes: &Changes) {
     let suites: Vec<&str> = changes
         .moved
         .iter()
@@ -303,6 +380,34 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
                 .map_or(url.as_str(), |(_, suite)| suite)
         })
         .collect();
+    for (kind, heading) in [
+        (Kind::Configuration, "Configuration"),
+        (Kind::Keys, "Keys"),
+        (Kind::Vault, "Vault"),
+    ] {
+        let images: Vec<&str> = changes
+            .own
+            .iter()
+            .filter(|(changed, _)| *changed == kind)
+            .map(|(_, image)| image.as_str())
+            .collect();
+        summary.row([
+            heading,
+            &if images.is_empty() {
+                "as before".to_owned()
+            } else {
+                format!("{} changed", images.join(", "))
+            },
+        ]);
+    }
+    summary.row([
+        "atomos",
+        &match &changes.atomos {
+            None => "as before".to_owned(),
+            Some(Rebuilt::By(commit)) => format!("{commit} now"),
+            Some(Rebuilt::Unheld) => "none held now".to_owned(),
+        },
+    ]);
     summary.row([
         "Archive",
         &if suites.is_empty() {
@@ -311,6 +416,24 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
             format!("{} moved", suites.join(", "))
         },
     ]);
+}
+
+/// What changed in the lock list at `path`, laid out: the images whose
+/// configuration changed, the atomos that builds where it is another, the
+/// archive's suites that moved, each package upgraded, added, removed or
+/// now installed by other images, and -- where any changed -- each download
+/// pinned at another file, added, removed or now downloaded by other images.
+pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
+    let mut summary = Summary::new(format!("Lock list {}", path.display()));
+    if changes.is_empty() {
+        summary.row([
+            "Changed",
+            "nothing: the configuration, keys and vault, atomos, the archive and the images are \
+             as it names them",
+        ]);
+        return summary;
+    }
+    inputs_said(&mut summary, changes);
     summary.row([
         "Packages",
         &format!(
@@ -468,6 +591,7 @@ fn raise(
         desktop,
         cache,
         cache_size,
+        keys,
     } = what;
     let project = crate::reading::found(config.as_deref())?;
     let places = crate::reading::places(Some(&project))?;
@@ -502,7 +626,7 @@ fn raise(
                         desktop: desktop.as_ref(),
                         cache: Some(&root),
                         cache_size: *cache_size,
-                        keys: None,
+                        keys: keys.as_ref(),
                         settings: None,
                         new_policy_key: false,
                     },
@@ -531,7 +655,9 @@ fn raise(
 ///
 /// Where it cannot be written.
 fn concluded(path: &Path, before: &Lock, raised: Lock, output: &Output) -> Result<ExitCode, Error> {
-    let raised = raised.settled(before);
+    // Each input's moment as the lock list before holds it, a changed one's
+    // after the newest it held: what moves each image's version.
+    let raised = raised.advanced(before);
     let changes = before.changes(&raised);
     output.summary(&said(path, &changes));
     if changes.is_empty() {
@@ -633,14 +759,15 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_engine::lock::{
-        Changes, Download, DownloadChanges, Lock, Mode, Pinned, Repinned, Upgrade,
+        Changes, Current, Download, DownloadChanges, Kind, Lock, Mode, Pinned, Rebuilt, Repinned,
+        Upgrade,
     };
     use atomos_modulekit::download::Pin;
     use atomos_output::{Output, Summary};
 
     use super::{
         Pins, Taken, Taking, UNCHANGED, Whose, abandoned, concluded, images_of, kept, kept_beside,
-        locking, planned, raise, raised, read_from, said, taken, updated, write,
+        planned, raise, raised, read_from, said, taken, updated, write,
     };
     use crate::reading::Place;
 
@@ -759,11 +886,12 @@ mod tests {
             .expect("a lock list");
         assert_eq!(taking.lock, raising);
         assert_eq!(taking.written_to, None);
+        let current = Current::of(&[(Kind::Configuration, [1; 32])], (None, None));
+        let locking = taking.locking("gw", current.clone());
         assert_eq!(
-            locking(Some(&taking), "gw").map(|one| one.image),
-            Some("gw".to_owned())
+            (locking.image.as_str(), locking.current),
+            ("gw", Some(current))
         );
-        assert!(locking(None, "gw").is_none());
         // None for a build from a record, or of a file that is no machine's.
         assert_eq!(taken(&machine(at), Taken::Held, true).expect("taken"), None);
         assert_eq!(
@@ -920,6 +1048,7 @@ mod tests {
                 sha256: digit.repeat(64),
                 size: 7,
             },
+            moment: 1_796_000_000,
             images: images.iter().map(|image| (*image).to_owned()).collect(),
         }
     }
@@ -942,6 +1071,10 @@ mod tests {
         };
         let mut expected = Summary::new("Lock list atomos.project.lock");
         expected
+            .row(["Configuration", "as before"])
+            .row(["Keys", "as before"])
+            .row(["Vault", "as before"])
+            .row(["atomos", "as before"])
             .row(["Archive", "as before"])
             .row([
                 "Packages",
@@ -981,6 +1114,10 @@ mod tests {
         let summary = said(path, &moved);
         let mut alone = Summary::new("Lock list atomos.project.lock");
         alone
+            .row(["Configuration", "as before"])
+            .row(["Keys", "as before"])
+            .row(["Vault", "as before"])
+            .row(["atomos", "as before"])
             .row(["Archive", "as before"])
             .row([
                 "Packages",
@@ -1006,11 +1143,18 @@ mod tests {
         let mut nothing = Summary::new("Lock list atomos.project.lock");
         nothing.row([
             "Changed",
-            "nothing: the archive and the images are as it names them",
+            "nothing: the configuration, keys and vault, atomos, the archive and the images are \
+             as it names them",
         ]);
         assert_eq!(said(path, &Changes::default()), nothing);
 
         let changes = Changes {
+            own: vec![
+                (Kind::Configuration, "gw".to_owned()),
+                (Kind::Configuration, "nas".to_owned()),
+                (Kind::Vault, "gw".to_owned()),
+            ],
+            atomos: Some(Rebuilt::By("e".repeat(40))),
             moved: vec![
                 "http://deb.debian.org/debian-security/dists/trixie-security/InRelease".to_owned(),
                 "elsewhere".to_owned(),
@@ -1039,6 +1183,10 @@ mod tests {
         };
         let mut expected = Summary::new("Lock list atomos.project.lock");
         expected
+            .row(["Configuration", "gw, nas changed"])
+            .row(["Keys", "as before"])
+            .row(["Vault", "gw changed"])
+            .row(["atomos", &format!("{} now", "e".repeat(40))])
             .row(["Archive", "trixie-security, elsewhere moved"])
             .row([
                 "Packages",
@@ -1057,13 +1205,34 @@ mod tests {
             .section("For other images")
             .row(["vim 2:9.0 (amd64)", "nas"]);
         assert_eq!(said(path, &changes), expected);
+    }
 
+    #[test]
+    fn a_section_unchanged_is_said_as_before_and_an_atomos_no_longer_held_as_none() {
+        let path = Path::new("atomos.project.lock");
+        // A lock list that holds no atomos after one that did: said so,
+        // never as an atomos of no commit.
+        let unheld = said(
+            path,
+            &Changes {
+                atomos: Some(Rebuilt::Unheld),
+                ..Changes::default()
+            },
+        );
+        assert!(
+            format!("{unheld:?}").contains("none held now"),
+            "{unheld:?}"
+        );
         let quiet = Changes {
             removed: vec![vim("2:9.1", &["gw"])],
             ..Changes::default()
         };
         let mut expected = Summary::new("Lock list atomos.project.lock");
         expected
+            .row(["Configuration", "as before"])
+            .row(["Keys", "as before"])
+            .row(["Vault", "as before"])
+            .row(["atomos", "as before"])
             .row(["Archive", "as before"])
             .row([
                 "Packages",
@@ -1075,6 +1244,10 @@ mod tests {
         assert_eq!(said(path, &quiet), expected);
         let mut moved_alone = Summary::new("Lock list atomos.project.lock");
         moved_alone
+            .row(["Configuration", "as before"])
+            .row(["Keys", "as before"])
+            .row(["Vault", "as before"])
+            .row(["atomos", "as before"])
             .row(["Archive", "as before"])
             .row([
                 "Packages",
@@ -1176,13 +1349,7 @@ mod tests {
         let summary = updated(&route, Some(step), Some(&left))
             .expect("updated")
             .expect("said");
-        assert_eq!(
-            summary,
-            said(
-                &path,
-                &pinned_vim().changes(&left.clone().settled(&pinned_vim()))
-            )
-        );
+        assert_eq!(summary, said(&path, &pinned_vim().changes(&left)));
         assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(left));
         assert_eq!(updated(&route, None, None).expect("nothing"), None);
         // Taken by `atomos build`: with --locked held, else kept.
@@ -1200,6 +1367,7 @@ mod tests {
             desktop: None,
             cache: Some(at.join(cache)),
             cache_size: None,
+            keys: None,
         }
     }
 
@@ -1233,6 +1401,44 @@ mod tests {
     }
 
     #[test]
+    fn the_keys_and_the_vault_are_locked_by_what_is_never_secret() {
+        // Technique: the digest made again from the public halves alone.
+        // Oracle: the coordinator's ruling on the review of 2026-12-24,
+        // finding 1 -- the keys digested by their public halves only, the
+        // vault as the encrypted file; a rotated secret moves the vault's.
+        use atomos_cryptography::digest::Framed;
+        let (key, certificate) =
+            atomos_engine::secure_boot::made_for_a_project("office").expect("a db key");
+        let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
+            .expect("its signer");
+        let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a policy key");
+        let pairs = [("ssh-admin", "ssh-ed25519 AAAA admin")];
+        let taken = super::keys(&db, &policy, pairs).expect("digested");
+        let mut public = Framed::new("atomos signing keys");
+        public
+            .field(db.certificate())
+            .field(&policy.public_pem().expect("its public half"))
+            .field(b"ssh-admin")
+            .field(b"ssh-ed25519 AAAA admin");
+        assert_eq!(taken, public.finish(), "the public halves and nothing else");
+        // Another of each is another digest.
+        let other = atomos_engine::pcr_policy::PolicyKey::generate().expect("another");
+        assert_ne!(super::keys(&db, &other, pairs).expect("digested"), taken);
+        let rotated = [("ssh-admin", "ssh-ed25519 BBBB admin")];
+        assert_ne!(super::keys(&db, &policy, rotated).expect("digested"), taken);
+        assert_ne!(super::keys(&db, &policy, []).expect("digested"), taken);
+        // The vault by its encrypted text: sealed again, another.
+        let sealed = super::vault("age-encryption.org/v1\n-> X25519 one\n");
+        let mut text = Framed::new("atomos vault");
+        text.field(b"age-encryption.org/v1\n-> X25519 one\n");
+        assert_eq!(sealed, text.finish());
+        assert_ne!(
+            super::vault("age-encryption.org/v1\n-> X25519 two\n"),
+            sealed
+        );
+    }
+
+    #[test]
     fn a_raise_builds_every_machine_and_writes_what_they_left() {
         let temporary = directory();
         let at = temporary.path();
@@ -1250,6 +1456,7 @@ mod tests {
                     place.file().to_path_buf(),
                     asked.output.cloned(),
                     matches!(inputs.lock, Taken::Raising(lock) if *lock == Lock::default()),
+                    asked.keys.cloned(),
                 ));
                 // Each machine built under the raise's one lease, which names
                 // the project (`project ` and "office" in hexadecimal), taken
@@ -1283,6 +1490,18 @@ mod tests {
         );
         let code = raise(&update, true, &output, leaving(Some(pinned_vim()))).expect("raised");
         assert_eq!(code, ExitCode::from(UNCHANGED));
+        // The keys asked for, as `atomos build --keys` takes them: each
+        // machine built with them, so that the lock list's keys are those a
+        // build with the same `--keys` takes.
+        let mut keyed = updating(at, "cache");
+        let Pins::Update { keys, .. } = &mut keyed;
+        *keys = Some(at.join("kept-keys"));
+        let code = raise(&keyed, true, &output, leaving(Some(pinned_vim()))).expect("raised");
+        assert_eq!(code, ExitCode::from(UNCHANGED));
+        assert_eq!(
+            seen.borrow().last().map(|built| built.3.clone()),
+            Some(Some(at.join("kept-keys")))
+        );
         // A cache its directory cannot be made in.
         std::fs::write(at.join("file"), "").expect("a file");
         let blocked = updating(at, "file");
@@ -1305,7 +1524,8 @@ mod tests {
             (
                 at.join("gw.atomos.yaml"),
                 Some(project.join("gw.atomos.yaml/image")),
-                true
+                true,
+                None
             ),
             "built into the cache, on an empty lock list"
         );

@@ -84,8 +84,9 @@ pub(crate) struct Settings {
     /// Where the site is published, `https://`, with its final `/`; the
     /// placeholder where none is given.
     pub(crate) url: Option<String>,
-    /// The day the build is dated by, `YYYY-MM-DD`: the revision's, which
-    /// the pipeline states as `ATOMOS_COMMIT_DATE` (decision 0068).
+    /// The day the build is dated by, `YYYY-MM-DD`: the revision's, the
+    /// date part of the commit's time the pipeline states as
+    /// `ATOMOS_COMMIT_DATE` (decision 0068).
     pub(crate) date: Option<String>,
     /// The Impressum: a text file of the publisher's details, kept outside
     /// the repository, its paragraphs apart by an empty line.

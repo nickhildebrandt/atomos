@@ -88,7 +88,8 @@ fn stated() -> Option<programs::workspace::Revision> {
 }
 
 /// What every program says after its version: the revision stated, as
-/// `atomos-version` says it, or `unknown`.
+/// `atomos-version` says it -- the commit and its time, whole -- or
+/// `unknown`.
 fn says() -> String {
     stated().map_or_else(
         || "(unknown)".to_owned(),
@@ -179,6 +180,7 @@ fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_th
         lock: Lock::default(),
         image: programs::LOCKED_AS.to_owned(),
         mode: Mode::Kept,
+        current: None,
     };
     let started = std::time::Instant::now();
     let first = built_into(&root.path().join("first"), &kept);
@@ -240,6 +242,7 @@ fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_th
         lock: first.lock.clone().expect("the lock list it left"),
         image: programs::LOCKED_AS.to_owned(),
         mode: Mode::Held,
+        current: None,
     };
     let started = std::time::Instant::now();
     let second = built_into(&root.path().join("second"), &held);

@@ -10,17 +10,20 @@
 //! line, through [`Identity`]:
 //!
 //! ```text
-//! atomos 0.1.0 (7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf 2026-12-13)
+//! atomos 0.1.0 (7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf 2026-12-13T08:15:42Z)
 //! ```
 //!
 //! The commit is the one built, `-dirty` after it where the tree was not
-//! shown to be that commit, and the day it was committed, at UTC; or
+//! shown to be that commit, and the time it was committed, at UTC to the
+//! second; or
 //! `unknown`, where no revision was stated -- the version is said either
 //! way, so the line is never empty. Both come from the build script, which
 //! reads them from `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE` as the tooling
 //! states them, computed with Git itself (`ci/revision.py`) -- never from
 //! the moment it ran, so that a build of the same commit says the same on
-//! any machine.
+//! any machine. The line says the time as `ATOMOS_COMMIT_DATE` states it;
+//! [`COMMITTED`] keeps it too, the moment a project's lock list gives the
+//! atomos that builds it, and [`DAY`] its day.
 //!
 //! What a release expects of the line is one pattern,
 //! `ci/release-identity.ere`, which the pipeline holds the built program to.
@@ -34,7 +37,7 @@
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What a program says after its name: the version, and in brackets the
-/// commit and its day, or `unknown`.
+/// commit and its time, or `unknown`.
 pub const STATED: &str = env!("ATOMOS_VERSION_STATED");
 
 /// The commit the build is made from, as a program says it -- forty
@@ -55,6 +58,20 @@ pub const COMMIT: Option<&str> = {
 pub const DAY: Option<&str> = {
     let day = env!("ATOMOS_VERSION_DAY");
     if day.is_empty() { None } else { Some(day) }
+};
+
+/// The time the commit was made, at UTC to the second --
+/// `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 with `Z`) -- where it is known: the
+/// moment a project's lock list gives the atomos that builds it
+/// (decision 0068 as amended 2026-12-24). Its first ten characters are
+/// [`DAY`].
+pub const COMMITTED: Option<&str> = {
+    let committed = env!("ATOMOS_VERSION_COMMITTED");
+    if committed.is_empty() {
+        None
+    } else {
+        Some(committed)
+    }
 };
 
 /// Whether a program was asked for its version: `--version`, its one
@@ -111,7 +128,7 @@ impl std::fmt::Display for Identity {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMIT, DAY, Identity, STATED, VERSION, answered, asked, said};
+    use super::{COMMIT, COMMITTED, DAY, Identity, STATED, VERSION, answered, asked, said};
 
     /// Whether `commit` is one as a program says it: forty hexadecimal
     /// digits in lower case, and `-dirty` after them or nothing.
@@ -128,8 +145,13 @@ mod tests {
         assert!(STATED.starts_with(&format!("{VERSION} (")), "{STATED}");
     }
 
+    /// Verifies: decision 0068 as amended 2026-12-24 -- the line says the
+    /// commit and its time as stated, whole, the time compiled in beside it
+    /// and its day too. Technique: partition (a revision stated, or none).
+    /// Oracle: relation to [`COMMITTED`], [`DAY`] and [`COMMIT`], and the
+    /// specification's form.
     #[test]
-    fn what_is_stated_is_the_commit_and_its_day_or_unknown() {
+    fn what_is_stated_is_the_commit_and_its_time_or_unknown() {
         let inside = STATED
             .strip_prefix(&format!("{VERSION} ("))
             .and_then(|rest| rest.strip_suffix(')'))
@@ -138,21 +160,30 @@ mod tests {
             None => {
                 assert_eq!(inside, "unknown");
                 assert_eq!(DAY, None, "no day without its commit");
+                assert_eq!(COMMITTED, None, "no time without its commit");
             }
             Some(commit) => {
                 assert!(a_commit(commit), "{commit}");
-                let (said, day) = inside.split_once(' ').expect("a commit and its day");
+                let (said, committed) = inside.split_once(' ').expect("a commit and its time");
                 assert_eq!(said, commit);
-                assert_eq!(DAY, Some(day), "the day stated is the day said");
-                let shaped = day.len() == 10
-                    && day.bytes().enumerate().all(|(at, byte)| {
-                        if at == 4 || at == 7 {
-                            byte == b'-'
-                        } else {
-                            byte.is_ascii_digit()
-                        }
-                    });
-                assert!(shaped, "{day}");
+                assert_eq!(
+                    COMMITTED,
+                    Some(committed),
+                    "the time stated is the time said"
+                );
+                assert_eq!(committed.get(..10), DAY, "{committed}");
+                let shaped = committed.len() == 20
+                    && committed
+                        .bytes()
+                        .zip(b"0000-00-00T00:00:00Z")
+                        .all(|(byte, form)| {
+                            if *form == b'0' {
+                                byte.is_ascii_digit()
+                            } else {
+                                byte == *form
+                            }
+                        });
+                assert!(shaped, "{committed}");
             }
         }
     }

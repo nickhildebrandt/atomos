@@ -60,6 +60,11 @@ pub(crate) struct Read {
     /// What is said of the machine's SSH host certificate where it ends
     /// soon, once it is bound (`crate::ssh_hosts::bound`).
     pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
+    /// Each file of the configuration as this reading rendered it, by its
+    /// name as the project names it: the project's and every machine's, or
+    /// the one file of a configuration that is no project's machine. What
+    /// the lock list holds the configuration by (`crate::lock::configuration`).
+    pub(crate) rendered: Vec<(String, String)>,
 }
 
 /// What the secrets a configuration names come to.
@@ -412,7 +417,22 @@ pub(crate) fn assembled(
     project: &Path,
     name: &str,
 ) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
-    let assembled = every_machine(project)?;
+    assembled_rendered(project, name, None).map(|(config, referred, _)| (config, referred))
+}
+
+/// Each file of a project as one reading rendered it, by its name: what
+/// the lock list digests of its configuration ([`Read::rendered`]).
+type Rendered = Vec<(String, String)>;
+
+/// [`assembled`], with each file of the project as it was rendered, by its
+/// name ([`every_machine_rendered`]): the machine's own, `given`, rendered
+/// already, not rendered again.
+fn assembled_rendered(
+    project: &Path,
+    name: &str,
+    given: Option<(&Path, &str)>,
+) -> Result<(atomos_config::schema::Config, BTreeSet<String>, Rendered), Error> {
+    let (assembled, rendered) = every_machine_rendered(project, given)?;
     let referred = assembled
         .iter()
         .flat_map(|(_, config)| config.references())
@@ -424,7 +444,7 @@ pub(crate) fn assembled(
         .with_context(|| format!("{} has no machine called {name:?}", project.display()))?;
     // A member of a router pair waits for what holds the pair's addresses.
     atomos_config::project::awaiting_vrrp(&project.display().to_string(), &config)?;
-    Ok((config, referred))
+    Ok((config, referred, rendered))
 }
 
 /// The project whose file is at `project`, as the cache names it: every
@@ -474,27 +494,57 @@ pub(crate) fn project_cache(
 pub(crate) fn every_machine(
     project: &Path,
 ) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
+    every_machine_rendered(project, None).map(|(machines, _)| machines)
+}
+
+/// [`every_machine`], with each file as it rendered it -- the project's and
+/// every machine's, by its name as the project names it -- and with the
+/// file of `given`, rendered already, taken as it was rendered: a file is
+/// rendered once, and its variables' commands run once (roadmap M9.78, the
+/// review of 2026-12-24).
+fn every_machine_rendered(
+    project: &Path,
+    given: Option<(&Path, &str)>,
+) -> Result<(Vec<(String, atomos_config::schema::Config)>, Rendered), Error> {
     let project_display = project.display().to_string();
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
     let read = atomos_config::project::read(&project_display, &rendered)?;
     let directory = crate::program::directory_of(project);
+    let named = project
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let mut texts = vec![(named, rendered)];
     let mut machines = Vec::with_capacity(read.machines.len());
     for entry in &read.machines {
         let file = directory.join(entry.file());
         let display = file.display().to_string();
-        let source = hand_written(&file)?;
-        let (_, rendered) = resolved(&file, &display, &source)?;
+        let rendered = match given {
+            Some((path, text)) if same_file(path, &file) => text.to_owned(),
+            _ => resolved(&file, &display, &hand_written(&file)?)?.1,
+        };
         let machine = atomos_config::project::machine(&display, &rendered)?;
+        texts.push((entry.file(), rendered));
         machines.push((entry, display, machine));
     }
     // Every one, though one is asked for: what a machine is told of the
     // others is part of it.
     let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
-    Ok(assembled
+    let machines = assembled
         .into_iter()
         .map(|(entry, _, config)| (entry.name.value.clone(), config))
-        .collect())
+        .collect();
+    Ok((machines, texts))
+}
+
+/// Whether `one` and `other` name one file: the same path, or the same
+/// file reached by two.
+fn same_file(one: &Path, other: &Path) -> bool {
+    one == other
+        || std::fs::canonicalize(one)
+            .ok()
+            .zip(std::fs::canonicalize(other).ok())
+            .is_some_and(|(one, other)| one == other)
 }
 
 /// The entries of the project's vault `vault` that no machine of the project
@@ -543,8 +593,8 @@ pub(crate) fn checked(
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let (config, referred) = route.run(reading.check, || {
-        let (config, referred) = match place {
+    let (config, referred, texts) = route.run(reading.check, || {
+        let (config, referred, texts) = match place {
             // A machine's file with no project beside it is atomos's own --
             // the prober's -- read as the one machine of a project that
             // declares nothing else, called as its file is named.
@@ -552,14 +602,20 @@ pub(crate) fn checked(
                 atomos_config::project::alone(&display, &named_by_its_file(file), &rendered)
                     .map_err(|error| lines.of(error))?,
                 None,
+                vec![(
+                    file.file_name()
+                        .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+                    rendered.clone(),
+                )],
             ),
             Place::Machine { project, name, .. } => {
-                let (config, referred) =
-                    assembled(project, name).map_err(|error| lines.of(error))?;
-                (config, Some(referred))
+                let (config, referred, texts) =
+                    assembled_rendered(project, name, Some((path, &rendered)))
+                        .map_err(|error| lines.of(error))?;
+                (config, Some(referred), texts)
             }
         };
-        Ok::<_, anyhow::Error>((sound(&display, config, &lines)?, referred))
+        Ok::<_, anyhow::Error>((sound(&display, config, &lines)?, referred, texts))
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path, place.project()).map_err(|error| lines.of(error))
@@ -581,6 +637,7 @@ pub(crate) fn checked(
             lines,
             unused,
             lagging: Vec::new(),
+            rendered: texts,
         },
     ))
 }
@@ -1576,6 +1633,64 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_s_file_is_rendered_once_and_kept_as_it_was_rendered() {
+        // Technique: a variable whose command leaves a file of its own each
+        // time it runs. Oracle: the review of 2026-12-24, finding 2 -- the
+        // configuration the lock list digests is the text the build's own
+        // reading rendered, and nothing is rendered twice.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-rendered-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = std::fs::canonicalize(temporary.path()).expect("there");
+        let runs = at.join("runs");
+        std::fs::create_dir(&runs).expect("a directory for the runs");
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+             - name: gw\n    instances: one\n",
+        )
+        .expect("a project");
+        let file = at.join("gw.atomos.yaml");
+        std::fs::write(
+            &file,
+            format!(
+                "variables:\n  drawn:\n    command: [/usr/bin/mktemp, -p, {}]\n# {{{{ drawn }}}}\n\
+                 users:\n  - name: admin\n    service: false\n",
+                runs.display()
+            ),
+        )
+        .expect("a machine");
+        atomos_config::recommended::write(&at).expect("its choices written");
+        let place = Place::Machine {
+            project: at.join(atomos_config::project::FILE),
+            name: "gw".to_owned(),
+            file: file.clone(),
+        };
+        let route = atomos_output::Output::new(false).route("Read gw");
+        let reading = Reading::on(&route);
+        let (_, read) = checked(&place, &route, &reading).expect("it reads");
+        let ran: Vec<PathBuf> = std::fs::read_dir(&runs)
+            .expect("the runs")
+            .map(|entry| entry.expect("a run").path())
+            .collect();
+        assert_eq!(ran.len(), 1, "its command ran once: {ran:?}");
+        let names: Vec<&str> = read
+            .rendered
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(names, ["atomos.project.yaml", "gw.atomos.yaml"]);
+        assert!(
+            read.rendered[1]
+                .1
+                .contains(&format!("# {}\n", ran[0].display())),
+            "{}",
+            read.rendered[1].1
+        );
+    }
+
+    #[test]
     fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-places-")
@@ -1813,6 +1928,49 @@ mod tests {
         std::fs::create_dir(&order).expect("a folder");
         let said = format!("{:#}", restored("files").expect_err("unread"));
         assert!(said.starts_with("reading "), "{said}");
+    }
+
+    #[test]
+    fn a_restore_order_carried_is_part_of_the_configuration_the_lock_list_holds() {
+        // Technique: state transition -- none written, then one; then what
+        // the image declares of whom it trusts and how it brakes. Oracle:
+        // roadmap M9.78 -- the configuration is locked by what its build
+        // takes of it, the restore orders beside its keys, which the image
+        // carries, and its declaration (M9.76) included: either changed is
+        // another configuration.
+        let (_directory, project) = backed_up_project();
+        let keys = project.with_file_name("files-keys");
+        std::fs::create_dir_all(&keys).expect("a keys directory");
+        let registry = atomos_modules::registry().expect("the registry");
+        let sources = crate::program::sources_beside(&project);
+        let digest = |published: bool| {
+            let (mut config, _) = assembled(&project, "files").expect("assembled");
+            restoring("files", &mut config, &keys).expect("carried");
+            config.published = published.then(|| atomos_config::schema::update::Published {
+                project: "office".to_owned(),
+                at: atomos_config::error::Location { line: 1, column: 1 },
+                administrators: Vec::new(),
+                recovery: None,
+                brake: atomos_brake::limits::Limits::default(),
+            });
+            let prepared = atomos_engine::build::prepare(
+                &config,
+                &registry,
+                &sources,
+                atomos_engine::material::Material::default(),
+            )
+            .expect("prepared");
+            crate::lock::configuration(&[], &config, &prepared)
+        };
+        let none = digest(false);
+        assert_eq!(digest(false), none, "the same, read again");
+        assert_ne!(digest(true), none, "declared");
+        std::fs::write(
+            keys.join("restore.order"),
+            "restore data 20261215T103000Z 20261214T020000Z\n",
+        )
+        .expect("written");
+        assert_ne!(digest(false), none);
     }
 
     #[test]

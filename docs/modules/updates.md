@@ -126,17 +126,23 @@ older UKI renamed newer still says its own, older version, and is refused
 at its start below the minimum; on trial, the machine falls back. The
 writer refuses a manifest of an earlier day than the minimum, and one of
 the same day older by the minute than the version that runs; a manifest of
-the system that runs, by its root hash, is nothing to write. Until the
-configuration is a locked input with a moment of its own, two images built
-from one lock are one version, so a configuration changed alone is refused,
-said, never passed over (roadmap M9.78): `atomos publish` refuses to keep a
-build whose UKI is another than the one kept under its version, naming
-both, or to take a machine that runs another system under that version for
-one that runs it already, and the writer refuses a manifest of another system under the
-version that runs, saying that two images of the same inputs' moment are
-told apart by nothing a machine orders by. The administrator locks the
-inputs again (`atomos lock update`) once the archive moved on, which gives
-the build a version of its own.
+the system that runs, by its root hash, is nothing to write. Every input
+of an image is locked with a moment of its own that moves only when the
+input does -- its configuration, its signing keys, its vault, the atomos
+that builds it, each suite of the archive, each download ([the lock
+list](../build/packages.md#the-projects-lock-list)) -- so a configuration
+changed alone, or a secret rotated alone, gives a later version, and two
+images under one version are two images of the same inputs. A second,
+different image under one version -- of two lock lists that moved apart
+from one, or of the same inputs beside other machine settings or programs
+given by path -- is refused, said, never passed over: `atomos publish` refuses to keep it, naming the input that
+differs as the two builds' records hold them, or to take a machine that
+runs another system under that version for one that runs it already, and
+the writer refuses a manifest of another system under the version that
+runs, saying that an input changed gives a later version. The version is
+not the image's epoch (`SOURCE_DATE_EPOCH`, the `Date` of its own suite,
+D-20261224-1426), which dates its files, nor when it was built, which its
+build record keeps apart as `built` ([the record](../build/manifest.md)).
 
 That nothing lowers it cuts both ways: what may open the TPM may also count
 it past every release, and nothing brings it back. **A minimum after

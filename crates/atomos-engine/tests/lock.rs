@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use atomos_engine::index::Catalogue;
-use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
+use atomos_engine::lock::{self, Error, Kind, Lock, Locking, Malformed, Mode, Pinned};
 use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::recorded::{Origin, Recorded};
 use atomos_engine::store::Cache;
@@ -92,7 +92,7 @@ fn a_lock_list_is_written_a_line_a_fact_in_one_order_and_read_back_as_it_was() {
         lines[0],
         format!("archive {}", hex::encode(lock.state().expect("a state")))
     );
-    assert_eq!(lines[1], format!("release {TRIXIE} 1789199741"));
+    assert_eq!(lines[1], format!("release {TRIXIE} 1789199741 1789199741"));
     assert_eq!(
         lines[2],
         format!(
@@ -101,7 +101,10 @@ fn a_lock_list_is_written_a_line_a_fact_in_one_order_and_read_back_as_it_was() {
         )
     );
     assert_eq!(lines[3], "index main/binary-hurd-amd64/Packages absent");
-    assert_eq!(lines[4], format!("release {SECURITY} 1791300000"));
+    assert_eq!(
+        lines[4],
+        format!("release {SECURITY} 1791300000 1791300000")
+    );
     let libssl = &lock.packages()[0];
     assert_eq!(
         lines[7],
@@ -170,8 +173,22 @@ fn a_line_a_lock_list_does_not_have_is_refused_naming_it() {
         at(7, Malformed::Twice)
     );
     assert_eq!(
-        malformed(7, &format!("release {TRIXIE} soon")),
+        malformed(7, &format!("release {TRIXIE} soon 1789199741")),
         at(7, Malformed::Number)
+    );
+    assert_eq!(
+        malformed(7, &format!("release {TRIXIE} 1789199741 soon")),
+        at(7, Malformed::Number)
+    );
+    assert_eq!(
+        malformed(7, &format!("release {TRIXIE} 1789199741 253402300800")),
+        at(7, Malformed::Moment)
+    );
+    // A release file as an earlier atomos wrote it, without its moment:
+    // refused at its line, never read as one of its date (decision 0082).
+    assert_eq!(
+        malformed(7, &format!("release {TRIXIE} 1789199741")),
+        at(7, Malformed::Unknown)
     );
     assert_eq!(
         malformed(8, "index main/binary-amd64/Packages"),
@@ -418,25 +435,634 @@ fn what_changed_between_two_lock_lists_is_said_package_by_package() {
     assert_eq!(office().changes(&fewer).moved, [SECURITY]);
 }
 
+/// The office's lock list as a build of `gw` and `nas` leaves it: each
+/// configuration and the atomos that built them, locked after the archive's
+/// release files.
+fn office_configured() -> Lock {
+    office()
+        .with(Kind::Configuration, "gw", &"c".repeat(64), 1_791_400_000)
+        .with(Kind::Configuration, "nas", &"d".repeat(64), 1_791_300_060)
+        .built_by(&"e".repeat(40), 1_791_244_800)
+}
+
+/// The version the image `image` of `lock` is.
+fn version_of(lock: &Lock, image: &str) -> String {
+    lock::version(&lock.inputs(image)).expect("a version")
+}
+
+/// Verifies: REQ-UPDATE-193. Technique: partition (a suite
+/// signed again naming the same indexes; the release's own suite signed
+/// again). Oracle: specification (Debian signs the updates and security
+/// suites again to stay valid, the owner's ruling of 2026-12-09; Q-325 as
+/// amended 2026-12-24).
 #[test]
 fn a_release_file_signed_again_and_naming_the_same_is_kept_as_it_was() {
-    let before = office();
+    let before = office_configured();
     let mut releases = before.releases().to_vec();
     // The security suite signed again, naming every index as before: no
-    // change, and its new date no line of the file.
+    // change, and its new date no line of the file -- the version as it was.
     releases[1].date += 86_400;
-    let raised = Lock::of(releases.clone(), before.packages().to_vec());
+    let raised = Lock::of(releases.clone(), before.packages().to_vec())
+        .with(Kind::Configuration, "gw", &"c".repeat(64), 1_796_000_000)
+        .with(Kind::Configuration, "nas", &"d".repeat(64), 1_796_000_000)
+        .built_by(&"e".repeat(40), 1_791_244_800);
     assert!(before.changes(&raised).is_empty());
     assert_ne!(raised.text(), before.text());
-    assert_eq!(raised.clone().settled(&before).text(), before.text());
+    let advanced = raised.clone().advanced(&before);
+    assert_eq!(advanced.text(), before.text());
+    assert_eq!(version_of(&advanced, "gw"), version_of(&before, "gw"));
     // Trixie's own, whose date is the build's moment and part of its state,
-    // is another state when it is signed again.
+    // is another state when it is signed again: its moment moves, after
+    // the newest the lock list held.
     releases[0].date += 1;
-    let moved = Lock::of(releases, before.packages().to_vec());
-    let settled = moved.clone().settled(&before);
-    assert_eq!(settled.releases()[0].date, before.releases()[0].date + 1);
-    assert_eq!(settled.releases()[1].date, before.releases()[1].date);
-    assert_eq!(before.changes(&settled).moved, [TRIXIE]);
+    let moved = Lock::of(releases, before.packages().to_vec()).advanced(&before);
+    assert_eq!(moved.releases()[0].date, before.releases()[0].date + 1);
+    assert_eq!(moved.releases()[1].date, before.releases()[1].date);
+    assert_eq!(before.changes(&moved).moved, [TRIXIE]);
+    let moments: Vec<u64> = moved.release_moments().map(|(_, moment)| moment).collect();
+    // 1_791_400_000 is gw's configuration, the newest moment held: the
+    // minute after it.
+    assert_eq!(moments, [1_791_400_020, 1_791_300_000]);
+    // Taken again from the same lock list, as it was.
+    assert_eq!(moved.clone().advanced(&before), moved);
+}
+
+/// Verifies: REQ-UPDATE-183, REQ-UPDATE-193. Technique: partition (a
+/// security suite's index changed, older than the
+/// configuration and younger). Oracle: specification (the version moves
+/// with every input that changed and never back; Q-325 as amended
+/// 2026-12-24).
+#[test]
+fn a_security_suite_s_index_changed_moves_the_version_however_old_its_date() {
+    let before = office_configured();
+    assert_eq!(version_of(&before, "gw"), "20261007T1906Z");
+    // Debian signed a security update at 1_791_350_000, before gw's
+    // configuration was locked; the lock list takes it after.
+    let mut releases = before.releases().to_vec();
+    releases[1] = release(SECURITY, 1_791_350_000, "f");
+    let raised = Lock::of(releases.clone(), before.packages().to_vec())
+        .with(Kind::Configuration, "gw", &"c".repeat(64), 1_796_000_000)
+        .with(Kind::Configuration, "nas", &"d".repeat(64), 1_796_000_000)
+        .built_by(&"e".repeat(40), 1_791_244_800)
+        .advanced(&before);
+    assert_eq!(before.changes(&raised).moved, [SECURITY]);
+    // Its moment is the minute after the newest the lock list held, not
+    // its own older date; every image's version moves on.
+    let security: Vec<u64> = raised
+        .release_moments()
+        .filter(|(release, _)| release.url == SECURITY)
+        .map(|(_, moment)| moment)
+        .collect();
+    assert_eq!(security, [1_791_400_020]);
+    assert_eq!(version_of(&raised, "gw"), "20261007T1907Z");
+    assert_eq!(version_of(&raised, "nas"), "20261007T1907Z");
+    // One signed after it keeps its own date as its moment.
+    releases[1] = release(SECURITY, 1_791_500_000, "f");
+    let later = Lock::of(releases, before.packages().to_vec()).advanced(&before);
+    assert_eq!(
+        later
+            .release_moments()
+            .map(|(_, moment)| moment)
+            .collect::<Vec<_>>(),
+        [1_789_199_741, 1_791_500_000]
+    );
+}
+
+/// Verifies: REQ-UPDATE-183, REQ-UPDATE-193, REQ-UPDATE-194. Technique:
+/// partition (the configuration of one image changed alone;
+/// atomos's commit changed alone; neither). Oracle: specification (roadmap
+/// M9.78: a configuration changed alone gives a newer version, and atomos's
+/// commit is a locked input, D-20261224-1426).
+#[test]
+fn a_configuration_or_an_atomos_changed_alone_gives_a_newer_version() {
+    let before = office_configured();
+    // gw's configuration changed alone, locked at a moment older than the
+    // newest held: gw's version moves to the minute after it; nas's, whose
+    // configuration is as it was, does not.
+    let gw = before
+        .clone()
+        .with(Kind::Configuration, "gw", &"f".repeat(64), 1_700_000_000)
+        .advanced(&before);
+    assert_eq!(
+        before.changes(&gw).own,
+        [(Kind::Configuration, "gw".to_owned())]
+    );
+    assert_eq!(before.changes(&gw).atomos, None);
+    assert!(version_of(&gw, "gw") > version_of(&before, "gw"));
+    assert_eq!(version_of(&gw, "nas"), version_of(&before, "nas"));
+    // Locked at a moment after the newest: its own.
+    let later = before
+        .clone()
+        .with(Kind::Configuration, "gw", &"f".repeat(64), 1_792_000_000)
+        .advanced(&before);
+    assert_eq!(version_of(&later, "gw"), "20261014T1746Z");
+    // atomos of another commit, made on a day before the newest moment:
+    // every image's version moves on.
+    let atomos = before
+        .clone()
+        .built_by(&"a".repeat(40), 1_791_158_400)
+        .advanced(&before);
+    assert_eq!(
+        before.changes(&atomos).atomos,
+        Some(lock::Rebuilt::By("a".repeat(40)))
+    );
+    assert!(version_of(&atomos, "gw") > version_of(&before, "gw"));
+    assert!(version_of(&atomos, "nas") > version_of(&before, "nas"));
+    // Nothing changed: nothing moves.
+    assert_eq!(before.clone().advanced(&before), before);
+    // A lock list that holds no atomos after one that did: said as none
+    // held, never as an atomos of no commit.
+    let unheld = Lock::default().with(Kind::Configuration, "gw", &"c".repeat(64), 1);
+    assert_eq!(before.changes(&unheld).atomos, Some(lock::Rebuilt::Unheld));
+    // An image new to the lock list, or one its earlier never held: its
+    // own moments where nothing was held before.
+    let fresh = Lock::default()
+        .with(Kind::Configuration, "gw", &"f".repeat(64), 1_700_000_000)
+        .advanced(&Lock::default());
+    assert_eq!(version_of(&fresh, "gw"), "20231114T2213Z");
+    assert_eq!(lock::version(&Lock::default().inputs("gw")), None);
+}
+
+/// Verifies: REQ-UPDATE-193, REQ-UPDATE-194. Technique: partition (a
+/// secret of the vault rotated; another db key; a vault carried no more;
+/// neither changed). Oracle: specification (the coordinator's ruling on the
+/// review of 2026-12-24: the vault and the keys' public halves are inputs
+/// of their own, and a rotated secret moves the version).
+#[test]
+fn a_rotated_secret_or_another_signing_key_gives_a_newer_version() {
+    let before = office_configured()
+        .with(Kind::Keys, "gw", &"1".repeat(64), 1_791_400_000)
+        .with(Kind::Keys, "nas", &"2".repeat(64), 1_791_300_060)
+        .with(Kind::Vault, "gw", &"3".repeat(64), 1_791_400_000);
+    // A secret rotated: the vault is sealed again, its encrypted file is
+    // another, and gw's version moves on -- nas's, which carries none, not.
+    let rotated = before
+        .clone()
+        .with(Kind::Vault, "gw", &"4".repeat(64), 1_700_000_000)
+        .advanced(&before);
+    assert_eq!(
+        before.changes(&rotated).own,
+        [(Kind::Vault, "gw".to_owned())]
+    );
+    assert!(version_of(&rotated, "gw") > version_of(&before, "gw"));
+    assert_eq!(version_of(&rotated, "nas"), version_of(&before, "nas"));
+    // Another db key: its public half is another.
+    let rekeyed = before
+        .clone()
+        .with(Kind::Keys, "nas", &"5".repeat(64), 1_700_000_000)
+        .advanced(&before);
+    assert!(version_of(&rekeyed, "nas") > version_of(&before, "nas"));
+    assert_eq!(version_of(&rekeyed, "gw"), version_of(&before, "gw"));
+    // A vault carried no more: the input is gone, and said.
+    let unvaulted = before.clone().without(Kind::Vault, "gw");
+    assert_eq!(unvaulted.own(Kind::Vault, "gw"), None);
+    assert_eq!(
+        before.changes(&unvaulted).own,
+        [(Kind::Vault, "gw".to_owned())]
+    );
+    // Nothing changed: the same version.
+    assert_eq!(before.clone().advanced(&before), before);
+    // Each a line of its own, read back as written.
+    assert_eq!(lock::read(&before.text()), Ok(before.clone()));
+    let named: Vec<String> = before
+        .inputs("gw")
+        .into_iter()
+        .map(|input| input.name)
+        .take(4)
+        .collect();
+    assert_eq!(named, ["configuration", "keys", "vault", "atomos"]);
+}
+
+/// Verifies: REQ-UPDATE-194. Technique: syntax (each
+/// line of a configuration and of atomos, and each way one is not as
+/// atomos writes it). Oracle: specification (a lock list is read only as
+/// atomos writes it; decision 0082).
+#[test]
+fn a_lock_list_holds_each_image_s_configuration_and_atomos_with_their_moments() {
+    let lock = office_configured();
+    let text = lock.text();
+    let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(
+        lines[..4],
+        [
+            format!("configuration gw {} 1791400000", "c".repeat(64)),
+            format!("configuration nas {} 1791300060", "d".repeat(64)),
+            format!("atomos {} 1791244800", "e".repeat(40)),
+            format!("archive {}", hex::encode(lock.state().expect("a state"))),
+        ]
+    );
+    assert_eq!(lock::read(&text), Ok(lock.clone()));
+    assert_eq!(
+        lock.own(Kind::Configuration, "gw")
+            .map(|configured| configured.moment),
+        Some(1_791_400_000)
+    );
+    assert_eq!(lock.own(Kind::Configuration, "ha"), None);
+    assert_eq!(lock.owned().len(), 2);
+    assert_eq!(
+        lock.atomos().map(|atomos| atomos.commit.as_str()),
+        Some("e".repeat(40).as_str())
+    );
+    // Each input of an image, as its record names it.
+    let inputs = lock.inputs("gw");
+    let named: Vec<&str> = inputs.iter().map(|input| input.name.as_str()).collect();
+    assert_eq!(named, ["configuration", "atomos", TRIXIE, SECURITY]);
+    assert_eq!(inputs[0].identity, "c".repeat(64));
+    assert_eq!(inputs[1].identity, "e".repeat(40));
+    assert_eq!(inputs[2].identity.len(), 64);
+    // Five lines of header: the configurations are lines 6 and 7, atomos 8.
+    let malformed = |number: usize, with: &str| lock::read(&changed(&text, number, Some(with)));
+    let at = |line, why| Err(Error::Malformed { line, why });
+    let hash = "c".repeat(64);
+    // A kind no lock list has, and the kinds out of their order.
+    assert_eq!(
+        malformed(6, &format!("secrets gw {hash} 1791400000")),
+        at(6, Malformed::Unknown)
+    );
+    let keys_first = changed(&text, 6, Some(&format!("keys gw {hash} 1791400000")));
+    assert_eq!(lock::read(&keys_first), Err(Error::Unordered { line: 7 }));
+    assert_eq!(
+        malformed(6, &format!("configuration gw {hash}")),
+        at(6, Malformed::Unknown)
+    );
+    assert_eq!(
+        malformed(6, "configuration gw ab 1791400000"),
+        at(6, Malformed::Digest)
+    );
+    assert_eq!(
+        malformed(6, &format!("configuration gw {hash} soon")),
+        at(6, Malformed::Number)
+    );
+    assert_eq!(
+        malformed(8, "atomos unknown soon"),
+        at(8, Malformed::Number)
+    );
+    assert_eq!(malformed(8, "atomos unknown"), at(8, Malformed::Unknown));
+    // A moment is at most the last a version names, the end of the year
+    // 9999 (boundary): one second later is refused, never a panic.
+    assert_eq!(
+        malformed(6, &format!("configuration gw {hash} 253402300800")),
+        at(6, Malformed::Moment)
+    );
+    assert_eq!(
+        malformed(8, "atomos unknown 18446744073709551615"),
+        at(8, Malformed::Moment)
+    );
+    let last = malformed(6, &format!("configuration gw {hash} 253402300799")).expect("read");
+    assert_eq!(
+        lock::version(&last.inputs("gw")).as_deref(),
+        Some("99991231T2359Z")
+    );
+    // Twice, or out of their order.
+    let atomos_twice = changed(
+        &text,
+        8,
+        Some(&format!(
+            "{}
+{}",
+            lines[2], lines[2]
+        )),
+    );
+    assert_eq!(lock::read(&atomos_twice), at(9, Malformed::Twice));
+    let swapped = changed(&changed(&text, 6, Some(lines[1])), 7, Some(lines[0]));
+    assert_eq!(lock::read(&swapped), Err(Error::Unordered { line: 7 }));
+    let late = changed(&changed(&text, 8, Some(lines[3])), 9, Some(lines[2]));
+    assert_eq!(lock::read(&late), Err(Error::Unordered { line: 8 }));
+    assert!(
+        Malformed::Unknown
+            .to_string()
+            .contains("`configuration`, `keys`, `vault`, `atomos`"),
+        "{}",
+        Malformed::Unknown
+    );
+}
+
+/// Verifies: REQ-UPDATE-194. Technique: decision-table (held or kept; the
+/// configuration as locked, another, or none of the image; atomos as
+/// locked or another). Oracle: specification (a build held to the lock
+/// list builds only the inputs it holds; roadmap M9.78).
+#[test]
+fn a_build_held_to_the_lock_list_takes_only_the_configuration_and_atomos_it_holds() {
+    let current = |configuration: u8, atomos: Option<&str>| {
+        lock::Current::of(
+            &[(Kind::Configuration, [configuration; 32])],
+            (atomos, Some("2026-10-01T00:00:00Z")),
+        )
+    };
+    let locking = |mode, current| Locking {
+        lock: Lock::default()
+            .with(
+                Kind::Configuration,
+                "gw",
+                &hex::encode([1; 32]),
+                1_791_400_000,
+            )
+            .built_by(&"e".repeat(40), 1_791_244_800),
+        image: "gw".to_owned(),
+        mode,
+        current: Some(current),
+    };
+    let commit = "e".repeat(40);
+    let taken = |mode, current| lock::taken_as_locked(Some(&locking(mode, current)));
+    assert_eq!(taken(Mode::Held, current(1, Some(&commit))), Ok(()));
+    let remedy = "`atomos lock update` locks it, and so does a build without --locked";
+    assert_eq!(
+        taken(Mode::Held, current(2, Some(&commit))).map_err(|refused| refused.to_string()),
+        Err(format!(
+            "not as locked: the configuration of gw is not what the lock list holds -- its \
+             SHA-256 is {}, and the lock list's {}: {remedy}",
+            hex::encode([2; 32]),
+            hex::encode([1; 32])
+        ))
+    );
+    assert_eq!(
+        taken(Mode::Held, current(1, None)).map_err(|refused| refused.to_string()),
+        Err(format!(
+            "not as locked: this atomos, unknown, is not the one the lock list holds, {commit}: \
+             {remedy}"
+        ))
+    );
+    // Both another: atomos is named, as what changed.
+    assert_eq!(
+        taken(Mode::Held, current(2, None)).map_err(|refused| refused.to_string()),
+        Err(format!(
+            "not as locked: this atomos, unknown, is not the one the lock list holds, {commit}: \
+             {remedy}"
+        ))
+    );
+    // A build that keeps it locks what it takes; one with no lock list, or
+    // building no image of a configuration, takes none.
+    assert_eq!(taken(Mode::Kept, current(2, None)), Ok(()));
+    assert_eq!(lock::taken_as_locked(None), Ok(()));
+    let unconfigured = Locking {
+        image: "nas".to_owned(),
+        ..locking(Mode::Held, current(1, Some(&commit)))
+    };
+    assert_eq!(
+        lock::taken_as_locked(Some(&unconfigured)).map_err(|refused| refused.to_string()),
+        Err(format!(
+            "not as locked: the lock list holds no configuration of nas: {remedy}"
+        ))
+    );
+    let no_atomos = Locking {
+        lock: Lock::default().with(Kind::Configuration, "gw", &hex::encode([1; 32]), 1),
+        ..locking(Mode::Held, current(1, Some(&commit)))
+    };
+    assert_eq!(
+        lock::taken_as_locked(Some(&no_atomos)).map_err(|refused| refused.to_string()),
+        Err(format!(
+            "not as locked: this atomos, {commit}, is not the one the lock list holds, none: {remedy}"
+        ))
+    );
+    // The inputs a build takes, and the version they make: the lock list's
+    // for one held to it; none for a build of no image of a configuration.
+    let (inputs, version) = lock::taken(
+        Some(&locking(Mode::Held, current(1, Some(&commit)))),
+        None,
+        None,
+    );
+    assert_eq!(inputs.len(), 2);
+    assert_eq!(version.as_deref(), Some("20261007T1906Z"));
+    let environment = Locking {
+        current: None,
+        ..locking(Mode::Held, current(1, Some(&commit)))
+    };
+    assert_eq!(
+        lock::taken(Some(&environment), None, None),
+        (Vec::new(), None)
+    );
+    assert_eq!(lock::taken(None, None, None), (Vec::new(), None));
+}
+
+/// Verifies: REQ-UPDATE-193. Technique: partition (a commit's time, a day
+/// alone, none, a time that is none). Oracle: D-20261224-1426 -- atomos's
+/// moment is its commit's time, to the second (decision 0068 as amended
+/// 2026-12-24); an atomos that knows none is locked at the moment it is.
+#[test]
+fn atomos_is_locked_at_its_commit_s_time_to_the_second() {
+    let commit = "e".repeat(40);
+    let current = |configuration: u8, atomos: Option<&str>| {
+        lock::Current::of(
+            &[(Kind::Configuration, [configuration; 32])],
+            (atomos, Some("2026-10-01T00:00:00Z")),
+        )
+    };
+    assert_eq!(current(1, Some(&commit)).committed, Some(1_790_812_800));
+    assert_eq!(
+        lock::Current::of(&[], (Some(&commit), Some("2026-10-01T13:45:07Z"))).committed,
+        Some(1_790_862_307)
+    );
+    assert_eq!(
+        lock::Current::of(&[], (Some(&commit), Some("2026-10-01"))).committed,
+        None
+    );
+    assert_eq!(current(1, None).atomos, lock::UNKNOWN);
+    assert_eq!(current(1, None).committed, None);
+    assert_eq!(
+        lock::Current::of(
+            &[(Kind::Configuration, [1; 32])],
+            (Some(&commit), Some("2026-13-01T00:00:00Z"))
+        )
+        .committed,
+        None
+    );
+}
+
+/// Verifies: REQ-UPDATE-193. Technique: state-transition (a download pinned
+/// for one image, kept as it is, pinned again at another file; a build from
+/// a record). Oracle: specification -- a download is an input of the images
+/// that take it alone, it keeps its moment while its file is the same, and
+/// one repinned takes the later moment; a build from a record takes the
+/// record's inputs and version (Q-328).
+#[test]
+fn a_download_is_an_input_of_its_images_alone_and_a_record_s_inputs_are_its_own() {
+    let earlier = Lock::default().downloading(vec![dbip_countries("2026-11", &["gw"])]);
+    let gw = earlier.inputs("gw");
+    assert_eq!(
+        gw.iter()
+            .map(|input| (input.name.as_str(), input.moment))
+            .collect::<Vec<_>>(),
+        [("download dbip-country-lite", DOWNLOADED)]
+    );
+    assert_eq!(gw[0].identity, common::sha256(b"2026-11"));
+    assert!(earlier.inputs("nas").is_empty(), "no download of nas");
+    // As it was: its moment kept, however late it was pinned again.
+    let kept = Lock::default()
+        .downloading(vec![lock::Download {
+            moment: DOWNLOADED + 86_400,
+            ..dbip_countries("2026-11", &["gw"])
+        }])
+        .advanced(&earlier);
+    assert_eq!(kept.inputs("gw")[0].moment, DOWNLOADED);
+    // Pinned again at the same file for another image: one download, of
+    // both images, at its moment.
+    let shared = earlier
+        .clone()
+        .downloading(vec![dbip_countries("2026-11", &["nas"])]);
+    assert_eq!(shared.inputs("nas"), shared.inputs("gw"));
+    assert_eq!(shared.inputs("nas")[0].moment, DOWNLOADED);
+    // Pinned at another file: the later moment, which `downloading` takes.
+    let repinned = earlier.clone().downloading(vec![lock::Download {
+        moment: DOWNLOADED + 86_400,
+        ..dbip_countries("2026-12", &["gw"])
+    }]);
+    assert_eq!(repinned.inputs("gw")[0].moment, DOWNLOADED + 86_400);
+    assert_eq!(
+        repinned.inputs("gw")[0].identity,
+        common::sha256(b"2026-12")
+    );
+    // A build from a record takes the record's inputs and version, whatever
+    // the lock list holds.
+    let record = Recorded {
+        atomos: env!("CARGO_PKG_VERSION").to_owned(),
+        commit: None,
+        configuration: "gw".to_owned(),
+        version: "20261209T0000Z".to_owned(),
+        inputs: gw.clone(),
+        archive: None,
+        variables: Vec::new(),
+        steps: Vec::new(),
+        packages: Vec::new(),
+        initramfs: Vec::new(),
+    };
+    assert_eq!(
+        lock::taken(None, Some(&repinned), Some(&record)),
+        (gw, Some("20261209T0000Z".to_owned()))
+    );
+}
+
+/// Verifies: REQ-UPDATE-194. Technique: decision-table (the keys and the
+/// vault each held and taken alike, another, none held, or held and none
+/// taken). Oracle: the coordinator's ruling on the review of 2026-12-24,
+/// finding 1 -- each held as the configuration is, named by its own word.
+#[test]
+fn a_build_held_to_the_lock_list_takes_only_the_keys_and_vault_it_holds() {
+    let commit = "e".repeat(40);
+    let remedy = "`atomos lock update` locks it, and so does a build without --locked";
+    let lock = Lock::default()
+        .with(
+            Kind::Configuration,
+            "gw",
+            &hex::encode([1; 32]),
+            1_791_400_000,
+        )
+        .built_by(&commit, 1_791_244_800);
+    let held = |lock: Lock, current| Locking {
+        lock,
+        image: "gw".to_owned(),
+        mode: Mode::Held,
+        current: Some(current),
+    };
+    // The keys and the vault, each as the configuration is: held and taken
+    // alike, another, none held, or held and none taken.
+    let signed = |keys: u8, vault: Option<u8>| {
+        let mut own = vec![(Kind::Configuration, [1; 32]), (Kind::Keys, [keys; 32])];
+        own.extend(vault.map(|vault| (Kind::Vault, [vault; 32])));
+        lock::Current::of(&own, (Some(&commit), Some("2026-10-01T00:00:00Z")))
+    };
+    let keyed = |current| {
+        held(
+            lock.clone()
+                .with(Kind::Keys, "gw", &hex::encode([3; 32]), 1_791_400_000)
+                .with(Kind::Vault, "gw", &hex::encode([5; 32]), 1_791_400_000),
+            current,
+        )
+    };
+    let refused = |current| {
+        lock::taken_as_locked(Some(&keyed(current))).map_err(|refused| atomos_error::said(&refused))
+    };
+    assert_eq!(refused(signed(3, Some(5))), Ok(()));
+    assert_eq!(
+        refused(signed(4, Some(5))),
+        Err(format!(
+            "not as locked: the keys of gw are not what the lock list holds -- their SHA-256 is \
+             {}, and the lock list's {}: {remedy}",
+            hex::encode([4; 32]),
+            hex::encode([3; 32])
+        ))
+    );
+    assert_eq!(
+        refused(signed(3, Some(6))),
+        Err(format!(
+            "not as locked: the vault of gw is not what the lock list holds -- its SHA-256 is {}, \
+             and the lock list's {}: {remedy}",
+            hex::encode([6; 32]),
+            hex::encode([5; 32])
+        ))
+    );
+    assert_eq!(
+        refused(signed(3, None)),
+        Err(format!(
+            "not as locked: the lock list holds the vault of gw, and this build takes none: \
+             {remedy}"
+        ))
+    );
+    assert_eq!(
+        lock::taken_as_locked(Some(&held(lock, signed(3, None))))
+            .map_err(|refused| atomos_error::said(&refused)),
+        Err(format!(
+            "not as locked: the lock list holds no keys of gw: {remedy}"
+        ))
+    );
+}
+
+/// Verifies: REQ-UPDATE-193, REQ-UPDATE-194. Technique: state-transition
+/// (a lock list taken, built again by a build that keeps it). Oracle:
+/// specification (an input locked anew is locked at the build's moment;
+/// one as it was keeps its moment).
+#[test]
+fn a_build_that_keeps_the_lock_list_locks_the_configuration_and_atomos_it_took() {
+    let commit = "e".repeat(40);
+    let locking = Locking {
+        lock: Lock::default(),
+        image: "gw".to_owned(),
+        mode: Mode::Kept,
+        current: Some(lock::Current::of(
+            &[(Kind::Configuration, [1; 32])],
+            (Some(&commit), Some("2026-10-01T00:00:00Z")),
+        )),
+    };
+    let asked = answered("trixie.InRelease");
+    let left = lock::held(
+        Some(&locking),
+        (&tree(&[("vim", "2:9.1.1230-3")]), &[]),
+        (&catalogue(), None),
+        (&asked, &BTreeMap::new()),
+        common::then(),
+    )
+    .expect("kept")
+    .expect("a lock list");
+    let then = common::then()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs();
+    assert_eq!(
+        left.own(Kind::Configuration, "gw")
+            .map(|configured| (configured.sha256.clone(), configured.moment)),
+        Some((hex::encode([1; 32]), then))
+    );
+    assert_eq!(
+        left.atomos()
+            .map(|atomos| (atomos.commit.clone(), atomos.moment)),
+        Some((commit.clone(), 1_790_812_800))
+    );
+    // Built again on what it left, later, of the same configuration: as it
+    // was, every moment kept.
+    let again = lock::held(
+        Some(&Locking {
+            lock: left.clone(),
+            ..locking.clone()
+        }),
+        (&tree(&[("vim", "2:9.1.1230-3")]), &[]),
+        (&catalogue(), None),
+        (&asked, &BTreeMap::new()),
+        common::moment(1_791_536_400),
+    )
+    .expect("kept")
+    .expect("a lock list");
+    assert_eq!(again, left);
+    let (_, version) = lock::taken(Some(&locking), Some(&again), None);
+    assert_eq!(version, lock::version(&left.inputs("gw")));
 }
 
 /// A lock list of `gw` held to the archive as the fixture `trixie` names its
@@ -450,6 +1076,7 @@ fn locked(trixie: &'static str, mode: Mode) -> Locking {
         lock: Lock::of(releases, Vec::new()),
         image: "gw".to_owned(),
         mode,
+        current: None,
     }
 }
 
@@ -787,6 +1414,7 @@ fn a_lock_list_with_no_state_is_raised_by_a_build_that_keeps_it_and_refused_by_o
         lock: Lock::default(),
         image: "gw".to_owned(),
         mode,
+        current: None,
     };
     let fetch = mirror_and_snapshot("trixie.InRelease", "trixie.InRelease");
     let (kept, origin, behind) = heard_by_lock(&empty(Mode::Kept), &fetch).expect("asked");
@@ -826,6 +1454,8 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
         atomos: env!("CARGO_PKG_VERSION").to_owned(),
         commit: None,
         configuration: "gw".to_owned(),
+        version: "20261209T0000Z".to_owned(),
+        inputs: Vec::new(),
         archive: None,
         variables: Vec::new(),
         steps: Vec::new(),
@@ -850,6 +1480,7 @@ fn what_a_build_held_to_a_lock_list_admits_is_what_it_pins_for_the_image() {
         lock: office(),
         image: "gw".to_owned(),
         mode: Mode::Held,
+        current: None,
     };
     let admitted = lock::admitted(Some(&locking)).expect("held");
     assert_eq!(admitted.image, "gw");
@@ -916,6 +1547,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
         lock: office(),
         image: "gw".to_owned(),
         mode: Mode::Held,
+        current: None,
     };
     let held = |installed: &[(&str, &str)]| {
         lock::held(
@@ -923,6 +1555,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
             (&tree(installed), &[]),
             (&catalogue(), None),
             (&Asked::Nothing, &BTreeMap::new()),
+            common::then(),
         )
     };
     // A package the indexes do not name -- one atomos built -- is pinned by
@@ -966,6 +1599,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
         (&unreadable, &[]),
         (&catalogue(), None),
         (&Asked::Nothing, &BTreeMap::new()),
+        common::then(),
     )
     .expect_err("a database that does not read");
     assert!(
@@ -987,7 +1621,8 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
             None,
             (&tree(&[]), &[]),
             (&catalogue(), None),
-            (&Asked::Nothing, &BTreeMap::new())
+            (&Asked::Nothing, &BTreeMap::new()),
+            common::then(),
         ),
         Ok(None)
     );
@@ -1001,6 +1636,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
         lock: Lock::default(),
         image: "gw".to_owned(),
         mode: Mode::Kept,
+        current: None,
     };
     let asked = answered("trixie.InRelease");
     let shell = atomos_engine::rescue::Shell {
@@ -1025,6 +1661,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
         ),
         (&catalogue(), Some(&shell)),
         (&asked, &BTreeMap::new()),
+        common::then(),
     )
     .expect("kept")
     .expect("a lock list");
@@ -1055,6 +1692,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
         (&tree(&[("vim", "2:9.1.1230-3")]), &[]),
         (&catalogue(), None),
         (&asked, &BTreeMap::new()),
+        common::then(),
     )
     .expect("kept")
     .expect("a lock list");
@@ -1110,7 +1748,12 @@ fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
     assert_eq!(locked.locked(None).plan().len(), steps);
 }
 
-/// A download pinned under `name` at `url`, of `body`, for `images`.
+/// When the downloads of these tests were pinned, in seconds since the
+/// epoch.
+const DOWNLOADED: u64 = 1_796_000_000;
+
+/// A download pinned under `name` at `url`, of `body`, for `images`, at
+/// [`DOWNLOADED`].
 fn downloaded(name: &str, url: &str, body: &[u8], images: &[&str]) -> lock::Download {
     lock::Download {
         name: name.to_owned(),
@@ -1119,6 +1762,7 @@ fn downloaded(name: &str, url: &str, body: &[u8], images: &[&str]) -> lock::Down
             sha256: common::sha256(body),
             size: body.len() as u64,
         },
+        moment: DOWNLOADED,
         images: images.iter().map(|image| (*image).to_owned()).collect(),
     }
 }
@@ -1157,7 +1801,7 @@ fn a_download_is_a_line_of_its_own_between_the_release_files_and_the_packages() 
         lines[7],
         format!(
             "download asn-lite https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz {} 3 \
-             gw",
+             1796000000 gw",
             common::sha256(b"asn")
         )
     );
@@ -1165,7 +1809,8 @@ fn a_download_is_a_line_of_its_own_between_the_release_files_and_the_packages() 
         lines[8],
         format!(
             "download dbip-country-lite \
-             https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz {} 7 gw nas",
+             https://download.db-ip.com/free/dbip-country-lite-2026-12.csv.gz {} 7 1796000000 gw \
+             nas",
             common::sha256(b"2026-12")
         )
     );
@@ -1203,7 +1848,7 @@ fn a_download_line_a_lock_list_does_not_have_is_refused_naming_it() {
     let at = |line, why| Err(Error::Malformed { line, why });
     let hash = common::sha256(b"asn");
     let line = |name: &str, url: &str, hash: &str, size: &str, images: &str| {
-        format!("download {name} {url} {hash} {size}{images}")
+        format!("download {name} {url} {hash} {size} 1796000000{images}")
     };
     let url = "https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz";
     assert_eq!(
@@ -1229,6 +1874,10 @@ fn a_download_line_a_lock_list_does_not_have_is_refused_naming_it() {
         malformed(13, &line("asn-lite", url, &hash, "3", "")),
         at(13, Malformed::Unknown),
         "a download no image takes"
+    );
+    assert_eq!(
+        malformed(13, &format!("download asn-lite {url} {hash} 3 soon gw")),
+        at(13, Malformed::Number)
     );
     assert_eq!(
         Error::Malformed {
@@ -1264,6 +1913,7 @@ fn an_image_pinned_again_downloads_what_its_steps_download_now_and_nothing_else(
     lock.pin_downloads(
         "gw",
         &BTreeMap::from([("dbip-country-lite".to_owned(), december.clone())]),
+        DOWNLOADED,
     );
     assert_eq!(
         lock.downloads(),
@@ -1271,9 +1921,9 @@ fn an_image_pinned_again_downloads_what_its_steps_download_now_and_nothing_else(
     );
     // gw downloads nothing any more: taken off, nas keeps it; then nas too,
     // and it goes.
-    lock.pin_downloads("gw", &BTreeMap::new());
+    lock.pin_downloads("gw", &BTreeMap::new(), DOWNLOADED);
     assert_eq!(lock.downloads(), [dbip_countries("2026-12", &["nas"])]);
-    lock.pin_downloads("nas", &BTreeMap::new());
+    lock.pin_downloads("nas", &BTreeMap::new(), DOWNLOADED);
     assert_eq!(lock.downloads(), []);
     assert_eq!(lock::read(&lock.text()), Ok(lock));
 }
@@ -1378,26 +2028,112 @@ fn any_lock() -> impl Strategy<Value = Lock> {
         );
     let download = (
         "[a-z0-9][a-z0-9-]{0,12}",
-        (word(), hash(), any::<u64>()),
+        (word(), hash(), any::<u64>(), moment()),
         proptest::collection::btree_set(word(), 1..4),
     )
-        .prop_map(|(name, (file, sha256, size), images)| lock::Download {
-            name,
-            pin: Pin {
-                url: format!("https://example.org/{file}"),
-                sha256,
-                size,
+        .prop_map(
+            |(name, (file, sha256, size, moment), images)| lock::Download {
+                name,
+                pin: Pin {
+                    url: format!("https://example.org/{file}"),
+                    sha256,
+                    size,
+                },
+                moment,
+                images,
             },
-            images,
-        });
+        );
+    let configured = proptest::collection::btree_map(word(), (hash(), moment()), 0..3);
+    let atomos = proptest::option::of(("[0-9a-f]{40}(-dirty)?|unknown", moment()));
     (
         proptest::collection::vec(release, 0..3),
         proptest::collection::vec(download, 0..3),
         proptest::collection::vec(package, 0..6),
+        (configured, atomos),
     )
-        .prop_map(|(releases, downloads, packages)| {
-            Lock::of(releases, packages).downloading(downloads)
+        .prop_map(|(releases, downloads, packages, (configured, atomos))| {
+            let lock = configured.into_iter().fold(
+                Lock::of(releases, packages).downloading(downloads),
+                |lock, (image, (sha256, moment))| {
+                    lock.with(Kind::Configuration, &image, &sha256, moment)
+                },
+            );
+            match atomos {
+                Some((commit, moment)) => lock.built_by(&commit, moment),
+                None => lock,
+            }
         })
+}
+
+/// A moment of an input, as a version writes it: before the year 10000.
+fn moment() -> impl Strategy<Value = u64> {
+    0..=lock::LATEST
+}
+
+/// The lock list of `gw` and `nas` with every input at the moment
+/// `moments` gives: each image's configuration, atomos, a release file and
+/// a download each takes.
+fn as_built([gw, nas, atomos, trixie, gw_download, nas_download]: [u64; 6]) -> Lock {
+    let release = ReleaseFile {
+        date: trixie,
+        ..release(TRIXIE, 0, "a")
+    };
+    Lock::of(vec![release], Vec::new())
+        .with(Kind::Configuration, "gw", &"c".repeat(64), gw)
+        .with(Kind::Configuration, "nas", &"d".repeat(64), nas)
+        .built_by(&"e".repeat(40), atomos)
+        .downloading(vec![
+            lock::Download {
+                moment: gw_download,
+                ..downloaded("asn-lite", "https://example.org/asn.csv", b"asn", &["gw"])
+            },
+            lock::Download {
+                moment: nas_download,
+                ..downloaded(
+                    "city-lite",
+                    "https://example.org/city.csv",
+                    b"city",
+                    &["nas"],
+                )
+            },
+        ])
+}
+
+/// One input of `gw`'s that a change can be made to.
+#[derive(Debug, Clone, Copy)]
+enum Input {
+    Configuration,
+    Atomos,
+    Archive,
+    Download,
+}
+
+/// `lock` with `input` changed -- its content, at the moment `own` -- and
+/// every other input as it is there.
+fn with_changed(lock: &Lock, input: Input, own: u64) -> Lock {
+    match input {
+        Input::Configuration => lock
+            .clone()
+            .with(Kind::Configuration, "gw", &"f".repeat(64), own),
+        Input::Atomos => lock.clone().built_by(&"a".repeat(40), own),
+        Input::Archive => {
+            let release = ReleaseFile {
+                date: own,
+                ..release(TRIXIE, 0, "b")
+            };
+            let mut changed =
+                Lock::of(vec![release], Vec::new()).downloading(lock.downloads().to_vec());
+            for owned in lock.owned() {
+                changed = changed.with(owned.kind, &owned.image, &owned.sha256, owned.moment);
+            }
+            let atomos = lock.atomos().expect("an atomos");
+            changed.built_by(&atomos.commit, atomos.moment)
+        }
+        Input::Download => lock.clone().downloading(vec![lock::Download {
+            moment: own,
+            ..downloaded("asn-lite", "https://example.org/asn.csv", b"other", &["gw"])
+        }]),
+    }
 }
 
 proptest! {
@@ -1405,6 +2141,73 @@ proptest! {
     fn every_lock_list_reads_back_as_the_one_written(lock in any_lock()) {
         prop_assert_eq!(lock::read(&lock.text()), Ok(lock.clone()));
         prop_assert!(lock.changes(&lock).is_empty());
+    }
+
+    /// Verifies: REQ-UPDATE-183. Technique: property over any lock
+    /// list and any image. Oracle: specification (the version is
+    /// a function of the lock list alone, Q-325 as amended 2026-12-24).
+    #[test]
+    fn the_version_is_a_function_of_the_lock_list_alone(
+        lock in any_lock(),
+        image in word(),
+    ) {
+        let read = lock::read(&lock.text()).expect("it reads");
+        prop_assert_eq!(read.inputs(&image), lock.inputs(&image));
+        let inputs = lock.inputs(&image);
+        let version = lock::version(&inputs);
+        prop_assert_eq!(lock::version(&read.inputs(&image)), version.clone());
+        // The version is a moment no input of the image is a minute after,
+        // and the minute of one of them; none where the image has none.
+        match version {
+            None => prop_assert!(inputs.is_empty()),
+            Some(version) => {
+                let named = atomos_engine::moment::of_version(&version)
+                    .expect("a version")
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .expect("after the epoch")
+                    .as_secs();
+                prop_assert!(inputs.iter().all(|input| input.moment < named + 60));
+                prop_assert!(inputs.iter().any(|input| input.moment / 60 * 60 == named));
+            }
+        }
+        // Taken again from itself, every moment is as it was.
+        prop_assert_eq!(lock.clone().advanced(&lock), lock);
+    }
+
+    /// Verifies: REQ-UPDATE-183, REQ-UPDATE-193. Technique: property over
+    /// every input of an image, changed at any moment of its
+    /// own -- older or newer than every other. Oracle: specification (any
+    /// input changed moves the version forward, nothing changed keeps it;
+    /// roadmap M9.78).
+    #[test]
+    fn any_input_of_an_image_changed_moves_its_version_forward(
+        moments in proptest::array::uniform6(moment()),
+        own in moment(),
+        input in prop_oneof![
+            Just(Input::Configuration),
+            Just(Input::Atomos),
+            Just(Input::Archive),
+            Just(Input::Download),
+        ],
+    ) {
+        let before = as_built(moments);
+        let after = with_changed(&before, input, own).advanced(&before);
+        let version = |lock: &Lock, image: &str| lock::version(&lock.inputs(image));
+        prop_assert!(
+            version(&after, "gw") > version(&before, "gw"),
+            "{:?}: {:?} after {:?}",
+            input,
+            version(&after, "gw"),
+            version(&before, "gw")
+        );
+        // An image that does not take what changed keeps its version where
+        // the change was its own, the configuration or a download of gw's.
+        if matches!(input, Input::Configuration | Input::Download) {
+            prop_assert_eq!(version(&after, "nas"), version(&before, "nas"));
+        }
+        // The same lock list taken again from the same earlier one: the
+        // same moments, the same version.
+        prop_assert_eq!(after.clone().advanced(&before), after);
     }
 
     #[test]

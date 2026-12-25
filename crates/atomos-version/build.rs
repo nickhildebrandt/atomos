@@ -5,7 +5,8 @@
 //!
 //! Stated, never read: the tooling that starts a build computes the revision
 //! with Git itself (`ci/revision.py`) and states it in `ATOMOS_COMMIT` and
-//! `ATOMOS_COMMIT_DATE`; this script reads the two through
+//! `ATOMOS_COMMIT_DATE`, the commit and its time at UTC to the second; this
+//! script reads the two through
 //! `atomos-revision`, which holds them to their form, and runs no command and
 //! reads no repository (§3). Neither set, and the build says `unknown`
 //! beside the version; one without the other, or either written otherwise,

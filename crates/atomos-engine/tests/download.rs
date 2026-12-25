@@ -190,6 +190,7 @@ fn pinning(pin: &Pin, images: &[&str]) -> Lock {
     Lock::default().downloading(vec![lock::Download {
         name: "dbip-country-lite".to_owned(),
         pin: pin.clone(),
+        moment: 1_796_000_000,
         images: images.iter().map(|image| (*image).to_owned()).collect(),
     }])
 }
@@ -200,6 +201,7 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
         lock,
         image: common::NAME.to_owned(),
         mode,
+        current: None,
     }
 }
 
@@ -294,6 +296,7 @@ fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps
         (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
         (&atomos_engine::index::Catalogue::default(), None),
         (&Asked::Nothing, &pins),
+        common::then(),
     )
     .expect("kept")
     .expect("a lock list");
@@ -490,6 +493,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
         (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
         (&atomos_engine::index::Catalogue::default(), None),
         (&Asked::Nothing, &BTreeMap::new()),
+        common::then(),
     )
     .expect_err("refused");
     assert_eq!(
@@ -509,6 +513,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
                 &Asked::Nothing,
                 &BTreeMap::from([("dbip-country-lite".to_owned(), pin)])
             ),
+            common::then(),
         ),
         Ok(None),
         "what it pins, downloaded"
@@ -565,6 +570,7 @@ fn a_raise_fetches_every_download_afresh_and_says_it_repinned() {
         (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
         (&atomos_engine::index::Catalogue::default(), None),
         (&Asked::Nothing, &pins),
+        common::then(),
     )
     .expect("kept")
     .expect("a lock list");

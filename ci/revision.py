@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """The revision a checkout is, as every build of atomos states it (decision
-0068): the commit `HEAD` names, the day it was committed at UTC, and
-`-dirty` after the commit unless the working tree is shown, byte for byte,
-to be that commit.
+0068): the commit `HEAD` names, the time it was committed at UTC to the
+second, and `-dirty` after the commit unless the working tree is shown,
+byte for byte, to be that commit.
 
     ci/revision.py <checkout>    the statement, two lines a build reads:
                                  ATOMOS_COMMIT=<40 hex digits>[-dirty]
-                                 ATOMOS_COMMIT_DATE=<YYYY-MM-DD>
+                                 ATOMOS_COMMIT_DATE=<YYYY-MM-DDTHH:MM:SSZ>
     ci/revision.py witness <checkout> <directory>
                                  a second checkout of the same revision at
                                  <directory>, for a second build to be
@@ -103,6 +103,10 @@ from pathlib import Path
 
 COMMIT = "ATOMOS_COMMIT"
 DATE = "ATOMOS_COMMIT_DATE"
+
+# How the commit's time is stated: at UTC to the second, RFC 3339 with `Z`,
+# the form atomos-revision takes and no other.
+TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 # The configuration every command runs with, over the repository's own.
 PINS = (
@@ -268,8 +272,9 @@ def reason(top, commit):
 
 
 def revision(checkout):
-    """`(commit, day, reason)` of the checkout: the commit `HEAD` names, its
-    committer's day at UTC, and why the tree is not it, or None."""
+    """`(commit, time, reason)` of the checkout: the commit `HEAD` names, its
+    committer's time at UTC to the second -- `YYYY-MM-DDTHH:MM:SSZ`, RFC 3339
+    -- and why the tree is not it, or None."""
     top = git(checkout, "rev-parse", "--show-toplevel").stdout.rstrip(b"\n")
     if os.path.realpath(top) != os.path.realpath(os.fsencode(checkout)):
         raise Unstated(
@@ -282,15 +287,15 @@ def revision(checkout):
     commit = git(top, "rev-parse", "--verify", "--end-of-options", "HEAD^{commit}").stdout
     commit = commit.decode().strip()
     seconds = git(top, "show", "-s", "--no-show-signature", "--format=%ct", commit, "--").stdout
-    day = datetime.datetime.fromtimestamp(int(seconds), datetime.UTC).date().isoformat()
-    return commit, day, reason(top, commit)
+    time = datetime.datetime.fromtimestamp(int(seconds), datetime.UTC).strftime(TIME)
+    return commit, time, reason(top, commit)
 
 
 def statement(checkout):
     """The two lines a build reads, and the exit code: 1 where a value
     already set says otherwise."""
-    commit, day, why = revision(checkout)
-    said = {COMMIT: commit + ("-dirty" if why else ""), DATE: day}
+    commit, time, why = revision(checkout)
+    said = {COMMIT: commit + ("-dirty" if why else ""), DATE: time}
     if why:
         print(f"revision.py: {said[COMMIT]}: {why}", file=sys.stderr)
     differs = [
@@ -358,7 +363,7 @@ def witness(checkout, directory):
         else:
             shutil.copy2(source, destination)
     second = revision(target)
-    said = [f"{commit}{'-dirty' if why else ''} of {day}" for commit, day, why in (first, second)]
+    said = [f"{commit}{'-dirty' if why else ''} of {time}" for commit, time, why in (first, second)]
     if said[0] != said[1]:
         raise Unrepeatable(
             f"the checkout is {said[0]} ({first[2] or 'clean'}), and a second checkout given its "
@@ -373,9 +378,10 @@ def witness(checkout, directory):
 # Git in a directory that goes when the case ends.
 # ---------------------------------------------------------------------------
 
-# A commit's time: 2026-12-13 23:30 at UTC-5, the 14th at UTC.
-COMMITTED = "2026-12-13T23:30:00-05:00"
-COMMITTED_DAY = "2026-12-14"
+# A commit's time: 2026-12-13 23:30:07 at UTC-5, the 14th at UTC, and as
+# it is stated.
+COMMITTED = "2026-12-13T23:30:07-05:00"
+COMMITTED_UTC = "2026-12-14T04:30:07Z"
 
 # A file's time long past, so that no entry is racily clean.
 PAST = 1_600_000_000
@@ -727,9 +733,9 @@ def case_failures(root, name, change, dirty, blind):
     top = repository(root)
     change(top)
     wrong = []
-    commit, day, why = revision(top)
-    if commit != made(top, "rev-parse", "HEAD").decode().strip() or day != COMMITTED_DAY:
-        wrong.append(f"{name}: stated {commit} of {day}, not HEAD of {COMMITTED_DAY}")
+    commit, time, why = revision(top)
+    if commit != made(top, "rev-parse", "HEAD").decode().strip() or time != COMMITTED_UTC:
+        wrong.append(f"{name}: stated {commit} of {time}, not HEAD of {COMMITTED_UTC}")
     if bool(why) != dirty:
         wrong.append(f"{name}: {'clean' if not why else 'dirty (' + why + ')'}, "
                      f"not {'dirty' if dirty else 'clean'}")
@@ -803,16 +809,18 @@ def statement_failures(root):
     head = made(top, "rev-parse", "HEAD").decode().strip()
     for stated, code in (
         ({}, 0),
-        ({COMMIT: head, DATE: COMMITTED_DAY}, 0),
+        ({COMMIT: head, DATE: COMMITTED_UTC}, 0),
         ({COMMIT: head + "-dirty"}, 1),
-        ({DATE: "2026-12-13"}, 1),
-        ({COMMIT: "0" * 40, DATE: COMMITTED_DAY}, 1),
+        ({DATE: "2026-12-14T04:30:08Z"}, 1),
+        # The commit's day alone is not its time.
+        ({COMMIT: head, DATE: "2026-12-14"}, 1),
+        ({COMMIT: "0" * 40, DATE: COMMITTED_UTC}, 1),
     ):
         done = subprocess.run([sys.executable, "-I", __file__, str(top)],
                               env=dict(unstated, **stated), stdin=subprocess.DEVNULL,
                               capture_output=True, check=False, timeout=WITHIN)
         said = done.stdout.decode()
-        lines = f"{COMMIT}={head}\n{DATE}={COMMITTED_DAY}\n"
+        lines = f"{COMMIT}={head}\n{DATE}={COMMITTED_UTC}\n"
         if done.returncode != code or (code == 0 and said != lines) or (code and said):
             wrong.append(f"stated {stated}: exit {done.returncode} and {said!r}")
     done = subprocess.run([sys.executable, "-I", __file__, str(root / "nowhere")],
@@ -846,8 +854,8 @@ def witness_failures(root):
         place = root / f"witness-{top.name}"
         try:
             said = witness(top, place)
-            commit, day, why = revision(top)
-            expected = f"{commit}{'-dirty' if why else ''} of {day}"
+            commit, time, why = revision(top)
+            expected = f"{commit}{'-dirty' if why else ''} of {time}"
             if refused or said != expected or revision(place)[0] != commit:
                 wrong.append(f"witness of {name}: {said}, the checkout {expected}")
         except Unrepeatable as error:

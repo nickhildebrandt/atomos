@@ -577,3 +577,46 @@ fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
     );
     assert!(said.contains("nothing in the plan is guessed"), "{said}");
 }
+
+/// Verifies: REQ-UPDATE-194. Technique: partition (the same configuration
+/// under another epoch; another configuration that reads nothing; a file a
+/// step reads changed; its needs in another order). Oracle: specification
+/// (what the steps read beside the configuration moves with those files
+/// alone -- never with the modules' epochs, which are atomos's, nor with
+/// the steps' own forms, which hold key material; roadmap M9.78 and the
+/// review of 2026-12-24).
+#[test]
+fn what_the_steps_read_beside_a_configuration_moves_with_those_files_alone() {
+    let read = |config: &str, epoch: u64| {
+        plan::derive(&common::config(config), &with_users(epoch), &nothing())
+            .expect("a plan")
+            .read_beside(&nothing())
+    };
+    assert_eq!(read(TWO_USERS, 1), read(TWO_USERS, 2));
+    assert_eq!(
+        read(TWO_USERS, 1),
+        read("users:\n  - name: nick\n    service: false\n", 1)
+    );
+    let reading = |order: [&'static str; 2], motd: &[u8]| {
+        let mut aux = Auxiliary::new();
+        aux.insert(Need::file("./motd"), sha256(motd));
+        aux.insert(Need::file("./issue"), sha256(b"static"));
+        let registry = Registry::new(
+            vec![Box::new(Reads(order.into_iter().map(Need::file).collect()))],
+            |_| atomos_modulekit::registry::Derived::new(1, false),
+        )
+        .expect("one module");
+        plan::derive(&common::config(TWO_USERS), &registry, &aux)
+            .expect("a plan")
+            .read_beside(&aux)
+    };
+    assert_ne!(
+        reading(["./motd", "./issue"], b"hello"),
+        reading(["./motd", "./issue"], b"goodbye")
+    );
+    assert_eq!(
+        reading(["./motd", "./issue"], b"hello"),
+        reading(["./issue", "./motd"], b"hello")
+    );
+    assert_ne!(read(TWO_USERS, 1), reading(["./motd", "./issue"], b"hello"));
+}

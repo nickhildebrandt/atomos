@@ -43,6 +43,13 @@ pub struct Manifest {
     /// of a UKI carry it (Q-325 and decision 0078, amended 2026-12-23):
     /// `20261209T0130Z`.
     pub version: String,
+    /// Each input the image was built from, with its moment, as the lock
+    /// list held them -- its configuration, atomos, each release file of
+    /// the archive's state, each download -- whose newest moment its
+    /// version is (roadmap M9.78): what tells two images of one version
+    /// apart by the input that differs. Empty for a build that took no lock
+    /// list.
+    pub inputs: Vec<crate::lock::Input>,
     /// What the image declares of whom its machine trusts and how it brakes
     /// -- the administrators, the recovery key and the brake's limits, as
     /// `atomos_brake::declaration::Declaration::lines` writes them -- whose
@@ -402,6 +409,7 @@ impl Manifest {
             configuration: config.name.value.clone(),
             built: crate::moment::recorded(moment),
             version: version.to_owned(),
+            inputs: Vec::new(),
             declaration: config
                 .published
                 .as_ref()
@@ -508,6 +516,64 @@ pub fn version(record: &str) -> Option<String> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
     let version = record["version"].as_str()?;
     atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
+}
+
+/// Each input the image of the record `record` was built from, with its
+/// moment ([`Manifest::inputs`]). Nothing where the text is no record, or
+/// its inputs do not read as a record writes them.
+#[must_use]
+pub fn inputs(record: &str) -> Option<Vec<crate::lock::Input>> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    serde_json::from_value(record.get("inputs")?.clone()).ok()
+}
+
+/// What tells the image of the record `record` from the one of the record
+/// `kept`, which names the same version (roadmap M9.78): each input whose
+/// identity is another in the two, said with both -- or, where every input
+/// is the same, that what differs is none of them, and where neither names
+/// one, that each was given its version. What `atomos publish`
+/// refuses a second image of one version with.
+#[must_use]
+pub fn told_apart(record: &str, kept: &str) -> String {
+    let (Some(new), Some(old)) = (inputs(record), inputs(kept)) else {
+        return "the records of the two do not name the inputs they were built from".to_owned();
+    };
+    if new.is_empty() && old.is_empty() {
+        return "neither was built from a lock list or a record: each was given its version"
+            .to_owned();
+    }
+    let differing: Vec<String> = new
+        .iter()
+        .filter_map(|input| {
+            let before = old.iter().find(|before| before.name == input.name);
+            match before {
+                Some(before) if before.identity == input.identity => None,
+                Some(before) => Some(format!(
+                    "{} is {} in this build and {} in the one kept",
+                    input.name, input.identity, before.identity,
+                )),
+                None => Some(format!("{} is an input of this build alone", input.name)),
+            }
+        })
+        .chain(
+            old.iter()
+                .filter(|before| !new.iter().any(|input| input.name == before.name))
+                .map(|before| format!("{} is an input of the one kept alone", before.name)),
+        )
+        .collect();
+    if differing.is_empty() {
+        "every input the lock list holds is the same in the two, so what differs is beside them \
+         -- the machine settings the build was bound by (`--settings`), or programs given by \
+         path or built from a tree that was not its commit"
+            .to_owned()
+    } else {
+        format!(
+            "{} -- two lock lists that moved apart from one: build it from the lock list as it \
+             is now (`atomos lock update`, or a build without --locked), which gives a changed \
+             input a moment after the newest it holds",
+            differing.join("; ")
+        )
+    }
 }
 
 /// What the image of the record `record` declares of whom its machine trusts
@@ -862,6 +928,49 @@ pub(crate) mod tests {
             (b"MZ, the UKI", &held.verity),
             Vec::new(),
         )
+    }
+
+    /// Verifies: REQ-UPDATE-195. Technique: decision-table (each input in
+    /// both and the same, in both and another, in this build alone, in the
+    /// one kept alone; a record naming no inputs). Oracle: specification.
+    #[test]
+    fn two_records_of_one_version_are_told_apart_by_each_input_that_differs() {
+        let of = |inputs: &[(&str, &str)]| {
+            super::Manifest {
+                inputs: inputs
+                    .iter()
+                    .map(|(name, identity)| crate::lock::Input {
+                        name: (*name).to_owned(),
+                        identity: (*identity).to_owned(),
+                        moment: 1_796_000_000,
+                    })
+                    .collect(),
+                ..a_record()
+            }
+            .json()
+        };
+        let record = of(&[("configuration", "b"), ("atomos", "e"), ("download x", "1")]);
+        let kept = of(&[("configuration", "a"), ("atomos", "e"), ("download y", "2")]);
+        assert_eq!(
+            super::told_apart(&record, &kept),
+            "configuration is b in this build and a in the one kept; download x is an input of \
+             this build alone; download y is an input of the one kept alone -- two lock lists \
+             that moved apart from one: build it from the lock list as it is now (`atomos lock \
+             update`, or a build without --locked), which gives a changed input a moment after \
+             the newest it holds"
+        );
+        assert!(super::told_apart(&record, &record).starts_with("every input the lock list"));
+        assert_eq!(
+            super::told_apart(&of(&[]), &of(&[])),
+            "neither was built from a lock list or a record: each was given its version"
+        );
+        let unnamed = super::told_apart("not a record", &kept);
+        assert_eq!(
+            unnamed,
+            "the records of the two do not name the inputs they were built from"
+        );
+        assert_eq!(super::told_apart(&record, "{}"), unnamed);
+        assert_eq!(super::inputs(&kept).map(|inputs| inputs.len()), Some(3));
     }
 
     #[test]

@@ -74,8 +74,8 @@ const EPOCH: &str = "1790812800";
 /// states a clean one.
 const COMMIT: &str = "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf";
 
-/// The day the test states it was committed.
-const COMMIT_DATE: &str = "2026-11-27";
+/// The time the test states it was committed, at UTC to the second.
+const COMMIT_DATE: &str = "2026-11-27T12:00:00Z";
 
 /// A test, given the directory it may work in.
 type Test = fn(&Path);
@@ -324,6 +324,7 @@ fn kept(lock: Lock) -> Locking {
         lock,
         image: programs::LOCKED_AS.to_owned(),
         mode: Mode::Kept,
+        current: None,
     }
 }
 

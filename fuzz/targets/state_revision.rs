@@ -3,8 +3,9 @@
 //! What the build script of atomos-version says to Cargo of a revision
 //! stated (decision 0068): `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, as
 //! whoever starts a build sets them, each set or not. Whatever they hold,
-//! they are refused, or said as three lines of Cargo's, none with a control
-//! character in it, and what they state is said as written.
+//! they are refused, or said as four lines of Cargo's, none with a control
+//! character in it, and what they state is said as written -- the commit
+//! and its time, whole (decision 0068 as amended 2026-12-24).
 
 /// The input, whole: the first byte says which of the two are set, and the
 /// rest, cut at its first NUL, is the commit and the date.

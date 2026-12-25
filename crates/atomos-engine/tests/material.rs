@@ -49,6 +49,53 @@ fn produced(machine: (&str, &str)) -> Material {
     Material::produced(&wanted(machine), &Given::new()).expect("a machine that can make a key")
 }
 
+/// Verifies: REQ-UPDATE-194. Technique: partition (a configuration with
+/// a generated pair). Oracle: the coordinator's ruling on the review of
+/// 2026-12-24, finding 1 -- the keys an image is locked by include the
+/// public half of each pair of material it carries, and never the private
+/// half.
+#[test]
+fn a_prepared_build_names_each_pair_s_public_half_and_no_private_one() {
+    let made = produced(GENERATED);
+    let public: Vec<(String, String)> = made
+        .pairs()
+        .map(|(name, pair)| (name.to_owned(), pair.public().to_owned()))
+        .collect();
+    let private: Vec<String> = made
+        .pairs()
+        .map(|(_, pair)| pair.private().to_owned())
+        .collect();
+    assert_eq!(
+        public
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["ssh-nick"]
+    );
+    let registry = atomos_modulekit::registry::Registry::new(Vec::new(), |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("no module");
+    let prepared = atomos_engine::build::prepare(
+        &common::on(GENERATED.0, GENERATED.1),
+        &registry,
+        &atomos_modulekit::sources::Sources::new("."),
+        made,
+    )
+    .expect("prepared");
+    let named: Vec<(String, String)> = prepared
+        .public_halves()
+        .map(|(name, half)| (name.to_owned(), half.to_owned()))
+        .collect();
+    assert_eq!(named, public);
+    assert!(
+        named.iter().all(|(_, half)| private
+            .iter()
+            .all(|private| !private.contains(half.as_str()))),
+        "a public half, not the private file"
+    );
+}
+
 // --- what a configuration asks for -------------------------------------
 
 #[test]

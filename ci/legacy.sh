@@ -2419,10 +2419,11 @@ check_manual() {
     # and anchor followed as the manual's are, nothing loaded from another
     # site, every asset loaded, each page's headings, title, description,
     # canonical address, images' text and links' words. No --draft: a
-    # figure not measured yet fails it, as it would fail a publication.
+    # figure not measured yet fails it, as it would fail a publication. The
+    # site is dated by the commit's day, the stated time's date part.
     cargo_step "the website, built and its output checked" cargo \
         env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask site build --into "$target/site/check" \
-            --manual "$target/manual/check/first" --date "$ATOMOS_COMMIT_DATE"
+            --manual "$target/manual/check/first" --date "${ATOMOS_COMMIT_DATE%%T*}"
 }
 
 # What atomos adds to mdBook's theme, seen in a browser (Q-503), in the
@@ -2531,7 +2532,7 @@ check_version_identity() {
         note "$(grep -v '^{' <<<"$built" | tail -n 20)"
         return
     fi
-    local commit day version dirty="" said expected wrong=0
+    local commit committed version dirty="" said expected wrong=0
     # Asked again: it refuses where the tree no longer is what was stated.
     if ! python3 -I "$REPO_ROOT/ci/revision.py" "$REPO_ROOT" >/dev/null; then
         fail "version identity: ci/revision.py, asked again, does not state $ATOMOS_COMMIT of $ATOMOS_COMMIT_DATE; it says why above"
@@ -2539,16 +2540,16 @@ check_version_identity() {
         return
     fi
     commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet HEAD)"
-    day="$(TZ=UTC git -C "$REPO_ROOT" log -1 --no-show-signature --format=%cd --date=format-local:%Y-%m-%d HEAD)"
+    committed="$(TZ=UTC git -C "$REPO_ROOT" log -1 --no-show-signature --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ HEAD)"
     version="$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["workspace"]["package"]["version"])' "$REPO_ROOT/Cargo.toml")"
     # Without writing the index: what is read here is only read.
     if [ -n "$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$REPO_ROOT" -c core.excludesFile=/dev/null --no-optional-locks status --porcelain)" ]; then
         dirty="-dirty"
     fi
-    if [ "$ATOMOS_COMMIT $ATOMOS_COMMIT_DATE" != "$commit$dirty $day" ]; then
+    if [ "$ATOMOS_COMMIT $ATOMOS_COMMIT_DATE" != "$commit$dirty $committed" ]; then
         fail "ci/revision.py states what Git does not (decision 0068)"
         note "  stated: $ATOMOS_COMMIT $ATOMOS_COMMIT_DATE"
-        note "  Git:    $commit$dirty $day (git rev-parse HEAD, git status --porcelain, the commit's day at UTC)"
+        note "  Git:    $commit$dirty $committed (git rev-parse HEAD, git status --porcelain, the commit's time at UTC)"
         action "find where ci/revision.py and Git part; its breakers (ci/revision.py check) show each case it is held to"
         return
     fi
@@ -2566,11 +2567,11 @@ check_version_identity() {
         # The line a clean build of this commit says, and the two no release
         # may say.
         local line
-        if ! grep -Exqf "$pattern" <<<"$program $version ($commit $day)"; then
+        if ! grep -Exqf "$pattern" <<<"$program $version ($commit $committed)"; then
             fail "ci/release-identity.ere refuses the line a clean build of $program says (decision 0068)"
             wrong=1
         fi
-        for line in "$program $version ($commit-dirty $day)" "$program $version (unknown)"; do
+        for line in "$program $version ($commit-dirty $committed)" "$program $version (unknown)"; do
             if grep -Exqf "$pattern" <<<"$line"; then
                 fail "ci/release-identity.ere takes a line no release may say (decision 0068)"
                 note "  $line"

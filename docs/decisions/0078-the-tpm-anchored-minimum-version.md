@@ -188,6 +188,31 @@ place, the last version marked good")
 > and its anchor, or the version as a name nothing signs, this amendment
 > replaces them; each such place is marked.
 
+> **Amended 2026-12-24** (roadmap M9.78, the block inputmoments; the
+> owner's D-20261223-0641-3 and D-20261224-1426): **the open point of the
+> amendment above is closed** -- every input has a moment of its own that
+> moves only with what the input is. The lock list holds each image's
+> configuration (the SHA-256 of what its build reads of it), its signing
+> keys (by their public halves) and its vault (as the encrypted file), the
+> atomos that builds (its commit, at its commit's time), each release file
+> of the archive's state and each download, each with its moment; a version is the newest moment of
+> the inputs of its image (`atomos_engine::lock::version`), no longer the
+> newest `Date` of the release files (`Asked::newest` is gone). One rule
+> moves a moment (`Lock::advanced`): an input as the lock list held it
+> keeps its moment -- a suite Debian signed again naming the same indexes
+> among them -- and one that changed takes the later of its own moment and
+> the minute after the newest the lock list held. So a configuration, its
+> signing keys, its vault or an atomos changed alone gives a version of its
+> own, and no input changed leaves one where it was. What stays refused is
+> a second, different image under one version -- of two lock lists that
+> moved apart from one, or of the same inputs beside other machine
+> settings or programs given by path: `atomos publish` names the input
+> that differs, read from both builds' records (`inputs`,
+> `atomos_engine::manifest::told_apart`), and the writer's `Twin` says
+> that an input changed gives a later version. The interim the amendment
+> above describes -- a configuration changed alone refused until the
+> archive moved on -- is removed.
+
 ## Context
 
 Q-383 (the owner, 2026-12-12): once a new image has passed its boot

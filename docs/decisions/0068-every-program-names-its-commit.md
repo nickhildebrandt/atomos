@@ -19,7 +19,31 @@ crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
 2026-12-20 · **Paragraphs:** §3, §5, §13 · **Amended by:** the owner's
 decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
-M2.15: the revision computed by Git and stated, gitoxide gone)
+M2.15: the revision computed by Git and stated, gitoxide gone); the
+owner's D-20261224-1426 (roadmap M9.86: the commit's time to the second)
+
+> **Amended 2026-12-24** (roadmap M9.86, the block inputmoments; the
+> owner's D-20261224-1426, that an atomos's programs are dated by their
+> commit's time): **`ATOMOS_COMMIT_DATE` states the commit's time, not its
+> day.** `ci/revision.py` states the committer's time at UTC to the
+> second, `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 with `Z`), from the commit's
+> timestamp it already read; `atomos-revision` takes that form alone --
+> a digit at every place but the hyphens, the `T`, the colons and the `Z`;
+> the bare day is refused, saying the form -- and the build script of
+> `atomos-version` compiles it in whole: the line every program says names
+> the commit and its time as stated, `atomos 0.1.0 (<commit>
+> 2026-12-13T08:15:42Z)`, so that what a program says is still exactly
+> what the tooling stated, and `ci/release-identity.ere` takes the time;
+> `atomos_version::COMMITTED` (`ATOMOS_VERSION_COMMITTED`) is the time and
+> `atomos_version::DAY` its day part, which a manual page and the website
+> are dated by. The docbuild stage's identity check holds the statement and
+> each program's line to Git's time to the second. The reason: the
+> project's lock list (roadmap M9.78) gives the atomos that builds a moment
+> of its own, `atomos.project.lock`'s `atomos <commit> <moment>` line, and
+> takes it from this statement; the day alone dated every commit of a day
+> alike. Where the sections below say the statement or the line is the
+> commit's day, read its time; the form is still all the build holds it to
+> ("The day held to the calendar in the build" stands for the time).
 
 ## Context
 

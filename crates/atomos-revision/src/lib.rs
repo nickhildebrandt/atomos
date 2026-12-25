@@ -12,8 +12,9 @@
 //! `ci/release-flags.sh` -- computes the revision with Git itself
 //! (`ci/revision.py`) and states it in two variables: [`COMMIT`], forty
 //! hexadecimal digits in lower case and `-dirty` after them where the tree
-//! was not shown to be the commit, and [`DATE`], the day it was committed,
-//! `YYYY-MM-DD` at UTC. Both or neither: neither is a build nobody stated a
+//! was not shown to be the commit, and [`DATE`], the time it was committed,
+//! at UTC to the second: `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 with `Z`). Both or
+//! neither: neither is a build nobody stated a
 //! revision for -- a plain `cargo build`, an editor's check, a fuzz build --
 //! and says `unknown`; one without the other, or either written otherwise,
 //! stops the build.
@@ -26,14 +27,20 @@
 //! the build holds a statement to is its form -- the shape the release's
 //! pattern, `ci/release-identity.ere`, takes -- so that no value can end a
 //! directive to Cargo early, reach the terminal, or put into the line every
-//! program says anything but a commit and a day.
+//! program says anything but a commit and its time. The line says the
+//! commit's time whole, as it is stated, so that what a program says is
+//! what the tooling stated; it is compiled in beside it too
+//! ([`STATED_COMMITTED`]), the moment a project's lock list gives the atomos
+//! that builds it, and its day ([`STATED_DAY`]), which a manual page is
+//! dated by (decision 0068 as amended 2026-12-24).
 
 #![forbid(unsafe_code)]
 
 /// The variable that states the commit a build is made from.
 pub const COMMIT: &str = "ATOMOS_COMMIT";
 
-/// The variable that states the day that commit was committed.
+/// The variable that states the time that commit was committed, at UTC to
+/// the second: `YYYY-MM-DDTHH:MM:SSZ`.
 pub const DATE: &str = "ATOMOS_COMMIT_DATE";
 
 /// What `atomos-version` is compiled with: the version and the revision in
@@ -45,6 +52,10 @@ pub const STATED_COMMIT: &str = "ATOMOS_VERSION_COMMIT";
 
 /// What `atomos-version` is compiled with: the commit's day, or nothing.
 pub const STATED_DAY: &str = "ATOMOS_VERSION_DAY";
+
+/// What `atomos-version` is compiled with: the commit's time, at UTC to the
+/// second, or nothing.
+pub const STATED_COMMITTED: &str = "ATOMOS_VERSION_COMMITTED";
 
 /// The marker after a commit whose tree was not shown to be it.
 const DIRTY: &str = "-dirty";
@@ -64,8 +75,8 @@ pub enum Error {
          them where the tree was not the commit"
     )]
     Commit(String),
-    /// No date.
-    #[error("{0:?} is no date: YYYY-MM-DD, four digits, a hyphen, two, a hyphen, two")]
+    /// No time of a commit.
+    #[error("{0:?} is no commit's time: YYYY-MM-DDTHH:MM:SSZ, at UTC to the second (RFC 3339)")]
     Date(String),
 }
 
@@ -115,24 +126,41 @@ impl std::fmt::Display for Commit {
     }
 }
 
-/// The day a commit was committed, as a build states it: `YYYY-MM-DD`.
+/// The form of a commit's time, a byte each: a digit where `0`, else the
+/// byte itself -- `YYYY-MM-DDTHH:MM:SSZ`.
+const FORM: &[u8; 20] = b"0000-00-00T00:00:00Z";
+
+/// How long the day part of a commit's time is: `YYYY-MM-DD`.
+const DAY: usize = 10;
+
+/// The time a commit was committed, as a build states it: at UTC to the
+/// second, `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 with `Z`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Date(String);
+
+impl Date {
+    /// The day part, `YYYY-MM-DD`: what a manual page made from the build
+    /// is dated by.
+    #[must_use]
+    pub fn day(&self) -> &str {
+        self.0.get(..DAY).unwrap_or(&self.0)
+    }
+}
 
 impl std::str::FromStr for Date {
     type Err = Error;
 
-    /// Four digits, a hyphen, two digits, a hyphen, two digits: the form
-    /// the release's pattern takes. Which day it is, is the tooling's to
-    /// vouch for, as the commit is.
+    /// `YYYY-MM-DDTHH:MM:SSZ`: the form `ci/revision.py` states, whose day
+    /// part is what the release's pattern takes. Which time it is, is the
+    /// tooling's to vouch for, as the commit is.
     fn from_str(written: &str) -> Result<Self, Error> {
         let bytes = written.as_bytes();
-        let shaped = bytes.len() == 10
-            && bytes.iter().enumerate().all(|(at, byte)| {
-                if at == 4 || at == 7 {
-                    *byte == b'-'
-                } else {
+        let shaped = bytes.len() == FORM.len()
+            && bytes.iter().zip(FORM).all(|(byte, form)| {
+                if *form == b'0' {
                     byte.is_ascii_digit()
+                } else {
+                    byte == form
                 }
             });
         if !shaped {
@@ -143,23 +171,24 @@ impl std::str::FromStr for Date {
 }
 
 impl std::fmt::Display for Date {
-    /// `YYYY-MM-DD`.
+    /// `YYYY-MM-DDTHH:MM:SSZ`.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.0)
     }
 }
 
-/// A commit and the day it was committed.
+/// A commit and the time it was committed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Revision {
     /// The commit.
     commit: Commit,
-    /// The day it was committed, at UTC.
+    /// The time it was committed, at UTC to the second.
     date: Date,
 }
 
 impl std::fmt::Display for Revision {
-    /// `<commit>[-dirty] <YYYY-MM-DD>`.
+    /// `<commit>[-dirty] <YYYY-MM-DDTHH:MM:SSZ>`: the commit and its time,
+    /// as every program says it.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{} {}", self.commit, self.date)
     }
@@ -184,8 +213,8 @@ impl BuiltFrom {
         }
     }
 
-    /// The day the commit was made, where it is stated: what a manual page
-    /// made from the build is dated by.
+    /// The time the commit was made, where it is stated: its day is what a
+    /// manual page made from the build is dated by.
     #[must_use]
     pub fn date(&self) -> Option<&Date> {
         match self {
@@ -196,16 +225,19 @@ impl BuiltFrom {
 
     /// What the build script of `atomos-version` says to Cargo, a line each:
     /// the variables it compiles the crate with -- [`STATED`], `version`
-    /// and the revision in brackets, never empty; [`STATED_COMMIT`] and
-    /// [`STATED_DAY`], empty where nothing is stated.
+    /// and the revision in brackets, never empty; [`STATED_COMMIT`],
+    /// [`STATED_DAY`] and [`STATED_COMMITTED`], empty where nothing is
+    /// stated.
     #[must_use]
-    pub fn directives(&self, version: &str) -> [String; 3] {
+    pub fn directives(&self, version: &str) -> [String; 4] {
         let commit = self.commit().map_or_default(Commit::to_string);
-        let day = self.date().map_or_default(Date::to_string);
+        let day = self.date().map_or_default(|date| date.day().to_owned());
+        let committed = self.date().map_or_default(Date::to_string);
         [
             format!("cargo:rustc-env={STATED}={version} ({self})"),
             format!("cargo:rustc-env={STATED_COMMIT}={commit}"),
             format!("cargo:rustc-env={STATED_DAY}={day}"),
+            format!("cargo:rustc-env={STATED_COMMITTED}={committed}"),
         ]
     }
 }
@@ -282,20 +314,35 @@ mod tests {
         }
     }
 
+    /// Verifies: decision 0068 as amended 2026-12-24 (the commit's time to
+    /// the second). Technique: syntax -- the form taken, and each of its
+    /// places written otherwise, short, long or with a zone of another
+    /// spelling. Oracle: specification (RFC 3339 with `Z`).
     #[test]
-    fn a_date_is_four_digits_two_and_two_between_hyphens() {
-        let date = "2026-12-20".parse::<Date>().expect("a date");
-        assert_eq!(date.to_string(), "2026-12-20");
+    fn a_date_is_the_commit_s_time_at_utc_to_the_second() {
+        for written in [
+            "2026-12-20T14:02:51Z",
+            "2026-01-01T00:00:00Z",
+            "2026-12-31T23:59:59Z",
+        ] {
+            let date = written.parse::<Date>().expect("a time");
+            assert_eq!(date.to_string(), written);
+            assert_eq!(date.day(), &written[..10]);
+        }
         for written in [
             "",
-            "2026-12-2",
-            "2026-12-200",
-            "2026/12/20",
-            "2026-1a-20",
-            "20261220",
-            " 2026-12-20",
-            "2026-12-20\n",
-            "\u{661}026-12-20",
+            "2026-12-20",
+            "2026-12-20T14:02:51",
+            "2026-12-20T14:02Z",
+            "2026-12-20T14:02:51.5Z",
+            "2026-12-20T14:02:51+00:00",
+            "2026-12-20 14:02:51Z",
+            "2026-12-20t14:02:51z",
+            "2026/12/20T14:02:51Z",
+            "2026-1a-20T14:02:51Z",
+            " 2026-12-20T14:02:51Z",
+            "2026-12-20T14:02:51Z\n",
+            "\u{661}026-12-20T14:02:51Z",
         ] {
             assert_eq!(
                 written.parse::<Date>(),

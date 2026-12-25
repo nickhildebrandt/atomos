@@ -19,7 +19,7 @@
 //! **The revision is stated, never read** ([decision 0068]). No crate reads
 //! a Git repository: the tooling computes the revision with Git itself
 //! (`ci/revision.py`) and states it -- the commit, `-dirty` after it where
-//! the tree was not shown to be that commit, and the day it was committed.
+//! the tree was not shown to be that commit, and the time it was committed.
 //! The build takes the statement as it is given ([`Revision`]), passes it to
 //! the compile, where `atomos-version`'s build script holds it to its form
 //! and every program says it, and records it. A tree whose statement says
@@ -70,7 +70,8 @@ pub struct Revision {
     /// The commit: forty hexadecimal digits, and `-dirty` after them where
     /// the tree was not shown to be it.
     pub commit: String,
-    /// The day it was committed, `YYYY-MM-DD` at UTC.
+    /// The time it was committed, at UTC to the second:
+    /// `YYYY-MM-DDTHH:MM:SSZ`.
     pub date: String,
 }
 
@@ -432,7 +433,7 @@ mod tests {
     fn clean() -> Revision {
         Revision {
             commit: "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf".to_owned(),
-            date: "2026-12-13".to_owned(),
+            date: "2026-12-13T08:15:42Z".to_owned(),
         }
     }
 

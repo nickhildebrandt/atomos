@@ -183,6 +183,19 @@ the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84)
 > counts its boots and sorts unstably, so it is no oracle of the loader's
 > order.
 
+> **Amended 2026-12-24** ([decision
+> 0078](0078-the-tpm-anchored-minimum-version.md) as amended that day,
+> roadmap M9.78): **every input has a moment of its own**, so two images
+> under one version are two images of the same inputs. The refusal of
+> Step 1 above stays -- a manifest of another system under the running
+> version is still refused (`Refusal::Twin`) -- but what it says changes:
+> not "lock the inputs again once the archive moved on", since a
+> configuration or an atomos changed and locked gives a later version by
+> itself, but that an input changed gives one. `atomos publish` refuses a
+> second, different image under a version it keeps, naming the input that
+> differs, read from the two builds' records; the refusal of a configuration
+> changed alone until the archive moved on is removed.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

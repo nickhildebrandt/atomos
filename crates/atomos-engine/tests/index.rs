@@ -246,6 +246,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             configuration: "office-gateway".to_owned(),
             built: "2026-10-07T12:00:00Z".to_owned(),
             version: "20261007T1200Z".to_owned(),
+            inputs: Vec::new(),
             image: atomos_engine::manifest::Image {
                 bytes: 1,
                 sha256: "ab".repeat(32),

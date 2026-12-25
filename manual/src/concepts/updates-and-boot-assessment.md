@@ -25,7 +25,7 @@ tree whose root is on the signed command line of its unified kernel image
 signed, byte for byte, or it does not start.
 
 A version says what it is inside that signature. The build writes the
-version -- the moment of the build's locked inputs, such as
+version -- the newest moment of the build's locked inputs, such as
 `20261209T0130Z` -- into the system's `/usr/lib/os-release` as
 `IMAGE_VERSION`, and so into the `.osrel` section of the unified kernel
 image, which Secure Boot's signature covers. Beside it, for a machine that
@@ -213,7 +213,11 @@ one.
 - **Good means no unit failed**, not that the machine does its job. A health
   check derived from what the machine is for is planned.
 - **Two builds of the same inputs are the same version**: a version is the
-  moment of the build's locked inputs, to the minute, in UTC.
+  newest moment of the build's locked inputs -- its configuration, its
+  signing keys, its vault, the atomos that built it, each suite of Debian's
+  archive, each download -- to the minute, in UTC. Each input keeps its
+  moment while it stays as it was, and one that changes, a configuration
+  or a secret alone too, takes a later one, so it is a later version.
 - **A version pinned at the boot loader is not updated**, and the claim that
   updates are not pinned fails, so a forgotten pin is seen.
 - **A machine without a vault is not pushed to.** Nothing gives its
