@@ -22,26 +22,33 @@ msgstr "Нәтижелер табылмады"
 msgid "Try a different search"
 msgstr "Басқа іздеуді қолданып көріңіз"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Бума мәзірі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Бума құрамы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Буманы оқу мүмкін болмады"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Жас_ырын файлдарды көрсету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "_Елеусіз қалдырылған файлдарды көрсету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Файлдар қолданбасында ашу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "Буманы _жабу"
 
 msgid "Document Type"
 msgstr "Құжат түрі"
@@ -55,8 +62,9 @@ msgstr "Құжаттарды іздеу"
 msgid "Open New Document"
 msgstr "Жаңа құжатты ашу"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "Буманы ашу"
 
 msgid "No Recent Documents"
 msgstr "Жуырдағы құжаттар жоқ"
@@ -100,8 +108,9 @@ msgstr "Сақталмаған құжат қалпына келтірілді."
 msgid "Save _As…"
 msgstr "Қала_йша сақтау…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Жабу"
 
 msgid "Draft Changes Restored"
 msgstr "Жобалық өзгерістер қалпына келтірілді"
@@ -115,8 +124,9 @@ msgstr "_Елемеу…"
 msgid "_Save…"
 msgstr "_Сақтау…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Жүктелуде"
 
 msgid "Go to Line"
 msgstr "Жолға өту"
@@ -183,17 +193,21 @@ msgstr "Құжат параметрлерін та_бу"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Баптауларды modelines, editorconfig немесе мағынасы бар бастапқы мәндерді қолданып іске асыру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "_Сақтау кезінде жол соңындағы бос орындарды өшіру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Жол соңындағы бос орындар мен табуляцияларды өшіру; editorconfig файлы өз файлдары үшін өзі шешеді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "_Автоматты түрде сақтау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Файлы бар құжаттарды әр өзгерістен екі секунд кейін және терезе фокусты жоғалтқанда сақтау"
 
 msgid "_Restore Session"
 msgstr "Сессияны қалпына келті_ру"
@@ -288,11 +302,13 @@ msgstr "Жаңа құжатты жасау (Ctrl+N) немесе барын аш
 msgid "_New Empty File"
 msgstr "_Жаңа бос файл"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Құжат өзгертілген"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Буманы көрсету"
 
 msgid "_Open"
 msgstr "_Ашу"
@@ -312,23 +328,28 @@ msgstr "Құжат қасиеттері"
 msgid "_New Window"
 msgstr "Жаңа тере_зе"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "_Жаңа бет"
 
 msgid "_Save"
 msgstr "_сақтау"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "Өзгерістерден еле_меу…"
+msgstr "_Өзгерістерден елемеу…"
 
 msgid "_Find/Replace…"
 msgstr "_Табу/алмастыру…"
 
-msgid "_Print…"
-msgstr "Бас_паға шығару…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "_Баспаға шығару…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Толық _экран"
 
 msgid "_Move to New Window"
 msgstr "Жаңа терезеге жы_лжыту"
@@ -339,14 +360,16 @@ msgstr "Б_асқа беттерді жабу"
 msgid "_Close"
 msgstr "Жа_бу"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Пернетақта жарлықтары"
 
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov <baurthefirst@gmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "Ба_птаулар"
 
 msgid "_Keyboard Shortcuts"
 msgstr "П_ернетақта жарлықтары"
@@ -354,89 +377,114 @@ msgstr "П_ернетақта жарлықтары"
 msgid "_Help"
 msgstr "Кө_мек"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop құрамына кіреді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Бұл бағдарлама ешқандай кепілдіксіз таратылады. Оны <a href=\"%1$s\">%2$s</a> шарттарына сәйкес таратуға және өзгертуге болады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> лицензиясымен таратылады. atomos Desktop оны %3$s жылы өзгертті, ал өзгертілген нұсқасы <a href=\"%4$s\">%5$s</a> лицензиясымен таратылады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Оның лицензиялары мен авторлары <a href=\"%s\">авторлық құқық файлында</a> көрсетілген."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s авторлары"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, нұсқасы 2 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, нұсқасы 3 не одан кейін шыққан"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, нұсқасы 2 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, нұсқасы 2.1 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, нұсқасы 3 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, нұсқасы 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Нұсқаулық орнатылмаған"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Нұсқаулықты ашу мүмкін емес"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Әрекеттер"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Бас тарту"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Дайын"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Бас тартылған"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d әрекет аяқталды"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Әрекеттер орындалуда"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Әрекет әлі аяқталмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Терезе жабылғаннан кейін де орындалуын жалғастыра алады, ал аяқталған кезде хабарлама келеді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Жалғастыра беру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "Әрекеттен _бас тарту"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Ар_тқа"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Көрініс опциялары"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -474,9 +522,10 @@ msgstr "Файлдар тарихын тазарту ма?"
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "\"%s\" орындау мүмкін болмады"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -502,14 +551,17 @@ msgstr "Файл: %s"
 msgid "Fullscreen"
 msgstr "Толық экран"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Бәрібір ерекшелеу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Бұл құжаттың өте ұзын жолдары үшін түспен ерекшелеу сөндірілген"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Бұл үлкен құжат үшін түспен ерекшелеу сөндірілген"
 
 msgid "Just now"
 msgstr "Жаңа ғана"
@@ -521,14 +573,12 @@ msgstr "Жол %u, Бағ %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Жаңа құжат"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "Келесі парақ"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Ашық құжаттарда сақталмаған өзгерістер бар. Сақталмаған өзгерістер қайтарылмастай жоғалады."
@@ -544,21 +594,25 @@ msgstr "Басқа құжат түрлері"
 msgid "Page %N of %Q"
 msgstr "Бет %N, барлығы %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Бет %u / %u"
 
 msgid "Plain Text"
 msgstr "Ашық мәтін"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "Алдыңғы парақ"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "Баспа алдында қарау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Баспа баптаулары сақталмады"
 
 msgid "Print version information and exit"
 msgstr "Нұсқа ақпаратын шығару және шығу"
@@ -588,32 +642,40 @@ msgstr "Табуляция"
 msgid "Text Editor"
 msgstr "Мәтін түзеткіші"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Құжатты баспаға шығару мүмкін болмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Құжат баспаға шығарылды, бірақ оның баспа баптауларын сақтау мүмкін болмады: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Файл өлшемі %s, бұл Мәтін түзеткіші аша алатын %s өлшемінен үлкен"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Буманы ашу мүмкін болмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Буманы Файлдар қолданбасында ашу мүмкін болмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Баспа жүйесі себебін көрсетпеді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Сессияны сақтау мүмкін болмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "\"%s\" құжатының сақталмаған өзгерістерін сақтап қалу мүмкін болмады: %s"
 
 msgid "There are unsaved documents"
 msgstr "Сақталмаған құжаттар бар"
@@ -621,8 +683,13 @@ msgstr "Сақталмаған құжаттар бар"
 msgid "This action cannot be undone"
 msgstr "Бұл әрекетті болдырмау мүмкін емес"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "Бүгін"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Жол соңындағы бос орындарды өшіру"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -666,28 +733,32 @@ msgstr "_Елемеу"
 msgid "_Discard All"
 msgstr "Барлығын ел_емеу"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_More Actions"
+msgstr "Қосымша _әрекеттер"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "жобалар тізімі толы; басқа сақталмаған құжаттарды сақтаңыз немесе олардан бас тартыңыз"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "\"%s\" құжатын автоматты түрде сақтау мүмкін болмады, ол қолмен сақталғаннан кейін қайтадан автоматты түрде сақталатын болады: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Құжатты ашу үшін шолу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Ашу үшін буманы шолу"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -741,9 +812,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Құжаттар"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Ағымдағы немесе таңдалған жолдардың көшірмесін жасау"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -809,9 +881,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Алдыңғы абзацтың басына жылжу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Нөмірі бойынша бетке өту"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -833,13 +906,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Алмасу буферінен мәтінді кірістіру"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Баспаға шығару"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Шығу"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -901,9 +976,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Баптауларды көрсету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Бума панелін көрсету/жасыру"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -951,8 +1027,9 @@ msgstr "Жаңа терезе"
 msgid "Edit text files"
 msgstr "Мәтіндік файлдарды түзету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Мәтін түзеткіші — бастапқы баптауларымен-ақ ыңғайлы жұмысқа бағытталған қарапайым мәтін түзеткіші."
 
 msgid "Auto Save Delay"
 msgstr "Автосақтау кідірісі"
@@ -1080,26 +1157,34 @@ msgstr "Сәйкес жақшаны түспен ерекшелеу"
 msgid "Highlight matching brackets and braces."
 msgstr "Сәйкес жақшаны мен тік жақшаны түспен ерекшелеу."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Сақтау кезінде жол соңындағы бос орындарды өшіру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Құжат сақталған кезде әр жолдың соңындағы бос орындар мен табуляциялар өшіріле ме. Үнсіз келісім бойынша сөндірулі, өйткені Markdown-да жолдың қатаң ауысуы — жол соңындағы екі бос орын; .editorconfig файлының trim_trailing_whitespace параметрі өз файлдары үшін өзі шешеді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Автоматты түрде сақтау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Файлы бар құжат соңғы өзгерістен кейін оның жобасы жазылғанда (auto-save-delay) және оның терезесі фокусты жоғалтқанда сол файлға сақтала ма. Жобалар кез келген жағдайда сақталады."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Жасырын файлдарды көрсету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Бума панелі жасырын файлдарды көрсете ме."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Елеусіз қалдырылған файлдарды көрсету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Бума панелі .gitignore файлдары елеусіз қалдыратын файлдарды көрсете ме."

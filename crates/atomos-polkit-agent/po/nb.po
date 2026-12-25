@@ -33,11 +33,13 @@ msgstr "Passord"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Autentisering mislyktes. Prøv igjen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autentisering er ikke tilgjengelig: autentiseringstjenesten kan ikke nås."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Dette svaret kan ikke gis: det er for langt eller inneholder et linjeskift."
 
 msgid "Identity"
 msgstr "Identitet"

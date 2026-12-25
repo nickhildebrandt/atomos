@@ -76,11 +76,13 @@ msgstr "_Nouvelle fenêtre"
 msgid "_Show All Tabs"
 msgstr "_Afficher tous les onglets"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Fullscreen"
-msgstr "_Plein écran"
+msgstr "Plein _écran"
 
-msgid "Leave _Fullscreen"
-msgstr "Quitter le mode _plein écran"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "_Quitter le mode plein écran"
 
 msgid "Shrink Text"
 msgstr "Réduire le texte"
@@ -100,14 +102,16 @@ msgstr "Menu principal"
 msgid "New Tab"
 msgstr "Nouvel onglet"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Déplacer vers une nouvelle fenêtre"
 
 msgid "_Close"
 msgstr "_Fermer"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Raccourcis clavier"
 
 msgid "translator-credits"
 msgstr ""
@@ -123,102 +127,130 @@ msgstr "_Préférences"
 msgid "_Keyboard Shortcuts"
 msgstr "_Raccourcis clavier"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "Aid_e"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Fait partie du bureau atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ce programme est fourni sans aucune garantie. Vous pouvez le partager et le modifier selon les termes de la <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribué sous la <a href=\"%1$s\">%2$s</a>. Le bureau atomos l’a modifié en %3$s, et la version modifiée est distribuée sous la <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Ses licences et ses auteurs sont indiqués dans <a href=\"%s\">son fichier de copyright</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Auteurs de %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licence publique générale GNU, version 2 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licence publique générale GNU, version 3 ou ultérieure"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Licence publique générale de bibliothèque GNU, version 2 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Licence publique générale limitée GNU, version 2.1 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Licence publique générale limitée GNU, version 3 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licence Apache, version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Le manuel n’est pas installé"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Impossible d’ouvrir le manuel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Opérations"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Annuler"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Terminé"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Annulé"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d opération est terminée"
+msgstr[1] "%d opérations sont terminées"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Des opérations sont en cours"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Opération toujours en cours"
+msgstr[1] "Opérations toujours en cours"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Elle peut se poursuivre après la fermeture de la fenêtre, et une notification indiquera quand elle sera terminée."
+msgstr[1] "Elles peuvent se poursuivre après la fermeture de la fenêtre, et une notification indiquera quand elles seront terminées."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Laisser continuer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Annuler l’opération"
+msgstr[1] "_Annuler les opérations"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Précédent"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Rechercher"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Emplacement"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Options d’affichage"
 
 msgid "Console"
 msgstr "Console"
@@ -226,8 +258,9 @@ msgstr "Console"
 msgid "Terminal Emulator"
 msgstr "Émulateur de terminal"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_About Console"
-msgstr "À _propos de Console"
+msgstr "_À propos de Console"
 
 #. Translators: %i is the number of the tab, as in "Tab 3".
 msgid "Tab %i"
@@ -304,12 +337,14 @@ msgstr "_Fermer"
 msgid "No Font Set"
 msgstr "Aucune police définie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s %%"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Afficher les informations de version et quitter"
 
 msgid "Set the working directory"
 msgstr "Définir le répertoire de travail"
@@ -323,8 +358,9 @@ msgstr "Définir le titre initial de la fenêtre"
 msgid "TITLE"
 msgstr "TITRE"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "Ouvrir un onglet dans la dernière fenêtre utilisée"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "Exécuter l’argument de cette option au sein du terminal"
@@ -346,17 +382,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Nouvelle fenêtre"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Quitter"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "Préférences"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Raccourcis clavier"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -448,68 +487,90 @@ msgstr "Ouvrir dans la console"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Un émulateur de terminal simpliste pour le bureau GNOME."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "Taille du texte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "La taille du texte du terminal, en facteur de celle de la police, par pas d’un dixième ; toutes les fenêtres et tous les onglets la partagent."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "Police personnalisée"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "Une description de police Pango, famille et taille, utilisée lorsque use-system-font est désactivé."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "Utiliser la police à chasse fixe du système"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "Indique si le terminal utilise la police à chasse fixe du bureau plutôt que custom-font."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "Défilement illimité"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "Indique si le terminal conserve toutes les lignes écrites, plutôt que scrollback-lines."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "Lignes de défilement"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "Le nombre de lignes que le terminal conserve au-dessus de son écran."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "Bip sonore"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "Indique si le bip du terminal joue le son d’alerte du bureau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "Bip visuel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "Indique si le bip du terminal fait clignoter la barre d’en-tête."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "Contrôle de flux logiciel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "Indique si Ctrl+S et Ctrl+Q interrompent et reprennent la sortie d’un terminal (XON/XOFF), plutôt que d’être transmis aux programmes qui s’y exécutent."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Largeur de la fenêtre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "La largeur de la dernière fenêtre, non maximisée, lors de sa fermeture ; -1 si aucune n’a été fermée."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Hauteur de la fenêtre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "La hauteur de la dernière fenêtre, non maximisée, lors de sa fermeture ; -1 si aucune n’a été fermée."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fenêtre maximisée"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "Indique si la dernière fenêtre était maximisée lors de sa fermeture."

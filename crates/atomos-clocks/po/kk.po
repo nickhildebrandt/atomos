@@ -10,14 +10,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Alarms"
-msgstr ""
+msgstr "Оятқыштар жоқ"
 
 msgid "Add A_larm"
 msgstr "О_ятқышты қосу"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Select"
-msgstr ""
+msgstr "Таңдау"
 
 msgid "Repeats"
 msgstr "Қайталаулар"
@@ -49,8 +51,9 @@ msgstr "Минут"
 msgid "Name"
 msgstr "Аты"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Colour"
-msgstr ""
+msgstr "Түс"
 
 msgid "Alarm Sound"
 msgstr "Оятқыш дыбысы"
@@ -98,29 +101,37 @@ msgstr "_Тоқтату"
 msgid "S_nooze"
 msgstr "К_ейінге қалдыру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Stopwatches"
-msgstr ""
+msgstr "Секундтар өлшегіштері жоқ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Add Stopwatch"
-msgstr ""
+msgstr "Секундтар өлшегішін _қосу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Edit…"
-msgstr ""
+msgstr "_Түзету…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Copy Laps"
-msgstr ""
+msgstr "Айналымдарды _көшіру"
 
-msgid "_Export Laps…"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "E_xport Laps…"
+msgstr "Айналымдарды _экспорттау…"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "_Delete"
-msgstr ""
+msgstr "Ө_шіру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stopwatch Menu"
-msgstr ""
+msgstr "Секундтар өлшегішінің мәзірі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Lap"
-msgstr ""
+msgstr "Айналым"
 
 msgid "Reset"
 msgstr "Тастау"
@@ -131,14 +142,17 @@ msgstr "Бастау"
 msgid "Pause"
 msgstr "Аялдату"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "New Stopwatch"
-msgstr ""
+msgstr "Жаңа секундтар өлшегіші"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Timers"
-msgstr ""
+msgstr "Таймерлер жоқ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Add Timer"
-msgstr ""
+msgstr "Таймерді _қосу"
 
 msgid "Quick Start"
 msgstr "Жылдам бастау"
@@ -216,8 +230,9 @@ msgstr "Секунд"
 msgid "New Timer"
 msgstr "Жаңа таймер"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Start"
-msgstr ""
+msgstr "Ба_стау"
 
 msgid "Clocks"
 msgstr "Сағаттар"
@@ -237,20 +252,23 @@ msgstr "_Секундтар өлшегіші"
 msgid "_Timer"
 msgstr "_Таймер"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Select _All"
-msgstr ""
+msgstr "Б_арлығын таңдау"
 
 msgid "Clock"
 msgstr "Сағат"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stopwatch"
-msgstr ""
+msgstr "Секундтар өлшегіші"
 
 msgid "Alarm Ringing"
 msgstr "Оятқыш ойнап тұр"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No World Clocks"
-msgstr ""
+msgstr "Дүниежүзілік сағаттар жоқ"
 
 msgid "_Add World Clock"
 msgstr "Дүниежүзілік сағатты қ_осу"
@@ -354,20 +372,22 @@ msgid "%s minute"
 msgid_plural "%s minutes"
 msgstr[0] "%s минут"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Two parts of the time until an alarm rings, each a
 #. whole phrase such as "2 hours" or "5 minutes", the larger first;
 #. write them as your language lists the units of a duration
 msgctxt "Units of a duration"
 msgid "%1$s, %2$s"
-msgstr ""
+msgstr "%1$s %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Three parts of the time until an alarm rings, each a
 #. whole phrase such as "1 day", "2 hours" or "5 minutes", the
 #. largest first; write them as your language lists the units of a
 #. duration
 msgctxt "Units of a duration"
 msgid "%1$s, %2$s, %3$s"
-msgstr ""
+msgstr "%1$s %2$s %3$s"
 
 msgid "Tomorrow"
 msgstr "Ертең"
@@ -503,32 +523,37 @@ msgstr "Ойыншықтар"
 msgid "Lap %i"
 msgstr "Айналым %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Lap"
-msgstr ""
+msgstr "Айналым"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Lap time"
-msgstr ""
+msgstr "Айналым уақыты"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Total"
-msgstr ""
+msgstr "Барлығы"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Пернетақта жарлықтары"
 
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "Ба_птаулар"
 
 msgid "_Keyboard Shortcuts"
 msgstr "П_ернетақта жарлықтары"
@@ -536,95 +561,122 @@ msgstr "П_ернетақта жарлықтары"
 msgid "_Help"
 msgstr "_Көмек"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop құрамына кіреді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Бұл бағдарлама ешқандай кепілдіксіз таратылады. Оны <a href=\"%1$s\">%2$s</a> шарттарына сәйкес таратуға және өзгертуге болады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> лицензиясымен таратылады. atomos Desktop оны %3$s жылы өзгертті, ал өзгертілген нұсқасы <a href=\"%4$s\">%5$s</a> лицензиясымен таратылады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Оның лицензиялары мен авторлары <a href=\"%s\">авторлық құқық файлында</a> көрсетілген."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s авторлары"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, нұсқасы 2 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, нұсқасы 3 не одан кейін шыққан"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, нұсқасы 2 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, нұсқасы 2.1 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, нұсқасы 3 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, нұсқасы 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Нұсқаулық орнатылмаған"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Нұсқаулықты ашу мүмкін емес"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Әрекеттер"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Бас тарту"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Дайын"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Бас тартылған"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d әрекет аяқталды"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Әрекеттер орындалуда"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Әрекет әлі аяқталмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Терезе жабылғаннан кейін де орындалуын жалғастыра алады, ал аяқталған кезде хабарлама келеді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Жалғастыра беру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "Әрекеттен _бас тарту"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Ар_тқа"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Іздеу"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Орналасуы"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Көрініс опциялары"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Дүниежүзілік уақыттары үшін сағаттар, құрамында тағы оятқыш, секундтар өлшегіші және таймері бар"
@@ -635,11 +687,13 @@ msgstr "Сағаттар қолданбасы тур_алы"
 msgid "Print version information and exit"
 msgstr "Нұсқа ақпаратын шығару және шығу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit Timer"
-msgstr ""
+msgstr "Таймерді түзету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Timer"
-msgstr ""
+msgstr "Таймер"
 
 msgid "Edit Alarm"
 msgstr "Оятқышты түзету"
@@ -666,11 +720,13 @@ msgstr "Уақыт бітті!"
 msgid "Timer countdown finished"
 msgstr "Таймер санағышы аяқталды"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Alarms and timers could not be changed"
-msgstr ""
+msgstr "Оятқыштар мен таймерлерді өзгерту мүмкін болмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound could not be played"
-msgstr ""
+msgstr "Дыбысты ойнату мүмкін болмады"
 
 msgid "_Pause"
 msgstr "_Кідірту"
@@ -687,96 +743,119 @@ msgstr "Б_астау"
 msgid "_Clear"
 msgstr "_Тазарту"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit Stopwatch"
-msgstr ""
+msgstr "Секундтар өлшегішін түзету"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many laps a stopwatch took, such as 3.
 msgid "%s lap"
 msgid_plural "%s laps"
-msgstr[0] ""
+msgstr[0] "%s айналым"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fastest"
-msgstr ""
+msgstr "Ең жылдам"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Slowest"
-msgstr ""
+msgstr "Ең баяу"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Undo"
-msgstr ""
+msgstr "Бол_дырмау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
-msgstr[0] ""
+msgstr[0] "%s дүниежүзілік сағат өшірілді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s alarm deleted"
 msgid_plural "%s alarms deleted"
-msgstr[0] ""
+msgstr[0] "%s оятқыш өшірілді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s stopwatch deleted"
 msgid_plural "%s stopwatches deleted"
-msgstr[0] ""
+msgstr[0] "%s секундтар өлшегіші өшірілді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s timer deleted"
 msgid_plural "%s timers deleted"
-msgstr[0] ""
+msgstr[0] "%s таймер өшірілді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many items are selected, such as 3.
 msgid "%s Selected"
 msgid_plural "%s Selected"
-msgstr[0] ""
+msgstr[0] "%s таңдалды"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "None"
-msgstr ""
+msgstr "Түссіз"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Blue"
-msgstr ""
+msgstr "Көк"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Teal"
-msgstr ""
+msgstr "Көкшіл жасыл"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Green"
-msgstr ""
+msgstr "Жасыл"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Yellow"
-msgstr ""
+msgstr "Сары"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Orange"
-msgstr ""
+msgstr "Қызғылт сары"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Red"
-msgstr ""
+msgstr "Қызыл"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Pink"
-msgstr ""
+msgstr "Қызғылт"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Purple"
-msgstr ""
+msgstr "Күлгін"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Slate"
-msgstr ""
+msgstr "Сұрғылт"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Laps copied"
-msgstr ""
+msgstr "Айналымдар көшірілді"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Export Laps"
-msgstr ""
+msgstr "Айналымдарды экспорттау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The laps could not be written"
-msgstr ""
+msgstr "Айналымдарды жазу мүмкін болмады"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -794,9 +873,10 @@ msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Пернетақта жарлықтары"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Терезені жабу"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -826,13 +906,15 @@ msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Таймер санатына өту"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgctxt "shortcut window"
 msgid "Select All"
-msgstr ""
+msgstr "Барлығын таңдау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Delete the Selected Items"
-msgstr ""
+msgstr "Таңдалған элементтерді өшіру"
 
 msgctxt "shortcut window"
 msgid "World Clocks"
@@ -858,9 +940,10 @@ msgctxt "shortcut window"
 msgid "Reset"
 msgstr "Тастау"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "New Stopwatch"
-msgstr ""
+msgstr "Жаңа секундтар өлшегіші"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -908,17 +991,21 @@ msgstr "Панельдің күйі"
 msgid "Current clock panel."
 msgstr "Ағымдағы сағат панелі."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Терезе ені"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
+msgstr "Терезенің соңғы рет жабылған кездегі ені (максималды етілмеген); -1 терезенің өз өлшемі үшін."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Терезе биіктігі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
+msgstr "Терезенің соңғы рет жабылған кездегі биіктігі (максималды етілмеген); -1 терезенің өз өлшемі үшін."
 
 msgid "Window maximized"
 msgstr "Терезе максималды етілген"

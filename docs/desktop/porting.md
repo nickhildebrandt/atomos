@@ -180,9 +180,12 @@ worked example for every step.
    messages, with translations taken by context and identifier
    (`atomos_gettext::read`, `Catalogue::po`).
 3. **Count completeness per language.** `po/LINGUAS` lists the languages
-   that translate everything but `po/untranslated.tsv`. Which languages
-   ship, and how new messages get translated, is a product question.
-   Raise it with the numbers.
+   that ship, and each translates every message. Which languages ship is
+   a product question; raise it with the numbers. The port's new messages
+   are translated in every shipped language as R9.5 says: from upstream's
+   or another GNOME catalogue, else by atomos with a back-translation.
+   `po/untranslated.tsv` is empty, a working state that may hold a new
+   message only until the next release (R9.5).
    - Before counting, compare each catalogue with upstream's: a message
      upstream's catalogue translates and the port's leaves untranslated
      was lost in step 2, and keeps the language out. The Clocks lost

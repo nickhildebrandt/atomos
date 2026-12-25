@@ -34,12 +34,14 @@ msgstr "Facal-faire "
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Tha sinn duilich ach cha do dh’obraich sin. Am feuch thu ris a-rithist?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Chan eil dearbhadh ri fhaighinn: cha ghabh seirbheis an dearbhaidh ruigsinn."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Cha ghabh an fhreagairt seo a thoirt seachad: tha i ro fhada no tha briseadh loidhne innte."
 
-#, fuzzy
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Identity"
-msgstr "Dearbh-aithne: "
+msgstr "Dearbh-aithne"

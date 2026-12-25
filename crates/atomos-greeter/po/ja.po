@@ -71,9 +71,11 @@ msgstr "電源オフメニュー"
 msgid "%b %-e_%R"
 msgstr "%B%-e日_%H:%M"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "失敗した回数が多すぎます。%s 後にもう一度お試しください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "セッションを開始できませんでした。"

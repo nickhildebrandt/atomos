@@ -56,11 +56,13 @@ msgstr "bluetooth;deling;fildeling;blåtann;obex;"
 msgid "Displays"
 msgstr "Skjerm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Velg hvordan tilkoblede skjermer og projektorer skal brukes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Skjerm;Projektor;xrandr;Oppløsning;Oppdateringsfrekvens;Monitor;Panel;"
 
 msgid "Sound"
 msgstr "Lyd"
@@ -194,11 +196,13 @@ msgstr "Ytelsesmodus aktivert av «%s»"
 msgid "Wired"
 msgstr "Kablet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Disse nettverkene er en del av systemkonfigurasjonen og endres med en ny versjon av den."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Ingen kablede nettverk er konfigurert."
 
 msgid "Connected"
 msgstr "Tilkoblet"
@@ -245,8 +249,9 @@ msgstr "Dato og _tid"
 msgid "Time Z_one"
 msgstr "Tids_sone"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Angitt av systemkonfigurasjonen"
 
 msgid "Time _Format"
 msgstr "Tids_format"
@@ -268,14 +273,17 @@ msgstr "%e. %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "Automatisk _dato og tid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Holdes oppdatert av tidstjenesten, fra tidstjenere via NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Synkronisert"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Ikke synkronisert"
 
 msgid "Unknown"
 msgstr "Ukjent"
@@ -283,8 +291,9 @@ msgstr "Ukjent"
 msgid "Input Sources"
 msgstr "Inndatakilder"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Tastaturoppsettene er en del av systemkonfigurasjonen."
 
 msgid "Output"
 msgstr "Utgang"
@@ -328,8 +337,9 @@ msgstr "Lydstyrke"
 msgid "_Name"
 msgstr "_Navn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Angitt av systemkonfigurasjonen eller organisasjonens identitetstjeneste"
 
 msgid "No Bluetooth Found"
 msgstr "Ingen Bluetooth"
@@ -340,31 +350,38 @@ msgstr "Koble til en adapter for å bruke Bluetooth"
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth er av"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Slå på for å koble til enheter"
 
 msgid "Devices"
 msgstr "Enheter"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Søker etter enheter …"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Frakoblet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Ikke satt opp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Denne innstillingen er ikke tilgjengelig ennå."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Tjenesten som eier denne innstillingen, svarer ikke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Tjenesten som eier denne innstillingen, lar ikke denne kontoen lese den."
 
 msgid "Keyboard Shortcuts"
 msgstr "Tastatursnarveier"
@@ -377,8 +394,9 @@ msgstr ""
 "Åka Sikrom <a4NOSPAMPLEASETHANKYOU@hush.com>\n"
 "Brage Fuglseth https://bragefuglseth.no"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Innstillinger"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Tastatursnarveier"
@@ -386,99 +404,124 @@ msgstr "_Tastatursnarveier"
 msgid "_Help"
 msgstr "_Hjelp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "En del av atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Dette programmet leveres helt uten garanti. Du kan dele og endre det i henhold til vilkårene i <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lisensiert under <a href=\"%1$s\">%2$s</a>. atomos Desktop endret programmet i %3$s, og den endrede versjonen er lisensiert under <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisensene og forfatterne er oppført i <a href=\"%s\">opphavsrettsfilen</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Forfattere av %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, versjon 2 eller senere"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, versjon 3 eller senere"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versjon 2 eller senere"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versjon 2.1 eller senere"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versjon 3 eller senere"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache lisens, versjon 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Brukerhåndboken er ikke installert"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Brukerhåndboken kunne ikke åpnes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operasjoner"
 
 msgid "Cancel"
 msgstr "Avbryt"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Fullført"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Avbrutt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d operasjon er avsluttet"
+msgstr[1] "%d operasjoner er avsluttet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operasjoner pågår"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Operasjonen kjører fortsatt"
+msgstr[1] "Operasjonene kjører fortsatt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Den kan fortsette etter at vinduet er lukket, og et varsel gir beskjed når den er ferdig."
+msgstr[1] "De kan fortsette etter at vinduet er lukket, og et varsel gir beskjed når de er ferdige."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Fortsett å kjøre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Avbryt operasjonen"
+msgstr[1] "_Avbryt operasjonene"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Tilbake"
 
 msgid "Location"
 msgstr "Posisjon"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Visningsalternativer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Konfigurer systemet"
 
 msgid "_About Settings"
 msgstr "_Om Innstillinger"
@@ -495,12 +538,14 @@ msgstr "Søk etter tekst"
 msgid "Panel to display"
 msgstr "Side å vise"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Det finnes ingen side med navnet «%s»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Innstillingen kunne ikke endres"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -534,9 +579,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Avbryt søk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Lukk vindu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -548,23 +594,30 @@ msgstr "Innstillinger lar deg endre systeminnstillinger raskt og enkelt. Med en 
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Siste åpne side"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Identifikatoren for den siste siden i Innstillinger som ble åpnet. Ukjente verdier ignoreres, og siden Nettverk velges."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Vindusbredde"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Bredden på hovedvinduet da det sist ble lukket, uten maksimering; -1 hvis det aldri er lukket."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Vindushøyde"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Høyden på hovedvinduet da det sist ble lukket, uten maksimering; -1 hvis det aldri er lukket."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Vindu maksimert"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Om hovedvinduet var maksimert da det sist ble lukket."

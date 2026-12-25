@@ -33,11 +33,14 @@ msgstr "Parool"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Kahjuks see ei sobinud. Palun proovi uuesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autentimine pole saadaval: autentimisteenusega ei saa ühendust."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Seda vastust ei saa anda: see on liiga pikk või sisaldab reavahetust."
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Identity"
-msgstr ""
+msgstr "Identiteet"

@@ -31,11 +31,13 @@ msgstr "Pasahitza"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Ez du funtzionatu. Saiatu berriro."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autentifikazioa ez dago erabilgarri: ezin da autentifikazio-zerbitzura iritsi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Erantzun hau ezin da eman: luzeegia da edo lerro-jauzi bat du."
 
 msgid "Identity"
 msgstr "Identitatea"

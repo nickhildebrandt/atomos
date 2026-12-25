@@ -39,11 +39,13 @@ msgstr "Password"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Errore nell'autenticazione. Provare di nuovo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autenticazione non disponibile: impossibile raggiungere il servizio di autenticazione."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Impossibile fornire questa risposta: è troppo lunga o contiene un a capo."
 
 msgid "Identity"
 msgstr "Identità"

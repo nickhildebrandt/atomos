@@ -40,11 +40,13 @@ msgstr "گذرواژه"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "متاسفانه اثری نداشت! لطفاً دوباره تلاش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "تأیید هویت در دسترس نیست: نمی‌توان به خدمت تأیید هویت دسترسی یافت."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "این پاسخ را نمی‌توان داد: بیش از حد بلند است یا شکست خط دارد."
 
 msgid "Identity"
 msgstr "شناسه"

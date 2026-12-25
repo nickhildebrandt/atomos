@@ -79,7 +79,7 @@ msgstr "すべてのタブを表示(_S)"
 msgid "_Fullscreen"
 msgstr "全画面表示(_F)"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr "全画面表示を解除(_F)"
 
 msgid "Shrink Text"
