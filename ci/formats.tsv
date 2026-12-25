@@ -45,7 +45,7 @@
 # ci/format-dependents.tsv, never a row here.
 # kind: data
 # columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	why
-PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-document-scanner,atomos-openraster	decision 0247: the decode helper decodes a picture in a confined process of its own
+PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-document-scanner,atomos-openraster,atomos-pdf-lab	decision 0247: the decode helper decodes a picture in a confined process of its own
 JPEG	atomos-picture-loader	reads	zune-jpeg	decode_picture_jpeg	decision 0247: the decode helper decodes a picture in a confined process of its own
 ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing

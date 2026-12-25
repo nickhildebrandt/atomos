@@ -78,9 +78,9 @@
 //! - `cargo xtask generate [--check] [<name>...]` -- every generated file
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
-//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
-//!   and `wayland ...` -- handed to `atomos-manual-build`, which links the
-//!   product the driver does not.
+//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
+//!   `wayland ...` and `pdf-lab ...` -- handed to `atomos-manual-build`,
+//!   which links the product the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -181,7 +181,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "generate" => crate::generate::task(rest),
         "parts" => crate::partition::main(rest),
         "binding" => crate::binding::task(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -280,9 +280,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 features regenerate|check [--workspace <directory>]\n\
     \x20                    what cargo resolves, the features each build root turns on,\n\
     \x20                    written down for the cache epochs, or held to the file\n\
-    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
+    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\
+    \x20                    packages, the Wayland protocols' code and the PDF corpus\n\
+    \x20                    (atomos-manual-build)\n\
     \x20 generate [--check] [<name>...]\n\
     \x20                    every file ci/generated.tsv names written again by its command,\n\
     \x20                    or the generators named alone; --check writes nothing and fails\n\
@@ -1942,8 +1943,8 @@ fn setup(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...` and
-/// `wayland ...`, handed to their program in the product's own debug
+/// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
+/// `wayland ...` and `pdf-lab ...`, handed to their program in the product's own debug
 /// profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
     let ran = Program::cargo()

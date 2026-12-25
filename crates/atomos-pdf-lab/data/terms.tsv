@@ -1,0 +1,13 @@
+# The terms the corpus files come under (decision 0254 section 8,
+# CONTRIBUTING section 11): read by atomos_pdf_lab::manifest. A file is
+# committed to atomos's repository -- a fuzz seed, a fixture -- only where
+# its terms are named and let it be redistributed; a file whose terms its
+# publisher does not state is fetched by its digest where a gate reads it,
+# and never committed.
+# kind: data
+# columns:	terms	redistributed	stated	summary
+pdfjs-apache-2.0	yes	https://github.com/mozilla/pdf.js/blob/1086b4080466e160a1fe77fbc40b20575b061c3b/LICENSE	the Apache License 2.0 of pdf.js's repository, which states no other terms for the test files it carries
+pdfbox-apache-2.0	yes	https://github.com/apache/pdfbox/blob/a65601e338e67cd9fad5c436e5804cffece38b96/LICENSE.txt	the Apache License 2.0 of Apache PDFBox's repository, which states no other terms for the test files it carries
+pdfium-bsd-3-clause	yes	https://github.com/chromium/pdfium/blob/a84323421e94f484faca52dd9d027934eba42ab8/LICENSE	the BSD 3-Clause licence of PDFium's repository, which states no other terms for the test files it carries
+verapdf-cc-by-4.0	yes	https://github.com/veraPDF/veraPDF-corpus/blob/bb75f4f0073d9350dfd058c0162a367e6fadf25e/README.md	Creative Commons Attribution 4.0, as the veraPDF corpus's README states for the whole corpus: redistributed with its attribution, the corpus's name and this table
+unstated	no	-	no terms are stated where the files are published -- a third party's server a link names, a crawl of the web, a test suite without a licence: fetched and read, never committed

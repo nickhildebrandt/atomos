@@ -22,6 +22,16 @@ memchr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The workspace's one fetch scheduler, which the lab's store is filled
+# through.
+atomos-oci = { workspace = true }
+# The parse gate's one line that must outlive an abort -- where the file
+# being read is named -- said as the workspace's tools say what they do
+# (CONTRIBUTING section 6b).
+atomos-output = { workspace = true }
+# The corpus files the parse-level gate reads, pinned by their digests and
+# fetched into the lab's store (decision 0254 section 8, M22.193).
+atomos-pdf-lab = { workspace = true }
 # A bound on reading counted in the reading thread's own time, in the
 # categories of §7 (§5d rules 35 and 45).
 atomos-testkit = { workspace = true }
@@ -29,6 +39,12 @@ atomos-testkit = { workspace = true }
 hex = { workspace = true }
 # Any bytes read without a panic, and the round trips of §7.
 proptest = { workspace = true }
+
+[features]
+# The parse-level gate, which fetches the corpus files from their origins
+# (CONTRIBUTING §5d rule 33): stage 2's affected stage and stage 3's
+# mechanism stage run it.
+network = []
 
 [lints]
 workspace = true

@@ -74,6 +74,24 @@ skrifa and read-fonts (fonts); vello_cpu and vello_common, kurbo, peniko (raster
 
 **Not taken.** `pic-scale`, a second resampler beside the one both crates now share (§4: one implementation), and with `unsafe` SIMD of its own. `ab_glyph_rasterizer`: glyphs are outlines drawn by vello_cpu, the same anti-aliasing as every path, and their coverage cached as entries of the one store. `rustc-hash`: the store's keys are hashed with the standard library's SipHash, keyed per process, for the reason the paragraph of `atomos-pdf-syntax` gives.
 
+### Of `atomos-pdf-lab` (M22.193)
+
+The reference lab of section 8, never shipped: the corpora pinned file by file, the survey that writes their table from the pinned sources, the store that keeps each file by its SHA-256, and the measures a drawing and a text are judged by. Of this project it depends on `atomos-oci`, whose one fetch scheduler fetches every file (no second HTTP client: an own fetch beside it was written and dropped again), `atomos-archive`, which reads a file out of the ZIP or tar archive that holds it under atomos's bounds, `atomos-cryptography`, whose SHA-256 pins each file, and `atomos-error`, which says why a file could not be had with its causes. The crates as published, each the workspace's at the lock's version, so that none enters the lock:
+
+**`flate2`** (the workspace's, on the system's C zlib, as above). A tar archive packed with gzip -- GitHub's archive of a repository at a commit, which the survey lists a tree from -- is unpacked by the inflater the workspace already calls. Dropping it costs the tree listing, which would then fetch each file by itself, thousands of requests.
+
+**`hex`** (the workspace's). A SHA-256 written as the corpus table writes it, as everywhere in the workspace (decision 0053). Dropping it means the same 64 digits by hand.
+
+**`png`** (0.18, the workspace's). A reference engine's drawing is a PNG file the lab wrote; the measures read its pixels. The alternative was atomos's own PNG framing reader (`atomos-png`, decision 0251), which reads chunks and does not decode pixels. Dropping it costs reading the drawings, which would then be stored as raw pixels.
+
+**`serde_json`** (the workspace's). hayro's test manifests are JSON; the survey reads the files they name from them. Dropping it costs the hayro listings.
+
+**`thiserror`**. The workspace's one way to derive an error type (CONTRIBUTING §6).
+
+**`unicode-normalization`** (the workspace's). NFKC, the one form two texts are compared in (pdfengine-bench strand C). Dropping it would compare a ligature with its letters as different text.
+
+**No engine.** PDFium, MuPDF, Poppler, qpdf and upstream hayro are neither dependencies nor called by any test or build; their drawings and texts are data the lab makes in a container of its own on a build machine (section 8).
+
 ## Consequences
 
 - 27 rows, M22.187 to M22.212 and M22.226, about 210 work-days; the viewer opens documents from M22.197 on, after the consensus gate shows the engine nowhere worse than Poppler; until M22.189 builds the security handlers, an encrypted document is refused by name.
