@@ -5,8 +5,9 @@
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
 //! The context of an operation with an asymmetric key (`EVP_PKEY_CTX`):
-//! key generation, and the key encapsulation and decapsulation of a KEM
-//! such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`); and
+//! key generation, the verification of a signature over a digest already
+//! computed (`verify`), and the key encapsulation and decapsulation of a
+//! KEM such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`); and
 //! the nonce an ECDSA signature takes ([`NonceType`]), which a
 //! [`crate::sign::Signer`] sets on its context.
 //!
@@ -21,6 +22,7 @@ use std::ptr;
 use libc::c_uint;
 
 use crate::error::{ErrorStack, Refusal};
+use crate::hash::MessageDigest;
 use crate::ossl_param::OsslParamArrayRef;
 use crate::pkey::{HasPrivate, HasPublic, Id, PKey, PKeyRef, Private};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, generic_foreign_type_and_impl_send_sync};
@@ -262,6 +264,62 @@ where
     }
 }
 
+impl<T> PkeyCtxRef<T>
+where
+    T: HasPublic,
+{
+    /// Prepares the context to verify a signature over a digest with its
+    /// public key (`EVP_PKEY_verify_init`).
+    ///
+    /// # Errors
+    ///
+    /// If the key's algorithm cannot verify.
+    #[inline]
+    pub fn verify_init(&mut self) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`.
+        cvt(unsafe { ffi::EVP_PKEY_verify_init(self.as_ptr()) })?;
+        Ok(())
+    }
+
+    /// Sets the digest the signature names, whose digest [`Self::verify`]
+    /// is handed (`EVP_PKEY_CTX_set_signature_md`): for RSA's PKCS #1
+    /// v1.5, the algorithm its `DigestInfo` says.
+    ///
+    /// # Errors
+    ///
+    /// If the context was not prepared, or its key takes no such digest.
+    #[inline]
+    pub fn set_signature_md(&mut self, digest: MessageDigest) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`; the
+        // algorithm is one of OpenSSL's static objects.
+        cvt(unsafe { ffi::EVP_PKEY_CTX_set_signature_md(self.as_ptr(), digest.as_ptr()) })?;
+        Ok(())
+    }
+
+    /// Whether `signature` is the key's over `digest`, the digest already
+    /// computed (`EVP_PKEY_verify`). An RSA key's context verifies PKCS #1
+    /// v1.5, its padding unless another is set (`EVP_PKEY_CTX_set_rsa_padding(3)`).
+    ///
+    /// # Errors
+    ///
+    /// If OpenSSL could not judge it: a context not prepared. A signature
+    /// that does not hold -- of another length or value -- is `false`.
+    pub fn verify(&mut self, digest: &[u8], signature: &[u8]) -> Result<bool, ErrorStack> {
+        // SAFETY: OS-3: the context is live and reached through `&mut`.
+        // OS-6: OpenSSL reads `signature` and `digest` as their lengths.
+        let answer = unsafe {
+            ffi::EVP_PKEY_verify(
+                self.as_ptr(),
+                signature.as_ptr(),
+                signature.len(),
+                digest.as_ptr(),
+                digest.len(),
+            )
+        };
+        crate::sign::verified(answer)
+    }
+}
+
 impl<T> PkeyCtxRef<T> {
     /// Sets the parameters `params` on the context
     /// (`EVP_PKEY_CTX_set_params`): a key generation's curve or size.
@@ -309,7 +367,9 @@ impl<T> PkeyCtxRef<T> {
 #[cfg(test)]
 mod tests {
     use super::PkeyCtx;
+    use crate::hash::{MessageDigest, hash};
     use crate::pkey::{HasPublic, Id, KeyType, PKey};
+    use crate::sign::Signer;
 
     /// draft-ietf-hpke-pq-05, appendix A.3 (ML-KEM-1024): the 64-byte seed
     /// (skRm).
@@ -616,6 +676,49 @@ mod tests {
         let mut context = PkeyCtx::new_id(HKDF).expect("a context");
         assert!(context.keygen_init().is_err());
         assert!(PkeyCtx::new_id(Id::from_raw(0)).is_err());
+    }
+
+    /// Technique: known signature and breakers. Oracle: OpenSSL's own
+    /// signer, PKCS #1 v1.5 over SHA-256 of the message, whose digest the
+    /// context is handed.
+    #[test]
+    fn an_rsa_signature_over_a_digest_holds_for_that_digest_and_algorithm_alone() {
+        let private = PKey::generate_rsa(2048).expect("RSA");
+        let public =
+            PKey::public_key_from_der(&private.public_key_to_der().expect("DER")).expect("public");
+        let mut signer = Signer::new(MessageDigest::sha256(), &private).expect("a signer");
+        signer.update(b"a message").expect("fed");
+        let signature = signer.sign_to_vec().expect("signed");
+        let digest = hash(MessageDigest::sha256(), b"a message").expect("a digest");
+        let verifies = |algorithm: MessageDigest, digest: &[u8], signature: &[u8]| {
+            let mut context = PkeyCtx::new(&public).expect("a context");
+            context.verify_init().expect("prepared");
+            context.set_signature_md(algorithm).expect("named");
+            context.verify(digest, signature)
+        };
+        assert!(verifies(MessageDigest::sha256(), &digest, &signature).expect("judged"));
+        let other = hash(MessageDigest::sha256(), b"another").expect("a digest");
+        assert!(!verifies(MessageDigest::sha256(), &other, &signature).expect("judged"));
+        let mut changed = signature.clone();
+        changed[100] ^= 1;
+        assert!(!verifies(MessageDigest::sha256(), &digest, &changed).expect("judged"));
+        // The same 32 bytes said to be another algorithm's digest: its
+        // DigestInfo is not the one signed.
+        assert!(!verifies(MessageDigest::sha512(), &digest, &signature).unwrap_or(false));
+    }
+
+    #[test]
+    fn a_context_verifies_only_prepared_and_of_a_key_that_can() {
+        let key = PKey::generate_rsa(2048).expect("RSA");
+        let mut context = PkeyCtx::new(&key).expect("a context");
+        assert!(context.verify(&[0; 32], &[0; 256]).is_err(), "not prepared");
+        assert!(
+            context.set_signature_md(MessageDigest::sha256()).is_err(),
+            "not prepared"
+        );
+        let agreement = PKey::generate_x25519().expect("X25519");
+        let mut context = PkeyCtx::new(&agreement).expect("a context");
+        assert!(context.verify_init().is_err(), "X25519 signs nothing");
     }
 
     #[test]
