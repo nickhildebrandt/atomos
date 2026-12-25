@@ -127,7 +127,8 @@ pub fn declared(config: &Config) -> Declared {
             vault.value.unlock.value == atomos_config::schema::vault::Unlock::Tpm
         }),
         hardware: atomos_config::requirements::asked(config, atomos_image::disk::BOOT_DISK),
-        acknowledged: atomos_config::requirements::acknowledged_below(config),
+        acknowledged: atomos_config::requirements::acknowledged_findings(config),
+        configuration: atomos_config::requirements::configuration(config),
         pools: config
             .pools
             .iter()
