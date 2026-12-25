@@ -3,8 +3,10 @@
 //! The MO file of a catalogue, written as GNU gettext's `msgfmt` writes it
 //! (`write-mo.c`): the same messages, in the same order, with the same hash
 //! table, so that the C library finds in it what it finds in `msgfmt`'s --
-//! which the oracle test holds byte for byte. And its PO file, which the
-//! reader reads back.
+//! which the oracle test holds byte for byte, GTK's own German catalogue
+//! among its cases. Like `msgfmt`, it leaves the header's
+//! `POT-Creation-Date:` out, so that two builds of one translation are the
+//! same file. And its PO file, which the reader reads back.
 
 use std::fmt::Write as _;
 
@@ -12,11 +14,38 @@ use crate::{Catalogue, Entry};
 
 /// The magic number an MO file begins with, in the byte order it is
 /// written in (little-endian: atomos is built for x86-64 alone, §5).
-const MAGIC: u32 = 0x9504_12de;
+pub(crate) const MAGIC: u32 = 0x9504_12de;
 
 /// The size of the header: magic, revision, the number of strings, the
 /// offsets of the two tables, the hash table's size and its offset.
 const HEADER: u32 = 7 * 4;
+
+/// The header's field that `msgfmt` leaves out of an MO file: the date the
+/// template was made, which nothing at run time reads and which would make
+/// two builds of one translation differ (`write-mo.c`).
+const TEMPLATE_DATE: &str = "POT-Creation-Date:";
+
+/// The header entry's `text` -- its first form, the string `msgfmt` looks
+/// the field up in, up to its first `NUL` -- as `msgfmt` writes it into an
+/// MO file: its `POT-Creation-Date:` line, where a line starts with it,
+/// left out with the line's end.
+fn undated(text: &str) -> String {
+    let start = if text.starts_with(TEMPLATE_DATE) {
+        Some(0)
+    } else {
+        text.find(&format!("\n{TEMPLATE_DATE}")).map(|at| at + 1)
+    };
+    let Some(start) = start else {
+        return text.to_owned();
+    };
+    let end = text[start..]
+        .find('\n')
+        .map_or(text.len(), |at| start + at + 1);
+    let mut kept = String::with_capacity(text.len());
+    kept.push_str(&text[..start]);
+    kept.push_str(&text[end..]);
+    kept
+}
 
 /// What `msgfmt` writes into an MO file: the header entry, fuzzy or not,
 /// and every other message that is not fuzzy and whose first form is
@@ -109,7 +138,11 @@ pub(crate) fn mo(catalogue: &Catalogue) -> Vec<u8> {
                 original.push(0);
                 original.extend_from_slice(plural.as_bytes());
             }
-            let translation = message.translations.join("\0").into_bytes();
+            let mut forms = message.translations.clone();
+            if let (true, Some(first)) = (key.is_empty(), forms.first_mut()) {
+                *first = undated(first);
+            }
+            let translation = forms.join("\0").into_bytes();
             (key, original, translation)
         })
         .collect();
@@ -203,7 +236,7 @@ fn prime(candidate: u32) -> bool {
 /// The hash the C library looks a key up by (`hash-string.c`, `hashpjw`),
 /// computed in a word of 64 bits as on x86-64 and cut to 32, as `msgfmt`
 /// and `dcigettext.c` both cut it.
-fn hash(key: &[u8]) -> u32 {
+pub(crate) fn hash(key: &[u8]) -> u32 {
     let mut value: u64 = 0;
     for byte in key {
         value = (value << 4).wrapping_add(u64::from(*byte));
@@ -221,8 +254,43 @@ fn hash(key: &[u8]) -> u32 {
 mod tests {
     use proptest::prelude::proptest;
 
-    use super::{escaped, hash, hash_table_size, next_prime, prime};
+    use super::{escaped, hash, hash_table_size, next_prime, prime, undated};
     use crate::{Catalogue, Entry, read};
+
+    /// Verifies: R9.5. Technique: boundary. Oracle: reference.
+    #[test]
+    fn the_template_s_date_is_left_out_of_the_mo_file_s_header() {
+        // GNU gettext's msgfmt (write-mo.c, as the oracle test holds it on
+        // GTK 4.18.6's po/de.po): the header's POT-Creation-Date line is
+        // not written, wherever it stands; a field that merely holds the
+        // words is kept.
+        let date = "POT-Creation-Date: 2025-04-02 01:44+0000";
+        assert_eq!(undated(&format!("A: 1\n{date}\nB: 2\n")), "A: 1\nB: 2\n");
+        assert_eq!(undated(&format!("{date}\nB: 2\n")), "B: 2\n");
+        assert_eq!(undated(&format!("A: 1\n{date}")), "A: 1\n");
+        assert_eq!(undated(date), "");
+        assert_eq!(
+            undated(&format!("X-Note: {date}\n")),
+            format!("X-Note: {date}\n")
+        );
+        let header = |text: &str| Catalogue {
+            entries: vec![Entry {
+                translations: vec![text.to_owned()],
+                ..Entry::default()
+            }],
+        };
+        let dated = header(&format!("Language: de\n{date}\n"));
+        assert_eq!(dated.mo(), header("Language: de\n").mo());
+        // Only the header's: a message's translation keeps the words.
+        let mut message = header(&format!("{date}\n"));
+        message.entries[0].identifier = "Date".to_owned();
+        assert!(
+            message
+                .mo()
+                .windows(date.len())
+                .any(|window| window == date.as_bytes())
+        );
+    }
 
     #[test]
     fn a_catalogue_is_written_as_a_po_file_and_read_back_whole() {

@@ -16,6 +16,13 @@ carried = false
 data = ["entry", "icons", "schema", "catalogue", "activation"]
 domain = "desktop/apps/weather"
 identifier = "de.ts13.atomos.Weather"
+# libgweather's catalogues: its conditions' and its places' names, which it
+# looks a forecast's condition and a place's name up in (decision 0108),
+# and which no package it installs depends on. The desktop is always fully
+# translated (decision 0105; the owner, 2026-12-20, Q12), which the claims
+# `desktop:translated/libgweather-4.0` and of its places hold on the
+# machine (roadmap M12.36).
+packages = ["libgweather-4-common"]
 role = "app"
 set = "utilities"
 

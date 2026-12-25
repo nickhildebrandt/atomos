@@ -1175,6 +1175,30 @@ fn check(check: &Check) -> Vec<String> {
         ),
         Check::ManualPage { path } => vec!["manual-page".to_owned(), path.clone()],
         Check::FontScripts { directory } => vec!["font-scripts".to_owned(), directory.clone()],
+        Check::Translated {
+            domain,
+            release,
+            locale,
+            messages,
+        } => {
+            let mut fields = vec![
+                "translated".to_owned(),
+                domain.clone(),
+                release.clone(),
+                locale.clone(),
+            ];
+            for message in messages {
+                fields.push(
+                    message
+                        .context
+                        .clone()
+                        .unwrap_or_else(|| super::toolkit::NO_CONTEXT.to_owned()),
+                );
+                fields.push(message.identifier.clone());
+                fields.push(message.sha256.clone());
+            }
+            fields
+        }
     }
 }
 
