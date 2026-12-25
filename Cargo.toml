@@ -176,6 +176,7 @@ members = [
     "crates/atomos-objects",
     "crates/atomos-kernel-modules",
     "crates/atomos-elf",
+    "crates/atomos-plugin-registries",
     "crates/atomos-programs",
     "crates/atomos-location",
     "crates/atomos-peer",
@@ -786,6 +787,7 @@ atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-backup-moment = { path = "crates/atomos-backup-moment", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-elf = { path = "crates/atomos-elf", version = "0.1.0" }
+atomos-plugin-registries = { path = "crates/atomos-plugin-registries", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-base-line = { path = "crates/atomos-base-line", version = "0.1.0" }
 atomos-recipe-runner = { path = "crates/atomos-recipe-runner", version = "0.1.0" }
