@@ -12,28 +12,32 @@
 //! trait can be tested against a sandbox that refuses, and the one that builds
 //! namespaces is not something a unit test should need.
 //!
-//! **The package module and the build facility use this, and nothing
-//! else**: §15.5 grants the one dpkg, §15.11 the other a recipe's fixed
-//! commands over a verified source, in an environment of its own
-//! ([`crate::facility`], [decision 0056]). A third module that wanted to
-//! run a program would be a third exception, argued on its own.
+//! **The package module, the build facility and the build's end use this,
+//! and nothing else**: §15.5 grants the one dpkg, §15.11 the other a
+//! recipe's fixed commands over a verified source, in an environment of its
+//! own ([`crate::facility`], [decision 0056]), and §15.18 the build's end
+//! the image's seven cache builders ([`Cache`]), once, over the finished
+//! tree. A module that wanted to run a program would be another exception,
+//! argued on its own.
 //!
 //! What a grant runs is held by construction, not by a list:
 //! [`Sandbox::run`] and [`Sandbox::ask`] take nothing of what to run but a
 //! [`Grant`], which holds the commands and their variables, which only this
-//! crate makes, and only at the two doors that are the grants --
+//! crate makes, and only at the three doors that are the grants --
 //! [`dpkg`](trait.Sandbox.html#method.dpkg), the image's own `dpkg` with one
-//! of the closed set of [`Dpkg`]'s and no other program, and the facility's
+//! of the closed set of [`Dpkg`]'s and no other program;
+//! [`caches`](trait.Sandbox.html#method.caches), the image's own cache
+//! builders, the closed set of [`Cache`]'s; and the facility's
 //! [`run`](../facility/trait.Facility.html#method.run) and
 //! [`ask`](../facility/trait.Facility.html#method.ask), the commands they
 //! are given in the tree they are given. No crate makes a grant of commands
 //! of its own, and a sandbox that passes a grant on passes on what it was
-//! made for. *Who* calls a door the type does not hold yet: both are
-//! public, so any module could install any package through `dpkg`, or run
-//! any commands on any tree, the image's too, through the facility's door.
-//! Until the compiler closes the doors to their two holders (the grantdoors
-//! block), that is the review's, and the facility's check of what an
-//! environment holds.
+//! made for. *Who* calls a door the type does not hold yet: all three are
+//! public, so any module could install any package through `dpkg`, run the
+//! cache builders, or run any commands on any tree, the image's too,
+//! through the facility's door. Until the compiler closes the doors to their
+//! holders (the grantdoors block), that is the review's, and the facility's
+//! check of what an environment holds.
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
@@ -62,6 +66,175 @@ pub enum Holder {
     /// The build facility, which runs a recipe's fixed commands in an
     /// environment of its own (§15.11).
     BuildFacility,
+    /// The build's end, which runs the image's cache builders over the
+    /// finished tree (§15.18).
+    CacheBuilders,
+}
+
+/// The image's cache builders, the closed set of §15.18 (Q-664,
+/// D-20261224-1427): these seven programs and no other, each the image's
+/// own by its path, run once at the build's end over the finished tree at
+/// the times it ships with, so that every cache an install builds names
+/// the tree the image ships -- not the tree as it stood when a package's
+/// trigger ran, before later packages and atomos's own files, and not
+/// fontconfig's, which its own cleaning deleted again under the build's
+/// `SOURCE_DATE_EPOCH`. An eighth takes a new word of the owner's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Cache {
+    /// The dynamic linker's cache, `/etc/ld.so.cache`, by `ldconfig`: first,
+    /// as every other builder is a program the linker loads.
+    Libraries,
+    /// fontconfig's caches of the system's fonts, by `fc-cache`.
+    Fonts,
+    /// Each icon theme's `icon-theme.cache`, by the icon cache's builder of
+    /// the GTK the image ships: GTK 4's `gtk4-update-icon-cache`, which
+    /// Debian's `gtk-update-icon-cache` package carries and links its older
+    /// name to -- one program under its two names.
+    Icons,
+    /// GSettings' compiled schemas, by `glib-compile-schemas`.
+    Schemas,
+    /// GIO's index of its modules, by `gio-querymodules`.
+    GioModules,
+    /// shared-mime-info's database of the types, by `update-mime-database`.
+    MimeTypes,
+    /// gdk-pixbuf's index of its image loaders, by
+    /// `gdk-pixbuf-query-loaders`.
+    PixbufLoaders,
+}
+
+/// Where GIO's modules are, in the image's one architecture's library
+/// directory.
+const GIO_MODULES: &str = "/usr/lib/x86_64-linux-gnu/gio/modules";
+
+/// Where gdk-pixbuf's loaders and their index are.
+const PIXBUF_LOADERS: &str = "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0";
+
+/// Where the icon themes are, each a directory with its `index.theme`.
+const ICON_THEMES: &str = "/usr/share/icons";
+
+/// `ldconfig`'s auxiliary cache: the inode numbers and times of the
+/// libraries it scanned, which in the build sandbox are a tree's that will
+/// not exist again, and which nothing but `ldconfig` reads. glibc's
+/// `ldconfig` writes it whatever it is told (elf/ldconfig.c,
+/// `save_aux_cache`), beside the linker's cache; the build takes it out
+/// again.
+pub const LIBRARIES_AUXILIARY: &str = "/var/cache/ldconfig/aux-cache";
+
+impl Cache {
+    /// The seven, in the order they run.
+    pub const ALL: [Self; 7] = [
+        Self::Libraries,
+        Self::Fonts,
+        Self::Icons,
+        Self::Schemas,
+        Self::GioModules,
+        Self::MimeTypes,
+        Self::PixbufLoaders,
+    ];
+
+    /// The program, by its path in the image -- never the build machine's,
+    /// and never from a `PATH`.
+    #[must_use]
+    pub const fn program(self) -> &'static str {
+        match self {
+            Self::Libraries => "/usr/sbin/ldconfig",
+            Self::Fonts => "/usr/bin/fc-cache",
+            Self::Icons => "/usr/bin/gtk4-update-icon-cache",
+            Self::Schemas => "/usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas",
+            Self::GioModules => "/usr/lib/x86_64-linux-gnu/glib-2.0/gio-querymodules",
+            Self::MimeTypes => "/usr/bin/update-mime-database",
+            Self::PixbufLoaders => {
+                "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders"
+            }
+        }
+    }
+
+    /// What it builds its cache from: where the image holds none, the
+    /// builder does not run.
+    #[must_use]
+    pub const fn source(self) -> &'static str {
+        match self {
+            Self::Libraries => "/etc/ld.so.conf",
+            Self::Fonts => "/usr/share/fonts",
+            Self::Icons => ICON_THEMES,
+            Self::Schemas => "/usr/share/glib-2.0/schemas",
+            Self::GioModules => GIO_MODULES,
+            Self::MimeTypes => "/usr/share/mime/packages",
+            Self::PixbufLoaders => "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders",
+        }
+    }
+
+    /// Whether it runs in `image`: only where the image holds both its
+    /// program -- its package -- and what it builds from.
+    #[must_use]
+    pub fn runs_in(self, image: &Rootfs) -> bool {
+        image.exists(self.program()) && image.exists(self.source())
+    }
+
+    /// The icon themes of `image`, by their directories: each directory
+    /// under [`ICON_THEMES`] with its `index.theme`, as a theme is one.
+    fn themes(image: &Rootfs) -> Vec<String> {
+        let under = format!("{}/", &ICON_THEMES[1..]);
+        image
+            .entries()
+            .range(under.clone()..)
+            .map(|(path, _)| path)
+            .take_while(|path| path.starts_with(&under))
+            .filter_map(|path| {
+                let theme = path[under.len()..].strip_suffix("/index.theme")?;
+                (!theme.contains('/')).then(|| format!("{ICON_THEMES}/{theme}"))
+            })
+            .collect()
+    }
+
+    /// Its command lines in `image`, each its program first and arguments
+    /// this type fixes: one for every theme of the icons, one for the rest.
+    fn commands(self, image: &Rootfs) -> Vec<Vec<String>> {
+        let program = self.program().to_owned();
+        let with = |arguments: &[&str]| {
+            let mut command = vec![program.clone()];
+            command.extend(arguments.iter().map(|argument| (*argument).to_owned()));
+            command
+        };
+        match self {
+            // No library's links changed (`-X`): the cache alone.
+            Self::Libraries => vec![with(&["-X"])],
+            // The system's caches alone, every one there before erased and
+            // each directory scanned again.
+            Self::Fonts => vec![with(&["--system-only", "--really-force"])],
+            Self::Icons => Self::themes(image)
+                .iter()
+                .map(|theme| with(&["--force", "--quiet", theme]))
+                .collect(),
+            Self::Schemas | Self::GioModules => vec![with(&[self.source()])],
+            Self::MimeTypes => vec![with(&["/usr/share/mime"])],
+            // Its default directory of loaders, and its default index.
+            Self::PixbufLoaders => vec![with(&["--update-cache"])],
+        }
+    }
+
+    /// Whether `path`, as the image keys it -- no leading `/` -- is one this
+    /// builder declares it writes: the paths the tree compared before and
+    /// after may change, and no other.
+    #[must_use]
+    pub fn writes(self, path: &str) -> bool {
+        match self {
+            Self::Libraries => path == "etc/ld.so.cache" || path == &LIBRARIES_AUXILIARY[1..],
+            Self::Fonts => path.starts_with("var/cache/fontconfig/"),
+            Self::Icons => path
+                .strip_prefix(&ICON_THEMES[1..])
+                .and_then(|rest| rest.strip_prefix('/'))
+                .and_then(|rest| rest.strip_suffix("/icon-theme.cache"))
+                .is_some_and(|theme| !theme.is_empty() && !theme.contains('/')),
+            Self::Schemas => path == "usr/share/glib-2.0/schemas/gschemas.compiled",
+            Self::GioModules => path == format!("{}/giomodule.cache", &GIO_MODULES[1..]),
+            // The database: every file but the packages' own definitions.
+            Self::MimeTypes => {
+                path.starts_with("usr/share/mime/") && !path.starts_with("usr/share/mime/packages/")
+            }
+            Self::PixbufLoaders => path == format!("{}/loaders.cache", &PIXBUF_LOADERS[1..]),
+        }
+    }
 }
 
 /// What the package module asks of [`DPKG`]: the closed set of its grant
@@ -210,6 +383,16 @@ impl Grant {
         &self.variables
     }
 
+    /// Whether its programs see the tree at the times it ships with -- every
+    /// path's time 0, as the packer stamps it -- rather than when its files
+    /// were laid out: the cache builders' (§15.18), whose caches record the
+    /// times of what they were built from, and whose readers compare them
+    /// with the shipped tree's.
+    #[must_use]
+    pub fn at_shipped_times(&self) -> bool {
+        self.holder == Holder::CacheBuilders
+    }
+
     /// This grant, its programs given the moment to stamp what they make
     /// with, [`SOURCE_DATE_EPOCH`], at `epoch` -- where they were given none
     /// of their own: the one thing a sandbox that passes a grant on adds to
@@ -233,6 +416,7 @@ impl fmt::Display for Grant {
         formatter.write_str(match self.holder {
             Holder::PackageModule => "the package module's grant (CONTRIBUTING §15.5)",
             Holder::BuildFacility => "the build facility's grant (CONTRIBUTING §15.11)",
+            Holder::CacheBuilders => "the cache builders' grant (CONTRIBUTING §15.18)",
         })
     }
 }
@@ -402,6 +586,53 @@ impl dyn Sandbox + '_ {
         };
         self.run(image, &grant)
     }
+
+    /// Run the image's cache builders over `image`, the finished tree, once:
+    /// each [`Cache`] that [runs in](Cache::runs_in) it, in order, with
+    /// [`SOURCE_DATE_EPOCH`] at `epoch` where the build has one, over the
+    /// tree at the times it ships with ([`Grant::at_shipped_times`]) -- the
+    /// build's end's door, and the closed set of its grant (§15.18). The
+    /// image is what they left, as for [`Sandbox::run`], held to what each
+    /// that ran declares it writes ([`Cache::writes`]). Answers which ran;
+    /// where `ldconfig` did, its auxiliary cache is the caller's to take
+    /// out ([`LIBRARIES_AUXILIARY`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Sandbox::run`]; and a path changed that none of the builders
+    /// that ran declares, named: the build stops.
+    pub fn caches(&self, image: &mut Rootfs, epoch: Option<u64>) -> Result<Vec<Cache>, Refusal> {
+        let ran: Vec<Cache> = Cache::ALL
+            .into_iter()
+            .filter(|cache| cache.runs_in(image))
+            .collect();
+        if ran.is_empty() {
+            return Ok(ran);
+        }
+        let grant = Grant {
+            holder: Holder::CacheBuilders,
+            commands: ran.iter().flat_map(|cache| cache.commands(image)).collect(),
+            variables: epoch
+                .map(|epoch| (SOURCE_DATE_EPOCH.to_owned(), epoch.to_string()))
+                .into_iter()
+                .collect(),
+        };
+        let before = image.mark();
+        self.run(image, &grant)?;
+        let changed = image.since(before).unwrap_or_default();
+        if let Some(stray) = changed
+            .iter()
+            .find(|path| !ran.iter().any(|cache| cache.writes(path)))
+        {
+            let programs: Vec<&str> = ran.iter().map(|cache| cache.program()).collect();
+            return Err(Refusal(format!(
+                "the image's cache builders changed /{stray}, which none of those that ran \
+                 declares it writes ({}), so the build stops: {grant}",
+                programs.join(", ")
+            )));
+        }
+        Ok(ran)
+    }
 }
 
 /// The sandbox a build has when it has none.
@@ -439,8 +670,11 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    use super::{DPKG, Dpkg, Grant, Holder, Refusal, Refusing, SOURCE_DATE_EPOCH, Sandbox};
-    use crate::rootfs::Rootfs;
+    use super::{
+        Cache, DPKG, Dpkg, Grant, Holder, LIBRARIES_AUXILIARY, Refusal, Refusing,
+        SOURCE_DATE_EPOCH, Sandbox,
+    };
+    use crate::rootfs::{Owner, Rootfs};
 
     /// A sandbox that runs everything it is given, and says nothing more of
     /// itself than a sandbox has to -- but what it ran, with which
@@ -622,5 +856,357 @@ mod tests {
         assert!(why.contains("so /usr/bin/dpkg cannot be run"), "{why}");
         let why = refused(&[]);
         assert!(why.contains("so a program cannot be run"), "{why}");
+    }
+
+    /// An image holding every cache builder's program and what it builds
+    /// from, two icon themes and a directory of icons that is no theme.
+    fn finished() -> Rootfs {
+        let mut image = Rootfs::new();
+        for cache in Cache::ALL {
+            image
+                .write(cache.program(), b"a program", 0o755)
+                .expect("written");
+            if cache != Cache::Libraries {
+                image
+                    .write(&format!("{}/a", cache.source()), b"a source", 0o644)
+                    .expect("written");
+            }
+        }
+        image
+            .write(
+                "/etc/ld.so.conf",
+                b"include /etc/ld.so.conf.d/*.conf\n",
+                0o644,
+            )
+            .expect("written");
+        for theme in ["hicolor", "Adwaita"] {
+            image
+                .write(
+                    &format!("/usr/share/icons/{theme}/index.theme"),
+                    b"[Icon Theme]\n",
+                    0o644,
+                )
+                .expect("written");
+        }
+        image
+            .write("/usr/share/icons/no-theme/scalable/a.svg", b"<svg/>", 0o644)
+            .expect("written");
+        // The directories of the caches below /var, as their packages
+        // (libc-bin, fontconfig-config) ship them.
+        for directory in ["/var/cache/ldconfig", "/var/cache/fontconfig"] {
+            image
+                .directory(directory, 0o755, Owner::ROOT)
+                .expect("made");
+        }
+        image
+    }
+
+    /// A sandbox that writes `paths` into the image as the builders would,
+    /// and records whose grant it ran under.
+    struct Building {
+        paths: Vec<&'static str>,
+        under: Mutex<Option<(Holder, bool)>>,
+    }
+
+    impl Sandbox for Building {
+        fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            *self.under.lock().expect("nothing else holds it") =
+                Some((grant.holder(), grant.at_shipped_times()));
+            for path in &self.paths {
+                image
+                    .write(path, b"built", 0o644)
+                    .map_err(|error| Refusal(atomos_error::said(&error)))?;
+            }
+            Ok(())
+        }
+    }
+
+    /// Verifies: the build's end runs each of the seven cache builders the
+    /// image holds, once, in order, by its path in the image with the
+    /// arguments its type fixes -- the icons' for each theme -- under the
+    /// cache builders' grant, at the shipped times, dated, and nothing
+    /// else. Technique: specification-based, one class per builder; the
+    /// boundary of a directory of icons that is no theme. Oracle:
+    /// CONTRIBUTING §15.18; Debian's triggers of the same programs.
+    #[test]
+    fn the_build_s_end_runs_each_cache_builder_the_image_holds_once_under_its_grant() {
+        let willing = Willing::default();
+        let sandbox: &dyn Sandbox = &willing;
+        let mut image = finished();
+        let ran = sandbox
+            .caches(&mut image, Some(1_796_774_400))
+            .expect("ran");
+        assert_eq!(ran, Cache::ALL);
+        let words = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(
+            willing.ran.into_inner().expect("nothing else holds it"),
+            [(
+                Holder::CacheBuilders,
+                vec![
+                    words("/usr/sbin/ldconfig -X"),
+                    words("/usr/bin/fc-cache --system-only --really-force"),
+                    words(
+                        "/usr/bin/gtk4-update-icon-cache --force --quiet /usr/share/icons/Adwaita"
+                    ),
+                    words(
+                        "/usr/bin/gtk4-update-icon-cache --force --quiet /usr/share/icons/hicolor"
+                    ),
+                    words(
+                        "/usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas \
+                         /usr/share/glib-2.0/schemas"
+                    ),
+                    words(
+                        "/usr/lib/x86_64-linux-gnu/glib-2.0/gio-querymodules \
+                         /usr/lib/x86_64-linux-gnu/gio/modules"
+                    ),
+                    words("/usr/bin/update-mime-database /usr/share/mime"),
+                    words(
+                        "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders \
+                         --update-cache"
+                    ),
+                ],
+                BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())]),
+            )]
+        );
+        // Their grant's programs see the tree at the times it ships with;
+        // no other grant's do.
+        let grant = Grant {
+            holder: Holder::CacheBuilders,
+            commands: Vec::new(),
+            variables: BTreeMap::new(),
+        };
+        assert!(grant.at_shipped_times());
+        assert_eq!(
+            grant.to_string(),
+            "the cache builders' grant (CONTRIBUTING §15.18)"
+        );
+        assert!(!Grant::build_facility(Vec::new(), &BTreeMap::new()).at_shipped_times());
+    }
+
+    /// Verifies: the set is closed at exactly the seven programs the owner
+    /// granted, each by its path in the image, never from a `PATH`.
+    /// Technique: specification-based, the whole set. Oracle: Q-664 and
+    /// D-20261224-1427, the seven by name -- `gtk-update-icon-cache` as
+    /// GTK 4 names it.
+    #[test]
+    fn the_cache_builders_are_exactly_the_seven_the_owner_granted() {
+        let names: Vec<&str> = Cache::ALL
+            .iter()
+            .map(|cache| {
+                let program = cache.program();
+                assert!(program.starts_with('/'), "{program} by no path");
+                program.rsplit('/').next().unwrap_or(program)
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "ldconfig",
+                "fc-cache",
+                "gtk4-update-icon-cache",
+                "glib-compile-schemas",
+                "gio-querymodules",
+                "update-mime-database",
+                "gdk-pixbuf-query-loaders",
+            ]
+        );
+    }
+
+    /// Verifies: a builder runs only where the image holds both its
+    /// program and what it builds from, and an image that holds none runs
+    /// nothing at all. Technique: decision table, program and source each
+    /// there or not. Oracle: Q-664's scope, "only where the image holds its
+    /// program's package and data".
+    #[test]
+    fn a_cache_builder_runs_only_where_the_image_holds_its_program_and_its_source() {
+        let willing = Willing::default();
+        let sandbox: &dyn Sandbox = &willing;
+        assert_eq!(
+            sandbox
+                .caches(&mut Rootfs::new(), None)
+                .expect("nothing to run"),
+            []
+        );
+        assert!(
+            willing
+                .ran
+                .lock()
+                .expect("nothing else holds it")
+                .is_empty()
+        );
+        let mut image = Rootfs::new();
+        // fontconfig's program without fonts; fonts without update-mime-database's
+        // program; the linker's program and its configuration.
+        image
+            .write(Cache::Fonts.program(), b"a program", 0o755)
+            .expect("written");
+        image
+            .write("/usr/share/mime/packages/a.xml", b"<a/>", 0o644)
+            .expect("written");
+        image
+            .write(Cache::Libraries.program(), b"a program", 0o755)
+            .expect("written");
+        image
+            .write(Cache::Libraries.source(), b"", 0o644)
+            .expect("written");
+        assert!(!Cache::Fonts.runs_in(&image));
+        assert!(!Cache::MimeTypes.runs_in(&image));
+        assert_eq!(
+            sandbox.caches(&mut image, None).expect("ran"),
+            [Cache::Libraries]
+        );
+        let ran = willing.ran.into_inner().expect("nothing else holds it");
+        assert_eq!(ran.len(), 1);
+        assert_eq!(ran[0].1, [["/usr/sbin/ldconfig", "-X"]]);
+        assert!(ran[0].2.is_empty(), "no moment, none given: {:?}", ran[0].2);
+    }
+
+    /// Verifies: each builder declares the paths it writes, and no other --
+    /// the compared tree's allowance. Technique: equivalence classes and
+    /// boundaries per builder: the cache, a path beside it, a path below
+    /// the source, another theme's directory. Oracle: each program's
+    /// output as Debian's triggers name it.
+    #[test]
+    fn each_cache_builder_declares_the_paths_it_writes_and_no_other() {
+        let table: [(Cache, &[&str], &[&str]); 7] = [
+            (
+                Cache::Libraries,
+                &["etc/ld.so.cache", "var/cache/ldconfig/aux-cache"],
+                &[
+                    "etc/ld.so.conf",
+                    "usr/lib/x86_64-linux-gnu/libz.so.1",
+                    "var/cache/ldconfig/other",
+                ],
+            ),
+            (
+                Cache::Fonts,
+                &[
+                    "var/cache/fontconfig/abc-le64.cache-9",
+                    "var/cache/fontconfig/CACHEDIR.TAG",
+                ],
+                &[
+                    "var/cache/fontconfig",
+                    "usr/share/fonts/a.ttf",
+                    "etc/fonts/fonts.conf",
+                ],
+            ),
+            (
+                Cache::Icons,
+                &[
+                    "usr/share/icons/hicolor/icon-theme.cache",
+                    "usr/share/icons/Adwaita/icon-theme.cache",
+                ],
+                &[
+                    "usr/share/icons/icon-theme.cache",
+                    "usr/share/icons/hicolor/index.theme",
+                    "usr/share/icons/hicolor/48x48/icon-theme.cache",
+                ],
+            ),
+            (
+                Cache::Schemas,
+                &["usr/share/glib-2.0/schemas/gschemas.compiled"],
+                &["usr/share/glib-2.0/schemas/a.gschema.xml"],
+            ),
+            (
+                Cache::GioModules,
+                &["usr/lib/x86_64-linux-gnu/gio/modules/giomodule.cache"],
+                &["usr/lib/x86_64-linux-gnu/gio/modules/libdconfsettings.so"],
+            ),
+            (
+                Cache::MimeTypes,
+                &["usr/share/mime/mime.cache", "usr/share/mime/text/plain.xml"],
+                &[
+                    "usr/share/mime/packages/freedesktop.org.xml",
+                    "usr/share/mimeinfo",
+                ],
+            ),
+            (
+                Cache::PixbufLoaders,
+                &["usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders.cache"],
+                &["usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so"],
+            ),
+        ];
+        for (cache, written, not) in table {
+            for path in written {
+                assert!(cache.writes(path), "{cache:?} writes {path}");
+            }
+            for path in not {
+                assert!(!cache.writes(path), "{cache:?} does not write {path}");
+            }
+        }
+    }
+
+    /// Verifies: the tree is compared before and after -- what the
+    /// builders wrote where they declare it is kept; a path none of them
+    /// declares stops the
+    /// build, named. Technique: error guessing, a builder writing beside
+    /// its cache. Oracle: CONTRIBUTING §15.18, "a change outside the
+    /// caches' declared paths stops the build, naming it".
+    #[test]
+    fn what_the_cache_builders_change_is_held_to_what_they_declare() {
+        let declared = Building {
+            paths: vec![
+                "/etc/ld.so.cache",
+                LIBRARIES_AUXILIARY,
+                "/var/cache/fontconfig/abc-le64.cache-9",
+                "/usr/share/icons/hicolor/icon-theme.cache",
+            ],
+            under: Mutex::new(None),
+        };
+        let sandbox: &dyn Sandbox = &declared;
+        let mut image = finished();
+        sandbox.caches(&mut image, None).expect("held");
+        assert_eq!(
+            *declared.under.lock().expect("nothing else holds it"),
+            Some((Holder::CacheBuilders, true))
+        );
+        assert!(image.exists("/etc/ld.so.cache"));
+        assert!(image.exists("/var/cache/fontconfig/abc-le64.cache-9"));
+        assert!(
+            image.exists(LIBRARIES_AUXILIARY),
+            "the auxiliary cache is the caller's to take out"
+        );
+
+        let beside = Building {
+            paths: vec!["/usr/share/icons/hicolor/icon-theme.cache", "/etc/passwd"],
+            under: Mutex::new(None),
+        };
+        let sandbox: &dyn Sandbox = &beside;
+        let Err(Refusal(why)) = sandbox.caches(&mut finished(), None) else {
+            panic!("a builder wrote /etc/passwd and the build went on");
+        };
+        assert!(
+            why.starts_with(
+                "the image's cache builders changed /etc/passwd, which none of those \
+                 that ran declares it writes (/usr/sbin/ldconfig, "
+            ),
+            "{why}"
+        );
+        assert!(
+            why.ends_with("the cache builders' grant (CONTRIBUTING §15.18)"),
+            "{why}"
+        );
+
+        // A builder the image does not hold declares nothing: fontconfig's
+        // cache written where fontconfig did not run stops the build too.
+        let mut image = finished();
+        image.remove(Cache::Fonts.program()).expect("taken out");
+        let fonts = Building {
+            paths: vec!["/var/cache/fontconfig/abc-le64.cache-9"],
+            under: Mutex::new(None),
+        };
+        let sandbox: &dyn Sandbox = &fonts;
+        assert!(sandbox.caches(&mut image, None).is_err());
+    }
+
+    /// Verifies: a sandbox that refuses refuses the builders too, and the
+    /// image stays as it was. Technique: error guessing.
+    #[test]
+    fn a_sandbox_that_refuses_the_cache_builders_says_so() {
+        let sandbox: &dyn Sandbox = &Refusing;
+        let mut image = finished();
+        let before = image.len();
+        assert!(sandbox.caches(&mut image, None).is_err());
+        assert_eq!(image.len(), before);
     }
 }

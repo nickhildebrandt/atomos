@@ -11,6 +11,7 @@ pub(crate) mod atomos_test;
 pub(crate) mod bluetooth;
 pub(crate) mod booted;
 pub(crate) mod building;
+pub(crate) mod caches;
 pub(crate) mod desktop;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;

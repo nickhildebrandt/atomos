@@ -215,6 +215,7 @@ fn every_stage_is_known_before_the_first_begins() {
             "Fetch rescue shell (busybox-static)",
             "install something",
             "Extract kernel for boot image",
+            "Build the image's caches",
             "Audit root filesystem for shipping",
             "Record installed packages",
             "Remove package tooling",
@@ -222,8 +223,9 @@ fn every_stage_is_known_before_the_first_begins() {
             "Assemble initramfs and unified kernel image",
             "Write unified kernel image",
         ],
-        "the UKI written, of a virtual machine too, whose disk is the installer's (decision \
-         0141); and no build fits a test image out (Q-185)"
+        "the image's caches built last, for a plan that installs (CONTRIBUTING §15.18); the \
+         UKI written, of a virtual machine too, whose disk is the installer's (decision 0141); \
+         and no build fits a test image out (Q-185)"
     );
     assert_eq!(prepared.plan().len(), 1);
     // What each is, for the timeline that times a build by phase (roadmap
@@ -241,6 +243,7 @@ fn every_stage_is_known_before_the_first_begins() {
             ("fetch", None),
             ("fetch", None),
             ("step", Some(module)),
+            ("assemble", None),
             ("assemble", None),
             ("assemble", None),
             ("assemble", None),

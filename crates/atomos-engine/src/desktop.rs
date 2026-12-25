@@ -9,9 +9,10 @@
 //! entry, its icons, its message catalogues, its compiled settings schema
 //! and its D-Bus activation file -- and the index GIO finds an app for a
 //! type by, `/usr/share/applications/mimeinfo.cache`, written over every
-//! entry the image has once the desktop is laid; and, before it is laid, the
-//! `hicolor` theme's icon cache taken away, which Debian's trigger wrote
-//! without the desktop's icons and which would hide them from GTK.
+//! entry the image has once the desktop is laid. The icon themes' caches,
+//! which would name the desktop's icons only once they are laid, are the
+//! image's cache builders', run last over the finished tree (CONTRIBUTING
+//! §15.18).
 //!
 //! The desktop is atomos's own, as its programs and its manual are, and
 //! reaches an image as they do: the release step builds it into a directory
@@ -248,9 +249,6 @@ pub(crate) fn written(
         (None, None) => return Ok(()),
         (carried, _) => return Err(Error::Desktop(carried.is_some())),
     };
-    rootfs
-        .remove(&format!("/{ICON_CACHE}"))
-        .map_err(|error| Error::DesktopLaid(Box::new(error)))?;
     let compositor = under(atomos_programs::COMPOSITOR.path);
     for (file, contents) in desktop
         .files
@@ -280,17 +278,6 @@ pub(crate) fn written(
         .write(&format!("/{MIME_CACHE}"), &cache, 0o644)
         .map_err(|error| Error::DesktopLaid(Box::new(error)))
 }
-
-/// The `hicolor` theme's cache of its icons, which Debian's trigger writes
-/// with `gtk-update-icon-cache` as the packages are installed -- before the
-/// desktop's own icons are laid into the theme, so that it names none of
-/// them. GTK takes a theme's cache in place of its directories wherever the
-/// cache is no older than the theme's directory, and in the image every
-/// file has the same time: a cache left there hides every icon the desktop
-/// lays, an app's own symbolic icons drawn as GTK's missing image. Taken
-/// away as the desktop is laid, GTK reads the theme's directories, as it
-/// does for a theme with no cache.
-pub(crate) const ICON_CACHE: &str = "usr/share/icons/hicolor/icon-theme.cache";
 
 /// Where GIO looks up which apps open a type: the index of the entries'
 /// `MimeType` keys that `update-desktop-database` writes beside them
@@ -422,8 +409,7 @@ pub(crate) mod tests {
     use atomos_programs::{ARCHIVE_MANAGER, CALCULATOR, CLOCKS, Datum, Program, Role, TEXT_EDITOR};
 
     use super::{
-        Desktop, ICON_CACHE, MIME_CACHE, Placed, Unread, consoles_written, mime_types, needed,
-        placed, written,
+        Desktop, MIME_CACHE, Placed, Unread, consoles_written, mime_types, needed, placed, written,
     };
     use crate::build::Error;
 
@@ -704,9 +690,6 @@ pub(crate) mod tests {
                 "/usr/share/applications/mimeapps.list",
                 "[Default Applications]\ntext/html=chromium.desktop\n",
             ),
-            // The theme's cache as Debian's trigger left it, naming none
-            // of the desktop's icons.
-            ("/usr/share/icons/hicolor/icon-theme.cache", "cache"),
         ] {
             rootfs
                 .write(path, contents.as_bytes(), 0o644)
@@ -725,9 +708,9 @@ pub(crate) mod tests {
                    x-scheme-handler/https=chromium.desktop;\n"[..]
             )
         );
-        // The theme's cache is gone, and its icons with the desktop's are
-        // read from the theme's directories.
-        assert!(!rootfs.exists(&format!("/{ICON_CACHE}")));
+        // The desktop's icons are laid into the theme, whose cache the
+        // image's cache builders write last, over the finished tree
+        // (CONTRIBUTING §15.18).
         assert!(
             rootfs
                 .entries()
@@ -747,8 +730,8 @@ pub(crate) mod tests {
         let refused = written(&config, &mut rootfs, Some(&desktop)).expect_err("occupied");
         assert!(matches!(refused, Error::DesktopLaid(_)), "{refused:?}");
 
-        // Where the theme's cache would be is under a file: said, and
-        // nothing of the desktop laid.
+        // Where the desktop's icons go is under a file: said, and the index
+        // of the apps' types not written.
         let mut rootfs = Rootfs::new();
         rootfs
             .write("/usr/share/icons", b"no directory", 0o644)
@@ -798,15 +781,8 @@ pub(crate) mod tests {
             )
             .expect("assembles")
         };
-        // The theme's cache as Debian's trigger left it: taken away on a
-        // kiosk too, as on every image that shows the desktop, so that an
-        // icon laid into the theme later is never hidden behind it.
         let mut rootfs = Rootfs::new();
-        rootfs
-            .write(&format!("/{ICON_CACHE}"), b"cache", 0o644)
-            .expect("written");
         written(&kiosk("graphical"), &mut rootfs, Some(&desktop)).expect("written");
-        assert!(!rootfs.exists(&format!("/{ICON_CACHE}")));
         let laid: Vec<&String> = rootfs
             .entries()
             .iter()

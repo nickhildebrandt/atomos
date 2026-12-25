@@ -426,7 +426,12 @@ fn takes_updates(source: &Path) -> bool {
 /// 0141): the one raw image every hypervisor imports, `image.img`
 /// ([`its_raw_disk`]), which a test of it starts from beneath an overlay of
 /// its own ([`started_from`]) -- never read into memory, a disk of
-/// gibibytes.
+/// gibibytes. Says, for the record, how long the build took to build the
+/// image's caches (measurement 0082).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
     let out = answering(build, typed)
         .output()
@@ -437,6 +442,12 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(out.status.success(), "the build failed:\n{said}");
+    for stage in said
+        .lines()
+        .filter(|line| line.contains("Build the image's caches"))
+    {
+        println!("{}", stage.trim());
+    }
 
     // The UKI, which a build writes of every target.
     let bytes = std::fs::read(output(at, "efi")).expect("the image is where it was asked to be");

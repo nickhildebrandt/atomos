@@ -113,7 +113,33 @@ const STAGED: &str = "staged";
 /// Present when the tree is brought up to date rather than written whole:
 /// what was staged for it, and what goes.
 const SYNC: &str = "sync";
+/// The times the programs see the tree at, written for every run
+/// ([`Times::word`]): at the times it ships with
+/// ([`atomos_modulekit::sandbox::Grant::at_shipped_times`]) every path's
+/// time is set to 0 before they run.
+const TIMES: &str = "times";
 const MANIFEST: &str = "manifest";
+
+/// The times the programs see the tree at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Times {
+    /// When its files were laid out: what every grant but one sees.
+    Laid,
+    /// As the image ships, every path's time 0: the cache builders'
+    /// (§15.18).
+    Shipped,
+}
+
+impl Times {
+    /// The word the outer half writes for the inner to read.
+    fn word(self) -> &'static [u8] {
+        match self {
+            Self::Laid => b"laid",
+            Self::Shipped => b"shipped",
+        }
+    }
+}
+
 const RESULT: &str = "result";
 const STATUS: &str = "status";
 const READY: &str = "ready";
@@ -1024,6 +1050,17 @@ impl Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
+        self.run_at(image, commands, environment, Times::Laid)
+    }
+
+    /// [`Sandbox::run`], the programs seeing the tree at `times`.
+    fn run_at(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+        times: Times,
+    ) -> Result<(), Error> {
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
         subordinate::ready().map_err(Error::Unready)?;
@@ -1059,6 +1096,7 @@ impl Sandbox {
             materialise(image, &root.join(BASE)).map_err(at)?
         };
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
+        std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
         let packages = self.packages();
         std::fs::create_dir_all(&packages).map_err(at)?;
         // The person building's alone, as the sandbox's own directory is: what
@@ -1623,6 +1661,12 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
             take_ownership(&base, &manifest).map_err(at)?;
         }
         Err(error) => return Err(at(error)),
+    }
+    // The cache builders' run: the tree at the times it ships with, before
+    // the layer below is fingerprinted, so that the programs see what a
+    // reader of the image will (§15.18).
+    if std::fs::read(work.join(TIMES)).map_err(at)? == Times::Shipped.word() {
+        tree::at_shipped_times(&base).map_err(at)?;
     }
     // The layer below, as it is before the programs run: theirs is the one
     // above, and this one is asked again once they are done (M15.6).
@@ -2608,7 +2652,12 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             "with the environment {environment:?}, on {} paths",
             image.len()
         );
-        let ran = Self::run(self, image, commands, environment)
+        let times = if grant.at_shipped_times() {
+            Times::Shipped
+        } else {
+            Times::Laid
+        };
+        let ran = Self::run_at(self, image, commands, environment, times)
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         tracing::debug!(
             "the sandbox {} in {:.1?}",
