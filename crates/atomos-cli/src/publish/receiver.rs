@@ -200,7 +200,7 @@ mod tests {
             b"atomos-update\n"
         }
 
-        fn part(&self, _: Part) -> std::io::Result<Box<dyn std::io::Read>> {
+        fn part(&self, _: Part, _: u64) -> std::io::Result<Box<dyn std::io::Read>> {
             Ok(Box::new(std::io::empty()))
         }
 
