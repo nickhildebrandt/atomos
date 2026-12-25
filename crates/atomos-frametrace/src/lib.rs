@@ -36,10 +36,14 @@
 //! [`latency`] measures input to latch. [`batch`] judges the runs of an
 //! animation together, twenty in the desktop's suites. Every measure is
 //! said in the statistics of `atomos_statistics` (decision 0343): its
-//! percentiles by one definition, and the latency a gate holds to a budget
-//! with the confidence sequence that says whether it decides it.
-//! [`compositor`] holds the compositor's own frame records, as
+//! percentiles by one definition, and the latency and an app's start a
+//! gate holds to a bound with the confidence sequence that says whether it
+//! decides it. [`compositor`] holds the compositor's own frame records, as
 //! `atomos-compositor-interface` reads them, to the kernel's trace.
+//! [`suites`] holds the gates of the desktop's QEMU suites that count no
+//! frames -- an app's start, a cycle of crashes -- with the noise model
+//! they share: the host-load guard by which a run on a loaded host is
+//! repeated and never judged.
 //!
 //! ## The noise model
 //!
@@ -83,5 +87,6 @@ pub mod line;
 pub mod marker;
 pub mod run;
 pub mod scene;
+pub mod suites;
 pub mod trace;
 pub mod tracefs;
