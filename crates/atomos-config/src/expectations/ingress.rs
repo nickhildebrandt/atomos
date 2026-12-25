@@ -97,10 +97,10 @@
 //! the image's under `/etc` -- for systemd's units and for udev's rules
 //! alike -- and would break nothing.
 
-use atomos_ingress::program::{PROGRAM, RULES, instance, upholding};
-use atomos_ingress::xdp::layout::{LINKS, PINS};
-use atomos_ingress::xdp::leases;
-use atomos_ingress::xdp::{Attachment, Protection};
+use atomos_ingress_definition::attachment::{Attachment, Protection};
+use atomos_ingress_definition::layout::{LINKS, PINS};
+use atomos_ingress_definition::leases;
+use atomos_ingress_definition::units::{PROGRAM, RULES, instance, upholding};
 
 use super::networks::{kea_configuration, kea_interfaces, kea_unit};
 use super::{Breaker, Check, Expectation, Flood, Level, Origin, quoted};
@@ -125,7 +125,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if attachments.is_empty() {
         return Vec::new();
     }
-    let object = atomos_ingress::xdp::layout::OBJECT;
+    let object = atomos_ingress_definition::layout::OBJECT;
     let mut out = vec![
         Expectation {
             id: "ingress:verdicts".to_owned(),

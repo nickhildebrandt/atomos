@@ -8,7 +8,7 @@
 
 mod common;
 
-use atomos_ingress::xdp::layout::OBJECT;
+use atomos_ingress_definition::layout::OBJECT;
 use atomos_modules::ingress::VLAN_OFFLOADS;
 
 use common::files::text;
@@ -158,6 +158,77 @@ fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket()
     assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-ingress.service"));
 }
 
+/// [`PROJECT`]'s router bound to its machine: `lan` on the card in the
+/// PCI slot `0000:00:03.0`.
+fn router_on_its_card() -> atomos_config::schema::Config {
+    let mut config = on(PROJECT, ROUTER);
+    config
+        .bind(atomos_config::machine::Machine {
+            hostname: "gw".to_owned(),
+            profiles: Vec::new(),
+            bound: vec!["lan".to_owned()],
+            tagged: vec!["lan".to_owned()],
+            bonds: Vec::new(),
+            sockets: vec![("lan".to_owned(), "pci-0000:00:03.0".to_owned())],
+        })
+        .expect("bound");
+    config
+}
+
+/// Verifies: REQ-FIREWALL-214. Technique: decision table. Oracle: the
+/// units as the build writes them, against systemd.exec(5)'s
+/// `RestrictAddressFamilies=` and `CapabilityBoundingSet=`.
+#[test]
+fn a_network_the_machine_s_binding_gives_a_card_waits_for_it_with_no_capability() {
+    let image = build_config(&router_on_its_card(), &Nothing);
+    let lan = text(&image, &attaching("lan"));
+    assert_eq!(
+        values(&lan, "ExecStart"),
+        [
+            "/usr/lib/atomos/atomos-ingress attach 1:lan/10+pci-0000:00:03.0=early,dhcp,storm@192.168.10.0"
+        ]
+    );
+    // The attaching unit: the two capabilities and no socket, after the
+    // wait, which it wants.
+    assert_eq!(values(&lan, "RestrictAddressFamilies"), ["none"]);
+    assert_eq!(values(&lan, "Wants"), ["atomos-ingress-cards@lan.service"]);
+    assert!(
+        values(&lan, "After")
+            .iter()
+            .any(|after| after.ends_with(" atomos-ingress-cards@lan.service")),
+        "{lan}"
+    );
+    // The wait: netlink alone, and no capability at all.
+    let cards = text(
+        &image,
+        "/etc/systemd/system/atomos-ingress-cards@lan.service",
+    );
+    assert_eq!(
+        values(&cards, "ExecStart"),
+        [
+            "/usr/lib/atomos/atomos-ingress join 1:lan/10+pci-0000:00:03.0=early,dhcp,storm@192.168.10.0"
+        ]
+    );
+    assert_eq!(values(&cards, "RestrictAddressFamilies"), ["AF_NETLINK"]);
+    assert_eq!(values(&cards, "CapabilityBoundingSet"), [""]);
+    // Restarted with the network's unit -- a card plugged in again, a
+    // claim's breaker -- so that the attach after it waits for the bond
+    // again: a `Wants=` of a oneshot that stays active runs nothing.
+    assert_eq!(values(&cards, "PartOf"), ["atomos-ingress@lan.service"]);
+    assert!(
+        values(&cards, "AmbientCapabilities")
+            .iter()
+            .all(String::is_empty),
+        "{cards}"
+    );
+    // A network the binding gives no card: no wait.
+    assert!(!image.exists("/etc/systemd/system/atomos-ingress-cards@servers.service"));
+    assert_eq!(
+        values(&text(&image, &attaching("servers")), "Wants"),
+        Vec::<String>::new()
+    );
+}
+
 #[test]
 fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
     let client = build_config(
@@ -181,7 +252,7 @@ fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
 /// The object Debian's clang makes of the sources laid in `directory`, by
 /// the module's own command, its directory moved there.
 fn compiled(directory: &std::path::Path) -> Vec<u8> {
-    for (name, bytes) in atomos_ingress::xdp::layout::SOURCES {
+    for (name, bytes) in atomos_ingress_definition::layout::SOURCES {
         std::fs::write(directory.join(name), bytes).expect("a source");
     }
     let mut command = atomos_modules::ingress::commands().remove(0);
@@ -266,9 +337,10 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     // (`hardening:confined/<unit>`), asked of the units as the build writes
     // them.
     use atomos_config::expectations::{
-        INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+        INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
     };
-    let image = build_config(&on(PROJECT, ROUTER), &Nothing);
+    // Bound, so that a network has its wait for its bond's cards.
+    let image = build_config(&router_on_its_card(), &Nothing);
     let temporary = scratch("atomos-ingress-unit-");
     let root = temporary.path();
     laid_out(
@@ -282,6 +354,7 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     for (unit, ceiling) in [
         ("atomos-ingress.service", INGRESS_EXPOSURE),
         ("atomos-ingress@lan.service", INGRESS_ATTACH_EXPOSURE),
+        ("atomos-ingress-cards@lan.service", INGRESS_CARDS_EXPOSURE),
         ("atomos-ingress-clients.service", INGRESS_CLIENTS_EXPOSURE),
     ] {
         let out = atomos_testkit::run::command("systemd-analyze")

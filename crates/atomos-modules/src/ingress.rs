@@ -15,7 +15,7 @@
 //! What the build writes for it:
 //!
 //! - **The object**, `/usr/lib/atomos/xdp/ingress.o`: the program's C
-//!   sources, which `atomos-ingress` carries, compiled by Debian's `clang-19`
+//!   sources, which `atomos-ingress-definition` carries, compiled by Debian's `clang-19`
 //!   in the build facility ([decision 0056]) -- an environment of its own
 //!   that never becomes the image, every package of it named by version and
 //!   checksum in the result's key. One command, no shell, no header of the
@@ -86,12 +86,13 @@ use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
-use atomos_ingress::assessment::UNIT as ASSESSMENT;
-use atomos_ingress::program::{ACCOUNT, CLIENTS, PROGRAM, UNIT, device, instance};
-use atomos_ingress::xdp::layout::{
+use atomos_ingress_definition::attachment::{Attachment, Protection};
+use atomos_ingress_definition::layout::{
     COMPILER_ARGUMENTS, OBJECT, OBJECT_SHA256, PINS, SOURCE, SOURCES,
 };
-use atomos_ingress::xdp::{Attachment, Protection};
+use atomos_ingress_definition::units::{
+    ACCOUNT, ASSESSMENT, CLIENTS, PROGRAM, UNIT, cards, device, instance,
+};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::{Facility, Made, Package};
@@ -131,7 +132,7 @@ ReceiveVLANCTAGHardwareAcceleration=false
 /// network's Kea, bound to the unit, started again on it. On a bond, a card
 /// of it plugged in again restarts every network on the bond, which the
 /// program judges on its cards.
-pub const FOLLOWING: &str = atomos_ingress::program::RULES;
+pub const FOLLOWING: &str = atomos_ingress_definition::units::RULES;
 
 /// How long the clients' teller may go without a sign of life before
 /// systemd takes it for hung: it says one at least every half of it.
@@ -248,7 +249,7 @@ impl Module for Ingress {
         Ok(vec![step])
     }
 
-    /// The step, its object held to the digest `atomos-ingress` pins.
+    /// The step, its object held to the digest `atomos-ingress-definition` pins.
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         Self::laid(step, build, OBJECT_SHA256)
     }
@@ -349,9 +350,10 @@ fn held_to(object: &[u8], pinned: &str) -> Result<(), Error> {
         return Ok(());
     }
     Err(unsupported(format!(
-        "the compiled XDP object has the SHA-256 {digest}, where atomos-ingress pins {pinned}: \
-         the sources or the compiler changed, and the object is laid only once its digest is \
-         reviewed and pinned anew in atomos-ingress's xdp/layout.rs (decision 0086)"
+        "the compiled XDP object has the SHA-256 {digest}, where atomos-ingress-definition pins \
+         {pinned}: the sources or the compiler changed, and the object is laid only once its \
+         digest is reviewed and pinned anew in atomos-ingress-definition's src/layout.rs \
+         (decision 0086)"
     )))
 }
 
@@ -364,13 +366,16 @@ fn attachments_of(step: &Step) -> Result<Vec<Attachment>, Error> {
     };
     said.split(' ')
         .map(|word| {
-            atomos_ingress::xdp::read(word).map_err(|error| unsupported(atomos_error::said(&error)))
+            atomos_ingress_definition::attachment::read(word)
+                .map_err(|error| unsupported(atomos_error::said(&error)))
         })
         .collect()
 }
 
 /// The units of `attachments`: the one that loads the program, one for
-/// each network that attaches it, the one that assesses the boot, and --
+/// each network that attaches it, one for each network the machine's
+/// binding gives a card that waits for its bond's cards before, the one
+/// that assesses the boot, and --
 /// where DHCP is limited -- the one that tells it the clients that hold a
 /// lease.
 #[must_use]
@@ -388,6 +393,12 @@ pub fn units(attachments: &[Attachment]) -> Vec<Service> {
     }
     let mut out = vec![loader(wanted)];
     out.extend(attachments.iter().map(attaching));
+    out.extend(
+        attachments
+            .iter()
+            .filter(|attachment| !attachment.sockets.is_empty())
+            .map(joining),
+    );
     out.push(assessing(attachments));
     if !served.is_empty() {
         out.push(clients(&served));
@@ -443,23 +454,32 @@ fn loader(wanted: Vec<String>) -> Service {
 /// network's interface is there -- bound to its device, stopped whenever
 /// it goes; its statement in a runtime directory of its own, which systemd
 /// takes away with the unit. Stopped and started again with the program's
-/// loader.
+/// loader. Where the machine's binding gives the network a card, it wants
+/// and comes after the network's wait for its bond's cards ([`joining`]),
+/// which holds no capability; it waits for nothing itself, and has no
+/// address family: its links are the `bpf` call's.
 fn attaching(attachment: &Attachment) -> Service {
     let said = attachment.to_string();
     let interface = &attachment.interface;
     let name = instance(interface);
+    let joined: Vec<String> = if attachment.sockets.is_empty() {
+        Vec::new()
+    } else {
+        vec![cards(interface)]
+    };
     Service {
         stop_after: vec![vec![PROGRAM.to_owned(), "detach".to_owned(), said.clone()]],
         directories: systemd::Directories {
             runtime: vec![format!(
                 "{}/{interface}",
-                atomos_ingress::protected::DIRECTORY.trim_start_matches("/run/")
+                atomos_ingress_definition::protected::DIRECTORY.trim_start_matches("/run/")
             )],
             ..systemd::Directories::default()
         },
         requires: vec![UNIT.to_owned()],
+        wants: joined.clone(),
         bound_to: vec![device(interface)],
-        after: vec![UNIT.to_owned(), device(interface)],
+        after: [vec![UNIT.to_owned(), device(interface)], joined].concat(),
         part_of: vec![UNIT.to_owned()],
         ..privileged(
             name.trim_end_matches(".service"),
@@ -467,6 +487,45 @@ fn attaching(attachment: &Attachment) -> Service {
             &[PROGRAM, "attach", &said],
             Network::Interfaces,
         )
+    }
+}
+
+/// The unit that waits for the cards of the bond the network of
+/// `attachment` is on (`atomos-ingress join`), before the network's unit
+/// attaches the program: a oneshot that stays active once it has exited, as
+/// the account that owns the pins, with no capability at all, in the
+/// machine's network namespace with netlink alone -- the kernel's
+/// announcements of its links and their dumps, which need no capability
+/// (decision 0086, REQ-FIREWALL-214). Bound to the interface's device and
+/// after it, as the network's unit is. A card missing at the wait's end is
+/// said; the wait failing fails this unit alone, and the network's unit,
+/// which only wants it, attaches all the same. Part of the network's unit:
+/// a oneshot that stays active is not run again by a `Wants=`, so the
+/// network's restart -- a card plugged in again ([`following`]), a claim's
+/// breaker or mend -- restarts the wait with it, and the attach, ordered
+/// after it, comes once the bond holds its cards again.
+fn joining(attachment: &Attachment) -> Service {
+    let said = attachment.to_string();
+    let interface = &attachment.interface;
+    let name = cards(interface);
+    Service {
+        kind: Kind::Standing,
+        restart: Restart::Never,
+        user: User::Fixed(ACCOUNT.to_owned()),
+        bound_to: vec![device(interface)],
+        after: vec![device(interface)],
+        part_of: vec![instance(interface)],
+        limits: systemd::Limits {
+            memory: Some("64M".to_owned()),
+            tasks: Some(4),
+            ..systemd::Limits::default()
+        },
+        ..Service::new(
+            name.trim_end_matches(".service"),
+            format!("Wait for the cards of the bond {interface} is on"),
+        )
+        .running(&[PROGRAM, "join", &said])
+        .reaching(Network::Kernel)
     }
 }
 
@@ -702,7 +761,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Mutex, PoisonError};
 
-    use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
+    use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
     use atomos_modulekit::module::{Error, Module};
@@ -908,7 +967,7 @@ mod tests {
     }
 
     /// `step` run with `facility`, a compile held to `pinned`, or to the
-    /// digest `atomos-ingress` pins where that is none: what it came to, and
+    /// digest `atomos-ingress-definition` pins where that is none: what it came to, and
     /// the image.
     fn ran_pinned(
         facility: Option<&Workshop>,
@@ -977,9 +1036,14 @@ mod tests {
              2:voice/30+52:54:00:00:00:07=early\n",
             "\nRequires=atomos-ingress.service\n",
             "\nBindsTo=sys-subsystem-net-devices-voice.device\n",
-            "\nAfter=atomos-ingress.service sys-subsystem-net-devices-voice.device\n",
+            // After the wait for its bond's cards, which a network the
+            // machine's binding gives a card has (REQ-FIREWALL-214).
+            "\nWants=atomos-ingress-cards@voice.service\n",
+            "\nAfter=atomos-ingress.service sys-subsystem-net-devices-voice.device \
+             atomos-ingress-cards@voice.service\n",
             "\nPartOf=atomos-ingress.service\n",
             "\nRuntimeDirectory=atomos-ingress/protected/voice\n",
+            "\nRestrictAddressFamilies=none\n",
         ] {
             assert!(attaching.contains(line), "{line:?} in:\n{attaching}");
         }
@@ -998,7 +1062,7 @@ mod tests {
         // upholds the unit, and no rule runs a start as udev handles it.
         assert!(!rule.contains("NAME==\"lan\""), "{rule}");
         for interface in ["lan", "voice"] {
-            let upholding = text(&atomos_ingress::program::upholding(interface));
+            let upholding = text(&atomos_ingress_definition::units::upholding(interface));
             assert!(
                 upholding.starts_with(
                     "# Written by atomos: the ingress program protects a network whenever its \
@@ -1036,6 +1100,44 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn a_network_s_wait_for_its_bond_s_cards_holds_no_capability() {
+        let workshop = Workshop::default();
+        let (done, image) = ran(
+            Some(&workshop),
+            &step(Some(
+                "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
+                 2:voice/30+52:54:00:00:00:07=early",
+            )),
+        );
+        done.expect("the step runs");
+        let text = |path: &str| {
+            String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
+                .into_owned()
+        };
+        // The wait for the bond's cards: no capability, netlink alone, in
+        // the machine's network namespace, bound to the interface.
+        let joining = text("/etc/systemd/system/atomos-ingress-cards@voice.service");
+        for line in [
+            "\nExecStart=/usr/lib/atomos/atomos-ingress join \
+             2:voice/30+52:54:00:00:00:07=early\n",
+            "\nType=oneshot\n",
+            "\nRemainAfterExit=yes\n",
+            "\nUser=atomos-ingress\n",
+            "\nCapabilityBoundingSet=\n",
+            "\nRestrictAddressFamilies=AF_NETLINK\n",
+            "\nBindsTo=sys-subsystem-net-devices-voice.device\n",
+            "\nAfter=sys-subsystem-net-devices-voice.device\n",
+            // Restarted with the network's unit, which a `Wants=` of a
+            // oneshot that stays active would not do.
+            "\nPartOf=atomos-ingress@voice.service\n",
+        ] {
+            assert!(joining.contains(line), "{line:?} in:\n{joining}");
+        }
+        assert!(!joining.contains("PrivateNetwork=yes"), "{joining}");
+        assert!(!joining.contains("\nSystemCallFilter=bpf\n"), "{joining}");
     }
 
     #[test]
@@ -1192,8 +1294,8 @@ mod tests {
         let said = said(done);
         assert!(
             said.contains(&format!(
-                "the compiled XDP object has the SHA-256 {}, where atomos-ingress pins \
-                 {OBJECT_SHA256}",
+                "the compiled XDP object has the SHA-256 {}, where atomos-ingress-definition \
+                 pins {OBJECT_SHA256}",
                 digest(COMPILED_BYTES)
             )),
             "{said}"

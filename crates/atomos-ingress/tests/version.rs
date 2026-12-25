@@ -33,8 +33,9 @@ fn refuses(words: &[&str]) {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         said.contains(
-            "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
-             `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
+            "atomos-ingress is started by its units as `load`, `unload`, `join <attachment>`, \
+             `attach <attachment>`, `detach <attachment>`, `clients <attachment>...` or \
+             `assess <attachment>...`"
         ),
         "{said}"
     );
@@ -45,6 +46,7 @@ fn the_program_asked_anything_but_its_ways_says_them_and_does_nothing() {
     refuses(&[]);
     refuses(&["census"]);
     refuses(&["attach"]);
+    refuses(&["join"]);
 }
 
 #[test]

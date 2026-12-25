@@ -11,7 +11,7 @@
 //! them -- are no units of the machine's, and are passed over by where they
 //! run ([`super::units::machine_s_unit`]), never by their names.
 
-use atomos_ingress::program::UNIT;
+use atomos_ingress_definition::units::UNIT;
 
 use super::units::{Units, answered};
 use crate::answer::Answer;
