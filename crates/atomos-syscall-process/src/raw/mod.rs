@@ -381,6 +381,10 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // the processor a thread runs on, `sched_getcpu(3)`: the
+            // compositor's frame records' profile (decision 0256's
+            // amendment of 2026-12-25, roadmap M22.401).
+            "sched_getcpu",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

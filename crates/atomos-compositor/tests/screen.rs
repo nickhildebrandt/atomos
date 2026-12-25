@@ -61,15 +61,32 @@ struct Flipping {
     inner: Headless,
     busy: bool,
     flips: Vec<Flip>,
+    /// How often the session read the screen's clock.
+    clock_reads: std::cell::Cell<u64>,
 }
+
+/// The DRM card the test screen's GPU is said to be: the first card,
+/// whose clock the frame records read where its driver says one.
+const CARD: atomos_compositor::logind::DeviceNumber = atomos_compositor::logind::DeviceNumber {
+    major: 226,
+    minor: 0,
+};
 
 impl Screen for Flipping {
     fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.clock_reads.set(self.clock_reads.get() + 1);
         self.inner.now_us()
     }
 
     fn heads(&self) -> Vec<Head> {
-        self.inner.heads()
+        self.inner
+            .heads()
+            .into_iter()
+            .map(|head| Head {
+                device: Some(CARD),
+                ..head
+            })
+            .collect()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
@@ -267,6 +284,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         inner: headless(),
         busy: false,
         flips: Vec::new(),
+        clock_reads: std::cell::Cell::new(0),
     };
     let mut session = Session::new(screen, us(), None).expect("a session");
     // The first frame: the desktop starts damaged, the background to draw.
@@ -328,6 +346,7 @@ fn flipping_on_a_stepped_clock() -> (World<Flipping>, Window, Stepped) {
         .expect("a headless screen"),
         busy: false,
         flips: Vec::new(),
+        clock_reads: std::cell::Cell::new(0),
     };
     let session = Session::new(screen, us(), None).expect("a session");
     let mut world = World::serving_stepped(session, clock.clone());
@@ -340,11 +359,21 @@ fn flipping_on_a_stepped_clock() -> (World<Flipping>, Window, Stepped) {
 
 /// The frame waiting for its flip shown now, on `clock`.
 fn flipped_now(world: &mut World<Flipping>, clock: &Stepped) {
+    flipped_now_at(world, clock, (1, Drawing::Unknown));
+}
+
+/// The frame waiting for its flip shown now, on `clock`, at the blank the
+/// output's counter numbers `sequence`, its fences saying `drawing`.
+fn flipped_now_at(
+    world: &mut World<Flipping>,
+    clock: &Stepped,
+    (sequence, drawing): (u64, Drawing),
+) {
     let shown = clock.now();
     world.session.screen().flips.push(Flip {
         time_us: shown,
-        sequence: 1,
-        drawing: Drawing::Unknown,
+        sequence,
+        drawing,
     });
     world.session.flipped(shown).expect("the flip read");
 }
@@ -357,7 +386,21 @@ fn frame_flipped(
     window: &Window,
     clock: &Stepped,
     pixel: u32,
+    times: (i64, i64),
+) {
+    frame_flipped_at(world, window, clock, pixel, times, (1, None));
+}
+
+/// [`frame_flipped`], its flip at the blank numbered `sequence`, its
+/// fences saying the GPU finished it `fenced_us` after it was drawn where
+/// they say.
+fn frame_flipped_at(
+    world: &mut World<Flipping>,
+    window: &Window,
+    clock: &Stepped,
+    pixel: u32,
     (idle_us, late_us): (i64, i64),
+    (sequence, fenced_us): (u64, Option<i64>),
 ) {
     clock.advance(idle_us);
     let buffer = world.buffer(8, 8, pixel);
@@ -369,8 +412,12 @@ fn frame_flipped(
         |session| session.statistics().drawn() > drawn,
         "a frame drawn",
     );
+    let drawn_us = clock.now();
     clock.advance(late_us);
-    flipped_now(world, clock);
+    let drawing = fenced_us.map_or(Drawing::Unknown, |fenced_us| {
+        Drawing::Finished(drawn_us + fenced_us)
+    });
+    flipped_now_at(world, clock, (sequence, drawing));
 }
 
 /// A refresh of the tests' 60 Hz screen, in microseconds.
@@ -405,6 +452,247 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
         "{}",
         statistics.said()
     );
+}
+
+/// The frame records the session said at debug priority since it was
+/// last asked, read by the fluidity harness's own reader (FL-15): one
+/// list a line said.
+fn records_said<S: Screen>(
+    world: &mut World<S>,
+) -> Vec<Vec<atomos_frametrace::compositor::Record>> {
+    world
+        .session
+        .take_said()
+        .into_iter()
+        .filter(|(priority, _)| *priority == Priority::Debug)
+        .map(|(_, line)| atomos_frametrace::compositor::read(&line).expect("FL-15's records"))
+        .collect()
+}
+
+#[test]
+fn each_signal_the_session_takes_does_what_it_asks() {
+    use atomos_compositor::session::{CHECK_SIGNAL, log_level_signals};
+    let (mut world, _window, _clock) = flipping_on_a_stepped_clock();
+    let [debug, configured] = log_level_signals();
+    world.session.signalled(CHECK_SIGNAL);
+    assert!(world.session.is_checking());
+    world.session.signalled(CHECK_SIGNAL);
+    assert!(!world.session.is_checking());
+    world.session.signalled(debug);
+    assert!(world.session.is_recording_frames());
+    world.session.signalled(configured);
+    assert!(!world.session.is_recording_frames());
+    assert!(!world.session.is_stopping());
+    world
+        .session
+        .signalled(atomos_syscall_process::process::Signal::TERM);
+    assert!(world.session.is_stopping());
+}
+
+#[test]
+fn at_the_bound_the_frames_shown_are_said_and_the_rest_as_the_screen_is_given_up() {
+    // Technique: state transition on the test's clock; oracle: the frames
+    // the test drew and flipped, counted.
+    use atomos_compositor::frame_records::BOUND;
+    let (mut world, window, clock) = flipping_on_a_stepped_clock();
+    world.session.set_frame_records(true);
+    let _ = world.session.take_said();
+    // Drawn and flipped, but the last, which is drawn and waits for its
+    // flip as the bound is reached.
+    for pixel in 0..u32::try_from(BOUND).expect("small") {
+        clock.advance(REFRESH_US);
+        let buffer = world.buffer(8, 8, 0xff00_0000 | pixel);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 8, 8);
+        window.surface.commit();
+        let drawn = world.session.statistics().drawn();
+        world.until_session(
+            |session| session.statistics().drawn() > drawn,
+            "a frame drawn",
+        );
+        if pixel + 1 < u32::try_from(BOUND).expect("small") {
+            flipped_now(&mut world, &clock);
+        }
+    }
+    let lines = records_said(&mut world);
+    assert_eq!(
+        lines.iter().map(Vec::len).collect::<Vec<_>>(),
+        [BOUND - 1],
+        "{lines:?}"
+    );
+    assert!(lines[0].iter().all(|record| record.presented.is_some()));
+    // The frame on its way is said as the session gives its screen up.
+    world.session.give_up_screen();
+    let rest = records_said(&mut world);
+    assert_eq!(
+        rest.iter().map(Vec::len).collect::<Vec<_>>(),
+        [1],
+        "{rest:?}"
+    );
+    assert_eq!(rest[0][0].frame, lines[0][BOUND - 2].frame + 1);
+    assert_eq!(rest[0][0].presented, None);
+}
+
+/// The profile of a frame the stepped clock drew: drawn in the test's no
+/// time, on a processor of the machine, by a thread that ran no longer
+/// than the test has; its GPU's clock what the machine's sysfs says of the
+/// test's card -- nothing, but on a machine whose first card is i915's.
+fn profiled(record: &atomos_frametrace::compositor::Record) {
+    let profile = record.profile.expect("a profile");
+    let gpu_mhz: Option<u32> = std::fs::read_to_string("/sys/dev/char/226:0/gt_act_freq_mhz")
+        .ok()
+        .and_then(|text| text.trim().parse().ok());
+    assert_eq!(profile.render_us, 0);
+    // The clock is read as each frame is committed and may move between
+    // that and this read: only whether the card says one is compared.
+    assert_eq!(profile.gpu_mhz.is_some(), gpu_mhz.is_some());
+    assert!(profile.cpu.is_some(), "{profile:?}");
+    assert!(
+        profile
+            .run_us
+            .is_some_and(|run_us| (0..10_000_000).contains(&run_us)),
+        "{profile:?}"
+    );
+}
+
+#[test]
+fn off_a_frame_reads_nothing_for_the_records() {
+    // Requirement: off, the records cost a frame the test of a flag
+    // (decision 0256 amended). Technique: comparison of one frame drawn
+    // with the records off and one with them on; oracle: the reads of the
+    // screen's clock, which the records alone add one to -- the time of
+    // the frame's dispatch.
+    let (mut world, window, clock) = flipping_on_a_stepped_clock();
+    let reads = |world: &mut World<Flipping>, pixel| {
+        let before = world.session.screen().clock_reads.get();
+        frame_flipped(world, &window, &clock, pixel, (0, 0));
+        world.session.screen().clock_reads.get() - before
+    };
+    // The clock's first frames out of the way: each later one alike.
+    for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
+        reads(&mut world, pixel);
+    }
+    let off = reads(&mut world, 0xff00_0004);
+    world.session.set_frame_records(true);
+    let on = reads(&mut world, 0xff00_0005);
+    assert_eq!(on, off + 1, "off {off}, on {on}");
+}
+
+#[test]
+fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
+    // Technique: state transition on the test's clock, the records read
+    // back by the harness's reader; oracle: the times the test drew and
+    // flipped each frame at, the blank numbers its flips gave, and the
+    // blank each frame was aimed at.
+    let (mut world, window, clock) = flipping_on_a_stepped_clock();
+    for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
+        frame_flipped(&mut world, &window, &clock, pixel, (0, 0));
+    }
+    // Off, as the compositor starts: nothing is recorded or said.
+    assert!(!world.session.is_recording_frames());
+    assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
+    world.session.set_frame_records(true);
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Notice,
+            "the frame records are on: each frame is said at debug priority".to_owned()
+        )]
+    );
+    // Two frames, each drawn at once and flipped: the first as it was
+    // drawn, the second twelve refreshes later; the blank's counter past
+    // 32 bits, whose low 32 bits DRM's events give.
+    // The clock moves to each frame's dispatch as it is drawn: the time
+    // of each is read once it is shown, less the delay its flip was given.
+    frame_flipped_at(
+        &mut world,
+        &window,
+        &clock,
+        0xff00_0004,
+        (0, 0),
+        ((1 << 32) + 5, None),
+    );
+    let on_time_us = clock.now();
+    frame_flipped_at(
+        &mut world,
+        &window,
+        &clock,
+        0xff00_0005,
+        (0, LONG_PAST_US),
+        ((1 << 32) + 6, Some(1_000)),
+    );
+    let late_us = clock.now();
+    let late_drawn_us = late_us - LONG_PAST_US;
+    // Kept below the bound, they are said as the records are switched off,
+    // one line, before the notice.
+    assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
+    world.session.set_frame_records(false);
+    let said = world.session.take_said();
+    assert_eq!(
+        said.last(),
+        Some(&(Priority::Notice, "the frame records are off".to_owned()))
+    );
+    let records = atomos_frametrace::compositor::read(&said[0].1).expect("FL-15's records");
+    assert_eq!(said.len(), 2, "{said:?}");
+    let [on_time, late] = records.as_slice() else {
+        panic!("{records:?}")
+    };
+    assert_eq!(late.frame, on_time.frame + 1, "{records:?}");
+    for (record, drawn_us, shown_us, sequence) in [
+        (on_time, on_time_us, on_time_us, 5),
+        (late, late_drawn_us, late_us, 6),
+    ] {
+        assert_eq!(record.output, 0);
+        // Dispatched, drawn and committed at once, in the test's no time,
+        // within a refresh of the clock's ready time.
+        assert_eq!(
+            (record.dispatch_us, record.cpu_us, record.submit_us),
+            (drawn_us, 0, Some(drawn_us)),
+            "{record:?}"
+        );
+        assert!((0..REFRESH_US).contains(&record.lateness_us), "{record:?}");
+        // Aimed at the next blank, a refresh at most ahead, and due before it.
+        let target_us = record.target_us.expect("a target");
+        assert!(
+            (drawn_us + 1..=drawn_us + REFRESH_US).contains(&target_us),
+            "{record:?}"
+        );
+        assert!(
+            record
+                .deadline_us
+                .is_some_and(|deadline| deadline <= target_us),
+            "{record:?}"
+        );
+        let presented = record.presented.expect("shown");
+        assert_eq!(
+            (presented.sequence, presented.time_us, presented.vsync),
+            (sequence, shown_us, true),
+            "{record:?}"
+        );
+        assert_eq!(
+            (
+                record.target_sequence,
+                record.gpu_us,
+                &record.planes,
+                &record.rejected
+            ),
+            (None, None, &None, &None)
+        );
+        profiled(record);
+    }
+    // The GPU's end of each, where the fences said it: the first's said
+    // nothing, the second's a millisecond after it was drawn.
+    assert_eq!(
+        (on_time.drawn_us, late.drawn_us),
+        (None, Some(late_drawn_us + 1_000))
+    );
+    // The frame flipped as it was drawn was shown before its blank; the
+    // one flipped twelve refreshes later, past it.
+    assert_eq!(on_time.missed, Some(false), "{on_time:?}");
+    assert_eq!(late.missed, Some(true), "{late:?}");
+    // Off: the next frame goes unrecorded.
+    frame_flipped(&mut world, &window, &clock, 0xff00_0006, (0, 0));
+    assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
 }
 
 #[test]
@@ -513,6 +801,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
         inner: headless(),
         busy: false,
         flips: Vec::new(),
+        clock_reads: std::cell::Cell::new(0),
     };
     let mut session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
     let start = now_us().expect("the clock");
@@ -552,6 +841,16 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     let mut world = World::serving(session);
     let window = world.shown(30, 20, 0xffff_0000);
     let renders = world.session.screen().renders;
+    // The frame records on: a frame dropped is not theirs, nothing was
+    // drawn or committed of it.
+    world.session.set_frame_records(true);
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Notice,
+            "the frame records are on: each frame is said at debug priority".to_owned()
+        )]
+    );
     // logind took DRM's master for another session, and has not said so
     // yet: a client's frame is refused.
     world.session.screen().master = false;
@@ -578,6 +877,13 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
             Priority::Notice,
             "a frame was dropped: the screen is another session's now".to_owned()
         )]
+    );
+    // Switched off, the records keep nothing to say: the dropped frame was
+    // never recorded.
+    world.session.set_frame_records(false);
+    assert_eq!(
+        world.session.take_said(),
+        [(Priority::Notice, "the frame records are off".to_owned())]
     );
     // Nothing is drawn, nor answered, until the session is back.
     world.pump();
@@ -758,6 +1064,7 @@ fn a_capture_on_a_screen_that_flips_flashes_in_the_frames_after_it() {
         inner: headless(),
         busy: false,
         flips: Vec::new(),
+        clock_reads: std::cell::Cell::new(0),
     };
     let mut session = Session::new(screen, us(), None).expect("a session");
     let start = now_us().expect("the clock");
@@ -812,6 +1119,7 @@ fn flipping_world() -> World<Flipping> {
         inner: headless(),
         busy: false,
         flips: Vec::new(),
+        clock_reads: std::cell::Cell::new(0),
     };
     World::serving(Session::new(screen, us(), None).expect("a session"))
 }
@@ -1108,6 +1416,8 @@ impl Screen for Stored {
             vblank_duration_us: 0,
             scale: Scale::ONE,
             serial: 1,
+            crtc: 0,
+            device: None,
         }]
     }
 

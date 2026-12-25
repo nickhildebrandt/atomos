@@ -2275,7 +2275,9 @@ inherited from the workspace, each by the crate it is:
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose table
   says where its rollback finds the ESP the boot loader started from, on
   `atomos-journal`, whose entry and catalogue each record is said to the
-  machine's journal as (decision 0256), on `atomos-syscall-process`,
+  machine's journal as (decision 0256), on `atomos-motion`, a leaf, whose
+  one duration its animation claims judge atomos's compositor by, never a
+  copy of it (decision 0257), on `atomos-syscall-process`,
   `atomos-version` and `atomos-error`, as every program does; nothing
   depends on it but its fuzz targets. It is a program of its own, not a task
   of `atomos-ci`, because it links `atomos-syscall`, which the driver may

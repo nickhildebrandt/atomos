@@ -48,6 +48,7 @@
 //! [`listen`] adds one, which greeter mode never calls).
 
 mod captures;
+mod signals;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
@@ -67,7 +68,6 @@ use atomos_journal::Priority;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
@@ -93,6 +93,7 @@ use crate::desktop::handover::Pace;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
+use crate::frame_records::{Clocks, FrameRecords};
 use crate::input::bindings::Keys;
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
@@ -107,8 +108,10 @@ use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
+use signals::Dispatched;
 
 pub use captures::watch_read_backs;
+pub use signals::{CHECK_SIGNAL, log_level_signals, signals};
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -223,6 +226,13 @@ pub struct Head {
     /// keeps a head's clock and its frames on their way only while its
     /// number stays.
     pub serial: u64,
+    /// Its CRTC's index, as DRM's events name the output a blank or a flip
+    /// is of; a screen without CRTCs gives its heads their places. The
+    /// frame records name a head by it ([`crate::frame_records`]).
+    pub crtc: u32,
+    /// The DRM device whose GPU draws it, where one does: the frame
+    /// records read its clock ([`crate::frame_records::Clocks`]).
+    pub device: Option<logind::DeviceNumber>,
 }
 
 /// What a session draws on: the headless screen
@@ -519,6 +529,12 @@ struct Waiting {
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+    /// The frame clock's count of a frame drawn, which its record names
+    /// ([`FrameRecords`]); none for a frame that drew nothing.
+    frame: Option<u64>,
+    /// When the GPU finished drawing it, as its buffer's fences said once
+    /// it was shown.
+    fenced_us: Option<i64>,
 }
 
 /// What a frame drew.
@@ -604,6 +620,10 @@ impl Seat {
 struct Driven {
     name: String,
     serial: u64,
+    /// Its CRTC's index ([`Head::crtc`]).
+    crtc: u32,
+    /// Its GPU's device ([`Head::device`]).
+    device: Option<logind::DeviceNumber>,
     clock: FrameClock,
     waiting: VecDeque<Waiting>,
     /// Its area of the logical space, at its scale.
@@ -662,6 +682,10 @@ pub struct Session<S> {
     /// at a stop is seen as a fade.
     pace: Pace,
     statistics: Statistics,
+    /// The frames recorded while the journal's debug priority is asked for.
+    frame_records: FrameRecords,
+    /// Where the records' profiles read the processor's and GPU's clocks.
+    clocks: Clocks,
     checking: bool,
     said: Vec<(Priority, String)>,
     stopping: bool,
@@ -733,6 +757,8 @@ impl<S: Screen> Session<S> {
             render_us: None,
             pace: Pace::default(),
             statistics: Statistics::new(),
+            frame_records: FrameRecords::new(),
+            clocks: Clocks::of_the_machine(),
             checking: false,
             said: untold,
             stopping: false,
@@ -979,6 +1005,10 @@ impl<S: Screen> Session<S> {
     /// the next master can read the frame. Said whether it was left, where
     /// it was asked.
     pub fn give_up_screen(&mut self) {
+        // The frames recorded are said before the session ends.
+        if let Some(records) = self.frame_records.take_said(true) {
+            self.said.push((Priority::Debug, records));
+        }
         if !(self.in_front
             && self.heads.iter().all(|head| head.shown_alone)
             && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
@@ -1839,10 +1869,19 @@ impl<S: Screen> Session<S> {
                     index += 1;
                     continue;
                 }
+                // The clock's ready time, which its dispatch moves on, read
+                // for the records alone, while they are on.
+                let ready_us = if self.frame_records.is_on() {
+                    self.heads[index].clock.ready_time()
+                } else {
+                    None
+                };
                 if !self.screen.is_busy(index)
                     && let Some(target) = self.heads[index].clock.due(now_us)
                 {
-                    self.frame(index, target, now_us)?;
+                    let begun = self.frame_begun(index, ready_us, now_us);
+                    let dispatched = self.frame(index, target, now_us)?;
+                    self.record_frame(begun, target, dispatched);
                     // What the frame showed first is under the pointer now.
                     self.desktop.repick_if_stale(milliseconds(now_us));
                     progressed = true;
@@ -1868,6 +1907,9 @@ impl<S: Screen> Session<S> {
         }
         self.blank_when_due(now_us);
         self.follow_darkness(now_us);
+        if let Some(records) = self.frame_records.take_said(false) {
+            self.said.push((Priority::Debug, records));
+        }
         self.flush();
         Ok(())
     }
@@ -2045,6 +2087,9 @@ impl<S: Screen> Session<S> {
                 continue;
             }
             for waiting in gone.waiting.drain(..) {
+                if let Some(frame) = waiting.frame {
+                    self.frame_records.unreported(gone.crtc, frame);
+                }
                 let time = callback_time(now_us);
                 for callback in waiting.callbacks {
                     callback.done(time);
@@ -2096,7 +2141,9 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
+    /// Draws the frame of the head at `index` the clock dispatched at
+    /// `now_us` for `target`, and says what came of it.
+    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<Dispatched, Error> {
         // Stopping behind the handover frame, which the frame before drew
         // whole on this head: every frame after it would be the same
         // picture, and drawing one would hold the screen the session is to
@@ -2120,7 +2167,7 @@ impl<S: Screen> Session<S> {
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
             let (callbacks, feedback) = self.answered(index, now_us);
             self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
-            return Ok(());
+            return Ok(Dispatched::Unchanged);
         }
         let view = head.view;
         // Locked since the last frame: this one is drawn into buffers that
@@ -2143,11 +2190,11 @@ impl<S: Screen> Session<S> {
                 self.heads[index].dirty = false;
                 let (callbacks, feedback) = self.answered(index, now_us);
                 self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
-                return Ok(());
+                return Ok(Dispatched::Unchanged);
             }
             Err(Error::Away) => {
                 self.dropped_away(index, now_us);
-                return Ok(());
+                return Ok(Dispatched::Dropped);
             }
             Err(error) => return Err(error),
         };
@@ -2189,6 +2236,8 @@ impl<S: Screen> Session<S> {
             },
             locking,
             first_frame,
+            frame: Some(target.count),
+            fenced_us: None,
         });
         self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
@@ -2196,7 +2245,10 @@ impl<S: Screen> Session<S> {
             self.lay_out(now_us);
         }
         self.follow_damage(now_us);
-        Ok(())
+        Ok(Dispatched::Committed {
+            started_us,
+            done_us,
+        })
     }
 
     /// Hands the desktop the capture's flash as the frame of the head at
@@ -2333,6 +2385,8 @@ impl<S: Screen> Session<S> {
             drew: Drew::Nothing,
             locking,
             first_frame: None,
+            frame: None,
+            fenced_us: None,
         });
     }
 
@@ -2360,6 +2414,8 @@ impl<S: Screen> Session<S> {
             drew: Drew::Nothing,
             locking: false,
             first_frame: None,
+            frame: None,
+            fenced_us: None,
         });
         self.said.push((
             Priority::Notice,
@@ -2452,6 +2508,11 @@ impl<S: Screen> Session<S> {
                 self.desktop.lock_frame_presented();
             }
         }
+        // Only a frame drawn has a record: one that changed nothing has none.
+        if let Some(frame) = waiting.frame {
+            let shown = (frame, waiting.sequence, waiting.fenced_us);
+            self.record_presented(index, shown, at_us);
+        }
         if waiting.drew != Drew::Nothing {
             let clock = &mut self.heads[index].clock;
             let refresh_us = clock.refresh_interval_us();
@@ -2497,6 +2558,9 @@ impl<S: Screen> Session<S> {
 /// later of `kms_ready_time_us` and the flip's -- and counted, by its
 /// commit or after it; what of the drawing is a fault to say, where one is.
 fn drawn(waiting: &mut Waiting, flip: Flip, statistics: &mut Statistics) -> Option<String> {
+    if let Drawing::Finished(at_us) = flip.drawing {
+        waiting.fenced_us = Some(at_us);
+    }
     match flip.drawing {
         Drawing::Unknown => None,
         Drawing::Finished(at_us) if at_us <= flip.time_us => {
@@ -2583,6 +2647,8 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)
         driven.push(Driven {
             name: head.name.clone(),
             serial: head.serial,
+            crtc: head.crtc,
+            device: head.device,
             clock: FrameClock::new(head.refresh_millihertz, head.vblank_duration_us),
             waiting: VecDeque::new(),
             view: View::of(&state),
@@ -2628,38 +2694,12 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)
     (driven, outputs, untold)
 }
 
-/// The signal that switches the check of every frame drawn against it
-/// drawn whole on, and off again ([`crate::compose`]): what the desktop's
-/// QEMU tests send the compositor, as the person whose session it is.
-pub const CHECK_SIGNAL: Signal = Signal::USR1;
-
 /// How long a session that asked logind for a switch waits, its screen
 /// let go, for logind to say it left the front, in microseconds: a switch
 /// takes logind a few milliseconds -- the devices paused, the console
 /// switched -- and a kernel that keeps the consoles where they are
 /// (`VT_LOCKSWITCH`) never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
-
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, and
-/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and no
-/// signal can end the process by its default action or go unread. SIGHUP
-/// is how a session ends as much as SIGTERM: logind's scope of a session
-/// sends it right after SIGTERM (`SendSIGHUP=yes`), and its default action
-/// ended the compositor before it could give anything back.
-///
-/// # Errors
-///
-/// When the signals cannot be blocked or their descriptor made.
-pub fn signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[
-        Signal::TERM,
-        Signal::INT,
-        Signal::HUP,
-        CHECK_SIGNAL,
-    ])?)
-}
 
 /// Adds the sources of `session`'s clients to the loop of `handle`, each
 /// of which dispatches them ([`Session::dispatch_clients`]): their sockets,
@@ -2709,11 +2749,7 @@ pub fn event_loop<S: Screen + 'static>(
     let handle = event_loop.handle();
     serve_clients(&handle, session)?;
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
-        if signal == CHECK_SIGNAL {
-            session.set_checking(!session.checking);
-            return;
-        }
-        session.ask_to_stop(&signal.to_string());
+        session.signalled(signal);
     })?;
     session.screen.register(&handle)?;
     watch_read_backs(&handle, session)?;
@@ -2926,6 +2962,8 @@ mod tests {
             vblank_duration_us: 0,
             scale: Scale::ONE,
             serial,
+            crtc: 0,
+            device: None,
         }
     }
 

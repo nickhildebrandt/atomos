@@ -7,14 +7,15 @@
 //!
 //! What reads is made into one output's frames, judged as a run -- of a
 //! half-second animation at the mode's 60 Hz, and of the longest at the
-//! slowest refresh, where every scale of the arithmetic is reached --,
+//! slowest refresh, where every scale of the arithmetic is reached, each
+//! counted from its trigger and from its first frame --,
 //! idle and input to latch without a panic; an event's time never goes
 //! back; a flip is at most every delivered event.
 
 use atomos_frametrace::frames;
 use atomos_frametrace::latency;
 use atomos_frametrace::marker::Input;
-use atomos_frametrace::run::{self, Settings};
+use atomos_frametrace::run::{self, Settings, Start};
 use atomos_frametrace::trace::{Kind, read};
 
 /// One run: read the input as a trace, and judge what reads.
@@ -44,17 +45,21 @@ fn exercise(data: &[u8]) {
                 .all(|flip| flip.frame_submitted_ns.is_some())
         );
     }
-    for settings in [
-        Settings {
-            duration_ns: 500_000_000,
-            refresh_millihertz: Some(60_000),
-        },
-        Settings {
-            duration_ns: i64::MAX,
-            refresh_millihertz: Some(1),
-        },
-    ] {
-        let _ = run::judged(&trace, &settings);
+    for start in [Start::Trigger, Start::FirstFrame] {
+        for settings in [
+            Settings {
+                duration_ns: 500_000_000,
+                refresh_millihertz: Some(60_000),
+                start,
+            },
+            Settings {
+                duration_ns: i64::MAX,
+                refresh_millihertz: Some(1),
+                start,
+            },
+        ] {
+            let _ = run::judged(&trace, &settings);
+        }
     }
     let _ = run::idled(&trace);
     let _ = latency::measured(&trace, Input::Key);

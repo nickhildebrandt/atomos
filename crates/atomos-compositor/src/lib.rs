@@ -34,6 +34,7 @@ pub mod desktop;
 pub mod ending;
 pub mod firmware_logo;
 pub mod frame_clock;
+pub mod frame_records;
 pub mod headless;
 pub mod input;
 pub mod interfaces;

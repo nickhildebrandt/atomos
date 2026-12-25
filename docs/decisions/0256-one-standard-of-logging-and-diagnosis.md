@@ -317,3 +317,31 @@ Debian's journald, in namespaces of the test's own, takes an entry by its
 socket with every field, a two-line message in its binary form, and
 `journalctl -x` explains it from the catalogue the image carries. The
 journal module's test that every machine carries the catalogue.
+
+## Amended 2026-12-25: the compositor's frame records, its first lines at debug
+
+Block overviewframes (roadmap M22.401), as §4 and "Open" foresaw: where a
+component gains detail worth asking for, a switch at run time, as
+systemd's own services take one. The compositor's frame records
+(desktop-quality FL-15) are such detail: for each frame its clock
+dispatched, when it was asked for and dispatched, how long drawing it
+took, when it was committed or that nothing changed, and when it was
+shown and whether past its blank -- what tells a frame drawn too late from
+one dispatched too late or one that changed nothing. They are said at
+debug priority, the compositor's only lines there, as FL-15's JSON
+objects a line: those whose presentation is known once 64 are kept, and
+all as the records are switched off or the session gives its screen up --
+the memory they hold is bounded, and none is lost to a screen that never
+rests -- which `cargo xtask frametrace compare` reads; times, counts and
+clocks alone, no window's title or content. Each frame drawn carries its
+profile -- the processor, the thread's running time, the processor's and
+GPU's clocks from sysfs -- and when its fences said the GPU finished it;
+all of it is read only while the records are on. The switch is the signals `systemd(1)` takes
+for its own log level: `SIGRTMIN+22` to debug, `SIGRTMIN+23` back to the
+level configured, info, where nothing is recorded and a frame costs the
+test of a flag. A signal reaches the compositor from its service manager,
+its person's processes or root only, as the check's `SIGUSR1` does. §4's
+sentence that no program has debug lines, and the Open item's that no
+program has lines below info to switch on, hold for every other program;
+the level per component in the project file stays not built, its
+recommendation unchanged.

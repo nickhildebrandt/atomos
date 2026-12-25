@@ -129,6 +129,8 @@ impl Screen for Headless {
             vblank_duration_us: 0,
             scale: self.scale,
             serial: 1,
+            crtc: 0,
+            device: None,
         }]
     }
 

@@ -879,6 +879,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-journal",
+ "atomos-motion",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",

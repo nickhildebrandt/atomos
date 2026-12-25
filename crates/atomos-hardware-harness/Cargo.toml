@@ -37,6 +37,10 @@ atomos-frametrace = { workspace = true }
 # standard (decision 0256): its catalogue's message, its fields, journald's
 # native protocol written by its one writer.
 atomos-journal = { workspace = true }
+# The desktop's one duration (decision 0257), which atomos's compositor
+# gives the overview's passage and the switcher's fade: the animation
+# claims judge atomos by it, never by a copy.
+atomos-motion = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
