@@ -80,10 +80,14 @@ pub struct KernelLink {
     pub parent: Option<u32>,
     /// Whether it is administratively up (`IFF_UP`).
     pub up: bool,
-    /// Whether it has a carrier (`IFLA_CARRIER`): a cable plugged in and a
-    /// partner at its other end, an access point associated; none where
-    /// the kernel says nothing of it.
-    pub carrier: Option<bool>,
+    /// Whether its carrier is on (`IFF_LOWER_UP`): the driver's word that
+    /// its physical layer is up -- a cable plugged in with a partner at its
+    /// other end, an access point associated. The kernel sets the flag only
+    /// for a running link with its carrier (`dev_get_flags`), which is what
+    /// every reader asks. The attribute `IFLA_CARRIER` is not read: it says
+    /// the carrier of a link that is down too, which nothing may act on,
+    /// and one link has one carrier.
+    pub carrier: bool,
     /// Its operational state (`IFLA_OPERSTATE`, RFC 2863's `ifOperStatus`),
     /// as the kernel's link watch last wrote it; unknown where the kernel
     /// said none.
@@ -117,7 +121,7 @@ impl KernelLink {
     #[must_use]
     pub fn transmits(&self) -> bool {
         self.up
-            && self.carrier == Some(true)
+            && self.carrier
             && match self.state {
                 State::Up => true,
                 State::Unknown => !self.kind.states_its_operation(),
@@ -136,7 +140,7 @@ impl KernelLink {
     #[must_use]
     pub fn coming_up(&self) -> bool {
         self.up
-            && self.carrier == Some(true)
+            && self.carrier
             && !self.transmits()
             && matches!(
                 self.state,
@@ -371,7 +375,6 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut parent = None;
     let mut kind = KernelKind::Device;
     let mut promote_secondaries = None;
-    let mut carrier = None;
     let mut state = State::Unknown;
     for attribute in &message.attributes {
         match attribute {
@@ -380,7 +383,6 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
             LinkAttribute::LinkInfo(infos) => kind = kind_of(infos),
-            LinkAttribute::Carrier(found) => carrier = Some(*found != 0),
             LinkAttribute::AfSpecUnspec(families) => {
                 promote_secondaries = promotes(families).or(promote_secondaries);
             }
@@ -397,7 +399,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         master: master.filter(|index| *index != 0),
         parent: parent.filter(|index| *index != 0 && *index != message.header.index),
         up: message.header.flags.contains(LinkFlags::Up),
-        carrier,
+        carrier: message.header.flags.contains(LinkFlags::LowerUp),
         state,
         multicast: message.header.flags.contains(LinkFlags::Multicast)
             && !message.header.flags.contains(LinkFlags::Loopback),
@@ -772,10 +774,9 @@ mod tests {
     }
 
     /// Verifies: REQ-NETLINK-6, REQ-NETLINK-9. Technique: partition. Oracle: specification.
-    /// A link's carrier, operational state and multicast are read as
-    /// `IFLA_CARRIER`, its flags and `IFLA_OPERSTATE` say; a link that says no state is
-    /// in the state the kernel's documentation gives one nobody set,
-    /// unknown.
+    /// A link's carrier, operational state and multicast are read as its
+    /// flags and `IFLA_OPERSTATE` say; a link that says no state is in the
+    /// state the kernel's documentation gives one nobody set, unknown.
     #[test]
     fn a_link_reads_with_its_carrier_operational_state_and_kind_of_traffic() {
         let mut message = named(
@@ -787,13 +788,13 @@ mod tests {
         );
         message.header.flags = LinkFlags::Up | LinkFlags::LowerUp | LinkFlags::Multicast;
         let card = link(&message).expect("a link");
-        assert!(card.carrier == Some(true) && card.multicast);
+        assert!(card.carrier && card.multicast);
         assert_eq!(card.state, State::Dormant);
         let mut message = named("lo", Vec::new());
         message.header.flags = LinkFlags::Up | LinkFlags::Loopback | LinkFlags::Multicast;
         let loopback = link(&message).expect("a link");
         assert!(
-            loopback.carrier.is_none() && !loopback.multicast,
+            !loopback.carrier && !loopback.multicast,
             "a loopback carries no multicast to a network, whatever its flags"
         );
         assert_eq!(loopback.state, State::Unknown, "no state said");
@@ -817,7 +818,7 @@ mod tests {
             master: None,
             parent: None,
             up,
-            carrier: Some(carrier),
+            carrier,
             state,
             multicast: true,
             promote_secondaries: None,
@@ -975,13 +976,18 @@ mod tests {
 
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
     #[test]
-    fn a_link_s_carrier_reads_as_the_kernel_says_it_or_as_unsaid() {
-        // Partition: a carrier, none, and nothing said (rtnetlink(7):
-        // `IFLA_CARRIER` is a byte, nought for none).
-        let carrier = |attributes| link(&named("eth0", attributes)).expect("a link").carrier;
-        assert_eq!(carrier(vec![LinkAttribute::Carrier(1)]), Some(true));
-        assert_eq!(carrier(vec![LinkAttribute::Carrier(0)]), Some(false));
-        assert_eq!(carrier(Vec::new()), None);
+    fn a_link_that_is_down_has_no_carrier_whatever_the_attribute_says() {
+        // Partition: up with its lower layer, up without, and down with
+        // the attribute on -- the case `IFLA_CARRIER` alone would call a
+        // carrier (rtnetlink(7)); the flag `IFF_LOWER_UP` is the one word.
+        let carrier = |flags: LinkFlags, attribute: u8| {
+            let mut message = named("eth0", vec![LinkAttribute::Carrier(attribute)]);
+            message.header.flags = flags;
+            link(&message).expect("a link").carrier
+        };
+        assert!(carrier(LinkFlags::Up | LinkFlags::LowerUp, 1));
+        assert!(!carrier(LinkFlags::Up, 0));
+        assert!(!carrier(LinkFlags::empty(), 1), "down, the attribute on");
     }
 
     #[test]
@@ -995,6 +1001,7 @@ mod tests {
         assert_eq!(link(&renamed).expect("a link").kind, KernelKind::Loopback);
     }
 
+    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_link_s_ipv4_configuration_says_whether_it_promotes() {
         let promoting = |promote_secondaries| {

@@ -209,6 +209,9 @@ msgstr "সংযোগ স্থাপন কৰা হৈছে..."
 msgid "Disabled"
 msgstr "নিষ্ক্ৰীয়"
 
+msgid "Cable unplugged"
+msgstr "কেবুল আনপ্লাগ্গড"
+
 msgid "Status unknown"
 msgstr "অৱস্থা অজ্ঞাত"
 

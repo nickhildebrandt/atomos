@@ -25,13 +25,19 @@ type Network (
 # -- departed where the kernel held it as declared and another changed it
 # or what is on it since, which is never written back --, and each such
 # change, how it is to be and how it is.
+# up is the administrative state (IFF_UP); carrier whether the kernel says
+# it has a carrier (IFF_LOWER_UP, never on a link that is down), on where a
+# driver tracks none, null where the kernel does not have the link; parent
+# the link a VLAN device or a macvlan link is on.
 type Link (
   name: string,
   index: ?int,
   kind: string,
   managed: bool,
   up: bool,
+  carrier: ?bool,
   master: ?string,
+  parent: ?string,
   state: (held, settling, absent, missing, conflict, departed, foreign),
   addresses: []string,
   departures: []string

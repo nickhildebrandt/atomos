@@ -210,6 +210,9 @@ msgstr "Coneutando"
 msgid "Disabled"
 msgstr "Deshabilitáu"
 
+msgid "Cable unplugged"
+msgstr "Cable desconeutáu"
+
 msgid "Status unknown"
 msgstr "Estáu desconocíu"
 

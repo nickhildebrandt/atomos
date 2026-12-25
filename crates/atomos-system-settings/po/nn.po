@@ -215,6 +215,9 @@ msgstr "Koplar til"
 msgid "Disabled"
 msgstr "Deaktivert"
 
+msgid "Cable unplugged"
+msgstr "Kabel kopla frå"
+
 msgid "Status unknown"
 msgstr "Status ukjend"
 

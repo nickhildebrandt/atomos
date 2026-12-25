@@ -182,11 +182,7 @@ fn said(card: &KernelLink) -> String {
     format!(
         "{}, its carrier {}, its operational state {:?}",
         if card.up { "up" } else { "down" },
-        match card.carrier {
-            Some(true) => "on",
-            Some(false) => "off",
-            None => "unsaid",
-        },
+        if card.carrier { "on" } else { "off" },
         card.state
     )
 }

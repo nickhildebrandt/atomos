@@ -129,7 +129,7 @@ impl Fake {
             master: None,
             parent,
             up: false,
-            carrier: None,
+            carrier: false,
             state: OperationalState::Down,
             multicast: name != "lo",
             promote_secondaries: Some(false),

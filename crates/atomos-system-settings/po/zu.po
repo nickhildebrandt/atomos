@@ -214,6 +214,9 @@ msgstr "Isaxhumana..."
 msgid "Disabled"
 msgstr "Ayinamandla"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 
