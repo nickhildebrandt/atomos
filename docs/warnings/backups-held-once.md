@@ -6,7 +6,7 @@ configuration](README.md#acknowledging-a-finding).
 
 ## What it says
 
-The machine is its site's hub: a pool of it `holds: backups`, and it pulls
+The machine is its site's hub: a pool of it `holds: [backups]`, and it pulls
 every single machine of its site that has a pool
 ([`backup`](../modules/backup.md), [decision
 0058](../decisions/0058-the-backup-role.md), Q-454). The backups it holds are

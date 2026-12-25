@@ -1,0 +1,11 @@
+target: vm
+pools:
+  - name: tank
+    disks: 2
+    capacity: 8GiB
+    holds: [builds, tests]
+  - name: more
+    disks: 1
+    mirrored: false
+    capacity: 1GiB
+    holds: [state, backups]

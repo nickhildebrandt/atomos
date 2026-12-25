@@ -569,7 +569,7 @@ fn a_finding_is_acknowledged_once_for_each_subject() {
 
 /// Two pools of one disk each, neither mirrored.
 const TWO_POOLS: &str = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    holds: \
-                         state\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
+                         [state]\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
                          scratch\n    disks: 1\n    mirrored: false\n    datasets:\n      - name: \
                          tmp\n        path: /scratch\n";
 
@@ -759,7 +759,10 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
     // holds, and says that, not that others depend on it.
     let hub = alone(&format!(
         "vault:\n  unlock: passphrase\n{}",
-        pool.replace("mirrored: false\n", "mirrored: false\n    holds: backups\n")
+        pool.replace(
+            "mirrored: false\n",
+            "mirrored: false\n    holds: [backups]\n"
+        )
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unrepaired = atomos_config::caveats::derive(&hub)
@@ -807,7 +810,7 @@ fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
     // The hub holds its site's backups, the one copy of them.
     let hub = alone(&format!(
         "vault:\n  unlock: passphrase\n{}",
-        pool.replace("disks: 2\n", "disks: 2\n    holds: backups\n")
+        pool.replace("disks: 2\n", "disks: 2\n    holds: [backups]\n")
     ))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let raised = atomos_config::caveats::derive(&hub);

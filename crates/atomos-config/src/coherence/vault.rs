@@ -40,13 +40,13 @@ fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String
             "answers with a host key it keeps in the vault (Q-128)".to_owned(),
         ));
     }
-    // The site's backups, not the machine's own state: `holds: state` keeps
+    // The site's backups, not the machine's own state: `holds: [state]` keeps
     // nothing of the vault's.
-    if let Some(holds) = config.pools.iter().find_map(|pool| {
-        pool.holds
-            .as_ref()
-            .filter(|holds| holds.value == crate::schema::backup::Holds::Backups)
-    }) {
+    if let Some(holds) = config
+        .pools
+        .iter()
+        .find_map(|pool| pool.holding(crate::schema::storage::Holds::Backups))
+    {
         return Some((
             "pools.holds",
             location(holds),

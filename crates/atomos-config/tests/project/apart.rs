@@ -175,7 +175,7 @@ fn backed_up(sources: &[(&str, &str)]) -> Vec<Config> {
              encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
         )
     };
-    let keeper = pooled("192.168.10.2", "    holds: backups\n");
+    let keeper = pooled("192.168.10.2", "    holds: [backups]\n");
     let files: Vec<(String, String)> = sources
         .iter()
         .map(|(name, address)| ((*name).to_owned(), pooled(address, "")))

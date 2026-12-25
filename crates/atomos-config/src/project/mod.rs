@@ -16,6 +16,7 @@ mod introduce;
 mod links;
 mod network_plan;
 mod pair;
+pub mod placement;
 pub mod plane;
 
 use std::collections::BTreeMap;
@@ -1255,6 +1256,7 @@ pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
         message: crate::parser_said(&error),
     })?;
     machine.settle(path)?;
+    crate::schema::storage::lay_out_holds(source, &mut machine.pools);
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);
     Ok(machine)

@@ -4,7 +4,7 @@
 //! [decision 0058](../../../../docs/decisions/0058-the-backup-role.md)):
 //! derived as the project is assembled, never written.
 //!
-//! A pool that `holds: backups` makes its machine its site's hub. Every
+//! A pool that `holds: [backups]` makes its machine its site's hub. Every
 //! other single machine of that site with a pool is backed up there: the hub
 //! pulls it, at its fixed address on a network both are on, and the machine
 //! fetches its own backups back from the hub's address there. A class is not
@@ -20,7 +20,8 @@ use atomos_yaml::Spanned;
 use super::{Entry, Instances, Project, at, refused};
 use crate::error::{Error, Location};
 use crate::schema::Config;
-use crate::schema::backup::{Backup, Holding, Holds, Hub, Source, invalid, receive_account};
+use crate::schema::backup::{Backup, Holding, Hub, Source, invalid, receive_account};
+use crate::schema::storage::Holds;
 use crate::schema::units::Duration;
 
 /// A hub as found: the index of its machine, its pool, and its `holds`'s
@@ -161,8 +162,8 @@ fn unheld(project: &Project, project_path: &str, read: usize) -> Result<(), Erro
                 "the settings of a backup no machine holds",
                 "a pool of one of the project's machines that holds the backups",
             ),
-            "no pool says `holds: backups`".to_owned(),
-            "give the pool that is to keep the site's backups `holds: backups` in its \
+            "no pool says `holds: [backups]`".to_owned(),
+            "give the pool that is to keep the site's backups `holds: [backups]` in its \
              machine's file, or take `backup` out",
         )),
         _ => Ok(()),
@@ -178,11 +179,7 @@ fn hubs(
     let mut out: Vec<(Found, Option<String>)> = Vec::new();
     for (index, (entry, path, config)) in machines.iter().enumerate() {
         for pool in &config.pools {
-            let Some(holds) = pool
-                .holds
-                .as_ref()
-                .filter(|holds| holds.value == Holds::Backups)
-            else {
+            let Some(holds) = pool.holding(Holds::Backups) else {
                 continue;
             };
             if entry.instances.value == Instances::Many {

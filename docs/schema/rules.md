@@ -385,7 +385,7 @@ a consequence, a narrowing and the tool's own never.
   judges what was written, and never turns a field into a required one.
 - **D7. A choice is written exactly where it applies.** Where it applies
   is itself a consequence of the files: `file_cache` on a machine with a
-  pool, `sleep` on one that provides nothing, `holds: state` on one with
+  pool, `sleep` on one that provides nothing, `holds: [state]` on one with
   several pools, `updates.reachable_from` on a single machine of a project
   that admits an administrator, the backup's `every` and `keep` where a
   pool of the project holds backups. Where a choice applies and is not
@@ -653,7 +653,7 @@ And the values, which are words of the language as much as the keys are:
 | `dhcp` | An address a network hands the machine | `auto` |
 | `generate` | A key the build makes, in the field that holds its public half | `auto`, `random` |
 | `installation`, `vm` | How the image reaches its machine | `pxe`, `bare_metal` |
-| `backups`, `state` | What a pool holds: the copies a backup hub pulls, or the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools | `data`, `persistence` |
+| `backups`, `state`, `builds`, `tests` | What a pool holds, a set of them: the copies a backup hub pulls; the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools; a managed project's builds, the cache its images are built from; its tests, the simulation and the newest backups restored into it | `data`, `persistence`, `ci`, `runner` |
 | `tpm`, `passphrase`, `hypervisor` | How the vault opens at boot: `tpm` the one regular way (Q-405), a virtual machine's through its vTPM once M8.4 builds it, when `hypervisor` goes and `passphrase` stays the recovery path alone | `auto` |
 
 ## Where each rule is held
