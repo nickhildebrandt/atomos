@@ -34,7 +34,7 @@ pub enum Level {
 impl Level {
     /// The level of gzip, bzip2 and ZIP's deflate, 1 to 9.
     #[must_use]
-    pub fn deflate(self) -> u32 {
+    pub(crate) fn deflate(self) -> u32 {
         match self {
             Self::VeryFast => 1,
             Self::Fast => 3,
@@ -45,7 +45,7 @@ impl Level {
 
     /// The preset of xz and lzma, 0 to 9.
     #[must_use]
-    pub fn xz(self) -> u32 {
+    pub(crate) fn xz(self) -> u32 {
         match self {
             Self::VeryFast => 0,
             Self::Fast => 3,
@@ -56,7 +56,7 @@ impl Level {
 
     /// The level of Zstandard, 1 to 19.
     #[must_use]
-    pub fn zstd(self) -> i32 {
+    pub(crate) fn zstd(self) -> i32 {
         match self {
             Self::VeryFast => 1,
             Self::Fast => 3,

@@ -22,19 +22,19 @@ use atomos_gettext::Message;
 use crate::text::Text;
 
 /// One to two days ago.
-pub const YESTERDAY: Message = Message::new("Yesterday");
+pub(crate) const YESTERDAY: Message = Message::new("Yesterday");
 /// Two to seven days ago, `%d` the days.
 pub const DAYS: Message = Message::counted("%d day ago", "%d days ago");
 /// Seven to fourteen days ago.
-pub const LAST_WEEK: Message = Message::new("Last week");
+pub(crate) const LAST_WEEK: Message = Message::new("Last week");
 /// Two to four weeks ago, `%d` the weeks.
 pub const WEEKS: Message = Message::counted("%d week ago", "%d weeks ago");
 /// Four weeks to two months ago.
-pub const LAST_MONTH: Message = Message::new("Last month");
+pub(crate) const LAST_MONTH: Message = Message::new("Last month");
 /// Two to twelve months ago, `%d` the months.
 pub const MONTHS: Message = Message::counted("%d month ago", "%d months ago");
 /// Twelve months to two years ago.
-pub const LAST_YEAR: Message = Message::new("Last year");
+pub(crate) const LAST_YEAR: Message = Message::new("Last year");
 /// Two years ago and more, `%d` the years.
 pub const YEARS: Message = Message::counted("%d year ago", "%d years ago");
 

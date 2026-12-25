@@ -362,7 +362,7 @@ impl Page {
     /// The crop `crop` as it was kept -- its paper size, if any, and its
     /// rectangle, held within the page -- whatever crop the page had: a
     /// draft's crop read back, a turned paper size staying that size.
-    pub fn restore_crop(&mut self, crop: Crop) {
+    pub(crate) fn restore_crop(&mut self, crop: Crop) {
         self.crop = Some(Crop {
             paper: crop.paper,
             rectangle: held(crop.rectangle, (self.width(), self.height())),
