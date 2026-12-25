@@ -253,7 +253,9 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   person's name: no other manager starts the person's apps. The service
   manager's environment (`/etc/environment.d/60-atomos-desktop.conf`)
   names the socket
-  (`WAYLAND_DISPLAY`) and the kit's schemas (`GSETTINGS_SCHEMA_DIR`).
+  (`WAYLAND_DISPLAY`) and the kit's schemas (`GSETTINGS_SCHEMA_DIR`). An
+  app started without that environment -- from a login by ssh -- says in
+  one line that it is started from the person's session, and ends with 1.
 - **The manual**, built as HTML by mdBook with its own offline search, at
   `/usr/share/doc/atomos/html`: directories 0755, files 0644, owned by root.
   It reaches the image as the desktop's programs do: from beside `atomos` --
