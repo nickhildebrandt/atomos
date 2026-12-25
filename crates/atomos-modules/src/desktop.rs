@@ -9,8 +9,11 @@
 //! lays them once the steps have run (`atomos_engine::desktop`), as it lays
 //! its other programs. What this module does is everything around them:
 //!
-//! - **The libraries and what they load**, by Debian's packages: GTK 4,
-//!   libadwaita, GtkSourceView and GStreamer for the apps, libinput, GBM and
+//! - **The libraries and what they load**, by Debian's packages: GTK 4 and
+//!   libadwaita for the apps -- and what an application links beyond them,
+//!   its editor widget, its numbers or its sound, where it is chosen, as
+//!   its manifest names it (`atomos_programs::Program::packages`) --,
+//!   libinput, GBM and
 //!   EGL for the compositor; Mesa's drivers, the keymaps, the fonts, the
 //!   Adwaita and hicolor icon themes, the MIME database, the SVG loader the
 //!   themes' symbolic icons need, and dconf, which keeps a person's
@@ -35,7 +38,10 @@
 //!   the session bus's socket alone, bound in read-only at
 //!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
 //!   served on (decision 0219).
-//! - **The apps**, each a unit of the person's service manager
+//! - **The apps** the configuration chooses, and the session's own, the
+//!   Settings: of the programs the Desktop root takes with the applications
+//!   chosen ([`atomos_config::schema::desktop::carried`]), each a unit of
+//!   the person's service manager
 //!   (`app-<identifier>.service`, systemd's convention for an app's unit,
 //!   named by `atomos_peer::unit::app_unit`)
 //!   that owns the app's identifier on the session bus, started once the
@@ -146,7 +152,7 @@
 //!   automatic login, by the machine's physical security, is the owner's
 //!   open question (F49.1, Q-338).
 //! - **Apps started on use** (M22.124): the dock starts an app by
-//!   D-Bus activation, and the session still starts every app of the kit
+//!   D-Bus activation, and the session still starts every app it carries
 //!   and starts one again two seconds after it is closed, until the block
 //!   that lays every program of the session in the person's slice takes
 //!   that out.
@@ -213,7 +219,7 @@ pub const DEFAULTS: &str = "/usr/share/applications/mimeapps.list";
 
 /// The session's unit: the person logged in on the first console, and the
 /// compositor in the session.
-pub const SESSION: &str = "atomos-desktop";
+pub const SESSION: &str = atomos_config::schema::desktop::SESSION;
 
 /// The unit that finds what the machine draws with -- its GPU, or Mesa's
 /// software rasteriser -- before the session's drawing units start, as
@@ -276,9 +282,9 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 /// Serif` beside the Noto faces.
 pub const FONT_ORDER: &str = "/etc/fonts/conf.d/59-atomos-desktop.conf";
 
-/// The name of the person's session's target, which starts every app of
-/// the kit and binds `graphical-session.target`, and which the compositor
-/// starts once it serves and its first frame is on every monitor.
+/// The name of the person's session's target, which starts every app the
+/// image carries and binds `graphical-session.target`, and which the
+/// compositor starts once it serves and its first frame is on every monitor.
 const UNITS: &str = "atomos-desktop";
 
 /// The descriptors the compositor opens of its own, beside those its
@@ -337,22 +343,17 @@ pub const COMPOSITOR_PACKAGES: &[&str] = &[
     "xkb-data",
 ];
 
-/// What the desktop installs beside the browser and the compositor's
-/// ([`COMPOSITOR_PACKAGES`]): the libraries its programs link and what
-/// those load while they run, each named by Debian's package.
+/// What every desktop installs beside the browser and the compositor's
+/// ([`COMPOSITOR_PACKAGES`]): the toolkit every app of it links, the
+/// Settings' among them, and what those load while they run, each named by
+/// Debian's package. What an application links beyond them is its own,
+/// installed where it is chosen ([`atomos_programs::Program::packages`]).
 pub const PACKAGES: &[&str] = &[
-    // The apps' toolkit, their editor widget, and their sound.
+    // The apps' toolkit.
     "libgtk-4-1",
     "libadwaita-1-0",
-    "libgtksourceview-5-0",
-    "libgstreamer1.0-0",
-    "libgstreamer-plugins-base1.0-0",
     // The kit's About and release notes read AppStream data.
     "libappstream5",
-    // The Calculator's numbers (decision 0131).
-    "libmpc3",
-    // The Console's terminal widget (M22.24).
-    "libvte-2.91-gtk4-0",
     // The fonts, the icons, the types of files, and the loader the icon
     // themes' symbolic SVG pictures are drawn by.
     "fonts-cantarell",
@@ -579,6 +580,8 @@ impl Module for Desktop {
         let Some(desktop) = &config.desktop else {
             return Ok(Vec::new());
         };
+        let programs = atomos_config::schema::desktop::carried(config)
+            .map_or_default(|carried| carried.programs());
         // The one person the session opens for: the check step refused a
         // desktop for more than one until the login screen exists.
         let planned = atomos_config::accounts::planned(&config.users);
@@ -593,32 +596,16 @@ impl Module for Desktop {
                 // The session's unit and the account's bound last: they wait
                 // for the account, which waits for both installs. A person
                 // the file declares no account for is the check's to refuse.
-                // The alarm service and the broker that wakes the machine
-                // are the Clocks' needs (decision 0138): laid where the
-                // Desktop root takes the Clocks, and nowhere else.
-                [
-                    Some(session_step(&person.value, declared)),
-                    taken(&atomos_programs::CLOCKS_ALARMS)
-                        .then(|| alarms_step(&person.value, declared)),
-                    Some(secrets_step(&person.value, declared)),
-                    taken(&atomos_programs::REALTIME)
-                        .then(|| realtime_step(&person.value, declared)),
-                    taken(&atomos_programs::SCAND).then(|| scans_step(&person.value, declared)),
-                    Some(drawing_step(&person.value, declared)),
-                    taken(&atomos_programs::SEARCH).then(|| search_step(&person.value, declared)),
-                    taken(&atomos_programs::POWER).then(|| power_step(&person.value, declared)),
-                    Some(opened_step(&person.value, declared)),
-                ]
-                .into_iter()
-                .flatten()
-                .chain(planned.get(&person.value).map(|uid| {
-                    crate::memory::held_step(
-                        ID,
-                        (&person.value, *uid),
-                        SeatSession::Desktop(desktop),
-                        shares,
-                    )
-                }))
+                persons_steps(&person.value, declared, &programs).chain(
+                    planned.get(&person.value).map(|uid| {
+                        crate::memory::held_step(
+                            ID,
+                            (&person.value, *uid),
+                            SeatSession::Desktop(desktop),
+                            shares,
+                        )
+                    }),
+                )
             })
             .collect())
     }
@@ -635,8 +622,16 @@ impl Module for Desktop {
                 problem: "a step with no person in it, which the planner does not produce"
                     .to_owned(),
             })?;
+        let part = step.inputs.get(PART).map(String::as_str);
+        // The session's step -- the one of no part -- names its programs;
+        // read before anything is installed, so that a step naming none is
+        // refused with nothing done.
+        let programs = match part {
+            None => carried(step)?,
+            Some(_) => Vec::new(),
+        };
         apt::install(build, &Request::declared(step)?)?;
-        match step.inputs.get(PART).map(String::as_str) {
+        match part {
             Some(ALARMS_PART) => return alarms_laid(build, person),
             Some(SESSION_PART) => return opened(build, person),
             Some(SECRETS_PART) => return secrets_laid(build, person),
@@ -647,24 +642,83 @@ impl Module for Desktop {
             Some(POWER_PART) => return systemd::install(build.image, ID, &power()),
             _ => {}
         }
-        for file in files() {
+        for file in files(&programs) {
             systemfile::install(build.image, &file)?;
         }
         // XML, which takes no `#` line before its declaration: its header is
         // a comment of its own.
         systemfile::install_value(build.image, &font_order())?;
-        for unit in units() {
+        for unit in units(&programs) {
             person::install(build.image, person, &unit)?;
         }
         consoles_laid(build.image)
     }
 }
 
-/// The step that installs the atomos Desktop and opens `person`'s session,
-/// declared by the block at `declared`.
-fn session_step(person: &str, declared: Location) -> Step {
-    let packages = installed();
-    written()
+/// The step input that names the programs of the atomos Desktop the image
+/// carries, by their names, each once in the table's order: what the
+/// session's step lays the units and the bus files of.
+const PROGRAMS: &str = "programs";
+
+/// The programs of the atomos Desktop `step` names ([`PROGRAMS`]).
+fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error> {
+    step.inputs
+        .get(PROGRAMS)
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: "a step with no programs in it, which the planner does not produce".to_owned(),
+        })?
+        .split_whitespace()
+        .map(|name| {
+            atomos_programs::program(name).ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step naming {name}, no program of atomos's, which the planner does not \
+                     produce"
+                ),
+            })
+        })
+        .collect()
+}
+
+/// The steps of `person`'s session where the Desktop root takes
+/// `programs`, declared by the block at `declared`, but the one that binds
+/// the account's share: the session's own, and each service's that a
+/// program of `programs` needs. The alarm service and the broker that wakes
+/// the machine are the Clocks' needs (decision 0138), the realtime grant
+/// the sound server's, the scan service its own program's, and the power
+/// service its own: each laid where the root takes its program, and
+/// nowhere else.
+fn persons_steps(
+    person: &str,
+    declared: Location,
+    programs: &[&'static atomos_programs::Program],
+) -> impl Iterator<Item = Step> {
+    let taken = |program: &'static atomos_programs::Program| programs.contains(&program);
+    [
+        Some(session_step(person, declared, programs)),
+        taken(&atomos_programs::CLOCKS_ALARMS).then(|| alarms_step(person, declared)),
+        Some(secrets_step(person, declared)),
+        taken(&atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
+        taken(&atomos_programs::SCAND).then(|| scans_step(person, declared)),
+        Some(drawing_step(person, declared)),
+        taken(&atomos_programs::SEARCH).then(|| search_step(person, declared)),
+        taken(&atomos_programs::POWER).then(|| power_step(person, declared)),
+        Some(opened_step(person, declared)),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The step that installs the atomos Desktop of `programs` and opens
+/// `person`'s session, declared by the block at `declared`.
+fn session_step(
+    person: &str,
+    declared: Location,
+    programs: &[&'static atomos_programs::Program],
+) -> Step {
+    let packages = installed(programs);
+    written(programs)
         .into_iter()
         .fold(
             apt::installing(
@@ -681,6 +735,14 @@ fn session_step(person: &str, declared: Location) -> Step {
         .with("person", person.to_owned())
         // The run installs what the step declared.
         .with("packages", packages.join(" "))
+        .with(
+            PROGRAMS,
+            programs
+                .iter()
+                .map(|program| program.name)
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
 }
 
 /// The step that opens `person`'s session at boot, declared by the block at
@@ -960,22 +1022,29 @@ fn power_step(person: &str, declared: Location) -> Step {
         .with(PART, POWER_PART)
 }
 
-/// What the desktop installs: the browser, the compositor's packages, and
-/// the desktop's.
-fn installed() -> Vec<&'static str> {
-    crate::browser::PACKAGES
+/// What the desktop of `programs` installs: the browser, the compositor's
+/// packages, the desktop's, and what each of `programs` needs of its own,
+/// each once.
+fn installed(programs: &[&'static atomos_programs::Program]) -> Vec<&'static str> {
+    let mut installed: Vec<&'static str> = Vec::new();
+    for package in crate::browser::PACKAGES
         .iter()
         .chain(COMPOSITOR_PACKAGES)
         .chain(PACKAGES)
-        .copied()
-        .collect()
+        .chain(programs.iter().flat_map(|program| program.packages))
+    {
+        if !installed.contains(package) {
+            installed.push(package);
+        }
+    }
+    installed
 }
 
 /// Every file the module writes but the units: the browser's defaults, the
 /// session's PAM service, the person's service manager's environment, and
-/// each app's file of the session bus.
-fn files() -> Vec<SystemFile> {
-    let apps = apps().into_iter().map(|app| {
+/// each app's of `programs` file of the session bus.
+fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
+    let apps = apps(programs).into_iter().map(|app| {
         let identifier = app.identifier.unwrap_or_default();
         SystemFile {
             path: format!("{BUS_SERVICES}/{identifier}.service"),
@@ -1010,14 +1079,15 @@ fn files() -> Vec<SystemFile> {
     files
 }
 
-/// Every place the step writes, the packages it installs aside.
-fn written() -> Vec<Place> {
-    let mut places: Vec<Place> = files()
+/// Every place the step of `programs` writes, the packages it installs
+/// aside.
+fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
+    let mut places: Vec<Place> = files(programs)
         .into_iter()
         .chain([font_order()])
         .map(|file| Place::path(file.path))
         .collect();
-    places.extend(units().iter().flat_map(person::written_by));
+    places.extend(units(programs).iter().flat_map(person::written_by));
     places.extend(systemd::written_by(&consoles()));
     places.extend(RESCUE_UNITS.iter().map(|unit| {
         Place::path(format!(
@@ -1686,27 +1756,23 @@ fn font_order() -> SystemFile {
     }
 }
 
-/// Whether the Desktop root takes `program` (`atomos_programs::desktop`).
-fn taken(program: &atomos_programs::Program) -> bool {
-    atomos_programs::desktop().contains(&program)
-}
-
-/// The apps the Desktop root takes, in the table's order: each a unit the
-/// session starts.
-fn apps() -> Vec<&'static atomos_programs::Program> {
-    atomos_programs::desktop()
-        .into_iter()
+/// The apps of `programs`, in the table's order: each a unit the session
+/// starts.
+fn apps(programs: &[&'static atomos_programs::Program]) -> Vec<&'static atomos_programs::Program> {
+    programs
+        .iter()
+        .copied()
         .filter(|program| program.role == atomos_programs::Role::App)
         .collect()
 }
 
-/// The person's units of the session: the target, which the compositor
-/// starts once it serves and its first frame is on every monitor, which
-/// starts every app of the kit and binds the
-/// graphical session; and each app, started again two seconds after it
-/// ended -- the stand-in for apps started on use alone (M22.124).
-fn units() -> Vec<Unit> {
-    let apps = apps().into_iter().map(|app| Unit::App {
+/// The person's units of the session of `programs`: the target, which the
+/// compositor starts once it serves and its first frame is on every
+/// monitor, which starts every app it carries and binds the graphical
+/// session; and each app, started again two seconds after it ended -- the
+/// stand-in for apps started on use alone (M22.124).
+fn units(programs: &[&'static atomos_programs::Program]) -> Vec<Unit> {
+    let apps = apps(programs).into_iter().map(|app| Unit::App {
         identifier: app.identifier.unwrap_or_default().to_owned(),
         description: format!("{}, an app of the atomos Desktop", app.name),
         program: app.path.to_owned(),
@@ -2048,10 +2114,33 @@ mod tests {
     use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
     use super::{
-        SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of, environment,
-        session_manager, shell_units, unit, units,
+        SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of, environment, persons_steps,
+        scans_step, session_manager, shell_units, unit, units,
     };
     use crate::systemd::person::Unit;
+
+    #[test]
+    fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() {
+        // Requirement: the scan service's step is a session's where the
+        // Desktop root takes the scan service, and no session's where it
+        // does not -- the step is the program's, as the alarms' and the
+        // power service's are theirs. No configuration takes it yet
+        // (M22.130), so the root's programs are given. Technique:
+        // equivalence partitioning, the program taken or not. Oracle: the
+        // scan service's own step, by its summary.
+        let declared = atomos_config::error::Location { line: 1, column: 1 };
+        let scans = scans_step("ada", declared).summary;
+        let summaries = |programs: &[&'static atomos_programs::Program]| -> Vec<String> {
+            persons_steps("ada", declared, programs)
+                .map(|step| step.summary)
+                .collect()
+        };
+        let without = summaries(&[&atomos_programs::COMPOSITOR]);
+        let with = summaries(&[&atomos_programs::COMPOSITOR, &atomos_programs::SCAND]);
+        assert!(!without.contains(&scans), "{without:?}");
+        assert_eq!(with.iter().filter(|summary| **summary == scans).count(), 1);
+        assert_eq!(with.len(), without.len() + 1, "{with:?}");
+    }
 
     #[test]
     fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
@@ -2185,7 +2274,7 @@ mod tests {
 
     #[test]
     fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
-        let units = units();
+        let units = units(&atomos_programs::desktop());
         let [session, apps @ ..] = units.as_slice() else {
             panic!("{units:?}");
         };
@@ -2200,7 +2289,7 @@ mod tests {
         let Unit::Session { wants, .. } = session else {
             panic!("{session:?}");
         };
-        assert_eq!(apps.len(), super::apps().len());
+        assert_eq!(apps.len(), super::apps(&atomos_programs::desktop()).len());
         assert_eq!(
             *wants,
             apps.iter().map(Unit::file).collect::<Vec<_>>(),

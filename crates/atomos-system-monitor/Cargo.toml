@@ -16,6 +16,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/system-monitor"
 identifier = "de.ts13.atomos.SystemMonitor"
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

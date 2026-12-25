@@ -16,6 +16,8 @@
 //! Each one says what was decided and what it was decided from, in the words a
 //! person reading a build log would want.
 
+use std::fmt::Write as _;
+
 use crate::schema::dns::Resolution;
 use crate::schema::networks::{Addressing, Role};
 use crate::schema::{Config, Target};
@@ -62,7 +64,90 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
+    out.extend(applications(config));
     out
+}
+
+/// The applications a desktop session takes (roadmap M22.298): which, and
+/// what came with each, never chosen -- the programs each needs; and each
+/// media type no application of the atomos Desktop on the image opens where
+/// one left out would, named with it (a project's own `packages` may still
+/// bring one that does) (the owner, 2026-12-22: what one thing needs
+/// is said, never silently added or silently missing).
+fn applications(config: &Config) -> Option<Decision> {
+    let desktop = &config.desktop.as_ref()?.value;
+    let chosen = desktop.chosen();
+    let taken = atomos_programs::desktop_of(chosen.iter().copied());
+    let session = atomos_programs::desktop_of([]);
+    let named: Vec<String> = chosen
+        .iter()
+        .map(|program| crate::schema::desktop::name(program))
+        .collect();
+    let brought: Vec<String> = chosen
+        .iter()
+        .filter_map(|app| {
+            let needs: Vec<&str> = atomos_programs::closure([*app])
+                .into_iter()
+                .filter(|program| program.name != app.name && !session.contains(program))
+                .map(|program| program.name)
+                .collect();
+            (!needs.is_empty()).then(|| {
+                format!(
+                    "{}: {}",
+                    crate::schema::desktop::name(app),
+                    needs.join(" and ")
+                )
+            })
+        })
+        .collect();
+    let decided = match (named.is_empty(), brought.is_empty()) {
+        (true, _) => "none: the session alone, with the Settings".to_owned(),
+        (false, true) => named.join(", "),
+        (false, false) => format!(
+            "{}, and with them what they need: {}",
+            named.join(", "),
+            brought.join("; ")
+        ),
+    };
+    let mut because = match (&desktop.applications, &desktop.without) {
+        (Some(_), _) => "`applications` names them, and no other comes".to_owned(),
+        (None, Some(_)) => {
+            "every application of the atomos Desktop but those `without` names, and one atomos \
+             adds later too"
+                .to_owned()
+        }
+        (None, None) => "the block writes neither `applications` nor `without`: every application \
+                         of the atomos Desktop, its utilities whole, and one atomos adds later too"
+            .to_owned(),
+    };
+    for left in atomos_programs::applications()
+        .into_iter()
+        .filter(|program| !taken.contains(program))
+    {
+        let unopened: Vec<&str> = left
+            .opens
+            .iter()
+            .copied()
+            .filter(|media_type| {
+                !taken
+                    .iter()
+                    .any(|program| program.opens.contains(media_type))
+            })
+            .collect();
+        if !unopened.is_empty() {
+            let _ = write!(
+                because,
+                "; no application of the atomos Desktop here opens {}, which {} opens, left out",
+                unopened.join(", "),
+                crate::schema::desktop::name(left)
+            );
+        }
+    }
+    Some(Decision {
+        about: "applications",
+        decided,
+        because,
+    })
 }
 
 /// Where the XDP ingress program is attached and what it does there
