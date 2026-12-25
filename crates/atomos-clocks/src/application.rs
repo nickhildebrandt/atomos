@@ -23,7 +23,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_clocks_interface::files;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -54,10 +54,19 @@ pub static PROGRAM: Program = Program {
         authors: &UPSTREAM_AUTHORS,
         licence: Licence::Gpl2OrLater,
     },
-    // The program links GTK, libadwaita and GLib alone (`readelf -d`): the
-    // bells play through GTK's media backend, GStreamer, which GTK loads
-    // as its own module.
-    libraries: &[],
+    // The program links GStreamer and its base libraries, which it starts
+    // first in its `main` (`atomos_gstreamer`); the bells play through
+    // GTK's media backend, which GTK loads as its own module.
+    libraries: &[
+        Library {
+            name: "GStreamer",
+            package: "libgstreamer1.0-0",
+        },
+        Library {
+            name: "GStreamer Base Plugins",
+            package: "libgstreamer-plugins-base1.0-0",
+        },
+    ],
     sources: &[],
     manual: "desktop/clocks",
     // The Clocks have no preferences: the clock format is the desktop's
@@ -96,9 +105,10 @@ const UPSTREAM_AUTHORS: [&str; 15] = [
 ];
 
 /// Runs the Clocks with the process's arguments, and returns its exit
-/// code.
+/// code; `GStreamer`, which its bells ring through by GTK's media files,
+/// started first, which is what it takes (`atomos_gstreamer`).
 #[must_use]
-pub fn run() -> glib::ExitCode {
+pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
     translate_from(Path::new(program::LOCALE_DIRECTORY));
     application().run()
 }

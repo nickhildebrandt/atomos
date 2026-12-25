@@ -388,7 +388,9 @@ pub(crate) fn descriptor() -> i32 {
 
 /// Registers the provider, once a process, `GStreamer` started.
 pub(crate) fn registered() {
-    gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_error::said(&error)));
+    atomos_gstreamer::start();
+    atomos_gstreamer::started()
+        .unwrap_or_else(|error| panic!("GStreamer: {}", atomos_error::said(&error)));
     if gstreamer::DeviceProviderFactory::find(NAME).is_none() {
         gstreamer::DeviceProvider::register(
             None,

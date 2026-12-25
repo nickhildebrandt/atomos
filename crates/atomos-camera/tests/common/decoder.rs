@@ -196,7 +196,9 @@ decoder!(unopened, "AtomosTestUnopenedJpegDec", Fails::ToOpen);
 
 /// Registers the decoders, once a process, `GStreamer` started.
 pub(crate) fn registered() {
-    gstreamer::init().unwrap_or_else(|error| panic!("GStreamer: {}", atomos_error::said(&error)));
+    atomos_gstreamer::start();
+    atomos_gstreamer::started()
+        .unwrap_or_else(|error| panic!("GStreamer: {}", atomos_error::said(&error)));
     for (name, type_) in [
         (NAME, failing::Decoder::static_type()),
         (REFUSING, refusing::Decoder::static_type()),
