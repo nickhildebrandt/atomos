@@ -6,7 +6,10 @@
 //! journald's stream -- a service's, an app's the session started -- and
 //! writes text on standard error where it is not, as when a person runs the
 //! program at a terminal; a test hands a program any [`std::io::Write`],
-//! which takes the entries as text.
+//! which takes the entries as text. A program that keeps the stream
+//! ([`keep_the_stream`]) writes its plain lines there as text, and still
+//! sends an entry of the catalogue, or one with fields of its own, by the
+//! native protocol, which alone carries them.
 //!
 //! `JOURNAL_STREAM` is how systemd tells a program that its standard error
 //! is the journal (`systemd.exec(5)`): the device and inode of the stream,
@@ -56,6 +59,10 @@ impl<W: Write + ?Sized> Journal for W {
 pub struct System {
     /// journald's socket, connected, where entries go to it.
     native: Option<UnixDatagram>,
+    /// Whether the program keeps the stream ([`keep_the_stream`]): its
+    /// plain lines go there as text, and only an entry the stream cannot
+    /// carry whole goes to the socket.
+    stream_kept: bool,
     /// `SYSLOG_IDENTIFIER`: the program's name.
     identifier: String,
     /// What each line said.
@@ -67,6 +74,18 @@ impl System {
     fn of_the_process() -> Self {
         let named = std::env::var("JOURNAL_STREAM").ok();
         Self::over(native(named.as_deref(), Path::new(SOCKET)), program())
+    }
+
+    /// The journal of a process that keeps the stream ([`keep_the_stream`]):
+    /// a plain line as text on standard error, an entry with an identity or
+    /// fields to journald's socket where the stream is journald's, as the
+    /// environment says.
+    fn keeping_the_stream() -> Self {
+        let named = std::env::var("JOURNAL_STREAM").ok();
+        Self {
+            stream_kept: true,
+            ..Self::over(native(named.as_deref(), Path::new(SOCKET)), program())
+        }
     }
 
     /// A journal that sends to `socket` as `identifier`.
@@ -81,6 +100,7 @@ impl System {
     fn over(native: Option<UnixDatagram>, identifier: String) -> Self {
         Self {
             native,
+            stream_kept: false,
             identifier,
             limiter: Limiter::default(),
         }
@@ -97,9 +117,13 @@ impl System {
     }
 
     /// Says `entry` to journald, or where it does not go there, to `stream`
-    /// as text.
+    /// as text. Where the stream is kept, a plain line goes to `stream`
+    /// first: text carries all of it, and the console's copy of the stream
+    /// shows it.
     fn write_or(&self, entry: &Entry<'_>, stream: &mut dyn Write) {
+        let plain = entry.identity.is_none() && entry.fields.is_empty();
         if let Some(socket) = &self.native
+            && !(self.stream_kept && plain)
             && socket.send(&entry.native(&self.identifier)).is_ok()
         {
             return;
@@ -223,9 +247,14 @@ fn process() -> &'static Mutex<System> {
 ///   a datagram's unit from its sender's `/proc`, which a process that has
 ///   ended no longer has, and a stream's as the stream is opened, so that
 ///   `journalctl -u` finds every line of it.
+///
+/// An entry of the catalogue, or one with fields of its own, still goes to
+/// journald's socket where the stream is journald's: text keeps neither its
+/// `MESSAGE_ID` nor its fields, by which a reader and `journalctl -x` find
+/// it. Where the socket is not there, it is said as text too.
 pub fn keep_the_stream() -> bool {
     PROCESS
-        .set(Mutex::new(System::over(None, program())))
+        .set(Mutex::new(System::keeping_the_stream()))
         .is_ok()
 }
 
@@ -266,7 +295,7 @@ mod tests {
 
     use super::{Journal, System, native, stream_is_the_journal};
     use crate::Priority;
-    use crate::entry::Entry;
+    use crate::entry::{Entry, FieldName};
     use crate::limit::{BURST, INTERVAL};
     use crate::message::ENTRIES_LEFT_OUT;
 
@@ -415,6 +444,48 @@ mod tests {
         assert_eq!(stream, b"<6>said anyway\n");
         journal.record(&Entry::new(Priority::Info, "and on standard error"));
         assert!(System::to(&path, "atomos-test").is_err());
+    }
+
+    /// A program that keeps the stream says a plain line there as text, and
+    /// an entry of the catalogue, or one with fields of its own, to
+    /// journald's socket, which alone carries them; with no socket, as text.
+    /// Technique: partition of the entry (plain, an identity, fields alone)
+    /// by the socket (there, not there). Oracle: what arrives on the socket
+    /// and on the stream (decision 0256, `Entry::text` keeping no field).
+    #[test]
+    fn a_kept_stream_takes_plain_lines_and_the_socket_takes_what_text_cannot_carry() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut journal = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        journal.stream_kept = true;
+        let own = [(FieldName::new("ATOMOS_OWN"), "value")];
+        let mut stream = Vec::new();
+        journal.write_or(&Entry::new(Priority::Info, "plain"), &mut stream);
+        journal.write_or(
+            &Entry::new(Priority::Notice, "catalogued").of(&ENTRIES_LEFT_OUT),
+            &mut stream,
+        );
+        journal.write_or(
+            &Entry::new(Priority::Info, "fielded").with(&own),
+            &mut stream,
+        );
+        assert_eq!(stream, b"<6>plain\n");
+        let datagrams = received(&socket);
+        assert_eq!(datagrams.len(), 2, "{datagrams:?}");
+        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
+        assert!(datagrams[0].ends_with("MESSAGE=catalogued\n"));
+        assert!(datagrams[1].contains("ATOMOS_OWN=value\n"));
+        assert!(datagrams[1].ends_with("MESSAGE=fielded\n"));
+        // Without the socket, the stream takes it all, as text.
+        let mut without = System::over(None, "atomos-test".to_owned());
+        without.stream_kept = true;
+        let mut stream = Vec::new();
+        without.write_or(
+            &Entry::new(Priority::Notice, "catalogued").of(&ENTRIES_LEFT_OUT),
+            &mut stream,
+        );
+        assert_eq!(stream, b"<5>[entries-left-out] catalogued\n");
     }
 
     #[test]

@@ -518,7 +518,8 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`).
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
-# (`read_secret_table`, decision 0032).
+# (`read_secret_table`, decision 0032), and the keyring's configuration
+# (`read_keyring_configuration`, Q-266).
 atomos-keyring = { path = "../crates/atomos-keyring" }
 
 # The PDF engine's syntax and the budget it draws on (decision 0254): a
@@ -1705,6 +1706,10 @@ path = "targets/read_verity_identifier.rs"
 [[bin]]
 name = "read_secret_table"
 path = "targets/read_secret_table.rs"
+
+[[bin]]
+name = "read_keyring_configuration"
+path = "targets/read_keyring_configuration.rs"
 
 [[bin]]
 name = "read_build_record"
