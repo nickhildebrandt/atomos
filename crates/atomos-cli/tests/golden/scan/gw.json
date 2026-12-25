@@ -94,7 +94,7 @@
           "low": 1,
           "negligible": 1,
           "unknown": 1,
-          "blocking": 2
+          "urgent": 2
         },
         "vulnerabilities": [
           {
@@ -375,6 +375,65 @@
       "id": "feeds-reproduced",
       "kind": "information",
       "text": "the feeds of feeds.json, fetched <when it was fetched>: a reproduction of that report, not an assessment of today"
+    },
+    {
+      "id": "known-vulnerability",
+      "kind": "held until acknowledged",
+      "subject": "CVE-2026-2 openssl 3.5.1-1",
+      "severity": "critical",
+      "text": "gw: CVE-2026-2 of openssl 3.5.1-1, rated critical by its sources: no released version mends it yet"
+    },
+    {
+      "id": "known-vulnerability",
+      "kind": "held until acknowledged",
+      "subject": "CVE-2024-6387 openssh 1:9.2p1-2",
+      "severity": "critical",
+      "text": "gw: CVE-2024-6387 of openssh 1:9.2p1-2, rated high by its sources: 1:9.7p1-7 mends it; known exploited, in CISA's catalogue since 2026-11-02"
+    },
+    {
+      "id": "vulnerable-package",
+      "kind": "held until acknowledged",
+      "subject": "linux 6.12.57-1",
+      "severity": "critical",
+      "text": "gw: CVE-2026-3 of linux 6.12.57-1, rated medium by its sources: 6.12.58-1 mends it"
+    },
+    {
+      "id": "vulnerable-package",
+      "kind": "held until acknowledged",
+      "subject": "busybox 1:1.37.0-6",
+      "severity": "critical",
+      "text": "gw: CVE-2026-4 of busybox 1:1.37.0-6, rated unknown by its sources: 1:1.37.0-7 mends it"
+    },
+    {
+      "id": "vulnerable-package",
+      "kind": "held until acknowledged",
+      "subject": "golang-1.24 1.24.4-1",
+      "severity": "critical",
+      "text": "gw: CVE-2026-5 of golang-1.24 1.24.4-1, rated medium by its sources: 1.24.6-1 mends it"
+    },
+    {
+      "id": "vulnerable-package",
+      "kind": "held until acknowledged",
+      "subject": "zfs-linux 2.4.5",
+      "severity": "critical",
+      "text": "gw: CVE-2026-6 of zfs-linux (OpenZFS 2.4.5), rated medium by its sources: 2.4.6 mends it"
+    },
+    {
+      "id": "vulnerable-package",
+      "kind": "held until acknowledged",
+      "subject": "cggmp21 0.3.0",
+      "severity": "high",
+      "text": "gw: RUSTSEC-2024-0393 of the crate cggmp21 0.3.0, rated low by its sources: 0.4.0 mends it"
+    },
+    {
+      "id": "vulnerabilities-of-little-weight",
+      "kind": "information",
+      "text": "gw: 1 vulnerability weighs little on this machine -- each mended by no released version and weighed below high by the risk analysis, or held unimportant by its distribution for its build: the report lists every one"
+    },
+    {
+      "id": "component-unmaintained",
+      "kind": "information",
+      "text": "gw: RUSTSEC-2020-0144 of the crate lzw 0.10.0: RustSec's advisory of the kind `unmaintained`, not of 0.10.1-0 and later"
     }
   ]
 }

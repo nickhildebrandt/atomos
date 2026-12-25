@@ -181,27 +181,149 @@ CycloneDX's `severity` and the journal's priority:
 The findings are listed of the greatest severity first, those known to be
 exploited first among one severity, then the more likely to be.
 
-**An urgent finding fails the scan** (`Vulnerability::urgent`, the one
-definition, the owner's words of 2026-12-23: "KEV, CVSS >= 9, exploited,
-embargo lifted"): one CISA lists as exploited in the wild, the strongest
-signal of risk there is (Q-338), whatever its rating; one of a CVSS score
-of 9.0 or more, NVD's or GitHub's, of whatever version of CVSS; or
-malicious code, its own exploitation. The first two hold one exception,
-written once: **not where the distribution's record holds it no problem of
-its build** -- Debian's `unimportant` (the coordinator's ruling of
-2026-12-23 on review finding 2). The advisory step
-has no false positives (Q-567, decision 0162), and a listing or a score of
-code Debian does not build is one -- CVE-2008-3844, Red Hat's trojaned
-OpenSSH, scores 9.3. Such a finding is still listed, negligible, and the
-table says why it is not urgent under `Not urgent: the distribution's word
-on its build`; in the JSON, its `exploited` and `cvss` stand beside
-Debian's `urgency`, `unimportant`, and `blocking` does not count it. The
-tracker's other word of the kind, that the release was never affected or
-is fixed at the version held, makes no finding at all. Malicious code holds
-no exception: the package itself is the attack, whoever builds it. GitHub's
-rating alone, of no vector, makes nothing urgent. An embargo lifted is the
-fourth, and no feed the scan reads says one yet. It exits with 4.
-Acknowledging one, with a reason, is roadmap M4.6.
+**An urgent finding** (`Vulnerability::urgent`, the one definition, the
+owner's words of 2026-12-23: "KEV, CVSS >= 9, exploited, embargo lifted")
+is one CISA lists as exploited in the wild, the strongest signal of risk
+there is (Q-338), whatever its rating; one of a CVSS score of 9.0 or more,
+NVD's or GitHub's, of whatever version of CVSS; or malicious code, its own
+exploitation. The first two hold one exception, written once: **not where
+the distribution's record holds it no problem of its build** -- Debian's
+`unimportant` (the coordinator's ruling of 2026-12-23 on review finding
+2). The advisory step has no false positives (Q-567, decision 0162), and a
+listing or a score of code Debian does not build is one -- CVE-2008-3844,
+Red Hat's trojaned OpenSSH, scores 9.3. Such a finding is still listed,
+negligible, and the table says why it is not urgent under `Not urgent: the
+distribution's word on its build`; in the JSON, its `exploited` and `cvss`
+stand beside Debian's `urgency`, `unimportant`, and `urgent` does not count
+it. The tracker's other word of the kind, that the release was never
+affected or is fixed at the version held, makes no finding at all.
+Malicious code holds no exception: the package itself is the attack,
+whoever builds it. GitHub's rating alone, of no vector, makes nothing
+urgent. An embargo lifted is the fourth, and no feed the scan reads says
+one yet. What an urgent finding holds back is the step's to say, below.
+
+## The software-advisory step
+
+The scan is the one software-advisory step on the finished image ([decision
+0162](../decisions/0162-one-software-advisory-step.md), roadmap M4.82): it
+says each finding at one of Q-479's three levels -- **a hint holds nothing
+back, a warning holds the image back until the machine's file acknowledges
+it with a reason, an error holds it back whatever is written** -- each an
+entry of the one catalogue of findings
+([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)), and
+holds no rule of its own of what fails it.
+
+**Its level is the risk analysis's, never the source's rating alone**
+(Q-338). One function (`atomos_scan::level::levelled`) levels every
+vulnerability, in this order:
+
+1. malicious code is an **error**,
+   [`malicious-component`](../warnings/malicious-component.md): the
+   component itself is the attack (evening item 4.9);
+2. an urgent finding is a **warning** on every machine,
+   [`known-vulnerability`](../warnings/known-vulnerability.md), weighed as
+   critical by its own impact -- "KEV-with-fix first" (the owner's fleet
+   part 4);
+3. one rated `negligible` -- its distribution holds it unimportant for its
+   build, or a CVSS score of 0.0 says it harms nothing -- is a **hint**, of
+   low severity on every machine: there is no flaw for an exposure to
+   raise;
+4. one a released version mends, which the image does not hold, is a
+   **warning**, [`vulnerable-package`](../warnings/vulnerable-package.md):
+   a build against the archive of today takes the version;
+5. any other is a **warning** where the risk analysis weighs it high or
+   critical on the machine, and a **hint** below: its rating's severity
+   (the table above) raised by the machine's exposure and held against its
+   project's scale, in the one risk matrix of every finding ([the
+   catalogue](../warnings/README.md)). The same unfixed flaw is a hint on a
+   household's laptop and a warning on a large organisation's gateway.
+
+**One finding for one root cause** (Q-617): an urgent vulnerability stands
+alone, one `known-vulnerability` each, but the other warnings of one
+package at one version are one `vulnerable-package`, the package and the
+version its subject, its facts each vulnerability's and its severity its
+most severe one's -- a kernel of hundreds of unmended flaws is one finding
+to mend or to acknowledge, not hundreds, and the report lists every one.
+A package of the hand list is weighed as every held finding of a
+configuration is: its entry's own impact, by the same matrix
+(`atomos_config::risk::judged`).
+
+GitHub's rating of no vector, and Debian's urgency, rate a finding as a
+score does where nothing else rates it: the risk analysis weighs every
+rating alike, and a word no score stands behind makes nothing urgent
+(decision 0287 left this to the step). The hints are said once for the
+image, [`vulnerabilities-of-little-weight`](../warnings/vulnerabilities-of-little-weight.md),
+and an advisory of maintenance -- a crate unmaintained, a notice -- is a
+hint of its own,
+[`component-unmaintained`](../warnings/component-unmaintained.md). The table
+says each vulnerability's `LEVEL` and its `SEVERITY` on the machine, the
+`RATING` its sources give beside.
+
+**The machine is named as every command names a machine of its project**,
+`atomos scan --machine <name> --bill-of-materials <image>.cdx.json` (and
+`--project <path>` where the project is not the working directory's), one
+bill beside it: the risk
+analysis reads how the internet reaches it, what it carries for others and
+what it keeps, and its project's scale; its file acknowledges the step's
+warnings. Without it, every finding is weighed
+as on the most exposed machine of the largest project -- a warning when in
+doubt (Q-479) -- and none can be acknowledged.
+
+**An acknowledgement changes nothing of the image** (Q-567). It is written
+in the machine's file with the one acknowledgement of atomos (its
+`subject` -- an urgent vulnerability, its package and the version held,
+`CVE-2024-6387 openssh 1:9.2p1-2`, or a package and the version held,
+`zfs-linux 2.4.5`; the
+`digest` of the facts it answers -- the version held, what mends each
+vulnerability, whether it is urgent; and `because`), and only the step runs again: an
+acknowledgement enters no step's key, so that every step, and the image,
+are as they were. A warning not acknowledged stops the step, as
+a held finding stops a build, each with the item to copy:
+
+```text
+error[finding-not-acknowledged]: ./gw.atomos.yaml: warning[vulnerable-package] holds the image back until it is acknowledged
+                                   --> ./gw.atomos.yaml
+                                    = gw: CVE-2026-6 of zfs-linux (OpenZFS 2.4.5), rated medium by its sources: 2.4.6 mends it
+                                    = severity: low -- what is at stake on the machine, against its project's scale
+                                    = mend it -- docs/warnings/vulnerable-package.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+                                        acknowledge:
+                                          - warning: vulnerable-package
+                                            subject: zfs-linux 2.4.5
+                                            digest: 4e5759a9600e002f75b70393f670e166ebd54b2c68afbc4e5216c9473e9a7cba
+                                            because: <why it is right anyway>
+note: the software-advisory step holds the image back: it exits with 4
+```
+
+The acknowledgement lapses the day its facts change -- a released version
+that mends what had none, another version held, a listing in CISA's
+catalogue or a CVSS score that reaches 9.0 -- and one that answers no finding any more is refused, by the
+step alone: neither `validate` nor `build` holds a finished image to any
+feed ([`acknowledged-but-not-raised`](../warnings/acknowledged-but-not-raised.md)).
+Only a run that held every image whole against today's feeds refuses it:
+one with an image not wholly assessed, or one that reproduces an earlier
+report's feeds (`--feeds`), cannot know that nothing raises it, and keeps
+it, saying how many it kept.
+An error is acknowledged by no file: an acknowledgement of one is refused
+at its line, as of any finding that is not held.
+
+### The hand lists
+
+Beside the feeds, two lists atomos keeps by hand, versioned with it and
+reviewed with every release (decision 0162), each row a package named
+exactly, never a pattern:
+
+- **against atomos's principles**
+  ([`software-against-principles`](../warnings/software-against-principles.md),
+  held until acknowledged, its subject the package): the compilers and the
+  languages Debian 13 ships -- `gcc`, `rustc`, `python3`, `nodejs` and the
+  rest, each by the package that holds the compiler or the interpreter --
+  as no compilers or languages are in an image: foreign programs run in the
+  dev environments ([decision
+  0300](../decisions/0300-the-exit-from-debian.md), point 12);
+- **provided by atomos**: software whose job atomos already does
+  (avahi-daemon beside its own mDNS reflection, Q-574). Its rows are not
+  kept by hand: the conflict detection derives them (evening item 3.7), and
+  the list is the slot its answer takes; it names nothing yet.
 
 **A scan that holds no verdict says so**, and exits with 3 -- never 0:
 
@@ -347,7 +469,7 @@ each by `feed`, `url`, `sha256`, `size`, `fetched`, the `modified` and
 as this machine knows it -- and each of the `images`: its
 `bill_of_materials`, the `image` and its `sha256`, the `release`, how many
 `source_packages` and `crates` were `assessed`, the `counts` of each rating and of those
-that fail the scan, the urgent (`blocking`), the `vulnerabilities`, the `maintenance`
+that are urgent (`urgent`), the `vulnerabilities`, the `maintenance`
 -- each advisory of its crates that is no vulnerability: its `id`,
 `aliases`, `package`, RustSec's kind of it (`informational`:
 `unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
@@ -377,11 +499,13 @@ findings of the same shape (roadmap M4.4).
 
 ## Not yet
 
-The project by default and an image not yet built (round 16), the scan
-after every build (roadmap M0.34), acknowledgements, VEX and CycloneDX
-output (M4.6), container images and firmware (M4.4); unmaintained crates
-and RustSec's notices at the advisory step's levels, the sources of
-severity beyond NVD and GitHub's vector -- GitHub's rating alone, RustSec's
-own vectors -- and which of a crate's functions an advisory names
-(RustSec's `affects`): a finding today stands for every program built from
-the crate, whether or not it calls them (M4.82).
+The project by default and an image not yet built (round 16), the step
+after every build (roadmap M0.34), VEX and CycloneDX output (M4.6),
+container images and firmware (M4.4); RustSec's own vectors, and which of a
+crate's functions an advisory names (RustSec's `affects`): a finding today
+stands for every program built from the crate, whether or not it calls
+them (M4.82); the feeds of the base -- endoflife.date, the projects' own
+advisories, the upstream map -- moved into the one feed catalogue with one
+matcher (M24.10, the brief 02-basefeed); the list "provided by atomos",
+which the conflict detection derives (02-conflictadvisory); pip, npm and
+Go components and loose binaries, which no bill names yet.

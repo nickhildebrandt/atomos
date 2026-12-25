@@ -367,21 +367,26 @@ pub enum Command {
     /// time.
     Test(TestArguments),
 
-    /// Scan images for known vulnerabilities: what each one's bill of
-    /// materials names, held to Debian's security tracker, OSV, NVD, CISA's
-    /// catalogue of vulnerabilities known to be exploited (KEV) and FIRST's
-    /// scores of exploitation (EPSS).
+    /// The software-advisory step on finished images: what each one's bill
+    /// of materials names, held to Debian's security tracker, OSV, NVD,
+    /// CISA's catalogue of vulnerabilities known to be exploited (KEV) and
+    /// FIRST's scores of exploitation (EPSS), and to atomos's own list of
+    /// what runs against its principles.
     ///
-    /// The feeds are fetched where they changed and kept in the cache, each
-    /// by its digest, which the report names; `--feeds` reproduces an
-    /// earlier report from exactly its feeds. Run where images are built,
-    /// never on a device.
+    /// Each finding is a hint, a warning or an error, weighed by the risk of
+    /// the machine `--machine` names; its file acknowledges a warning with a
+    /// reason, and only this step runs again. The feeds are fetched
+    /// where they changed and kept in the cache, each by its digest, which
+    /// the report names; `--feeds` reproduces an earlier report from exactly
+    /// its feeds. Run where images are built, never on a device.
     ///
     /// Exits with 0 where every image was assessed against current feeds and
-    /// nothing found holds one back; 4 where a finding does -- critical, or
-    /// exploited in the wild; 3 where the scan holds no verdict on all it
-    /// was given -- a Debian package it could not assess, or feeds older
-    /// than a day; 1 where it could not be made; 2 for a usage error.
+    /// nothing holds one back; 4 where the step holds an image back -- an
+    /// error, a warning not acknowledged, or an acknowledgement that
+    /// answers no finding any more; 3 where the scan holds no
+    /// verdict on all it was given -- a Debian package it could not assess,
+    /// or feeds older than a day; 1 where it could not be made; 2 for a
+    /// usage error.
     Scan(ScanArguments),
     /// Push a new version of a machine to it, signed with your
     /// administrator key (decision 0098).
@@ -1389,6 +1394,20 @@ pub struct ScanArguments {
     /// writes it beside the image. Given again for each image.
     #[arg(long = "bill-of-materials", value_name = "FILE", required = true)]
     pub bills: Vec<PathBuf>,
+
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// The machine of the project the image is of, by its name: the
+    /// software-advisory step weighs each finding by the machine's risk, and
+    /// its file acknowledges its warnings -- then only this step runs again,
+    /// never the build. Without it, every finding is weighed as on the most
+    /// exposed machine, and none is acknowledged. One machine, of one
+    /// image: one `--bill-of-materials` beside it.
+    #[arg(short, long, value_name = "NAME")]
+    pub machine: Option<String>,
 
     /// Answer with the report as JSON on standard output, in place of the
     /// tables.

@@ -4,9 +4,10 @@
 //! against the fixtures' feeds, kept in a cache the test fills from a
 //! publisher on the loopback as a scan with the network fills it
 //! ([`atomos_testkit::published::Published::feeds`]) -- the report as a
-//! table and as JSON held to its golden copy, the exit that says a finding
-//! holds the image back, the same report again from the feeds it names, and
-//! what is refused.
+//! table and as JSON held to its golden copy, the exit that says the
+//! software-advisory step holds the image back, its machine's file that
+//! acknowledges what it holds it back by -- the step alone run again -- the
+//! same report again from the feeds it names, and what is refused.
 
 #[expect(
     dead_code,
@@ -179,7 +180,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     );
     assert_eq!(code, Some(4), "{said}");
     assert!(
-        said.contains("2 urgent findings hold the scan to failing: listed in CISA's catalogue"),
+        said.contains("the software-advisory step holds the image back: it exits with 4"),
         "{said}"
     );
     assert!(
@@ -232,13 +233,19 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         report_line(&tables, "Found"),
         "1 critical, 1 high, 3 medium, 1 low, 1 negligible, 1 unknown"
     );
+    // No machine named: weighed as on the most exposed, every finding of
+    // weight a warning; the one Debian holds unimportant a hint.
     assert_eq!(
-        report_line(&tables, "critical"),
-        "CVE-2026-2 openssl no 0.1% not yet"
+        vulnerability_row(&tables, "CVE-2026-2"),
+        "warning critical critical CVE-2026-2 openssl no 0.1% not yet"
     );
     assert_eq!(
-        report_line(&tables, "high"),
-        "CVE-2024-6387 openssh 2026-11-02 43.2% 1:9.7p1-7"
+        vulnerability_row(&tables, "CVE-2024-6387"),
+        "warning critical high CVE-2024-6387 openssh 2026-11-02 43.2% 1:9.7p1-7"
+    );
+    assert_eq!(
+        vulnerability_row(&tables, "CVE-2008-3844"),
+        "hint low negligible CVE-2008-3844 openssh no 1.3% not yet"
     );
     assert_eq!(
         report_line(&tables, "openssh"),
@@ -258,6 +265,23 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         "OpenZFS 2.4.5 1 finding, held by atomos-openzfs"
     );
     tables_end_as_the_fixtures_say(&tables);
+}
+
+/// The row of the table's vulnerability `id`, its cells joined by one
+/// space: the first row that names it, the vulnerabilities' own.
+fn vulnerability_row(tables: &str, id: &str) -> String {
+    tables
+        .lines()
+        .find(|line| line.split_whitespace().any(|cell| cell == id))
+        .map_or_else(
+            || panic!("no row of {id}:\n{tables}"),
+            |line| {
+                line.split_whitespace()
+                    .filter(|cell| *cell != "\u{2502}")
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            },
+        )
 }
 
 /// The end of the tables of the fixtures' image: a finding Debian's word
@@ -284,7 +308,7 @@ fn tables_end_as_the_fixtures_say(tables: &str) {
 }
 
 #[test]
-fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_three() {
+fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_has_no_verdict() {
     let at = Workspace::new("scan-clean");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
     // A bill of zlib alone: its one issue never in trixie.
@@ -365,7 +389,9 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
             "--json",
         ],
     );
-    assert_eq!(code, Some(3), "{said}");
+    // What names no source leaves no verdict; its crates' findings, weighed
+    // as on the most exposed machine, hold it back besides.
+    assert_eq!(code, Some(4), "{said}");
     let findings = &serde_json::from_str::<serde_json::Value>(&answered).expect("JSON")["findings"];
     assert_eq!(findings[0]["id"], "not-assessed", "{findings}");
     assert_eq!(findings[0]["kind"], "operational", "{findings}");
@@ -403,15 +429,15 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     );
     assert_eq!(code, Some(4), "{said}");
     assert_eq!(
-        report_line(&tables, "low"),
-        "RUSTSEC-2024-0393 cggmp21 no - 0.4.0"
+        vulnerability_row(&tables, "RUSTSEC-2024-0393"),
+        "warning high low RUSTSEC-2024-0393 cggmp21 no - 0.4.0"
     );
     assert_eq!(
         report_line(&tables, "cggmp21"),
         "crate 0.3.0 1 finding, held by atomos-init, atomos-pools"
     );
     // RustSec's advisory that lzw is unmaintained: said, as maintenance,
-    // and holding nothing back (decision 0287).
+    // and a hint, holding nothing back (decision 0287, 0162).
     assert!(
         tables.contains("Maintenance: advisories of no vulnerability"),
         "{tables}"
@@ -419,6 +445,13 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     assert_eq!(
         report_line(&tables, "unmaintained"),
         "RUSTSEC-2020-0144 lzw 0.10.0 - 0.10.1-0"
+    );
+    assert!(
+        said.contains(
+            "note[component-unmaintained]: gw: RUSTSEC-2020-0144 of the crate lzw 0.10.0: \
+             RustSec's advisory of the kind `unmaintained`, not of 0.10.1-0 and later"
+        ),
+        "{said}"
     );
 
     std::fs::write(
@@ -540,11 +573,10 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
     let at = Workspace::new("scan-built");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
-    // zlib, and the package atomos built from OpenZFS 2.4.5: held to Debian's
-    // zfs-linux, its one finding fixed in a later release and holding
-    // nothing back. Built from a release of no upstream a scan knows, or
-    // from none the bill names: not assessed, and no verdict -- as any
-    // package not assessed.
+    // zlib, and the package atomos built from OpenZFS 2.4.5: held to
+    // Debian's zfs-linux, its one finding fixed in a later release. Built
+    // from a release of no upstream a scan knows, or from none the bill
+    // names: not assessed, and no verdict -- as any package not assessed.
     let with_zfs = |name: &str, release: Option<&str>| {
         let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
         let components = bill["components"].as_array_mut().expect("components");
@@ -587,14 +619,16 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
         )
     };
     let (code, tables, said) = scan("zfs.cdx.json");
-    assert_eq!(code, Some(0), "{said}");
+    // Its one finding is mended by a later release: a warning, which holds
+    // the image back until it is acknowledged.
+    assert_eq!(code, Some(4), "{said}");
     assert_eq!(
         report_line(&tables, "Assessed"),
         "2 source packages, 0 crates"
     );
     assert_eq!(
-        report_line(&tables, "medium"),
-        "CVE-2026-6 zfs-linux no - 2.4.6"
+        vulnerability_row(&tables, "CVE-2026-6"),
+        "warning critical medium CVE-2026-6 zfs-linux no - 2.4.6"
     );
     let (code, tables, said) = scan("other.cdx.json");
     assert_eq!(code, Some(3), "{said}");
@@ -691,4 +725,344 @@ fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
     let (code, _, said) = scanned(&at, &["scan", "--offline", "--bill-of-materials", bill]);
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("unexpected argument '--offline'"), "{said}");
+}
+
+/// The file of the machine `gw` of a project of it alone in `at`, its
+/// choices written and nothing else, as `atomos init` makes one; and what
+/// it says.
+fn machine_in(at: &Path) -> (PathBuf, String) {
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: test\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+         instances: one\n",
+    )
+    .expect("a project");
+    let machine = at.join("gw.atomos.yaml");
+    std::fs::write(&machine, "").expect("a machine");
+    atomos_config::recommended::write(&machine).expect("its choices written");
+    let chosen = std::fs::read_to_string(&machine).expect("its choices");
+    (machine, chosen)
+}
+
+/// The acknowledgement `said` -- what a stop of the step printed to copy --
+/// asks of the finding `id`, as the lines of an `acknowledge:` item, its
+/// reason `because`.
+fn acknowledgement_asked(said: &str, id: &str, because: &str) -> String {
+    let at = said
+        .find(&format!("- warning: {id}"))
+        .unwrap_or_else(|| panic!("no acknowledgement of {id} asked:\n{said}"));
+    let field = |name: &str| -> String {
+        said[at..]
+            .lines()
+            .map(str::trim)
+            .find_map(|line| line.strip_prefix(&format!("{name}: ")))
+            .unwrap_or_else(|| panic!("no {name} asked:\n{said}"))
+            .to_owned()
+    };
+    format!(
+        "  - warning: {id}\n    subject: {}\n    digest: {}\n    because: {because}\n",
+        field("subject"),
+        field("digest")
+    )
+}
+
+#[test]
+fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_again() {
+    // Requirement: the one software-advisory step holds a finished image
+    // with a known vulnerability back until the machine's file acknowledges
+    // it with a reason; the acknowledgement changes nothing of the image,
+    // and only the step runs again (decision 0162, Q-567, Q-479); one that
+    // answers nothing is refused (decision 0154) -- by a run that held every
+    // image whole to today's feeds, and kept by one that reproduces an
+    // earlier report's (the review's finding 2). Technique: state
+    // transition -- unacknowledged, acknowledged, the finding gone with the
+    // acknowledgement left. Oracle: the decisions' rules.
+    let at = Workspace::new("scan-acknowledged");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
+    let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let components = bill["components"].as_array_mut().expect("components");
+    components
+        .retain(|component| component["name"] == "zlib1g" || component["name"] == "atomos-openzfs");
+    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    let (machine, chosen) = machine_in(&at);
+    let step = || {
+        scanned(
+            &at,
+            &[
+                "scan",
+                "--feeds",
+                "feeds.json",
+                "--cache",
+                "cache",
+                "--machine",
+                "gw",
+                "--bill-of-materials",
+                "gw.cdx.json",
+            ],
+        )
+    };
+    let (code, _, said) = step();
+    assert_eq!(code, Some(4), "{said}");
+    assert!(
+        said.contains(
+            "gw.atomos.yaml: warning[vulnerable-package] holds the image back until it is \
+             acknowledged"
+        ),
+        "{said}"
+    );
+    let item = acknowledgement_asked(
+        &said,
+        "vulnerable-package",
+        "the pools of this machine hold nothing anybody else can write",
+    );
+    assert!(item.contains("subject: zfs-linux 2.4.5\n"), "{item}");
+
+    std::fs::write(&machine, format!("{chosen}acknowledge:\n{item}")).expect("acknowledged");
+    let (code, _, said) = step();
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains(
+            "warning[vulnerable-package] acknowledged: the pools of this machine hold nothing"
+        ),
+        "{said}"
+    );
+
+    // The finding gone -- a bill of zlib alone -- and its acknowledgement
+    // left: a run on the feeds an earlier report names is no run against
+    // today's, so it cannot say that nothing raises it; it keeps it, and
+    // says so. A run on today's feeds refuses it (`whole`, and
+    // `warnings::said_of_the_image`).
+    let components = bill["components"].as_array_mut().expect("components");
+    components.retain(|component| component["name"] == "zlib1g");
+    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    let (code, _, said) = step();
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains(
+            "1 acknowledgement(s) of the image's findings answer nothing in this run, which did \
+             not hold every image whole to today's feeds: kept"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("and nothing raises it"), "{said}");
+}
+
+#[test]
+fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
+    // Requirement: an error cannot be acknowledged (Q-479, decision 0162);
+    // malicious code is one (evening item 4.9); a hint holds nothing back,
+    // so nothing acknowledges it either (decision 0154). Technique:
+    // equivalence partitioning of the levels an acknowledgement is
+    // refused for -- the error and each hint of the step -- against an
+    // image that reads and is assessed. Oracle: the catalogue: an
+    // acknowledgement of a finding that is not held is refused at its
+    // line.
+    let at = Workspace::new("scan-malicious");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("a bill");
+    let (machine, chosen) = machine_in(&at);
+    for refused in [
+        "malicious-component",
+        "vulnerabilities-of-little-weight",
+        "component-unmaintained",
+    ] {
+        std::fs::write(
+            &machine,
+            format!(
+                "{chosen}acknowledge:\n  - warning: {refused}\n    because: we built it \
+                 ourselves and trust it\n"
+            ),
+        )
+        .expect("acknowledged");
+        let (code, _, said) = scanned(
+            &at,
+            &[
+                "scan",
+                "--feeds",
+                "feeds.json",
+                "--cache",
+                "cache",
+                "--machine",
+                "gw",
+                "--bill-of-materials",
+                "gw.cdx.json",
+            ],
+        );
+        assert_eq!(code, Some(1), "{refused}: {said}");
+        assert!(said.contains(refused), "{said}");
+        assert!(said.contains("gw.atomos.yaml"), "{said}");
+    }
+}
+
+#[test]
+fn malicious_code_withholds_the_image_whatever_the_machine_s_file_says() {
+    // Requirement: malicious code in the finished image is an error, which
+    // holds the image back and which no acknowledgement answers (Q-479,
+    // evening item 4.9, decision 0162). Technique: error guessing -- the
+    // malicious crate OSV names, alone beside a package with no finding, on
+    // a machine whose file acknowledges nothing. Oracle: OSV's record
+    // MAL-2022-1, which names every version of `rustdecimal` malicious --
+    // one finding with RustSec's RUSTSEC-2022-0042, its alias, whose name
+    // it goes by.
+    let at = Workspace::new("scan-malicious-withheld");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
+    let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let components = bill["components"].as_array_mut().expect("components");
+    components.retain(|component| component["name"] == "zlib1g");
+    components.push(serde_json::json!({
+        "type": "library",
+        "name": "rustdecimal",
+        "version": "1.23.1",
+        "scope": "required",
+        "hashes": [{"alg": "SHA-256", "content": "ef".repeat(32)}],
+        "purl": "pkg:cargo/rustdecimal@1.23.1"
+    }));
+    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    machine_in(&at);
+    let (code, _, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--machine",
+            "gw",
+            "--bill-of-materials",
+            "gw.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(4), "{said}");
+    assert!(
+        said.contains(
+            "error[malicious-component]: ./gw.atomos.yaml: The image holds malicious code"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "= gw: the crate rustdecimal 1.23.1 is malicious code, RUSTSEC-2022-0042: take it out \
+             of the image"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_machine_is_named_for_one_image() {
+    // Requirement: the step weighs one machine's image by that machine
+    // (Q-338), named as every command names a machine of its project
+    // (CLI-022, CLI-023). Technique: boundary -- two bills beside one
+    // machine, two machines beside one bill -- and error guessing: a name
+    // the project does not hold. Oracle: the refusals' words.
+    let at = Workspace::new("scan-one-machine");
+    machine_in(&at);
+    let refused = |arguments: &[&str], words: &str| {
+        let (code, _, said) = scanned(&at, arguments);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(said.contains(words), "{said}");
+    };
+    refused(
+        &[
+            "scan",
+            "--machine",
+            "gw",
+            "--bill-of-materials",
+            "a.cdx.json",
+            "--bill-of-materials",
+            "b.cdx.json",
+        ],
+        "a machine is named for one image, and 2 bills of materials are given",
+    );
+    // A second machine is no option of the command's at all: the command
+    // line is refused as a usage error, before anything is read.
+    let (code, _, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "-m",
+            "gw",
+            "-m",
+            "fw",
+            "--bill-of-materials",
+            "a.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(2), "{said}");
+    assert!(
+        said.contains("'--machine <NAME>' cannot be used multiple times"),
+        "{said}"
+    );
+    refused(
+        &[
+            "scan",
+            "--project",
+            "atomos.project.yaml",
+            "--machine",
+            "printer",
+            "--bill-of-materials",
+            "a.cdx.json",
+        ],
+        "the project has no machine called \"printer\"; its machines are gw",
+    );
+}
+
+#[test]
+fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
+    // Requirement: acknowledging changes no image content, so only the
+    // step runs again (decision 0162, Q-567). Technique: metamorphic --
+    // one machine with and without an acknowledgement of the step's
+    // finding. Oracle: every step's key, which holds everything a step
+    // makes the image from (decision 0022, §13).
+    use atomos_config::project;
+    let at = |file: &str| format!("../../examples/ci/{file}");
+    let read = |file: &str| std::fs::read_to_string(at(file)).expect("the example");
+    let ci = project::read(&at(project::FILE), &read(project::FILE)).expect("it reads");
+    let entry = &ci.machines[0];
+    let planned = |text: &str| {
+        let machine = project::machine(&at(&entry.file()), text).expect("read");
+        let config = project::assemble_every(
+            &ci,
+            &at(project::FILE),
+            vec![(entry, at(&entry.file()), machine)],
+        )
+        .expect("it assembles")
+        .remove(0)
+        .2;
+        let registry = atomos_modules::registry().expect("it registers");
+        let aux = atomos_engine::plan::gather(
+            &config,
+            &registry,
+            &atomos_modulekit::sources::Sources::new("../../examples/ci"),
+            &atomos_modulekit::material::Generated::unknown(),
+        )
+        .expect("gathered");
+        let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+        (
+            config.acknowledge.len(),
+            plan.steps
+                .iter()
+                .map(|step| step.key.to_string())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let text = read(&entry.file());
+    let acknowledged = text.replacen(
+        "acknowledge:\n",
+        &format!(
+            "acknowledge:\n  - warning: known-vulnerability\n    subject: CVE-2026-6 zfs-linux \
+             2.4.5\n    digest: {}\n    because: the pools of this machine hold nothing anybody \
+             else can write\n",
+            "ab".repeat(32)
+        ),
+        1,
+    );
+    let (before, keys) = planned(&text);
+    let (after, acknowledged_keys) = planned(&acknowledged);
+    assert_eq!(after, before + 1, "the acknowledgement is read");
+    assert_ne!(keys.len(), 0, "the example's machine plans its steps");
+    assert_eq!(acknowledged_keys, keys, "no step of the image changed");
 }

@@ -208,6 +208,8 @@ atomos restore
 
 atomos scan
     --bill-of-materials <FILE>...  required
+    -p, --project <PATH>
+    -m, --machine <NAME>
     --json
     --feeds <REPORT>
     --cache <CACHE>

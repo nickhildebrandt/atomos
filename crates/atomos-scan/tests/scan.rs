@@ -14,11 +14,14 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime};
 
+use atomos_config::warnings::Said;
 use atomos_scan::feeds::kev::Exploited;
 use atomos_scan::fetch::{Taken, Taking};
 use atomos_scan::finding::{Advisory, Cvss, Findings, Rating, Vulnerability};
+use atomos_scan::level::Weighing;
 use atomos_scan::report::{self, Assessed, Report};
 use atomos_scan::scanning::{self, ECOSYSTEM, Error, Scanned};
+use atomos_scan::step;
 use atomos_scan::verdict::{self, Verdict};
 use atomos_testkit::published::Published;
 
@@ -88,6 +91,22 @@ fn named<'a>(vulnerabilities: &'a [Vulnerability], id: &str) -> &'a Vulnerabilit
         .unwrap_or_else(|| panic!("{id} is found"))
 }
 
+/// What the software-advisory step says of every image of `report`, no
+/// machine named: each finding weighed as on the most exposed machine, and
+/// none acknowledged.
+fn stepped(report: &Report) -> Vec<Said> {
+    report
+        .images
+        .iter()
+        .flat_map(|image| step::raised(image, Weighing::UNKNOWN, &[]))
+        .map(|warning| Said {
+            warning,
+            because: None,
+            lapsed: None,
+        })
+        .collect()
+}
+
 /// The report of the fixtures' image `gw`, with every feed fetched into
 /// `directory`.
 fn of_gw(directory: &std::path::Path, taking: &Taking) -> Report {
@@ -139,8 +158,7 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
          as trixie's; a crate RustSec and GitHub both name once, rated by GitHub, smallvec past \
          its fix and lzw merely unmaintained no finding"
     );
-    assert_eq!(image.counts.blocking, 2);
-    assert_eq!(report.blocking(), 2);
+    assert_eq!(image.counts.urgent, 2);
     assert_eq!(image.unassessed, []);
     assert_eq!(
         image.assessed,
@@ -151,10 +169,44 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
         "source packages, built-using, linked in, and the upstream atomos built; the crates \
          the programs are built from, not the procedural macro's"
     );
-    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
+    // One finding of the step for one root cause (Q-617, the review's
+    // finding 1): each urgent vulnerability its own, every other warning of
+    // a package at the version held one finding of that package, the hints
+    // one for the image, and the unmaintained crate its own.
+    let raised: Vec<String> = stepped(&report)
+        .into_iter()
+        .map(|said| {
+            format!(
+                "{} {}",
+                said.warning.id(),
+                said.warning.subject.as_deref().unwrap_or("-")
+            )
+        })
+        .collect();
+    assert_eq!(
+        raised,
+        [
+            "known-vulnerability CVE-2026-2 openssl 3.5.1-1",
+            "known-vulnerability CVE-2024-6387 openssh 1:9.2p1-2",
+            "vulnerable-package linux 6.12.57-1",
+            "vulnerable-package busybox 1:1.37.0-6",
+            "vulnerable-package golang-1.24 1.24.4-1",
+            "vulnerable-package zfs-linux 2.4.5",
+            "vulnerable-package cggmp21 0.3.0",
+            "vulnerabilities-of-little-weight -",
+            "component-unmaintained -",
+        ],
+        "nine findings of the fixtures' eight vulnerabilities and one unmaintained crate"
+    );
+    let judged = verdict::judged(
+        &report,
+        &taken,
+        std::time::SystemTime::now(),
+        &stepped(&report),
+    );
     assert_eq!(
         (judged.verdict, judged.warnings.len()),
-        (Verdict::Vulnerable, 0)
+        (Verdict::Withheld, 0)
     );
     // Not urgent, and why: the distribution's word on its build (the
     // coordinator's ruling of 2026-12-23 on review finding 2).
@@ -254,13 +306,18 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     let (again, taken) = gw_taken(directory.path(), &Taking::Pinned(pinned));
     assert_eq!(again, report);
     assert_eq!(again.json(&[]).expect("written"), written);
-    let judged = verdict::judged(&again, &taken, std::time::SystemTime::now());
-    assert_eq!(judged.verdict, Verdict::Vulnerable);
+    let judged = verdict::judged(
+        &again,
+        &taken,
+        std::time::SystemTime::now(),
+        &stepped(&again),
+    );
+    assert_eq!(judged.verdict, Verdict::Withheld);
     // A day on, the same reproduction holds no verdict on today; the
     // findings that hold the image back still do.
     let later = std::time::SystemTime::now() + verdict::AGE * 2;
-    let judged = verdict::judged(&again, &taken, later);
-    assert_eq!(judged.verdict, Verdict::Vulnerable);
+    let judged = verdict::judged(&again, &taken, later, &stepped(&again));
+    assert_eq!(judged.verdict, Verdict::Withheld);
     // One warning of the cause, the report's age -- not one a feed that its
     // content is older than its publisher leaves it: nothing is frozen.
     let feeds: Vec<&str> = judged
@@ -368,7 +425,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
                 .all(|took| took.confirmed.is_some_and(|at| at > frozen_since)),
             "{fetch}: confirmed current now"
         );
-        let judged = verdict::judged(&report, &taken, SystemTime::now());
+        let judged = verdict::judged(&report, &taken, SystemTime::now(), &[]);
         assert_eq!(judged.verdict, Verdict::Incomplete, "{fetch}");
         let frozen: Vec<&str> = judged
             .warnings
@@ -407,7 +464,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
                 took
             })
             .collect();
-        let unseen = verdict::judged(&report, &by_the_fetch, SystemTime::now());
+        let unseen = verdict::judged(&report, &by_the_fetch, SystemTime::now(), &[]);
         assert_eq!(
             (unseen.verdict, unseen.warnings.len()),
             (Verdict::Holds, 0),
@@ -427,7 +484,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     );
     let mut report = report;
     report.images[0].unassessed.clear();
-    let judged = verdict::judged(&report, &fresh.taken, SystemTime::now());
+    let judged = verdict::judged(&report, &fresh.taken, SystemTime::now(), &[]);
     assert_eq!((judged.verdict, judged.warnings.len()), (Verdict::Holds, 0));
 }
 
@@ -485,13 +542,13 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
         "a crate of `https://registry.example.invalid`, for which a scan has no feed: OSV's \
          crates are crates.io's"
     );
-    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
+    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now(), &[]);
     assert_eq!(judged.verdict, Verdict::Incomplete, "what no feed covers");
     let first = Report {
         images: vec![crates.clone()],
         ..report.clone()
     };
-    let judged = verdict::judged(&first, &taken, std::time::SystemTime::now());
+    let judged = verdict::judged(&first, &taken, std::time::SystemTime::now(), &[]);
     assert_eq!(
         (judged.verdict, judged.warnings.len()),
         (Verdict::Holds, 0),
@@ -511,4 +568,181 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     let refused = Scanned::read("old.cdx.json", bookworm.as_bytes()).expect_err("bookworm");
     assert!(matches!(refused, Error::Matching { .. }), "{refused:?}");
     assert_eq!(refused.to_string(), "old.cdx.json cannot be scanned");
+}
+
+/// Whether Debian's own order of versions, the pinned dpkg's (decision
+/// 0077), holds `installed` older than `fixed`: run in namespaces of its
+/// own -- user, mount, network and process -- with the pinned environment
+/// laid over the machine's.
+fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
+    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+        .map_or_default(std::path::PathBuf::from);
+    let script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
+        atomos_testkit::oracle::laid_over()
+    );
+    assert!(
+        environment.join("usr/bin/dpkg").is_file(),
+        "dpkg is not in the pinned environment {}: name its package in ci/oracles/packages, \
+         and run `cargo xtask oracles pin`",
+        environment.display()
+    );
+    let bound = atomos_testkit::timeout::Timeout::Start
+        .duration()
+        .as_secs()
+        .to_string();
+    let output = atomos_testkit::run::command("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            &bound,
+            "sh",
+            "-c",
+            &script,
+            "oracle",
+            "dpkg",
+            "--compare-versions",
+            installed,
+            "lt",
+            fixed,
+        ])
+        .env("LC_ALL", "C.UTF-8")
+        .output()
+        .unwrap_or_else(|error| {
+            panic!(
+                "unshare runs: util-linux's, which every Debian machine has: {}",
+                atomos_error::said(&error)
+            )
+        });
+    match output.status.code() {
+        Some(0) => true,
+        Some(1) => false,
+        _ => panic!(
+            "dpkg --compare-versions {installed} lt {fixed} ended with {} (timeout's 124: past \
+             {bound} s): {}{}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ),
+    }
+}
+
+/// The source packages a bill names in Debian's namespace, each at the
+/// version the image holds: its packages' ancestors of the architecture
+/// `source`, their purls' names and versions percent-decoded.
+fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
+    let document: serde_json::Value = serde_json::from_slice(bill).expect("a bill");
+    let decoded = |text: &str| {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(at) = rest.find('%') {
+            out.push_str(&rest[..at]);
+            let code = u8::from_str_radix(&rest[at + 1..at + 3], 16).expect("a percent code");
+            out.push(char::from(code));
+            rest = &rest[at + 3..];
+        }
+        out.push_str(rest);
+        out
+    };
+    document["components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .flat_map(|component| {
+            component["pedigree"]["ancestors"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|ancestor| {
+            let purl = ancestor["purl"].as_str()?.strip_prefix("pkg:deb/debian/")?;
+            let (named, qualifiers) = purl.split_once('?')?;
+            qualifiers
+                .split('&')
+                .any(|one| one == "arch=source")
+                .then_some(())?;
+            let (name, version) = named.split_once('@')?;
+            Some((name.to_owned(), decoded(version)))
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned dpkg, and unshare, and the mechanism stage runs it"]
+fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
+    // Requirement: the step's warning "a released version mends it" stands
+    // on Debian's own word (decision 0162, roadmap M4.82; the brief's
+    // oracle, decision 0077): for the pinned package set -- the fixture
+    // bill's source packages at the versions it holds -- each vulnerability
+    // Debian's tracker gives a version that fixes it in trixie is a finding,
+    // fixable at exactly that version, held back as a warning even on a
+    // household's machine, where Debian's own dpkg holds the image's version
+    // older; and no finding where dpkg holds it not older. What the tracker
+    // holds open is a finding no released version mends. Technique:
+    // equivalence partitioning by the tracker's word (resolved and older,
+    // resolved and not older, open; `unimportant` and `0` are no finding's
+    // to mend). Oracle: the tracker's own fixture, read as JSON here, and
+    // the pinned dpkg's `--compare-versions`.
+    let directory = tempfile::tempdir().expect("a directory");
+    let report = of_gw(directory.path(), &Taking::Live);
+    let image = &report.images[0];
+    let sources = debian_sources(&fixture("gw.cdx.json"));
+    let tracker: serde_json::Value =
+        serde_json::from_slice(&fixture("tracker.json")).expect("the tracker's fixture");
+    let household = Weighing {
+        exposure: atomos_catalogue::Severity::Low,
+        tier: atomos_config::risk::Tier::Micro,
+    };
+    let mut asked = BTreeSet::new();
+    for (source, vulnerabilities) in tracker.as_object().expect("by source package") {
+        let Some(installed) = sources.get(source) else {
+            continue;
+        };
+        for (id, entry) in vulnerabilities.as_object().expect("by vulnerability") {
+            let trixie = &entry["releases"]["trixie"];
+            if trixie["urgency"] == "unimportant" || trixie["fixed_version"] == "0" {
+                continue;
+            }
+            let finding = image
+                .vulnerabilities
+                .iter()
+                .find(|one| one.id == *id && one.package.name == *source);
+            let fixed = trixie["fixed_version"].as_str();
+            let case = match (trixie["status"].as_str(), fixed) {
+                (Some("resolved"), Some(fixed)) if dpkg_holds_older(installed, fixed) => {
+                    let finding = finding.unwrap_or_else(|| panic!("{id} of {source}"));
+                    assert_eq!(finding.fixed.as_deref(), Some(fixed), "{id} of {source}");
+                    assert_eq!(
+                        atomos_scan::level::levelled(finding, household).level,
+                        atomos_scan::level::Level::Warning,
+                        "{id} of {source}"
+                    );
+                    "mended"
+                }
+                (Some("resolved"), Some(_)) => {
+                    assert!(finding.is_none(), "{id} of {source}: {finding:?}");
+                    "past"
+                }
+                (Some("open"), None) => {
+                    let finding = finding.unwrap_or_else(|| panic!("{id} of {source}"));
+                    assert_eq!(finding.fixed, None, "{id} of {source}");
+                    "open"
+                }
+                other => panic!("{id} of {source}: the tracker's word {other:?}"),
+            };
+            asked.insert(case);
+        }
+    }
+    assert_eq!(
+        asked,
+        BTreeSet::from(["mended", "open", "past"]),
+        "every partition asked"
+    );
 }

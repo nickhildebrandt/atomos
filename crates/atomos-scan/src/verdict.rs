@@ -3,7 +3,7 @@
 //! What a scan holds of the images it was given, and what it says beside
 //! its report: whether every image was assessed, against feeds its
 //! publishers confirmed current within a day and whose content is current,
-//! and whether anything found holds an image back.
+//! and whether the software-advisory step holds an image back.
 //!
 //! A scan holds **no verdict** where it could not assess what it exists to
 //! assess -- any of an image's packages, or anything of an image at all --
@@ -15,12 +15,12 @@
 //! `scan:feed_content_age`). That is a result of its own, never a pass: a
 //! pipeline that gates on the scan is not let through by what was never
 //! looked at, nor
-//! by an old report's feeds handed to `--feeds` (decision 0075). A finding
-//! that holds an image back stands above it.
+//! by an old report's feeds handed to `--feeds` (decision 0075). An image the
+//! step withholds stands above it.
 
 use std::time::{Duration, SystemTime};
 
-use atomos_config::warnings::{self, Warning};
+use atomos_config::warnings::{self, Said, Warning};
 
 use crate::feeds::Feed;
 use crate::fetch::Taken;
@@ -41,8 +41,9 @@ pub enum Verdict {
     /// No verdict on all of it: something it exists to assess was not, or
     /// its feeds are older than [`AGE`].
     Incomplete,
-    /// A finding holds an image back.
-    Vulnerable,
+    /// The software-advisory step holds an image back: an error, or a
+    /// warning the machine's file does not acknowledge (decision 0162).
+    Withheld,
 }
 
 /// A scan's verdict, and the warnings that say why it is not a plain one.
@@ -55,9 +56,12 @@ pub struct Judged {
 }
 
 /// The verdict of `report`, whose feeds were taken as `taken` says, at
-/// `now`.
+/// `now`, and of which the step said `said` -- its findings, each with the
+/// acknowledgement that answers it (`atomos_config::warnings::said_of_the_image`):
+/// withheld where one of them stops ([`warnings::stops`]), the one rule of
+/// every held finding of atomos; the scan has no rule of its own.
 #[must_use]
-pub fn judged(report: &Report, taken: &[Taken], now: SystemTime) -> Judged {
+pub fn judged(report: &Report, taken: &[Taken], now: SystemTime, said: &[Said]) -> Judged {
     let mut warnings = Vec::new();
     let mut incomplete = false;
     for image in &report.images {
@@ -72,8 +76,8 @@ pub fn judged(report: &Report, taken: &[Taken], now: SystemTime) -> Judged {
     let frozen = frozen(taken);
     incomplete |= !frozen.is_empty();
     warnings.extend(frozen);
-    let verdict = if report.blocking() > 0 {
-        Verdict::Vulnerable
+    let verdict = if said.iter().any(warnings::stops) {
+        Verdict::Withheld
     } else if incomplete {
         Verdict::Incomplete
     } else {
@@ -298,7 +302,9 @@ fn publisher(feed: &Feed) -> &'static str {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{AGE, Verdict, judged};
+    use atomos_config::warnings::{self, Said, Warning};
+
+    use super::{AGE, Verdict};
     use crate::feeds::{Feed, Kept};
     use crate::fetch::Taken;
     use crate::finding::{Affected, Cvss, Rating, Status, Vulnerability};
@@ -407,23 +413,53 @@ mod tests {
             .collect()
     }
 
+    /// The verdict of `report` of which the step said nothing.
+    fn judged(report: &Report, taken: &[Taken], now: SystemTime) -> super::Judged {
+        super::judged(report, taken, now, &[])
+    }
+
+    /// What the step said of a known vulnerability: acknowledged with a
+    /// reason, or not.
+    fn stepped(because: Option<&str>) -> Vec<Said> {
+        vec![Said {
+            warning: Warning::held(&warnings::KNOWN_VULNERABILITY, "CVE-1", "gw: CVE-1")
+                .of("CVE-1 openssh"),
+            because: because.map(str::to_owned),
+            lapsed: None,
+        }]
+    }
+
     #[test]
-    fn an_image_assessed_against_current_feeds_holds_and_a_finding_holds_it_back() {
+    fn an_image_assessed_against_current_feeds_holds_and_the_step_holds_it_back() {
+        // Requirement: the scan has no rule of its own of what holds an
+        // image back: the step's findings do, by the one rule of every held
+        // finding (decision 0162, 0154). Technique: state transition --
+        // nothing said, a warning unacknowledged, the same acknowledged.
+        // Oracle: `warnings::stops`.
         let now = SystemTime::now();
         let fresh = [taken("cisa-kev", Some(now))];
         let holds = judged(&report(vec![image(3, &[], &[])]), &fresh, now);
         assert_eq!((holds.verdict, holds.warnings.len()), (Verdict::Holds, 0));
-        let vulnerable = judged(&report(vec![image(3, &[], &[critical()])]), &fresh, now);
-        assert_eq!(vulnerable.verdict, Verdict::Vulnerable);
-        // A finding stands above what was not assessed.
-        let both = judged(
+        let found = report(vec![image(3, &[], &[critical()])]);
+        let withheld = super::judged(&found, &fresh, now, &stepped(None));
+        assert_eq!(withheld.verdict, Verdict::Withheld);
+        let acknowledged = super::judged(
+            &found,
+            &fresh,
+            now,
+            &stepped(Some("the port is closed by the firewall")),
+        );
+        assert_eq!(acknowledged.verdict, Verdict::Holds);
+        // A withheld image stands above what was not assessed.
+        let both = super::judged(
             &report(vec![image(3, &[("old", Reason::NoSource)], &[critical()])]),
             &fresh,
             now,
+            &stepped(None),
         );
-        assert_eq!(both.verdict, Verdict::Vulnerable);
+        assert_eq!(both.verdict, Verdict::Withheld);
         assert_eq!(both.warnings.len(), 1);
-        assert!(Verdict::Vulnerable > Verdict::Incomplete && Verdict::Incomplete > Verdict::Holds);
+        assert!(Verdict::Withheld > Verdict::Incomplete && Verdict::Incomplete > Verdict::Holds);
     }
 
     #[test]
@@ -626,9 +662,14 @@ mod tests {
                 "ab".repeat(32)
             )]
         );
-        // A critical finding stands above old feeds.
-        let vulnerable = judged(&report(vec![image(1, &[], &[critical()])]), &feeds, now);
-        assert_eq!(vulnerable.verdict, Verdict::Vulnerable);
+        // A withheld image stands above old feeds.
+        let withheld = super::judged(
+            &report(vec![image(1, &[], &[critical()])]),
+            &feeds,
+            now,
+            &stepped(None),
+        );
+        assert_eq!(withheld.verdict, Verdict::Withheld);
     }
 
     /// The claim `scan:feed_content_age`: a feed whose content is older

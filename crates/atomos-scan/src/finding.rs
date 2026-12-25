@@ -10,9 +10,10 @@
 //! configuration's findings (M4.5) and the attacker prober's (M4.7). No
 //! member is one of several shapes told apart by a field (the API
 //! standard's API-022 and API-305). A finding that can hold an image back
-//! has a [`Rating`], so that a scan sorts and judges every one alike, and is
-//! [`Vulnerability::urgent`] or not; a [`Maintenance`] holds nothing back,
-//! and says the rating a database gives it beside it.
+//! has a [`Rating`], so that a scan sorts and the software-advisory step
+//! levels every one alike (`crate::level`), and is
+//! [`Vulnerability::urgent`] or not; a [`Maintenance`] is a hint, and says
+//! the rating a database gives it beside it.
 //!
 //! A rating is what a vulnerability's sources say, not a severity of
 //! atomos's: it is mapped onto the one severity
@@ -280,7 +281,8 @@ pub struct Advisory {
     pub cvss: Option<Cvss>,
     /// GitHub's rating of it, where a record of GitHub's says one, critical
     /// to low: its word alone, where its record gives no vector, ranks the
-    /// finding and holds nothing back.
+    /// finding, never makes it urgent, and is weighed by the risk analysis
+    /// as every rating is (`crate::level`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rating: Option<Rating>,
     /// Whether it is malicious code: a package published to attack whoever
@@ -415,7 +417,8 @@ impl Vulnerability {
     }
 
     /// Whether it is urgent: the one definition of a severe vulnerability,
-    /// and what holds a scan to failing (exit 4). The owner's words of
+    /// a warning of the software-advisory step on every machine
+    /// (`crate::level`). The owner's words of
     /// 2026-12-23, 04:01: "KEV, CVSS >= 9, exploited, embargo lifted" --
     ///
     /// - listed in CISA's catalogue of known exploited vulnerabilities
@@ -493,8 +496,12 @@ impl Vulnerability {
             .then_some("Debian holds it unimportant for its build")
     }
 
-    /// Whether it is malicious code.
-    fn malicious(&self) -> bool {
+    /// Whether it is malicious code: a package published to attack whoever
+    /// builds with it, OpenSSF's record of it or one RustSec files as
+    /// `malicious` -- an error of the advisory step's, which no
+    /// acknowledgement passes (evening item 4.9).
+    #[must_use]
+    pub fn malicious(&self) -> bool {
         self.advisory
             .as_ref()
             .is_some_and(|advisory| advisory.malicious)
@@ -611,7 +618,7 @@ fn likelihood<S: Serializer>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeSet;
 
     use super::{
@@ -1174,12 +1181,12 @@ mod tests {
             )
         );
         // Shown: written with the listing and Debian's word beside it, and
-        // counted, but not as blocking.
+        // counted, but not as urgent.
         let written = serde_json::to_value(&found).expect("JSON");
         assert_eq!(written["exploited"]["added"], "2024-07-01");
         assert_eq!(written["debian"]["urgency"], "unimportant");
         let counts = crate::report::Counts::of(std::slice::from_ref(&found));
-        assert_eq!((counts.negligible, counts.blocking), (1, 0));
+        assert_eq!((counts.negligible, counts.urgent), (1, 0));
     }
 
     #[test]
@@ -1213,7 +1220,7 @@ mod tests {
             "negligible by its score, not by Debian's word"
         );
         let counts = crate::report::Counts::of(std::slice::from_ref(&found));
-        assert_eq!((counts.negligible, counts.blocking), (1, 1));
+        assert_eq!((counts.negligible, counts.urgent), (1, 1));
     }
 
     #[test]

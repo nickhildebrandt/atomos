@@ -15,7 +15,7 @@
 //! `findings` are what the scan said beside it, each by its identifier and
 //! kind in the catalogue (decision 0154), as a build's record keeps them.
 
-use atomos_config::warnings::Warning;
+use atomos_config::warnings::Said;
 use atomos_output::envelope::{self, Finding};
 use serde::{Deserialize, Serialize};
 
@@ -45,8 +45,8 @@ pub struct Image {
     pub release: Option<String>,
     /// How much of it was held to the feeds.
     pub assessed: Assessed,
-    /// How many of its findings are of each rating, and how many hold the
-    /// scan to failing.
+    /// How many of its findings are of each rating, and how many are
+    /// urgent.
     pub counts: Counts,
     /// Every vulnerability of its packages, of the greatest severity first.
     pub vulnerabilities: Vec<Vulnerability>,
@@ -103,9 +103,10 @@ pub struct Counts {
     pub negligible: usize,
     /// Of a severity nobody said yet.
     pub unknown: usize,
-    /// Those that hold the scan to failing: the urgent
-    /// ([`Vulnerability::urgent`]).
-    pub blocking: usize,
+    /// The urgent ([`Vulnerability::urgent`]), whatever their rating: what
+    /// is mended first. What holds an image back is the software-advisory
+    /// step's to say, by its levels (`crate::level`).
+    pub urgent: usize,
 }
 
 impl Counts {
@@ -123,7 +124,7 @@ impl Counts {
                 Rating::Unknown => &mut counts.unknown,
             };
             *count += 1;
-            counts.blocking += usize::from(vulnerability.urgent());
+            counts.urgent += usize::from(vulnerability.urgent());
         }
         counts
     }
@@ -131,31 +132,26 @@ impl Counts {
 
 impl Report {
     /// The report as `--json` writes it, in the one envelope, with what the
-    /// scan said beside it, `warnings`, as its findings: each of its
-    /// severity where the risk analysis weighed one, none acknowledged -- a
-    /// scan's findings are operational or information (decision 0154).
+    /// scan and the software-advisory step said beside it, `said`, as its
+    /// findings (decision 0154): each of its severity where the risk
+    /// analysis weighed one, and with the reason the machine's file
+    /// acknowledged it with, where one answers it.
     ///
     /// # Errors
     ///
     /// [`serde_json::Error`], where the report does not serialise.
-    pub fn json(&self, warnings: &[Warning]) -> Result<String, serde_json::Error> {
-        let findings: Vec<Finding<'_>> = warnings
+    pub fn json(&self, said: &[Said]) -> Result<String, serde_json::Error> {
+        let findings: Vec<Finding<'_>> = said
             .iter()
-            .map(|warning| Finding {
-                entry: warning.entry,
-                subject: warning.subject.as_deref(),
-                severity: warning.severity,
-                text: &warning.text,
-                because: None,
+            .map(|said| Finding {
+                entry: said.warning.entry,
+                subject: said.warning.subject.as_deref(),
+                severity: said.warning.severity,
+                text: &said.warning.text,
+                because: said.because.as_deref(),
             })
             .collect();
         envelope::written(self, &findings)
-    }
-
-    /// How many findings of every image hold the scan to failing.
-    #[must_use]
-    pub fn blocking(&self) -> usize {
-        self.images.iter().map(|image| image.counts.blocking).sum()
     }
 }
 
@@ -244,14 +240,14 @@ mod tests {
     }
 
     #[test]
-    fn findings_are_counted_by_rating_and_the_urgent_as_blocking() {
+    fn findings_are_counted_by_rating_and_the_urgent_apart() {
         // Requirement: a report counts each rating, and the urgent findings
-        // as those that hold the scan to failing (the owner's words of
-        // 2026-12-23 04:01). Technique: partition, one finding of each
-        // rating, urgent by KEV or by a CVSS score or not, and one listed
-        // in KEV that Debian holds unimportant for its build -- counted,
-        // not blocking (the coordinator's ruling of 2026-12-23 on review
-        // finding 2). Oracle: the definition of urgent.
+        // (the owner's words of 2026-12-23 04:01), which rank first.
+        // Technique: partition, one finding of each rating, urgent by KEV or
+        // by a CVSS score or not, and one listed in KEV that Debian holds
+        // unimportant for its build -- counted, not urgent (the
+        // coordinator's ruling of 2026-12-23 on review finding 2). Oracle:
+        // the definition of urgent.
         let mut unimportant = found("CVE-8", Rating::Negligible, true);
         unimportant.debian = Some(crate::finding::Debian {
             urgency: crate::feeds::tracker::Urgency::Unimportant,
@@ -284,19 +280,15 @@ mod tests {
                 low: 1,
                 negligible: 2,
                 unknown: 2,
-                blocking: 3,
+                urgent: 3,
             }
         );
     }
 
-    #[test]
-    fn a_report_is_written_as_the_standard_says_and_its_feeds_read_back() {
-        // Requirement: the report is the result of the one envelope, its
-        // warnings the envelope's findings (roadmap M3.19, decision 0154),
-        // and `--feeds` reads its feeds back. Technique: a report of two
-        // images, one empty. Oracle: the API standard's form.
+    /// A report of two images, one of them empty.
+    fn of_two_images() -> Report {
         let vulnerabilities = vec![found("CVE-1", Rating::Critical, true)];
-        let report = Report {
+        Report {
             feeds: vec![kept()],
             images: vec![
                 Image {
@@ -330,21 +322,54 @@ mod tests {
                     unassessed: Vec::new(),
                 },
             ],
+        }
+    }
+
+    /// The findings a report of [`of_two_images`] says: one of each kind,
+    /// the held one acknowledged.
+    fn said_of_two_images() -> Vec<atomos_config::warnings::Said> {
+        let said = |warning, because: Option<&str>| atomos_config::warnings::Said {
+            warning,
+            because: because.map(str::to_owned),
+            lapsed: None,
         };
-        assert_eq!(report.blocking(), 1);
-        let text = report
-            .json(&[
+        vec![
+            said(
                 atomos_config::warnings::Warning::new(
                     &atomos_config::warnings::NOT_ASSESSED,
                     "gw: 1 component of `cargo`",
                 ),
+                None,
+            ),
+            said(
                 atomos_config::warnings::Warning::new(
                     &atomos_config::warnings::FEEDS_REPRODUCED,
                     "a reproduction",
                 )
                 .weighed(atomos_catalogue::Severity::Low),
-            ])
-            .expect("written");
+                None,
+            ),
+            said(
+                atomos_config::warnings::Warning::held(
+                    &atomos_config::warnings::KNOWN_VULNERABILITY,
+                    "CVE-1",
+                    "gw: CVE-1",
+                )
+                .of("CVE-1 openssh")
+                .weighed(atomos_catalogue::Severity::High),
+                Some("the daemon is not started"),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_report_is_written_as_the_standard_says_and_its_feeds_read_back() {
+        // Requirement: the report is the result of the one envelope, its
+        // warnings the envelope's findings (roadmap M3.19, decision 0154),
+        // and `--feeds` reads its feeds back. Technique: a report of two
+        // images, one empty. Oracle: the API standard's form.
+        let report = of_two_images();
+        let text = report.json(&said_of_two_images()).expect("written");
         assert!(text.ends_with("}\n"));
         let written: serde_json::Value = serde_json::from_str(&text).expect("JSON");
         let members: std::collections::BTreeSet<&str> = written
@@ -363,7 +388,10 @@ mod tests {
                 {"id": "not-assessed", "kind": "operational",
                  "text": "gw: 1 component of `cargo`"},
                 {"id": "feeds-reproduced", "kind": "information", "severity": "low",
-                 "text": "a reproduction"}
+                 "text": "a reproduction"},
+                {"id": "known-vulnerability", "kind": "held until acknowledged",
+                 "subject": "CVE-1 openssh", "severity": "high", "text": "gw: CVE-1",
+                 "because": "the daemon is not started"}
             ])
         );
         let result = &written["result"];
@@ -376,7 +404,7 @@ mod tests {
             })
         );
         assert_eq!(result["images"][0]["image"]["name"], "gw");
-        assert_eq!(result["images"][0]["counts"]["blocking"], 1);
+        assert_eq!(result["images"][0]["counts"]["urgent"], 1);
         assert_eq!(result["images"][0]["unassessed"][0]["component"], "a-crate");
         assert_eq!(result["images"][0]["unassessed"][0]["reason"], "no_feed");
         assert_eq!(
@@ -389,7 +417,7 @@ mod tests {
                 "bill_of_materials": "empty.cdx.json",
                 "assessed": {"source_packages": 0, "crates": 0},
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "negligible": 0,
-                           "unknown": 0, "blocking": 0},
+                           "unknown": 0, "urgent": 0},
                 "vulnerabilities": [], "maintenance": [], "unassessed": []
             }),
             "nothing null, every list there"

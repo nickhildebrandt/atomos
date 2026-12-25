@@ -1816,27 +1816,31 @@ it runs where images are built, never on a device.
 The feeds are fetched live, where they changed since the last scan kept
 them, in the cache under `scan/`, each held to its SHA-256; the report names
 each by it. The first scan fetches some hundreds of megabytes -- the one
-below, of the test fixture's bill on 2026-12-22, took 71 seconds from an
-empty cache; with the feeds kept and asked only whether they changed, 16;
-and the same bill with `--feeds` of that report 12 (a debug build, on a
-build machine): the feeds are read as they are kept, and only the
-packages and crates the image holds are kept of them.
+below, of the test fixture's bill on 2026-12-25, took 68 seconds from an
+empty cache; on 2026-12-22, with the feeds kept and asked only whether they
+changed, 16; and the same bill with `--feeds` of that report 12 (a debug
+build, on a build machine): the feeds are read as they are kept, and only
+the packages and crates the image holds are kept of them.
 
-**It exits with 0 where every image was assessed against current feeds and
-no finding holds one back; with 4 where one does** -- a critical finding,
-by a CVSS score or as malicious code but not by GitHub's rating alone, or
-one CISA knows exploited in the wild -- a score or a listing not where
-Debian holds it `unimportant` for its build, which the table says (round
-16, Q-338, [decision
-0287](decisions/0287-the-crates-of-crates-io-in-the-scan.md), [the
-scan](build/scan.md)); **with 3 where it
-holds no verdict** -- any package of an image not assessed, nothing of an
-image assessed, a feed older than a day or never fetched here, or one
-frozen at its source: its content older than its publisher ever leaves it,
-however recently it was fetched ([decision
+**It is the software-advisory step** ([decision
+0162](decisions/0162-one-software-advisory-step.md), [the
+step](build/scan.md#the-software-advisory-step)): each finding is said at
+Q-479's level, which the risk analysis decides on the machine the image is
+of -- named by `--machine` -- never the source's rating
+alone. **It exits with 0 where every image was assessed against current
+feeds and nothing holds one back; with 4 where the step holds one back** --
+a warning the machine's file does not acknowledge, malicious code, an
+acknowledgement nothing answers any more; with no machine named, every
+warning, each finding weighed as on the most exposed machine; **with 3
+where it holds no verdict** -- any package of an image not assessed,
+nothing of an image assessed, a feed older than a day or never fetched
+here, or one frozen at its source: its content older than its publisher
+ever leaves it, however recently it was fetched ([decision
 0147](decisions/0147-a-feed-is-current-by-its-content.md)). 1 is a scan
 that could not be made -- a bill that does not read, a feed that could not
-be fetched or is not as it was kept -- and 2 a usage error, as everywhere.
+be fetched or is not as it was kept, a machine's file that does not read or
+is named for more than one image, an acknowledgement of malicious code --
+and 2 a usage error, as everywhere.
 
 ```sh
 $ atomos scan --bill-of-materials gw.cdx.json
@@ -1844,55 +1848,71 @@ $ atomos scan --bill-of-materials gw.cdx.json
 
 ```text
  ✓ [1] Read the bill of materials                                                              0.0 s
- ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                               10.0 s
- ✓ [3] Match the packages                                                                      1.9 s
- ✓ [4] Fetch NVD's assessments, 21 years                                                      58.1 s
+ ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                               10.5 s
+ ✓ [3] Match the packages                                                                      2.1 s
+ ✓ [4] Fetch NVD's assessments, 21 years                                                      55.4 s
 ┌─ Scan of gw ─────────────────────────────────────────────────────────────────────────────────────┐
 │ Bill of materials  gw.cdx.json                                                                   │
 │ Debian             trixie                                                                        │
 │ Assessed           9 source packages, 3 crates                                                   │
-│ Found              515 critical, 3097 high, 1597 medium, 34 low, 77 negligible, 4333 unknown     │
+│ Found              515 critical, 3119 high, 1598 medium, 34 low, 77 negligible, 4749 unknown     │
 ├─ Vulnerabilities ────────────────────────────────────────────────────────────────────────────────┤
+│ LEVEL                                                                                            │
 │ SEVERITY                                                                                         │
+│                RATING                                                                            │
 │ VULNERABILITY                                                                                    │
-│                PACKAGE      EXPLOITED   EPSS    FIXED IN                                         │
+│                            PACKAGE                                                               │
+│ EXPLOITED                                                                                        │
+│                                         EPSS    FIXED IN                                         │
+│ warning                                                                                          │
+│ critical                                                                                         │
 │ critical                                                                                         │
 │ CVE-2026-98432                                                                                   │
-│                linux        no          85.1%   6.12.113-1                                       │
+│                            linux    no  85.1%   6.12.113-1                                       │
+│ warning                                                                                          │
+│ critical                                                                                         │
 │ critical                                                                                         │
 │ CVE-2023-38408                                                                                   │
-│                openssh      no          79.7%   1:9.3p2-1                                        │
+│                            openssh  no  79.7%   1:9.3p2-1                                        │
+│ warning                                                                                          │
+│ critical                                                                                         │
 │ critical                                                                                         │
 │ CVE-2026-99362                                                                                   │
-│                linux        no          8.3%    6.12.117-1                                       │
+│                            linux    no  8.3%    6.12.117-1                                       │
 ...
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ linux        6.12.57-1                 9393 findings, held by linux-image-6.12.57+deb13-amd64    │
+│ linux        6.12.57-1                 9829 findings, held by linux-image-6.12.57+deb13-amd64    │
 │ openssh      1:9.2p1-2                 48 findings, held by openssh-client, openssh-server       │
-│ openssl      3.5.1-1                   75 findings, held by libssl3t64                           │
-│ busybox      1:1.37.0-6                42 findings, held by busybox-static                       │
+│ openssl      3.5.1-1                   76 findings, held by libssl3t64                           │
+│ busybox      1:1.37.0-6                44 findings, held by busybox-static                       │
 │ golang-1.24  1.24.4-1                  86 findings, held by containerd                           │
 │ cggmp21      crate 0.3.0               3 findings, held by atomos-init, atomos-pools             │
 │ containerd   1.7.24-1                  4 findings, held by containerd                            │
 │ zlib         1:1.3.dfsg+really1.3.1-1  2 findings, held by zlib1g                                │
+├─ Not urgent: the distribution's word on its build ───────────────────────────────────────────────┤
+│ CVE-2026-123158  listed in CISA's catalogue since 2026-11-09, and not urgent: Debian holds it    │
+│                  unimportant for its build                                                       │
 ├─ Maintenance: advisories of no vulnerability ────────────────────────────────────────────────────┤
 │ KIND          ADVISORY           PACKAGE     GITHUB'S RATING  FIXED IN                           │
 │ unmaintained  RUSTSEC-2020-0144  lzw 0.10.0  -                0.10.1-0                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Feeds: fetched, of, and their SHA-256 ──────────────────────────────────────────────────────────┐
 │ debian-security-tracker                                                                          │
-│                2026-12-22T15:56:34Z  2026-12-22T15:49:03Z                                        │
-│ c9df9a8a24fccef00523006486d10ad28ec5268742f39d0872d25753726a8e60                                 │
-│ osv-debian-13  2026-12-22T15:56:37Z  2026-12-22T15:00:07Z                                        │
-│ 78a92f766c9c2b57c4f5022c15e05f6b1cb7fccf6036ba93c74fabf1c2eb6dcb                                 │
-│ osv-crates.io  2026-12-22T15:56:34Z  2026-12-22T09:45:02Z                                        │
-│ 621775a8136f001db366de333f62b20baedc837ccfaaf45811b7114dcc6ce1f2                                 │
-│ cisa-kev       2026-12-22T15:56:34Z  2026-12-22T14:43:26Z                                        │
-│ f005724de92dc22c66ff888592ef020f83c3feb13d50e5f0de8a89f2cff2e8f8                                 │
+│                2026-12-25T17:49:38Z  2026-12-25T17:36:44Z                                        │
+│ 33d347bcad576af134c8b7cb2604443c01b069d6f3415a3b84aaa9c115a740e6                                 │
+│ osv-debian-13  2026-12-25T17:49:41Z  2026-12-25T17:02:15Z                                        │
+│ 0e55bd33ef72616b04f04d930915719ca394875fa61da1a0377715cc1ee8e66f                                 │
+│ osv-crates.io  2026-12-25T17:49:38Z  2026-12-24T12:15:03Z                                        │
+│ 29c7227de3a137f46ff7c30c778e337ee50fa648abc3b7a6952ee7f1b9f7d831                                 │
+│ cisa-kev       2026-12-25T17:49:38Z  2026-12-23T17:48:01Z                                        │
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the cache: nothing freed; 454.6 MiB kept
-note: [..] urgent findings hold the scan to failing: listed in CISA's catalogue of known exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code
+note: the cache: nothing freed; 458.1 MiB kept
+note[vulnerabilities-of-little-weight]: gw: 77 vulnerabilities weigh little on this machine -- each mended by no released version and weighed below high by the risk analysis, or held unimportant by its distribution for its build: the report lists every one
+note[component-unmaintained]: gw: RUSTSEC-2020-0144 of the crate lzw 0.10.0: RustSec's advisory of the kind `unmaintained`, not of 0.10.1-0 and later
+...
+note: no machine's file is named to acknowledge a warning in, and no machine is weighed: every finding is held as on the most exposed -- name the image's machine with --machine
+note: the software-advisory step holds the image back: it exits with 4
 ```
 
 (A bill of old versions, the scan's test fixture: trixie's own are some
@@ -1901,18 +1921,29 @@ assessed as the OpenZFS 2.4.5 it was built from against Debian's
 `zfs-linux`, of which nothing affects it; its three crates are those of two
 of atomos's programs, a crate's findings named `crate <version>` and held
 by the programs built from it. A table wider than the frame is set a cell
-to a line, as every summary is.) Each finding says whether CISA knows it
+to a line, as every summary is; where the transcript's last `...` is
+stand 520 `warning[known-vulnerability]` lines, one for each urgent
+vulnerability, and 8 `warning[vulnerable-package]` lines, one for each
+package whose other vulnerabilities hold the image back -- the kernel's
+says `linux 6.12.57-1 holds 9264 known vulnerabilities this machine holds
+back, 8500 of them mended by a released version`, and the report lists
+every one (a run of the same bill on the live feeds at 21:55Z that day,
+one finding a root cause, Q-617).) Each finding says its level and its
+severity on the machine -- with no machine named, as on the most
+exposed, so that every one but the 77 negligible is a warning -- and the
+rating its sources give it; whether CISA knows it
 exploited, since when; its EPSS probability; and the version that fixes it,
 `not yet` where none does, `undetermined` where Debian has not looked. A
 finding CISA lists, or of a CVSS score of 9.0 or more, that Debian holds
 `unimportant` for its build is said again under `Not urgent: the
 distribution's word on its build`, with why it holds nothing back (the
-fixture's CVE-2008-3844: `a CVSS score of 9.3, and not urgent: Debian holds
-it unimportant for its build`). An
+live feeds' CVE-2026-123158 above; the fixture's CVE-2008-3844: `a CVSS
+score of 9.3, and not urgent: Debian holds it unimportant for its build`).
+An
 advisory of a crate that is no vulnerability -- RustSec's word that it is
 unmaintained, or a notice -- is said under `Maintenance`, with the rating
-a mirror of GitHub's gives it, and holds nothing back ([the
-scan](build/scan.md#a-crate)). The last frame names every feed by its
+a mirror of GitHub's gives it, and is a hint,
+`component-unmaintained` ([the scan](build/scan.md#a-crate)). The last frame names every feed by its
 digest, when it was fetched and the moment its content is of: OSV's newest
 record of trixie and of `crates.io`, CISA's release, the tracker's
 `Last-Modified`.
@@ -1920,6 +1951,8 @@ record of trixie and of `crates.io`, CISA's release, the tracker's
 | Option | Meaning |
 | --- | --- |
 | `--bill-of-materials <file>` | An image's bill of materials; given again for each image |
+| `-m`, `--machine <name>` | The machine of the project the one image is of: the risk analysis weighs each finding on it, and its file's acknowledgements answer the step's warnings -- an acknowledgement changes nothing of the image, and only the step runs again ([the step](build/scan.md#the-software-advisory-step)) |
+| `-p`, `--project <path>` | The project the machine is of, its file or its directory; the working directory's where none is named |
 | `--json` | The report on standard output in the one envelope of every answer (roadmap M3.19): `{"result": {"feeds": [...], "images": [...]}, "findings": [{"id": ..., "kind": ..., "text": ...}]}` -- each finding its catalogue `id`, its `kind`, its `severity` where the risk analysis weighed one, and its `text` |
 | `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day, or of content older than its publisher ever leaves it, exit 3 |
 | `--cache`, `--cache-size <size>` | Where the feeds are kept, as `build`'s |

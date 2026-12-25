@@ -10,9 +10,15 @@
 //! round 16 decided -- and `--feeds <REPORT>` takes exactly those an earlier
 //! report names, by their digests, to reproduce it, and says so. Each image
 //! is a table of its findings, most severe first, or with `--json` one
-//! report of every image in the one envelope of every answer. An urgent
-//! finding ([`Vulnerability::urgent`]) holds the scan to failing: it exits
-//! with [`VULNERABLE`]. A scan that could not assess what it exists to
+//! report of every image in the one envelope of every answer.
+//!
+//! It is the software-advisory step on a finished image ([decision
+//! 0162](../../../docs/decisions/0162-one-software-advisory-step.md)): each
+//! finding at Q-479's level, weighed by the risk analysis of the machine
+//! `--machine` names, whose file acknowledges its warnings.
+//! An error, or a warning the file does not acknowledge, holds the image
+//! back: it exits with [`WITHHELD`]. An acknowledgement changes nothing of the image:
+//! the step alone runs again. A scan that could not assess what it exists to
 //! assess, took feeds older than a day, or feeds whose content is older
 //! than its publisher ever leaves it -- frozen at their source, however
 //! recently fetched -- holds no verdict: it exits with
@@ -28,22 +34,26 @@ use atomos_cache::collection::Policy;
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Usage;
-use atomos_config::warnings::{self, Warning};
+use atomos_config::warnings::{self, Said, Warning};
 use atomos_output::{Output, Summary};
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taken, Taking};
 use atomos_scan::finding::{Affected, Maintenance, Status, Vulnerability};
+use atomos_scan::level::{self, Weighing};
 use atomos_scan::report::{self, Image, Report};
 use atomos_scan::scanning::{self, Scanned};
 use atomos_scan::verdict::{self, Verdict};
+use atomos_scan::{principles, step};
 
 use crate::command_line::arguments::ScanArguments;
+use crate::reading::Reading;
 
-/// What `atomos scan` exits with when a finding holds an image back: what
-/// is wrong with the subject -- the code roadmap M3.42 gives every command
-/// for it -- distinct from a scan that could not be made (1) and a usage
-/// error (2).
-pub(crate) const VULNERABLE: u8 = 4;
+/// What `atomos scan` exits with when the software-advisory step holds an
+/// image back -- an error, or a warning its machine's file does not
+/// acknowledge: what is wrong with the subject -- the code roadmap M3.42
+/// gives every command for it -- distinct from a scan that could not be made
+/// (1) and a usage error (2).
+pub(crate) const WITHHELD: u8 = 4;
 
 /// What `atomos scan` exits with when it holds no verdict on all it was
 /// given: something it exists to assess was not, or its feeds are older
@@ -58,6 +68,7 @@ pub(crate) const INCOMPLETE: u8 = 3;
 /// A bill of materials that cannot be read or scanned, or a feed that
 /// cannot be fetched, is not kept or does not read.
 pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<ExitCode, Error> {
+    let machine = machine(arguments, output)?;
     let taking = taking(arguments.feeds.as_deref())?;
     let root = crate::program::cache_root(arguments.cache.as_ref())?;
     let cap = crate::cache::operator_cap(arguments.cache_size)?;
@@ -72,17 +83,50 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         Addresses::default(),
     )
     .context("opening where the feeds are kept")?;
-    let (report, taken) = scanned(&arguments.bills, &keeper, &taking, output)?;
+    let (scanned, report, taken) = scanned(&arguments.bills, &keeper, &taking, output)?;
     crate::cache::registered(&root, &anchor, &usage.used(), Registration::Replacing)?;
     let collected = atomos_engine::store::domain(&root).collect(&Policy::reached(cap));
-    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
-    let mut said = judged.warnings;
-    said.extend(reproduction(arguments.feeds.as_deref(), &taking));
+    let weighing = machine
+        .as_ref()
+        .map_or(Weighing::UNKNOWN, |(_, config)| Weighing::of(config));
+    let raised: Vec<Warning> = report
+        .images
+        .iter()
+        .zip(&scanned)
+        .flat_map(|(image, one)| {
+            let held = principles::held(&one.bill, principles::AGAINST_PRINCIPLES);
+            step::raised(image, weighing, &held)
+        })
+        .collect();
+    let now = std::time::SystemTime::now();
+    let every = whole(&taking, verdict::judged(&report, &taken, now, &[]).verdict);
+    let stepped = match &machine {
+        Some((_, config)) => {
+            let kept = warnings::unanswered_of_the_image(config, &raised);
+            if !every && kept > 0 {
+                output.note(&format!(
+                    "{kept} acknowledgement(s) of the image's findings answer nothing in this \
+                     run, which did not hold every image whole to today's feeds: kept, as a run \
+                     that does refuses them"
+                ));
+            }
+            warnings::said_of_the_image(config, raised, every)
+        }
+        None => raised.into_iter().map(unanswered).collect(),
+    };
+    let judged = verdict::judged(&report, &taken, now, &stepped);
+    let mut said: Vec<Said> = judged
+        .warnings
+        .into_iter()
+        .chain(reproduction(arguments.feeds.as_deref(), &taking))
+        .map(unanswered)
+        .collect();
+    said.extend(stepped.iter().cloned());
     if arguments.json {
         atomos_output::answer(&report.json(&said).context("writing the report as JSON")?);
     } else {
         for image in &report.images {
-            output.summary(&table(image));
+            output.summary(&table(image, weighing));
         }
         output.summary(&fed(&report));
     }
@@ -90,8 +134,11 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         "the cache: {}",
         crate::cache::said(collected.as_ref())
     ));
-    for warning in &said {
-        output.finding(warning.entry, &warning.text);
+    for one in said.iter().filter(|one| !warnings::stops(one)) {
+        match &one.because {
+            Some(because) => output.acknowledged(one.warning.entry, because),
+            None => output.finding(one.warning.entry, &one.warning.text),
+        }
     }
     Ok(match judged.verdict {
         Verdict::Holds => ExitCode::SUCCESS,
@@ -99,28 +146,90 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
             output.note("the scan holds no verdict on all it was given: it exits with 3");
             ExitCode::from(INCOMPLETE)
         }
-        Verdict::Vulnerable => {
-            output.note(&held_back(report.blocking()));
-            ExitCode::from(VULNERABLE)
+        Verdict::Withheld => {
+            withheld(machine.as_ref(), &stepped, output);
+            ExitCode::from(WITHHELD)
         }
     })
 }
 
-/// What a scan says of the `blocking` findings that fail it: the urgent
-/// ([`Vulnerability::urgent`]).
-fn held_back(blocking: usize) -> String {
-    let (finding, holds) = if blocking == 1 {
-        ("finding", "holds")
-    } else {
-        ("findings", "hold")
+/// The machine `--machine` names of the project, read and checked as a
+/// build reads it, and how it is named: none where none is named.
+///
+/// # Errors
+///
+/// A machine named for more than one image, a name that is no machine's of
+/// the project, or a project or machine's file that does not read.
+fn machine(
+    arguments: &ScanArguments,
+    output: &Output,
+) -> Result<Option<(String, atomos_config::schema::Config)>, Error> {
+    let Some(name) = &arguments.machine else {
+        return Ok(None);
     };
-    let score = atomos_scan::finding::URGENT_SCORE;
-    format!(
-        "{blocking} urgent {finding} {holds} the scan to failing: listed in CISA's catalogue of \
-         known exploited vulnerabilities, a CVSS score of {}.{} or more, or malicious code",
-        score / 10,
-        score % 10
-    )
+    let bills = arguments.bills.len();
+    anyhow::ensure!(
+        bills == 1,
+        "a machine is named for one image, and {bills} bills of materials are given: name \
+         one machine and its image's bill"
+    );
+    let places = crate::reading::places(arguments.project.as_deref())?;
+    let place = crate::reading::chosen(places, std::slice::from_ref(name))?
+        .into_iter()
+        .next()
+        .context("a project names each machine once")?;
+    let route = output.route(format!("Read {}", place.file().display()));
+    let reading = Reading::on(&route);
+    let (display, read) = crate::reading::checked(&place, &route, &reading)?;
+    Ok(Some((display, read.config)))
+}
+
+/// Whether a scan that took its feeds as `taking` says and judged its
+/// images as `verdict` held every image whole to today's feeds: only then
+/// does the step know that nothing raises what an acknowledgement names --
+/// never on an incomplete image, nor on a reproduction of an earlier
+/// report, whose feeds are not today's.
+fn whole(taking: &Taking, verdict: Verdict) -> bool {
+    matches!(taking, Taking::Live) && verdict == Verdict::Holds
+}
+
+/// `warning`, as said where no machine's file can acknowledge it.
+fn unanswered(warning: Warning) -> Said {
+    Said {
+        warning,
+        because: None,
+        lapsed: None,
+    }
+}
+
+/// What the step says of the findings in `stepped` that hold an image
+/// back: each with the acknowledgement to copy into the machine's file,
+/// where one is named -- as a build says it (decision 0154) -- and else
+/// each as it is, with how to name the file that acknowledges it.
+fn withheld(
+    machine: Option<&(String, atomos_config::schema::Config)>,
+    stepped: &[Said],
+    output: &Output,
+) {
+    if let Some((display, config)) = machine {
+        // Withheld: a stop is among them, so the build's own words hold it.
+        let stops = warnings::held(display, config, stepped)
+            .err()
+            .map_or_default(|error| error.diagnostics());
+        for stop in stops {
+            output.finding(stop.entry, &stop.message);
+        }
+    } else {
+        for one in stepped.iter().filter(|one| warnings::stops(one)) {
+            output.finding(one.warning.entry, &one.warning.text);
+        }
+        output.note(
+            "no machine's file is named to acknowledge a warning in, and no machine is \
+             weighed: every finding is held as on the most exposed -- name the image's \
+             machine with --machine",
+        );
+    }
+    output.note("the software-advisory step holds the image back: it exits with 4");
 }
 
 /// The notice a scan that took the feeds the report at `feeds` names
@@ -164,14 +273,15 @@ fn taking(feeds: Option<&Path>) -> Result<Taking, Error> {
     Ok(Taking::Pinned(pinned))
 }
 
-/// The report of the scan of `bills`, the feeds taken from `keeper` as
-/// `taking` says, each step on the route; and every feed as it was taken.
+/// The bills `bills` read, the report of their scan, the feeds taken from
+/// `keeper` as `taking` says, each step on the route; and every feed as it
+/// was taken.
 fn scanned(
     bills: &[PathBuf],
     keeper: &Keeper,
     taking: &Taking,
     output: &Output,
-) -> Result<(Report, Vec<Taken>), Error> {
+) -> Result<(Vec<Scanned>, Report, Vec<Taken>), Error> {
     let route = output.route("Scan");
     let scanned = route.step(
         if bills.len() == 1 {
@@ -215,7 +325,8 @@ fn scanned(
         || keeper.assessments(&wanted, &years, taking),
     )?;
     let report = scanning::reported(&scanned, found, (&assessments, &assessing), &feeds);
-    Ok((report, feeds.taken.into_iter().chain(assessing).collect()))
+    let taken = feeds.taken.into_iter().chain(assessing).collect();
+    Ok((scanned, report, taken))
 }
 
 /// What a step does with the feeds, taken as `taking` says: fetch them, or
@@ -237,11 +348,12 @@ fn plural(count: usize, word: &str) -> String {
 }
 
 /// What a scan found of `image`, as a table: the image, its counts, every
-/// finding most severe first, the packages they are of, the advisories of
-/// its crates that are no vulnerability, and what could not be assessed.
-/// The version that fixes a finding is last, where a long one has the room
-/// the rest leave.
-fn table(image: &Image) -> Summary {
+/// finding most severe first -- each at its level and of its severity on
+/// the machine `weighing` weighs, the rating its sources give it beside --
+/// the packages they are of, the advisories of its crates that are no
+/// vulnerability, and what could not be assessed. The version that fixes a
+/// finding is last, where a long one has the room the rest leave.
+fn table(image: &Image, weighing: Weighing) -> Summary {
     let name = image
         .image
         .as_ref()
@@ -280,7 +392,9 @@ fn table(image: &Image) -> Summary {
     if !image.vulnerabilities.is_empty() {
         summary.section("Vulnerabilities");
         summary.row([
+            "LEVEL",
             "SEVERITY",
+            "RATING",
             "VULNERABILITY",
             "PACKAGE",
             "EXPLOITED",
@@ -288,7 +402,7 @@ fn table(image: &Image) -> Summary {
             "FIXED IN",
         ]);
         for vulnerability in &image.vulnerabilities {
-            summary.row(row(vulnerability));
+            summary.row(row(vulnerability, weighing));
         }
         summary.section("Packages");
         for (package, found) in packages(&image.vulnerabilities) {
@@ -364,9 +478,13 @@ fn packages(vulnerabilities: &[Vulnerability]) -> Vec<(&Affected, usize)> {
     packages
 }
 
-/// One finding, as a row of the table.
-fn row(vulnerability: &Vulnerability) -> [String; 6] {
+/// One finding, as a row of the table, at its level and severity on the
+/// machine `weighing` weighs.
+fn row(vulnerability: &Vulnerability, weighing: Weighing) -> [String; 8] {
+    let levelled = level::levelled(vulnerability, weighing);
     [
+        levelled.level.word().to_owned(),
+        levelled.severity.word().to_owned(),
         vulnerability.rating.word().to_owned(),
         vulnerability.id.clone(),
         vulnerability.package.name.clone(),
@@ -453,10 +571,12 @@ mod tests {
     use atomos_scan::feeds::tracker::Urgency;
     use atomos_scan::fetch::Taking;
     use atomos_scan::finding::{Affected, Debian, Maintenance, Rating, Status, Vulnerability};
+    use atomos_scan::level::Weighing;
+    use atomos_scan::verdict::Verdict;
 
     use super::{
-        anchored, excepted, held_back, held_by, maintained, plural, reproduced, reproduction, row,
-        taking, verb,
+        anchored, excepted, held_by, maintained, plural, reproduced, reproduction, row, taking,
+        verb, whole,
     };
 
     fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
@@ -508,9 +628,20 @@ mod tests {
             probability: 43_180,
             percentile: 97_411,
         });
+        // Requirement: each row says the finding's level and its severity
+        // on the machine, the rating its sources give beside (decision
+        // 0162, Q-479). Technique: an urgent finding on a household's
+        // machine, an unfixed one there and on the most exposed. Oracle:
+        // the step's rules (`atomos_scan::level`).
+        let household = Weighing {
+            exposure: atomos_catalogue::Severity::Low,
+            tier: atomos_config::risk::Tier::Micro,
+        };
         assert_eq!(
-            row(&fixable),
+            row(&fixable, household),
             [
+                "warning",
+                "high",
                 "high",
                 "CVE-2024-6387",
                 "openssh",
@@ -519,9 +650,15 @@ mod tests {
                 "1:9.7p1-7"
             ]
         );
-        let unfixed = row(&found(Status::Unfixed, None));
-        assert_eq!(unfixed[3..], ["no", "-", "not yet"]);
-        assert_eq!(row(&found(Status::Undetermined, None))[5], "undetermined");
+        let unfixed = row(&found(Status::Unfixed, None), household);
+        assert_eq!(unfixed[..3], ["hint", "medium", "high"]);
+        assert_eq!(unfixed[5..], ["no", "-", "not yet"]);
+        let exposed = row(&found(Status::Unfixed, None), Weighing::UNKNOWN);
+        assert_eq!(exposed[..3], ["warning", "critical", "high"]);
+        assert_eq!(
+            row(&found(Status::Undetermined, None), household)[7],
+            "undetermined"
+        );
     }
 
     #[test]
@@ -640,17 +777,12 @@ mod tests {
             "{}",
             atomos_error::said(unread.as_ref())
         );
-        assert_eq!(
-            held_back(1),
-            "1 urgent finding holds the scan to failing: listed in CISA's catalogue of known \
-             exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code"
-        );
-        assert_eq!(
-            held_back(505),
-            "505 urgent findings hold the scan to failing: listed in CISA's catalogue of known \
-             exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code"
-        );
         assert_eq!(verb(&Taking::Live), "Fetch");
+        // Only today's feeds over every image whole say that nothing
+        // raises an acknowledged finding.
+        assert!(whole(&Taking::Live, Verdict::Holds));
+        assert!(!whole(&Taking::Live, Verdict::Incomplete));
+        assert!(!whole(&Taking::Pinned(Vec::new()), Verdict::Holds));
         assert_eq!(verb(&Taking::Pinned(Vec::new())), "Take");
         assert_eq!(plural(1, "year"), "year");
         assert_eq!(plural(0, "year"), "years");

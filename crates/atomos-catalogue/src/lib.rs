@@ -158,6 +158,14 @@ pub enum Known {
     /// holds: `build` refuses an acknowledgement of it that nothing answers,
     /// and `validate`, which assembles nothing, cannot.
     Tree,
+    /// Only from the finished image held to what the advisory feeds say of
+    /// it the day it is held to them -- the software-advisory step's
+    /// (decision 0162): the step refuses an acknowledgement of it that
+    /// nothing answers, and neither `validate` nor `build` nor the
+    /// installer, which hold no finished image to any feed, can. Its findings are about the image
+    /// the configuration describes, so a warning of it is held until
+    /// acknowledged, and only the step runs again (Q-567).
+    Image,
     /// Only on the machine's own hardware, by the installer: neither
     /// `validate` nor `build` can say whether it is raised.
     Hardware,

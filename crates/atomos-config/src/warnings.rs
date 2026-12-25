@@ -590,6 +590,48 @@ entries! {
     /// fetched none: a reproduction of that report (decision 0075).
     FEEDS_REPRODUCED = "feeds-reproduced", Scan, Information, Operation, None,
         "The scan took the feeds an earlier report names, and fetched none";
+    /// An urgent vulnerability of a component the finished image holds --
+    /// by the owner's one definition, a warning on every machine (decision
+    /// 0162, Q-479) -- once for each such vulnerability of each package,
+    /// its facts the version held, what mends it and its urgency. Its own
+    /// impact is critical, as an urgent finding weighs (the owner's fleet
+    /// part 4: "KEV-with-fix first").
+    KNOWN_VULNERABILITY = "known-vulnerability", Security, Held(Critical), Image,
+        Some("vulnerability, by its identifier, package and version held -- `CVE-2024-6387 openssh 1:9.2p1-2`"),
+        "The image holds an urgent known vulnerability";
+    /// A package of the finished image at the version it holds, of which
+    /// the software-advisory step levels known vulnerabilities, none urgent,
+    /// a warning (decision 0162, Q-479): mended by a released version the
+    /// image does not hold, or of high weight on this machine by the risk
+    /// analysis (Q-338) -- once for the package, one root cause (Q-617), its
+    /// facts each vulnerability's. The step weighs it as its most severe
+    /// vulnerability's rating on the machine, a producer's weight
+    /// [`crate::risk::judged`] keeps; its own impact, high, weighs it where
+    /// nothing did.
+    VULNERABLE_PACKAGE = "vulnerable-package", Security, Held(High), Image,
+        Some("package, by its name and the version held -- `openssh 1:9.2p1-2`"),
+        "A package of the image holds known vulnerabilities";
+    /// A package of the hand list "against atomos's principles", versioned
+    /// with atomos (decision 0162): once for each such package the finished
+    /// image holds.
+    SOFTWARE_AGAINST_PRINCIPLES = "software-against-principles", Security, Held(Medium), Image, Some("package"),
+        "The image holds software that runs against atomos's principles";
+    /// Malicious code in the finished image: a component published to
+    /// attack whoever builds with it or runs it -- an error no
+    /// acknowledgement passes (evening item 4.9, Q9).
+    MALICIOUS_COMPONENT = "malicious-component", Security, Refused, Image, None,
+        "The image holds malicious code";
+    /// The vulnerabilities of the finished image the step levels a hint:
+    /// mended by no released version, of little weight on this machine,
+    /// or held unimportant by its distribution -- said once for the image,
+    /// never acknowledged (Q-479's info).
+    VULNERABILITIES_OF_LITTLE_WEIGHT = "vulnerabilities-of-little-weight", Security, Information, Image, None,
+        "Vulnerabilities the image holds weigh little on this machine";
+    /// An advisory of a component that is no vulnerability: the component
+    /// unmaintained, or a notice of its maintainers (decision 0287) -- a
+    /// hint, never acknowledged.
+    COMPONENT_UNMAINTAINED = "component-unmaintained", Security, Information, Image, None,
+        "A component of the image is unmaintained, or its maintainers give notice";
 }
 
 /// A finding as a command says it: with the reason the configuration
@@ -674,32 +716,77 @@ pub fn said(
     raised: Vec<Warning>,
     read: Option<Known>,
 ) -> Vec<Said> {
-    let unanswered: Vec<Warning> = match read {
-        Some(read) => config
-            .acknowledge
-            .iter()
-            .filter(|acknowledged| {
-                !raised.iter().any(|warning| answers(acknowledged, warning))
-                    && knowable(&acknowledged.warning.value, read)
-            })
-            .map(|acknowledged| {
-                Warning::new(
-                    &ACKNOWLEDGED_BUT_NOT_RAISED,
-                    format!(
-                        "{} is acknowledged (acknowledge, line {}), and nothing raises it: take \
-                         the acknowledgement out",
-                        named(acknowledged),
-                        acknowledged.warning.defined.line()
-                    ),
-                )
-                .at(
-                    "acknowledge.warning",
-                    crate::schema::at(&acknowledged.warning),
-                )
-            })
-            .collect(),
-        None => Vec::new(),
-    };
+    said_where(config, raised, |id| {
+        read.is_some_and(|read| knowable(id, read))
+    })
+}
+
+/// The findings `raised` by the software-advisory step, each with the
+/// reason the machine's file acknowledged it with, if it did, and each
+/// acknowledgement of the machine's of a finding only the step knows
+/// ([`Known::Image`]) that nothing answered, refused as a finding of its
+/// own -- of what the step raises alone, never of the configuration's or
+/// the tree's, which `validate` and `build` answer (decision 0162: the step
+/// runs again by itself, and reads the configuration only for its
+/// acknowledgements and its risk). Refused only where the step held
+/// `every` image whole to today's feeds: a run that assessed less, or
+/// reproduced an earlier report, cannot say that nothing raises a finding,
+/// and keeps the acknowledgement ([`unanswered_of_the_image`] counts them).
+#[must_use]
+pub fn said_of_the_image(
+    config: &crate::schema::Config,
+    raised: Vec<Warning>,
+    every: bool,
+) -> Vec<Said> {
+    said_where(config, raised, |id| {
+        every && entry(id).is_some_and(|entry| entry.known == Known::Image)
+    })
+}
+
+/// How many of the machine's acknowledgements of the finished image's
+/// findings ([`Known::Image`]) nothing of `raised` answers.
+#[must_use]
+pub fn unanswered_of_the_image(config: &crate::schema::Config, raised: &[Warning]) -> usize {
+    config
+        .acknowledge
+        .iter()
+        .filter(|acknowledged| {
+            entry(&acknowledged.warning.value).is_some_and(|entry| entry.known == Known::Image)
+                && !raised.iter().any(|warning| answers(acknowledged, warning))
+        })
+        .count()
+}
+
+/// [`said`], each acknowledgement nothing answered refused where `answerable`
+/// says the command knows every finding of its identifier.
+fn said_where(
+    config: &crate::schema::Config,
+    raised: Vec<Warning>,
+    answerable: impl Fn(&str) -> bool,
+) -> Vec<Said> {
+    let unanswered: Vec<Warning> = config
+        .acknowledge
+        .iter()
+        .filter(|acknowledged| {
+            !raised.iter().any(|warning| answers(acknowledged, warning))
+                && answerable(&acknowledged.warning.value)
+        })
+        .map(|acknowledged| {
+            Warning::new(
+                &ACKNOWLEDGED_BUT_NOT_RAISED,
+                format!(
+                    "{} is acknowledged (acknowledge, line {}), and nothing raises it: take the \
+                     acknowledgement out",
+                    named(acknowledged),
+                    acknowledged.warning.defined.line()
+                ),
+            )
+            .at(
+                "acknowledge.warning",
+                crate::schema::at(&acknowledged.warning),
+            )
+        })
+        .collect();
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     raised
         .into_iter()
@@ -829,9 +916,15 @@ pub fn unanswered_by_the_project(
 }
 
 /// Whether a finding of the entry `id` is known by what a command has
-/// `read`: an identifier of no entry is, as nothing raises it anywhere.
+/// `read`: an identifier of no entry is, as nothing raises it anywhere; one
+/// of the finished image's is known to the software-advisory step alone,
+/// which holds the image to the feeds -- no command before it or after it
+/// does ([`Known::Image`]).
 fn knowable(id: &str, read: Known) -> bool {
-    entry(id).is_none_or(|known| known.known <= read)
+    entry(id).is_none_or(|known| match known.known {
+        Known::Image => read == Known::Image,
+        before_or_after => before_or_after <= read,
+    })
 }
 
 /// One entry, by its identifier.
@@ -905,7 +998,15 @@ impl fmt::Display for Stopped {
         let said = if refused {
             format!("{path}: {}", warning.entry.title)
         } else {
-            format!("{path}: warning[{id}] holds the build until it is acknowledged")
+            // What it holds: the build, or -- a finding of the finished
+            // image, which the software-advisory step raises after the build
+            // -- the image (decision 0162).
+            let held = if warning.entry.known == Known::Image {
+                "the image back"
+            } else {
+                "the build"
+            };
+            format!("{path}: warning[{id}] holds {held} until it is acknowledged")
         };
         writeln!(formatter, "{said}")?;
         let (file, its) = if *in_the_project {
@@ -1227,6 +1328,20 @@ mod tests {
             ..unweighed
         };
         assert_eq!(refused.entry().id, "acknowledged-but-not-raised");
+        // A finding of the finished image holds the image back, never the
+        // build, which the step runs after (decision 0162).
+        let of_the_image = Stopped {
+            warning: Warning::held(&super::VULNERABLE_PACKAGE, "openssh 1:9.2p1-2", "CVE-1")
+                .of("openssh 1:9.2p1-2"),
+            ..refused
+        };
+        assert!(
+            of_the_image.to_string().starts_with(
+                "gw.atomos.yaml: warning[vulnerable-package] holds the image back until it is \
+                 acknowledged\n"
+            ),
+            "{of_the_image}"
+        );
     }
 
     /// Partition of the facts a digest binds (evening item 3.4 (a), the
