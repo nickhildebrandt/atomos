@@ -1533,7 +1533,14 @@ which made the freedesktop.org key file -- a desktop entry, a
 `mimeapps.list`, a trash's information file -- and the command line of an
 entry's `Exec` one leaf, `atomos-desktop-entry`, in place of seven readers
 the build, its audit, the manual's build, the test daemon, the desktop's
-harness, the Document Scanner and Files held apart and that disagreed.
+harness, the Document Scanner and Files held apart and that disagreed;
+and [decision 0384](docs/decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md),
+which moved protocol buffers' wire format out of atomos-node's OTLP into a
+leaf of its own, `atomos-protobuf`, before a second reader of it was
+written, and made the KMS v2 plugin of etcd's encryption at rest a crate
+of its own, `atomos-kms`, so that the keyring stays a process that answers
+a local socket with no HTTP/2 stack (the cluster-secrets research, section
+4.4).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1796,6 +1803,8 @@ can test.
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
 | `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike |
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
+| `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
+| `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2837,6 +2846,19 @@ inherited from the workspace, each by the crate it is:
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
   one way (decision 0281).
+- `atomos-protobuf` depends on nothing of this project. It reads and
+  writes protocol buffers' wire format and does nothing else -- no
+  schema, no code generator, no input or output: what a message is, field
+  by field, is its caller's, written against its `.proto` -- so that OTLP's
+  requests and answers (atomos-node) and KMS v2's messages (`atomos-kms`)
+  read with one reader (decision 0384).
+- `atomos-kms` depends on nothing of this project but `atomos-protobuf`,
+  whose wire its messages are read and written in, `atomos-cryptography`,
+  whose seal under a long-lived key and whose key derivation it takes
+  (decision 0074), and `atomos-secret`, whose box holds the key encryption key and
+  every seed. It does no input or output: the gRPC server that carries its
+  calls and the service on the vault's key are its callers (decision
+  0384).
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
@@ -6281,6 +6303,7 @@ asking is mandatory:
 | A DNS update signed with TSIG over DNS over TLS, and the answers believed ([decision 0038](docs/decisions/0038-the-dyndns-program.md)) | BIND's `nsupdate -S` — the update `atomos-dyndns` signs carries the MAC nsupdate's carries, byte for byte, and an answer nsupdate refuses is refused |
 | OpenTelemetry's logs as `atomos-node` writes them ([decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over opentelemetry-proto's own `.proto` files pinned by SHA-256 — every request decoded field by field, encoded again to the same bytes, and read without a schema to the same numbers |
 | OpenTelemetry's metrics as `atomos-node` writes them ([decision 0324](docs/decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md)) | The same `protoc` over opentelemetry-proto v1.12.0's `metrics_service.proto` and `metrics.proto`, pinned by SHA-256 — every request decoded, encoded again to the same bytes, read without a schema to the same numbers |
+| KMS v2's messages as `atomos-kms` reads and writes them ([decision 0384](docs/decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over Kubernetes' own `api.proto` of v1.37.4 pinned by SHA-256 — every response decoded to the fields the plugin wrote and encoded again to the same bytes, requests it encodes read as their text says, a field given twice read as its last as protoc reads it |
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
