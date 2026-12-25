@@ -52,7 +52,7 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # hardware task's command line, a claim's record and a machine's identity
 # (`read_hardware_record`, decision 0263), what the release's signer and
 # its lane read (`read_release_statements`, decision 0115), what the
-# deps stage reads (`read_deps_inputs`), the router's continuous
+# deps stage reads, the release set's table among it (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), the bench's
 # timelines (`read_bench_timeline`), and a test job's log read for its

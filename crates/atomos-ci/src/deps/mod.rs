@@ -42,7 +42,6 @@
 pub mod development;
 pub mod licences;
 pub mod metadata;
-pub mod shipped;
 pub mod sources;
 
 use std::collections::BTreeSet;
@@ -157,7 +156,10 @@ pub fn run(
 /// The index's files Cargo and the tools read: every manifest and lock,
 /// Cargo's configuration and cargo-deny's, the toolchain's pin, and the
 /// Rust sources -- the targets Cargo finds by their files, and what
-/// cargo-machete reads.
+/// cargo-machete reads -- and what the resolved features are held with:
+/// the file, the release set beside it and the table of programs the set
+/// takes the programs beside the command line and the atomos Desktop's
+/// from.
 pub const EXPORTED: &[&str] = &[
     ":(glob)**/Cargo.toml",
     ":(glob)**/Cargo.lock",
@@ -168,6 +170,8 @@ pub const EXPORTED: &[&str] = &[
     DENY_SHIPPED,
     PIN,
     atomos_cargo::resolved::PATH,
+    crate::release::set::PATH,
+    crate::release::set::TABLE,
 ];
 
 /// The toolchain's pin, which names the release every job runs cargo, the
@@ -654,7 +658,7 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
         }
     };
     let root = files.path();
-    let programs = match shipped::programs(&tree) {
+    let programs = match crate::release::set::assets(&tree) {
         Ok(programs) => programs,
         Err(unshipped) => {
             said.fail(format!(
@@ -664,7 +668,7 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
             return said.outcome(log, "the shipped programs' features");
         }
     };
-    for (package, manifest) in shipped::packages(&programs) {
+    for (package, manifest) in crate::release::set::packages(&programs) {
         let program = cargo
             .clone()
             .args([
@@ -714,7 +718,7 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
         said.note(format!(
             "{} program(s) a release ships, of {} package(s), none with a feature {DENY_SHIPPED} refuses",
             programs.len(),
-            shipped::packages(&programs).len()
+            crate::release::set::packages(&programs).len()
         ));
     }
     said.outcome(log, "the shipped programs' features")

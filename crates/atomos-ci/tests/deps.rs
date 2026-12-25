@@ -147,6 +147,12 @@ impl Repository {
             ("crates/atomos-alpha/src/lib.rs", ""),
             ("crates/atomos-cli/Cargo.toml", &cli()),
             ("crates/atomos-cli/src/main.rs", "fn main() {}\n"),
+            // The table of programs the release set takes the Desktop's
+            // from: none, for the fixture builds no image.
+            (
+                "crates/atomos-programs/programs.tsv",
+                "# The fixture's programs: none an image carries.\n",
+            ),
             (
                 "fuzz/Cargo.toml",
                 "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
@@ -264,8 +270,18 @@ const STAND_INS: [(&str, &str); 6] = [
     ("stand-ins/tracing/src/lib.rs", ""),
 ];
 
-/// A dependency on the clap standing in, from a member, written `more`.
-const CLAP: &str = "clap = { path = \"../../stand-ins/clap\"";
+/// A dependency on the clap standing in, from a member, written `more`:
+/// taken from the workspace, as every member takes its crates, without
+/// clap's defaults unless it asks for them.
+const CLAP: &str = "clap = { workspace = true";
+
+/// The workspace's dependencies of [`Repository::standing_in`]: the
+/// stand-ins, clap once more under another name, and the library.
+const STANDING_IN: &str = "\n[workspace.dependencies]\n\
+     arguments = { package = \"clap\", path = \"stand-ins/clap\", default-features = false }\n\
+     atomos-alpha = { path = \"crates/atomos-alpha\" }\n\
+     clap = { path = \"stand-ins/clap\", default-features = false }\n\
+     tracing = { path = \"stand-ins/tracing\" }\n";
 
 impl Repository {
     /// The repository with the stand-ins ([`STAND_INS`]), held by the
@@ -285,9 +301,13 @@ impl Repository {
                 "ci/deny-shipped.toml",
                 include_str!("../../../ci/deny-shipped.toml"),
             ),
+            // The directory of the table of programs holds no crate here.
             (
                 "Cargo.toml",
-                &root("\"crates/*\"]\nexclude = [\"stand-ins\"", ""),
+                &root(
+                    "\"crates/*\"]\nexclude = [\"crates/atomos-programs\", \"stand-ins\"",
+                    STANDING_IN,
+                ),
             ),
             (
                 "crates/atomos-cli/Cargo.toml",
@@ -342,18 +362,19 @@ fn toolchain_cargo() -> std::ffi::OsString {
 fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     let cargo = Program::new(toolchain_cargo());
     let refused = "atomos-cli, a program a release ships, turns on a feature ci/deny-shipped.toml refuses (decision 0156)";
-    let without = format!("{CLAP}, default-features = false }}");
+    let without = format!("{CLAP} }}");
+    let defaults = format!("{CLAP}, features = [\"default\"] }}");
     for (case, program, library) in [
-        ("clap as it comes", format!("{CLAP} }}"), String::new()),
+        ("clap as it comes", defaults.clone(), String::new()),
         (
             "the colour asked under another name",
-            "arguments = { package = \"clap\", path = \"../../stand-ins/clap\", default-features = false, features = [\"color\"] }".to_owned(),
+            "arguments = { workspace = true, features = [\"color\"] }".to_owned(),
             String::new(),
         ),
         (
             "the colour asked by a library it links",
-            format!("{without}\natomos-alpha = {{ path = \"../atomos-alpha\" }}"),
-            format!("{CLAP}, default-features = false, features = [\"color\"] }}"),
+            format!("{without}\natomos-alpha = {{ workspace = true }}"),
+            format!("{CLAP}, features = [\"color\"] }}"),
         ),
     ] {
         let repository = Repository::standing_in(&program, "", &library, "", true);
@@ -374,13 +395,7 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     // The colour where a release does not build it: asked by a member the
     // program does not link, and by the program's tests -- as libtest-mimic
     // asks for clap's defaults.
-    let repository = Repository::standing_in(
-        &without,
-        &format!("{CLAP} }}"),
-        "",
-        &format!("{CLAP} }}"),
-        true,
-    );
+    let repository = Repository::standing_in(&without, &defaults, "", &defaults, true);
     let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
     assert_eq!(shipped.outcome, Outcome::Passed, "{}", shipped.log);
     // No lock: cargo-deny cannot say, and nothing said is no pass.
@@ -403,7 +418,7 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
 #[test]
 fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
     let cargo = Program::new(toolchain_cargo());
-    let tracing = "tracing = { path = \"../../stand-ins/tracing\"";
+    let tracing = "tracing = { workspace = true";
     let repository = Repository::standing_in(
         "",
         "",
@@ -572,11 +587,18 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
 fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
     let repository = Repository::new();
     repository.write(
+        "Cargo.toml",
+        &root(
+            "\"crates/atomos-alpha\", \"crates/atomos-beta\", \"crates/atomos-cli\"",
+            "\n[workspace.dependencies]\natomos-beta = { path = \"crates/atomos-beta\" }\n",
+        ),
+    );
+    repository.write(
         "crates/atomos-alpha/Cargo.toml",
         &member(
             "atomos-alpha",
             "The library.",
-            "\n[dependencies]\natomos-beta = { path = \"../atomos-beta\" }\n",
+            "\n[dependencies]\natomos-beta = { workspace = true }\n",
         ),
     );
     repository.write(
@@ -968,7 +990,7 @@ fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     assert!(
         differs.failed.len() == 1
             && differs.failed[0].starts_with(&format!(
-                "{FILE} is not what cargo resolves from this workspace's lock and manifests"
+                "{FILE} is not what the driver derives from this workspace's lock, manifests and table of programs"
             )),
         "{:#?}",
         differs.failed

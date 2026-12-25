@@ -79,57 +79,133 @@ release_build_config() {
         "$checkout" "$neutral_checkout" "$cargo_home" "$neutral_cargo" "$rustup_home" "$neutral_rustup" "$sysroot" "$commit"
 }
 
-# The programs a release ships, one a line: the package that builds each and
-# its name. One list, the Debian package's -- every program of the
-# workspace's own its assets put in /usr/lib/atomos (crates/atomos-cli's
-# [package.metadata.deb], decision 0069) -- which the effect stage builds,
-# the acceptance tests hand each command (atomos-cli's tests/released.rs
-# holds their table to it), the identity check asks for its version, the
-# README's check holds its `cargo build` to and the release step packs. An asset is cargo-deb's either way, a list of three or
-# a table with its `source`. Exit 1 where an asset names a program no
-# package of the workspace builds, or where the list comes out empty: every
-# consumer reads the same refusal.
+# The release set: every program the release builds in its one cargo
+# invocation of the release profile, as the CI's driver derives it and
+# writes it down (crates/atomos-epoch/data/release-set.tsv, `cargo xtask
+# features regenerate`, atomos_ci::release::set) from where each program
+# is declared: the command line, the package the Debian package is
+# (decision 0069); the programs the one table of programs puts beside it
+# and the atomos Desktop's (crates/atomos-programs/programs.tsv, its rows
+# of the release profile); and the tools the release is made with (each
+# package that declares host = "release-tool"). The driver records what
+# cargo resolves for exactly that set as the root `release` of the epoch
+# generator (decision 0159), and the deps stage fails a commit whose file
+# is not what it derives: so the set these functions read is the set the
+# root is, and nothing here computes it.
+#
+#   . ci/release-flags.sh; release_set <checkout> [<kind>...]
+#
+# prints the program, its package and its kind, tab-separated, a line
+# each, of every program of the set, or of those of the kinds named
+# (command-line, beside, release-tool, desktop), in the file's order; exit
+# 1 where the file cannot be read or holds none of them, said.
+release_set() {
+    local set="$1/crates/atomos-epoch/data/release-set.tsv" program package built found=0
+    local -a kinds=("${@:2}")
+    if [ -z "$1" ]; then
+        echo "release_set: a checkout is to be named" >&2
+        return 1
+    fi
+    if [ ! -r "$set" ]; then
+        echo "release_set: $set cannot be read; \`cargo xtask features regenerate\` writes it" >&2
+        return 1
+    fi
+    while IFS=$'\t' read -r program package built; do
+        case "$program" in '' | '#'*) continue ;; esac
+        if [ "${#kinds[@]}" -eq 0 ] || [[ " ${kinds[*]} " == *" $built "* ]]; then
+            printf '%s\t%s\t%s\n' "$program" "$package" "$built"
+            found=1
+        fi
+    done <"$set"
+    if [ "$found" -eq 0 ]; then
+        echo "release_set: $set names no program${kinds[*]:+ of the kinds ${kinds[*]}}" >&2
+        return 1
+    fi
+}
+
+# The programs a release ships beside `atomos`, and `atomos`, one a line:
+# the package that builds each and its name -- the release set's command
+# line and the programs beside it, which the Debian package's assets hold
+# (atomos_ci::release::set's test holds the two equal). What the effect
+# stage builds, the acceptance tests hand each command (atomos-cli's
+# tests/released.rs holds their table to it), the identity check asks for
+# its version, the README's check holds its `cargo build` to and the
+# release step packs.
 #
 #   . ci/release-flags.sh; release_programs <checkout>
 release_programs() {
-    python3 -I - "$1" <<'PYTHON'
-import pathlib, sys, tomllib
-
-root = pathlib.Path(sys.argv[1])
-built = {}
-for manifest in sorted(root.glob("crates/*/Cargo.toml")):
-    read = tomllib.loads(manifest.read_text())
-    package = read["package"]["name"]
-    names = [target["name"] for target in read.get("bin", [])]
-    if not names and (manifest.parent / "src" / "main.rs").is_file():
-        names = [package]
-    for name in names:
-        built[name] = package
-deb = tomllib.loads((root / "crates/atomos-cli/Cargo.toml").read_text())
-shipped = []
-for asset in deb["package"]["metadata"]["deb"]["assets"]:
-    source = asset[0] if isinstance(asset, list) else asset.get("source", "")
-    name = source.removeprefix("target/release/")
-    if name == source or "/" in name:
-        continue
-    if name not in built:
-        sys.exit(f"the Debian package ships {source}, which no package of the workspace builds")
-    shipped.append((built[name], name))
-if not shipped:
-    sys.exit("the Debian package's assets name no program the workspace builds")
-for package, name in shipped:
-    print(package, name)
-PYTHON
+    local said program package
+    said="$(release_set "$1" command-line beside)" || return 1
+    while IFS=$'\t' read -r program package _; do
+        printf '%s %s\n' "$package" "$program"
+    done <<<"$said"
 }
 
-# The tools a release is made with and never ships, one a line: built by the
-# effect stage with the programs a release ships, with the same flags, and
-# asked for again by the release step, which finds them built as it finds the
-# programs. atomos-manual-build builds the manual (release_manual) and
-# gathers the desktop (release_desktop); release_lay refuses a target
-# directory where one is not built, before it lays anything.
+# The tools a release is made with and never ships, one a line: the
+# package that builds each and its name -- the release set's tools, built
+# by the effect stage with the programs a release ships, with the same
+# flags, and asked for again by the release step, which finds them built as
+# it finds the programs. atomos-manual-build builds the manual
+# (release_manual) and gathers the desktop (release_desktop); release_lay
+# refuses a target directory where one is not built, before it lays
+# anything.
+#
+#   . ci/release-flags.sh; release_tools <checkout>
 release_tools() {
-    printf '%s\n' atomos-manual-build
+    local said program package
+    said="$(release_set "$1" release-tool)" || return 1
+    while IFS=$'\t' read -r program package _; do
+        printf '%s %s\n' "$package" "$program"
+    done <<<"$said"
+}
+
+# The packages of the release set, each once, in the file's order: what
+# the release's one cargo invocation of the release profile builds
+# (release_package_arguments).
+#
+#   . ci/release-flags.sh; release_packages <checkout>
+release_packages() {
+    local said package
+    local -A seen=()
+    said="$(release_set "$1")" || return 1
+    while IFS=$'\t' read -r _ package _; do
+        [ -n "${seen[$package]:-}" ] && continue
+        seen[$package]=1
+        printf '%s\n' "$package"
+    done <<<"$said"
+}
+
+# The cargo arguments that name what the release's one invocation of the
+# release profile builds, one a line: `-p` and a package of the release set
+# (release_packages), each in its order. The one list the effect stage
+# (ci/legacy.sh's release_arguments) and the release step
+# (ci/release-package.sh) both hand cargo, adding none -- so that each
+# builds exactly the root `release` the epoch generator records.
+#
+#   . ci/release-flags.sh; release_package_arguments <checkout>
+release_package_arguments() {
+    local said package
+    said="$(release_packages "$1")" || return 1
+    while read -r package; do
+        printf -- '-p\n%s\n' "$package"
+    done <<<"$said"
+}
+
+# Every cargo invocation a release builds, one a line: its profile and the
+# arguments that name its packages, each word apart -- first the release
+# profile's, the release set (release_package_arguments), then one for the
+# atomos Desktop's programs of each other profile
+# (release_desktop_profiles). Cargo unifies features within an invocation
+# and never across two, so what the release step builds, and what
+# release_crates asks cargo's tree of, goes an invocation at a time.
+#
+#   . ci/release-flags.sh; release_invocations <checkout>
+release_invocations() {
+    local said profiles
+    said="$(release_package_arguments "$1")" || return 1
+    profiles="$(release_desktop_profiles)" || return 1
+    printf 'release %s\n' "${said//$'\n'/ }"
+    [ -z "$profiles" ] || printf '%s\n' "$profiles"
 }
 
 # The lists a release lays beside its programs, one a line, in the order
@@ -167,7 +243,7 @@ release_lists() {
 # release_tools not built, a list's own step, or a step that ended without
 # its directory.
 release_lay() {
-    local checkout="$1" target="$2" tool list step
+    local checkout="$1" target="$2" tools tool list step
     local -a lists=()
     [ -n "$checkout" ] && [ -n "$target" ] || {
         echo "release_lay: a checkout and a target directory are to be named" >&2
@@ -179,12 +255,13 @@ release_lay() {
     for list in "${lists[@]}"; do
         rm -rf -- "$target/release/${list%% *}"
     done
-    while read -r tool; do
+    tools="$(release_tools "$checkout")" || return 1
+    while read -r _ tool; do
         [ -x "$target/release/$tool" ] || {
             echo "release_lay: $target/release/$tool is not built: the effect stage builds it with the programs" >&2
             return 1
         }
-    done < <(release_tools)
+    done <<<"$tools"
     for list in "${lists[@]}"; do
         step="${list#* }"
         list="${list%% *}"
@@ -331,52 +408,67 @@ release_desktop() {
 # of each it lays into an image for the image's bill of materials
 # (atomos_engine::sbom::crates, roadmap M4.102), and where the release step
 # takes them into the Debian package from. cargo's answer, not a reading of
-# the lock or the manifests: `cargo tree` over the packages the effect stage
-# builds together -- the programs, the tools and the desktop's, whose
-# features cargo unifies -- for the release's platform, along normal
-# dependencies alone, as cargo-auditable records what a binary is built
-# from. Each crate of a registry once, at its version, with the SHA-256 of
-# its archive the lock pins, `required` where the program carries its code
-# and `excluded` where only a procedural macro brings it in. The crates of
-# the workspace are atomos itself, and listed by none. Nothing is compiled
-# or fetched: the effect stage built the programs, and cargo answers from
-# the lock and the registry's index it left. A step of release_lay, which
-# hands it the cargo arguments too; it builds nothing with them.
+# the lock or the manifests: `cargo tree` over the packages of each cargo
+# invocation the release builds (release_invocations), whose features cargo
+# unifies within it -- the release set's in the one of the release profile,
+# the root `release` of the epoch generator, and the desktop's of each
+# other profile in one of its own -- for the
+# release's platform, along normal dependencies alone, as cargo-auditable
+# records what a binary is built from. Each crate of a registry once, at
+# its version, with the SHA-256 of its archive the lock pins, `required`
+# where the program carries its code and `excluded` where only a
+# procedural macro brings it in. The crates of the workspace are atomos
+# itself, and listed by none. Nothing is compiled or fetched: the effect
+# stage built the programs, and cargo answers from the lock and the
+# registry's index it left. A step of release_lay, which hands it the
+# cargo arguments too; it builds nothing with them.
 release_crates() {
-    local checkout="$1" target="$2" shipped program package
-    local -a packages=() programs=()
+    local checkout="$1" target="$2" shipped built program package arguments
+    local -a invocations=() programs=()
     shipped="$(release_programs "$checkout")" || return 1
+    built="$(release_invocations "$checkout")" || return 1
     while read -r package program; do
-        packages+=("$package")
         programs+=("$package=$program")
     done <<<"$shipped"
-    while read -r package; do packages+=("$package"); done < <(release_tools)
     while read -r program _; do
-        packages+=("$program")
         programs+=("$program=$program")
     done < <(release_desktop_programs)
-    crates_listed "$checkout" "$target/release/crates" "${programs[*]}" "${packages[@]}"
+    while read -r _ arguments; do
+        invocations+=("${arguments//-p /}")
+    done <<<"$built"
+    crates_listed "$checkout" "$target/release/crates" "${programs[*]}" "${invocations[@]}"
 }
 
 # The crates of the programs named, `<package>=<program>` words in one
 # argument, written into <into>, a file a program, as release_crates says
-# it: `cargo tree` over the packages after them, which are built together,
-# from the checkout's lock. <into> is made where it is not there. release_crates
-# lays the release's; the effect stage lays, beside them, those of the
-# programs no image carries that a machine's test runs, built in their own
-# cargo run (release_tested_programs), so over their own packages alone.
+# it: `cargo tree` over each cargo invocation after them -- an argument
+# each, the packages it builds together, whose features cargo unifies --
+# from the checkout's lock. <into> is made where it is not there.
+# release_crates lays the release's; the effect stage lays, beside them,
+# those of the programs no image carries that a machine's test runs, built
+# in cargo runs of their own, one a profile (release_tested_programs), so
+# over their own invocations alone.
 crates_listed() {
     python3 -I - "$@" <<'PYTHON'
 import os, pathlib, subprocess, sys, tomllib
 
-checkout, into, named, *packages = sys.argv[1:]
+checkout, into, named, *invocations = sys.argv[1:]
 cargo = os.environ.get("CARGO", "cargo")
 platform = "x86_64-unknown-linux-gnu"
 registry = "registry+https://github.com/rust-lang/crates.io-index"
 
 
 def linked(edges):
-    """Each package's crates of a registry along `edges`, by name and version."""
+    """Each package's crates of a registry along `edges`, by name and version:
+    one tree an invocation, its packages' features unified as it builds them."""
+    found = {}
+    for packages in invocations:
+        tree(edges, packages.split(), found)
+    return found
+
+
+def tree(edges, packages, found):
+    """The crates of `packages`, built in one invocation, into `found`."""
     command = [cargo, "tree", "--offline", "--locked", "--quiet", "--no-dedupe",
                "--target", platform, "--edges", edges, "--prefix", "depth", "--format", "{p}"]
     for package in packages:
@@ -384,7 +476,7 @@ def linked(edges):
     said = subprocess.run(command, cwd=checkout, capture_output=True, text=True)
     if said.returncode != 0:
         sys.exit(f"release_crates: cargo tree could not say what the programs link:\n{said.stderr}")
-    found, root = {}, None
+    root = None
     # A blank line between one package's tree and the next.
     for line in filter(None, said.stdout.splitlines()):
         depth = len(line) - len(line.lstrip("0123456789"))
@@ -397,7 +489,6 @@ def linked(edges):
         # with nothing after its version but `(proc-macro)` for a macro.
         elif all(word == "(proc-macro)" for word in words[2:]):
             found[root].add((name, version))
-    return found
 
 
 every = linked("normal")

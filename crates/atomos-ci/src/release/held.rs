@@ -120,7 +120,29 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
 
 #[cfg(test)]
 mod tests {
-    use super::rooted;
+    use super::{FEATURES, rooted};
+
+    #[test]
+    fn this_tree_s_generator_file_records_the_release_set_as_a_root() {
+        // Requirement: the publication's precondition holds on this tree
+        // (the coordinator, 2026-12-22; archreview-r16 R16-4): the epoch
+        // generator records the release set as its root `release`.
+        // Technique: consistency check against the repository. Oracle: the
+        // generator's own file, as `signable` reads it from a commit.
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../atomos-epoch/data/resolved-features.tsv"
+        );
+        assert!(
+            FEATURES
+                .strip_prefix("crates")
+                .is_some_and(|within| path.ends_with(within)),
+            "{path} is {FEATURES}"
+        );
+        let text = std::fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("{FEATURES}: {}", atomos_error::said(&error)));
+        assert!(rooted(&text), "{FEATURES} records no root release");
+    }
 
     #[test]
     fn the_release_set_is_a_root_where_a_row_s_first_field_names_it() {
