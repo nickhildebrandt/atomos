@@ -29,8 +29,9 @@ crates/atomos-cli/src/testing/running.rs	143	open: M0.496, until 2027-01-31: a w
 crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
+crates/atomos-config/src/project/assemble.rs	3
+crates/atomos-config/src/project/check.rs	1
 crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/project/mod.rs	4
 crates/atomos-config/src/schema/units.rs	20
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	4
