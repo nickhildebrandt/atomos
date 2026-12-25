@@ -77,13 +77,19 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::realtime::{REALTIME_NOT_DEMOTED, REALTIME_STARVATION};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
 use crate::caller::Asker;
 use crate::grant::{self, CANARY_NICE, MOST_PRIORITY, ORDINARY, Scheduler};
 use crate::held::{Held, Threads};
-use crate::service::Journal;
+use crate::service::{Shared, THREAD, USER};
+
+/// The field of a [`REALTIME_STARVATION`] entry that says how long the
+/// canary went unheard, in milliseconds.
+pub const UNHEARD: FieldName = FieldName::new("ATOMOS_REALTIME_UNHEARD_MS");
 
 /// How often the canary cheeps, and the watchdog looks.
 pub const CHEEP: Duration = Duration::from_millis(250);
@@ -417,37 +423,50 @@ fn demote(
 
 /// The demotion said to `journal`: the canary unheard for `unheard`, what
 /// came of each thread in `demoted`, grants refused for `refuse`.
-fn report(journal: &Journal<'_>, unheard: Duration, demoted: &[Demoted], refuse: Duration) {
-    let lowered: Vec<String> = demoted
+fn report(journal: &Shared<'_>, unheard: Duration, demoted: &[Demoted], refuse: Duration) {
+    let lowered: Vec<&Demoted> = demoted
         .iter()
         .filter(|demoted| matches!(demoted.outcome, Ok(true)))
-        .map(|demoted| format!("thread {} of user {}", demoted.thread, demoted.uid))
         .collect();
     let what = if lowered.is_empty() {
         "no thread granted ran to demote".to_owned()
     } else {
-        format!("demoted to SCHED_OTHER {}", lowered.join(", "))
+        let named: Vec<String> = lowered
+            .iter()
+            .map(|demoted| format!("thread {} of user {}", demoted.thread, demoted.uid))
+            .collect();
+        format!("demoted to SCHED_OTHER {}", named.join(", "))
     };
-    journal.say(
-        Priority::Warning,
-        format_args!(
-            "the canary went unheard for {} ms: {what}; realtime scheduling is refused for {} s",
-            unheard.as_millis(),
-            refuse.as_secs()
-        ),
+    let threads: Vec<String> = lowered
+        .iter()
+        .map(|demoted| demoted.thread.to_string())
+        .collect();
+    let unheard_ms = unheard.as_millis().to_string();
+    let mut fields = vec![(UNHEARD, unheard_ms.as_str())];
+    fields.extend(threads.iter().map(|thread| (THREAD, thread.as_str())));
+    let text = format!(
+        "the canary went unheard for {unheard_ms} ms: {what}; realtime scheduling is refused for \
+         {} s",
+        refuse.as_secs()
     );
+    journal
+        .locked()
+        .record(&Entry::new(Priority::Warning, &REALTIME_STARVATION, &text).with(&fields));
     for (demoted, why) in demoted
         .iter()
         .filter_map(|demoted| demoted.outcome.as_ref().err().map(|why| (demoted, why)))
     {
-        journal.say(
-            Priority::Error,
-            format_args!(
-                "thread {} of user {} could not be demoted: {}",
-                demoted.thread,
-                demoted.uid,
-                atomos_error::said(why)
-            ),
+        let (thread, user) = (demoted.thread.to_string(), demoted.uid.to_string());
+        journal.locked().record(
+            &Entry::new(
+                Priority::Error,
+                &REALTIME_NOT_DEMOTED,
+                &format!(
+                    "thread {thread} of user {user} could not be demoted: {}",
+                    atomos_error::said(why)
+                ),
+            )
+            .with(&[(THREAD, thread.as_str()), (USER, user.as_str())]),
         );
     }
 }
@@ -474,7 +493,7 @@ pub(crate) fn watch(
     song: &Song,
     (guard, duty): (&Mutex<Guard>, &Duty),
     watch: &Watch,
-    journal: &Journal<'_>,
+    journal: &Shared<'_>,
 ) {
     while duty.on_duty(Watcher::Watchdog) {
         // The canary's silence counts from the duty's start: a song from
@@ -516,6 +535,9 @@ mod tests {
     use std::sync::{Mutex, mpsc};
     use std::time::{Duration, Instant};
 
+    use atomos_journal::entry::FieldName;
+    use atomos_journal::message::realtime::{REALTIME_NOT_DEMOTED, REALTIME_STARVATION};
+    use atomos_journal::{Priority, Recorded, Recording};
     use atomos_syscall::process::{PidfdFlags, Scheduling};
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::Pid;
@@ -523,11 +545,11 @@ mod tests {
 
     use super::{
         CHEEP, Demoted, Duty, Ending, Guard, ON, ORDINARY, REFUSE, STARVED, Scheduler, Song,
-        Unguarded, Watch, Watchdog, Watcher, report, sing, watch as watch_over,
+        UNHEARD, Unguarded, Watch, Watchdog, Watcher, report, sing, watch as watch_over,
     };
     use crate::grant::Refusal;
     use crate::held::Threads;
-    use crate::service::Journal;
+    use crate::service::{Shared, THREAD, USER};
 
     #[test]
     fn the_canary_is_found_starved_past_the_threshold_and_not_where_the_machine_stood_still() {
@@ -619,9 +641,9 @@ mod tests {
         let kept = Kept::default();
         let duty = Duty::default();
         duty.begin();
-        let mut written = Vec::new();
+        let mut written = Recording::default();
         {
-            let journal = Journal::new(&mut written);
+            let journal = Shared::new(&mut written);
             std::thread::scope(|scope| {
                 let _ending = Ending(&duty);
                 let (kept, song, guard, watch, journal) = (&kept, &song, &guard, &watch, &journal);
@@ -653,16 +675,25 @@ mod tests {
             });
         }
         assert_eq!(*kept.0.lock().expect("the list"), [(thread, ORDINARY)]);
-        let written = String::from_utf8(written).expect("text");
-        assert_eq!(written.lines().count(), 1, "{written}");
-        assert!(
-            written.starts_with("<4>atomos-realtime: the canary went unheard for ")
-                && written.contains(&format!(
-                    "demoted to SCHED_OTHER thread {} of user 1000;",
-                    thread.as_raw_nonzero()
-                )),
-            "{written}"
+        assert_eq!(written.said(), [REALTIME_STARVATION.name], "{written:?}");
+        let said = &written.entries[0];
+        assert_eq!(said.priority, Priority::Warning);
+        assert_eq!(
+            values(said, &THREAD),
+            [thread.as_raw_nonzero().to_string()],
+            "{said:?}"
         );
+        assert_eq!(values(said, &UNHEARD).len(), 1, "{said:?}");
+    }
+
+    /// The values of the field `name` of `entry`, in order.
+    fn values(entry: &Recorded, name: &FieldName) -> Vec<String> {
+        entry
+            .fields
+            .iter()
+            .filter(|(field, _)| field == name.word())
+            .map(|(_, value)| value.clone())
+            .collect()
     }
 
     #[test]
@@ -735,9 +766,9 @@ mod tests {
             ..Watch::default()
         };
         let kept = Kept::default();
-        let mut written = Vec::new();
+        let mut written = Recording::default();
         {
-            let journal = Journal::new(&mut written);
+            let journal = Shared::new(&mut written);
             std::thread::scope(|scope| {
                 let _ending = Ending(&duty);
                 let (kept, song, guard, duty, watch, journal) =
@@ -809,9 +840,9 @@ mod tests {
         };
         let (told, demotions) = mpsc::channel();
         let telling = Telling(Mutex::new(told));
-        let mut written = Vec::new();
+        let mut written = Recording::default();
         {
-            let journal = Journal::new(&mut written);
+            let journal = Shared::new(&mut written);
             std::thread::scope(|scope| {
                 let _ending = Ending(&duty);
                 assert!(duty.begin());
@@ -827,11 +858,8 @@ mod tests {
                 assert_eq!(demoted, Ok((thread, ORDINARY)));
             });
         }
-        let written = String::from_utf8(written).expect("text");
-        assert!(
-            written.starts_with("<4>atomos-realtime: the canary went unheard for "),
-            "{written}"
-        );
+        assert_eq!(written.said()[0], REALTIME_STARVATION.name, "{written:?}");
+        assert_eq!(written.entries[0].priority, Priority::Warning);
     }
 
     /// Where the clock of
@@ -899,9 +927,9 @@ mod tests {
 
     #[test]
     fn a_demotion_is_said_once_with_each_thread_that_could_not_be_demoted() {
-        let mut written = Vec::new();
+        let mut written = Recording::default();
         {
-            let journal = Journal::new(&mut written);
+            let journal = Shared::new(&mut written);
             let demoted = [
                 Demoted {
                     uid: 1000,
@@ -933,14 +961,26 @@ mod tests {
             );
         }
         assert_eq!(
-            String::from_utf8(written).expect("text"),
-            "<4>atomos-realtime: the canary went unheard for 812 ms: demoted to SCHED_OTHER \
-             thread 7 of user 1000; realtime scheduling is refused for 300 s\n\
-             <3>atomos-realtime: thread 9 of user 1001 could not be demoted: the caller or its \
-             thread ended while it was judged\n\
-             <4>atomos-realtime: the canary went unheard for 760 ms: no thread granted ran to \
-             demote; realtime scheduling is refused for 300 s\n"
+            written.said(),
+            [
+                REALTIME_STARVATION.name,
+                REALTIME_NOT_DEMOTED.name,
+                REALTIME_STARVATION.name
+            ]
         );
+        let [first, failed, second] = written.entries.as_slice() else {
+            panic!("three entries: {written:?}");
+        };
+        // The thread demoted named, the one that needed none not, the one
+        // that failed said apart.
+        assert_eq!(first.priority, Priority::Warning);
+        assert_eq!(values(first, &UNHEARD), ["812"]);
+        assert_eq!(values(first, &THREAD), ["7"]);
+        assert_eq!(failed.priority, Priority::Error);
+        assert_eq!(values(failed, &THREAD), ["9"]);
+        assert_eq!(values(failed, &USER), ["1001"]);
+        assert_eq!(values(second, &UNHEARD), ["760"]);
+        assert!(values(second, &THREAD).is_empty(), "{second:?}");
     }
 
     #[test]

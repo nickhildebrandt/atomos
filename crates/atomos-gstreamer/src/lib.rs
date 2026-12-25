@@ -50,6 +50,8 @@
 
 use std::sync::OnceLock;
 
+use atomos_journal::message::Message;
+use atomos_journal::message::gstreamer::GSTREAMER_NOT_STARTED;
 use glib::prelude::*;
 
 /// The outcome of the process's start of `GStreamer`, once it was started.
@@ -107,15 +109,20 @@ pub fn started() -> Result<(), glib::Error> {
 
 /// What a start by `init` ends in: where it started, the types
 /// [`registered`] names are registered; where it did not, `say` -- the
-/// journal's, in a program -- is told why, once, as an error.
+/// journal's, in a program -- is told why, once, as an error of
+/// [`GSTREAMER_NOT_STARTED`].
 fn started_by(
     init: impl FnOnce() -> Result<(), glib::Error>,
-    say: impl FnOnce(atomos_journal::Priority, &str),
+    say: impl FnOnce(atomos_journal::Priority, &'static Message, String),
 ) -> Result<(), glib::Error> {
     let started = init();
     match &started {
         Ok(()) => registered(),
-        Err(error) => say(atomos_journal::Priority::Error, &failure(error)),
+        Err(error) => say(
+            atomos_journal::Priority::Error,
+            &GSTREAMER_NOT_STARTED,
+            failure(error),
+        ),
     }
     started
 }
@@ -150,7 +157,9 @@ mod tests {
         let said = std::cell::RefCell::new(Vec::new());
         let ended = super::started_by(
             || Err(refused.clone()),
-            |priority, line| said.borrow_mut().push((priority, line.to_owned())),
+            |priority, message, line| {
+                said.borrow_mut().push((priority, message.id(), line));
+            },
         )
         .err()
         .unwrap_or_else(|| panic!("a refused start is said to have started"));
@@ -158,6 +167,7 @@ mod tests {
             said.into_inner(),
             [(
                 atomos_journal::Priority::Error,
+                super::GSTREAMER_NOT_STARTED.id(),
                 "GStreamer could not start: a test refuses".to_owned()
             )]
         );

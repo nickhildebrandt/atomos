@@ -1,1 +1,2 @@
-atomos-time: the clock is now synchronised, no leap second ahead
+clock-status-set
+synchronised
