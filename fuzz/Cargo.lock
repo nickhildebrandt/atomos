@@ -263,6 +263,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-debian",
  "atomos-error",
+ "atomos-example-operation",
  "atomos-frametrace",
  "atomos-output",
  "atomos-secret-patterns",
@@ -602,6 +603,10 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-example-operation"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-feeds"
