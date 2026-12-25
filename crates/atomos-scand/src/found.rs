@@ -24,13 +24,15 @@
 //!   characters of a path's segments.
 
 use std::collections::BTreeMap;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr as _;
+use std::sync::LazyLock;
 
 use atomos_dns::name::Name;
+use atomos_ip_address::{Family, LOCAL_NETWORK, Prefix};
 use atomos_mdns::admission;
 use atomos_mdns::browse::Instance;
-use atomos_program_manifest::{Group, Prefix};
+use atomos_program_manifest::Group;
 
 /// The DNS-SD service of eSCL over TLS.
 pub const SECURE: &str = "_uscans._tcp.local";
@@ -38,30 +40,24 @@ pub const SECURE: &str = "_uscans._tcp.local";
 /// The DNS-SD service of eSCL over plain HTTP.
 pub const PLAIN: &str = "_uscan._tcp.local";
 
-/// IPv6's link-local network (RFC 4291 section 2.5.6), of the
-/// [`LOCAL_NETWORKS`]: a browse's answers come from it, and no scanner is
-/// reached at it -- an address of it needs its interface named, which an
-/// `https` address cannot carry.
-const LINK_LOCAL_V6: Prefix =
-    Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0)), 10);
-
-/// The local networks: those a scanner is reached at -- each address of
-/// them but IPv6's link-local ones is one atomos-mdns's admission takes
-/// as the local network's ([`atomos_mdns::admission::is_local`]) -- and
-/// IPv6's link-local one, which a browse's answers come from. What the service's unit holds its reach to
-/// (`IPAddressAllow=`, roadmap M22.96) and the firewall lets a browse's
-/// answers in from, beside [`MDNS_GROUPS`].
-pub const LOCAL_NETWORKS: [Prefix; 7] = [
-    // Private (RFC 1918), shared (RFC 6598) and link-local (RFC 3927).
-    Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8),
-    Prefix::new(IpAddr::V4(Ipv4Addr::new(172, 16, 0, 0)), 12),
-    Prefix::new(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
-    Prefix::new(IpAddr::V4(Ipv4Addr::new(100, 64, 0, 0)), 10),
-    Prefix::new(IpAddr::V4(Ipv4Addr::new(169, 254, 0, 0)), 16),
-    // Unique local (RFC 4193), and link-local.
-    Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0)), 7),
-    LINK_LOCAL_V6,
-];
+/// The local networks: those a scanner is reached at -- the blocks of the
+/// scopes atomos-mdns's admission takes as the local network's
+/// ([`atomos_ip_address::LOCAL_NETWORK`]: private, shared and link-local,
+/// of IPv4 and of IPv6), in order of their addresses. IPv6's link-local
+/// network is among them, which a browse's answers come from, and no
+/// scanner is reached at an address of it: one needs its interface named
+/// ([`atomos_ip_address::zoned`]), which an `https` address cannot carry
+/// ([`atomos_mdns::admission::reachable`]). What the service's unit holds
+/// its reach to (`IPAddressAllow=`, roadmap M22.96) and the firewall lets
+/// a browse's answers in from, beside [`MDNS_GROUPS`].
+pub static LOCAL_NETWORKS: LazyLock<Vec<Prefix>> = LazyLock::new(|| {
+    [Family::Ipv4, Family::Ipv6]
+        .into_iter()
+        .flat_map(|family| {
+            atomos_ip_address::blocks(family, |scope, _| LOCAL_NETWORK.contains(&scope))
+        })
+        .collect()
+});
 
 /// The multicast DNS groups a browse asks at (RFC 6762 section 3), as
 /// atomos-mdns asks them: the one multicast the service sends.
@@ -220,7 +216,7 @@ mod tests {
     use std::str::FromStr as _;
 
     use atomos_dns::name::Name;
-    use atomos_mdns::admission::is_local;
+    use atomos_mdns::admission::{self, is_local};
     use atomos_mdns::browse::Instance;
     use proptest::prelude::{any, proptest};
 
@@ -413,13 +409,16 @@ mod tests {
     #[test]
     fn the_local_networks_and_groups_are_written_as_their_rfcs_name_them() {
         assert_eq!(
-            super::LOCAL_NETWORKS.map(|network| network.to_string()),
+            super::LOCAL_NETWORKS
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
             [
                 "10.0.0.0/8",
-                "172.16.0.0/12",
-                "192.168.0.0/16",
                 "100.64.0.0/10",
                 "169.254.0.0/16",
+                "172.16.0.0/12",
+                "192.168.0.0/16",
                 "fc00::/7",
                 "fe80::/10",
             ]
@@ -428,37 +427,36 @@ mod tests {
             super::MDNS_GROUPS.map(|group| group.to_string()),
             ["224.0.0.251", "ff02::fb"]
         );
-        // Each tells its family by its address.
-        assert_eq!(
-            super::LOCAL_NETWORKS.map(|network| network.address().is_ipv6()),
-            [false, false, false, false, false, true, true]
-        );
         assert_eq!(
             super::MDNS_GROUPS.map(|group| group.address().is_ipv6()),
             [false, true]
         );
     }
 
-    /// Whether `address` is of one of the [`super::LOCAL_NETWORKS`] a
-    /// scanner is reached at: any of them but IPv6's link-local one.
-    fn listed(address: IpAddr) -> bool {
-        !super::LINK_LOCAL_V6.contains(address)
-            && super::LOCAL_NETWORKS
-                .iter()
-                .any(|network| network.contains(address))
+    /// Whether `address` is of the local network as the standard library
+    /// classifies the same RFCs' networks, sharing no code with the
+    /// service's list: private, shared (RFC 6598, by its octets: the
+    /// library has no stable test of it), link-local, unique local.
+    fn local_by_the_library(address: IpAddr) -> bool {
+        match address {
+            IpAddr::V4(four) => {
+                let [first, second, ..] = four.octets();
+                four.is_private() || four.is_link_local() || (first == 100 && second & 0xc0 == 64)
+            }
+            IpAddr::V6(six) => six.is_unique_local() || six.is_unicast_link_local(),
+        }
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: the unit's reach (`IPAddressAllow=`) holds every
-        /// address a scanner is reached at and no other but IPv6's
-        /// link-local network: the networks the service's unit and the
-        /// firewall are written from are exactly those atomos-mdns's
-        /// admission takes as the local network's (roadmap M12.75,
-        /// M22.96). Technique: property, over every address of both
-        /// families. Oracle: reference -- `atomos_mdns::admission::is_local`,
-        /// the standard library's classification of the same RFCs'
-        /// networks, which shares no code with the service's list.
+        /// address of the local network and no other: the networks the
+        /// service's unit and the firewall are written from are exactly
+        /// those atomos-mdns's admission takes as the local network's
+        /// (roadmap M12.75, M22.96). Technique: property, over every
+        /// address of both families. Oracle: reference -- the standard
+        /// library's classification of the same RFCs' networks, which
+        /// shares no code with the list or the admission.
         #[test]
         fn the_listed_networks_are_exactly_those_the_admission_takes_as_local(
             v4 in any::<u32>(),
@@ -468,17 +466,27 @@ mod tests {
                 IpAddr::V4(Ipv4Addr::from(v4)),
                 IpAddr::V6(Ipv6Addr::from(v6)),
             ] {
-                proptest::prop_assert_eq!(listed(address), is_local(address), "{}", address);
+                let listed = super::LOCAL_NETWORKS.iter().any(|network| network.contains(address));
+                proptest::prop_assert_eq!(listed, local_by_the_library(address), "{}", address);
+                proptest::prop_assert_eq!(is_local(address), listed, "{}", address);
             }
         }
     }
 
     /// Requirement: each local network holds its first and last address
-    /// and neither neighbour, and IPv6's link-local one admits no scanner.
-    /// Technique: boundary, both ends of each prefix and the value beyond
-    /// each. Oracle: specification -- each RFC's range, written out.
+    /// and neither neighbour, and no scanner is reached at an address of
+    /// IPv6's link-local one, whose answers the unit admits: its zone
+    /// cannot be named in an `https` address (decision 0224; the rule
+    /// [`atomos_ip_address::zoned`] names). Technique: boundary, both ends
+    /// of each prefix and the value beyond each. Oracle: specification --
+    /// each RFC's range, written out, and RFC 4007 section 6.
     #[test]
     fn the_edges_of_each_local_network_are_in_it_and_their_neighbours_are_not() {
+        let listed = |address: IpAddr| {
+            super::LOCAL_NETWORKS
+                .iter()
+                .any(|network| network.contains(address))
+        };
         for (inside, outside) in [
             ("10.0.0.0", "9.255.255.255"),
             ("10.255.255.255", "11.0.0.0"),
@@ -492,6 +500,8 @@ mod tests {
             ("169.254.255.255", "169.255.0.0"),
             ("fc00::", "fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
             ("fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "fe00::"),
+            ("fe80::", "fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
+            ("febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "fec0::"),
         ] {
             let (inside, outside) = (
                 IpAddr::from_str(inside).expect("an address"),
@@ -500,20 +510,17 @@ mod tests {
             assert!(listed(inside), "{inside}");
             assert!(!listed(outside), "{outside}");
         }
-        // IPv6's link-local network, whose answers the unit admits and
-        // whose addresses no scanner is reached at.
-        for (inside, outside) in [
-            ("fe80::", "fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
-            ("febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "fec0::"),
-        ] {
-            let (inside, outside) = (
-                IpAddr::from_str(inside).expect("an address"),
-                IpAddr::from_str(outside).expect("an address"),
-            );
-            assert!(super::LINK_LOCAL_V6.contains(inside), "{inside}");
-            assert!(!super::LINK_LOCAL_V6.contains(outside), "{outside}");
-            assert!(!listed(inside), "{inside}");
-        }
+        // IPv6's link-local network: admitted as local, and reached never,
+        // whatever an admission takes.
+        let link_local = IpAddr::from_str("fe80::20").expect("an address");
+        assert!(is_local(link_local));
+        assert_eq!(
+            admission::reachable(&[link_local], &|_| true),
+            None,
+            "{link_local}"
+        );
+        let scanners = scanners(&[instance(SECURE, "x", &[link_local], &[])], &is_local);
+        assert!(scanners.is_empty(), "{scanners:?}");
     }
 
     proptest! {

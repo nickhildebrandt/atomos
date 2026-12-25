@@ -24,7 +24,7 @@
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
-//! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
+//! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`] |
 //! | The compiler | [`Walls`] |
@@ -48,7 +48,7 @@ use std::num::NonZeroU8;
 
 use atomos_programs::Program;
 
-pub use addresses::{Group, Prefix};
+pub use addresses::Group;
 pub use baseline::BASELINE;
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};

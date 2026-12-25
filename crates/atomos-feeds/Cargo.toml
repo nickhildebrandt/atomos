@@ -32,6 +32,10 @@ atomos-error = { workspace = true }
 # The feeds fetched over HTTPS: OpenSSL with the machine's own trust store
 # (Q-237).
 atomos-https = { workspace = true }
+# Whether the internet routes an address a feed names, and the networks
+# it lists, by the one vocabulary of an address's prefix and scope
+# (decision 0364).
+atomos-ip-address = { workspace = true }
 atomos-journal = { workspace = true }
 # What each of the firewall's sets holds, kept as the record of its
 # families and answered by io.systemd.Metrics, which atomos-node reads

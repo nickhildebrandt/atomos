@@ -87,6 +87,10 @@ atomos-ingress = { workspace = true }
 # The program's budgets, layout and object, each network's statement and
 # the units' names, as the build and the units share them (decision 0086).
 atomos-ingress-definition = { workspace = true }
+# Which sources a forged flood is drawn from and a network's masks, by the
+# one vocabulary of an address's prefix and scope the machine's firewall is
+# written by (decision 0364).
+atomos-ip-address = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs. And a journal line's severity,

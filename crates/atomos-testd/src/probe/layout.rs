@@ -6,6 +6,8 @@
 
 use std::net::Ipv4Addr;
 
+use atomos_ip_address::Prefix;
+
 use super::{
     Address, BEYOND, DIALLED, Internet, LEASED, Network, PROVIDING, Provided, Side, Stand, Wire,
 };
@@ -258,8 +260,8 @@ fn stand(network: &Network, index: usize) -> Stand {
         // the machine accepts its inward services from it alone (Q-330).
         (false, Address::Dhcp) if network.subnet.is_some() => {
             let (first, prefix) = network.subnet.unwrap_or((Ipv4Addr::UNSPECIFIED, 24));
-            let base = u32::from(first);
-            let hosts = (u32::MAX >> prefix).saturating_sub(1);
+            let (base, last) = ends(first, prefix);
+            let hosts = (last - base).saturating_sub(1);
             Stand::Server {
                 own: Ipv4Addr::from(base + 1),
                 target: Ipv4Addr::from(base + hosts.min(10)),
@@ -287,8 +289,7 @@ fn beside(address: Ipv4Addr, prefix: u8, range: Option<(Ipv4Addr, Ipv4Addr)>) ->
     if prefix > 30 {
         return None;
     }
-    let base = u32::from(network_of(address, prefix));
-    let broadcast = base | (u32::MAX >> prefix);
+    let (base, broadcast) = ends(address, prefix);
     let handed = |candidate: u32| {
         range.is_some_and(|(first, last)| (u32::from(first)..=u32::from(last)).contains(&candidate))
     };
@@ -300,8 +301,16 @@ fn beside(address: Ipv4Addr, prefix: u8, range: Option<(Ipv4Addr, Ipv4Addr)>) ->
 
 /// The network an address with this prefix is in.
 pub(super) fn network_of(address: Ipv4Addr, prefix: u8) -> Ipv4Addr {
-    let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
-    Ipv4Addr::from(u32::from(address) & mask)
+    Ipv4Addr::from(ends(address, prefix).0)
+}
+
+/// The first and the last address of the network an address with this
+/// prefix is in, by the one vocabulary's prefix (decision 0364): a prefix
+/// longer than an address's is the address alone.
+fn ends(address: Ipv4Addr, prefix: u8) -> (u32, u32) {
+    let link = Prefix::new(address.into(), prefix).unwrap_or(Prefix::host(address.into()));
+    let number = |end| u32::try_from(atomos_ip_address::number(end)).unwrap_or(u32::MAX);
+    (number(link.network().address()), number(link.last()))
 }
 
 #[cfg(test)]

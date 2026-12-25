@@ -135,6 +135,9 @@ atomos-ingress-definition = { workspace = true }
 # What an image declares its installation lays out, which the setup module
 # writes into every image for atomos Setup (roadmap M8.29).
 atomos-installer = { workspace = true }
+# The prefixes of the local networks a service is held to, and the scopes
+# the firewall and the resolver refuse addresses by (decision 0364).
+atomos-ip-address = { workspace = true }
 # The catalogue of atomos's journal messages, which the journal module
 # writes where journalctl -x reads it (decision 0256): one catalogue, of the
 # crate every program says its entries through.

@@ -449,6 +449,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-ingress-definition",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-kernel-modules",
@@ -599,6 +600,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-publicsuffix",
  "thiserror",
 ]
@@ -653,6 +655,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-netlink",
  "atomos-secret",
@@ -828,6 +831,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-metrics",
  "atomos-namespace",
@@ -1007,6 +1011,7 @@ dependencies = [
  "atomos-init",
  "atomos-installer",
  "atomos-intake",
+ "atomos-ip-address",
  "atomos-ipp",
  "atomos-jinja",
  "atomos-journal",
@@ -1230,6 +1235,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-http",
+ "atomos-ip-address",
  "atomos-secret",
  "atomos-syscall",
  "jiff",
@@ -1324,6 +1330,14 @@ name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ip-address"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "thiserror",
 ]
 
@@ -1496,6 +1510,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-ip-address",
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1588,6 +1603,7 @@ version = "0.1.0"
 name = "atomos-netlink"
 version = "0.1.0"
 dependencies = [
+ "atomos-ip-address",
  "atomos-network-plan",
  "netlink-packet-core",
  "netlink-packet-route",
@@ -1604,6 +1620,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
@@ -1627,6 +1644,7 @@ name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
  "atomos-graph",
+ "atomos-ip-address",
  "serde",
  "serde_json",
  "thiserror",
@@ -1637,6 +1655,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-ip-address",
  "atomos-network-plan",
  "atomos-pppoe",
  "atomos-secret",
@@ -2026,6 +2045,7 @@ dependencies = [
 name = "atomos-program-manifest"
 version = "0.1.0"
 dependencies = [
+ "atomos-ip-address",
  "atomos-programs",
 ]
 
@@ -2138,6 +2158,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-event-loop",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-mdns",
  "atomos-syscall",
@@ -2246,6 +2267,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-mdns",
  "atomos-namespace",
@@ -2358,6 +2380,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-network-plan",
  "atomos-yaml",
  "hex",
@@ -2543,6 +2566,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mdns",
