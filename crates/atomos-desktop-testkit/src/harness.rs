@@ -38,7 +38,7 @@
 //!
 //! The display gives no system bus: its address is the testkit's closed
 //! one. A target whose app is a system service's client, or whose fakes
-//! play one -- polkitd, localed, timedated, accountsservice -- asks for a
+//! play one -- polkitd, localed, accountsservice -- asks for a
 //! system bus of the run's own ([`Harness::system_bus`]), configured as
 //! the machine's is: only the names it lists may be owned on it.
 

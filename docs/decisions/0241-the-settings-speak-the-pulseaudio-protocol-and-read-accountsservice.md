@@ -1,13 +1,16 @@
 # 0241 -- The Settings speak the PulseAudio protocol themselves, and read a person from accountsservice
 
-**Date:** 2026-12-21 · **Status:** accepted (decided in the block of
+**Date:** 2026-12-21 · **Status:** amended; accepted (decided in the block of
 roadmap M22.75, M22.78, M22.128 and M22.129 and reported; the
 accountsservice package on the desktop image is a question to the owner,
 below) · **Amends:** [0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
 · [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
-Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129
+Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129 ·
+**Amended by:** the owner's D-20261224-1329-4 (2026-12-24)
 
-**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155):** "chrony today" and "chrony now" below are history: the time service keeps the clock on every machine, and its steerer alone clears the kernel's `STA_UNSYNC`, the signal this page reads.
+**Amended 2026-12-25** (lane ntpswitch; [decision 0207](0207-the-time-service.md) as amended 2026-12-24, D-20261224-1329-4): point 4's timedated, asked as the page opens and at each minute's start, is gone. The page follows the time service's own interface, `de.ts13.atomos.Time`, by `Watch`, which answers at once and again at each change, and so asks nothing on a timer: "Synchronised" where the service says the clock is synchronised -- set from sources that met the quorum, which the kernel says too -- and "Not synchronised" where it is unset or in holdover, or, with the line "Nothing this machine reaches can set the clock", where nothing can set it; where the service does not answer, or refuses this account, the row says so in decision 0217's sentence -- the time service's server refuses no call, and a connection over its account's share, which it ends unanswered, is said as no answer. The page draws only its own clock again at each minute's start. The owner decided that programs learn the clock's state through the time service's interface, never a file; the reason point 4 gave for the kernel's word -- one signal whichever service keeps the clock -- fell with chrony, as the time service is the one that keeps it.
+
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155):** "chrony today" and "chrony now" below are history: the time service keeps the clock on every machine, and its steerer alone clears the kernel's `STA_UNSYNC`, the signal this page read until the amendment of 2026-12-25 above.
 
 ## Context
 
