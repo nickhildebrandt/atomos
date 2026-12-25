@@ -234,6 +234,10 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
+# Every file the command line writes in a project or for its user -- the
+# project's file and its vault together, a key, the hosts' list -- edited in
+# the file's own style and put in place whole (decision 0101).
+atomos-yaml-edit = { workspace = true }
 clap = { features = ["derive"], workspace = true }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
