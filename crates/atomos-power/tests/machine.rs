@@ -495,3 +495,44 @@ fn a_platform_profile_the_firmware_chose_stands_for_the_profile_it_fits() {
         assert_eq!(followed(choice), profile, "{choice}");
     }
 }
+
+/// Requirement: every file a row writes lies below one of the paths the
+/// unit makes writable ([`atomos_power::machine::WRITABLE`], decision
+/// 0202): the rest of `/sys` stays read-only under
+/// `ProtectKernelTunables=`, and a row written outside them would be
+/// refused on every machine. Technique: equivalence partitioning over the
+/// machines' kinds -- AMD's preference and boost, Intel's preference, its
+/// bias and a platform profile, the test laptop's tree -- and every
+/// profile on mains and on battery. Oracle: systemd.exec(5)'s
+/// `ReadWritePaths=`, a path's prefix and systemd's `-` for one that may
+/// be missing.
+#[test]
+fn every_file_a_row_writes_lies_below_what_its_unit_makes_writable() {
+    let writable: Vec<&Path> = atomos_power::machine::writable()
+        .map(|path| Path::new(path.trim_start_matches('-')))
+        .collect();
+    assert_eq!(writable.len(), 2, "{writable:?}");
+    let mut written = 0;
+    for made in ["ryzen-8700g", "hp-elitebook-650-g10", "intel"] {
+        let root = common::directory();
+        match made {
+            "intel" => common::intel_laptop(root.path()),
+            fixture => common::copied(fixture, root.path()),
+        }
+        let machine = Machine::found(root.path());
+        for profile in Profile::ALL {
+            for on_battery in [false, true] {
+                for setting in row(&machine, profile, on_battery) {
+                    let place = Path::new("/sys").join(&setting.place);
+                    assert!(
+                        writable.iter().any(|root| place.starts_with(root)),
+                        "{} of {made} lies below none of {writable:?}",
+                        place.display()
+                    );
+                    written += 1;
+                }
+            }
+        }
+    }
+    assert!(written > 0);
+}

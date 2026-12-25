@@ -1,0 +1,10 @@
+# What of /sys the power service may write, a path a line, as its unit's
+# ReadWritePaths= names them (decision 0202, roadmap M12.50): the
+# processors' directory -- the frequency policies, each processor's bias,
+# the boost's switches -- and the firmware's platform profile, where the
+# machine has one (systemd's "-"). The program's tests hold every place a
+# row writes below one of them (atomos_power::machine::WRITABLE); the unit
+# module reads this file as it lays the unit, as no other crate names a
+# power setting's file (decision 0202).
+/sys/devices/system/cpu
+-/sys/firmware/acpi/platform_profile

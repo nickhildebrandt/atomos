@@ -5,7 +5,7 @@
 //! output and input devices and their volumes, a device that comes and
 //! goes, a choice, a volume and a muting asked of the server, a change it
 //! refuses said, a server with no devices, a server that is not there
-//! yet, one that refuses the account and one that does not answer.
+//! or goes, one that refuses the account and one that does not answer.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixListener;
@@ -45,7 +45,7 @@ pub(crate) fn sound_tests() -> Vec<Test> {
         ),
         Test::new("a_server_without_devices_says_so", without_devices),
         Test::new(
-            "a_sound_server_that_is_not_there_or_goes_is_said_and_then_followed",
+            "a_sound_server_that_is_not_there_or_goes_is_said",
             server_absent,
         ),
         Test::new(
@@ -249,16 +249,16 @@ fn without_devices() {
     window.destroy();
 }
 
-/// A server not started yet: the page says it does not answer, and shows
-/// its devices once it starts where the page looks for it; then it goes
-/// away, which is said, and is followed again as it comes back.
+/// A server that is not there, its socket gone with it: the page says it
+/// does not answer, and its feed ends. A page opened once the server is
+/// back shows its devices; the server then goes away, which ends the
+/// connection: the page connects again at once, finds no socket, and says
+/// the server does not answer (decision 0217 as amended 2026-12-24).
 fn server_absent() {
-    let place = atomos_testkit::shallow::directory("pulse")
-        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    let mut daemon = Daemon::started();
+    daemon.stop();
     let directory = scratch("sources-");
-    let mut sources = nowhere(directory.path());
-    sources.sound = place.path().join("native");
-    let window = window_on(sources);
+    let window = window_on(served_by(&directory, &daemon));
     let page = fed(&window, Panel::Sound);
     assert!(
         texts(&page)
@@ -267,20 +267,18 @@ fn server_absent() {
         "{:?}",
         texts(&page)
     );
-    let mut daemon = Daemon::started_at(place, super::daemon::DEVICES);
-    until("the devices are shown once the server starts", || {
+    window.destroy();
+    daemon.resume();
+    let window = window_on(served_by(&directory, &daemon));
+    let page = fed(&window, Panel::Sound);
+    until("the devices are shown once the server is back", || {
         texts(&page).iter().any(|text| text == "Test Speakers")
     });
-    // The server goes away, and comes back.
     daemon.stop();
     until("the server's going is said", || {
         texts(&page)
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
-    });
-    daemon.resume();
-    until("the devices are shown once the server is back", || {
-        texts(&page).iter().any(|text| text == "Test Speakers")
     });
     window.destroy();
 }
@@ -492,7 +490,10 @@ fn server_falling_silent() {
 /// A server that hangs -- halted, its socket still taking what is sent --
 /// while the person mutes: the change goes unanswered, the page says that
 /// the server does not answer once the deadline has passed, and it follows
-/// the server again once it goes on.
+/// the server again once it goes on: the connection that showed the
+/// devices ended, so the page connects again at once, and its call waits
+/// in the halted server's queue until the server goes on, within the
+/// deadline.
 fn server_halted() {
     let daemon = Daemon::started();
     let directory = scratch("sources-");
