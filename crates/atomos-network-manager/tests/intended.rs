@@ -714,7 +714,7 @@ fn layer() -> impl Strategy<Value = Layer> {
 /// declared), or a plan of no link; and cards of `NAMES` -- declared ones
 /// among them, which no reader of the kernel's would say, so that the
 /// intended state is tested without it --, each with a carrier or not.
-fn planned() -> impl Strategy<Value = (Plan, Facts)> {
+fn planned() -> impl Strategy<Value = (OrderedPlan, Facts)> {
     (
         0..4usize,
         proptest::collection::btree_map(
@@ -732,7 +732,9 @@ fn planned() -> impl Strategy<Value = (Plan, Facts)> {
                     Plan {
                         machine: "bare".to_owned(),
                         ..Plan::default()
-                    },
+                    }
+                    .ordered()
+                    .expect("an order"),
                     Facts::default(),
                 ),
             };

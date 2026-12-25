@@ -341,7 +341,7 @@ fn a_wireless_link_is_a_radio_and_a_wired_one_no_radio() {
     // on a radio and on a wired card, a wired link on a radio. The oracle
     // is the plan's word against the kernel's (decision 0245: a card's
     // kind is the kernel's).
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     for card in ["wlan0", "wlan1"] {
         plan.links.push(Link {
             name: name(card),
@@ -349,6 +349,7 @@ fn a_wireless_link_is_a_radio_and_a_wired_one_no_radio() {
             master: None,
         });
     }
+    let plan = plan.ordered().expect("an order");
     let mut fake = Fake::with_cards(&CARDS);
     fake.add("wlan0", KernelKind::Wireless, None);
     fake.add("wlan1", KernelKind::Device, None);

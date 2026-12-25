@@ -23,7 +23,6 @@ use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
 use atomos_network_manager::model::Model;
 use atomos_network_manager::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket, radios};
-use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::profile::layer::{Layer, Retained, RetainedCheckpoint, RetainedJoin};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wlan};
@@ -355,7 +354,7 @@ fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again
         "a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
             let wanted = contained();
             let mut reconciler = Reconciler::new();
             let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
@@ -466,7 +465,7 @@ fn a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_t
         "a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_took_written",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
             let wanted = contained();
             let mut reconciler = Reconciler::new();
             let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");

@@ -37,6 +37,7 @@ use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::Error;
+use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::program::{Keeper, Waiting};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};

@@ -883,6 +883,8 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         udev_queue: &directory.path().join("queue"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
+        devices: &directory.path().join("devices"),
+        profiles: None,
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {

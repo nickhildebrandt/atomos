@@ -999,7 +999,7 @@ fn a_second_restart_while_the_lease_is_awaited_keeps_awaiting_it() {
         .expect("admitted");
     bench.advance(None, None);
     bench.advance(Some(bench.model.generation), None);
-    let kept = snapshot::read(&Kept::of(&bench.model).json()).expect("kept");
+    let kept = snapshot::read(&Kept::of(&bench.model, &Retained::default()).json()).expect("kept");
     let taken = layers(&kept.model).expect("its layers");
     assert_eq!(taken.facts.leases.len(), 0, "the kept model holds no lease");
     let bench = restarted(bench.fake, taken);
