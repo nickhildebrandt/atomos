@@ -131,6 +131,7 @@ mod tests {
 
     use super::{Error, Generation, MOST_IN_SITE, read};
 
+    /// Verifies: REQ-REPLICATION-11. Technique: partition. Oracle: specification.
     #[test]
     fn a_generation_is_written_as_its_two_numbers_joined_by_a_dot() {
         let generation = Generation {
@@ -142,6 +143,7 @@ mod tests {
         assert_eq!("0.0".parse::<Generation>(), Ok(Generation::default()));
     }
 
+    /// Verifies: REQ-REPLICATION-5, REQ-REPLICATION-11. Technique: partition. Oracle: specification.
     #[test]
     fn the_site_token_outranks_every_generation_in_a_site() {
         let before_the_switch = Generation {
@@ -161,6 +163,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-5. Technique: boundary. Oracle: specification.
     #[test]
     fn a_takeover_raises_the_generation_in_the_site_by_one() {
         let generation = Generation {
@@ -181,6 +184,7 @@ mod tests {
         assert_eq!(last.taken_over(), None);
     }
 
+    /// Verifies: REQ-REPLICATION-11. Technique: syntax. Oracle: specification.
     #[test]
     fn a_text_that_is_not_two_canonical_numbers_is_refused() {
         assert_eq!(read("7"), Err(Error::Shape));
@@ -200,6 +204,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-REPLICATION-11. Technique: boundary. Oracle: specification.
     #[test]
     fn a_part_beyond_its_most_is_refused_with_the_most_named() {
         assert_eq!(
@@ -227,6 +232,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-REPLICATION-11. Technique: partition. Oracle: specification.
     #[test]
     fn every_refusal_says_what_a_generation_is() {
         assert_eq!(
@@ -241,6 +247,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-REPLICATION-11. Technique: property. Oracle: relation.
         #[test]
         fn every_generation_reads_back_as_it_was_written(
             site in any::<u32>(),
@@ -250,6 +257,7 @@ mod tests {
             prop_assert_eq!(read(&generation.to_string()), Ok(generation));
         }
 
+        /// Verifies: REQ-REPLICATION-11, REQ-REPLICATION-5. Technique: property. Oracle: relation.
         #[test]
         fn the_written_order_is_the_order_of_the_pairs(
             first in (any::<u32>(), 0..=MOST_IN_SITE),
@@ -260,6 +268,7 @@ mod tests {
             prop_assert_eq!(one.cmp(&other), first.cmp(&second));
         }
 
+        /// Verifies: REQ-REPLICATION-11. Technique: property. Oracle: invariant.
         #[test]
         fn any_text_is_read_or_refused_and_what_is_read_is_canonical(text in ".{0,24}") {
             if let Ok(generation) = read(&text) {
@@ -267,6 +276,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-REPLICATION-5. Technique: property. Oracle: invariant.
         #[test]
         fn a_takeover_always_yields_a_later_generation(
             site in any::<u32>(),
