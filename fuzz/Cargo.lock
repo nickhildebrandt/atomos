@@ -201,7 +201,6 @@ name = "atomos-base-line"
 version = "0.1.0"
 dependencies = [
  "atomos-graph",
- "atomos-hardware",
  "atomos-recipe",
  "atomos-zfs-model",
 ]
@@ -857,6 +856,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-plugin-registries",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -1233,6 +1233,7 @@ dependencies = [
  "atomos-picture-loader",
  "atomos-pipewire",
  "atomos-places",
+ "atomos-plugin-registries",
  "atomos-png",
  "atomos-polkit-agent-model",
  "atomos-pool-members",
@@ -2349,6 +2350,16 @@ version = "0.1.0"
 dependencies = [
  "atomos-matching",
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-plugin-registries"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "serde",
  "thiserror",
 ]
 
