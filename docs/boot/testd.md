@@ -132,6 +132,7 @@ unescaped is part of the field it is in.
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
 | `attack` | what it takes besides, `workload` or `voter`, then the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below. On a member of a site's cluster every attack takes its `voter` -- k3s runs in the workload -- and is made only once the other voters keep the cluster's quorum without it (below, *A voter is taken only while the others keep the quorum*); anything else takes the `workload` alone |
+| `command-reports` | the report's absolute path, then the argument vector; a person's suite and the report it writes (decision 0277 §5, M3.153): a person's suite comes as its own finished image, run as a workload of the test world (M3.302, decision 0277 as amended 2026-12-27), and this claim reads the report such a run writes. The daemon removes a regular file left at the report's place first, without following a link (a place that holds anything else fails the claim unasked), so that what it reads is this run's; runs the command; and reads the report whole, at most 16 MiB, as JUnit's XML, CTRF 0.4 or TAP 14 by what the file is -- its first character past a byte-order mark and white space, `<` JUnit, `{` CTRF, anything else TAP -- never by its name (`atomos-suite-report`). The claim holds where the command exited with status 0, the report was read and no case of it failed; each case is said on a line of its own after the claim's ([What it says](#what-it-says)), and a report that holds no case answers `skipped`, "the report holds no case" -- nothing was asked -- where the command did not fail; a report the readers refuse, a command that failed or a case that failed fails the claim: a failed case said first, by the first, by its name as the suite wrote it, as a suite's runner exits otherwise where a case failed; then the command's exit, where the report holds no failed case or none was read; then why the report was refused. The daemon opens the report without following a link and without waiting on what is no file, and says a case by its name cut to 256 characters |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- a step's after an act, since the act's `mark` -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, is an instance of that message and holds the text -- the message found by `atomos_journal::identity`, the journal's one function for it: by its `MESSAGE_ID`, or, for a message of atomos's catalogue, by the name a program of atomos's wrote at the head of its text on its stream, which a foreign program's text never counts as, the text then looked for beside that name; an identifier of another catalogue, systemd's, by its `MESSAGE_ID` alone ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) as amended 2026-12-27) -- or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent -- and after `journalctl --sync`, which returns once journald has written every line sent before it, so that a line still in its queue is read. Where the unit's lines hold none, the lines that came with no unit are read too (`_TRANSPORT` journal, syslog or stdout without `_SYSTEMD_UNIT`): a sender that ended before journald read its line leaves it under none ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) §1), and one such that would be the line fails the claim either way, naming it, its identifier, its process and its user, and that its unit is not known. For a `journal-not` with a text or a message identifier every such line weighs -- the claim may fail once too often, never hold over the very line. Otherwise those that may be the unit's weigh: said under a `SYSLOG_IDENTIFIER` the unit's own lines this boot carry -- under its `_SYSTEMD_UNIT`, not systemd's lines about it --, under the unit's name without its type and instance, or under the name of a program known to end in it (`atomos_journal::ending`), by a process that said one of the unit's lines, or by the unit's own user other than root -- its `User=`, as `systemctl show` gives it and the accounts number it, and the users its own lines came from; a line of root's said under another program's name by a process the unit's lines never named weighs nothing there. journalctl itself leaves out what weighs nothing (its matches and `--priority=`; a `MESSAGE_ID=` match only for an identifier of another catalogue, since an entry of atomos's said on a stream carries none), so that a claim does not read the whole boot; a step's after an act reads the lines of no unit since the act's `mark` alone, and every read of it is given the daemon's minute, so that what came without a unit is said, or said unread, within what `atomos test` waits for a step's answer. Said once logged: never broken |
 | `steps` | each step's role, in order: `check`, `checked-act` -- a command, or a request of a method that changes what it reaches -- or `act`; the claim is a test of steps (decision 0277 §3), whose steps are the claims `<id>/1`, `<id>/2` and on. `atomos test` answers it in the test's own world, as its first step that did not hold, or held where every step did; the daemon says it is asked elsewhere |
 | `restart`, `disturb` | the unit, or the disturbance by its `--leave-out` word; an act among a test's steps, which `atomos test` does in the test's world and settles the machine after. The daemon says it is asked elsewhere; an `upgrade` is an `unbuilt` line around one (roadmap M3.158) |
@@ -854,10 +855,11 @@ The answer's line, word by word (`atomos_test_world::answer`, the one
 definition the daemon writes it by and `atomos test` reads it by):
 
 - `TESTD `, then `probed ` where [the prober](#as-the-prober) says it, then
-  the verdict: `ok`, `failed`, `elsewhere`, `unbuilt` or `unjudged` -- not
+  the verdict: `ok`, `failed`, `elsewhere`, `unbuilt`, `unjudged` -- not
   judged where it was asked, and why: never a pass, counted with what failed
   in whether the round passed, and by `atomos test` as a claim that did not
-  hold;
+  hold -- or `skipped`, said of a person's suite and its cases alone (**A
+  suite's cases**, below): neither a pass nor a failure;
 - the claim's id, which holds no space, and its origin in brackets, as the
   claims file has it: `<field path>:<line>`, `<field path>:<line>:<column>`
   where the column is known -- always for the operator's own tests -- or
@@ -974,6 +976,31 @@ among them, on purpose: a file's contents may hold what the machine keeps
 secret, and its answer says that no line matched the needle without
 printing what the file holds; where it held, its raw answer is the file's
 length and digest, never its text.
+
+**A suite's cases.** A `command-reports` claim is said on its line, and
+each case its report holds on a line of its own right after it, in the
+report's order: the case's verdict -- `ok` for a case that passed,
+`failed` for one that failed, `skipped` for one the suite did not run --
+its id -- the claim's, a `/` and the
+case's name as the suite says it, every `%`, `#`, space and control character
+in it written as `%` and its two hexadecimal digits (RFC 3986, §2.1), and
+`#2`, `#3` after a name the report has said before -- the claim's origin, the
+case's message as the reason and its time as `took`, where the suite says
+one; then the claim's evidence -- its kind, what it asked and when -- and,
+for a case that passed, its raw answer: the report's word for it,
+`passed`. A case the suite did
+not run -- a TAP `# SKIP` or `not ok # TODO`, a JUnit `<skipped>`, a CTRF
+`skipped`, `pending` or `other` -- is `skipped`, with what the suite said: neither a
+pass nor a failure, which the record says `not_asked`. `skipped` is said of
+such a case, and of a suite whose report holds no case -- "the report holds
+no case" -- which asked nothing; the summary counts neither among its five.
+
+```
+TESTD failed tests:suite [tests.report:9:7]	2 of 3 cases failed, the first login page: expected 200	took=8123	kind=command-reports	asked=/var/tmp/r.tap\ttimeout\t300\t/srv/suite/run	at=1798134596200
+TESTD ok tests:suite/test_api.test_health [tests.report:9:7]		took=12	kind=command-reports	asked=/var/tmp/r.tap\ttimeout\t300\t/srv/suite/run	raw=passed	at=1798134596200
+TESTD failed tests:suite/login%20page [tests.report:9:7]	expected 200	took=93	kind=command-reports	asked=/var/tmp/r.tap\ttimeout\t300\t/srv/suite/run	at=1798134596200
+TESTD skipped tests:suite/slow [tests.report:9:7]	nightly only	kind=command-reports	asked=/var/tmp/r.tap\ttimeout\t300\t/srv/suite/run	at=1798134596200
+```
 
 A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is
