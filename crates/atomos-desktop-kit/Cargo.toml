@@ -71,12 +71,12 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # What a failure is said as, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
-# The desktop's label colours, which the kit draws as libadwaita's accent
-# colours (decision 0267).
-atomos-label-colour = { workspace = true }
 # The desktop's one motion: its duration, its pulse and its two curves,
 # which the kit gives libadwaita's animations (decision 0257).
 atomos-motion = { workspace = true }
+# The desktop's label colours, which the kit draws as libadwaita's accent
+# colours (decision 0267).
+atomos-palette = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
 # (decision 0120).
 atomos-textdomain = { workspace = true }

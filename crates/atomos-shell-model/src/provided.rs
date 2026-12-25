@@ -11,7 +11,7 @@
 //! text is bounded, a list holds at most [`ITEMS`] items, an item whose
 //! key has the wrong type, whose text is too long, whose identifier is
 //! repeated, which says more than one time or a colour that is no word of
-//! the desktop's label colours (`atomos-label-colour`) refuses its list
+//! libadwaita's accents (`atomos-palette`) refuses its list
 //! whole. A key
 //! this reader does not know is passed over, as every reader of an `a{sv}`
 //! passes one over.
@@ -22,7 +22,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 /// The search interface, GNOME's.
 pub const SEARCH: &str = "org.gnome.Shell.SearchProvider2";
@@ -299,7 +299,7 @@ pub struct Item {
     /// The label colour a person gave it, where they gave one (decision
     /// 0267): it marks the item, as its own app shows it, and never says
     /// anything the title does not.
-    pub colour: Option<Colour>,
+    pub colour: Option<Accent>,
     /// Whether it asks for attention.
     pub urgent: bool,
     /// What a click on it runs, where anything.
@@ -347,7 +347,7 @@ impl Item {
                 ("zone", Value::Text(zone)) => item.timed(Time::Zone(zone_named(zone)?))?,
                 ("at", Value::Integer(at)) => item.timed(Time::At(wall_moment(*at)?))?,
                 ("colour", Value::Text(word)) => {
-                    item.colour = Some(Colour::of_word(word).ok_or(Malformed::Colour)?);
+                    item.colour = Some(Accent::of_word(word).ok_or(Malformed::Colour)?);
                 }
                 ("urgent", Value::Boolean(urgent)) => item.urgent = *urgent,
                 ("action", Value::Text(action)) => item.action = Some(Action::read(action)?),
@@ -720,7 +720,7 @@ mod tests {
     }
 
     mod items {
-        use atomos_label_colour::Colour;
+        use atomos_palette::Accent;
 
         use crate::provided::{
             Action, BUTTONS, Button, ITEMS, Item, Malformed, NAME_BYTES, TEXT_BYTES, Time, Value,
@@ -760,7 +760,7 @@ mod tests {
                     subtitle: Some("Kitchen".to_owned()),
                     icon: Some("timer-symbolic".to_owned()),
                     time: Some(Time::CountsDownTo(60)),
-                    colour: Some(Colour::Red),
+                    colour: Some(Accent::Red),
                     urgent: true,
                     action: Some(Action {
                         name: "show-timer".to_owned(),
@@ -837,7 +837,7 @@ mod tests {
 
         #[test]
         fn every_colour_of_the_palette_is_read_by_its_word_and_an_item_without_one_has_none() {
-            for colour in Colour::ALL {
+            for colour in Accent::ALL {
                 let item = Item::read(&[text("id", "a"), text("colour", colour.word())]);
                 assert_eq!(item.map(|item| item.colour), Ok(Some(colour)));
             }

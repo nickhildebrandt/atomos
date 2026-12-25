@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The label colours as a test measures them (the rulebook's R23.16):
-//! libadwaita's accent colour each of the desktop's [`Colour`]s is, and its
+//! libadwaita's accent colour each of the desktop's [`Accent`]s is, whose
+//! sRGB bytes are the palette's ([`Accent::srgb`]), and its
 //! standalone form in the light or the dark style, which the kit's
 //! stylesheet draws a title and a swatch in; the colour drawn at a
 //! widget's centre; and the contrast of two colours, WCAG 2.2's. The kit's
 //! own tests hold every colour to libadwaita's against its backgrounds, the
 //! shell's against the fills of its top bar.
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use gtk::prelude::*;
 
 use crate::picture;
@@ -20,20 +21,20 @@ pub const TEXT_CONTRAST: f64 = 4.5;
 /// (1.4.11, AA).
 pub const MARK_CONTRAST: f64 = 3.0;
 
-/// libadwaita's accent colour a colour is, whose CSS variable
+/// libadwaita's accent colour an accent is, whose CSS variable
 /// `--accent-<word>` the kit's stylesheet draws it by.
 #[must_use]
-pub const fn accent(colour: Colour) -> adw::AccentColor {
-    match colour {
-        Colour::Blue => adw::AccentColor::Blue,
-        Colour::Teal => adw::AccentColor::Teal,
-        Colour::Green => adw::AccentColor::Green,
-        Colour::Yellow => adw::AccentColor::Yellow,
-        Colour::Orange => adw::AccentColor::Orange,
-        Colour::Red => adw::AccentColor::Red,
-        Colour::Pink => adw::AccentColor::Pink,
-        Colour::Purple => adw::AccentColor::Purple,
-        Colour::Slate => adw::AccentColor::Slate,
+pub const fn libadwaita(accent: Accent) -> adw::AccentColor {
+    match accent {
+        Accent::Blue => adw::AccentColor::Blue,
+        Accent::Teal => adw::AccentColor::Teal,
+        Accent::Green => adw::AccentColor::Green,
+        Accent::Yellow => adw::AccentColor::Yellow,
+        Accent::Orange => adw::AccentColor::Orange,
+        Accent::Red => adw::AccentColor::Red,
+        Accent::Pink => adw::AccentColor::Pink,
+        Accent::Purple => adw::AccentColor::Purple,
+        Accent::Slate => adw::AccentColor::Slate,
     }
 }
 
@@ -41,8 +42,8 @@ pub const fn accent(colour: Colour) -> adw::AccentColor {
 /// light one, in channels of 255: what the kit draws a title and a swatch
 /// in.
 #[must_use]
-pub fn standalone(colour: Colour, dark: bool) -> [f64; 3] {
-    channels(&accent(colour).to_standalone_rgba(dark))
+pub fn standalone(colour: Accent, dark: bool) -> [f64; 3] {
+    channels(&libadwaita(colour).to_standalone_rgba(dark))
 }
 
 /// A colour's channels of 255, as a screen shows them: GTK's CSS keeps a
@@ -96,23 +97,23 @@ pub fn centre(widget: &impl IsA<gtk::Widget>) -> Result<([f64; 3], u8), picture:
 
 #[cfg(test)]
 mod tests {
-    use atomos_label_colour::Colour;
+    use atomos_palette::Accent;
 
-    use super::{accent, channels, contrast};
+    use super::{channels, contrast, libadwaita};
 
     #[test]
-    fn every_colour_is_libadwaita_s_accent_colour_of_its_word() {
+    fn every_accent_is_libadwaita_s_accent_colour_of_its_word() {
         use gtk::glib::prelude::*;
 
         // libadwaita names each accent colour by its enumeration's nick,
         // the word its CSS variable `--accent-<word>` carries.
-        for colour in Colour::ALL {
-            let value = accent(colour).to_value();
+        for accent in Accent::ALL {
+            let value = libadwaita(accent).to_value();
             let nick = gtk::glib::EnumValue::from_value(&value).map_or_else(
-                || panic!("{colour:?}: no accent colour of libadwaita's"),
+                || panic!("{accent:?}: no accent colour of libadwaita's"),
                 |(_, named)| named.nick().to_owned(),
             );
-            assert_eq!(nick, colour.word(), "{colour:?}");
+            assert_eq!(nick, accent.word(), "{accent:?}");
         }
     }
 

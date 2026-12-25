@@ -15,7 +15,7 @@ description = "The Clocks' engine, without a screen: GNOME Clocks' world clocks,
 atomos-gettext = { workspace = true }
 # The label colour a person may give an alarm's, a timer's or a
 # stopwatch's name, kept by its word (decision 0267).
-atomos-label-colour = { workspace = true }
+atomos-palette = { workspace = true }
 # The places a world clock shows, each with its zone and coordinates, and
 # the sun's light at one (decision 0206).
 atomos-places = { workspace = true }

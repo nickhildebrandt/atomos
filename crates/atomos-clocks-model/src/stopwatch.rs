@@ -24,7 +24,7 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 use crate::moment::Moment;
 use crate::text::{LAP, Text};
@@ -101,7 +101,7 @@ pub struct Named {
     /// Its name, possibly empty.
     pub name: String,
     /// The colour of its name, if a person gave it one.
-    pub colour: Option<Colour>,
+    pub colour: Option<Accent>,
     /// The stopwatch.
     pub kept: Kept,
 }

@@ -1204,7 +1204,6 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/secrets.rs | critical | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); REQ-VAULT-129; REQ-VAULT-134 | which of NetworkManager's secrets are which vault entries; a misread hands a profile another's secret |
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
-| crates/atomos-label-colour/ | minor | M22.288 | the desktop's label colours by their words, cosmetic |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |
 | crates/atomos-ledger/src/anchor.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-107; REQ-UPDATE-108; REQ-UPDATE-109; REQ-UPDATE-110; [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the velocity brake's ledger anchor in the TPM, so an error lets a rolled-back ledger pass the brake |
 | crates/atomos-ledger/src/bundle.rs | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | a log's entries and proofs carried together |
@@ -1444,7 +1443,7 @@ at the rates that measurement assumes.
 | crates/atomos-openssl/src/lib.rs | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | the binding's surface every cryptographic call passes through |
 | crates/atomos-openssl/src/raw/ | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md); CONTRIBUTING §3 | the generated bindings and their unsafe calls into OpenSSL |
 | crates/atomos-output/ | major | CONTRIBUTING §6b; [0023](../decisions/0023-the-command-line-shows-and-says.md) | how every tool shows its route, log and summary; an error misleads an operator, visibly and recoverably |
-| crates/atomos-palette/ | minor | M22.109 | the desktop's colours drawn without a stylesheet |
+| crates/atomos-palette/ | minor | M22.109, M22.288 | the desktop's colours: libadwaita's accents by their words and bytes, the label colours among them, and those drawn without a stylesheet, cosmetic |
 | crates/atomos-password-policy/ | major | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | the one password policy; the crate as a whole decides nothing alone |
 | crates/atomos-password-policy/data/ | critical | REQ-LOGIN-8; REQ-LOGIN-28 | the list and its pinned sources |
 | crates/atomos-password-policy/src/blocklist.rs | critical | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-LOGIN-8; REQ-LOGIN-9; REQ-LOGIN-10; REQ-LOGIN-11 | looks a new password up among the compromised ones, so an error admits a password an attacker guesses first |
