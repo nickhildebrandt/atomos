@@ -546,7 +546,7 @@ ordinary work, and no clause of this section's.
 **The development environments' command starts the person's own
 programs** (the owner, 2026-12-23 06:52, D-20261223-0652-6; [decision
 0298](docs/decisions/0298-development-environments.md); roadmap M3.201,
-M3.202; [§15.17](#15-exceptions)). An environment is a Debian userland
+M3.202; [§15.18](#15-exceptions)). An environment is a Debian userland
 the person develops and runs foreign programs in, and what runs there is
 the person's own choice: nothing of the machine's is hoped for, which is
 what the ban is about. The clause is as narrow as the calls. One file of
@@ -10324,7 +10324,7 @@ and the fifth narrowed to dpkg when apt left:
     user units were measured open to solved inside it. Until that is
     built, this paragraph stays the state as built, and admits no further
     program.
-17. **The development environments' command may start the person's own
+18. **The development environments' command may start the person's own
     programs** (the owner, 2026-12-23 06:52, D-20261223-0652-6; [decision
     0298](docs/decisions/0298-development-environments.md); the clause of
     §3, "The development environments' command starts the person's own
