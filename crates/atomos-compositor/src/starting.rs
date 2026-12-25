@@ -21,11 +21,20 @@
 //! The same watch also misses a directory made anew while anything still
 //! holds the old one, whose going the kernel tells it only then.
 //!
-//! - **Asked once it serves.** The socket is bound and said, systemd told
-//!   the compositor is ready, and the shell's components started; then the
-//!   start is asked on a thread of its own, so that the loop serves its
-//!   first clients while the bus answers. The apps it starts connect to a
-//!   compositor that serves.
+//! - **Asked once its first frame is on every monitor.** The socket is
+//!   bound and said, systemd told the compositor is ready -- which starts
+//!   the shell's parts, ordered after it --; then, once every monitor on
+//!   has presented the compositor's first frame after the mode set
+//!   ([`Session::once_shown`]), the start is asked on a thread of its own,
+//!   so that the loop serves its first clients while the bus answers. The
+//!   apps it starts connect to a compositor that serves and shows its
+//!   handover frame: started together, a dozen of them took the
+//!   processors from that frame while a mode set had left the screen
+//!   black, and kept it black 650 ms on a loaded machine of two
+//!   processors (2026-12-25). With no monitor on, or the session away from
+//!   the front, it is asked at once; a monitor gone before it presented is
+//!   waited for no longer, one that joins later delays nothing, and a
+//!   compositor started again in a session asks in the same order.
 //! - **The manager waited for, never polled.** The bus's word that the
 //!   manager holds its name (`NameOwnerChanged`) is listened for before
 //!   the manager is first asked for, so that its coming is never missed
@@ -260,36 +269,57 @@ fn started(
     }
 }
 
-/// Asks, as the session's start, on a thread of its own, the person's
-/// service manager on the bus at `address` to start `target` unless
-/// `interlock` is closed first, waiting for the manager [`MANAGER_COMES`]
-/// at the most, where `session` is its session's display server; says
-/// [`NESTED`] where it is not. Every line said through `say`.
-///
-/// # Errors
-///
-/// Where the thread cannot be started.
+/// Asks, as the session's start, the person's service manager on the bus at
+/// `address` to start `target`, once every monitor has shown the
+/// compositor's first frame ([`Session::once_shown`]), on a thread of its
+/// own, unless `interlock` is closed first, waiting for the manager
+/// [`MANAGER_COMES`] at the most, where `session` is its session's display
+/// server; says [`NESTED`] where it is not. Every line said through `say`.
 pub fn begin<S: Screen>(
-    session: &Session<S>,
+    session: &mut Session<S>,
     (address, target): (String, String),
     interlock: Interlock,
-    mut say: impl FnMut(Priority, &str) + Send + 'static,
-) -> Result<(), std::io::Error> {
+    mut say: impl FnMut(Priority, &str) + Clone + Send + 'static,
+) {
     if !session.is_display_server() {
         say(Priority::Info, NESTED);
-        return Ok(());
+        return;
     }
-    std::thread::Builder::new()
-        .name(String::from("starting"))
-        .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, say))
-        .map(drop)
+    session.once_shown(move || {
+        let asking = say.clone();
+        spawned(
+            std::thread::Builder::new()
+                .name(String::from("starting"))
+                .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, asking)),
+            say,
+        );
+    });
+}
+
+/// Says that the session's start was not asked where its `thread` could
+/// not be started: none of its apps runs, and the compositor serves on.
+fn spawned(
+    thread: Result<std::thread::JoinHandle<()>, std::io::Error>,
+    mut say: impl FnMut(Priority, &str),
+) {
+    if let Err(error) = thread {
+        say(
+            Priority::Error,
+            &format!(
+                "the person's graphical session could not be started, and none of its apps runs: \
+                 its start could not be asked on a thread of its own: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_dbus::connection;
+    use atomos_journal::Priority;
 
-    use super::{Error, Interlock, held, start_call, unheld};
+    use super::{Error, Interlock, held, spawned, start_call, unheld};
 
     #[test]
     fn the_call_starts_the_session_s_target_in_the_person_s_manager() {
@@ -348,6 +378,31 @@ mod tests {
             held::<&str>(Err(refused("org.freedesktop.DBus.Error.AccessDenied"))),
             Err(Error::Manager(_))
         ));
+    }
+
+    #[test]
+    fn a_start_whose_thread_could_not_be_started_is_said() {
+        let mut said = Vec::new();
+        spawned(
+            Err(std::io::Error::from_raw_os_error(11)),
+            |priority, line: &str| said.push((priority, line.to_owned())),
+        );
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, Priority::Error);
+        assert!(
+            said[0].1.starts_with(
+                "the person's graphical session could not be started, and none of its apps runs: \
+                 its start could not be asked on a thread of its own: "
+            ),
+            "{said:?}"
+        );
+        // A thread started says nothing here: its start says what it asked.
+        let mut quiet = Vec::new();
+        spawned(
+            std::thread::Builder::new().spawn(|| ()),
+            |priority, line: &str| quiet.push((priority, line.to_owned())),
+        );
+        assert_eq!(quiet, Vec::<(Priority, String)>::new());
     }
 
     #[test]

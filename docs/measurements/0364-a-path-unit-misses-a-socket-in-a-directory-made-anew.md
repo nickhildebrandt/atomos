@@ -34,8 +34,18 @@ bound in it) goes unseen for as long as it is held. It was not this red:
 the old directory's end was heard.
 **Consequence:** no file is watched to start the session. The compositor
 starts the session's target itself once it serves, as its session's
-display server, as its end stops the graphical session
-(`atomos_compositor::starting`); `atomos-desktop.path` and the person's
+display server, as its end stops the graphical session. Amended
+2026-12-25: once it serves and its first frame after the mode set is on
+every monitor on -- the apps, started together the moment it served, took
+the processors from that frame and kept a mode set's black on the screen
+for 650 ms on a loaded machine of two (block shellinimage's trace) --, at
+once where no monitor is on or it is away from the front
+(`atomos_compositor::starting`). The shell's parts still start at its
+`READY=1`; the way not taken, them too behind that frame and `READY=1`
+with them, revealed the session later, a median of 1.46 s from the mode
+set on the VGA machine in five loaded runs against 1.13 s in ten, and held a
+restarted compositor's unit from active past the acceptance's bound in
+four of five. `atomos-desktop.path` and the person's
 path unit kind are gone. The machine's other path units, the threat
 feeds' loaders (`/run/atomos-feeds/changed`, `/run/atomos-feeds/listed`),
 are watched by the system's manager as root, whom no directory refuses,
