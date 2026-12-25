@@ -22,6 +22,7 @@ use anyhow::Error;
 use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::{ALONE_STATES, Speaker};
+use atomos_test_world::endurance;
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -268,6 +269,12 @@ const RECOVERING: Duration = Duration::from_mins(5);
 /// hours (measurement 0108).
 const LIVED: Duration = Duration::from_mins(45);
 
+/// How long the machine's daemon is given to say it samples its
+/// resources, and to judge each by its slope once told the long run is
+/// over (roadmap M0.138): a few hundred series of a few hundred samples,
+/// on a processor emulated on the virtual clock.
+const JUDGED: Duration = Duration::from_mins(5);
+
 /// How long an operator's own test is given, asked once more.
 const A_TEST: Duration = Duration::from_mins(2);
 
@@ -318,6 +325,43 @@ pub(crate) struct Disturbed {
     /// and in the round after it: each claim's answer again, which the
     /// run's record reads.
     said: String,
+    /// Of the long run: its resources judged by their slope.
+    endured: Option<Endurance>,
+}
+
+/// The long run's resources, each judged by its slope (roadmap M0.138).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Endurance {
+    /// How many of its judgements came to each verdict, as the daemon
+    /// counted them.
+    counted: endurance::Summary,
+    /// What did not show that the machine lasts, each by the resource and
+    /// whose, and why.
+    unproven: Vec<(String, String)>,
+}
+
+impl Endurance {
+    /// What the daemon said of its resources, `endured`, and its summary:
+    /// every judgement it counted read, or the lines lost said too.
+    fn of(endured: &[endurance::Endured], summary: endurance::Summary) -> Self {
+        let mut unproven = endurance::unproven(endured);
+        let said = summary.total();
+        if said != Some(endured.len()) {
+            let said =
+                said.map_or_else(|| "more than can be counted".to_owned(), |n| n.to_string());
+            unproven.push((
+                "its judgements".to_owned(),
+                format!(
+                    "{said} said, {} read: the console lost the rest",
+                    endured.len()
+                ),
+            ));
+        }
+        Self {
+            counted: summary,
+            unproven,
+        }
+    }
 }
 
 impl Disturbed {
@@ -328,6 +372,10 @@ impl Disturbed {
                 .meanwhile
                 .as_ref()
                 .is_none_or(|meanwhile| meanwhile.lost.is_empty())
+            && self
+                .endured
+                .as_ref()
+                .is_none_or(|endured| endured.unproven.is_empty())
     }
 
     /// The `--leave-out` word of what was done, which the record names the
@@ -614,17 +662,36 @@ pub(crate) fn disturbed(
     Ok(out)
 }
 
-/// The long run: `image` left to itself for [`LIVED`], and then asked every
-/// claim again -- the world keeping its clock all along, as the prober
-/// keeps the machine's time on the virtual clock (decision 0132).
-fn lived(image: &mut Running) -> Result<(), Error> {
+/// The long run: `image` left to itself for `how_long` -- [`LIVED`] -- its
+/// resources sampled meanwhile by its daemon and judged by their slope once
+/// it is over (roadmap M0.138), and then asked every claim again -- the
+/// world keeping its clock all along, as the prober keeps the machine's
+/// time on the virtual clock (decision 0132).
+///
+/// # Errors
+///
+/// The daemon did not sample, or did not judge what it sampled in time.
+fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> {
+    let begun = image.told("sample", JUDGED, &|line| line.contains("TESTD sampling"))?;
+    if !begun.contains("TESTD sampling every ") {
+        anyhow::bail!("the machine's resources are not sampled: {begun}");
+    }
     #[expect(
         clippy::disallowed_methods,
         reason = "the long run itself: the machine left to itself for LIVED, the time that passes \
                   being the disturbance, which no event ends"
     )]
-    std::thread::sleep(LIVED);
-    image.tell("ask")
+    std::thread::sleep(how_long);
+    let from = image.said()?.len();
+    image.tell("endured")?;
+    let judged = |said: &str| said.get(from..).and_then(endurance::read);
+    let said = image.until("each resource judged by its slope", JUDGED, &|said| {
+        judged(said).is_some()
+    })?;
+    let (endured, summary) =
+        judged(&said).ok_or_else(|| anyhow::anyhow!("the daemon's judgements were not said"))?;
+    image.tell("ask")?;
+    Ok(Endurance::of(&endured, summary))
 }
 
 /// Another member of its cluster, `member`, stopped where it is and gone
@@ -697,6 +764,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         .map(|(_, provider)| provider.machine_at())
         .collect();
     let mut took = None;
+    let mut endured = None;
     match what {
         // A degraded link: every claim of both machines asked while it is,
         // and again once it is clear.
@@ -714,7 +782,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         // Its start with every other member gone: rounds of its own, while
         // they are and once they are back.
         Disturbance::Alone => return alone(machines, held),
-        Disturbance::Time => lived(image)?,
+        Disturbance::Time => endured = Some(lived(image, LIVED)?),
         Disturbance::Uplink => {
             took = Some(failing_over::failed_over(
                 image,
@@ -783,6 +851,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         meanwhile: None,
         took,
         said: again,
+        endured,
     })
 }
 
@@ -978,6 +1047,7 @@ fn alone_and_joined<I: Asked + Rebooting, M: Pausing>(
             joined.as_secs()
         )),
         said: again,
+        endured: None,
     })
 }
 
@@ -1170,6 +1240,7 @@ impl Degraded {
             meanwhile: Some(self.meanwhile),
             took: Some(self.counted),
             said: self.said,
+            endured: None,
         }
     }
 }
@@ -1575,6 +1646,14 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
     summary.row(["Image", display]);
     for done in disturbed {
         let mut came: Vec<String> = done.took.iter().cloned().collect();
+        if let Some(endured) = &done.endured {
+            let counted = endured.counted;
+            came.push(format!(
+                "{} resources last thirty days by their slope, {} exhaust, {} lived too short to \
+                 judge",
+                counted.lasting, counted.exhausting, counted.unjudged
+            ));
+        }
         if let Some(meanwhile) = &done.meanwhile {
             came.push(if meanwhile.lost.is_empty() {
                 "every claim held meanwhile".to_owned()
@@ -1592,36 +1671,60 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
         });
         summary.row([done.what.done(), came.join("; ")]);
     }
-    let mut section = |title: &str, why: &str, rows: &dyn Fn(&Disturbed) -> Vec<[String; 3]>| {
-        let rows: Vec<[String; 3]> = disturbed.iter().flat_map(rows).collect();
-        if !rows.is_empty() {
-            summary.section(title);
-            let mut table = summary.table(["Claim", "Derived from", why]);
-            for row in rows {
-                table.row(row);
+    let mut section =
+        |title: &str, columns: [&str; 3], rows: &dyn Fn(&Disturbed) -> Vec<[String; 3]>| {
+            let rows: Vec<[String; 3]> = disturbed.iter().flat_map(rows).collect();
+            if !rows.is_empty() {
+                summary.section(title);
+                let mut table = summary.table(columns);
+                for row in rows {
+                    table.row(row);
+                }
             }
-        }
-    };
-    section("Not held meanwhile", "Disturbance", &|done| {
-        done.meanwhile
-            .iter()
-            .flat_map(|meanwhile| &meanwhile.lost)
-            .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
-            .collect()
-    });
-    section("Not held again", "Disturbance", &|done| {
-        done.lost
-            .iter()
-            .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
-            .collect()
-    });
-    section("Not to hold on a degraded link", "Why", &|done| {
-        done.meanwhile
-            .iter()
-            .flat_map(|meanwhile| &meanwhile.beyond)
-            .map(|(id, origin, why)| [id.clone(), origin.clone(), why.clone()])
-            .collect()
-    });
+        };
+    section(
+        "Not held meanwhile",
+        ["Claim", "Derived from", "Disturbance"],
+        &|done| {
+            done.meanwhile
+                .iter()
+                .flat_map(|meanwhile| &meanwhile.lost)
+                .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
+                .collect()
+        },
+    );
+    section(
+        "Not held again",
+        ["Claim", "Derived from", "Disturbance"],
+        &|done| {
+            done.lost
+                .iter()
+                .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
+                .collect()
+        },
+    );
+    section(
+        "Not shown to last thirty days",
+        ["Resource", "Why", "Disturbance"],
+        &|done| {
+            done.endured
+                .iter()
+                .flat_map(|endured| &endured.unproven)
+                .map(|(what, why)| [what.clone(), why.clone(), done.what.done()])
+                .collect()
+        },
+    );
+    section(
+        "Not to hold on a degraded link",
+        ["Claim", "Derived from", "Why"],
+        &|done| {
+            done.meanwhile
+                .iter()
+                .flat_map(|meanwhile| &meanwhile.beyond)
+                .map(|(id, origin, why)| [id.clone(), origin.clone(), why.clone()])
+                .collect()
+        },
+    );
     summary
 }
 
