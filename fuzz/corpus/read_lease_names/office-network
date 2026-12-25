@@ -1,0 +1,7 @@
+# Written by atomos.
+network 7 192.168.10.0 24 lan.example.com
+refused wpad
+taken gw.lan.example.com
+reserved desk.lan.example.com 02:00:00:00:00:0a
+alias desk.lan.example.com desk.example.com
+reserved files.lan.example.com -
