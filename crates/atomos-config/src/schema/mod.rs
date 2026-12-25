@@ -73,7 +73,7 @@ use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
 
-pub use delivery::{SETUP_TARGET, Target};
+pub use delivery::{SETUP_TARGET, TEST_WORLD_ALONE, Target};
 pub use files::{
     FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SET_ID, SHUTDOWN_AND_SLEEP_DIRECTORIES,
     UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,
