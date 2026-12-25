@@ -64,9 +64,6 @@ pub struct Manifest {
     /// The package tooling the finished image does without, and what of it
     /// stayed and why (Q-402, decision 0064).
     pub tooling: Tooling,
-    /// Every package the initramfs carries something of, which no root
-    /// filesystem has installed: the rescue shell's (Q-094).
-    pub initramfs: Vec<Package>,
     /// What atomos laid into the image itself, beside every package: its
     /// programs, the objects a step compiled from atomos's own source, and
     /// the trees of the atomos Manual and the atomos Desktop -- each file by
@@ -421,7 +418,6 @@ impl Manifest {
             steps: Vec::new(),
             packages: Vec::new(),
             tooling: Tooling::default(),
-            initramfs: Vec::new(),
             laid: Vec::new(),
             warnings: Vec::new(),
             requirements: needed(config, uki),
@@ -1082,10 +1078,7 @@ pub(crate) mod tests {
         assert_eq!(begun.commit, None);
         assert_eq!((begun.release.as_str(), &begun.archive), ("", &None));
         assert_eq!((&begun.variables, &begun.steps), (&Vec::new(), &Vec::new()));
-        assert_eq!(
-            (&begun.packages, &begun.initramfs),
-            (&Vec::new(), &Vec::new())
-        );
+        assert_eq!(begun.packages, Vec::new());
         assert_eq!(begun.warnings, Vec::new());
         assert_eq!(begun.tooling, super::Tooling::default());
         // Written down, it is read back as every reader reads it.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The build's record held to what the build wrote: every file the record
-//! names, the SBOM, what the build said it built, and the rescue shell.
+//! names, the SBOM, and what the build said it built.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -110,38 +110,6 @@ fn sha256_of(file: &Path) -> String {
         .to_owned();
     assert_eq!(digest.len(), 64, "a SHA-256 for {}", file.display());
     digest
-}
-
-/// The rescue shell the initramfs carries is a program that runs (Q-094):
-/// taken out of the image the way the init finds it, and asked to do sums.
-pub(crate) fn the_rescue_shell_runs(image: &[u8], at: &Path) {
-    // The archive is uncompressed: a newc header, the name, then the file.
-    let named = b"bin/busybox\0";
-    let name_at = image
-        .windows(named.len())
-        .position(|window| window == named)
-        .expect("the initramfs carries a shell at /bin/busybox");
-    let header = &image[name_at - 110..name_at];
-    assert_eq!(
-        &header[..6],
-        b"070701",
-        "a newc header in front of the name"
-    );
-    let size = usize::from_str_radix(std::str::from_utf8(&header[54..62]).expect("hex"), 16)
-        .expect("a size");
-    let data_at = (name_at + named.len()).div_ceil(4) * 4;
-    let shell = at.join("busybox");
-    atomos_testkit::executable::write(&shell, &image[data_at..data_at + size], 0o755);
-    let out = atomos_testkit::run::command(&shell)
-        .args(["sh", "-c", "echo $((6 * 7))"])
-        .output()
-        .expect("the shell runs");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout).trim(),
-        "42",
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
 }
 
 /// The bill of materials says what the finished image holds (Q-084,
@@ -327,7 +295,6 @@ fn the_bill_s_packages_are_the_image_s(
         .expect("packages")
         .iter()
         .filter(|package| !removed.contains(package["name"].as_str().expect("a name")))
-        .chain(record["initramfs"].as_array().expect("the initramfs's"))
         .collect();
     let packaged = packages_of(components);
     assert_eq!(
@@ -370,12 +337,8 @@ fn the_bill_s_packages_are_the_image_s(
         .filter_map(|line| line.strip_prefix("Package: "))
         .map(str::to_owned)
         .collect();
-    let in_the_system: Vec<serde_json::Value> = packaged
-        .into_iter()
-        .filter(|listed| listed["properties"][0]["value"] != "initramfs")
-        .collect();
     assert_eq!(
-        named(&in_the_system),
+        named(&packaged),
         listed,
         "the bill's packages are the image's"
     );
@@ -783,16 +746,6 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
     }
     the_root_was_laid_first(&manifest, said);
     every_package_checksummed_or_said(packages, said);
-    // And the rescue shell's package, which no root filesystem installs (Q-094).
-    let initramfs = manifest["initramfs"].as_array().expect("the initramfs's");
-    assert!(
-        initramfs.len() == 1
-            && initramfs[0]["name"] == "busybox-static"
-            && initramfs[0]["sha256"]
-                .as_str()
-                .is_some_and(|sha256| sha256.len() == 64),
-        "{initramfs:?}"
-    );
     // Nothing held but what the configuration acknowledges with its reason
     // -- a build stops at any other (decision 0154) -- and beside it what
     // is about the run or information, never acknowledged: the archive's

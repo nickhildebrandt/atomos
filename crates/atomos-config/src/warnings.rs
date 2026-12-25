@@ -497,9 +497,6 @@ entries! {
     /// brings is (CONTRIBUTING section 12d, STD-DIAG-04).
     STREAM_PAST_THE_JOURNAL = "stream-past-the-journal", Reliability, Operational, Tree, None,
         "A service of a package the project adds logs past the journal";
-    /// The initramfs carries no rescue shell (Q-094).
-    NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
-        "The initramfs carries no rescue shell";
     /// The archive's package indexes could not be read.
     INDEXES_UNREAD = "indexes-unread", Build, Operational, Operation, None,
         "The archive's package indexes could not be read";

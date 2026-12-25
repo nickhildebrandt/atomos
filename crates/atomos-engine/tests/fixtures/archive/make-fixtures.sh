@@ -5,8 +5,8 @@
 # network (tests/offline.rs): one suite, `trixie`, in two components --
 # `main`, with a root of its own -- the essential and required packages a
 # build lays first, as it lays Debian's -- and the package a step installs,
-# and `rescue`, with the package the initramfs takes its rescue shell from
-# -- signed by a key of its own,
+# and `extra`, a second component (its name the fixture's) with one more
+# package, which a build installs as any other -- signed by a key of its own,
 # whose public half is `signer.pgp`. Laid out as Debian's archive is, so that
 # it is served from a directory as it stands: the release file under
 # `dists/`, each index in its xz form under `by-hash/` too, the packages
@@ -36,8 +36,8 @@
 #   greeting 2.0-1     a file, and a maintainer script that writes another
 #                      and asks invoke-rc.d to start its service: what a
 #                      step installs
-#   busybox-static     a static program of the smallest kind -- it exits --
-#                      where the rescue shell is: what the initramfs carries
+#   exits              a static program of the smallest kind -- it exits --
+#                      in the second component, installed as any package
 
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -199,8 +199,8 @@ chmod 755 "$work/greeting/DEBIAN/postinst"
 package greeting 2.0-1 main "$work/greeting" $'Priority: optional\nDepends: init-system-helpers'
 
 # The smallest static program for x86-64: one segment, `exit(0)`.
-mkdir -p "$work/busybox-static/usr/bin"
-python3 -I - "$work/busybox-static/usr/bin/busybox" <<'PY'
+mkdir -p "$work/exits/usr/bin"
+python3 -I - "$work/exits/usr/bin/exits" <<'PY'
 import struct, sys
 code = bytes.fromhex('b83c00000031ff0f05')  # mov eax, 60; xor edi, edi; syscall
 base, start = 0x400000, 64 + 56
@@ -210,13 +210,13 @@ segment = struct.pack('<IIQQQQQQ', 1, 5, 0, base, base, start + len(code),
                       start + len(code), 0x1000)
 open(sys.argv[1], 'wb').write(header + segment + code)
 PY
-chmod 755 "$work/busybox-static/usr/bin/busybox"
-package busybox-static 1:1.37.0-1 rescue "$work/busybox-static"
+chmod 755 "$work/exits/usr/bin/exits"
+package exits 1.0-1 extra "$work/exits"
 
 # Each component's index, unpacked and in its xz form, and the latter by its
 # hash too, which is where a build fetches it from.
 dists="$here/dists/trixie"
-for component in main rescue; do
+for component in main extra; do
     directory="$dists/$component/binary-amd64"
     mkdir -p "$directory/by-hash/SHA256"
     : > "$directory/Packages"
@@ -236,9 +236,9 @@ done
 {
     printf 'Origin: atomos\nLabel: atomos test archive\nSuite: trixie\nCodename: trixie\n'
     printf 'Date: Thu, 01 Oct 2026 00:00:00 UTC\nAcquire-By-Hash: yes\n'
-    printf 'Architectures: amd64\nComponents: main rescue\n'
+    printf 'Architectures: amd64\nComponents: main extra\n'
     printf 'Description: a Debian archive of a test of its own\nSHA256:\n'
-    for component in main rescue; do
+    for component in main extra; do
         for name in Packages Packages.xz; do
             path="$component/binary-amd64/$name"
             printf ' %s %16s %s\n' "$(sha256sum "$dists/$path" | cut -d' ' -f1)" \

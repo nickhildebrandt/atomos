@@ -145,10 +145,6 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         tested.contains("forward_to_console"),
         "a service that failed says why in the journal, which a harness cannot log in to read"
     );
-    // And a test boot that fails before the root is up opens the rescue shell
-    // (Q-094); a shipped one only when somebody signs that into it.
-    assert!(tested.contains(" atomos.rescue"), "{tested}");
-    assert!(!shipped.contains("atomos.rescue"), "{shipped}");
 
     // A virtual machine's image has its console on the screen and the serial
     // line; its test image has the one a test reads, as every test image has.
@@ -1436,20 +1432,55 @@ fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     }
 }
 
+/// Whether `bytes` are a program a person could start: a script, by its
+/// first line, or an ELF executable -- one of a fixed address, one that
+/// names a loader, or a shared object with an entry, as a static PIE such
+/// as a shell built so is (and as the C library's loader is). A library
+/// without an entry, a kernel module and data are not.
+fn starts_as_a_program(bytes: &[u8]) -> bool {
+    if bytes.starts_with(b"#!") {
+        return true;
+    }
+    let kind = bytes.get(16..18);
+    let executable = kind == Some(&2u16.to_le_bytes()[..]);
+    let entered = kind == Some(&3u16.to_le_bytes()[..])
+        && bytes
+            .get(24..32)
+            .is_some_and(|entry| entry.iter().any(|&byte| byte != 0));
+    bytes.starts_with(b"\x7fELF")
+        && (executable
+            || entered
+            || atomos_image::elf::read(bytes).is_ok_and(|program| program.interpreter.is_some()))
+}
+
 #[test]
-fn the_rescue_shell_is_where_the_init_looks_for_one() {
-    let image = uki(&bootable(CAPABLE), b"x", false).expect("an image");
-    let entries = entries_of(initrd_of(&image));
-    let shell = entries
-        .iter()
-        .find(|(name, _)| name == "bin/busybox")
-        .unwrap_or_else(|| {
-            panic!(
-                "no shell: {:?}",
-                entries.iter().map(|(name, _)| name).collect::<Vec<_>>()
-            )
-        });
-    assert_eq!(shell.1, b"a rescue shell");
+fn a_program_is_told_from_a_library_a_module_and_data() {
+    // The breakers of the check above: what a shell would be -- a static
+    // executable such as busybox, or a script -- is a program; a library and
+    // data are not. Technique: partition by kind of file; oracle: the ELF
+    // specification's `e_type`, `e_entry` and `PT_INTERP`.
+    let program = std::fs::read(std::env::current_exe().expect("this test")).expect("readable");
+    assert!(starts_as_a_program(&program), "a program naming its loader");
+    let mut fixed = vec![0u8; 64];
+    fixed[..4].copy_from_slice(b"\x7fELF");
+    fixed[16..18].copy_from_slice(&2u16.to_le_bytes());
+    assert!(starts_as_a_program(&fixed), "a static executable");
+    let mut position_independent = common::init();
+    position_independent[24..32].copy_from_slice(&0x1040u64.to_le_bytes());
+    assert!(
+        starts_as_a_program(&position_independent),
+        "a static PIE: a shared object with an entry and no loader"
+    );
+    assert!(starts_as_a_program(b"#!/bin/sh\n"), "a script");
+    assert!(
+        !starts_as_a_program(&common::init()),
+        "a shared object without an entry, naming no loader"
+    );
+    assert!(!starts_as_a_program(b"libc.so.6"), "data");
+    assert!(
+        !starts_as_a_program(b"\xfd7zXZ\x00"),
+        "a compressed kernel module"
+    );
 }
 
 #[test]
@@ -1854,7 +1885,6 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
         ingredients,
         &kernel(),
         &common::init(),
-        None,
         booted(true, named.as_str()),
         deliver::Testable {
             claims: "",
@@ -1908,8 +1938,49 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
     assert!(!real.contains("console=ttyS0"));
 }
 
+/// That the initramfs of `uki`, whose init names the libraries `needed`,
+/// holds no program but the init, its loader and those libraries.
+fn holds_no_program_but_the_init_and_what_it_names(uki: &[u8], needed: &[String]) {
+    // The boot image holds no shell: no program but atomos-init and the
+    // loader and libraries it names, nothing else a person could start
+    // (class S, STD-SEC-47 as worded since D-20261224-1352, CONTRIBUTING
+    // §15.3; reason: a shell in the initramfs is root at the console
+    // without a credential, on every machine whatever its configuration --
+    // a version that does not start gives way to the version before and
+    // its atomos Setup instead). Every member of what `deliver::bootable`,
+    // the one place an initramfs is made, lays out; the real loader and C
+    // library are held on a built image (`atomos-cli`'s acceptance
+    // `building.rs`); oracle: the owner's words, "the old shell goes and
+    // nothing is added".
+    let loader = "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2";
+    let members = entries_of(initrd_of(uki));
+    let programs: Vec<&str> = members
+        .iter()
+        .filter(|(_, bytes)| starts_as_a_program(bytes))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let beside: Vec<&str> = programs
+        .iter()
+        .copied()
+        .filter(|name| {
+            *name != "init"
+                && *name != loader
+                && !needed
+                    .iter()
+                    .any(|library| *name == format!("usr/lib/x86_64-linux-gnu/{library}"))
+        })
+        .collect();
+    assert!(
+        beside.is_empty() && programs.contains(&"init"),
+        "{programs:?} of {:?}",
+        members.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+}
+
+/// Verifies: REQ-BOOT-208; STD-SEC-47 (CONTRIBUTING §15.3, as worded since
+/// D-20261224-1352: the boot image carries no shell), class S.
 #[test]
-fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
+fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image_and_no_other_program() {
     // Decision 0039: the init is linked against the base's C library, so
     // the initramfs carries what the loader loads for it, at the paths the
     // image holds it at -- the links on the way to the loader included; each
@@ -1953,7 +2024,6 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         ingredients,
         &kernel(),
         &program,
-        Some(b"a rescue shell".as_slice()),
         booted(false, verity.as_str()),
         deliver::Testable {
             claims: "",
@@ -1979,16 +2049,22 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
             "{library} is not in the initramfs"
         );
     }
+    holds_no_program_but_the_init_and_what_it_names(&uki, &named.needed);
+    // A measured init's share is among the initramfs's modules, and its
+    // line names the record there (M0.101): where, and only where, the init
+    // is measured.
+    let line = std::str::from_utf8(carried(&uki, Section::Cmdline).expect("a line"))
+        .expect("text")
+        .to_owned();
     assert_eq!(
-        entries_of(initrd_of(&uki))
-            .iter()
-            .any(|(path, _)| path == atomos_engine::measured::INIT),
+        line.contains(atomos_init::measurement::VARIABLE),
         cfg!(coverage),
-        "a measurement's first program where, and only where, the init is measured"
+        "the measurement's record named where, and only where, the init is measured: {line}"
     );
 
-    // And without one of them, the build stops, naming it.
-    let mut missing = bootable(CAPABLE);
+    // And without one of them, the build stops, naming it -- the share's
+    // drivers there, as a measured init needs them.
+    let mut missing = with_the_share_s_drivers();
     missing
         .link("/lib64", "usr/lib64")
         .expect("a link to nothing");
@@ -2752,16 +2828,14 @@ fn with_the_share_s_drivers() -> Rootfs {
     image
 }
 
-/// The UKI of `image` around `init`, as [`uki`] makes one, with the rescue
-/// shell where `rescued`.
-fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, deliver::Error> {
+/// The UKI of `image` around `init`, as [`uki`] makes one.
+fn uki_around(image: &Rootfs, init: &[u8]) -> Result<Vec<u8>, deliver::Error> {
     let named = held(b"x").verity.cmdline();
     let ingredients = deliver::ingredients(image, &kernel(), init, true)?;
     deliver::bootable(
         ingredients,
         &kernel(),
         init,
-        rescued.then_some(b"a rescue shell".as_slice()),
         booted(true, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",
@@ -2775,47 +2849,49 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
 
 #[test]
 fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters() {
-    // Roadmap M0.101: the share's drivers, each after what it needs, the
-    // first program that mounts the share and becomes atomos-init, the
-    // kernel told to start it, and what systemd is laid over the root.
-    let made =
-        uki_around(&with_the_share_s_drivers(), &measured_init(), true).expect("a measured image");
+    // Roadmap M0.101: the share's drivers among the initramfs's modules,
+    // each with what it needs, for the measured atomos-init to load; the
+    // record named on the line, which the kernel hands it; and what systemd
+    // is laid over the root. No first program and no shell: the measured
+    // init mounts its share itself (D-20261224-1352).
+    let made = uki_around(&with_the_share_s_drivers(), &measured_init()).expect("a measured image");
     let entries = entries_of(initrd_of(&made));
-    let drivers: Vec<&str> = entries
+    let modules: std::collections::BTreeSet<&str> = entries
         .iter()
-        .filter_map(|(path, _)| path.strip_prefix("atomos/measurement/modules/"))
+        .filter_map(|(path, _)| path.strip_prefix("modules/kernel/"))
         .collect();
-    assert_eq!(
-        drivers,
-        [
-            "libnvdimm.ko.xz",
-            "nd_virtio.ko.xz",
-            "virtio_pmem.ko.xz",
-            "nd_btt.ko.xz",
-            "nd_pmem.ko.xz",
-            "jbd2.ko.xz",
-            "mbcache.ko.xz",
-            "crc16.ko.xz",
-            // ext4's soft dependency, before it.
-            "crc32c_generic.ko.xz",
-            "ext4.ko.xz",
-        ]
-    );
+    for driver in [
+        "drivers/nvdimm/libnvdimm.ko.xz",
+        "drivers/nvdimm/nd_virtio.ko.xz",
+        "drivers/nvdimm/virtio_pmem.ko.xz",
+        "drivers/nvdimm/nd_btt.ko.xz",
+        "drivers/nvdimm/nd_pmem.ko.xz",
+        "fs/jbd2/jbd2.ko.xz",
+        "fs/mbcache.ko.xz",
+        "lib/crc16.ko.xz",
+        // ext4's soft dependency.
+        "crypto/crc32c_generic.ko.xz",
+        "fs/ext4/ext4.ko.xz",
+    ] {
+        assert!(modules.contains(driver), "{driver}: {modules:?}");
+    }
     let file = |path: &str| {
         entries.iter().find(|(at, _)| at == path).map_or_else(
             || panic!("{path} carried"),
             |(_, bytes)| String::from_utf8_lossy(bytes).into_owned(),
         )
     };
-    let first = file("atomos/measurement/init");
-    assert!(
-        first.contains(&format!("for module in {}; do", drivers.join(" "))),
-        "{first}"
-    );
     // The driver's bytes are the image's own.
     assert_eq!(
-        file("atomos/measurement/modules/ext4.ko.xz"),
+        file("modules/kernel/fs/ext4/ext4.ko.xz"),
         "kernel/fs/ext4/ext4.ko.xz"
+    );
+    assert!(file("modules/modules.dep").contains("kernel/fs/ext4/ext4.ko.xz:"));
+    assert!(
+        !entries
+            .iter()
+            .any(|(path, bytes)| path != "init" && starts_as_a_program(bytes)),
+        "a program besides the init"
     );
     assert!(
         file("atomos/test/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
@@ -2833,13 +2909,17 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
             "{units}"
         );
     }
-    // The command line starts the first program, on the image's line and on
-    // the one its initramfs carries; and a test image made of it keeps it.
+    // The command line names the record on the share, on the image's line
+    // and on the one its initramfs carries; and a test image made of it
+    // keeps it.
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
         .expect("text")
         .to_owned();
     assert!(
-        line.contains(" rdinit=/atomos/measurement/init systemd.gpt_auto=0"),
+        line.contains(&format!(
+            " {} systemd.gpt_auto=0",
+            atomos_init::measurement::VARIABLE
+        )),
         "{line}"
     );
     assert_eq!(file("atomos/cmdline"), line);
@@ -2853,7 +2933,7 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         .expect("text")
         .to_owned();
     assert!(
-        tested_line.contains(" rdinit=/atomos/measurement/init "),
+        tested_line.contains(atomos_init::measurement::VARIABLE),
         "{tested_line}"
     );
     assert!(deliver::fitted_for_a_test(&tested_line), "{tested_line}");
@@ -2861,47 +2941,44 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
 
 #[test]
 fn an_init_built_to_ship_makes_an_image_with_nothing_of_a_measurement() {
-    // The same image around the init as it ships: no first program, no
-    // driver of a share, no line that starts one -- every image that ships.
-    let made = uki_around(&with_the_share_s_drivers(), &common::init(), true).expect("an image");
-    assert!(!entries_of(initrd_of(&made)).iter().any(|(path, _)| {
-        path.starts_with("atomos/measurement/") || path.starts_with("atomos/test/")
-    }));
+    // The same image around the init as it ships: its initramfs's modules
+    // are the boot's alone, nothing is laid over its root, and its line is
+    // the image's -- every image that ships.
+    let made = uki_around(&with_the_share_s_drivers(), &common::init()).expect("an image");
+    let entries = entries_of(initrd_of(&made));
+    assert!(
+        entries
+            .iter()
+            .all(|(path, _)| !path.starts_with("atomos/test/")
+                && !path.starts_with("modules/kernel/drivers/nvdimm/")),
+        "{:?}",
+        entries.iter().map(|(path, _)| path).collect::<Vec<_>>()
+    );
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
         .expect("text")
         .to_owned();
-    assert!(!line.contains("rdinit="), "{line}");
+    let measured = |line: &str| line.contains(atomos_init::measurement::VARIABLE);
+    assert!(!measured(&line), "{line}");
 }
 
 #[test]
-fn a_measured_image_without_a_driver_list_or_a_shell_to_start_its_share_is_refused_by_name() {
+fn a_measured_image_whose_kernel_lacks_a_driver_of_its_share_is_refused_by_name() {
     let refusal = |result: Result<Vec<u8>, deliver::Error>| match result {
         Err(error) => atomos_error::said(&error),
         Ok(_) => panic!("refused"),
     };
     // A kernel without the share's drivers.
-    let said = refusal(uki_around(&bootable(CAPABLE), &measured_init(), true));
+    let said = refusal(uki_around(&bootable(CAPABLE), &measured_init()));
     assert!(said.contains("modules.dep: virtio_pmem"), "{said}");
-    // The share's first program is a script of the initramfs's busybox.
-    let said = refusal(uki_around(
-        &with_the_share_s_drivers(),
-        &measured_init(),
-        false,
-    ));
-    assert!(said.contains("/bin/busybox"), "{said}");
     // An init that is no program at all is said as one.
-    let said = refusal(uki_around(
-        &with_the_share_s_drivers(),
-        b"#!/bin/sh\n",
-        true,
-    ));
+    let said = refusal(uki_around(&with_the_share_s_drivers(), b"#!/bin/sh\n"));
     assert!(said.contains("atomos-init"), "{said}");
     // A program whose section headers lie past it: whether it was built for
     // measuring cannot be told, and the build says so of atomos-init rather
     // than taking it for one built to ship.
     let mut cut = measured_init();
     cut[0x28..0x30].copy_from_slice(&u64::MAX.to_le_bytes());
-    let said = refusal(uki_around(&with_the_share_s_drivers(), &cut, true));
+    let said = refusal(uki_around(&with_the_share_s_drivers(), &cut));
     assert!(
         said.contains("atomos-init") && said.contains("section headers"),
         "{said}"

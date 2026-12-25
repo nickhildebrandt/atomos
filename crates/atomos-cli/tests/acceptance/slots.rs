@@ -959,12 +959,15 @@ fn days_before(version: &str, days: i64) -> String {
 }
 
 /// What `machine` -- of [`updated`], its update [`Update::Spoiled`] --
-/// said once it fell back: each of three starts of the update failed, and
-/// PID 1 started the machine again itself after a minute, the rescue shell
-/// a test image asks for not started on trial; then the version before,
-/// kept and marked good, the update never written again.
+/// said once it fell back: each of three starts of the update failed, said
+/// in one sentence with its cause and the version before as what comes next
+/// (D-20261224-1352), and PID 1 started the machine again itself after a
+/// minute, nobody typing; then the version before, kept and marked good, the
+/// update never written again.
 pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
-    let stopped = "This version is on trial: the machine starts again in a minute";
+    let stopped = "This version of atomos cannot start: ";
+    let next = "the machine starts again in a minute and, once this version's tries are used up, \
+                starts the version before.";
     for tries in 1..=3 {
         let said = plain(&machine.waiting_for(
             &format!("{stopped:?} {tries} times, then a restart"),
@@ -975,8 +978,18 @@ pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
                     && after_the_last(&said, stopped).contains("reboot: Restarting system")
             },
         ));
-        let shelled = said.contains("starting the rescue shell");
-        assert!(said.contains("is corrupted") && !shelled, "{}", tail(&said));
+        let sentence = said
+            .lines()
+            .filter(|line| line.starts_with(stopped))
+            .nth(tries - 1)
+            .unwrap_or_default();
+        assert!(
+            said.contains("is corrupted")
+                && sentence.starts_with(&format!("{stopped}mounting the root filesystem failed ("))
+                && sentence.ends_with(next),
+            "{}",
+            tail(&said)
+        );
     }
     let said = machine.waiting_for(
         &format!("TESTD summary after the last {stopped:?}"),

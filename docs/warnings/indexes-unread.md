@@ -11,8 +11,7 @@ installs no packages.
 
 ## Why it warns
 
-The record names the packages without their checksums, and the rescue shell
-could not be found in them.
+The record names the packages without their checksums.
 
 A build that installs packages does not warn: it stops. Its programs reach
 no network, and are given only what an index the build verified names

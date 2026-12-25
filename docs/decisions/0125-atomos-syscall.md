@@ -96,7 +96,11 @@ that makes a system call depends on it, PID 1 among them.
    - SC-2, a descriptor handed over is borrowed for the call, and one the
      kernel closes or replaces is owned by the call -- or is a standard
      stream, replaced only by `io::as_standard_streams`, which keeps the
-     file open where it is itself one of them;
+     file open where it is itself one of them *(amended 2026-12-24,
+     D-20261224-1352: `io::as_standard_streams` removed with the boot
+     image's rescue shell, its one caller, and this clause with it; the
+     reason it was written stands for any later call that replaces a
+     standard stream)*;
    - SC-3, a buffer the kernel writes is borrowed for the call with its
      length, and a count returned is at most that length;
    - SC-4, a structure is the C type the call is declared with, one the

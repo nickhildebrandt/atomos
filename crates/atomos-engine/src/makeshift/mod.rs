@@ -320,7 +320,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
                 found.add(path, Kind::Interpreted, line);
             }
         } else if path == "etc/passwd" {
-            // A login shell is a shell: a person's, or the rescue's. Only
+            // A login shell is a shell, a person's. Only
             // a script there is a makeshift.
             for shell in login_shells(&text) {
                 found.script(entries, &shell);

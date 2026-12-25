@@ -1080,13 +1080,13 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
         },
     );
     // Started from a directory, its ESP, in a gibibyte.
-    let rescue = at("rescue");
+    let initless = at("initless");
     golden(
         "harness-directory",
         &atomos_qemu::machine::Machine {
             memory: atomos_qemu::machine::mebibytes(1024),
-            disks: vec![esp(&rescue.join("esp"))],
-            ..described(&rescue)
+            disks: vec![esp(&initless.join("esp"))],
+            ..described(&initless)
         },
     );
     // A kiosk: its one card on QEMU's own network, and a screen.

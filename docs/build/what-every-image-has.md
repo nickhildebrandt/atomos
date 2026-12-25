@@ -124,8 +124,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   `pstore.backend=efi_pstore` ([`health`](../modules/health.md)); and the
   serial console for a virtual machine or a test ([the UKI](../output/uki.md)).
 - **The initramfs**: `atomos-init`, the three modules it loads, early
-  microcode for both vendors where the machine takes it, and Debian's static busybox as the rescue shell
-  that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
+  microcode for both vendors where the machine takes it, and no shell and no
+  program but `atomos-init` and the loader and libraries it names
+  (D-20261224-1352, [the initramfs](../output/initramfs.md)).
 - **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
   and the **host ID**, `/etc/hostid`, made of it at every boot

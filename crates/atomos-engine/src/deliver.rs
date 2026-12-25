@@ -275,9 +275,6 @@ const DECLARED: [&[&str]; 3] = [
     &[atomos_init::esp::EFIVARS_MODULE],
 ];
 
-/// Where the rescue shell is in the archive: where `atomos-init` looks.
-const RESCUE_SHELL: &str = "bin/busybox";
-
 /// The processor microcode, as the kernel's early loader looks for it.
 ///
 /// **On a real machine of a project that consents** to what is proprietary
@@ -349,10 +346,7 @@ const NO_AUTOMATIC_MOUNTS: &str = " systemd.gpt_auto=0";
 /// default, which is right for a machine somebody is standing in front of and
 /// useless to a test that has only a pipe — and a service that failed says why
 /// in the journal, which a harness cannot log in to read.
-///
-/// And the rescue shell, which every initramfs carries (Q-094): a test boot
-/// that fails before the root is up is one somebody looks into.
-const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
+const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1";
 
 /// What tells the daemon to break what it asked, once it has (Q-230): before
 /// the test fitting, which a test image's command line ends with.
@@ -393,10 +387,11 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 /// it until the compositor takes it ([`SCREEN_COMMAND_LINE`], decision
 /// 0269).
 ///
-/// A measured image's ([`crate::measured`]) starts its first program before
-/// `atomos-init` ([`crate::measured::PARAMETER`]): before the parameters a
-/// test's line takes away ([`VM_CONSOLE`]) and adds, so that its test image
-/// carries it too.
+/// A measured image's ([`crate::measured`]) names the record its
+/// `atomos-init` counts into on the share
+/// ([`atomos_init::measurement::VARIABLE`]): before the parameters a test's
+/// line takes away ([`VM_CONSOLE`]) and adds, so that its test image carries
+/// it too.
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
@@ -410,7 +405,8 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     line.push(' ');
     line.push_str(booted.verity);
     if measured {
-        line.push_str(crate::measured::PARAMETER);
+        line.push(' ');
+        line.push_str(atomos_init::measurement::VARIABLE);
     }
     line.push_str(NO_AUTOMATIC_MOUNTS);
     if booted.virtual_machine {
@@ -683,11 +679,10 @@ pub struct Ingredients {
     microcode: Vec<(&'static str, Vec<u8>)>,
     /// What `atomos-init` needs to start, as the image holds it.
     init_needs: Vec<(String, Content)>,
-    /// For a measured image -- one whose `atomos-init` keeps LLVM's
-    /// coverage counters ([`crate::measured`]) -- the drivers of its share,
-    /// by their files' names, in the order they load in; none for any
-    /// other.
-    measurement: Vec<(String, Vec<u8>)>,
+    /// Whether the image is measured: its `atomos-init` keeps LLVM's
+    /// coverage counters ([`crate::measured`]), and its initramfs carries
+    /// the drivers of the measurement's share among its modules.
+    measured: bool,
 }
 
 impl Ingredients {
@@ -740,6 +735,10 @@ pub fn ingredients(
     }
 
     let tree = kernel_modules(rootfs, version)?;
+    let measured = atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
+        program: "atomos-init",
+        why,
+    })?;
     Ok(Ingredients {
         stub: read(
             rootfs,
@@ -761,63 +760,15 @@ pub fn ingredients(
             "os-release",
             "the `identity` module writes it, and the boot menu reads it out of the image",
         )?),
-        modules: initramfs_modules(rootfs, &tree, version)?,
+        modules: initramfs_modules(rootfs, &tree, version, measured)?,
         microcode: if microcode {
             early_microcode(rootfs)?
         } else {
             Vec::new()
         },
         init_needs: needs(rootfs, &format!("/{INIT}"), init, "atomos-init")?,
-        measurement: measurement_drivers(
-            rootfs,
-            &tree,
-            version,
-            atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
-                program: "atomos-init",
-                why,
-            })?,
-        )?,
+        measured,
     })
-}
-
-/// The drivers of a measured image's share ([`crate::measured::DRIVERS`]),
-/// by their files' names, in the order they load in, taken out of the image
-/// as its kernel's tree says: where the `init` is `measured` -- keeps
-/// LLVM's coverage counters ([`atomos_image::elf::measured`]) --, and none
-/// where it is not, as no `atomos-init` that ships is.
-///
-/// # Errors
-///
-/// [`Error::Missing`] for a driver the kernel does not have as a module,
-/// and one `modules.dep` names that the image does not hold.
-fn measurement_drivers(
-    rootfs: &Rootfs,
-    tree: &Tree,
-    version: &str,
-    measured: bool,
-) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    if !measured {
-        return Ok(Vec::new());
-    }
-    let under = format!("/{MODULES}{version}/");
-    crate::measured::ordered(tree)?
-        .into_iter()
-        .map(|module| {
-            let bytes = read(
-                rootfs,
-                &format!("{under}{}", module.path),
-                "driver file",
-                "modules.dep names it, and the image does not hold it: depmod ran for other files",
-            )?;
-            let name = module
-                .path
-                .rsplit('/')
-                .next()
-                .unwrap_or(&module.path)
-                .to_owned();
-            Ok((name, bytes.to_vec()))
-        })
-        .collect()
 }
 
 /// What `program`, which lies at `path`, needs to be started, out of
@@ -1411,12 +1362,11 @@ pub fn bootable(
     parts: Ingredients,
     kernel: &Kernel,
     init: &[u8],
-    rescue: Option<&[u8]>,
     booted: Booted<'_>,
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
-    let measured = !parts.measurement.is_empty();
+    let measured = parts.measured;
     let cmdline = cmdline(booted, measured);
 
     let mut archive = Initramfs::new();
@@ -1439,10 +1389,6 @@ pub fn bootable(
         };
         archive.add(&path, mode, content)?;
     }
-    // Where the init looks for a shell when `atomos.rescue` asks for one.
-    if let Some(shell) = rescue {
-        archive.add(RESCUE_SHELL, 0o755, Content::File(shell.to_vec()))?;
-    }
     for (path, bytes) in parts.modules {
         archive.add(
             &format!(
@@ -1454,7 +1400,9 @@ pub fn bootable(
         )?;
     }
     if measured {
-        measurement(&mut archive, parts.measurement, rescue.is_some())?;
+        for (path, mode, content) in measurement_laid_over() {
+            archive.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
+        }
     }
 
     let mut initrd = Vec::new();
@@ -1559,49 +1507,6 @@ pub fn signed_for(
     laid(Some(&signature))
 }
 
-/// What a measured image's initramfs carries beyond an unmeasured one's
-/// ([`crate::measured`]): the drivers of its share, `drivers`, the first
-/// program that mounts it -- a script of the rescue shell's `busybox`,
-/// which `rescued` says the initramfs carries -- and what is laid over the
-/// root for systemd's units.
-///
-/// # Errors
-///
-/// [`Error::Missing`] where the initramfs carries no `busybox`, and
-/// [`Error::Initramfs`], which the fixed paths here never meet.
-fn measurement(
-    archive: &mut Initramfs,
-    drivers: Vec<(String, Vec<u8>)>,
-    rescued: bool,
-) -> Result<(), Error> {
-    if !rescued {
-        return Err(Error::Missing {
-            what: "rescue shell",
-            path: format!("/{RESCUE_SHELL}"),
-            remedy: "a measured image's first program is a script of its busybox, and the build \
-                     could not have one",
-        });
-    }
-    let names: Vec<&str> = drivers.iter().map(|(name, _)| name.as_str()).collect();
-    let first = crate::measured::first_program(&format!("/{RESCUE_SHELL}"), &names);
-    archive.add(
-        crate::measured::INIT,
-        0o755,
-        Content::File(first.into_bytes()),
-    )?;
-    for (name, bytes) in drivers {
-        archive.add(
-            &format!("{}/{name}", crate::measured::DRIVERS_IN_THE_ARCHIVE),
-            0o644,
-            Content::File(bytes),
-        )?;
-    }
-    for (path, mode, content) in measurement_laid_over() {
-        archive.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
-    }
-    Ok(())
-}
-
 /// What a measured image lays over its root for systemd (roadmap M0.101,
 /// [`crate::measured`]), each by its path
 /// in the root, its mode and its content: the share's mount unit and its
@@ -1630,7 +1535,7 @@ fn measurement_laid_over() -> Vec<(String, u32, Content)> {
     );
     // `%` written twice: a unit's value expands specifiers, and the record's
     // name is the runtime's to expand.
-    let record = crate::measured::RECORD.replace('%', "%%");
+    let record = atomos_init::measurement::RECORD.replace('%', "%%");
     let told = |sandboxed: &str| {
         format!(
             "# Where a measured machine's programs keep their counters (atomos, roadmap \
@@ -2493,7 +2398,8 @@ fn kernel_modules(rootfs: &Rootfs, version: &str) -> Result<Tree, Error> {
 /// `modules.alias` of just them: the closure of the initramfs's roots --
 /// every module of the boot storage ([`FOR_THE_DISKS`]), every module
 /// `atomos-init` declares it loads ([`DECLARED`]) and every implementation
-/// of dm-verity's hash the kernel's modules declare (roadmap M15.87) --
+/// of dm-verity's hash the kernel's modules declare (roadmap M15.87), and
+/// for a `measured` image the drivers of its share ([`crate::measured`]) --
 /// each with what it needs and what its soft dependency loads around it,
 /// as `modprobe` would load it (decision 0061, roadmap M15.71).
 ///
@@ -2501,11 +2407,13 @@ fn kernel_modules(rootfs: &Rootfs, version: &str) -> Result<Tree, Error> {
 ///
 /// [`Error::Undriven`] for a module `atomos-init` declares that the kernel
 /// has neither as a module nor built in, and [`Error::Missing`] for a
-/// module `modules.dep` names that the image does not hold.
+/// module `modules.dep` names that the image does not hold, or a driver of
+/// the share the kernel lacks.
 fn initramfs_modules(
     rootfs: &Rootfs,
     tree: &Tree,
     version: &str,
+    measured: bool,
 ) -> Result<Vec<(String, Vec<u8>)>, Error> {
     use atomos_kernel_modules::{aliases, dependencies, soft};
 
@@ -2536,6 +2444,13 @@ fn initramfs_modules(
     // may have none, and a machine may lack the instructions of each.
     for asked in atomos_init::verity::implementations(atomos_init::verity::HASH) {
         root_modules.extend(tree.resolve(&asked).into_iter().map(Module::name));
+    }
+    if measured {
+        root_modules.extend(
+            crate::measured::ordered(tree)?
+                .into_iter()
+                .map(Module::name),
+        );
     }
     let carried = tree.restricted(&tree.carried(root_modules));
     let under = format!("/{MODULES}{version}/");
