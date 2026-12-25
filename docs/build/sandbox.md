@@ -257,11 +257,30 @@ sandbox is a boundary, not a directory (§15.5). A maintainer script runs as the
 person building or one of their subordinate ids, from the kernel's point of
 view, so anything it could reach would be theirs to lose.
 
-- **No network at all.** The programs run in a network namespace of their own
-  with nothing in it but a loopback that is down: not the mirror, not the
-  build machine, not anything the build machine can reach. What they install
-  from, the build fetches for them before they run (below), so nothing a
-  maintainer script does can reach out — or be reached.
+- **No network but its own loopback.** The programs run in a network
+  namespace of their own with nothing in it but its loopback, which the
+  sandbox brings up before they start: a program that serves and asks
+  itself -- a test suite, a build tool's own server -- reaches itself, and
+  nothing else: not the mirror, not the build machine, not anything the
+  build machine can reach. What they install from, the build fetches for
+  them before they run (below), so nothing a maintainer script does can
+  reach out — or be reached.
+- **Confined as a program action** (roadmap M15.93): each process holds at
+  most 16 GiB of data and makes no file above 16 GiB, a user of the sandbox
+  has at most 8,192 processes, and none leaves a dump -- each process's
+  and each user's bounds, not the sandbox's in total
+  ([residual R17](sandbox-security.md)); a Landlock domain lets the
+  programs read, run and write the tree and make no device in it, which
+  the kernel refuses them already but for a whiteout; a seccomp filter
+  answers the calls that reach past the sandbox -- io_uring, the kernel's
+  keyrings, `bpf`, another process's memory -- as calls the kernel does not
+  have, and a socket of a family the loopback does not need as one of a
+  family or a protocol the kernel does not have.
+  Their environment holds `TZ=UTC`, `LANG=C.UTF-8` and `LC_ALL=C.UTF-8`
+  whatever a step gives, and what a program leaves running ends with it,
+  before the next one starts, said as the finding
+  [`command-left-a-process`](../warnings/command-left-a-process.md)
+  ([the boundaries](sandbox-security.md)).
 - **Processes of its own.** The programs run in a PID namespace of their own,
   under a `/proc` mounted for it: none of the machine's processes is in it to
   be read — the build's own included, and the sandbox's first process too,

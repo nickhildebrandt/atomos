@@ -106,6 +106,17 @@ pub enum Action {
     /// never nought: no answer of a filter's makes a call seem to have
     /// succeeded that never ran (SC-12).
     Unsupported,
+    /// `SECCOMP_RET_ERRNO` with `EAFNOSUPPORT`: a socket of a family the
+    /// kernel does not have, as socket(2) answers one of a family it was
+    /// built without -- what a program asking for one handles, where it
+    /// would take `ENOSYS` from `socket` for a broken system (decision
+    /// 0139, amended 2026-12-24). Fixed and nonzero, as [`Self::Unsupported`].
+    FamilyUnsupported,
+    /// `SECCOMP_RET_ERRNO` with `EPROTONOSUPPORT`: a socket of a protocol
+    /// its family does not have, as netlink(7) answers one of a protocol
+    /// the kernel was built without. Fixed and nonzero, as
+    /// [`Self::Unsupported`].
+    ProtocolUnsupported,
 }
 
 impl Action {
@@ -116,6 +127,10 @@ impl Action {
             Self::KillProcess => libc::SECCOMP_RET_KILL_PROCESS,
             Self::Notify => libc::SECCOMP_RET_USER_NOTIF,
             Self::Unsupported => libc::SECCOMP_RET_ERRNO | libc::ENOSYS.cast_unsigned(),
+            Self::FamilyUnsupported => libc::SECCOMP_RET_ERRNO | libc::EAFNOSUPPORT.cast_unsigned(),
+            Self::ProtocolUnsupported => {
+                libc::SECCOMP_RET_ERRNO | libc::EPROTONOSUPPORT.cast_unsigned()
+            }
         }
     }
 }
@@ -140,11 +155,14 @@ const FIRST_ARGUMENT_OFFSET: u32 = 16;
 /// `offsetof(struct seccomp_data, args[1])`: the second argument, eight
 /// bytes on.
 const SECOND_ARGUMENT_OFFSET: u32 = FIRST_ARGUMENT_OFFSET + 8;
+/// `offsetof(struct seccomp_data, args[2])`: the third argument, sixteen
+/// bytes on.
+const THIRD_ARGUMENT_OFFSET: u32 = FIRST_ARGUMENT_OFFSET + 16;
 
 /// One instruction of a filter, `struct sock_filter`: only the kinds a
 /// filter of atomos's is made of (SC-12) -- loads of the call's number, its
-/// architecture, its first argument and the low half of its second, a mask
-/// of what was loaded, jumps on constants, and returns.
+/// architecture, its first argument and the low halves of its second and
+/// third, a mask of what was loaded, jumps on constants, and returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Instruction {
     code: u16,
@@ -184,6 +202,15 @@ impl Instruction {
     #[must_use]
     pub const fn load_second_argument_low() -> Self {
         Self::of(LOAD_WORD, SECOND_ARGUMENT_OFFSET, 0, 0)
+    }
+
+    /// The low 32 bits of the call's third argument, loaded: all of it the
+    /// kernel reads where the argument is an `int`, as `socket`'s protocol
+    /// is -- which of netlink's families a socket speaks (the program
+    /// actions' filter, decision 0139's amendment of 2026-12-24).
+    #[must_use]
+    pub const fn load_third_argument_low() -> Self {
+        Self::of(LOAD_WORD, THIRD_ARGUMENT_OFFSET, 0, 0)
     }
 
     /// What was loaded, its bits outside `mask` cleared.
@@ -423,6 +450,7 @@ mod tests {
             (Instruction::load_first_argument_low(), arguments),
             (Instruction::load_first_argument_high(), arguments + 4),
             (Instruction::load_second_argument_low(), arguments + 8),
+            (Instruction::load_third_argument_low(), arguments + 16),
         ] {
             assert_eq!(
                 u32::from(load.raw().code),
@@ -551,6 +579,87 @@ mod tests {
         .join()
         .expect("the thread ended");
         assert_eq!(answers, (Err(Errno::NOSYS), Ok(())));
+    }
+
+    /// Verifies: SC-12 (the load of the third argument, decision 0139's
+    /// amendment of 2026-12-24). Technique: partition -- netlink's route
+    /// family, and another (the kernel's events). Oracle: socket(2), whose
+    /// third argument is the protocol.
+    #[test]
+    fn a_call_is_told_by_the_low_half_of_its_third_argument() {
+        let socket: SystemCall = "socket".parse().expect("known");
+        let route = u32::try_from(libc::NETLINK_ROUTE).expect("positive");
+        let filter = [
+            Instruction::load_system_call(),
+            Instruction::jump_if_equal(socket.number(), 0, 3),
+            Instruction::load_third_argument_low(),
+            Instruction::jump_if_equal(route, 1, 0),
+            Instruction::give(Action::Unsupported),
+            Instruction::give(Action::Allow),
+        ];
+        let answers = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            seccomp_set_mode_filter(&filter).expect("installed");
+            let opened = |protocol| {
+                crate::net::netlink::socket(protocol, crate::net::Waiting::Returns).map(drop)
+            };
+            (
+                opened(crate::net::netlink::ROUTE),
+                opened(crate::net::netlink::KOBJECT_UEVENT),
+            )
+        })
+        .join()
+        .expect("the thread ended");
+        assert_eq!(answers, (Ok(()), Err(Errno::NOSYS)));
+    }
+
+    /// Verifies: SC-12 (the answers of a socket refused, decision 0139's
+    /// amendment of 2026-12-24). Technique: partition -- a family refused,
+    /// a netlink protocol refused, and one let run. Oracle: socket(2) and
+    /// netlink(7): `EAFNOSUPPORT` for a family the kernel lacks,
+    /// `EPROTONOSUPPORT` for a protocol it lacks.
+    #[test]
+    fn a_socket_refused_is_answered_as_a_family_or_a_protocol_the_kernel_lacks() {
+        use crate::net::{AddressFamily, SocketType, netlink};
+
+        let socket: SystemCall = "socket".parse().expect("known");
+        let raw = |value: i32| u32::try_from(value).expect("positive");
+        let filter = [
+            Instruction::load_system_call(),
+            Instruction::jump_if_equal(socket.number(), 0, 7),
+            Instruction::load_first_argument_low(),
+            Instruction::jump_if_equal(raw(libc::AF_NETLINK), 0, 3),
+            Instruction::load_third_argument_low(),
+            Instruction::jump_if_equal(raw(libc::NETLINK_ROUTE), 3, 0),
+            Instruction::give(Action::ProtocolUnsupported),
+            Instruction::jump_if_equal(raw(libc::AF_UNIX), 1, 0),
+            Instruction::give(Action::FamilyUnsupported),
+            Instruction::give(Action::Allow),
+        ];
+        let answers = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            seccomp_set_mode_filter(&filter).expect("installed");
+            let of = |family, kind| crate::net::socket(family, kind, None).map(drop);
+            let netlink =
+                |protocol| netlink::socket(protocol, crate::net::Waiting::Returns).map(drop);
+            [
+                of(AddressFamily::UNIX, SocketType::DGRAM),
+                of(AddressFamily::ALG, SocketType::SEQPACKET),
+                netlink(netlink::ROUTE),
+                netlink(netlink::KOBJECT_UEVENT),
+            ]
+        })
+        .join()
+        .expect("the thread ended");
+        assert_eq!(
+            answers,
+            [
+                Ok(()),
+                Err(Errno::from_raw_os_error(libc::EAFNOSUPPORT)),
+                Ok(()),
+                Err(Errno::from_raw_os_error(libc::EPROTONOSUPPORT)),
+            ]
+        );
     }
 
     #[test]
