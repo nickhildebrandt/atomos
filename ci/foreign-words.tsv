@@ -38,6 +38,7 @@ authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
 qemu_img	the program qemu-img
 systemd_analyze	the program systemd-analyze
 crates/atomos-modules/tests/apt.rs:err	std's Result::err, passed as a function
+crates/atomos-engine/src/audit.rs:is_err	std's Result::is_err, passed as a function
 crates/atomos-jinja/src/defaults.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name; the function is registered under it
 crates/atomos-jinja/src/defaults.rs:center	Jinja2's filter center, which a template writes by that name; the function is registered under it
 crates/atomos-jinja/src/filters.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name
