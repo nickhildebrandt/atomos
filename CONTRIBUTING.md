@@ -1586,6 +1586,7 @@ can test.
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
 | `atomos-statement` | The one statement form of every atomos ledger (IR-15, decision 0349): canonical bytes under a namespace per kind, the signature list of the update manifest's form, a statement named by its SHA-512, and the one reader and verifier of each |
 | `atomos-project-ledger` | The project ledger (Q-491, decision 0349): the project's acts as entries of a log of the one engine, a closed catalogue of kinds, verification at a position as a pure function of the ledger, the administrators' rights folded from it, and a replica that refuses a rollback and a fork |
+| `atomos-project-store` | The project store's objects (Q-491, decision 0375): blobs and trees named by the SHA-512 of their bytes under their kind's domain and kept once, a tree's one encoding and reader, the snapshot of exactly what the build reads, and checkout that overwrites nothing a person changed |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
@@ -1819,6 +1820,30 @@ inherited from the workspace, each by the crate it is:
   nothing from the build side, so that the command line, the Management
   Server and a device verify a project's acts by one function (decision
   0349).
+- `atomos-statement` depends on `atomos-cryptography`, whose SHA-512
+  names a statement, on `atomos-vault`, whose reader of keys and signatures
+  reads and checks its signature list -- the update manifest's and the
+  brake's approval's -- and on nothing from the build side: every ledger's
+  executor, on the target or beside it, reads and verifies statements with
+  it (decision 0349).
+- `atomos-project-ledger` depends on `atomos-statement`, whose form every
+  entry is, on `atomos-ledger`, whose log keeps the entries, on
+  `atomos-vault`, whose catalogue of rights and keys' days its verification
+  reads, and on `atomos-brake`, whose one rule of four eyes it asks; it does
+  nothing from the build side, so that the command line, the Management
+  Server and a device verify a project's acts by one function (decision
+  0349).
+- `atomos-project-store` depends on `atomos-ledger`, whose store of
+  write-once keys keeps its objects, on `atomos-statement`, whose digest
+  names a tree as it names every body a statement points at, and on
+  `atomos-modulekit`, whose reader of sources is the build's: a version is
+  taken by the reader the build copies its sources with, so that the two
+  cannot disagree about what a source is. It depends on `atomos-config`,
+  whose `links` follows a link as the kernel does, the rule the check
+  step holds a copied link to as well, and on `atomos-syscall-process`,
+  whose `replacement` is the one way a file is replaced. It is of the
+  build side: a version is taken and written out where a project is built
+  (decision 0375).
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
