@@ -43,7 +43,8 @@ use atomos_testkit::qemu::{Machine, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    beside_its_own, every_claim_it_makes_about_itself, pool_disks, pool_listed, tail,
+    beside_its_own, every_answer_the_summary_counts, every_claim_it_makes_about_itself, pool_disks,
+    pool_listed, reported_at, tail,
 };
 use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
 use super::kept::{said_times, vault_secret, with_ssh_forwarded};
@@ -87,13 +88,14 @@ pub(crate) const MEASURED: &str = "MEASURED 0203";
 /// written into, where it is set ([`recordings`]).
 const RECORDINGS: &str = "ATOMOS_ZPOOL_RECORDINGS";
 
-/// What a start said, and what it left to read: the console, and what root
-/// read on the machine.
+/// What a start said, and what it left to read: the console, what its
+/// daemon answered on its own line, and what root read on the machine.
 struct Start {
     machine: Machine,
     port: u16,
     root: PathBuf,
     said: String,
+    answered: String,
     workspace: PathBuf,
 }
 
@@ -172,7 +174,8 @@ fn started(
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let said = plain(&machine.said());
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     let start = Start {
@@ -180,9 +183,14 @@ fn started(
         port,
         root,
         said,
+        answered,
         workspace,
     };
     start.kept("the console, to the daemon's first summary", &start.said);
+    start.kept(
+        "the daemon's answers, to its first summary",
+        &start.answered,
+    );
     start
 }
 
@@ -222,7 +230,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         "the pool was not created on its two disks:\n{}",
         tail(&whole.said)
     );
-    every_claim_it_makes_about_itself(&whole.said, &[], 20);
+    every_claim_it_makes_about_itself(&whole.answered, &[], 20);
     let mut recorded = vec![(
         "zpool-import.txt",
         whole.read("zpool import of pools on files", LISTINGS),
@@ -233,13 +241,14 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     let mut absent = started(machine, &members[..1], "absent", &absent_ids);
     absent.evidence("started without its second disk");
     recorded.push(("zpool-status-x-degraded.txt", degraded(&absent)));
-    every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
+    every_claim_it_makes_about_itself(&absent.answered, ABSENT, 20);
     off(&mut absent);
 
     let mut back = started(machine, &members, "back", &[]);
     recorded.push(("zpool-status-x-healthy.txt", healed(&back)));
     let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
     back.kept("every claim asked again once it was resilvered", &healthy);
+    every_answer_the_summary_counts(&healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
     let filled = back.machine.filled(Timeout::Scenario.duration());
@@ -256,6 +265,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     filled_through_its_own(&mut back);
     let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
     back.kept("every claim asked again after it was emptied", &again);
+    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
 
@@ -423,14 +433,14 @@ fn degraded(start: &Start) -> String {
 fn because_of_the_absent_member(start: &Start) {
     let failed = |id: &str| -> &str {
         start
-            .said
+            .answered
             .lines()
             .find_map(|line| {
-                line.split_once("TESTD failed ")
-                    .and_then(|(_, after)| after.strip_prefix(id))
+                line.strip_prefix("TESTD failed ")
+                    .and_then(|after| after.strip_prefix(id))
                     .filter(|rest| rest.starts_with(' '))
             })
-            .unwrap_or_else(|| panic!("the daemon did not fail {id}:\n{}", tail(&start.said)))
+            .unwrap_or_else(|| panic!("the daemon did not fail {id}:\n{}", tail(&start.answered)))
     };
     let disks = failed(&format!("storage:disks/{POOL}"));
     assert!(
@@ -572,10 +582,10 @@ fn healed(start: &Start) -> String {
         );
         assert!(
             start
-                .said
+                .answered
                 .contains(&format!("TESTD failed storage:device_errors/{POOL} ")),
             "the daemon did not find the health check red:\n{}",
-            tail(&start.said)
+            tail(&start.answered)
         );
         format!("zpool clear {POOL}; systemctl reset-failed atomos-device-errors-{POOL}.service; ")
     } else {
