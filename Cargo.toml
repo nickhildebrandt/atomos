@@ -271,6 +271,7 @@ members = [
     "crates/atomos-kubernetes",
     "crates/atomos-oscal",
     "crates/atomos-compliance",
+    "crates/atomos-rollout",
     "crates/atomos-test-harness",
     "crates/atomos-tree-digest",
     "crates/atomos-json",
