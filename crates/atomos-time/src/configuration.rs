@@ -277,6 +277,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-176. Technique: partition. Oracle: relation.
     #[test]
     fn a_written_file_reads_back_as_itself() {
         let configuration = Configuration {
@@ -308,6 +309,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-176, REQ-TIME-182, REQ-TIME-183. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn what_is_no_configuration_is_refused_with_its_cause() {
         for (text, said) in [
@@ -347,6 +349,70 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-66. Technique: partition. Oracle: specification.
+    ///
+    /// Partition of what a file could say of how a server is asked: a
+    /// switch for the whole service (`nts`, `authentication`, `protocol`,
+    /// `plain`), and one for a single server (`nts`, `protocol`, `port`,
+    /// `key`), each written to turn NTS off -- every one refused as no field
+    /// the service reads; and the fields there are, every one of them read,
+    /// none of them saying how a server is asked: a list of servers by
+    /// name, whether each is nearby, the hypervisor, the image's date. The
+    /// destructuring names every field, so that a field added to either
+    /// type fails to build until this test says what it is.
+    #[test]
+    fn no_field_of_the_file_turns_nts_off() {
+        let server = "servers:\n  - name: ptbtime1.ptb.de\n";
+        for (text, field) in [
+            ("nts: false\nepoch: 1\n".to_owned(), "nts"),
+            (
+                "authentication: none\nepoch: 1\n".to_owned(),
+                "authentication",
+            ),
+            ("protocol: ntp\nepoch: 1\n".to_owned(), "protocol"),
+            ("plain: true\nepoch: 1\n".to_owned(), "plain"),
+            (
+                format!("{server}    nts: false\nepoch: 1\n"),
+                "a server's nts",
+            ),
+            (
+                format!("{server}    protocol: ntp\nepoch: 1\n"),
+                "a server's protocol",
+            ),
+            (
+                format!("{server}    port: 123\nepoch: 1\n"),
+                "a server's port",
+            ),
+            (
+                format!("{server}    key: 0123456789abcdef\nepoch: 1\n"),
+                "a server's key",
+            ),
+        ] {
+            let error = Configuration::read(&text).expect_err(field);
+            assert!(
+                matches!(error, Error::Unread(_)),
+                "{field}: {}",
+                atomos_error::said(&error)
+            );
+        }
+        let Configuration {
+            servers,
+            hypervisor,
+            epoch,
+        } = Configuration::read(&format!(
+            "{server}    nearby: true\nhypervisor: kvm\nepoch: 1\n"
+        ))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let [Server { name, nearby }] = servers.as_slice() else {
+            panic!("one server: {servers:?}");
+        };
+        assert_eq!(
+            (name.as_str(), *nearby, hypervisor, epoch),
+            ("ptbtime1.ptb.de", true, Some(Hypervisor::Kvm), 1)
+        );
+    }
+
+    /// Verifies: REQ-TIME-177, REQ-TIME-183. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_name_too_long_or_with_a_wrong_letter_is_no_server() {
         let long = format!("{}.example", "a".repeat(64));
@@ -366,6 +432,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-34, REQ-TIME-35, REQ-TIME-36. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn two_servers_of_one_operator_are_one_vote() {
         let of = |names: &[&str]| Configuration {
@@ -411,6 +478,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-35, REQ-TIME-184. Technique: partition. Oracle: specification.
     #[test]
     fn an_operator_is_the_registrable_domain_a_server_is_named_in() {
         let list = suffixes();
@@ -447,6 +515,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-176. Technique: property. Oracle: relation.
         #[test]
         fn any_written_server_list_reads_back(
             labels in proptest::collection::vec("[a-z][a-z0-9]{0,8}\\.[a-z]{2,6}", 0..6),

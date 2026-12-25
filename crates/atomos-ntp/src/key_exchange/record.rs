@@ -142,6 +142,7 @@ mod tests {
     use super::Record;
     use crate::key_exchange::Error;
 
+    /// Verifies: REQ-TIME-133. Technique: partition. Oracle: relation.
     #[test]
     fn every_record_reads_back_as_it_was_written() {
         for record in [
@@ -169,12 +170,14 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-133. Technique: partition. Oracle: specification.
     #[test]
     fn a_record_not_all_there_reads_as_none() {
         assert_eq!(Record::read(&[0x80]).expect("partial"), None);
         assert_eq!(Record::read(&[0x00, 5, 0, 4, 1]).expect("partial"), None);
     }
 
+    /// Verifies: REQ-TIME-133, REQ-TIME-51. Technique: syntax. Oracle: specification.
     #[test]
     fn bodies_of_the_wrong_shape_are_refused() {
         for (bytes, record_type) in [
@@ -198,6 +201,7 @@ mod tests {
         bytes
     }
 
+    /// Verifies: REQ-TIME-51, REQ-TIME-177. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_server_is_taken_only_by_a_host_name_or_an_ip_address() {
         // Checked where it is read: what a key exchange names its NTP

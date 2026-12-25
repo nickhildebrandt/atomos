@@ -72,6 +72,7 @@ impl CookieStash {
 mod tests {
     use super::{COOKIES, CookieStash};
 
+    /// Verifies: REQ-TIME-147. Technique: state-transition. Oracle: specification.
     #[test]
     fn cookies_come_out_oldest_first_and_once() {
         let mut stash = CookieStash::default();
@@ -84,6 +85,7 @@ mod tests {
         assert_eq!(stash.get(), None);
     }
 
+    /// Verifies: REQ-TIME-147, REQ-TIME-212. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_full_stash_keeps_the_newest() {
         let mut stash = CookieStash::default();

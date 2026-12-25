@@ -818,6 +818,7 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-TIME-160. Technique: partition. Oracle: relation.
     #[test]
     fn every_request_reads_back_from_its_bytes() {
         for request in [
@@ -863,9 +864,24 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-160. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn bytes_that_are_no_message_are_refused_by_what_is_wrong() {
+        // A message of 24 bytes at three lengths, for each way: a byte
+        // short, whole (read, here a request and a reply of their own kind),
+        // a byte over.
         assert_eq!(Request::read(&[0; 23]), Err(Malformed::Length(23)));
+        assert_eq!(
+            Request::read(&Request::Release.written()),
+            Ok(Request::Release)
+        );
+        assert_eq!(Request::read(&[0; 25]), Err(Malformed::Length(25)));
+        assert_eq!(Reply::read(&[0; 23]), Err(Malformed::Length(23)));
+        let applied = Reply::Applied(Moment {
+            seconds: 1,
+            nanoseconds: 0,
+        });
+        assert_eq!(Reply::read(&applied.written()), Ok(applied));
         assert_eq!(Reply::read(&[0; 25]), Err(Malformed::Length(25)));
         let mut wrong = Request::Release.written();
         wrong[0] = 9;
@@ -933,6 +949,7 @@ mod tests {
         assert_eq!(Reply::read(&second), Err(Malformed::Padding));
     }
 
+    /// Verifies: REQ-TIME-27. Technique: boundary. Oracle: specification.
     #[test]
     fn a_step_to_before_the_image_s_date_is_refused() {
         let mut steerer = steerer();
@@ -953,6 +970,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-28, REQ-TIME-73. Technique: boundary. Oracle: specification.
     #[test]
     fn the_first_step_is_taken_whole_however_small() {
         // Decision 0207, amended 2026-12-24: the step that sets the clock
@@ -974,6 +992,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-28. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_clock_is_stepped_once_a_boot_and_slewed_after() {
         // The first step since the boot sets the clock -- a dead battery's
@@ -1028,6 +1047,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-29, REQ-TIME-187. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_frequency_beyond_the_kernel_s_bound_is_refused() {
         let mut steerer = steerer();
@@ -1044,6 +1064,7 @@ mod tests {
         assert!((steerer.kernel().frequency + MOST_FREQUENCY).abs() < f64::EPSILON);
     }
 
+    /// Verifies: REQ-TIME-29, REQ-TIME-189. Technique: partition. Oracle: specification.
     #[test]
     fn errors_states_and_the_release_reach_the_kernel() {
         let mut steerer = steerer();
@@ -1082,6 +1103,7 @@ mod tests {
         assert!(steerer.kernel().released);
     }
 
+    /// Verifies: REQ-TIME-161. Technique: fault-injection. Oracle: specification.
     #[test]
     fn what_the_kernel_refuses_is_answered_with_its_number() {
         let mut steerer = steerer();
@@ -1141,6 +1163,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-27, REQ-TIME-28, REQ-TIME-29, REQ-TIME-72, REQ-TIME-185, REQ-TIME-235. Technique: property, state-transition. Oracle: invariant.
         #[test]
         fn no_sequence_of_requests_moves_the_clock_outside_its_bounds(
             marked in proptest::bool::ANY,
@@ -1188,6 +1211,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-TIME-160. Technique: property. Oracle: relation.
         #[test]
         fn any_request_reads_back_from_the_bytes_it_is_written_as(request in request()) {
             // A frequency's NaN reads back as some NaN, not the same bits.
@@ -1196,6 +1220,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-TIME-160. Technique: property. Oracle: invariant.
         #[test]
         fn any_bytes_read_as_a_request_or_refused_without_a_panic(
             bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..30),
@@ -1213,6 +1238,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-245. Technique: partition. Oracle: specification.
     #[test]
     fn every_request_is_said_in_words() {
         let said = |request: Request| request.to_string();
@@ -1263,6 +1289,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-72. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_raise_moves_the_clock_forward_to_the_time_saved_once_and_sets_nothing() {
         // The clock behind the time saved by an hour: raised to it, by the
@@ -1308,6 +1335,7 @@ mod tests {
         assert_eq!(steerer.raised(), Some(3_600 * NANOSECONDS + 250));
     }
 
+    /// Verifies: REQ-TIME-72, REQ-TIME-185. Technique: boundary, decision-table. Oracle: specification.
     #[test]
     fn a_raise_is_refused_backward_too_small_outside_the_dates_or_once_set() {
         let raise = |seconds| Request::Raise {
@@ -1383,6 +1411,7 @@ mod tests {
         assert_eq!(refused.raised(), None);
     }
 
+    /// Verifies: REQ-TIME-27. Technique: boundary. Oracle: specification.
     #[test]
     fn the_image_s_dates_hold_a_moment_at_either_end_and_nothing_beyond() {
         let bounds = bounds();
@@ -1392,6 +1421,9 @@ mod tests {
         };
         assert_eq!(bounds.hold(at(EPOCH, 0)), Ok(()));
         assert_eq!(bounds.hold(at(HORIZON, 0)), Ok(()));
+        // The value inside either end, a nanosecond from it.
+        assert_eq!(bounds.hold(at(EPOCH, 1)), Ok(()));
+        assert_eq!(bounds.hold(at(HORIZON - 1, 999_999_999)), Ok(()));
         assert_eq!(
             bounds.hold(at(EPOCH - 1, 999_999_999)),
             Err(Refusal::BeforeTheEpoch)
@@ -1399,6 +1431,272 @@ mod tests {
         assert_eq!(bounds.hold(at(HORIZON, 1)), Err(Refusal::PastTheHorizon));
     }
 
+    /// Verifies: REQ-TIME-29. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_frequency_is_made_up_to_the_kernel_s_bound_exactly_and_refused_past_it() {
+        // Each sign's bound of 500 parts per million: the double below it
+        // and the bound itself made, the double above it refused.
+        let below = f64::from_bits(MOST_FREQUENCY.to_bits() - 1);
+        let above = f64::from_bits(MOST_FREQUENCY.to_bits() + 1);
+        for sign in [1.0, -1.0] {
+            for fraction in [below, MOST_FREQUENCY] {
+                let mut steerer = steerer();
+                assert!(
+                    matches!(
+                        steerer.answer(Request::Frequency(sign * fraction)),
+                        Reply::Applied(_)
+                    ),
+                    "{}",
+                    sign * fraction
+                );
+                assert_eq!(
+                    steerer.kernel().frequency.to_bits(),
+                    (sign * fraction).to_bits()
+                );
+            }
+            let mut steerer = steerer();
+            assert_eq!(
+                steerer.answer(Request::Frequency(sign * above)),
+                Reply::Refused(Refusal::TooFast)
+            );
+            assert!(steerer.kernel().frequency.abs() < f64::EPSILON);
+        }
+    }
+
+    /// Verifies: REQ-TIME-29. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_leap_second_is_told_from_the_last_day_s_first_second_to_its_last() {
+        // Moments of UTC worked out by hand, as seconds since 1970: the
+        // second before a month's last day, its first and its last second,
+        // and the first of the month after; and February of a leap year,
+        // 2028, whose last day is the 29th.
+        for (moment, told) in [
+            (1_798_675_199, false), // 2026-12-30 23:59:59
+            (1_798_675_200, true),  // 2026-12-31 00:00:00
+            (1_798_761_599, true),  // 2026-12-31 23:59:59
+            (1_798_761_600, false), // 2027-01-01 00:00:00
+            (1_835_352_000, false), // 2028-02-28 12:00:00
+            (1_835_395_200, true),  // 2028-02-29 00:00:00
+        ] {
+            for leap in [Leap::Insert, Leap::Delete] {
+                let mut steerer = steerer();
+                steerer.kernel.wall = moment * NANOSECONDS;
+                let reply = steerer.answer(Request::Leap(leap));
+                if told {
+                    assert!(matches!(reply, Reply::Applied(_)), "{moment}: {reply:?}");
+                    assert_eq!(steerer.kernel().leap, Some(leap));
+                } else {
+                    assert_eq!(reply, Reply::Refused(Refusal::NotTheLastDay), "{moment}");
+                    assert_eq!(steerer.kernel().leap, None);
+                }
+            }
+        }
+    }
+
+    /// Verifies: REQ-TIME-72, REQ-TIME-185. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_raise_of_a_second_is_made_and_one_a_nanosecond_short_of_it_is_not() {
+        // The clock behind the time saved by a nanosecond less than a
+        // second, by a second exactly, and by a nanosecond more.
+        let to =
+            |nanoseconds: i64| Moment::of_nanoseconds_since_1970(TODAY * NANOSECONDS + nanoseconds);
+        let mut short = steerer();
+        assert_eq!(
+            short.answer(Request::Raise {
+                to: to(SMALLEST_RAISE - 1)
+            }),
+            Reply::Refused(Refusal::TooSmall)
+        );
+        assert_eq!(short.raised(), None);
+        for by in [SMALLEST_RAISE, SMALLEST_RAISE + 1] {
+            let mut steerer = steerer();
+            assert_eq!(
+                steerer.answer(Request::Raise { to: to(by) }),
+                Reply::Applied(to(by))
+            );
+            assert_eq!(steerer.raised(), Some(by));
+            assert_eq!(steerer.kernel().wall, TODAY * NANOSECONDS + by);
+        }
+    }
+
+    /// Verifies: REQ-TIME-27. Technique: decision-table. Oracle: specification.
+    ///
+    /// Conditions of a move of a clock not set yet since the boot: B, it
+    /// lands before the image's date; H, it lands after the image's horizon;
+    /// K, the move is a step or the boot's raise (a step of the kernel's to
+    /// the time saved); S, the clock stands before the date (a dead
+    /// battery's 1970), within the dates, or past the horizon as it is
+    /// asked. Outcomes: made, landing where asked; refused `BeforeTheEpoch`
+    /// or `PastTheHorizon`, the clock unmoved.
+    ///
+    /// | row | K     | S      | B | H | outcome        |
+    /// |   1 | step  | within | F | F | made           |
+    /// |   2 | step  | within | T | F | `BeforeTheEpoch` |
+    /// |   3 | step  | within | F | T | `PastTheHorizon` |
+    /// |   4 | step  | before | F | F | made           |
+    /// |   5 | step  | before | T | F | `BeforeTheEpoch` |
+    /// |   6 | step  | past   | F | F | made           |
+    /// |   7 | step  | past   | F | T | `PastTheHorizon` |
+    /// |   8 | raise | before | F | F | made           |
+    /// |   9 | raise | before | T | F | `BeforeTheEpoch` |
+    /// |  10 | raise | within | F | F | made           |
+    /// |  11 | raise | within | F | T | `PastTheHorizon` |
+    ///
+    /// MC/DC: B decides alone by rows 1 and 2, 4 and 5 (a step forward from
+    /// 1970 that falls short of the date), 8 and 9; H by rows 1 and 3, 6 and
+    /// 7 (a step back from past the horizon that falls short of it), 10 and
+    /// 11. B and H are never both true: the date lies before the horizon.
+    /// S and K decide nothing alone -- rows 1, 4, 6, 8 and 10 are all made,
+    /// rows 2, 5 and 9 all refused alike, a step forward (5) as a step back
+    /// (2) -- as the row asks: where the move lands decides, not where the
+    /// clock stood nor which way it moved.
+    #[test]
+    fn a_move_of_the_clock_is_made_or_refused_by_where_it_lands_alone() {
+        #[derive(Debug, Clone, Copy)]
+        enum Kind {
+            Step,
+            Raise,
+        }
+        let before = 0;
+        let within = TODAY;
+        let past = HORIZON + 86_400;
+        for (row, kind, from, to, refused) in [
+            (1, Kind::Step, within, TODAY + 3_600, None),
+            (
+                2,
+                Kind::Step,
+                within,
+                EPOCH - 1,
+                Some(Refusal::BeforeTheEpoch),
+            ),
+            (
+                3,
+                Kind::Step,
+                within,
+                HORIZON + 1,
+                Some(Refusal::PastTheHorizon),
+            ),
+            (4, Kind::Step, before, TODAY, None),
+            (
+                5,
+                Kind::Step,
+                before,
+                EPOCH - 1,
+                Some(Refusal::BeforeTheEpoch),
+            ),
+            (6, Kind::Step, past, TODAY, None),
+            (
+                7,
+                Kind::Step,
+                past,
+                HORIZON + 1,
+                Some(Refusal::PastTheHorizon),
+            ),
+            (8, Kind::Raise, before, TODAY, None),
+            (
+                9,
+                Kind::Raise,
+                before,
+                EPOCH - 1,
+                Some(Refusal::BeforeTheEpoch),
+            ),
+            (10, Kind::Raise, within, TODAY + 3_600, None),
+            (
+                11,
+                Kind::Raise,
+                within,
+                HORIZON + 1,
+                Some(Refusal::PastTheHorizon),
+            ),
+        ] {
+            let mut steerer = Steerer::new(
+                Model {
+                    wall: from * NANOSECONDS,
+                    ..Model::default()
+                },
+                bounds(),
+            );
+            let request = match kind {
+                Kind::Step => Request::Step((to - from) * NANOSECONDS),
+                Kind::Raise => Request::Raise {
+                    to: Moment {
+                        seconds: to,
+                        nanoseconds: 0,
+                    },
+                },
+            };
+            let reply = steerer.answer(request);
+            match refused {
+                None => {
+                    assert_eq!(
+                        reply,
+                        Reply::Applied(Moment {
+                            seconds: to,
+                            nanoseconds: 0
+                        }),
+                        "row {row}: {kind:?}"
+                    );
+                    assert_eq!(steerer.kernel().wall, to * NANOSECONDS, "row {row}");
+                }
+                Some(refusal) => {
+                    assert_eq!(reply, Reply::Refused(refusal), "row {row}: {kind:?}");
+                    assert_eq!(steerer.kernel().wall, from * NANOSECONDS, "row {row}");
+                }
+            }
+        }
+    }
+
+    /// Any number that is no finite one: either infinity, and NaN of either
+    /// sign and any payload -- the patterns of an `f64` whose exponent's
+    /// bits are all set, its fraction's nought (an infinity) or any other
+    /// (a NaN, its lowest bit set here so that it is never nought).
+    fn no_finite_number() -> impl Strategy<Value = f64> {
+        prop_oneof![
+            Just(f64::INFINITY),
+            Just(f64::NEG_INFINITY),
+            proptest::num::u64::ANY.prop_map(|bits| f64::from_bits(bits | 0x7FF0_0000_0000_0001)),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-187. Technique: property. Oracle: specification, invariant.
+        ///
+        /// Property: a frequency correction that is no finite number -- a
+        /// NaN of either sign and any payload, or either infinity -- is
+        /// refused, whether it is the first request or follows a correction
+        /// made (any finite one within the kernel's bound), and the kernel
+        /// keeps the correction it had; read off the socket's bytes it is
+        /// the same number, bit for bit, and refused alike.
+        #[test]
+        fn a_frequency_that_is_no_finite_number_never_reaches_the_kernel(
+            fraction in no_finite_number(),
+            made in atomos_testkit::floats::within(-MOST_FREQUENCY..=MOST_FREQUENCY),
+        ) {
+            prop_assert!(!fraction.is_finite());
+            let mut first = steerer();
+            prop_assert_eq!(
+                first.answer(Request::Frequency(fraction)),
+                Reply::Refused(Refusal::TooFast)
+            );
+            prop_assert_eq!(first.kernel().frequency.to_bits(), 0.0_f64.to_bits());
+            let mut after = steerer();
+            prop_assert!(matches!(
+                after.answer(Request::Frequency(made)),
+                Reply::Applied(_)
+            ));
+            let read = Request::read(&Request::Frequency(fraction).written());
+            prop_assert!(
+                matches!(read, Ok(Request::Frequency(bits)) if bits.to_bits() == fraction.to_bits()),
+                "{read:?}"
+            );
+            let reply = read.map(|request| after.answer(request));
+            prop_assert_eq!(reply, Ok(Reply::Refused(Refusal::TooFast)));
+            prop_assert_eq!(after.kernel().frequency.to_bits(), made.to_bits());
+        }
+    }
+
+    /// Verifies: REQ-TIME-29. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_leap_second_is_told_the_kernel_on_a_month_s_last_day_alone() {
         // TODAY is 2026-12-20: neither second may be told the kernel.
@@ -1437,6 +1735,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-246. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_change_made_is_answered_as_made_though_the_clock_cannot_be_read_after_it() {
         let mut steerer = steerer();
@@ -1459,6 +1758,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-163. Technique: boundary. Oracle: specification.
     #[test]
     fn the_most_error_is_rounded_up_to_the_kernel_s_microseconds() {
         let mut steerer = steerer();
@@ -1472,6 +1772,7 @@ mod tests {
         assert_eq!(steerer.kernel().errors, (0, 1));
     }
 
+    /// Verifies: REQ-TIME-27. Technique: boundary. Oracle: specification.
     #[test]
     fn a_step_lands_no_later_than_the_image_s_horizon() {
         let mut steerer = steerer();
@@ -1490,6 +1791,7 @@ mod tests {
         assert_eq!(steerer.kernel().wall, HORIZON * NANOSECONDS);
     }
 
+    /// Verifies: REQ-TIME-28. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_clock_marked_synchronised_without_a_step_is_already_set() {
         // A machine whose clock was right at boot is slewed, never stepped,
@@ -1534,6 +1836,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-186, REQ-TIME-235. Technique: state-transition, fault-injection. Oracle: specification.
     #[test]
     fn a_steerer_started_again_reads_the_kernel_s_mark_before_its_first_request() {
         let year = 365 * 86_400 * NANOSECONDS;
@@ -1593,6 +1896,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-27, REQ-TIME-137. Technique: scenario. Oracle: specification.
     #[test]
     fn a_dead_battery_s_clock_is_stepped_from_1970_to_the_present_at_once() {
         // The clock at 1970, the image 400 days old: the first step since
