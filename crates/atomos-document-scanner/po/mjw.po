@@ -304,7 +304,7 @@ msgstr "Keyboard Shortcuts"
 
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr "Help Paklang"
+msgstr "Help"
 
 msgctxt "shortcut window"
 msgid "Main Menu"
@@ -312,7 +312,7 @@ msgstr "Main Menu"
 
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr "Ason-amung paklang"
+msgstr "Release version paklang"
 
 msgctxt "shortcut window"
 msgid "Close Window"
