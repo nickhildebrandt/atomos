@@ -22,9 +22,10 @@
 //! - its **icons**, its `data/icons/hicolor` as it is, under
 //!   `usr/share/icons/hicolor`;
 //! - its **settings schema** at [`SCHEMAS`], which GLib reads from
-//!   there by `GSETTINGS_SCHEMA_DIR`; the release's shell step
-//!   (`ci/release-flags.sh`'s `release_desktop`) compiles them beside, as
-//!   the one program the bundle needs is GLib's compiler (§3);
+//!   there by `GSETTINGS_SCHEMA_DIR`; the release's one build of its
+//!   programs (`cargo xtask release programs`, atomos-ci's
+//!   `release::programs`) compiles them beside, where it finds them in the
+//!   tree, as the one program the bundle needs is GLib's compiler (§3);
 //! - its **D-Bus activation file**, `data/<id>.service`, where the session
 //!   bus reads it.
 //!
@@ -59,11 +60,14 @@ pub(crate) enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A program of the bundle that the release has not built.
+    /// A program of the bundle that the release has not built: built by
+    /// the one entry point, with every program of the set, each with its
+    /// profile (decision 0318).
     #[error(
-        "{program} is not built at {}: build it with `cargo build --profile {profile} -p \
-         {program}`",
-        path.display()
+        "{program} is not built at {}: `{}` builds it with the programs a release ships, \
+         with its profile, {profile}",
+        path.display(),
+        atomos_programs::BUILT_BY
     )]
     Unbuilt {
         /// The program.
@@ -754,9 +758,10 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             format!(
-                "atomos-clocks is not built at {}: build it with `cargo build --profile release \
-                 -p atomos-clocks`",
-                clocks.display()
+                "atomos-clocks is not built at {}: `{}` builds it with the programs a release \
+                 ships, with its profile, release",
+                clocks.display(),
+                atomos_programs::BUILT_BY
             )
         );
         // The compositor is looked for where its unwinding profile builds
@@ -774,9 +779,10 @@ pub(crate) mod tests {
                 .expect_err("refused")
                 .to_string(),
             format!(
-                "atomos-compositor is not built at {}: build it with `cargo build --profile \
-                 release-compositor -p atomos-compositor`",
-                compositor.display()
+                "atomos-compositor is not built at {}: `{}` builds it with the programs a \
+                 release ships, with its profile, release-compositor",
+                compositor.display(),
+                atomos_programs::BUILT_BY
             )
         );
         // A program that is there and cannot be read is said as a file.
@@ -928,37 +934,6 @@ pub(crate) mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
             .expect("unlocked");
         assert!(matches!(taken, Err(Error::Removed(_))), "{taken:?}");
-    }
-
-    #[test]
-    fn the_release_s_shell_step_reads_the_table_s_programs_and_this_schema_directory() {
-        // Requirement: ci/release-flags.sh, which the effect stage and the
-        // release step build the programs by, the package check finds each
-        // in the place it names, and the schemas are compiled in, reads
-        // the one table of programs -- its derived lines, which
-        // atomos-programs' own test holds to the table -- and compiles the
-        // schemas where the build lays them. Technique: an inspection of
-        // the script (what the function prints is held to
-        // atomos_programs::desktop() by atomos-cli's released.rs, which runs
-        // it). Oracle: the table's file and SCHEMAS.
-        let flags = std::fs::read_to_string(Path::new(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../ci/release-flags.sh"
-        )))
-        .expect("the release's flags");
-        let listed = flags
-            .split("release_desktop_programs() {")
-            .nth(1)
-            .and_then(|rest| rest.split("\n}").next())
-            .expect("release_desktop_programs");
-        assert!(
-            listed.contains("crates/atomos-programs/programs.tsv"),
-            "{listed}"
-        );
-        assert!(
-            flags.contains(&format!("schemas=\"$into{SCHEMAS}\"")),
-            "release_desktop compiles the schemas in {SCHEMAS}"
-        );
     }
 
     #[test]

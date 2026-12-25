@@ -583,9 +583,8 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
             &said,
             &format!(
                 "atomos-dyndns is not in {programs}, where this atomos takes its programs from \
-                 (--programs, or beside it): a working copy builds it with `cargo build -p \
-                 atomos-dyndns --release`, and target/release/atomos-dyndns belongs into \
-                 {programs}"
+                 (--programs, or beside it): a working copy builds it with `cargo xtask \
+                 release programs`, and target/release/atomos-dyndns belongs into {programs}"
             )
         ),
         "{said}"
