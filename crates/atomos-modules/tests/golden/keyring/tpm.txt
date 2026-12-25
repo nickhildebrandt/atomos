@@ -72,6 +72,7 @@ StandardError=journal+console
 RemainAfterExit=yes
 ExecStart=/usr/bin/mkdir /efi/EFI/atomos/vault
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
@@ -126,6 +127,7 @@ StandardError=journal+console
 RemainAfterExit=yes
 ExecStart=/bin/sh -c "i=0x1a70005; listed=$$(/usr/bin/tpm2_nvreadpublic) || exit 1; case \"$$listed\" in *\"$$i:\"*) exit 0;; esac; /usr/bin/tpm2_nvdefine \"$$i\" -C o -s 8 -a 0x2040014 >/dev/null && /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" && echo \'the TPM keeps the mark that the vault is sealed in full: a seal atomos Setup staged is never opened again (decision 0258)\'"
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
@@ -186,6 +188,7 @@ RemainAfterExit=yes
 ExecStartPre=/bin/sh -c "test -e /run/atomos-init/vault-staged || exit 0; pcr=/sys/class/tpm/tpm0/pcr-sha256/12; test -r \"$$pcr\" || { echo \'PCR 12 cannot be read, and a seal atomos Setup staged opens only at a boot nothing configured from outside its image (decision 0258): the vault stays shut\' >&2; exit 1; }; value=$$(cat \"$$pcr\") || exit 1; case $$value in \'\'|*[!0]*) echo \"PCR 12 holds $$value, not noughts: this boot configured the kernel from outside its image, and a seal atomos Setup staged opens only at a boot nothing configured from outside its image (decision 0258): the vault stays shut\" >&2; exit 1 ;; esac; listed=$$(/usr/bin/tpm2_nvreadpublic) || { echo \'the TPM could not be asked for its NV indices, and a seal atomos Setup staged is opened only where it says it keeps no mark (decision 0258): the vault stays shut\' >&2; exit 1; }; case \"$$listed\" in *0x1a70005:*) echo \'the TPM keeps the mark that this machine sealed its vault in full, and a seal atomos Setup staged is never opened after that (decision 0258): the vault stays shut\' >&2; exit 1;; esac"
 ExecStart=/usr/bin/systemd-creds decrypt --name=atomos-vault --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /run/atomos-init/vault.tpm /run/atomos-vault/opened
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
@@ -252,6 +255,7 @@ ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/vault/vault.tpm
 ExecStartPost=/usr/bin/touch /run/atomos-keyring/seal/sealed-in-full
 ExecStopPost=/usr/bin/rm -f /run/atomos-keyring/seal/passphrase
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the passphrase and its sealed copy are root's, as the keyring's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
