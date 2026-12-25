@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How atomos protects each network (manual/src/concepts/how-atomos-protects-each-network.md):
+// T4, a router and a managed switch of another maker: isolation holds where
+// its ports are protected or in an isolated private VLAN, which atomos
+// learns at run time, planned (M5.74).
+
+digraph "T4: a router and a managed switch of another maker" {
+    rankdir=LR;
+    a [label="Client A", class="external"];
+    b [label="Client B", class="external"];
+    switch [label="Managed switch\nprotected ports, or a private VLAN,\nas its instructions say", class="external"];
+    router [label="Router\nits firewall decides;\na leak found at run time,\nplanned (M5.74)", class="atomos"];
+
+    a -> switch;
+    b -> switch;
+    switch -> router [label="the uplink port"];
+}

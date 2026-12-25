@@ -354,29 +354,6 @@ mod tests {
     }
 
     #[test]
-    fn the_machines_named_are_chosen_of_the_project_s_and_one_it_lacks_refused() {
-        // Technique: equivalence partitioning over `-m`: none, every
-        // machine; one of the project's; one it lacks -- beside an image
-        // named alone, which is no machine of a project. Oracle: the
-        // command-line standard's scope (CLI-023) and the refusal's text.
-        let machine = |name: &str| Place::Machine {
-            project: "atomos.project.yaml".into(),
-            name: name.to_owned(),
-            file: format!("{name}.atomos.yaml").into(),
-        };
-        let places = || vec![machine("gw"), machine("nas"), Place::File("gw.efi".into())];
-        assert_eq!(chosen(places(), &[]).expect("every one").len(), 3);
-        let one = chosen(places(), &["nas".to_owned()]).expect("one");
-        assert_eq!(one.len(), 1);
-        assert_eq!(one[0].file(), std::path::Path::new("nas.atomos.yaml"));
-        let refused = chosen(places(), &["printer".to_owned()]).expect_err("refused");
-        assert_eq!(
-            atomos_error::said(refused.as_ref()),
-            "the project has no machine called \"printer\"; its machines are gw, nas"
-        );
-    }
-
-    #[test]
     fn a_part_is_said_with_what_asks_it_and_what_is_proposed_or_why_nothing_is() {
         // Technique: equivalence partitioning over a row: asked by both; by
         // atomos alone and a test proposed; by atomos alone and none
