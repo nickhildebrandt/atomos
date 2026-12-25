@@ -2,7 +2,7 @@
 
 //! Pictures and videos: written as new files in the pictures' and the
 //! videos' folders, a picture turned by its camera's rotation and never
-//! mirrored, a video in VP9 and Opus in `WebM` with its name as its title, a
+//! mirrored, a video in VP9 and Opus in `WebM` at the steps chosen, a
 //! window closed while it records, and the captures that cannot be
 //! written.
 
@@ -17,10 +17,13 @@ use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::profile::{
-    self, Codec, Container, Encoder, Library, PictureFormat, Sound,
-};
 use atomos_desktop_testkit::harness::Test;
+use atomos_encoding::codec::SoundCodec;
+use atomos_encoding::container::Container;
+use atomos_encoding::encoder::{LIBVPX_VP9, SVT_AV1, VideoEncoder};
+use atomos_encoding::picture::PictureFormat;
+use atomos_encoding::recording::{self, Recording, Row};
+use atomos_encoding::step::{Kind, Step};
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
@@ -30,27 +33,52 @@ use super::{
     toasted, turn, until,
 };
 
-/// A picture as upstream encodes it.
-const JPEG: profile::Picture = PictureFormat::Jpeg.profile();
+/// A JPEG at a picture's recommended step.
+const JPEG: (PictureFormat, Step) = (PictureFormat::Jpeg, Step::recommended(Kind::Picture));
 
-/// VP9 by libvpx in `WebM`, the table's processor's encoder that every
-/// test machine has.
-pub(crate) const LIBVPX: Encoder = Encoder {
-    element: "vp9enc",
-    codec: Codec::Vp9,
-    library: Library::Libvpx,
+/// How far a picture's contrast may be from the frame's, as a share: what
+/// JPEG keeps of it. A frame encoded in the camera's limited range and
+/// decoded in JPEG's full range keeps 219 of 255, 0.86.
+const CONTRAST_KEPT: std::ops::RangeInclusive<f64> = 0.95..=1.05;
+
+/// VP9 by libvpx in `WebM`, the table's processor's row that every test
+/// machine has.
+pub(crate) const LIBVPX: Row = Row {
+    encoder: LIBVPX_VP9,
     container: Container::WebM,
 };
+
+/// A recording by `row` with sound in `sound` of `pipeline`'s mode at the
+/// recommended steps on `processors` processors.
+pub(crate) fn recording_of(
+    row: Row,
+    sound: SoundCodec,
+    pipeline: &atomos_camera::pipeline::Pipeline,
+    processors: u32,
+) -> Recording {
+    Recording::new(
+        row,
+        sound,
+        (
+            Step::recommended(Kind::Video),
+            Step::recommended(Kind::Sound),
+        ),
+        &pipeline.choice().frames(),
+        processors,
+    )
+}
+
+/// The extension of a video by `row`.
+pub(crate) fn extension(row: Row) -> &'static str {
+    row.format().extension()
+}
 
 /// The tests of this module.
 pub(crate) fn capture_tests() -> Vec<Test> {
     vec![
         Test::new("a_picture_is_a_new_jpeg_in_the_pictures_folder", picture),
         Test::new("a_back_camera_s_picture_is_turned_and_unmirrored", turned),
-        Test::new(
-            "a_video_is_the_machine_s_best_format_with_sound_titled_by_its_name",
-            video,
-        ),
+        Test::new("a_video_is_the_machine_s_best_format_with_sound", video),
         Test::new(
             "every_encoder_of_the_table_the_machine_has_records_a_video_a_player_reads",
             every_encoder,
@@ -231,6 +259,30 @@ pub(crate) fn distance(
     sum
 }
 
+/// The contrast of `image`: the standard deviation of its brightness, the
+/// mean of its red, green and blue, over a grid of points.
+fn contrast(image: &Image) -> f64 {
+    let brightness: Vec<f64> = (5..image.height)
+        .step_by(23)
+        .flat_map(|y| (5..image.width).step_by(23).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            image.at(x, y)[..3]
+                .iter()
+                .map(|channel| f64::from(*channel))
+                .sum::<f64>()
+                / 3.0
+        })
+        .collect();
+    let count = f64::from(u32::try_from(brightness.len()).unwrap_or(u32::MAX));
+    let mean = brightness.iter().sum::<f64>() / count;
+    (brightness
+        .iter()
+        .map(|value| (value - mean).powi(2))
+        .sum::<f64>()
+        / count)
+        .sqrt()
+}
+
 /// Takes a picture with `window` and waits until it is written: its file.
 pub(crate) fn photographed(window: &window::Window, directory: &Path) -> std::path::PathBuf {
     // The picture may be written while the action settles: its state is
@@ -276,6 +328,12 @@ fn picture() {
         unmirrored * 4 < mirrored,
         "{unmirrored} against {mirrored} mirrored"
     );
+    // Its contrast is the frame's: the encoder is fed the frame in JPEG's
+    // own full range, which a decoder reads it in; fed in the camera's
+    // limited range, black would come out grey, white light grey and the
+    // contrast a sixth less (measurement 0366).
+    let kept = contrast(&taken) / contrast(&frame);
+    assert!(CONTRAST_KEPT.contains(&kept), "{kept}");
     closed(&window);
 }
 
@@ -308,9 +366,9 @@ fn turned() {
     closed(&window);
 }
 
-/// The container, the codecs and the title of the video at `path`, and
-/// its length, as a player discovers them.
-pub(crate) fn discovered(path: &Path) -> (String, Vec<String>, Option<String>, u64) {
+/// The container and the codecs of the video at `path`, and its length,
+/// as a player discovers them.
+pub(crate) fn discovered(path: &Path) -> (String, Vec<String>, u64) {
     let discoverer = gstreamer_pbutils::Discoverer::new(gstreamer::ClockTime::from_seconds(
         Timeout::Answer.duration().as_secs(),
     ))
@@ -337,23 +395,10 @@ pub(crate) fn discovered(path: &Path) -> (String, Vec<String>, Option<String>, u
         })
         .collect();
     codecs.sort();
-    // The file's title is a tag of the container's, not of a stream's.
-    let title = information
-        .stream_info()
-        .and_then(|stream| {
-            stream
-                .downcast::<gstreamer_pbutils::DiscovererContainerInfo>()
-                .ok()
-        })
-        .and_then(|container| container.tags())
-        .and_then(|tags| {
-            tags.get::<gstreamer::tags::Title>()
-                .map(|title| title.get().to_owned())
-        });
     let length = information
         .duration()
         .map_or(0, gstreamer::ClockTime::mseconds);
-    (container, codecs, title, length)
+    (container, codecs, length)
 }
 
 /// Starts a video with `window`, in the video mode: the state the
@@ -371,7 +416,7 @@ pub(crate) fn started(window: &window::Window) {
 
 /// A video: in the format the machine's table chooses -- VP9 and Opus in
 /// `WebM` on a machine without a graphics processor's encoder -- about as
-/// long as it ran, titled by its file's name.
+/// long as it ran.
 fn video() {
     let root = scratch("video-");
     let window = opened(places(root.path()), &[FRONT]);
@@ -397,16 +442,15 @@ fn video() {
         .unwrap_or_default()
         .to_owned();
     assert!(name.starts_with("Recording from "), "{name}");
-    let (container, codecs, title, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     let (format, streams, chosen) = super::features::expected();
     assert_eq!((container, codecs), (format, streams));
     assert_eq!(
         written[0]
             .extension()
             .and_then(|extension| extension.to_str()),
-        Some(chosen.encoder.container.extension())
+        Some(extension(chosen.row))
     );
-    assert_eq!(title.as_deref(), Some(name.as_str()));
     assert!(length >= 1000, "{length} ms");
     closed(&window);
 }
@@ -433,28 +477,24 @@ pub(crate) fn draws_on(window: &window::Window) {
 /// Records about two seconds of `video` with the test microphone's sound
 /// to `path` through `window`'s pipeline: what a player reads of it, its
 /// container and codecs.
-fn recorded_as(
-    window: &window::Window,
-    path: &Path,
-    video: &profile::Video,
-) -> (String, Vec<String>) {
+fn recorded_as(window: &window::Window, path: &Path, video: &Recording) -> (String, Vec<String>) {
     let pipeline = window
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     let microphone = (TESTED.microphone)(None).unwrap_or_else(|error| panic!("{}", said(&error)));
     pipeline
         .record(path, Some(microphone), video)
-        .unwrap_or_else(|error| panic!("{}: {}", video.encoder.element, said(&error)));
+        .unwrap_or_else(|error| panic!("{}: {}", video.row.encoder.element, said(&error)));
     recorded_for(window, 2);
     pipeline.stop_recording();
     until("the video is finished", || !pipeline.is_recording());
-    let (container, codecs, _, length) = discovered(path);
+    let (container, codecs, length) = discovered(path);
     // About as long as it ran: its time begins at its first frame, not at
     // the camera's start.
     assert!(
         (1000..4000).contains(&length),
         "{}: {length} ms",
-        video.encoder.element
+        video.row.encoder.element
     );
     (container, codecs)
 }
@@ -464,18 +504,20 @@ fn container_caps(container: Container) -> &'static str {
     match container {
         Container::Mp4 => "video/quicktime",
         Container::WebM => "video/webm",
+        other => panic!("no row records in {other:?}"),
     }
 }
 
 /// The caps a player reads a sound of `sound` as.
-fn sound_caps(sound: Sound) -> &'static str {
+fn sound_caps(sound: SoundCodec) -> &'static str {
     match sound {
-        Sound::Aac => "audio/mpeg",
-        Sound::Opus => "audio/x-opus",
+        SoundCodec::Aac => "audio/mpeg",
+        SoundCodec::Opus => "audio/x-opus",
+        other => panic!("no row records sound in {other:?}"),
     }
 }
 
-/// Every encoder of the model's table whose elements the machine has
+/// Every encoder of the catalogue's table whose elements the machine has
 /// records a whole video in its container and codec, with its container's
 /// sound, at the settings the model gives it: libvpx's VP9 and SVT-AV1's
 /// AV1 on the build machines, the graphics processor's too where a VA-API
@@ -485,32 +527,30 @@ fn every_encoder() {
     let window = opened(places(root.path()), &[FRONT]);
     let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
     let mut recorded = Vec::new();
-    for encoder in profile::ENCODERS {
-        if !encoder.needs().into_iter().all(present) {
+    for row in recording::ROWS {
+        if !row.needs().into_iter().all(present) {
             continue;
         }
         let pipeline = window
             .pipeline()
             .unwrap_or_else(|| panic!("the camera shows"));
-        let sound = encoder.container.sound(present);
-        let video = profile::video(encoder, sound, pipeline.choice(), 2);
-        let path = root.path().join(format!(
-            "{}.{}",
-            encoder.element,
-            encoder.container.extension()
-        ));
+        let sound = row.sound(present(SoundCodec::Aac.encoder()));
+        let video = recording_of(row, sound, &pipeline, 2);
+        let path = root
+            .path()
+            .join(format!("{}.{}", row.encoder.element, extension(row)));
         let mut codecs = vec![
             sound_caps(sound).to_owned(),
-            encoder.codec.caps().to_owned(),
+            row.encoder.codec.caps().to_owned(),
         ];
         codecs.sort();
         assert_eq!(
             recorded_as(&window, &path, &video),
-            (container_caps(encoder.container).to_owned(), codecs),
+            (container_caps(row.container).to_owned(), codecs),
             "{}",
-            encoder.element
+            row.encoder.element
         );
-        recorded.push(encoder.element);
+        recorded.push(row.encoder.element);
     }
     // libvpx, and SVT-AV1 of the bad set, which ci/tools.tsv installs.
     for element in ["vp9enc", "svtav1enc"] {
@@ -531,19 +571,17 @@ fn mp4_with_aac() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
-    let encoder = Encoder {
-        element: "svtav1enc",
-        codec: Codec::Av1,
-        library: Library::SvtAv1,
+    let row = Row {
+        encoder: SVT_AV1,
         container: Container::Mp4,
     };
-    let sound = Container::Mp4.sound(present);
+    let sound = row.sound(present(SoundCodec::Aac.encoder()));
     assert_eq!(
         sound,
-        Sound::Aac,
+        SoundCodec::Aac,
         "FFmpeg's AAC encoder, which ci/tools.tsv installs"
     );
-    let video = profile::video(encoder, sound, pipeline.choice(), 2);
+    let video = recording_of(row, sound, &pipeline, 2);
     assert_eq!(
         recorded_as(&window, &root.path().join("video.mp4"), &video),
         (
@@ -617,13 +655,11 @@ fn mp4_cut_off() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     running(3);
-    let encoder = Encoder {
-        element: "svtav1enc",
-        codec: Codec::Av1,
-        library: Library::SvtAv1,
+    let row = Row {
+        encoder: SVT_AV1,
         container: Container::Mp4,
     };
-    let video = profile::video(encoder, Sound::Aac, pipeline.choice(), 2);
+    let video = recording_of(row, SoundCodec::Aac, &pipeline, 2);
     let path = root.path().join("video.mp4");
     pipeline
         .record(&path, None, &video)
@@ -683,7 +719,7 @@ fn closed_recording() {
     window.destroy();
     let written = files(&root.path().join("Videos"));
     assert_eq!(written.len(), 1, "{written:?}");
-    let (container, codecs, _, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     assert_eq!(container, "video/webm");
     assert_eq!(codecs.len(), 2);
     assert!(length >= 500, "{length} ms");
@@ -803,7 +839,7 @@ fn destroyed_recording() {
     until_stopped(&graph);
     let written = files(&root.path().join("Videos"));
     assert_eq!(written.len(), 1, "{written:?}");
-    let (container, codecs, _, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     assert_eq!(container, "video/webm");
     assert_eq!(codecs.len(), 2);
     assert!(length >= 500, "{length} ms");
@@ -916,7 +952,7 @@ fn unplugged_recording() {
         written.first().cloned()
     );
     assert_eq!(written.len(), 1, "{written:?}");
-    let (container, codecs, _, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     assert_eq!(container, "video/webm");
     assert_eq!(codecs.len(), 2);
     assert!(length >= 500, "{length} ms");
@@ -964,7 +1000,7 @@ fn stalled_recording() {
         window.gallery().map(|capture| capture.path),
         written.first().cloned()
     );
-    let (container, codecs, _, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     assert_eq!(container, "video/webm");
     assert_eq!(codecs.len(), 2);
     assert!(length >= 500, "{length} ms");
@@ -1079,7 +1115,7 @@ fn unanswered_microphone() {
     let pipeline = window
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
-    let video = profile::video(LIBVPX, Sound::Opus, pipeline.choice(), 1);
+    let video = recording_of(LIBVPX, SoundCodec::Opus, &pipeline, 1);
     let microphone = unanswered(None).unwrap_or_else(|error| {
         panic!(
             "pulsesrc, which ci/host-setup.sh installs: {}",
@@ -1134,11 +1170,11 @@ fn refusals() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     assert!(format!("{pipeline:?}").starts_with("Pipeline"));
-    let video = profile::video(LIBVPX, Sound::Opus, pipeline.choice(), 1);
+    let video = recording_of(LIBVPX, SoundCodec::Opus, &pipeline, 1);
     let microphone =
         || Some((TESTED.microphone)(None).unwrap_or_else(|error| panic!("{}", said(&error))));
     // A picture whose file cannot be opened is refused at once.
-    let unwritten = pipeline.photograph(root.path(), JPEG);
+    let unwritten = pipeline.photograph(root.path(), JPEG.0, JPEG.1);
     assert!(
         matches!(unwritten, Err(atomos_camera::pipeline::Error::State(_))),
         "{unwritten:?}"
@@ -1192,7 +1228,7 @@ fn refusals() {
     until("the video is finished", || window.state() == State::Viewing);
     assert_eq!(files(&root.path().join("Videos")).len(), 1);
     pipeline
-        .photograph(Path::new("/dev/full"), JPEG)
+        .photograph(Path::new("/dev/full"), JPEG.0, JPEG.1)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     toasted(&window, &translated(messages::PICTURE_FAILED));
     assert!(Path::new("/dev/full").exists());
@@ -1200,7 +1236,7 @@ fn refusals() {
     // camera.
     let cut = root.path().join("cut.jpeg");
     pipeline
-        .photograph(&cut, JPEG)
+        .photograph(&cut, JPEG.0, JPEG.1)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     closed(&window);
 }
@@ -1381,7 +1417,7 @@ fn pressed_twice() {
     match written.as_slice() {
         [] => toasted(&window, &translated(messages::VIDEO_FAILED)),
         [video] => {
-            let (container, codecs, _, _) = discovered(video);
+            let (container, codecs, _) = discovered(video);
             assert_eq!(container, "video/webm");
             assert!(codecs.contains(&"video/x-vp9".to_owned()), "{codecs:?}");
         }
@@ -1411,16 +1447,18 @@ fn unbuilt_branch() {
     let camera = window
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
-    let video = profile::Video {
-        encoder: Encoder {
-            element: "atomosnosuchencoder",
+    let video = recording_of(
+        Row {
+            encoder: VideoEncoder {
+                element: "atomosnosuchencoder",
+                ..LIBVPX_VP9
+            },
             ..LIBVPX
         },
-        sound: Sound::Opus,
-        bitrate: 1_000_000,
-        threads: 1,
-        keyframe_distance: 60,
-    };
+        SoundCodec::Opus,
+        &camera,
+        1,
+    );
     let refused = camera.record(&root.path().join("unbuilt.webm"), None, &video);
     assert!(
         matches!(refused, Err(atomos_camera::pipeline::Error::Built(_))),
@@ -1432,15 +1470,15 @@ fn unbuilt_branch() {
         .lookup_feature("av1parse")
         .unwrap_or_else(|| panic!("the bad set's av1parse, which ci/tools.tsv installs"));
     registry.remove_feature(&parser);
-    let av1 = profile::Video {
-        encoder: Encoder {
-            element: "svtav1enc",
-            codec: Codec::Av1,
-            library: Library::SvtAv1,
+    let av1 = recording_of(
+        Row {
+            encoder: SVT_AV1,
             container: Container::WebM,
         },
-        ..video
-    };
+        SoundCodec::Opus,
+        &camera,
+        1,
+    );
     let unparsed = camera.record(&root.path().join("unparsed.webm"), None, &av1);
     let added = registry.add_feature(&parser).is_ok();
     assert!(added);

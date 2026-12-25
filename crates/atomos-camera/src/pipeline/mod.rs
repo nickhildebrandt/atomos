@@ -61,9 +61,10 @@
 //!   it lies -- and VA-API's post-processor for frames under a DMA-BUF's
 //!   or VA's own caps, the graphics processor's decoder's.
 //! - **A video** is a branch added to the tee while it records, with the
-//!   microphone's sound where the person records sound, in the model's
-//!   profile: the first encoder of its one table the machine has and plays
-//!   ([`atomos_camera_model::profile::encoder`], [`plays`]) -- H.264 in MP4
+//!   microphone's sound where the person records sound, by the catalogue
+//!   of encodings' one table: the first row the machine has and plays, the
+//!   person's chosen codec first ([`atomos_encoding::recording::encoders`],
+//!   [`plays`]) -- H.264 in MP4
 //!   on the graphics processor where the project consents to patent-pool
 //!   formats, AV1 or VP9 in `WebM` on it with the consent and a card
 //!   without H.264, VP9 by libvpx on the processor without the consent or
@@ -74,9 +75,14 @@
 //!   them where they lie in system memory and turns them there; on the
 //!   processor they are brought to system memory and turned by
 //!   `videoflip` ([`captured`]). A `WebM`
-//!   muxer offsets its streams to begin at zero and carries the file's
-//!   name as its title (upstream's videos were titled "Audio", #150). It
-//!   ends by an end of stream through the branch, which the muxer finishes
+//!   muxer offsets its streams to begin at zero; no muxer is handed a tag,
+//!   since a recording's metadata is the one metadata engine's to write
+//!   (`atomos-metadata`, by the metadata engine's draft 0315, point 4:
+//!   muxers get no tags; its writing comes with the metadata apps' blocks,
+//!   the briefs 05- and 06-metadataapps; until that engine lands a
+//!   recording carries none, and upstream's "Audio" title, #150, is gone
+//!   with every title).
+//!   It ends by an end of stream through the branch, which the muxer finishes
 //!   the file on before the branch is taken away: upstream set its
 //!   pipeline to `NULL` when its window closed during a recording, and the
 //!   file could not be played (#314). The branch is playing before the tee
@@ -131,8 +137,13 @@ use std::time::{Duration, Instant};
 
 use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::path::{self as way, Drawing, Shown, Unit};
-use atomos_camera_model::profile::{self, Codec, Picture, Video};
+use atomos_camera_model::path::{self as way, Drawing, Shown};
+use atomos_encoding::codec::VideoCodec;
+use atomos_encoding::encoder::POST_PROCESSOR;
+use atomos_encoding::picture::PictureFormat;
+use atomos_encoding::recording;
+use atomos_encoding::step::Step;
+use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
@@ -241,7 +252,7 @@ pub enum Error {
     /// A video is recorded already.
     #[error("a video is recorded already")]
     Recording,
-    /// The machine has no encoder of the model's table, with the parser,
+    /// The machine has no encoder of the catalogue's table, with the parser,
     /// the muxer and the post-processor it needs: no video can be recorded.
     #[error("no encoder of video is installed")]
     NoEncoder,
@@ -868,7 +879,12 @@ impl Pipeline {
     /// # Errors
     ///
     /// Where no frame was sent yet, or the encoder cannot be built.
-    pub fn photograph(self: &Rc<Self>, path: &Path, picture: Picture) -> Result<(), Error> {
+    pub fn photograph(
+        self: &Rc<Self>,
+        path: &Path,
+        format: PictureFormat,
+        step: Step,
+    ) -> Result<(), Error> {
         let buffer = self
             .latest
             .lock()
@@ -890,18 +906,28 @@ impl Pipeline {
             .property("caps", &caps)
             .property_from_str("format", "time")
             .build()?;
-        let encoder = picture_encoder(picture)?;
+        let encoder = configured(format.encoder(), &format.settings(step))?;
         let file = gstreamer::ElementFactory::make("filesink")
             .property("location", path)
             .build()?;
         let mut chain = vec![source.clone()];
         chain.extend(captured(&caps, self.orientation, Unit::Processor)?);
+        // The frames in the form the format's encoder is to be fed: a
+        // JPEG's in its own colorimetry, which `videoconvert` does not
+        // choose by itself (measurement 0366).
+        if let Some(fed) = format.caps() {
+            chain.push(
+                gstreamer::ElementFactory::make("capsfilter")
+                    .property_from_str("caps", fed)
+                    .build()?,
+            );
+        }
         chain.extend([encoder, file]);
         still.add_many(&chain)?;
         gstreamer::Element::link_many(&chain)?;
         let written = Capture {
             path: path.to_owned(),
-            media_type: picture.media_type,
+            media_type: format.media_type(),
         };
         let watched = still.clone();
         let bus = still.bus().ok_or(Error::Malformed("picture's pipeline"))?;
@@ -942,7 +968,7 @@ impl Pipeline {
         &self,
         path: &Path,
         microphone: Option<gstreamer::Element>,
-        video: &Video,
+        video: &recording::Recording,
     ) -> Result<(), Error> {
         if self.recording.borrow().is_some() {
             return Err(Error::Recording);
@@ -956,7 +982,7 @@ impl Pipeline {
             path,
             microphone.as_ref(),
             video,
-            captured(&caps, self.orientation, video.encoder.library.unit())?,
+            captured(&caps, self.orientation, video.unit())?,
         )?;
         let pad = self
             .tee
@@ -1006,7 +1032,7 @@ impl Pipeline {
             entry: ghost,
             microphone,
             path: path.to_owned(),
-            media_type: video.container().media_type(),
+            media_type: video.row.format().media_type(),
             span,
             ending: false,
             written,
@@ -1273,7 +1299,7 @@ pub(crate) fn played(
 fn branch(
     path: &Path,
     microphone: Option<&gstreamer::Element>,
-    video: &Video,
+    video: &recording::Recording,
     captured: Vec<gstreamer::Element>,
 ) -> Result<(gstreamer::Bin, gstreamer::GhostPad, Arc<AtomicBool>), Error> {
     let bin = gstreamer::Bin::with_name("recording");
@@ -1283,31 +1309,25 @@ fn branch(
     let queue = gstreamer::ElementFactory::make("queue")
         .property_from_str("leaky", "downstream")
         .build()?;
-    let encoder = configured(video.encoder.element, &video.settings())?;
+    let encoder = configured(video.row.encoder.element, &video.settings())?;
     let parser = video
+        .row
         .encoder
         .codec
         .parser()
         .map(|parser| configured(parser, &[]))
         .transpose()?;
     let buffered = gstreamer::ElementFactory::make("queue").build()?;
-    let title = path
-        .file_stem()
-        .map_or_default(|stem| stem.to_string_lossy().into_owned());
-    let container = video.container();
-    let settings: Vec<(&'static str, String)> = container
-        .settings()
-        .iter()
-        .map(|(property, value)| (*property, (*value).to_owned()))
-        .collect();
-    let muxer = configured(container.muxer(), &settings)?;
-    let tags = muxer
-        .dynamic_cast_ref::<gstreamer::TagSetter>()
-        .ok_or(Error::Malformed("recording's muxer"))?;
-    let mut list = gstreamer::TagList::new();
-    list.make_mut()
-        .add::<gstreamer::tags::Title>(&title.as_str(), gstreamer::TagMergeMode::Replace);
-    tags.merge_tags(&list, gstreamer::TagMergeMode::Replace);
+    // The muxer writes the content alone: a recording's metadata is the
+    // one metadata engine's to write (its draft 0315, point 4; the
+    // briefs 05- and 06-metadataapps), and a muxer
+    // that never names a tag can never write a second form of one. A
+    // container without a muxer is in no row of the table, and is made by
+    // no name.
+    let muxer = configured(
+        video.container().muxer().unwrap_or_default(),
+        &video.muxer_settings(),
+    )?;
     // The file takes no part in the pipeline's preroll, as no sink added
     // to a running camera may: a branch that fails before its first frame
     // would otherwise hold the whole pipeline paused, the viewfinder and
@@ -1317,7 +1337,7 @@ fn branch(
         .property("async", false)
         .build()?;
     let holding = gstreamer::ElementFactory::make("capsfilter")
-        .property("caps", held(video.encoder.library.unit()))
+        .property("caps", held(video.unit()))
         .build()?;
     let mut frames = vec![queue.clone()];
     frames.extend(captured);
@@ -1329,7 +1349,7 @@ fn branch(
     if let Some(microphone) = microphone {
         let sound = gstreamer::ElementFactory::make("audioconvert").build()?;
         let resample = gstreamer::ElementFactory::make("audioresample").build()?;
-        let voiced = configured(video.sound.encoder(), &[])?;
+        let voiced = configured(video.sound.encoder(), &video.sound_settings())?;
         let sounded = gstreamer::ElementFactory::make("queue").build()?;
         bin.add_many([microphone, &sound, &resample, &voiced, &sounded])?;
         gstreamer::Element::link_many([microphone, &sound, &resample, &voiced, &sounded, &muxer])?;
@@ -1372,12 +1392,12 @@ fn branch(
 
 /// The caps the frames are held in on their way to a recording's encoder
 /// of `unit`: a processor's encoder is handed its format for the whole
-/// video ([`profile::PROCESSOR_FORMAT`]); the card's post-processor hands
+/// video ([`recording::PROCESSOR_FORMAT`]); the card's post-processor hands
 /// its encoder its own surfaces, held in nothing.
 fn held(unit: Unit) -> gstreamer::Caps {
     if unit == Unit::Processor {
         gstreamer::Caps::builder("video/x-raw")
-            .field("format", profile::PROCESSOR_FORMAT)
+            .field("format", recording::PROCESSOR_FORMAT)
             .build()
     } else {
         gstreamer::Caps::new_any()
@@ -1637,23 +1657,10 @@ fn codes_of(
     Ok(atomos_qr::read(&image))
 }
 
-/// The encoder of a picture as `picture` says: a JPEG's quality and
-/// transform where it has them.
-fn picture_encoder(picture: Picture) -> Result<gstreamer::Element, glib::BoolError> {
-    let builder = gstreamer::ElementFactory::make(picture.encoder);
-    if picture.transform.is_empty() {
-        return builder.build();
-    }
-    builder
-        .property("quality", i32::try_from(picture.quality).unwrap_or(100))
-        .property_from_str("idct-method", picture.transform)
-        .build()
-}
-
 /// The element `name` with `settings`, each a property's name and its
-/// value as `GStreamer` reads it from text (the model's
-/// [`Video::settings`]): one way for every encoder, whichever library it
-/// drives.
+/// value as `GStreamer` reads it from text (the catalogue's,
+/// [`atomos_encoding::recording::Recording::settings`]): one way for every
+/// encoder, whichever library it drives.
 ///
 /// # Errors
 ///
@@ -1692,7 +1699,17 @@ pub fn configured(
 /// frame.
 #[must_use]
 pub fn turns_on_card(orientation: Orientation) -> bool {
-    orientation == Orientation::default() || turns_by(profile::POST_PROCESSOR, orientation)
+    orientation == Orientation::default() || turns_by(POST_PROCESSOR, orientation)
+}
+
+/// Whether a recording may use the element `name` where the graphics
+/// processor turns a camera's frames as `turns` says ([`turns_on_card`]):
+/// `GStreamer` has it, and the card's post-processor is used only where it
+/// turns them. The Camera's recording and its preferences judge the
+/// machine by this one rule.
+#[must_use]
+pub fn recordable(name: &str, turns: bool) -> bool {
+    gstreamer::ElementFactory::find(name).is_some() && (turns || name != POST_PROCESSOR)
 }
 
 /// Whether the element `name` turns frames by `orientation`: `GStreamer`
@@ -1729,7 +1746,7 @@ fn kept_direction(name: &str, orientation: Orientation) -> Option<bool> {
 /// one that takes only the codec's streams with an alpha channel
 /// (`vp9alphadecodebin`), which a camera's video never has.
 #[must_use]
-pub fn plays(codec: Codec) -> bool {
+pub fn plays(codec: VideoCodec) -> bool {
     let caps = gstreamer::Caps::builder(codec.caps())
         .field("codec-alpha", false)
         .build();
@@ -1780,7 +1797,7 @@ pub fn captured(
         } else {
             vec![("video-direction", orientation.word().to_owned())]
         };
-        return Ok(vec![configured(profile::POST_PROCESSOR, &direction)?]);
+        return Ok(vec![configured(POST_PROCESSOR, &direction)?]);
     }
     let mut elements = Vec::new();
     if let Some(name) = downloader(caps) {
