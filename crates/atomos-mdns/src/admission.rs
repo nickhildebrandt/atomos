@@ -7,8 +7,9 @@
 //!
 //! A browse is answered by anybody on the network, and an answer names
 //! whatever addresses its sender likes. So an instance is reached only at
-//! an address of the local network ([`is_local`]): a private, shared or
-//! link-local IPv4 address, or a unique local IPv6 one. A public address,
+//! an address of the local network ([`is_local`]): one of the scopes
+//! [`atomos_ip_address::LOCAL_NETWORK`] names, private, shared or
+//! link-local, of either family. A public address,
 //! which no device of the local network has, would make a service that
 //! reaches what a browse found a way to the internet. And never at an
 //! address of this machine's own ([`is_own`]), loopback or one of its
@@ -18,26 +19,20 @@
 //!
 //! Of an instance's admitted addresses one is reached ([`reachable`]):
 //! IPv4 first, where a device has both, and never an IPv6 link-local one,
-//! which needs its interface named -- a zone an `https` or `ipps` URI
-//! cannot carry -- whatever an admission takes.
+//! which needs its interface named ([`atomos_ip_address::zoned`]) -- a
+//! zone an `https` or `ipps` URI cannot carry -- whatever an admission
+//! takes.
 
 use std::net::IpAddr;
 
+use atomos_ip_address::LOCAL_NETWORK;
+
 /// Whether `address` is one of the local network's, as a device's that a
-/// browse finds is: a private (RFC 1918), shared (RFC 6598) or link-local
-/// (RFC 3927) IPv4 address, or a unique local IPv6 address (RFC 4193).
+/// browse finds is: of a scope of [`LOCAL_NETWORK`] -- private (RFC 1918,
+/// RFC 4193), shared (RFC 6598) or link-local (RFC 3927, RFC 4291).
 #[must_use]
 pub fn is_local(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => {
-            let [first, second, ..] = address.octets();
-            address.is_private()
-                || address.is_link_local()
-                // The shared address space of carrier-grade NAT, RFC 6598.
-                || (first == 100 && (64..128).contains(&second))
-        }
-        IpAddr::V6(address) => address.is_unique_local(),
-    }
+    LOCAL_NETWORK.contains(&atomos_ip_address::scope(address))
 }
 
 /// Whether `address` is one of this machine's own, at the moment it is
@@ -63,17 +58,16 @@ pub fn admits(address: IpAddr) -> bool {
 
 /// The one of `addresses` an instance is reached at: of those `admits`
 /// takes, an IPv4 address before an IPv6 one, the lowest of each family,
-/// and never an IPv6 link-local address (`fe80::/10`), whose interface no
-/// `https` or `ipps` URI can name; none where no address is left.
+/// and never one reached only with its zone named
+/// ([`atomos_ip_address::zoned`], an IPv6 link-local address), whose
+/// interface no `https` or `ipps` URI can name; none where no address is
+/// left.
 #[must_use]
 pub fn reachable(addresses: &[IpAddr], admits: &dyn Fn(IpAddr) -> bool) -> Option<IpAddr> {
     addresses
         .iter()
         .copied()
-        .filter(|address| match address {
-            IpAddr::V4(_) => true,
-            IpAddr::V6(address) => !address.is_unicast_link_local(),
-        })
+        .filter(|address| !atomos_ip_address::zoned(*address))
         .filter(|address| admits(*address))
         .min_by_key(|address| (address.is_ipv6(), *address))
 }
@@ -95,7 +89,7 @@ mod tests {
     /// (M12.75; decision 0224's SC-14). Technique: equivalence partitions
     /// and their boundaries -- each private, shared and link-local range,
     /// and the addresses just outside the shared one. Oracle: RFC 1918,
-    /// RFC 6598, RFC 3927 and RFC 4193's ranges.
+    /// RFC 6598, RFC 3927, RFC 4193 and RFC 4291's ranges.
     #[test]
     fn the_local_network_is_its_private_shared_and_link_local_addresses() {
         for local in [
@@ -106,6 +100,7 @@ mod tests {
             "100.64.0.1",
             "100.127.255.255",
             "fd12::1",
+            "fe80::1",
         ] {
             assert!(is_local(address(local)), "{local}");
         }
@@ -113,7 +108,6 @@ mod tests {
             "8.8.8.8",
             "100.128.0.1",
             "100.63.0.1",
-            "fe80::1",
             "2001:db8::1",
             "127.0.0.1",
             "::1",

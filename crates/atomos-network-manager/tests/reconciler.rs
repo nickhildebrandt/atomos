@@ -15,6 +15,7 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, WiderRule,
 };
@@ -23,7 +24,7 @@ use atomos_network_manager::intended::{Facts, IntendedRoute, intended};
 use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, UNICAST};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
-use atomos_network_plan::{Family, Link, LinkKind, Prefix};
+use atomos_network_plan::{Link, LinkKind};
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 use common::{CARDS, Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
