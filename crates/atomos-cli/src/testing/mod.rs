@@ -31,6 +31,7 @@ mod report;
 mod requests;
 mod running;
 mod stand_in;
+mod steps;
 mod summary;
 mod switch;
 mod telling;

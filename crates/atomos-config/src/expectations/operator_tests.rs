@@ -13,15 +13,23 @@
 //! asked, like every other test, once: on the prober's line, after the
 //! machine's own daemon has answered, which is when the machine has come up
 //! (docs/boot/testd.md).
+//!
+//! A test of steps (decision 0277 §3) is a claim of kind `steps`, which the
+//! run answers, and a claim each step, `tests:<name>/<number>`: a check as
+//! the test it reads as would be claimed, an act as a claim of its own kind
+//! that the run does. None of them is asked in a round: the run asks and
+//! does them in the test's own world, one after the other.
 
+use atomos_test_world::steps::Role;
 use atomos_yaml::Spanned;
 
 use super::{
-    Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom, Origin,
-    PageFrom, PathKind, Why,
+    Action, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
+    Origin, PageFrom, PathKind, Why,
 };
 use crate::schema::Config;
 use crate::schema::firewall::parse_port;
+use crate::schema::operator_tests::steps::Act;
 use crate::schema::operator_tests::{Kind, Test};
 
 /// Why a command's test has no breaker: the operator's, which says what is
@@ -33,9 +41,90 @@ const AN_OPERATORS_COMMAND: &str = "an operator's test of a command: it says wha
 const A_LINE_SAID: &str = "a unit's lines in this boot's journal: a line written cannot be \
                            unwritten, and no test logs as another unit";
 
-/// Every test of the block, a claim each.
+/// Why a test of steps has no breaker of its own: it is broken by breaking
+/// its last check, in its own world (decision 0277 §3).
+const BROKEN_BY_ITS_LAST_CHECK: &str = "a test's steps, shown able to fail by breaking their last \
+                                        check in the test's own world, as that check's kind \
+                                        breaks it";
+
+/// Why an act has no breaker.
+const AN_ACT: &str = "an act among a test's steps, which does rather than asks";
+
+/// Why upgrading is not built yet.
+const UPGRADING: &str = "upgrading a machine or a workload is atomos Migrations' rehearsal (decision \
+                         0277 §8), built by roadmap M3.158 on M16.3";
+
+/// Every test of the block, a claim each -- and a test of steps a claim
+/// each step besides (decision 0277 §6: a step's result is a sub-result,
+/// `tests:<name>/<number>`).
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    config.tests.iter().filter_map(claimed).collect()
+    config.tests.iter().flat_map(claims).collect()
+}
+
+/// The claims of one test: its one kind's, or its steps' and theirs.
+fn claims(test: &Test) -> Vec<Expectation> {
+    let Some(steps) = &test.steps else {
+        return claimed(test).into_iter().collect();
+    };
+    let mut claims = vec![Expectation {
+        breaker: Breaker::Unbreakable(Why::Elsewhere, BROKEN_BY_ITS_LAST_CHECK),
+        id: super::operators_test(&test.name.value),
+        level: Level::Three,
+        origin: Origin::located("tests.steps", steps.defined),
+        check: Check::Steps(
+            steps
+                .value
+                .iter()
+                .map(|step| match (step.act(), step.settles()) {
+                    (Some(_), _) => Role::Act,
+                    (None, true) => Role::CheckedAct,
+                    (None, false) => Role::Check,
+                })
+                .collect(),
+        ),
+    }];
+    for (index, step) in steps.value.iter().enumerate() {
+        let check = step.check(test, index + 1);
+        claims.extend(match step.act() {
+            Some(act) => Some(acted(&check, act)),
+            None => claimed(&check).map(|claim| Expectation {
+                origin: Origin {
+                    field: claim.origin.field.replacen("tests.", "tests.steps.", 1),
+                    ..claim.origin
+                },
+                ..claim
+            }),
+        });
+    }
+    claims
+}
+
+/// The claim of an act, the step `check` reads as: done by `atomos test`,
+/// and never broken. Upgrading is not built.
+fn acted(check: &Test, act: Act<'_>) -> Expectation {
+    let written = act.written();
+    let (field, action) = match act {
+        Act::Restart(unit) => ("tests.steps.restart", Action::Restart(unit.value.clone())),
+        Act::Disturb(word) => ("tests.steps.disturb", Action::Disturb(word.value.clone())),
+        Act::Upgrade(machine) => (
+            "tests.steps.upgrade",
+            Action::Upgrade(machine.value.clone()),
+        ),
+    };
+    let check_of_it = match action {
+        Action::Upgrade(_) => Check::Unbuilt {
+            why: UPGRADING.to_owned(),
+            claim: Box::new(Check::Act(action)),
+        },
+        _ => Check::Act(action),
+    };
+    Expectation {
+        breaker: Breaker::Unbreakable(Why::Operators, AN_ACT),
+        id: super::operators_test(&check.name.value),
+        level: Level::Three,
+        origin: Origin::located(field, written.defined),
+        check: check_of_it,
+    }
 }
 
 /// A claim as a kind makes it: the field it is written under and its place,
@@ -70,26 +159,13 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         // A logged line is what such a test claims, so a failure points at
         // the unit that never logged it.
-        Kind::Command(argv) => match (&test.logged_by, &test.contains) {
-            (Some(unit), Some(contains)) => (
-                "tests.logged_by",
-                unit.defined,
-                Level::Three,
-                journal_after(
-                    &argv.value,
-                    (&unit.value, &contains.value),
-                    test.timeout_seconds(),
-                ),
-                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
-            ),
-            _ => (
-                "tests.command",
-                argv.defined,
-                Level::Three,
-                command(&argv.value, test.timeout_seconds(), not),
-                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
-            ),
-        },
+        Kind::Command(argv) => (
+            "tests.command",
+            argv.defined,
+            Level::Three,
+            command(&argv.value, test.timeout_seconds(), not),
+            Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+        ),
         Kind::File(file, contains) => {
             let contains = contains.map(|needle| needle.value.as_str());
             (
@@ -824,30 +900,6 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     ]);
     turned.extend(run);
     Check::CommandSucceeds { argv: turned }
-}
-
-/// A command, and a line of `unit`'s holding `contains` after it, asked by
-/// the test daemon (`atomos-testd journal-after`): the journal's cursor
-/// taken before the command, the command run under `timeout`, and the
-/// unit's lines after the cursor read whole until one holds it -- all of
-/// it within the test's `seconds`.
-fn journal_after(argv: &[String], (unit, contains): (&str, &str), seconds: u32) -> Check {
-    let limit = seconds.to_string();
-    let mut run = words(&[
-        super::reading::TESTD,
-        "journal-after",
-        "--unit",
-        unit,
-        "--contains",
-        contains,
-        "--within",
-        &limit,
-        "--",
-        "timeout",
-        &limit,
-    ]);
-    run.extend(argv.iter().cloned());
-    Check::CommandSucceeds { argv: run }
 }
 
 /// A script of `sh`'s, its arguments `$0` on, holding where it ends with 0
