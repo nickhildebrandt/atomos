@@ -36,7 +36,8 @@ use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
 use atomos_network_manager::model::Kind;
-use atomos_network_manager::netlink::Error;
+use atomos_network_manager::netlink::netfilter::protection;
+use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::program::{Keeper, Waiting};
 use atomos_network_manager::reconciler::Reconciler;
@@ -52,6 +53,175 @@ use serde_json::{Map, Value};
 
 /// The protocol number the kernel's own routes carry (`RTPROT_KERNEL`).
 pub(crate) const KERNEL: u8 = 2;
+
+/// Set where a test runs inside its namespace.
+const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
+
+/// Runs `inside` as root of a user and network namespace of its own: the
+/// test `name` runs itself again there.
+pub(crate) fn namespaced(name: &str, inside: fn()) {
+    if std::env::var_os(INSIDE).is_some() {
+        inside();
+        return;
+    }
+    let out = atomos_testkit::run::command("timeout")
+        .args(["90", "unshare", "--map-root-user", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
+        // An oracle test is ignored: run inside as it was outside.
+        .args([
+            "--exact",
+            name,
+            "--include-ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(INSIDE, "1")
+        .output()
+        .expect("timeout and unshare are installed");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+}
+
+/// `program` -- of the machine's own directories -- with `arguments`, which
+/// has to succeed; what it wrote.
+pub(crate) fn ran(program: &str, arguments: &[&str]) -> String {
+    let out = atomos_testkit::run::command(program)
+        .args(arguments)
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .output()
+        .unwrap_or_else(|error| panic!("{program} is installed: {}", atomos_error::said(&error)));
+    assert!(
+        out.status.success(),
+        "{program} {arguments:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// `ip` with `arguments`, which has to succeed; what it wrote.
+pub(crate) fn ip(arguments: &[&str]) -> String {
+    ran("ip", arguments)
+}
+
+/// What `ip -json` says to `arguments`.
+pub(crate) fn shown(arguments: &[&str]) -> Vec<Value> {
+    let mut asked = vec!["-json", "-details"];
+    asked.extend(arguments);
+    serde_json::from_str(&ip(&asked)).expect("ip's JSON")
+}
+
+/// A message of `nfnetlink`'s, as the batch the firewall's ruleset is loaded
+/// in frames it: its type -- the subsystem above the message --, then
+/// `struct nfgenmsg` (the family, version 0, the resource id in network
+/// byte order), then its attributes.
+#[derive(Debug, Clone)]
+struct Batched {
+    kind: u16,
+    family: u8,
+    resource: u16,
+    attributes: Vec<u8>,
+}
+
+impl atomos_netlink::NetlinkSerializable for Batched {
+    fn message_type(&self) -> u16 {
+        self.kind
+    }
+
+    fn buffer_len(&self) -> usize {
+        4 + self.attributes.len()
+    }
+
+    fn serialize(&self, buffer: &mut [u8]) {
+        buffer[0] = self.family;
+        buffer[1] = 0;
+        buffer[2..4].copy_from_slice(&self.resource.to_be_bytes());
+        buffer[4..].copy_from_slice(&self.attributes);
+    }
+}
+
+/// The firewall's policy table loaded in the test's network namespace as
+/// its ruleset declares it, empty: `table inet atomos`.
+pub(crate) fn policy_table() {
+    // NFPROTO_INET.
+    table(1, "atomos", false);
+}
+
+/// The kernel of the test's network namespace, as the service writes it:
+/// made by the proof that the firewall's policy table is loaded, which it
+/// loads first.
+pub(crate) fn guarded_kernel() -> Rtnetlink {
+    policy_table();
+    Rtnetlink::new(
+        Socket::requests().expect("route netlink"),
+        protection().expect("the policy table, just loaded"),
+        std::path::Path::new(DEVICES),
+    )
+}
+
+/// An empty table of the family numbered `family` (`NFPROTO_*`) named
+/// `named`, dormant (`NFT_TABLE_F_DORMANT`) where `dormant`, made in the
+/// test's network namespace in one batch of `nf_tables`
+/// (`NFNL_MSG_BATCH_BEGIN`, `NFT_MSG_NEWTABLE`, `NFNL_MSG_BATCH_END`), as
+/// `nft` loads a ruleset, and acknowledged. The kernel answers a batch
+/// within the send that hands it over, so nothing is waited for.
+pub(crate) fn table(family: u8, named: &str, dormant: bool) {
+    use atomos_netlink::{Heard, Requests};
+    use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE};
+    const SUBSYSTEM: u16 = 10;
+    let socket = atomos_syscall::net::netlink::socket(
+        atomos_syscall::net::netlink::NETFILTER,
+        atomos_syscall::net::Waiting::Returns,
+    )
+    .expect("an nf_tables socket");
+    let kernel = atomos_syscall::net::netlink::SocketAddrNetlink::new(0, 0);
+    let mut requests = Requests::default();
+    // NFTA_TABLE_NAME, and NFTA_TABLE_FLAGS in network byte order.
+    let mut said = atomos_netlink::attributes::Writer::new();
+    said.string(1, named);
+    if dormant {
+        said.u32_network(2, 1);
+    }
+    let batch = |kind| Batched {
+        kind,
+        family: 0,
+        resource: SUBSYSTEM,
+        attributes: Vec::new(),
+    };
+    let begin = requests.framed(batch(0x10), 0);
+    let table = requests.framed(
+        Batched {
+            kind: SUBSYSTEM << 8,
+            family,
+            resource: 0,
+            attributes: said.bytes().expect("written"),
+        },
+        NLM_F_CREATE | NLM_F_ACK,
+    );
+    let end = requests.framed(batch(0x11), 0);
+    let datagram = [begin.bytes(), table.bytes(), end.bytes()].concat();
+    atomos_syscall::net::sendto(&socket, &datagram, &kernel).expect("sent");
+    let mut answer = table.answer();
+    let mut buffer = vec![0; 4096];
+    loop {
+        let (size, _) = atomos_syscall::net::recv(
+            &socket,
+            &mut buffer,
+            atomos_syscall::net::RecvFlags::empty(),
+        )
+        .expect("the kernel's answer, queued within the send");
+        let heard = answer
+            .read(&buffer[..size], |_: atomos_netlink::nftables::NfTables| {})
+            .expect("the table made");
+        if heard == Heard::Acknowledged {
+            return;
+        }
+    }
+}
 
 /// A kernel of the tests' own.
 #[derive(Debug, Clone, Default)]
@@ -89,6 +259,7 @@ fn refused(what: &Action, errno: i32) -> Error {
     Error::Refused {
         what: what.to_string(),
         source: io::Error::from_raw_os_error(errno),
+        explanation: atomos_netlink::Explanation::default(),
     }
 }
 
@@ -130,6 +301,7 @@ impl Fake {
             up: false,
             carrier: None,
             promote_secondaries: Some(false),
+            port: None,
         });
         index
     }
@@ -574,21 +746,6 @@ pub(crate) fn call(method: &str, parameters: Value) -> Call {
 /// The call of the interface's `method` with `parameters`.
 pub(crate) fn ours(method: &str, parameters: Value) -> Call {
     call(&format!("{INTERFACE}.{method}"), parameters)
-}
-
-/// `ip` with `arguments`, which has to succeed; what it wrote.
-pub(crate) fn ip(arguments: &[&str]) -> String {
-    let out = atomos_testkit::run::command("ip")
-        .args(arguments)
-        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
-        .output()
-        .expect("ip is installed");
-    assert!(
-        out.status.success(),
-        "ip {arguments:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 /// An LLDP TLV of type `kind` holding `information`, its header as IEEE

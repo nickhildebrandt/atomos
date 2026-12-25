@@ -125,3 +125,8 @@ libpango-1.0-0
 mawk
 tzdata
 passwd
+# iw, nl80211's own command-line client: what the kernel says of its
+# simulated radios (mac80211_hwsim) -- interface types, combinations,
+# commands, extended features -- which the Network Manager's reading of
+# nl80211 is held to in a QEMU guest of the test's own (decision 0360).
+iw

@@ -350,6 +350,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         up: true,
         carrier: None,
         promote_secondaries: None,
+        port: None,
     }
 }
 

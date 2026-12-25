@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kernel's route netlink family (rtnetlink(7)), spoken synchronously:
-//! a request and its acknowledgement, a dump read to its end, and the
-//! kernel's announcements of what changed.
+//! The kernel's netlink families, spoken synchronously: route netlink
+//! (rtnetlink(7)) -- a request and its acknowledgement, a dump read to its
+//! end, and the kernel's announcements of what changed --, the generic
+//! families by the numbers their controller says ([`generic`]), and the
+//! firewall's tables read over `nf_tables` ([`netfilter`]).
 //!
 //! **The socket is atomos-syscall's; the framing and the messages are
 //! atomos-netlink's** (decision 0312), the one reading of netlink every
-//! program shares, over `netlink-packet-route`. Every system call goes
-//! through
-//! `atomos-syscall`, the one crate the owner's decision A-2 (2026-12-18)
-//! gathers atomos's system calls in (decision 0125); `netlink-sys`, which
-//! the research named, would be a second layer of system calls beside it,
-//! with `unsafe` of its own (decision 0121). What it has no call for yet --
-//! extended acknowledgements (`NETLINK_EXT_ACK`), strict dumps, membership
-//! of a multicast group above 32 -- is added there when it is needed; until
-//! then a refusal says its errno alone, a dump is filtered here, and the
-//! groups the reconciler hears are all below 32.
+//! program shares. Every system call goes through `atomos-syscall`, the
+//! one crate the owner's decision A-2 (2026-12-18) gathers atomos's system
+//! calls in (decision 0125); `netlink-sys`, which the research named, would
+//! be a second layer of system calls beside it, with `unsafe` of its own
+//! (decision 0121). Every socket asks the kernel to say why it refuses
+//! (`NETLINK_EXT_ACK`) and to check a dump's request whole
+//! (`NETLINK_GET_STRICT_CHK`), and a group of any number is joined by it
+//! (`NETLINK_ADD_MEMBERSHIP`; decision 0360).
 //!
 //! **Level-triggered.** An announcement is a reason to look again, never a
 //! change to apply: the reconciler reads the kernel whole after each burst
@@ -24,11 +24,13 @@
 //! (research section 4.7).
 //!
 //! **A look is whole or none.** A message of a dump that cannot be read --
-//! an object of a kind or with an attribute `netlink-packet-route` does not
+//! an object of a kind or with an attribute its family's reader does not
 //! know -- refuses the whole dump ([`Error::Undecodable`], decision 0121):
 //! an object passed over would read as not there, a card as absent, a link
 //! as one to make again.
 
+pub mod generic;
+pub mod netfilter;
 mod request;
 
 use std::collections::BTreeSet;
@@ -38,10 +40,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_netlink::route::{KernelKind, Observed};
-use atomos_netlink::{Answer, Heard, Interrupted, Requests};
+use atomos_netlink::{
+    Announcement, Answer, Explanation, Heard, Interrupted, NetlinkDeserializable,
+    NetlinkSerializable, Overrun, Requests,
+};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::net::netlink::SocketAddrNetlink;
-use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_syscall::net::netlink::{SocketAddrNetlink, Switch};
+use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP, NetlinkBuffer, NetlinkMessage, NetlinkPayload};
@@ -52,30 +57,45 @@ use netlink_packet_route::route::RouteMessage;
 use netlink_packet_route::rule::RuleMessage;
 
 use crate::kernel::{Action, Kernel};
+use crate::netlink::netfilter::Protected;
 
 /// Why the kernel could not be read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The socket could not be made, written or read.
-    #[error("the route netlink socket failed")]
+    #[error("the netlink socket failed")]
     Socket(#[source] io::Error),
     /// The kernel refused a request.
-    #[error("the kernel refused {what}")]
+    #[error("the kernel refused {what}{explanation}")]
     Refused {
         /// The request, in words.
         what: String,
         /// The errno it answered with.
         #[source]
         source: io::Error,
+        /// What the kernel said beside it.
+        explanation: Explanation,
     },
-    /// An answer that is no netlink message, or one of the route family
-    /// that cannot be read. The decoder's error is not kept: its message
-    /// may quote the bytes it was handed (§6).
-    #[error("the kernel's answer cannot be read as route netlink messages")]
+    /// An answer that is no netlink message, or one of its family that
+    /// cannot be read. The decoder's error is not kept: its message may
+    /// quote the bytes it was handed (§6).
+    #[error("the kernel's answer cannot be read as netlink messages of its family")]
     Undecodable,
     /// A dump the kernel changed while it was read, again and again.
     #[error(transparent)]
     Interrupted(#[from] Interrupted),
+    /// A request with a value longer than a netlink attribute can say: a
+    /// name or a list of the caller's.
+    #[error(transparent)]
+    Overlong(#[from] atomos_netlink::attributes::Overlong),
+    /// A multicast group its generic family's controller does not say.
+    #[error("the generic family {family} has no group {group}")]
+    NoGroup {
+        /// The family, by its name.
+        family: String,
+        /// The group, by its name.
+        group: String,
+    },
 }
 
 impl Error {
@@ -101,9 +121,10 @@ fn failed(error: Errno) -> Error {
 fn unanswered(error: atomos_netlink::Error, what: &str) -> Error {
     match error {
         atomos_netlink::Error::Undecodable => Error::Undecodable,
-        atomos_netlink::Error::Refused(source) => Error::Refused {
+        atomos_netlink::Error::Refused { errno, explanation } => Error::Refused {
             what: what.to_owned(),
-            source,
+            source: errno,
+            explanation,
         },
     }
 }
@@ -153,7 +174,7 @@ const fn group(number: u32) -> u32 {
 /// larger all the same.
 const DATAGRAM: usize = 32 * 1024;
 
-/// A route netlink socket.
+/// A netlink socket of one protocol.
 #[derive(Debug)]
 pub struct Socket {
     fd: OwnedFd,
@@ -165,33 +186,70 @@ pub struct Socket {
 }
 
 impl Socket {
-    /// A socket for requests and dumps, of no multicast group.
+    /// A route netlink socket for requests and dumps, of no multicast
+    /// group.
     ///
     /// # Errors
     ///
     /// [`Error::Socket`].
     pub fn requests() -> Result<Self, Error> {
-        Self::bound(0, Waiting::Blocks)
+        Self::of(atomos_syscall::net::netlink::ROUTE)
     }
 
-    /// A socket that hears the kernel's announcements of `groups`, and does
-    /// not wait when none is there.
+    /// A socket of `protocol` for requests and dumps, of no multicast
+    /// group.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`].
+    pub fn of(protocol: Protocol) -> Result<Self, Error> {
+        Self::bound(protocol, 0, Waiting::Blocks)
+    }
+
+    /// A route netlink socket that hears the kernel's announcements of
+    /// `groups`, and does not wait when none is there.
     ///
     /// # Errors
     ///
     /// [`Error::Socket`].
     pub fn announcements(groups: u32) -> Result<Self, Error> {
-        let socket = Self::bound(groups, Waiting::Returns)?;
-        // As much as the kernel lets an unprivileged socket have; a burst
-        // larger still is an overrun, which costs a look and nothing else.
-        atomos_syscall::net::sockopt::set_socket_recv_buffer_size(&socket.fd, 4 * 1024 * 1024)
-            .map_err(failed)?;
-        Ok(socket)
+        let socket = Self::bound(
+            atomos_syscall::net::netlink::ROUTE,
+            groups,
+            Waiting::Returns,
+        )?;
+        socket.enlarged()
     }
 
-    fn bound(groups: u32, waiting: Waiting) -> Result<Self, Error> {
-        let fd = atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, waiting)
+    /// A socket of `protocol` that hears the kernel's announcements of the
+    /// multicast group numbered `group` -- of any number, above 32 too
+    /// (`NETLINK_ADD_MEMBERSHIP`) -- and does not wait when none is there.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`], and where the kernel refuses the membership.
+    pub fn member(protocol: Protocol, group: u32) -> Result<Self, Error> {
+        let socket = Self::bound(protocol, 0, Waiting::Returns)?;
+        atomos_syscall::net::netlink::add_membership(&socket.fd, group).map_err(failed)?;
+        socket.enlarged()
+    }
+
+    /// As much as the kernel lets an unprivileged socket have; a burst
+    /// larger still is an overrun, which costs a look and nothing else.
+    fn enlarged(self) -> Result<Self, Error> {
+        atomos_syscall::net::sockopt::set_socket_recv_buffer_size(&self.fd, 4 * 1024 * 1024)
             .map_err(failed)?;
+        Ok(self)
+    }
+
+    fn bound(protocol: Protocol, groups: u32, waiting: Waiting) -> Result<Self, Error> {
+        let fd = atomos_syscall::net::netlink::socket(protocol, waiting).map_err(failed)?;
+        // The kernel's words and the refused attribute with every refusal,
+        // and a dump's request checked whole: a filter the family does not
+        // know is refused, never passed over.
+        for switch in [Switch::ExtendedAcknowledgement, Switch::StrictCheck] {
+            atomos_syscall::net::netlink::set_switch(&fd, switch, true).map_err(failed)?;
+        }
         atomos_syscall::net::bind(&fd, &SocketAddrNetlink::new(0, groups)).map_err(failed)?;
         Ok(Self {
             fd,
@@ -210,20 +268,15 @@ impl Socket {
     ///
     /// [`Error::Socket`], but for an overrun.
     pub fn announced(&mut self) -> Result<bool, Error> {
-        let mut heard = false;
-        loop {
-            match atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::DONTWAIT) {
-                Err(Errno::AGAIN) => return Ok(heard),
-                // An overrun: announcements were lost, which is a reason to
-                // look as good as any of them.
-                Err(Errno::NOBUFS) => heard = true,
-                received => {
-                    let (size, _) = received.map_err(failed)?;
-                    self.downs.extend(downs_in(&self.buffer[..size]));
-                    heard = true;
-                }
-            }
-        }
+        // An overrun: announcements were lost, which is a reason to look as
+        // good as any of them.
+        let mut downs = Vec::new();
+        let (datagrams, overrun) = self.drained(|datagram| {
+            downs.extend(downs_in(datagram));
+            Ok(())
+        })?;
+        self.downs.extend(downs);
+        Ok(datagrams > 0 || overrun == Overrun::Lost)
     }
 
     /// The links announced administratively down since the last call, by
@@ -255,8 +308,64 @@ impl Socket {
         self.announced()
     }
 
+    /// Every message the kernel announced since the last call, read as
+    /// `T`'s and handed to `each` in order; an overrun is said as such,
+    /// none of its messages being there to read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`], and [`Error::Undecodable`] for an announcement
+    /// of a kind `T` reads that is no message of `T`'s; one of a kind it
+    /// does not read is passed over ([`Announcement`]).
+    pub fn heard<T: Announcement>(&mut self, mut each: impl FnMut(T)) -> Result<Overrun, Error> {
+        let (_, overrun) = self.drained(|datagram| {
+            atomos_netlink::announced(datagram, &mut each).map_err(|_| Error::Undecodable)
+        })?;
+        Ok(overrun)
+    }
+
+    /// Every datagram waiting, each read whole and handed to `each`: how
+    /// many there were, and whether the socket overran (`ENOBUFS`) before
+    /// them.
+    fn drained(
+        &mut self,
+        mut each: impl FnMut(&[u8]) -> Result<(), Error>,
+    ) -> Result<(usize, Overrun), Error> {
+        let mut datagrams = 0;
+        let mut overrun = Overrun::None;
+        loop {
+            match self.whole(RecvFlags::DONTWAIT) {
+                Err(Errno::AGAIN) => return Ok((datagrams, overrun)),
+                Err(Errno::NOBUFS) => overrun = Overrun::Lost,
+                received => {
+                    let size = received.map_err(failed)?;
+                    datagrams += 1;
+                    each(&self.buffer[..size])?;
+                }
+            }
+        }
+    }
+
+    /// Reads one datagram whole, however large: a peek with the size the
+    /// datagram truly has (`MSG_TRUNC`), so that one larger than the
+    /// buffer grows the buffer rather than being cut.
+    fn whole(&mut self, flags: RecvFlags) -> Result<usize, Errno> {
+        let (_, size) = atomos_syscall::net::recv(
+            &self.fd,
+            &mut self.buffer[..],
+            flags | RecvFlags::PEEK | RecvFlags::TRUNC,
+        )?;
+        // Grown zeroed as it is allocated, not zero by zero as
+        // `Vec::resize` writes them: what it held is read again whole.
+        if size > self.buffer.len() {
+            self.buffer = vec![0; size];
+        }
+        let (size, _) = atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], flags)?;
+        Ok(size)
+    }
+
     /// Sends one message, and returns its answer, nothing of it read yet.
-    fn send(&mut self, message: RouteNetlinkMessage, flags: u16) -> Result<Answer, Error> {
+    fn send<T: NetlinkSerializable>(&mut self, message: T, flags: u16) -> Result<Answer, Error> {
         let request = self.requests.framed(message, flags);
         atomos_syscall::net::sendto(&self.fd, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .map_err(failed)?;
@@ -266,34 +375,18 @@ impl Socket {
     /// Reads one datagram whole, however large. The program installs no
     /// signal handler, so that no call is interrupted (`EINTR`).
     fn receive(&mut self) -> Result<usize, Error> {
-        // A peek with the size the datagram truly has (`MSG_TRUNC`), so that
-        // one larger than the buffer grows the buffer rather than being cut.
-        let (_, size) = atomos_syscall::net::recv(
-            &self.fd,
-            &mut self.buffer[..],
-            RecvFlags::PEEK | RecvFlags::TRUNC,
-        )
-        .map_err(failed)?;
-        // Grown zeroed as it is allocated, not zero by zero as
-        // `Vec::resize` writes them: what it held is read again whole.
-        if size > self.buffer.len() {
-            self.buffer = vec![0; size];
-        }
-        let (size, _) =
-            atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::empty())
-                .map_err(failed)?;
-        Ok(size)
+        self.whole(RecvFlags::empty()).map_err(failed)
     }
 
     /// Reads datagrams until `answer` is complete, handing each message of
     /// a dump to `each`; the answer, read, which says whether the kernel
     /// changed what it dumped meanwhile. `what` names the request in a
     /// refusal.
-    fn answered(
+    fn answered<T: NetlinkDeserializable>(
         &mut self,
         mut answer: Answer,
         what: &str,
-        mut each: impl FnMut(RouteNetlinkMessage),
+        mut each: impl FnMut(T),
     ) -> Result<Answer, Error> {
         loop {
             let size = self.receive()?;
@@ -318,8 +411,33 @@ impl Socket {
         flags: u16,
         what: &str,
     ) -> Result<(), Error> {
-        let answer = self.send(message, flags | NLM_F_ACK)?;
-        self.answered(answer, what, |_| {})?;
+        // An acknowledged request is answered by its acknowledgement alone:
+        // no message of the family's comes to drop.
+        self.ask(
+            message,
+            flags | NLM_F_ACK,
+            what,
+            drop::<RouteNetlinkMessage>,
+        )
+    }
+
+    /// Sends `message` with `flags` and reads its answer to its end,
+    /// handing each of its messages -- `T`'s -- to `each`. `what` names the
+    /// request in a refusal.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`], with the kernel's errno and words,
+    /// [`Error::Undecodable`] and [`Error::Socket`].
+    pub fn ask<Q: NetlinkSerializable, T: NetlinkDeserializable>(
+        &mut self,
+        message: Q,
+        flags: u16,
+        what: &str,
+        each: impl FnMut(T),
+    ) -> Result<(), Error> {
+        let answer = self.send(message, flags)?;
+        self.answered(answer, what, each)?;
         Ok(())
     }
 
@@ -334,10 +452,26 @@ impl Socket {
         &mut self,
         message: &RouteNetlinkMessage,
     ) -> Result<Vec<RouteNetlinkMessage>, Error> {
+        self.dumped(message, "a dump")
+    }
+
+    /// Every message of `T`'s the kernel answers the dump `message` with,
+    /// read again where the kernel changed what it dumped while it was
+    /// read. `what` names the dump in a refusal.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Interrupted`] after [`atomos_netlink::DUMPS`] dumps the
+    /// kernel each changed, and what [`Socket::ask`] fails with.
+    pub fn dumped<Q: NetlinkSerializable + Clone, T: NetlinkDeserializable>(
+        &mut self,
+        message: &Q,
+        what: &str,
+    ) -> Result<Vec<T>, Error> {
         atomos_netlink::redumped(|| {
             let answer = self.send(message.clone(), NLM_F_DUMP)?;
             let mut messages = Vec::new();
-            let answer = self.answered(answer, "a dump", |message| messages.push(message))?;
+            let answer = self.answered(answer, what, |message| messages.push(message))?;
             Ok((messages, answer))
         })
     }
@@ -348,21 +482,23 @@ impl Socket {
 pub struct Rtnetlink {
     socket: Socket,
     devices: PathBuf,
+    /// What it was made by: the firewall's policy table, found loaded.
+    _protected: Protected,
 }
 
 impl Rtnetlink {
-    /// The kernel of the network namespace the process is in, its network
-    /// devices' directory `devices` -- `/sys/class/net`, [`DEVICES`] --
-    /// telling its wireless cards.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Socket`].
-    pub fn new(devices: &Path) -> Result<Self, Error> {
-        Ok(Self {
-            socket: Socket::requests()?,
+    /// The kernel of the network namespace `socket` -- a route netlink
+    /// socket's, [`Socket::requests`] -- is in, written only once the
+    /// firewall's policy table was found loaded there (`protected`, O3),
+    /// its network devices' directory `devices` -- `/sys/class/net`,
+    /// [`DEVICES`] -- telling its wireless cards.
+    #[must_use]
+    pub fn new(socket: Socket, protected: Protected, devices: &Path) -> Self {
+        Self {
+            socket,
             devices: devices.to_owned(),
-        })
+            _protected: protected,
+        }
     }
 }
 
@@ -421,7 +557,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs::File;
 
-    use atomos_netlink::Requests;
+    use atomos_netlink::{Explanation, Requests};
     use netlink_packet_core::NetlinkMessage;
     use netlink_packet_route::RouteNetlinkMessage;
     use netlink_packet_route::address::AddressMessage;
@@ -493,23 +629,36 @@ mod tests {
     /// Verifies: REQ-NETLINK-3, REQ-NETLINK-4. Technique: partition. Oracle: specification.
     #[test]
     fn an_answer_that_is_none_is_said_in_the_request_s_words() {
-        let refused = unanswered(
-            atomos_netlink::Error::Refused(std::io::Error::from_raw_os_error(17)),
-            "a test",
-        );
+        let refused = unanswered(atomos_netlink::Error::refused(17), "a test");
         assert!(matches!(
             &refused,
-            Error::Refused { what, source }
+            Error::Refused { what, source, .. }
                 if what == "a test" && source.raw_os_error() == Some(17)
         ));
         assert_eq!(
             atomos_error::said(&refused),
             "the kernel refused a test: File exists (os error 17)"
         );
+        let explained = unanswered(
+            atomos_netlink::Error::Refused {
+                errno: std::io::Error::from_raw_os_error(19),
+                explanation: Explanation {
+                    message: Some("no device matches name".to_owned()),
+                    offset: Some(24),
+                    missing: None,
+                },
+            },
+            "the card's features",
+        );
+        assert_eq!(
+            atomos_error::said(&explained),
+            "the kernel refused the card's features, saying \"no device matches name\": No \
+             such device (os error 19)"
+        );
         let undecodable = unanswered(atomos_netlink::Error::Undecodable, "a test");
         assert_eq!(
             undecodable.to_string(),
-            "the kernel's answer cannot be read as route netlink messages"
+            "the kernel's answer cannot be read as netlink messages of its family"
         );
         assert_eq!(
             Error::from(atomos_netlink::Interrupted).to_string(),
@@ -523,6 +672,7 @@ mod tests {
         let refused = |errno| Error::Refused {
             what: "a test".to_owned(),
             source: std::io::Error::from_raw_os_error(errno),
+            explanation: Explanation::default(),
         };
         for gone in [2, 3, 19, 99] {
             assert!(refused(gone).gone(), "{gone}");
@@ -556,7 +706,7 @@ mod tests {
         let said = |error: Error| atomos_error::said(&error);
         assert_eq!(
             said(socket().announced().expect_err("no socket")),
-            "the route netlink socket failed: Socket operation on non-socket (os error 88)"
+            "the netlink socket failed: Socket operation on non-socket (os error 88)"
         );
         assert!(matches!(
             socket().dump(&RouteNetlinkMessage::GetLink(LinkMessage::default())),

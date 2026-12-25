@@ -22,7 +22,7 @@ use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
 use atomos_network_manager::model::Model;
-use atomos_network_manager::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket, radios};
+use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket, radios};
 use atomos_network_manager::profile::layer::{Layer, Retained, RetainedCheckpoint, RetainedJoin};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wlan};
@@ -38,10 +38,10 @@ use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
 
 use common::persons::wired_dock;
-use common::{CARDS, Fake, KERNEL, Keeping, Told, gateway, ip, leased, lineage, name, prefix};
-
-/// Set where a test runs inside its namespace.
-const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
+use common::{
+    CARDS, Fake, KERNEL, Keeping, Told, gateway, guarded_kernel, ip, leased, lineage, name,
+    namespaced, policy_table, prefix, shown, table,
+};
 
 /// The gateway's intended state with its lease, on a machine in a
 /// container: its cards are the ends of virtual wire pairs, as the tests'
@@ -55,36 +55,6 @@ fn contained() -> Intended {
             ..leased()
         },
     )
-}
-
-/// Runs `inside` as root of a user and network namespace of its own: the
-/// test `name` runs itself again there.
-fn namespaced(name: &str, inside: fn()) {
-    if std::env::var_os(INSIDE).is_some() {
-        inside();
-        return;
-    }
-    let out = atomos_testkit::run::command("timeout")
-        .args(["90", "unshare", "--map-root-user", "--net"])
-        .arg(std::env::current_exe().expect("the test's own binary"))
-        .args(["--exact", name, "--nocapture", "--test-threads=1"])
-        .env(INSIDE, "1")
-        .output()
-        .expect("timeout and unshare are installed");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{said}");
-    assert!(said.contains("1 passed"), "{said}");
-}
-
-/// What `ip -json` says to `arguments`.
-fn shown(arguments: &[&str]) -> Vec<Value> {
-    let mut asked = vec!["-json", "-details"];
-    asked.extend(arguments);
-    serde_json::from_str(&ip(&asked)).expect("ip's JSON")
 }
 
 /// Each link `ip` says, by name.
@@ -313,7 +283,7 @@ fn a_card_is_given_an_address_down_and_up_again_and_left_down_where_it_was() {
 fn the_gateway_s_plan_is_made_as_ip_reads_it() {
     namespaced("the_gateway_s_plan_is_made_as_ip_reads_it", || {
         cabled();
-        let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
+        let mut kernel = guarded_kernel();
         let wanted = contained();
         let mut reconciler = Reconciler::new();
         let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
@@ -354,7 +324,7 @@ fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again
         "a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
+            let mut kernel = guarded_kernel();
             let wanted = contained();
             let mut reconciler = Reconciler::new();
             let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
@@ -465,7 +435,7 @@ fn a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_t
         "a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_took_written",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
+            let mut kernel = guarded_kernel();
             let wanted = contained();
             let mut reconciler = Reconciler::new();
             let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
@@ -518,7 +488,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
         "what_the_kernel_holds_follows_the_plan_and_the_facts",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
+            let mut kernel = guarded_kernel();
             let mut reconciler = Reconciler::new();
             assert!(
                 reconciler
@@ -608,7 +578,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
 /// A write of the reconciler's, refused with `errno`.
 fn refused(kernel: &mut Rtnetlink, action: &Action, errno: i32) {
     match kernel.apply(action) {
-        Err(Error::Refused { what, source }) => {
+        Err(Error::Refused { what, source, .. }) => {
             assert_eq!(what, action.to_string());
             assert_eq!(source.raw_os_error(), Some(errno), "{action}");
         }
@@ -650,7 +620,7 @@ fn carded() -> (Rtnetlink, Subject) {
         "name",
         "card_peer",
     ]);
-    let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
+    let mut kernel = guarded_kernel();
     let observed = kernel.observe().expect("the kernel read");
     let card = observed.link("card").expect("the card");
     assert_eq!(card.kind, KernelKind::Veth);
@@ -869,10 +839,7 @@ fn announcements_are_heard_and_an_overrun_is_one() {
                 .expect("an overrun is heard")
         );
         assert!(!heard.wait(&[], Some(Duration::ZERO)).expect("waited"));
-        let observed = Rtnetlink::new(std::path::Path::new(DEVICES))
-            .expect("route netlink")
-            .observe()
-            .expect("the kernel read");
+        let observed = guarded_kernel().observe().expect("the kernel read");
         // The loopback is down, and holds no address.
         assert_eq!(observed.addresses.len(), 4000);
     });
@@ -912,9 +879,130 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
             assert_eq!(served, 1);
             assert_eq!(
                 String::from_utf8(journal).expect("words"),
-                "<3>atomos-network-manager: the kernel cannot be reached: the route netlink socket \
-             failed: Too many open files (os error 24)\n"
+                "<3>atomos-network-manager: the kernel cannot be reached: the netlink socket \
+                 failed: Too many open files (os error 24)\n"
             );
+        },
+    );
+}
+
+/// The places of a service whose plan is the gateway's, on a machine in a
+/// container, in `directory`.
+fn placed(directory: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let path = directory.join("network-plan.json");
+    std::fs::write(&path, gateway().json()).expect("the plan");
+    let container = directory.join("container");
+    std::fs::write(&container, "containerd\n").expect("systemd's word");
+    (path, container)
+}
+
+/// The service started once in the test's namespace, with the gateway's
+/// plan, two rounds at most: what it ended with, and what it said.
+fn served_once() -> (u8, String) {
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let (plan, container) = placed(directory.path());
+    let mut journal = Vec::new();
+    let served = serve(
+        Places {
+            plan: &plan,
+            container: &container,
+            udev_queue: &directory.path().join("queue"),
+            socket: &directory.path().join("socket"),
+            passwd: &directory.path().join("passwd"),
+            devices: &directory.path().join("devices"),
+            profiles: None,
+        },
+        (
+            &mut Told::watched(Duration::from_millis(20)),
+            &mut Keeping::default(),
+        ),
+        Vec::new(),
+        &mut journal,
+        Some(2),
+    );
+    (served, String::from_utf8(journal).expect("words"))
+}
+
+/// Verifies: REQ-NETLINK-28. Technique: decision-table, state-transition. Oracle: specification.
+/// Breaker of O3 (research §4.13), each condition of the gate apart: no
+/// table of its family and name -- one of the name in IPv4's family alone,
+/// one of IPv4 and IPv6 of another name --, then the policy table there but
+/// dormant. Each time the service writes nothing -- no link made, none
+/// brought up, the card the firmware left up and every other as they were
+/// --, says so at `crit` and fails, so that a version on trial falls back.
+#[test]
+fn a_service_without_the_firewall_s_policy_table_brings_no_link_up() {
+    namespaced(
+        "a_service_without_the_firewall_s_policy_table_brings_no_link_up",
+        || {
+            cabled();
+            table(2, "atomos", false);
+            table(1, "atomos-other", false);
+            let before = links();
+            let unchanged = || {
+                let after = links();
+                assert_eq!(
+                    after.keys().collect::<Vec<_>>(),
+                    before.keys().collect::<Vec<_>>(),
+                    "no link made"
+                );
+                for (name, link) in &after {
+                    assert_eq!(flagged(link, "UP"), flagged(&before[name], "UP"), "{name}");
+                }
+            };
+            assert_eq!(
+                served_once(),
+                (
+                    1,
+                    "<2>atomos-network-manager: the firewall's table inet atomos is not loaded: \
+                     no link is brought up\n"
+                        .to_owned()
+                )
+            );
+            unchanged();
+            table(1, "atomos", true);
+            assert_eq!(
+                served_once(),
+                (
+                    1,
+                    "<2>atomos-network-manager: the firewall's table inet atomos is dormant: no \
+                     link is brought up\n"
+                        .to_owned()
+                )
+            );
+            unchanged();
+        },
+    );
+}
+
+/// Verifies: REQ-NETLINK-28, REQ-NETLINK-25. Technique: partition. Oracle: specification.
+/// A service that cannot read the firewall's tables -- its thread without
+/// `CAP_NET_ADMIN` over its network namespace, of the test's own, where
+/// the policy table is loaded -- does not take them for loaded: it says
+/// why at `crit` and fails before its first write.
+#[test]
+fn a_service_that_cannot_read_the_firewall_s_tables_brings_no_link_up() {
+    namespaced(
+        "a_service_that_cannot_read_the_firewall_s_tables_brings_no_link_up",
+        || {
+            cabled();
+            policy_table();
+            let before = links();
+            let mut sets = atomos_syscall::thread::capabilities().expect("the capabilities");
+            sets.effective
+                .remove(atomos_syscall::thread::CapabilitySet::NET_ADMIN);
+            atomos_syscall::thread::set_capabilities(sets).expect("dropped");
+            assert_eq!(
+                served_once(),
+                (
+                    1,
+                    "<2>atomos-network-manager: the firewall's table inet atomos cannot be read, \
+                     and no link is brought up: the kernel refused the firewall's tables: \
+                     Operation not permitted (os error 1)\n"
+                        .to_owned()
+                )
+            );
+            assert_eq!(links(), before);
         },
     );
 }
@@ -923,6 +1011,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
 fn the_service_makes_the_plan_and_says_it_is_ready() {
     namespaced("the_service_makes_the_plan_and_says_it_is_ready", || {
         cabled();
+        policy_table();
         // Shallow (§5d rule 31): the service binds its socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let path = directory.path().join("network-plan.json");
@@ -970,10 +1059,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         assert!(!ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
         // Facts given, the lease's address comes.
         let pass = Reconciler::new()
-            .pass(
-                &mut Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink"),
-                &contained(),
-            )
+            .pass(&mut guarded_kernel(), &contained())
             .expect("a pass");
         assert!(pass.converged);
         assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
@@ -1044,6 +1130,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
         "a_restarted_service_takes_up_the_model_it_kept_and_its_lease",
         || {
             cabled();
+            policy_table();
             // Shallow (§5d rule 31): the service binds its socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
@@ -1158,6 +1245,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         up: false,
         carrier: None,
         promote_secondaries: None,
+        port: None,
     };
     let observed = Observed {
         links: vec![
@@ -1197,6 +1285,7 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
         "a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing",
         || {
             cabled();
+            policy_table();
             // Shallow (§5d rule 31): the service binds its socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
@@ -1290,6 +1379,7 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
         "a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so",
         || {
             cabled();
+            policy_table();
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
             let path = directory.path().join("network-plan.json");
