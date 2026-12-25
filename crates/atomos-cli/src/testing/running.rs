@@ -18,6 +18,7 @@ use super::building::{CONSOLES, finished, prober};
 use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
+use super::measuring::{recorded, services};
 use super::record::{Phase, Recorder};
 use super::report::{Answer, Broken};
 use super::{
@@ -97,7 +98,8 @@ fn asked_and_recorded(
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
     let testd = crate::program::shipped_program(asked.testd, atomos_programs::TESTD.name)?;
-    let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
+    let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
+    let (disturbing, restarting) = Disturbance::measurable(every, asked.measured.is_some());
     let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
@@ -119,7 +121,7 @@ fn asked_and_recorded(
         display: &display,
         carried,
         root: &root,
-        testd: super::fixtures::Daemon::of(&testd, &laid),
+        testd: super::fixtures::Daemon::of(&testd, &laid).measuring(services(asked.measured)),
         shadow: shadow.as_ref(),
         prober: prober.as_ref(),
         keys: Beside {
@@ -141,11 +143,11 @@ fn asked_and_recorded(
     };
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
-    let (image_said, prober_said, disturbed) =
+    let (image_said, prober_said, disturbed, answers) =
         boot.booted(run, false, |image, prober, beside| {
             asked_by_both(
                 output,
-                (&display, &disturbing, &left),
+                (&display, &disturbing, &left, asked.measured),
                 carried,
                 (run, &mut windows),
                 (image, prober),
@@ -164,8 +166,13 @@ fn asked_and_recorded(
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     // Whether every claim held or not: what the run saw of the surface is
     // taken into the record -- a claim that does not hold said before a
-    // record that could not be written.
+    // record that could not be written -- and in a coverage run what of
+    // its services' code ran, which holds nothing back (F1 (b)).
+    let host = carried.host_name();
+    let measured = (asked.measured, answers.as_slice(), restarting.as_slice());
     let seen = seen((&display, carried), &windows, recorder, output);
+    let machine = (display.as_str(), host.as_deref());
+    let seen = seen.and(recorded(measured, machine, recorder, output));
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(output, &doubting(run));
     }
@@ -705,7 +712,7 @@ mod tests {
              \"test\": \"tests:releases\",\n      \"network\": \"home\",\n      \
              \"port\": \"tcp/80\"\n    },\n    {\n      \"machine\": \"nas\",\n      \
              \"test\": \"tests:shares\",\n      \"network\": \"home\",\n      \
-             \"port\": \"tcp/445\"\n    }\n  ]\n}\n"
+             \"port\": \"tcp/445\"\n    }\n  ],\n  \"services\": []\n}\n"
         );
     }
 
@@ -753,7 +760,7 @@ mod tests {
         recording.finished().expect("written");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
-            "{\n  \"connections\": []\n}\n"
+            "{\n  \"connections\": [],\n  \"services\": []\n}\n"
         );
         // A capture the run kept that is not there is said by its file.
         let mut asked = Windows::of(directory.path(), 1, true);

@@ -473,6 +473,7 @@ dependencies = [
  "atomos-cache",
  "atomos-cargo",
  "atomos-catalogue",
+ "atomos-code-coverage",
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
@@ -3146,6 +3147,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-code-coverage",
  "atomos-config",
  "atomos-confinement",
  "atomos-cryptography",

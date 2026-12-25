@@ -1129,16 +1129,21 @@ fn setup_stand_in() -> String {
     )
 }
 
-/// The test daemon a test image is made with, and the files its operator's
-/// tests place (roadmap M3.151): laid in the test's layer, below the
+/// The test daemon a test image is made with, the files its operator's
+/// tests place (roadmap M3.151) -- laid in the test's layer, below the
 /// daemon's own directory, for the daemon to copy into place just before it
-/// asks each test.
+/// asks each test -- and, in a coverage run, the services it measures
+/// (decision 0277 §9).
 #[derive(Debug, Clone, Default)]
 pub struct Daemon<'a> {
     /// The daemon's program.
     pub program: &'a [u8],
     /// The files its tests place.
     pub fixtures: Vec<Fixture<'a>>,
+    /// The services of the machine's own a coverage run measures, by name:
+    /// each told by a drop-in of the test's where its runtime writes what
+    /// of its code ran ([`measured_drop_in`]). None in any other run.
+    pub measured: Vec<&'a str>,
 }
 
 impl<'a> Daemon<'a> {
@@ -1148,6 +1153,7 @@ impl<'a> Daemon<'a> {
         Self {
             program,
             fixtures: Vec::new(),
+            measured: Vec::new(),
         }
     }
 }
@@ -1840,6 +1846,36 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
     Ok((!out.is_empty()).then_some(out))
 }
 
+/// The test daemon's unit, which starts it once the machine is up.
+fn testd_unit() -> String {
+    format!(
+        "[Unit]\n\
+         Description=Answer the claims this image was built from\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         After=multi-user.target\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         # Apart from every unit of the machine's, as the test's own: what a\n\
+         # claim about the machine's processes passes over.\n\
+         Slice={TEST_SLICE}\n\
+         # On the console as well as in the journal: the harness reads a\n\
+         # serial line and cannot log in to ask.\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         # Every line it says reaches the harness: no rate of the journal's\n\
+         # drops a line of a long answer, a service's coverage.\n\
+         LogRateLimitIntervalSec=0\n\
+         ExecStart={DAEMON} {CLAIMS}\n\
+         {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
+         against them\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    )
+}
+
 /// A test's parts: the assertion daemon, the claims it answers and its unit
 /// -- an archive of their own, which the kernel unpacks beside the image's
 /// and `atomos-init` lays over the root before it enters it (Q-184).
@@ -1870,37 +1906,15 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 /// [`Error::Initramfs`], which the fixed paths here never meet, and
 /// [`Error::World`] where OpenSSL could not make the world's authority.
 fn test_layer(
-    testd: &[u8],
+    testd: &Daemon<'_>,
     testable: Testable<'_>,
-    (shadow, fixtures, setup): (Option<&str>, &[Fixture<'_>], bool),
+    (shadow, setup): (Option<&str>, bool),
     (aired, update, laid): (&[Aired<'_>], bool, &[Laid]),
 ) -> Result<Initramfs, Error> {
-    let unit = format!(
-        "[Unit]\n\
-         Description=Answer the claims this image was built from\n\
-         Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         After=multi-user.target\n\
-         \n\
-         [Service]\n\
-         Type=oneshot\n\
-         RemainAfterExit=yes\n\
-         # Apart from every unit of the machine's, as the test's own: what a\n\
-         # claim about the machine's processes passes over.\n\
-         Slice={TEST_SLICE}\n\
-         # On the console as well as in the journal: the harness reads a\n\
-         # serial line and cannot log in to ask.\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         ExecStart={DAEMON} {CLAIMS}\n\
-         {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
-         against them\n\
-         \n\
-         [Install]\n\
-         WantedBy=multi-user.target\n"
-    );
+    let unit = testd_unit();
     let mut layer = Initramfs::new();
     for (path, mode, content) in [
-        (DAEMON, 0o755, Content::File(testd.to_vec())),
+        (DAEMON, 0o755, Content::File(testd.program.to_vec())),
         (
             CLAIMS,
             0o644,
@@ -1938,9 +1952,14 @@ fn test_layer(
         )?;
     }
     let drop_ins = tests_drop_ins(update, testable.claims);
+    let measured = testd
+        .measured
+        .iter()
+        .map(|service| measured_drop_in(service));
     for (path, content) in trusting_the_world(testable.world)?
         .into_iter()
         .chain(drop_ins)
+        .chain(measured)
     {
         layer.add(
             &format!("{TEST_LAYER}{path}"),
@@ -1970,8 +1989,34 @@ fn test_layer(
             file.content.clone(),
         )?;
     }
-    fixtures_laid(&mut layer, fixtures)?;
+    fixtures_laid(&mut layer, &testd.fixtures)?;
     Ok(layer)
+}
+
+/// The drop-in of a coverage run's over the unit of the machine's own
+/// service `service` (decision 0277 §9, roadmap M3.155), a path and its
+/// text: a state directory of the test's, which systemd makes the
+/// service's own whoever it runs as and leaves after it stops, and the
+/// variable that has Node.js write V8's coverage there as its process
+/// exits -- what the daemon reads once it stopped the service. Every
+/// service is told, whatever runs it: only the runtime the variable names
+/// reads it, and which runtime runs a service is the machine's to say
+/// ([`atomos_test_world::coverage`]). No line of atomos's is handed to an
+/// interpreter (CONTRIBUTING §3, "Nothing makeshift ships").
+#[must_use]
+pub fn measured_drop_in(service: &str) -> (String, String) {
+    let state = atomos_test_world::coverage::STATE;
+    (
+        format!("/etc/systemd/system/{service}.service.d/96-atomos-coverage.conf"),
+        format!(
+            "# Written by atomos for a coverage run: where the service's runtime writes\n\
+             # what of its code ran, which the test's daemon reads once it stopped it.\n\
+             [Service]\n\
+             StateDirectory={state}/{service}\n\
+             Environment=NODE_V8_COVERAGE={}\n",
+            atomos_test_world::coverage::directory(service)
+        ),
+    )
 }
 
 /// The test's drop-ins over the image's units, each a path and its text:
@@ -2150,14 +2195,14 @@ fn fitted(
     );
     let breakers = text(Section::Breakers)?;
     let mut layer = test_layer(
-        testd.program,
+        testd,
         Testable {
             claims: text(Section::Claims)?,
             networks: text(Section::Networks)?,
             world: text(Section::World)?,
             breakers,
         },
-        (parts.shadow, &testd.fixtures, parts.setup),
+        (parts.shadow, parts.setup),
         (parts.aired, update, laid),
     )?;
     // The test's line over the image's own, where `atomos-init` reads it:

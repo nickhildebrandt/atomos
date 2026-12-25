@@ -53,6 +53,7 @@ mod attacks;
 mod breaking;
 mod claim;
 mod confinement;
+mod coverage;
 mod desktop;
 mod dhcp;
 mod disc;

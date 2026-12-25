@@ -71,7 +71,7 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
             }
             coverage = coverage.with(record);
         }
-        output.summary(&summary(&display, &coverage, record.is_some()));
+        output.summary(&summary(&display, &coverage, record.as_ref()));
         proposals.push_str(&proposed(&coverage));
     }
     if let Some(note) = record.as_ref().and_then(|record| unmatched(record, &hosts)) {
@@ -180,9 +180,14 @@ fn recorded(file: &Path) -> Result<Record, Error> {
 }
 
 /// What `coverage` says, laid out: how many parts the project's tests reach,
-/// each part with the claims and the tests that ask it -- `run` where a
-/// record was read -- and the tests that repeat a derived claim.
-fn summary(display: &str, coverage: &Coverage, run: bool) -> Summary {
+/// each part with the claims and the tests that ask it -- and what a run
+/// saw, where its record was read -- each service's code as a coverage run
+/// measured it, where the record holds a coverage run's services (decision
+/// 0277 §9: one report beside the surface and atomos's claims), and the
+/// tests that repeat a derived claim.
+fn summary(display: &str, coverage: &Coverage, record: Option<&Record>) -> Summary {
+    let run = record.is_some();
+    let measured = record.filter(|record| !record.services.is_empty());
     let mut summary = Summary::new(format!("The surface of {}", coverage.machine));
     summary.row(["File", display]);
     let (reached, of) = coverage.reached();
@@ -201,13 +206,19 @@ fn summary(display: &str, coverage: &Coverage, run: bool) -> Summary {
             )
         },
     ]);
-    let mut service = None;
+    let mut service: Option<&str> = None;
     for covered in &coverage.items {
         if service != Some(covered.item.service()) {
+            if let (Some(record), Some(done)) = (measured, service) {
+                summary.row(["Its code".to_owned(), code(record, &coverage.host, done)]);
+            }
             service = Some(covered.item.service());
             summary.section(format!("The service {}", covered.item.service()));
         }
         summary.row([covered.item.to_string(), said(covered)]);
+    }
+    if let (Some(record), Some(done)) = (measured, service) {
+        summary.row(["Its code".to_owned(), code(record, &coverage.host, done)]);
     }
     if !coverage.repeated.is_empty() {
         summary.section("Tests that repeat a derived claim (information)");
@@ -219,6 +230,16 @@ fn summary(display: &str, coverage: &Coverage, run: bool) -> Summary {
         }
     }
     summary
+}
+
+/// What a coverage run's `record` says of the code of `machine`'s -- its
+/// host name's -- service `service`: how much of it ran, why no coverage
+/// was recorded, or that the run did not measure it.
+fn code(record: &Record, machine: &str, service: &str) -> String {
+    record.of_service(machine, service).map_or_else(
+        || "not measured: the record holds no coverage of it".to_owned(),
+        crate::testing::measuring::said,
+    )
 }
 
 /// What asks one part, in a sentence a row holds.
@@ -324,6 +345,7 @@ mod tests {
                 connection("gw", "tests:x", "home", Port::tcp(80)),
                 connection("router", "tests:gone", "home", Port::tcp(80)),
             ],
+            services: Vec::new(),
         };
         assert_eq!(
             uncounted(&coverage, &record),
@@ -349,6 +371,7 @@ mod tests {
         };
         let record = Record {
             connections: vec![connection("gw"), connection("router"), connection("router")],
+            services: Vec::new(),
         };
         let shown = ["gw".to_owned(), "nas".to_owned()];
         assert_eq!(unmatched(&record, &shown), None);
@@ -486,7 +509,10 @@ mod tests {
             ]);
             summary
         };
-        assert_eq!(summary("gw.atomos.yaml", &coverage, true), expected);
+        assert_eq!(
+            summary("gw.atomos.yaml", &coverage, Some(&Record::default())),
+            expected
+        );
         let empty = Coverage {
             machine: "gw".to_owned(),
             host: "gw".to_owned(),
@@ -500,6 +526,98 @@ mod tests {
             "Reached",
             "nothing declared: the machine runs no service of its own",
         ]);
-        assert_eq!(summary("gw.atomos.yaml", &empty, false), nothing);
+        assert_eq!(summary("gw.atomos.yaml", &empty, None), nothing);
+    }
+
+    #[test]
+    fn each_service_s_code_is_said_beside_its_surface_where_a_coverage_run_measured_it() {
+        // Decision 0277 §9, roadmap M3.155: one report of the surface,
+        // atomos's claims and the person's code. Technique: equivalence
+        // partitions of a record's services: one measured with its shares,
+        // one said unrecorded, one the run did not measure; and a record of
+        // no coverage run, which says nothing of code. Oracle: the
+        // summary's documented rows.
+        use atomos_config::coverage::record::{Measured, Outcome, Share};
+        let unit = |service: &str| {
+            part(
+                Item::Unit {
+                    service: service.to_owned(),
+                    unit: format!("{service}.service"),
+                },
+                &[],
+                &[],
+            )
+        };
+        let coverage = Coverage {
+            machine: "gw".to_owned(),
+            host: "gw".to_owned(),
+            tests: Vec::new(),
+            items: vec![unit("greeter"), unit("stubborn"), unit("spare")],
+            repeated: Vec::new(),
+        };
+        let measured = |service: &str, outcome| Measured {
+            machine: "gw".to_owned(),
+            service: service.to_owned(),
+            outcome,
+        };
+        let record = Record {
+            connections: Vec::new(),
+            services: vec![
+                measured(
+                    "greeter",
+                    Outcome::Recorded {
+                        lines: Share { covered: 7, of: 9 },
+                        functions: Share { covered: 2, of: 3 },
+                    },
+                ),
+                measured(
+                    "stubborn",
+                    Outcome::Unrecorded("the service does not exit on SIGTERM".to_owned()),
+                ),
+                Measured {
+                    machine: "nas".to_owned(),
+                    ..measured("spare", Outcome::Unrecorded("x".to_owned()))
+                },
+            ],
+        };
+        let shown = summary("gw.atomos.yaml", &coverage, Some(&record));
+        let mut expected = atomos_output::Summary::new("The surface of gw");
+        expected.row(["File", "gw.atomos.yaml"]);
+        expected.row([
+            "Reached",
+            "0 of 3 parts by the project's own tests, by what they ask or what the run saw",
+        ]);
+        let none = "atomos's claims: none; the project's tests: none";
+        for (service, code) in [
+            (
+                "greeter",
+                "7 of 9 lines and 2 of 3 functions of the project's files ran",
+            ),
+            (
+                "stubborn",
+                "no coverage recorded: the service does not exit on SIGTERM",
+            ),
+            ("spare", "not measured: the record holds no coverage of it"),
+        ] {
+            expected.section(format!("The service {service}"));
+            expected.row([format!("the unit {service}.service"), none.to_owned()]);
+            expected.row(["Its code".to_owned(), code.to_owned()]);
+        }
+        assert_eq!(shown, expected);
+        // A record of a run that measured nothing says nothing of code.
+        let mut unmeasured = atomos_output::Summary::new("The surface of gw");
+        unmeasured.row(["File", "gw.atomos.yaml"]);
+        unmeasured.row([
+            "Reached",
+            "0 of 3 parts by the project's own tests, by what they ask or what the run saw",
+        ]);
+        for service in ["greeter", "stubborn", "spare"] {
+            unmeasured.section(format!("The service {service}"));
+            unmeasured.row([format!("the unit {service}.service"), none.to_owned()]);
+        }
+        assert_eq!(
+            summary("gw.atomos.yaml", &coverage, Some(&Record::default())),
+            unmeasured
+        );
     }
 }

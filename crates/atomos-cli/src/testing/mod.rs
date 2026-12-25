@@ -22,6 +22,7 @@ mod flooding;
 mod handing;
 mod impairment;
 mod leaving;
+pub(crate) mod measuring;
 mod plan;
 mod pulling;
 mod qemu;
@@ -35,7 +36,6 @@ mod telling;
 mod timekeeping;
 
 use std::collections::BTreeMap;
-use std::io::Read as _;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -66,8 +66,8 @@ pub(crate) use building::expired;
 /// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
 /// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
 /// machine started, its claims asked from inside and from the networks, the
-/// operator's tests, the floods counted, the claims broken, the
-/// disturbances.
+/// operator's tests, the floods counted, the services measured, the claims
+/// broken, the disturbances.
 const PROBER_STARTED: Timed = Timed::phase("prober");
 /// The machine under test started.
 const MACHINE_STARTED: Timed = Timed::phase("start");
@@ -79,6 +79,8 @@ const ASKED_OUTSIDE: Timed = Timed::phase("asked-outside");
 const OPERATOR_TESTS: Timed = Timed::phase("operator-tests");
 /// Its connection table counted around each flood.
 const FLOODS: Timed = Timed::phase("floods");
+/// Its services stopped and what of their code ran read, in a coverage run.
+const MEASURED: Timed = Timed::phase("measured");
 /// Each claim that held broken, asked, mended and asked again.
 const BROKEN: Timed = Timed::phase("broken");
 /// A disturbance, and every claim asked again after it.
@@ -141,6 +143,12 @@ pub(crate) struct Asked<'a> {
     /// its build read names it (roadmap M3.151): none for an image tested
     /// without it, whose tests' files are said not handed.
     pub(crate) sources: Option<&'a [atomos_config::inputs::TestSource]>,
+    /// Whether the run is a coverage run (`--coverage`, decision 0277 §9).
+    pub(crate) coverage: bool,
+    /// In a coverage run, what it measures of the machine, as the
+    /// configuration its build read says: none for an image tested as it
+    /// is, which a coverage run refuses, and in any other run.
+    pub(crate) measured: Option<&'a measuring::Measured>,
 }
 
 /// Where a machine tested was described: its own file and its project's.
@@ -184,12 +192,28 @@ impl<'a> Declared<'a> {
 }
 
 /// The record a command's reports are written from, where `reports` asks
-/// for any: begun now, the event stream's file made at once.
+/// for any: begun now, the event stream's file made at once. A report of
+/// the code that ran is only a coverage run's (`coverage`).
 ///
 /// # Errors
 ///
-/// An event stream's file that cannot be made.
-pub(crate) fn recording(reports: &[Report]) -> Result<Option<record::Recording>, Error> {
+/// A report of the code that ran asked of a run that measures none; an
+/// event stream's file that cannot be made.
+pub(crate) fn recording(
+    reports: &[Report],
+    coverage: bool,
+) -> Result<Option<record::Recording>, Error> {
+    if let Some(report) = reports
+        .iter()
+        .find(|report| report.format.of_code() && !coverage)
+    {
+        bail!(
+            "--report {}={} reports the code a coverage run measured: only `atomos test \
+             --coverage` writes it",
+            report.format.word(),
+            report.file.display()
+        );
+    }
     if reports.is_empty() {
         return Ok(None);
     }
@@ -544,6 +568,12 @@ pub(crate) fn test(
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<(), Error> {
+    // A file is an image built already, as the place was read by what the
+    // file begins with ([`crate::reading::located`]); a coverage run of one
+    // is refused before anything is asked of this machine.
+    if let (crate::reading::Place::File(image), true) = (place, asked.coverage) {
+        bail!(measuring::unmeasurable(&image.display().to_string()));
+    }
     let missing = qemu::missing();
     if !missing.is_empty() {
         bail!(
@@ -551,17 +581,9 @@ pub(crate) fn test(
             missing.join("\n  ")
         );
     }
-    let path = match place {
-        crate::reading::Place::File(path) => path.as_path(),
-        crate::reading::Place::Machine { .. } => return built_then_tested(place, asked, output),
-    };
-    let mut start = Vec::with_capacity(LOOKED_AT);
-    std::fs::File::open(path)
-        .and_then(|file| file.take(LOOKED_AT as u64).read_to_end(&mut start))
-        .with_context(|| format!("reading {}", path.display()))?;
-    if a_configuration(&start) {
+    let crate::reading::Place::File(path) = place else {
         return built_then_tested(place, asked, output);
-    }
+    };
     let carried = carried(path)?;
     let run = workspace(&cache_root(asked.building.cache)?, path)?;
     tested(
@@ -683,6 +705,7 @@ impl Built {
             },
             sources: Some(&self.made.sources),
             declared: Declared::at(&self.place),
+            measured: asked.coverage.then_some(&self.made.measured),
             ..*asked
         };
         let uki = &self.made.uki;
@@ -1423,6 +1446,7 @@ mod tests {
             place: crate::reading::Place::File(directory.join(format!("{name}.atomos.yaml"))),
             run: directory.join("run"),
             made: crate::build::Made {
+                measured: crate::testing::measuring::Measured::default(),
                 uki,
                 warnings: Vec::new(),
                 vault: Some((directory.join("vault"), passphrase)),
@@ -1598,6 +1622,41 @@ mod tests {
     }
 
     #[test]
+    fn a_report_of_the_code_that_ran_is_only_a_coverage_run_s() {
+        // Decision 0277 §9. Technique: equivalence partitions of the run
+        // (a coverage run, any other) and of the format (of the code that
+        // ran, of the claims). Oracle: the refusal's documented sentence,
+        // said before anything of the run is made.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        for format in [ReportFormat::Lcov, ReportFormat::Cobertura] {
+            let file = directory.path().join(format.word());
+            let asked = [Report {
+                format,
+                file: file.clone(),
+            }];
+            let Err(refused) = super::recording(&asked, false) else {
+                panic!("{} begun without --coverage", format.word());
+            };
+            assert_eq!(
+                atomos_error::said(refused.as_ref()),
+                format!(
+                    "--report {}={} reports the code a coverage run measured: only `atomos \
+                     test --coverage` writes it",
+                    format.word(),
+                    file.display()
+                )
+            );
+            assert!(!file.exists(), "nothing written");
+            assert!(super::recording(&asked, true).expect("begun").is_some());
+        }
+        let claims = [Report {
+            format: ReportFormat::Tap,
+            file: directory.path().join("tap"),
+        }];
+        assert!(super::recording(&claims, false).expect("begun").is_some());
+    }
+
+    #[test]
     fn a_report_is_its_format_and_the_file_it_goes_to() {
         // Technique: partition -- each format, and what names none.
         // Oracle: the command's documented words, `<format>=<file>`.
@@ -1621,7 +1680,7 @@ mod tests {
             let why = refused.parse::<Report>().expect_err("refused");
             assert!(
                 why.contains("<format>=<file>")
-                    && why.contains("ctrf, junit, tap, events, coverage"),
+                    && why.contains("ctrf, junit, tap, events, coverage, lcov, cobertura"),
                 "{refused}: {why}"
             );
         }
@@ -1699,10 +1758,13 @@ mod tests {
         ];
         let errors = |tested: anyhow::Result<()>, recorded: bool| {
             let file = directory.path().join("ctrf.json");
-            let recording = super::recording(&[Report {
-                format: ReportFormat::Ctrf,
-                file: file.clone(),
-            }])
+            let recording = super::recording(
+                &[Report {
+                    format: ReportFormat::Ctrf,
+                    file: file.clone(),
+                }],
+                false,
+            )
             .expect("begun")
             .expect("asked for");
             if recorded {
@@ -2018,6 +2080,7 @@ mod tests {
             place: crate::reading::Place::File(directory.path().join("sensor.atomos.yaml")),
             run: directory.path().join("run"),
             made: crate::build::Made {
+                measured: crate::testing::measuring::Measured::default(),
                 uki: directory.path().join("image.efi"),
                 warnings: Vec::new(),
                 vault: None,
@@ -2060,7 +2123,41 @@ mod tests {
             found: super::Found::default(),
             sources: None,
             declared: super::Declared::default(),
+            coverage: false,
+            measured: None,
         }
+    }
+
+    #[test]
+    fn a_coverage_run_of_an_image_is_refused_before_anything_is_asked_of_this_machine() {
+        // Decision 0277 §9: a coverage run measures a machine the test
+        // builds from its configuration, whose services and files it knows.
+        // Technique: equivalence partition, an image named with
+        // `--coverage`. Oracle: the refusal's documented sentence
+        // (docs/cli.md, `atomos test --coverage`), said before QEMU is
+        // looked for.
+        let asking = crate::vault::Asking::new(true);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let image = directory.path().join("gw.efi");
+        std::fs::write(&image, b"MZ\0\0an image").expect("written");
+        let asked = super::Asked {
+            coverage: true,
+            ..asked_plainly(&asking)
+        };
+        let refused = super::test(
+            &crate::reading::Place::File(image.clone()),
+            &asked,
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "--coverage measures a machine the test builds from its configuration: {} is an \
+                 image, whose services and project files the run does not know",
+                image.display()
+            )
+        );
     }
 
     #[test]
@@ -2130,6 +2227,7 @@ mod tests {
             place: crate::reading::Place::File(directory.path().join("neighbour.atomos.yaml")),
             run: directory.path().join("run"),
             made: crate::build::Made {
+                measured: crate::testing::measuring::Measured::default(),
                 uki,
                 warnings: Vec::new(),
                 vault: None,

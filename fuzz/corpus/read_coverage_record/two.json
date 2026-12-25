@@ -1,4 +1,7 @@
 {"connections": [
   {"machine":"gw","test":"tests:releases","network":"home","port":"tcp/80"},
   {"machine":"nas","test":"tests:shares","network":"lab","port":"udp/5683"}
+], "services": [
+  {"machine":"gw","service":"releases","recorded":{"lines":{"covered":7,"of":9},"functions":{"covered":2,"of":3}}},
+  {"machine":"nas","service":"shares","unrecorded":"the service does not exit on SIGTERM"}
 ]}

@@ -21,6 +21,10 @@ kind = "own"
 # The machine's /etc/passwd and /etc/group read by the one reader of
 # them (decision 0290): an owner named by its account or group.
 atomos-accounts = { workspace = true }
+# A service's code coverage in a coverage run (decision 0277 §9): V8's,
+# which Node.js writes, laid over the sources in the machine and answered
+# as LCOV, by the one crate of the kind of data.
+atomos-code-coverage = { workspace = true }
 # The Landlock ABI a helper of the desktop's needs, which the claim that
 # the kernel speaks it holds the kernel to: the confinement crate's one
 # value (decision 0139).

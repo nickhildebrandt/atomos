@@ -1974,6 +1974,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-code-coverage",
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dhcp",

@@ -1,0 +1,6 @@
+greeter.service
+[ 30.1] atomos-testd[1]: TESTD coverage greeter.service + SF:/srv/greeter/server.js
+TESTD coverage greeter.service + DA:3,1
+[   31.0] kernel: a line between
+TESTD coverage greeter.service + end_of_record
+TESTD coverage greeter.service recorded 3 47

@@ -30,7 +30,7 @@ use super::telling::{
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
     MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
-    plan, pulling, qemu, report, switch,
+    measuring, plan, pulling, qemu, report, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -360,7 +360,7 @@ impl Boot<'_> {
             .collect();
         atomos_engine::deliver::tested(
             &carried.image.uki,
-            &self.testd.engine(),
+            &self.testd.booted(breaking).engine(),
             atomos_engine::deliver::TestParts {
                 shadow: shadow.map(|shadow| shadow.written.as_str()),
                 breaking,
@@ -895,19 +895,36 @@ fn floods_counted(
     super::flooding::counted((image, prober), floods, &held)
 }
 
+/// What a run asks of a machine: its name as said, the disturbances it
+/// brings about, the claims it leaves out, each as the left-out answer, and
+/// in a coverage run the services it measures.
+pub(super) type Asks<'a> = (
+    &'a str,
+    &'a [Disturbance],
+    &'a BTreeMap<String, String>,
+    Option<&'a measuring::Measured>,
+);
+
+/// What both machines said of a run's first boot: the image's answers, the
+/// prober's, each disturbance, and in a coverage run each service's
+/// coverage as the image's daemon answered it.
+pub(super) type Said = (String, String, Vec<Disturbed>, Vec<measuring::Answer>);
+
 /// Start both machines, the prober first so that it is on every wire when
 /// the image comes up, and wait for what each says: the image's answers,
 /// where a daemon in it gives them, and the prober's -- each operator's test
-/// the prober asks drawn into `windows`, where the run keeps its captures.
+/// the prober asks drawn into `windows`, where the run keeps its captures --
+/// each service of `measured` asked for its coverage after every claim, and
+/// last what `AppArmor` refused.
 pub(super) fn asked_by_both(
     output: &Output,
-    (display, disturbing, left): (&str, &[Disturbance], &BTreeMap<String, String>),
+    (display, disturbing, left, measured): Asks<'_>,
     carried: &Carried,
     (run, windows): (&Path, &mut Windows),
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
     (dialled, links, member): Alongside<'_>,
     listening: Option<Listening<'_>>,
-) -> Result<(String, String, Vec<Disturbed>), Error> {
+) -> Result<Said, Error> {
     let route = output.route(format!("Test {display}"));
     let standing =
         prober.map(|_| route.add_timed(starting_the_prober(carried.wires.len()), PROBER_STARTED));
@@ -919,6 +936,7 @@ pub(super) fn asked_by_both(
     let flooding = prober
         .filter(|_| !floods.is_empty())
         .map(|_| route.add_timed("Count its connection table around each flood", FLOODS));
+    let measuring = measuring::step(&route, measured);
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
@@ -997,10 +1015,17 @@ pub(super) fn asked_by_both(
     } else {
         Vec::new()
     };
+    // In a coverage run, after every claim: each service stopped, and what
+    // of its code ran answered (decision 0277 §9). Gating nothing: a
+    // service the daemon did not answer for is said so, and the run goes on.
+    let told = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
+        running.told_through(line, patience, answered)
+    };
+    let answers = measuring::answered(&route, measuring, told, measured);
     // Last: what AppArmor refused at any time of the run, the prober's
-    // traffic and every disturbance included.
+    // traffic, every disturbance and every service's stop included.
     let image_said = image_said + &refusals(&mut running, carried)?;
-    Ok((image_said, prober_said, disturbed))
+    Ok((image_said, prober_said, disturbed, answers))
 }
 
 /// The step of a run that starts the prober, on each of the image's

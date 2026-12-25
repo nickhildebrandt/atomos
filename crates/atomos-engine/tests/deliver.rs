@@ -1129,6 +1129,7 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
             mode: 0o600,
             content: b"a secret",
         }],
+        measured: Vec::new(),
     };
     let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
     for setup in [true, false] {
@@ -1576,6 +1577,7 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
             mode: 0o640,
             content: b"sensor,celsius\n",
         }],
+        measured: Vec::new(),
     };
     let tested =
         deliver::tested(&shipped, &daemon, deliver::TestParts::default()).expect("a test image");
@@ -1591,6 +1593,64 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
         0o100_640,
         b"sensor,celsius\n".to_vec()
     )));
+}
+
+#[test]
+fn a_coverage_run_tells_each_measured_service_where_its_runtime_writes_and_no_other_run_does() {
+    // Decision 0277 §9, roadmap M3.155 -- requirement: a coverage run's test
+    // image tells each service it measures, by a drop-in of the test's in
+    // its layer, the state directory and the variable Node.js writes V8's
+    // coverage by; a run that measures nothing lays no such drop-in; and the
+    // daemon's own unit lets no line of its answers be dropped by the
+    // journal's rate. Technique: equivalence partitions (two services, none).
+    // Oracle: the test layer read as `cpio(5)`, and systemd.exec(5)'s
+    // `StateDirectory=` below `/var/lib`.
+    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
+    let layer = |measured: Vec<&'static str>| {
+        let daemon = deliver::Daemon {
+            measured,
+            ..deliver::Daemon::alone(b"a daemon")
+        };
+        let tested = deliver::tested(&shipped, &daemon, deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+    };
+    let drop_in = |service: &str| {
+        format!(
+            "{}/etc/systemd/system/{service}.service.d/96-atomos-coverage.conf",
+            deliver::TEST_LAYER
+        )
+    };
+    let measured = layer(vec!["greeter", "stubborn"]);
+    for service in ["greeter", "stubborn"] {
+        let (_, mode, text) = measured
+            .iter()
+            .find(|(name, _, _)| *name == drop_in(service))
+            .unwrap_or_else(|| panic!("no drop-in over {service}.service"));
+        assert_eq!(*mode, 0o100_644);
+        assert!(
+            String::from_utf8_lossy(text).ends_with(&format!(
+                "[Service]\nStateDirectory=atomos-coverage/{service}\n\
+                 Environment=NODE_V8_COVERAGE=/var/lib/atomos-coverage/{service}\n"
+            )),
+            "{}",
+            String::from_utf8_lossy(text)
+        );
+    }
+    let unit = measured
+        .iter()
+        .find(|(name, mode, _)| name.ends_with("/atomos-testd.service") && *mode == 0o100_644)
+        .map(|(_, _, text)| String::from_utf8_lossy(text).into_owned())
+        .expect("the daemon's unit");
+    assert!(unit.contains("\nLogRateLimitIntervalSec=0\n"), "{unit}");
+    let unmeasured = layer(Vec::new());
+    assert!(
+        unmeasured
+            .iter()
+            .all(|(name, _, _)| !name.ends_with("/96-atomos-coverage.conf")),
+        "{unmeasured:?}"
+    );
 }
 
 proptest::proptest! {
@@ -1644,6 +1704,7 @@ proptest::proptest! {
         let daemon = deliver::Daemon {
             program: b"a daemon",
             fixtures,
+            measured: Vec::new(),
         };
         let tested = deliver::tested(&shipped, &daemon, deliver::TestParts::default())
         .expect("a test image");

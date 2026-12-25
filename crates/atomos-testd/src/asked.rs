@@ -65,6 +65,11 @@ pub(crate) enum Command {
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// `coverage <unit>`, and after a tab each place of the project's files:
+    /// the code coverage of a service of the machine's own of its scripts
+    /// there, in a coverage run -- the service stopped, what its runtime
+    /// wrote converted and answered (decision 0277 §9).
+    Coverage(atomos_test_world::coverage::Ask),
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -88,8 +93,8 @@ impl Service {
 }
 
 /// What the daemon prints for `asked` where its answer is one call that
-/// needs nothing of the round -- how full the connection table is -- each
-/// line ended. Nothing for every command the daemon answers itself -- a
+/// needs nothing of the round -- how full the connection table is, a
+/// service's code coverage -- each line ended. Nothing for every command the daemon answers itself -- a
 /// round, a claim broken, mended or asked, the machine rebooted, filled or
 /// taken off the air, a way out asked -- or the prober's alone.
 pub(crate) fn answered(asked: &Command) -> String {
@@ -98,6 +103,10 @@ pub(crate) fn answered(asked: &Command) -> String {
             let said = crate::tracked::said(crate::tracked::read(crate::tracked::NETFILTER));
             format!("{said}\n")
         }
+        // At the end of a coverage run: the service stopped, and what its
+        // runtime wrote answered (decision 0277 §9), a line of the answer
+        // each.
+        Command::Coverage(ask) => format!("{}\n", crate::coverage::answer(ask)),
         Command::Round
         | Command::Breaking
         | Command::Break(_)
@@ -148,6 +157,9 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             } else {
                 Command::Back(service)
             })
+        }
+        Some((atomos_test_world::coverage::WORD, _)) => {
+            atomos_test_world::coverage::read_ask(line).map(Command::Coverage)
         }
         Some((word, id)) if !id.is_empty() && !id.contains(char::is_whitespace) => {
             let id = id.to_owned();
@@ -222,20 +234,24 @@ mod tests {
     use super::{Command, Service, command};
 
     /// The lines the specification shows, read from it.
-    fn documented() -> Vec<&'static str> {
+    fn documented() -> Vec<String> {
         include_str!("../../../docs/boot/testd.md")
             .lines()
             .skip_while(|line| *line != "### Asked on its line")
             .skip_while(|line| *line != "```")
             .skip(1)
             .take_while(|line| *line != "```")
+            .map(|line| line.replace("<TAB>", "\t"))
             .collect()
     }
 
     #[test]
     fn the_lines_the_specification_shows_are_read_as_what_it_says_they_ask() {
         assert_eq!(
-            documented().into_iter().map(command).collect::<Vec<_>>(),
+            documented()
+                .iter()
+                .map(|line| command(line))
+                .collect::<Vec<_>>(),
             [
                 Some(Command::Round),
                 Some(Command::Breaking),
@@ -257,29 +273,38 @@ mod tests {
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Tracked),
+                Some(Command::Coverage(atomos_test_world::coverage::Ask {
+                    unit: "greeter.service".to_owned(),
+                    places: vec!["/srv/greeter".to_owned()],
+                })),
             ]
         );
     }
 
     #[test]
-    fn of_the_lines_the_specification_shows_the_table_s_fill_alone_is_answered_by_one_call() {
+    fn the_table_s_fill_and_a_service_s_coverage_are_answered_by_one_call() {
         // Technique: partition of the commands, every line the
         // specification shows. Oracle: docs/boot/testd.md -- `tracked` is
         // answered with one line, the table's two counts or why the kernel
-        // does not say them; every other line is the daemon's own to answer,
-        // and nothing is printed for it here.
+        // does not say them; `coverage` of a service that never ran here,
+        // that none was recorded; every other line is the daemon's own to
+        // answer, and nothing is printed for it here.
         for line in documented() {
-            let asked = command(line).expect("a command");
+            let asked = command(&line).expect("a command");
             let said = super::answered(&asked);
-            if line == "tracked" {
-                assert!(
+            match asked {
+                Command::Tracked => assert!(
                     said.starts_with("TESTD tracked ") && said.lines().count() == 1,
                     "{said:?}"
-                );
-                assert!(said.ends_with('\n'), "{said:?}");
-            } else {
-                assert_eq!(said, "", "{line}");
+                ),
+                Command::Coverage(ask) => assert!(
+                    said.starts_with(&atomos_test_world::coverage::unrecorded(&ask.unit, ""))
+                        && said.lines().count() == 1,
+                    "{said:?}"
+                ),
+                _ => assert_eq!(said, "", "{line}"),
             }
+            assert!(said.is_empty() || said.ends_with('\n'), "{said:?}");
         }
     }
 
@@ -302,6 +327,9 @@ mod tests {
             "touch a",
             "reboot now",
             "tracked now",
+            "coverage",
+            "coverage a.service now",
+            "coverage a.service\tsrv/greeter",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

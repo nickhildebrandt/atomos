@@ -128,6 +128,10 @@ atomos-cache = { workspace = true }
 # The catalogue's entries every finding is said by, and their kinds
 # (decision 0154).
 atomos-catalogue = { workspace = true }
+# A coverage run's answers read as LCOV, mapped to the project's files and
+# joined, and written as LCOV and Cobertura (decision 0277 §9): the one
+# crate of the kind of data.
+atomos-code-coverage = { workspace = true }
 atomos-config = { workspace = true }
 # The cost a vault is made at, digests, randomness and base64: the policy's
 # (decision 0074).

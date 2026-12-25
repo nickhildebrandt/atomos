@@ -82,6 +82,15 @@ project's run writes one record of all its machines.
 - **`events`** is CTRF Stream 0.4, one JSON object a line, each written as
   it happens: the run's start, each claim as it is answered, the evidence
   kept, and the run's end.
+- **`coverage`** is what the run saw of each machine's surface -- each port
+  that took a connection while a test of the project's was asked -- and,
+  in a coverage run (`--coverage`), each service's share of the lines and
+  functions of the project's files it ran, or why no coverage was recorded
+  of it, never 0 %: what `atomos coverage show --record` reads.
+- **`lcov`** and **`cobertura`**, only in a coverage run, are the code of
+  the project's own files that ran -- every service of every machine
+  joined, each file by its path in the project -- as an LCOV tracefile and
+  as Cobertura's XML, which forges' coverage views read.
 
 A machine whose test stopped -- one that did not start, a build that did not
 go through -- is an error of the run in CTRF and in the event stream, a case

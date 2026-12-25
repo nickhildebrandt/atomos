@@ -786,6 +786,7 @@ air on
 full
 way 9.9.9.9
 tracked
+coverage greeter.service<TAB>/srv/greeter
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -930,10 +931,103 @@ the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
 answers a flood; only the machine sees what it kept.
 
+**`coverage <unit>`**, and after a tab each place on the machine the
+project's files lie at -- a file or a tree the machine's `files:` entries
+copy, escaped as a claim's field is (`<TAB>` above stands for the tab) --
+answers the code coverage of a service of the machine's own, of its scripts
+there alone, in a coverage run, [below](#a-services-coverage).
+
 `atomos test` gives the prober its line on every run, as that is how it asks
-the operator's own tests, and the machine under test its own wherever it is
-breaking or disturbing it. Any other line is ignored, and a machine without
+the operator's own tests, and the machine under test its own on every run as
+well: a run ends by asking it what AppArmor refused, and the breaking run, a
+disturbance and a coverage run ask it there too. Any other line is ignored, and a machine without
 the port answers once.
+
+### A service's coverage
+
+A coverage run of `atomos test` (`--coverage`, [decision
+0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md)
+§9) boots an image made for measuring: its test layer lays a drop-in of the
+test's over the unit of each service of the machine's own,
+`/etc/systemd/system/<name>.service.d/96-atomos-coverage.conf`, which gives
+it the state directory `atomos-coverage/<name>` -- systemd makes it the
+service's own whoever it runs as, and leaves it once the service stopped --
+and the variable `NODE_V8_COVERAGE` naming it,
+`/var/lib/atomos-coverage/<name>`. Every service is told, whatever runs it:
+only the runtime the variable names reads it. No line of atomos's is handed
+to an interpreter: no start-up file, no preloaded script (CONTRIBUTING §3,
+"Nothing makeshift ships"). The daemon's own unit takes no rate of the
+journal's (`LogRateLimitIntervalSec=0`), so that no line of a long answer
+is dropped on its way to the console.
+
+Once every claim was asked, `atomos test` asks the machine's daemon for each
+service's coverage on its line, `coverage <name>.service` and after a tab
+each place the project's files lie at on the machine -- each file or tree
+the machine's `files:` entries copy. The runtimes write what ran as their
+process exits, never while it runs, so the daemon:
+
+1. says the runtime from what the kernel runs as the service's main
+   process, `/proc/<MainPID>/exe` -- for a script it started by its `#!`
+   line, the interpreter the kernel chose. A service with no main process
+   left ended by itself -- it exited, or systemd stopped starting it after
+   its crashes -- and only Node.js reads the variable: what its directory
+   holds is converted all the same, and only an empty one is said as a
+   service not running;
+2. for a runtime it measures, stops the service by `systemctl stop`, which
+   returns once the stop is done, and reads how its main process ended from
+   systemd's `ExecMainCode` and `ExecMainStatus`;
+3. reads what the runtime wrote: each `coverage-*.json` V8 wrote for a
+   Node.js process, read as Chrome's debugging protocol defines its
+   coverage, each script at one of the places laid over its source in the
+   machine -- Node.js's own, and a package's, left where they are, so that
+   a large dependency tree costs the console nothing -- and the processes
+   joined: a line ran where it ran in any. The directory and what its files
+   name are the service's: the daemon, root, reads only a regular file there
+   -- a link in its place is not followed, a pipe or a device not read --
+   and no more than 64 MiB of one;
+4. answers it as an LCOV tracefile, a line of it after each `+`, and how
+   many lines and bytes it said, each line's end among them; or that no
+   coverage was recorded, and why:
+
+```
+TESTD coverage greeter.service + SF:/srv/greeter/server.js
+TESTD coverage greeter.service + DA:3,1
+TESTD coverage greeter.service + end_of_record
+TESTD coverage greeter.service recorded 3 47
+TESTD coverage stubborn.service unrecorded<TAB>the service does not exit on SIGTERM
+```
+
+(each `<TAB>` a tab; each line of the tracefile and each reason escaped as
+a field of the claims file is.) The count lets `atomos test` tell an
+answer whole from one that lost a line on the console, or whose line's end
+another writer of the console cut off onto a line of its own -- where a path
+cut short would still read as a path. What no coverage is
+recorded of, and the sentence each says:
+
+| The service | Said |
+| --- | --- |
+| Run by Node.js, ended by the stop's `SIGTERM` without a handler of its own: Node.js writes its coverage only as its process exits | `the service does not exit on SIGTERM` |
+| Run by Node.js, ended by another signal: killed when its stop took longer than systemd waits | `the service was ended by signal <n>, not by its own exit` |
+| Run by Node.js, which wrote nothing of the scripts at the places asked | `Node.js wrote no coverage of the project's files on the machine into <directory>` |
+| Run by CPython (`python3`, `python3.<n>`) | `Python is not measured yet` -- coverage.py's own runner waits for the owner's word |
+| Run by a Java virtual machine (`java`) | `the JVM is not measured yet` -- JaCoCo's command line is no tool of the test layer yet |
+| Run by any other program -- another interpreter, or compiled software atomos does not build, which carries no counters | `it runs <program>, which is not measured: only Node.js is, and compiled software atomos does not build carries no counters` |
+| Not running when the run ended, its directory empty | `the service was not running when the run ended` |
+| A unit of no service | `<unit> is no service's unit` |
+
+And a step that could not be done -- systemd that does not answer, a stop
+it refused, a file of the runtime's that is no V8 coverage, a source that
+cannot be read, is no regular file or no UTF-8 text, or is not the one that
+ran -- is said with what failed, on one line.
+
+What is not feasible is said so, by the daemon and in [a coverage
+run](../cli.md#a-coverage-run)'s table: compiled software atomos does not
+build carries no counters; a binary without its source, or a foreign image,
+runs addresses, never lines; a browser's code runs in the browser, not in
+the service, and is measured only from an instrumented bundle; a workload in
+k3s is not reached by a unit's drop-in (roadmap M5.87). A service a
+coverage run stops is not started again: the run asks it last, once every
+claim was asked, and the machine is let go after.
 
 ### As the prober
 
