@@ -80,7 +80,7 @@ fn where_to_write(packages: Option<&u64>) -> String {
 /// What asks for `name` among `among`, each a package and its index entry:
 /// those whose `Pre-Depends` or `Depends` name it, by the names the index
 /// writes -- and `step`, where one installs it.
-///
+pub(super) ///
 /// # Errors
 ///
 /// [`Unread`], for relationships of one of `among` that do not read.
