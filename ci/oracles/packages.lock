@@ -9,7 +9,7 @@ index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de49
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798316265
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798337425
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -93,7 +93,9 @@ package kea-dhcp4-server 2.6.3-1+deb13u1 amd64 4d1a5317f0061833bc51a2648ee4413a7
 package keyboard-configuration 1.242~deb13u1 all f8b614f910166a74db8b4fe1d28a1b464dc4f4f726ed60ed9cc321e9eff8fed1 428864 http://deb.debian.org/debian/pool/main/c/console-setup/keyboard-configuration_1.242~deb13u1_all.deb oracles
 package kmod 34.2-2 amd64 d56f9311beb17cd15447d11d91fd4de94d23a47d4619e8806b1b807b40c72e53 95704 http://deb.debian.org/debian/pool/main/k/kmod/kmod_34.2-2_amd64.deb oracles
 package libacl1 2.3.2-2+b1 amd64 08074f01e384bc07c0c2d79a58cf4a6523f71cf75d1808101c79617656c9a39d 32860 http://deb.debian.org/debian/pool/main/a/acl/libacl1_2.3.2-2+b1_amd64.deb oracles
+package libadwaita-1-0 1.7.6-1~deb13u1 amd64 b3ff133512acc2d303892eba6eeac29506efd579e418fdbce6af6dcb50b3de4c 528344 http://deb.debian.org/debian/pool/main/liba/libadwaita-1/libadwaita-1-0_1.7.6-1~deb13u1_amd64.deb oracles
 package libapparmor1 4.1.0-1 amd64 4158976c77038b93021967f425b4cc505df18c4f5e3f444732399e7ed4af4419 43688 http://deb.debian.org/debian/pool/main/a/apparmor/libapparmor1_4.1.0-1_amd64.deb oracles
+package libappstream5 1.0.5-1 amd64 532cdb01d8b8bc522719bba46fa61d16f91a3efbad32394466b97d4a69340a7d 225908 http://deb.debian.org/debian/pool/main/a/appstream/libappstream5_1.0.5-1_amd64.deb oracles
 package libapt-pkg7.0 3.0.4 amd64 577eb8f489de419290102364892dbd13ca256297b61f96d61b114fd4ac18be41 1113872 http://deb.debian.org/debian/pool/main/a/apt/libapt-pkg7.0_3.0.4_amd64.deb oracles
 package libarchive-tools 3.7.4-4+deb13u1 amd64 2b5a2e176e77aa2939d9144d3422f5e291f713ec62281a6c9699cd49fdd80e3e 87620 http://deb.debian.org/debian/pool/main/liba/libarchive/libarchive-tools_3.7.4-4+deb13u1_amd64.deb oracles
 package libarchive13t64 3.7.4-4+deb13u1 amd64 12e06195a899e8db371803ed70111fc7302573d3ed84e967d3d48ef2d543ace8 350192 http://deb.debian.org/debian/pool/main/liba/libarchive/libarchive13t64_3.7.4-4+deb13u1_amd64.deb oracles
@@ -121,6 +123,7 @@ package libc-bin 2.41-12+deb13u6 amd64 dd40c7d860e114b554160c0c2834b91dd2d8f01d0
 package libc-l10n 2.41-12+deb13u6 all a1bc3ad47a010a7449e5515fb2bae4ed60dd6ed3eff2041b2c1fcd615df5533f 741932 http://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc-l10n_2.41-12+deb13u6_all.deb oracles
 package libc6 2.41-12+deb13u6 amd64 e9bb3497fa0def62266ef6300d07ce830ef52d52922352723417d3719ef87f0e 2852508 http://deb.debian.org/debian-security/pool/updates/main/g/glibc/libc6_2.41-12+deb13u6_amd64.deb oracles
 package libcairo-gobject2 1.18.4-1+b1 amd64 4fcd432ebe8f93599bd05426f304e2f70409aad271fc6b4b3a2c6243c99c377c 130284 http://deb.debian.org/debian/pool/main/c/cairo/libcairo-gobject2_1.18.4-1+b1_amd64.deb oracles
+package libcairo-script-interpreter2 1.18.4-1+b1 amd64 52b45eb6e49c53c0a35ef45555a9457b094482eafef27d27cd777b916a2f06de 59256 http://deb.debian.org/debian/pool/main/c/cairo/libcairo-script-interpreter2_1.18.4-1+b1_amd64.deb oracles
 package libcairo2 1.18.4-1+b1 amd64 01390b049661e4cc8bd39cef78b41c2587d4035619d3b00d6c7846f43d80bbba 537556 http://deb.debian.org/debian/pool/main/c/cairo/libcairo2_1.18.4-1+b1_amd64.deb oracles
 package libcap-ng0 0.8.5-4+b1 amd64 20a9e4b0619a3eb2566338223bed135dde5a601eaa2f8fdd5f20b94506addcac 17584 http://deb.debian.org/debian/pool/main/libc/libcap-ng/libcap-ng0_0.8.5-4+b1_amd64.deb oracles
 package libcap2 1:2.75-10+deb13u1+b3 amd64 89fc4d34fc7a28ad6f0fcd0c561ab253b9dedf6f77f5a000b47c276c8295bf67 28988 http://deb.debian.org/debian/pool/main/libc/libcap2/libcap2_2.75-10+deb13u1+b3_amd64.deb oracles
@@ -175,6 +178,7 @@ package libgdk-pixbuf-2.0-0 2.42.12+dfsg-4+deb13u1 amd64 94150fb955b2d3a9a5e054e
 package libgdk-pixbuf2.0-common 2.42.12+dfsg-4+deb13u1 all 9f0c64e33cf5bb3226a5a6ddf630dd76530596e476e6b47a8b27da444ff43a03 311852 http://deb.debian.org/debian/pool/main/g/gdk-pixbuf/libgdk-pixbuf2.0-common_2.42.12+dfsg-4+deb13u1_all.deb oracles
 package libgl1 1.7.0-1+b2 amd64 87fa2f6e5abaed4ed385fac879c8dd735af719ee2300222d901793c66e041678 89504 http://deb.debian.org/debian/pool/main/libg/libglvnd/libgl1_1.7.0-1+b2_amd64.deb oracles
 package libgl1-mesa-dri 25.0.7-2+deb13u1 amd64 722fad9944bdfd29eb6421576331a2697f83bc4b3551d693edb7aefdde6bb198 46240 http://deb.debian.org/debian/pool/main/m/mesa/libgl1-mesa-dri_25.0.7-2+deb13u1_amd64.deb oracles
+package libgles2 1.7.0-1+b2 amd64 e12c18aa77939d122ee1dea520ba0440b97dc19200b7396e03dff03a3ece74c1 17256 http://deb.debian.org/debian/pool/main/libg/libglvnd/libgles2_1.7.0-1+b2_amd64.deb oracles
 package libglib2.0-0t64 2.84.4-3~deb13u5 amd64 e2baf92c57d1db1753e5781a61450d9a01e7833c7bd2dfe87776a6811c11ecc2 1521120 http://deb.debian.org/debian/pool/main/g/glib2.0/libglib2.0-0t64_2.84.4-3~deb13u5_amd64.deb oracles
 package libglib2.0-bin 2.84.4-3~deb13u5 amd64 733e0bbb4aaa7846a23a02cc3f6af71b41cdfcc833538aae0c35eb2c1160c15a 132488 http://deb.debian.org/debian/pool/main/g/glib2.0/libglib2.0-bin_2.84.4-3~deb13u5_amd64.deb oracles
 package libglib2.0-data 2.84.4-3~deb13u5 all 11c671d0a21dd99215bc62fc0219a1fcbb1482f36329ab6b85732e09ddff9e1c 1286548 http://deb.debian.org/debian/pool/main/g/glib2.0/libglib2.0-data_2.84.4-3~deb13u5_all.deb oracles
@@ -184,10 +188,15 @@ package libglx0 1.7.0-1+b2 amd64 2721fdca0fe3bd963cb39482eabc253af52b88f4a7f6dbb
 package libgmp10 2:6.3.0+dfsg-3 amd64 d0d0265eb01770f17afd0f7c8c0622f80479dcfbbe13653a0debeec61464e622 560220 http://deb.debian.org/debian/pool/main/g/gmp/libgmp10_6.3.0+dfsg-3_amd64.deb oracles
 package libgnutls30t64 3.8.9-3+deb13u4 amd64 18a8bdfd91c7e3bcb01719d55a2b56849c7160b34f1f52b1c4fdfdd41bf1352b 1469024 http://deb.debian.org/debian/pool/main/g/gnutls28/libgnutls30t64_3.8.9-3+deb13u4_amd64.deb oracles
 package libgpg-error0 1.51-4 amd64 22b95570fd41c113ef6f5651563b4d748292844baab1278a46eb940c1dec2322 82108 http://deb.debian.org/debian/pool/main/libg/libgpg-error/libgpg-error0_1.51-4_amd64.deb oracles
+package libgraphene-1.0-0 1.10.8-5 amd64 ddcf98f17f6c0a7c76974d7238be1468e59c186034c1b806638d32d9f446ea6e 42352 http://deb.debian.org/debian/pool/main/g/graphene/libgraphene-1.0-0_1.10.8-5_amd64.deb oracles
 package libgraphite2-3 1.3.14-2+deb13u1 amd64 1769ba3ed3c1fc75b7fbe02678e32aa24391205813eceef4e1e3500015d12ee3 75172 http://deb.debian.org/debian/pool/main/g/graphite2/libgraphite2-3_1.3.14-2+deb13u1_amd64.deb oracles
 package libgssapi-krb5-2 1.21.3-5+deb13u2 amd64 92e4d11b61d702ae5bcb4293c9af69625ea1cd62aac0d87db9b0344217d749be 139256 http://deb.debian.org/debian-security/pool/updates/main/k/krb5/libgssapi-krb5-2_1.21.3-5+deb13u2_amd64.deb oracles
 package libgtk-3-0t64 3.24.49-3 amd64 4aa8828f01365f937f3bf69f812c8107ee4c8a2b208ffdd7656e8de5de81d98f 2768812 http://deb.debian.org/debian/pool/main/g/gtk+3.0/libgtk-3-0t64_3.24.49-3_amd64.deb oracles
 package libgtk-3-common 3.24.49-3 all 9161bd6b9933384073ac5bacd6a3bb1e2998877a605411d73041fb0b7fadd605 4908188 http://deb.debian.org/debian/pool/main/g/gtk+3.0/libgtk-3-common_3.24.49-3_all.deb oracles
+package libgtk-4-1 4.18.6+ds-2 amd64 51ab1114a57702e703cce745c24caf5bd31ec1d2a900c72fd15fe47c6c030e68 3166640 http://deb.debian.org/debian/pool/main/g/gtk4/libgtk-4-1_4.18.6+ds-2_amd64.deb oracles
+package libgtk-4-common 4.18.6+ds-2 all 32f0ad042f983b1d53cd2c260d4042eda9041b6debb71beb91937196b1ff3f6b 2797392 http://deb.debian.org/debian/pool/main/g/gtk4/libgtk-4-common_4.18.6+ds-2_all.deb oracles
+package libgtksourceview-5-common 5.16.0-1 all 40a20a7495237c5f8f6e438b5287ed2d6f271b7ae92fa5880d45bcb9d74be31d 288204 http://deb.debian.org/debian/pool/main/g/gtksourceview5/libgtksourceview-5-common_5.16.0-1_all.deb oracles
+package libgweather-4-common 4.4.4-1 all 08f1d91503babfa764b77d4f2148d8b02de75c01fb9c337560281bdec4977186 2535568 http://deb.debian.org/debian/pool/main/libg/libgweather4/libgweather-4-common_4.4.4-1_all.deb oracles
 package libharfbuzz-subset0 10.2.0-1+deb13u1 amd64 2d0de8588408af221927b372c3c8d439d638a0a8abb549660ed5813ab529e6bc 559548 http://deb.debian.org/debian/pool/main/h/harfbuzz/libharfbuzz-subset0_10.2.0-1+deb13u1_amd64.deb oracles
 package libharfbuzz0b 10.2.0-1+deb13u1 amd64 932165b933e5eb633293afe984a983ebe89cb27c923ce7208626f1da6c0c7941 478952 http://deb.debian.org/debian/pool/main/h/harfbuzz/libharfbuzz0b_10.2.0-1+deb13u1_amd64.deb oracles
 package libhiredis1.1.0 1.2.0-6+b3 amd64 dae3af5380cb0c12e170271f19d318529331cfa17b5fa47971837b3e2a49bb83 50828 http://deb.debian.org/debian/pool/main/h/hiredis/libhiredis1.1.0_1.2.0-6+b3_amd64.deb oracles
@@ -307,6 +316,7 @@ package libssh2-1t64 1.11.1-1+deb13u2 amd64 dbb1024c192d4d292b7cfa902b96076cfe81
 package libssl-dev 3.5.10-1~deb13u1 amd64 52ffcd5422192b8b351012cda12825e64eac316041cae498a3f7ece5687ef557 2982484 http://deb.debian.org/debian-security/pool/updates/main/o/openssl/libssl-dev_3.5.10-1~deb13u1_amd64.deb oracles
 package libssl3t64 3.5.10-1~deb13u1 amd64 0637cf06d62cb22ef7b285b2e9b43a2ad6c27efcd6cc477e4b17115ded573031 2472404 http://deb.debian.org/debian-security/pool/updates/main/o/openssl/libssl3t64_3.5.10-1~deb13u1_amd64.deb oracles
 package libstdc++6 14.2.0-19 amd64 ab1fa05837aa7a92aae748fd07a18a35f7d18bb4a71c4724fe2bbf0e32089de0 713628 http://deb.debian.org/debian/pool/main/g/gcc-14/libstdc++6_14.2.0-19_amd64.deb oracles
+package libstemmer0d 2.2.0-4+b2 amd64 ee9510a4f48b6efad845cad80b8773d72219291d325e4e3c3d07b3930a7bf2ee 118780 http://deb.debian.org/debian/pool/main/s/snowball/libstemmer0d_2.2.0-4+b2_amd64.deb oracles
 package libsystemd-shared 257.13-1~deb13u1 amd64 2d349824e57f88507e2a33360610d8afc143a4ad5e80ee4bf8f37b826d6f37f9 2154616 http://deb.debian.org/debian/pool/main/s/systemd/libsystemd-shared_257.13-1~deb13u1_amd64.deb oracles
 package libsystemd0 257.13-1~deb13u1 amd64 ab0d4127b5e46e6f8c015a1db15a62ba9ae274cdefa150083adf90ada0600ea1 454648 http://deb.debian.org/debian/pool/main/s/systemd/libsystemd0_257.13-1~deb13u1_amd64.deb oracles
 package libtasn1-6 4.20.0-2+deb13u1 amd64 23fec6e06583ce2bad9b2c04c9b485e90440e259b1abf8677cd80d3ce60831ad 50112 http://deb.debian.org/debian/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1_amd64.deb oracles
@@ -384,6 +394,7 @@ package libxkbcommon-x11-0 1.7.0-2 amd64 b5cff6287d0d90b66224edfb7208709c5d35511
 package libxkbcommon0 1.7.0-2 amd64 f75ee544f55acc6a271debfab3ea4ae0458afc89d81cfe1a71137e07d4895b86 112700 http://deb.debian.org/debian/pool/main/libx/libxkbcommon/libxkbcommon0_1.7.0-2_amd64.deb oracles
 package libxkbfile1 1:1.1.0-1+b4 amd64 989b61e0eb7f1f99d0e969a5957e9a857a95941d5c0e86d5e2b502008b4ac28e 76516 http://deb.debian.org/debian/pool/main/libx/libxkbfile/libxkbfile1_1.1.0-1+b4_amd64.deb oracles
 package libxml2 2.12.7+dfsg+really2.9.14-2.1+deb13u3 amd64 e0c6b63ce4602a036a526f60fe5e6c1586710688058d98fc1001b9b3147b7efd 699724 http://deb.debian.org/debian/pool/main/libx/libxml2/libxml2_2.12.7+dfsg+really2.9.14-2.1+deb13u3_amd64.deb oracles
+package libxmlb2 0.3.22-1 amd64 21288db65dd4b5b4e7f054674d383a5af328663d0cd81e6871e8bcde221b2f0e 63096 http://deb.debian.org/debian/pool/main/libx/libxmlb/libxmlb2_0.3.22-1_amd64.deb oracles
 package libxmu6 2:1.1.3-3+b4 amd64 cfdf1dee8f9abd87f503222fc8b04a30ce820fb1255247b7c3a28ff9c244431a 58972 http://deb.debian.org/debian/pool/main/libx/libxmu/libxmu6_1.1.3-3+b4_amd64.deb oracles
 package libxmuu1 2:1.1.3-3+b4 amd64 6b5f537905421599e962a8cec68c84f06d506e143fc70b0b570380b3c4901678 21896 http://deb.debian.org/debian/pool/main/libx/libxmu/libxmuu1_1.1.3-3+b4_amd64.deb oracles
 package libxnvctrl0 535.171.04-1+b2 amd64 0f53cff5c3d0395635bcabd626ac85f6a74d2dac21963c4955396f24bfc73db8 14172 http://deb.debian.org/debian/pool/main/libx/libxnvctrl/libxnvctrl0_535.171.04-1+b2_amd64.deb oracles
@@ -399,6 +410,7 @@ package libxv1 2:1.0.11-1.1+b3 amd64 e19f6bdcd20c1c28fefea29f0a95c33232dd5f0d26e
 package libxxf86dga1 2:1.1.5-1+b3 amd64 5585791fed815875b6d9cfbcd48a4df454472696c5b1b6d4240b6c53d80d75b2 20780 http://deb.debian.org/debian/pool/main/libx/libxxf86dga/libxxf86dga1_1.1.5-1+b3_amd64.deb oracles
 package libxxf86vm1 1:1.1.4-1+b4 amd64 f9f8487e536293e7ecf91fe7feb14e97e02a3aa652e207c661442dce775d3b14 19320 http://deb.debian.org/debian/pool/main/libx/libxxf86vm/libxxf86vm1_1.1.4-1+b4_amd64.deb oracles
 package libxxhash0 0.8.3-2 amd64 81da7064d56fc044f5db4bb3c1e80ff50a4986dcbbf80d958eeca565b44c157f 27096 http://deb.debian.org/debian/pool/main/x/xxhash/libxxhash0_0.8.3-2_amd64.deb oracles
+package libyaml-0-2 0.2.5-2 amd64 8a5475402801de445a17887bb72d03613565a6a84b216b4b606d1462c613eeb2 52524 http://deb.debian.org/debian/pool/main/liby/libyaml/libyaml-0-2_0.2.5-2_amd64.deb oracles
 package libz3-4 4.13.3-1 amd64 71383373523ef62d47eccf660cf6535c3febcbb3f88e54cb7a43124014b57359 8560036 http://deb.debian.org/debian/pool/main/z/z3/libz3-4_4.13.3-1_amd64.deb oracles
 package libzstd1 1.5.7+dfsg-1+deb13u1 amd64 23a6f8a774d5dceda5f759b4ecdcdd652dfbefbf8271912e6a7ab0ee3250dc75 304140 http://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd1_1.5.7+dfsg-1+deb13u1_amd64.deb oracles
 package locales 2.41-12+deb13u6 all 4348b8371d4022cc7a953d7e31cd53cacd9f947831a176c99ef3e93aa5bb6050 3925856 http://deb.debian.org/debian-security/pool/updates/main/g/glibc/locales_2.41-12+deb13u6_all.deb oracles
