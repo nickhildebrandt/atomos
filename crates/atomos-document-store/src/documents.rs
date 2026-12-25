@@ -30,8 +30,12 @@
 //! - a document it makes is granted to it with what its own descriptor
 //!   proves it may -- read through a descriptor that reads, write through
 //!   one that reads and writes ([`proven`]) -- and `grant-permissions`
-//!   beside them, and `delete` where it is its own alone rather than one
-//!   reused, as xdg-document-portal grants them;
+//!   and `delete` beside them where it is its own alone; a document it
+//!   reuses -- which may be another's, given by the person -- with what
+//!   its descriptor proves alone, and `grant-permissions` or `delete` only
+//!   where it held them already, so that no app passes on, or takes from
+//!   another app, what the person gave (decision 0334, amended
+//!   2026-12-24);
 //! - it grants to another app only what it holds itself, and only on a
 //!   document where it holds `grant-permissions`;
 //! - it takes back its own permissions always, and another's only where it
@@ -410,6 +414,31 @@ impl Target {
     pub fn path(&self) -> PathBuf {
         self.path.join(&self.name)
     }
+
+    /// What a descriptor of its directory that proves `directory`
+    /// ([`proven`]) proves of the name: all of it where the name is not
+    /// there yet -- `write` then makes the file --, and where a file is
+    /// there, no more than the person may do with that file, asked of the
+    /// kernel on the very file the name holds; nothing where the name
+    /// holds anything but a regular file, or cannot be looked at. A file
+    /// read-only to the person in a directory they may write never
+    /// becomes writable through its document (decision 0334, amended
+    /// 2026-12-24).
+    #[must_use]
+    pub fn named_proof(&self, directory: Permissions) -> Permissions {
+        let opened = openat2(
+            &self.directory,
+            &*self.name,
+            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH,
+        );
+        match opened.and_then(regular) {
+            Ok(file) => directory & proven(&file),
+            Err(Errno::NOENT) => directory,
+            Err(_) => Permissions::empty(),
+        }
+    }
 }
 
 /// Where the kernel says `descriptor` is: an absolute path. A pipe, a
@@ -501,7 +530,10 @@ impl Documents {
     /// caller grants itself first -- what its descriptor proves, the
     /// service bounds by [`proven`] -- and another app only what it grants
     /// itself, and only with `grant-permissions`, as
-    /// [`grant`](Self::grant) holds it. Its id, eight hexadecimal digits of
+    /// [`grant`](Self::grant) holds it. On a document it reuses it is
+    /// granted `grant-permissions` and `delete` only where it holds them
+    /// already: the document may be another's, given to it by the person,
+    /// and reusing it passes on nothing the person did not grant. Its id, eight hexadecimal digits of
     /// `random`, where it is new.
     ///
     /// # Errors
@@ -523,20 +555,41 @@ impl Documents {
         random: &mut dyn FnMut() -> Result<u32, Errno>,
         changes: &mut Changes,
     ) -> Result<String, Error> {
-        let grants: Vec<&(String, Permissions)> = grants
+        let mut grants: Vec<(String, Permissions)> = grants
             .iter()
             .filter(|(_, permissions)| !permissions.is_empty())
+            .cloned()
             .collect();
         for (app, _) in &grants {
             if app.parse::<AppId>().is_err() {
                 return Err(Error::App(app.clone()));
             }
         }
+        let existing = reuse
+            .then(|| {
+                self.by_id.iter().find(|(_, document)| {
+                    document.directory_key == target.directory_key && document.name == target.name
+                })
+            })
+            .flatten();
         if let Principal::App(own) = caller {
-            let itself = grants
+            let mut itself = grants
                 .iter()
                 .filter(|(app, _)| app == own)
                 .fold(Permissions::empty(), |held, (_, granted)| held | *granted);
+            // A document reused is another's as well: what its descriptor
+            // proves -- read, write -- is the caller's, and passing it on
+            // or deleting it only where it holds that already, which the
+            // person granted it (decision 0334, amended 2026-12-24).
+            if let Some((_, document)) = existing {
+                let passing = Permissions::GRANT_PERMISSIONS | Permissions::DELETE;
+                itself = itself.difference(passing) | (itself & document.granted(own));
+                for (app, granted) in &mut grants {
+                    if app == own {
+                        *granted = itself;
+                    }
+                }
+            }
             for (app, permissions) in &grants {
                 if app != own
                     && (!itself.contains(Permissions::GRANT_PERMISSIONS)
@@ -549,13 +602,7 @@ impl Documents {
                 }
             }
         }
-        let existing = reuse
-            .then(|| {
-                self.by_id.iter().find(|(_, document)| {
-                    document.directory_key == target.directory_key && document.name == target.name
-                })
-            })
-            .flatten();
+        let grants: Vec<&(String, Permissions)> = grants.iter().collect();
         if let Some((id, document)) = existing {
             crowded(id, document, grants.iter().map(|(app, _)| app.as_str()))?;
             let id = id.clone();
@@ -968,6 +1015,61 @@ mod tests {
         assert_eq!(proven(&path), read);
     }
 
+    /// Verifies: REQ-DOC-3. Technique: attack (a file read-only to the
+    /// person in a directory they may write, named through a path
+    /// descriptor of the directory), partition of what the name holds.
+    /// Oracle: specification (decision 0334, amended 2026-12-24) and the
+    /// kernel's own answer for the file.
+    #[test]
+    fn a_name_in_a_directory_proves_no_more_than_the_file_there_allows() {
+        let home = tempfile::tempdir().expect("a directory");
+        let both = Permissions::READ | Permissions::WRITE;
+        let mode = |name: &str, mode: u32| {
+            fs::set_permissions(
+                home.path().join(name),
+                std::os::unix::fs::PermissionsExt::from_mode(mode),
+            )
+            .expect("set");
+        };
+        for (name, file_mode) in [("read-only", 0o444), ("own", 0o600), ("closed", 0o000)] {
+            fs::write(home.path().join(name), b"kept").expect("written");
+            mode(name, file_mode);
+        }
+        std::os::unix::fs::symlink(home.path().join("own"), home.path().join("link"))
+            .expect("linked");
+        fs::create_dir(home.path().join("folder")).expect("made");
+        let directory = atomos_syscall::fs::open(
+            home.path(),
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        let listed: OwnedFd = File::open(home.path()).expect("opened").into();
+        let named = |folder: &OwnedFd, name: &str| {
+            let target = Target::of_directory(folder, OsStr::new(name)).expect("a target");
+            target.named_proof(proven(folder))
+        };
+        assert_eq!(
+            proven(&directory),
+            both,
+            "the directory is the person's to write"
+        );
+        assert_eq!(named(&directory, "read-only"), Permissions::READ);
+        assert_eq!(named(&directory, "own"), both);
+        assert_eq!(named(&directory, "not-yet"), both, "write makes the file");
+        for nothing in ["closed", "link", "folder"] {
+            assert_eq!(
+                named(&directory, nothing),
+                Permissions::empty(),
+                "{nothing}"
+            );
+        }
+        // A directory opened to list proves reading alone, whatever the
+        // file allows.
+        assert_eq!(named(&listed, "own"), Permissions::READ);
+        assert_eq!(named(&listed, "not-yet"), Permissions::READ);
+    }
+
     /// Verifies: REQ-DOC-4. Technique: partition. Oracle: observation.
     #[test]
     fn a_target_is_the_name_its_descriptor_still_is() {
@@ -1219,6 +1321,158 @@ mod tests {
         .expect("made");
         let grants = documents.get(&passed).expect("there").grants();
         assert_eq!(grants.keys().collect::<Vec<_>>(), [EDITOR, VIEWER]);
+    }
+
+    /// Verifies: REQ-DOC-3. Technique: attack (an app that reaches a file
+    /// asks to reuse the document the person gave another app of it, to
+    /// take that grant back or pass the document on), decision table.
+    /// Oracle: specification (decision 0334, amended 2026-12-24: passing a
+    /// document on is the person's grant alone).
+    #[test]
+    fn reusing_a_document_passes_on_nothing_the_person_did_not_grant() {
+        let home = tempfile::tempdir().expect("a directory");
+        let target = || Target::of_file(&readable(home.path(), "shared")).expect("a target");
+        let mut documents = Documents::new();
+        let mut random = counter(0);
+        let editor = Principal::App(EDITOR.to_owned());
+        let held = |documents: &Documents, id: &str, app: &str| {
+            documents.get(id).expect("there").granted(app)
+        };
+        // The person gives the viewer the document, to read alone.
+        let given = documents
+            .add(
+                target(),
+                false,
+                &Principal::Host,
+                &[(VIEWER.to_owned(), Permissions::READ)],
+                &mut random,
+                &mut Changes::default(),
+            )
+            .expect("made");
+        // The editor reaches the file itself and reuses the document,
+        // asking what an app's own document grants it, and to pass it on.
+        let all = Permissions::all();
+        let asked = |app: &str, permissions| vec![(app.to_owned(), permissions)];
+        let reused = documents
+            .add(
+                target(),
+                true,
+                &editor,
+                &asked(EDITOR, all.difference(Permissions::WRITE)),
+                &mut random,
+                &mut Changes::default(),
+            )
+            .expect("reused");
+        assert_eq!(reused, given);
+        assert_eq!(held(&documents, &given, EDITOR), Permissions::READ);
+        assert!(matches!(
+            documents.revoke(&given, VIEWER, Permissions::READ, &editor),
+            Err(Error::Refused { .. })
+        ));
+        assert!(matches!(
+            documents.grant(&given, "org.example.Third", Permissions::READ, &editor),
+            Err(Error::Refused { .. })
+        ));
+        assert!(matches!(
+            documents.delete(&given, &editor),
+            Err(Error::Refused { .. })
+        ));
+        // Nor does a reuse that names another app at once pass it on.
+        let mut passing = asked(EDITOR, Permissions::READ | Permissions::GRANT_PERMISSIONS);
+        passing.push(("org.example.Third".to_owned(), Permissions::READ));
+        assert!(matches!(
+            documents.add(
+                target(),
+                true,
+                &editor,
+                &passing,
+                &mut random,
+                &mut Changes::default()
+            ),
+            Err(Error::Refused { .. })
+        ));
+        assert_eq!(held(&documents, &given, VIEWER), Permissions::READ);
+        assert!(held(&documents, &given, "org.example.Third").is_empty());
+    }
+
+    /// Verifies: REQ-DOC-3. Technique: decision table (a reuse by an app
+    /// the person let pass the document on, a document of the app's own).
+    /// Oracle: specification (decision 0334, amended 2026-12-24: what the
+    /// person granted stays, and an app's own document is its to pass on).
+    #[test]
+    fn what_the_person_let_an_app_pass_on_stays_through_a_reuse() {
+        let home = tempfile::tempdir().expect("a directory");
+        let target = || Target::of_file(&readable(home.path(), "shared")).expect("a target");
+        let mut documents = Documents::new();
+        let mut random = counter(0);
+        let (editor, viewer) = (
+            Principal::App(EDITOR.to_owned()),
+            Principal::App(VIEWER.to_owned()),
+        );
+        let held = |documents: &Documents, id: &str, app: &str| {
+            documents.get(id).expect("there").granted(app)
+        };
+        let all = Permissions::all();
+        let given = documents
+            .add(
+                target(),
+                false,
+                &Principal::Host,
+                &[(VIEWER.to_owned(), Permissions::READ)],
+                &mut random,
+                &mut Changes::default(),
+            )
+            .expect("made");
+        // What the person granted stays: an app holding grant-permissions
+        // keeps it when it reuses, and passes on what it holds.
+        documents
+            .grant(
+                &given,
+                VIEWER,
+                Permissions::GRANT_PERMISSIONS,
+                &Principal::Host,
+            )
+            .expect("granted");
+        documents
+            .add(
+                target(),
+                true,
+                &viewer,
+                &[
+                    (
+                        VIEWER.to_owned(),
+                        Permissions::READ | Permissions::GRANT_PERMISSIONS,
+                    ),
+                    ("org.example.Third".to_owned(), Permissions::READ),
+                ],
+                &mut random,
+                &mut Changes::default(),
+            )
+            .expect("passed on");
+        assert_eq!(
+            held(&documents, &given, VIEWER),
+            Permissions::READ | Permissions::GRANT_PERMISSIONS
+        );
+        assert_eq!(
+            held(&documents, &given, "org.example.Third"),
+            Permissions::READ
+        );
+        // A document of the editor's own, not reused, is its to pass on.
+        let own = documents
+            .add(
+                target(),
+                false,
+                &editor,
+                &[(EDITOR.to_owned(), all.difference(Permissions::WRITE))],
+                &mut random,
+                &mut Changes::default(),
+            )
+            .expect("made");
+        assert_ne!(own, given);
+        assert_eq!(
+            held(&documents, &own, EDITOR),
+            all.difference(Permissions::WRITE)
+        );
     }
 
     /// Verifies: REQ-DOC-4. Technique: state-transition, fault-injection. Oracle: specification.
@@ -1519,5 +1773,70 @@ mod tests {
             .opened(OFlags::RDWR | OFlags::CREATE, Mode::from_raw_mode(0o600))
             .expect("made");
         assert!(atomos_syscall::fs::fstat(&made).is_ok());
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-DOC-3. Technique: property (any holding of the
+        /// caller's on a document it reuses, any grants it asks).
+        /// Oracle: invariant -- what a confined caller holds after a call
+        /// is what it held, and what its descriptor proved, no more; and
+        /// another app is granted only what the caller holds with
+        /// `grant-permissions`.
+        #[test]
+        fn a_reuse_grants_a_confined_caller_no_more_than_it_held_and_proved(
+            before in 0_u8..16,
+            asked_self in 0_u8..16,
+            asked_other in 0_u8..16,
+            proven in 0_u8..4,
+        ) {
+            let home = tempfile::tempdir().expect("a directory");
+            let target = || Target::of_file(&readable(home.path(), "a")).expect("a target");
+            let mut documents = Documents::new();
+            let mut random = counter(0);
+            let editor = Principal::App(EDITOR.to_owned());
+            let before = Permissions::from_bits_truncate(before);
+            let id = documents
+                .add(
+                    target(),
+                    false,
+                    &Principal::Host,
+                    &[(VIEWER.to_owned(), Permissions::READ), (EDITOR.to_owned(), before)],
+                    &mut random,
+                    &mut Changes::default(),
+                )
+                .expect("made");
+            // The service grants a caller what its descriptor proves and
+            // grant-permissions beside them (`service::grants`).
+            let proven = Permissions::from_bits_truncate(proven);
+            let asked_self = Permissions::from_bits_truncate(asked_self)
+                & (proven | Permissions::GRANT_PERMISSIONS);
+            let asked_other = Permissions::from_bits_truncate(asked_other);
+            let viewer_before = documents.get(&id).expect("there").granted(VIEWER);
+            let added = documents.add(
+                target(),
+                true,
+                &editor,
+                &[(EDITOR.to_owned(), asked_self), (VIEWER.to_owned(), asked_other)],
+                &mut random,
+                &mut Changes::default(),
+            );
+            let document = documents.get(&id).expect("there");
+            let (editor_after, viewer_after) = (document.granted(EDITOR), document.granted(VIEWER));
+            proptest::prop_assert!(editor_after.difference(before).difference(proven).is_empty());
+            if let Ok(reused) = added {
+                proptest::prop_assert_eq!(reused, id);
+                let given = viewer_after.difference(viewer_before);
+                proptest::prop_assert!(
+                    asked_other.is_empty()
+                        || (editor_after.contains(Permissions::GRANT_PERMISSIONS)
+                            && editor_after.contains(given))
+                );
+            } else {
+                proptest::prop_assert_eq!(editor_after, before);
+                proptest::prop_assert_eq!(viewer_after, viewer_before);
+            }
+        }
     }
 }

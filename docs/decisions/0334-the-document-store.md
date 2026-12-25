@@ -7,6 +7,9 @@ helper interface (below); M22.3's amendment read as below, with the
 portal's guard a prerequisite of the helper's attach; a caller's
 descriptors told by a bounded worker. The store's own half is built
 (roadmap M22.43, its first slice; the rest in M22.343 and M22.344) ·
+**Amended** 2026-12-24 (fileservicegrants): a reused document passes on
+nothing, `AddNamed` proves no more than the file there allows, `AddFull`
+names each descriptor once ·
 **Paragraphs:** §3, §5, §12 ·
 Q-592 · builds on [decision 0227](0227-the-portal-front-end-is-atomos-s-own.md),
 [decision 0216](0216-a-peer-s-identity-by-its-pidfd.md) and
@@ -96,8 +99,13 @@ whose lower layer is a view, which an app with user namespaces of its own
 may mount (Chromium's own profile lends it nested user namespaces,
 Q-579). Asked on the store's one thread, any of them would stop every
 view and the bus, and a stacked view would wait on that very thread for
-ever. So each `Add` call's descriptors are told by a worker thread of
-their own (`atomos_document_store::inspection`), and the store goes on
+ever. So each `Add` call's descriptors -- each descriptor the call
+carries named at most once, `AddFull`'s array refused where it names one
+twice or one the call does not carry (amended 2026-12-24, fileservicegrants:
+a repeated index was bounded by nothing, so that one descriptor could be
+told as many times as the array is long; one past those carried the bus's
+reading refuses already, and the store refuses it again) -- are
+told by a worker thread of their own (`atomos_document_store::inspection`), and the store goes on
 answering everything -- the view a worker may be waiting on among it --
 and answers the call once the worker has. A call whose worker has not
 answered within 5 seconds is refused with `Failed`, saying its files did
@@ -134,8 +142,50 @@ every other process of the person's is the host.
   that reads and writes, a path descriptor as the kernel lets the person
   through it, as the Trash judges one -- and `grant-permissions` beside
   them, and `delete` where it asked for a document of its own rather than
-  to reuse one, as xdg-document-portal grants them: a document reused may
-  be another's, which it must not delete from under it. The app an
+  to reuse one: a document reused may be another's, which it must not
+  delete from under it. **Amended 2026-12-24 (fileservicegrants):** on a
+  document it reuses -- one the person may have given another app -- it is
+  granted what its descriptor proves alone, and keeps `grant-permissions`
+  and `delete` only where it held them already: passing a document on, or
+  taking another app's grant back, is the person's grant alone, never got
+  by reusing a document. This departs from xdg-document-portal, whose
+  `portal_add` grants a confined caller `grant-permissions` on a document
+  it reuses, as the block's review read upstream's source (its pages
+  could not be fetched here): an app that adds a file with
+  `REUSE_EXISTING` and then calls `GrantPermissions` on the document the
+  person gave another app is refused `NotAllowed`, where upstream lets it
+  pass the document on. An app that may pass a file on reaches it itself
+  and makes a document of its own for it (the attack and its test:
+  `documents`' `reusing_a_document_passes_on_nothing_the_person_did_not_grant`,
+  and a property over any holding and any grant asked). Of a name in a
+  directory (`AddNamed`), the directory's descriptor proves no more than
+  the person may do with the file already there, asked of the kernel on
+  the very file the name holds -- a file read-only to the person in a
+  directory they may write is granted `read` alone -- and nothing where
+  the name holds anything but a regular file; a name not yet there is
+  granted what the directory proves, `write` making the file. **What an
+  app may not write, or may not see, is a matter of its mounts** (the
+  coordinator's ruling of 2026-12-24, which M22.3 builds): a folder
+  granted for reading is bound read-only in the app's view of the
+  machine, a path not granted is not bound at all, so that a path
+  descriptor -- which no confinement refuses -- proves nothing the app
+  lacks. The kernel's answer the store asks of a path descriptor
+  (`faccessat` through it) is judged by the descriptor's own mount, the
+  app's, never the store's: one on a read-only mount proves reading
+  alone, through `Add` and `AddNamed` alike (`tests/service.rs`'
+  `a_path_descriptor_on_a_read_only_mount_proves_reading_alone`).
+  Landlock's rights on a read-write bind no other process can ask; M22.3
+  grants none in that form. The
+  kernel's check at each open of the view stays the guard against
+  writing such a file; this proof is the ceiling of what the store
+  records and shows -- a view's modes, a later save by a rename
+  (M22.343) --, so that it never says more than the person may; it is
+  judged as the call is made, and a save by a rename, which no open
+  guards, judges the file again as it is saved. Reading
+  the files of a directory the app may list holds by M22.3's rule that a
+  folder is granted to an app for reading whole ([decision
+  0335](0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md)
+  §3): no descriptor of a directory proves it. The app an
   `AddFull` names is granted what the call asks, bounded as
   `GrantPermissions` bounds it. It grants another app only what it holds,
   and only with `grant-permissions`; it takes back its own always,
@@ -296,6 +346,12 @@ bounded as above, and none of another's.
 
 ## Tests
 
+- The attacks of fileservicegrants (2026-12-24), each a test: an app
+  that reaches a file reuses the document the person gave another app,
+  to take that grant back or pass it on; a file read-only to the person
+  named in a directory they may write; `AddFull` naming one descriptor
+  over and over (a breaker of the request reader, and the fuzz seed
+  `call-add-full-twice`).
 - Unit tests of the table (every caller kind against every rule, a
   target's name held to its descriptor, a moved and a removed directory,
   the limits, ids never twice), of the request reader (every method of

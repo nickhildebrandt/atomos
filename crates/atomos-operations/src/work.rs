@@ -25,10 +25,12 @@ use std::path::{Path, PathBuf};
 pub const SOURCES: usize = 65_536;
 
 /// How many folders the sources of one piece of work are in at the most:
-/// a descriptor is handed for each, and for the destination and the proof
-/// that the app may write there, in one message, which carries 253 at the
-/// most (Linux's `SCM_MAX_FD`).
-pub const FOLDERS: usize = atomos_syscall::net::MAX_DESCRIPTORS - 2;
+/// a descriptor is handed for each, and for the destination and each of
+/// the proofs of what the app may do there ([`proof::PROOFS`]), in one
+/// message, which carries 253 at the most (Linux's `SCM_MAX_FD`): 249.
+///
+/// [`proof::PROOFS`]: crate::proof::PROOFS
+pub const FOLDERS: usize = atomos_syscall::net::MAX_DESCRIPTORS - 1 - crate::proof::PROOFS;
 
 /// How many bytes a path the work names holds at the most: Linux's
 /// `PATH_MAX`, the terminating zero aside.
