@@ -464,6 +464,103 @@ fn a_partial_file_that_is_not_the_files_start_is_fetched_again_from_its_first_by
     assert_eq!(held(cache.path()).len(), 1);
 }
 
+// Requirement (Q-571, decision 0357): a mirror that serves a tampered
+// package is refused by digest, and the build takes it from the next place.
+// Technique: state transition (first place's bytes wrong -> next place);
+// oracle: the SHA-256 the signed index names. Breaker: the same bytes wrong
+// at every place leaves nothing and names each place.
+#[test]
+fn a_place_that_serves_other_bytes_hands_the_file_to_the_next_from_its_first_byte() {
+    let (mirror, network) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let content = bytes(11, 300_000);
+    let mut tampered = content.clone();
+    tampered[123] ^= 1;
+    mirror.host("/debian/pool/t.deb", tampered.clone(), Fault::default());
+    network.host("/debian/pool/t.deb", content.clone(), Fault::default());
+    let one = wanted(
+        &[
+            mirror.url("/debian/pool/t.deb"),
+            network.url("/debian/pool/t.deb"),
+        ],
+        cache.path(),
+        &content,
+    );
+    let fetcher = Scheduler::new(Settings {
+        ranged: 64 << 10,
+        ..quick()
+    })
+    .fetcher();
+    assert_eq!(had(&fetcher, &one), content);
+    assert!(!network.heard().is_empty(), "the next place was asked");
+    assert_eq!(
+        held(cache.path()),
+        vec![(format!("{}.deb", sha256(&content)), content.clone())],
+        "the file named, and nothing of the tampered transfer"
+    );
+    // The place that tampered is named for the build to say, to this
+    // fetcher alone.
+    let passed = fetcher.passed_over();
+    assert_eq!(passed.len(), 1, "{passed:?}");
+    assert_eq!(passed[0].place, mirror.url("/debian/pool/t.deb"));
+    assert!(passed[0].why.contains("SHA-256"), "{}", passed[0].why);
+    assert_eq!(fetcher.sibling().passed_over(), Vec::new());
+
+    // Tampered everywhere: nothing kept, each place said with its bytes.
+    network.host("/debian/pool/u.deb", tampered.clone(), Fault::default());
+    mirror.host("/debian/pool/u.deb", tampered, Fault::default());
+    let cache = directory();
+    let both = wanted(
+        &[
+            mirror.url("/debian/pool/u.deb"),
+            network.url("/debian/pool/u.deb"),
+        ],
+        cache.path(),
+        &content,
+    );
+    let error = fetcher.have(&both).expect_err("nowhere");
+    let said = atomos_error::said(&error);
+    assert!(
+        matches!(&error, Error::Nowhere { tried } if tried.len() == 2),
+        "{said}"
+    );
+    assert!(said.contains(&mirror.url("/debian/pool/u.deb")), "{said}");
+    assert!(said.contains(&network.url("/debian/pool/u.deb")), "{said}");
+    assert_eq!(held(cache.path()), Vec::new());
+}
+
+// Requirement (Q-635 Q2, decision 0357): a race's losers are stopped once
+// a winner is decided -- nothing they still ask costs the build. Technique:
+// state transition (asking -> stopped); oracle: the host hears nothing of a
+// stopped fetcher, and another fetcher of the scheduler asks on.
+#[test]
+fn a_stopped_fetcher_asks_nothing_more_and_its_sibling_asks_on() {
+    let host = Hosted::start();
+    host.host(
+        "/debian/dists/x/InRelease",
+        b"signed".to_vec(),
+        Fault::default(),
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let loser = fetcher.sibling();
+    loser.stop("the race was decided");
+    let error = loser
+        .bytes(&host.url("/debian/dists/x/InRelease"), 1 << 10)
+        .expect_err("stopped");
+    assert!(
+        matches!(&error, Error::Stopped { why } if why == "the race was decided"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(host.heard().is_empty(), "nothing asked once stopped");
+    assert_eq!(
+        fetcher
+            .bytes(&host.url("/debian/dists/x/InRelease"), 1 << 10)
+            .expect("asked on"),
+        b"signed"
+    );
+}
+
 #[test]
 fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() {
     let (archive, snapshot) = (Hosted::start(), Hosted::start());
@@ -495,6 +592,11 @@ fn a_place_without_the_file_hands_it_to_the_next_and_a_refusal_is_asked_again() 
         .map(|request| request.status)
         .collect();
     assert_eq!(statuses, [503, 503, 200]);
+    // The place without the file is named as passed over.
+    let passed = fetcher.passed_over();
+    assert_eq!(passed.len(), 1, "{passed:?}");
+    assert_eq!(passed[0].place, archive.url("/pool/p.deb"));
+    assert!(passed[0].why.contains("404"), "{}", passed[0].why);
 
     // At the last place, the end, named by it.
     let cache = directory();

@@ -599,6 +599,45 @@ fn generate_task(
     Ok(())
 }
 
+/// `oracles pin` and `oracles lay`, in the checkout at `workspace`, laid
+/// under `target` where it is not told where: pinned from the archive the
+/// modules of `registry` describe, and fetched with `download` from the
+/// mirrors [`oracles::mirrors`] names.
+fn oracles_task(
+    what: &OraclesTask,
+    (workspace, target): (&Path, &Path),
+    output: &Output,
+    (registry, download): (&Registry, oracles::Download<'_>),
+) -> Result<(), Error> {
+    let mirrors = oracles::mirrors()?;
+    match what {
+        OraclesTask::Pin => {
+            let lock = oracles::pin(
+                workspace,
+                registry,
+                (download, &mirrors),
+                std::time::SystemTime::now(),
+            )?;
+            output.note(&format!(
+                "{} pins {} packages",
+                oracles::LOCK,
+                lock.packages().len()
+            ));
+        }
+        OraclesTask::Lay { lock, into } => {
+            let laid = oracles::lay(
+                &lock
+                    .clone()
+                    .unwrap_or_else(|| workspace.join(oracles::LOCK)),
+                &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
+                (download, &mirrors),
+            )?;
+            atomos_output::say!("{}", laid.display());
+        }
+    }
+    Ok(())
+}
+
 /// `what` done with the Wayland protocols' code of the crate at `root`,
 /// the workspace's own.
 fn wayland_task(
