@@ -1251,3 +1251,34 @@ crates/atomos-http-agent/src/body.rs	Duration::from_millis(200)	the silence a bo
 crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
 crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
 crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
+crates/atomos-suite-report/src/ctrf.rs	Duration::from_micros(500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/ctrf.rs	Duration::from_millis(1500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_millis(1005)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_millis(1500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_millis(250)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_millis(3250)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_millis(500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_nanos(123_456_789)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_secs(2)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/junit.rs	Duration::from_secs(7)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/lib.rs	Duration::from_millis(1500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/tap.rs	Duration::from_micros(1500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/src/tap.rs	Duration::from_millis(2)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_micros(1250)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(1)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(10)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(100)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(103)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(1100)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(2)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(20)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(201)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(21)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(2800)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(3500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(500)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_millis(5200)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_secs(1)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_secs(5)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-suite-report/tests/specifications.rs	Duration::from_secs(8)	a case's duration a report says, which the reader is to read as it is written
+crates/atomos-testd/src/answer/suite.rs	Duration::from_millis(900)	the time a suite claim took, said on its answer line
