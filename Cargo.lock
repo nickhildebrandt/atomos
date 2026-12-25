@@ -305,7 +305,6 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-graph",
- "atomos-hardware",
  "atomos-json",
  "atomos-recipe",
  "atomos-release-index",
@@ -1628,6 +1627,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-plugin-registries",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -3578,6 +3578,18 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-plugin-registries"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
