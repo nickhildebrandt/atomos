@@ -497,11 +497,11 @@ atomos-settings = { path = "../crates/atomos-settings" }
 atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # A directory's entries as getdents64(2) writes them, a socket's address as
 # the kernel writes it, the events a read of a DRM device returns, a
-# plane's formats with their modifiers, fanotify(7)'s events, udev's events
-# on its netlink group and a receive's control data
+# plane's formats with their modifiers, fanotify(7)'s events, inotify(7)'s
+# events, udev's events on its netlink group and a receive's control data
 # (`read_directory_entries`, `read_socket_address`, `read_drm_events`,
-# `read_format_modifiers`, `read_fanotify_events`, `read_udev_event`,
-# `walk_control_messages`); the kernel's announcements of its devices
+# `read_format_modifiers`, `read_fanotify_events`, `read_inotify_events`,
+# `read_udev_event`, `walk_control_messages`); the kernel's announcements of its devices
 # (`read_kernel_uevent`); and the memory files and sends of the client
 # `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
@@ -2440,6 +2440,10 @@ path = "targets/read_frame_records.rs"
 [[bin]]
 name = "read_fanotify_events"
 path = "targets/read_fanotify_events.rs"
+
+[[bin]]
+name = "read_inotify_events"
+path = "targets/read_inotify_events.rs"
 
 [[bin]]
 name = "walk_control_messages"
