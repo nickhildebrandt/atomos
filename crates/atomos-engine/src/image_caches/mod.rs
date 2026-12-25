@@ -647,8 +647,12 @@ pub(crate) mod tests {
     /// builder, the units of Debian's systemd that ask for an update, and
     /// the caches Debian's triggers left: the icon theme's naming none of its
     /// icons, a catalogue of an entry no file gives.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn finished() -> Rootfs {
-        let mut tree = Rootfs::new();
+        let mut tree = Rootfs::payload();
         let write = |tree: &mut Rootfs, path: &str, bytes: &[u8]| {
             tree.write(path, bytes, 0o644).expect("written");
         };
@@ -1084,8 +1088,12 @@ pub(crate) mod tests {
 
     /// Verifies: REQ-BUILD-711. Technique: fault-injection. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_file_the_tree_cannot_hold_is_said_as_the_tree_says_it() {
-        let mut tree = Rootfs::new();
+        let mut tree = Rootfs::payload();
         tree.write("/etc", b"a file, not a directory", 0o644)
             .expect("written");
         let refused =
