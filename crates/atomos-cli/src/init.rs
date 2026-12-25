@@ -92,23 +92,23 @@ pub(crate) fn init(
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
     // The first administrator, and the vault encrypted to their key; then
     // the project's recovery key (Q-384), which they vouch for and the vault
-    // is encrypted to as well. The files taken back out where either cannot
-    // be made, so that init can be run again.
-    let founded = crate::admin::init(
-        &project,
-        (&administrator, Some(mail)),
-        false,
-        asking,
-        output,
-    )
-    .and_then(|()| {
-        let own = crate::vault::administrator_key(asking)?;
-        crate::admin::recovery::made_with(&project, &own, recovery_key_file, output)
+    // is encrypted to as well -- under the vault's lock, held throughout.
+    // The files taken back out where either cannot be made, the vault by its
+    // guard, so that init can be run again.
+    let founded = crate::vault::Guard::taken(&project).and_then(|mut guard| {
+        match founding(
+            &mut guard,
+            (&administrator, mail, recovery_key_file),
+            asking,
+            output,
+        ) {
+            Ok(()) => Ok(()),
+            Err(error) => Err(taken_back(guard, error)),
+        }
     });
     if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);
         let _ = std::fs::remove_file(&machine);
-        let _ = std::fs::remove_file(crate::vault::beside(&project));
         return Err(error);
     }
     let keys = crate::material::beside(&project);
@@ -151,6 +151,47 @@ pub(crate) fn init(
     ]);
     output.summary(&summary);
     Ok(())
+}
+
+/// The project beside `guard` founded under it: its first administrator,
+/// `administrator` with their `mail`, the vault made encrypted to their key,
+/// and the project's recovery key, written to `recovery_key_file` where one
+/// is named.
+///
+/// # Errors
+///
+/// As `atomos admin init` and `atomos admin recovery-key`.
+fn founding(
+    guard: &mut crate::vault::Guard,
+    (administrator, mail, recovery_key_file): (&str, &str, Option<&Path>),
+    asking: &crate::vault::Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    let project = guard.project().to_owned();
+    crate::admin::init(
+        &project,
+        (administrator, Some(mail)),
+        false,
+        Some(&mut *guard),
+        asking,
+        output,
+    )?;
+    let own = crate::vault::administrator_key(asking)?;
+    crate::admin::recovery::made_with(guard, &own, recovery_key_file, output)
+}
+
+/// `error`, a founding's, with the vault it made taken back by `guard`, or
+/// said kept where it changed meanwhile.
+fn taken_back(guard: crate::vault::Guard, error: Error) -> Error {
+    let path = guard.path().to_owned();
+    match guard.taken_back() {
+        Ok(()) => error,
+        Err(kept) => error.context(format!(
+            "and {} was kept -- {}: take it away by hand before init runs again",
+            path.display(),
+            atomos_error::said(kept.as_ref())
+        )),
+    }
 }
 
 /// What `atomos init` says of the project's one consent for everything
@@ -673,7 +714,42 @@ mod tests {
     use super::{
         AGENTS, Agents, administrator_named, agents_after, agents_planned, agents_written, held,
         ignored, keys_directory, machine_file, named, policy_key, project_file, secure_boot_keys,
+        taken_back,
     };
+    use crate::vault::{Guard, beside};
+
+    /// Verifies: REQ-VAULT-287. Technique: decision table. Oracle:
+    /// specification. A founding that cannot finish takes back what its
+    /// guard made, and says the error alone; a vault changed meanwhile is
+    /// kept, and said beside the error.
+    #[test]
+    fn a_founding_cut_short_takes_back_its_vault_or_says_it_kept_another_s() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let project = at.path().join(atomos_config::project::FILE);
+        let guard = Guard::taken(&project).expect("taken");
+        let said = format!("{:#}", taken_back(guard, anyhow::anyhow!("cannot finish")));
+        assert_eq!(said, "cannot finish");
+        assert!(
+            std::fs::read_dir(at.path())
+                .expect("readable")
+                .next()
+                .is_none(),
+            "nothing left"
+        );
+
+        let guard = Guard::taken(&project).expect("taken");
+        std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
+        let said = atomos_error::said(taken_back(guard, anyhow::anyhow!("cannot finish")).as_ref());
+        assert!(
+            said.contains(&format!("and {} was kept", beside(&project).display()))
+                && said.contains("cannot finish"),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(beside(&project)).expect("kept"),
+            "another's\n"
+        );
+    }
 
     /// A directory of the test's own.
     fn scratch(prefix: &str) -> tempfile::TempDir {

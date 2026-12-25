@@ -861,6 +861,22 @@ Everything a command asks is asked **before its first step**, and the work
 follows: a passphrase typed wrong is found by opening the key, after the
 secret has been typed too, rather than in the middle of a route.
 
+**Every command that writes the vault writes it under its one lock**,
+`vault.lock` in the project's keys directory (REQ-VAULT-287): `init`, `set`,
+`generate`, `rename`, `remove` and `rotate` here, a build that makes a
+machine's passphrase or a derived key, `atomos init`, and every `atomos
+admin` verb that writes the vault -- `init`, `add`, `rights`, `remove`,
+`renew` and `recovery-key`, and `add --recovery`. Each reads the vault once
+it holds the lock, changes it and writes it, so that two commands at once --
+two machines' builds, a build and a `remove` -- each keep what the other
+wrote; the second waits for the first, and a lock held longer than two
+minutes is said, naming its file. A vault changed meanwhile by anything that
+takes no lock -- a checkout, an edit by hand -- is refused, never written
+over. `atomos init` holds the lock through its whole founding, and where
+the founding cannot finish it takes back the vault it made, under the same
+lock, with the lock's file and the keys directory it made: a vault changed
+meanwhile is kept, and said.
+
 **Whom a vault is encrypted to is vouched for.** The project's file is
 anyone's who can write to the repository, so `init` says each administrator
 by name and fingerprint first and writes nothing until they are vouched for

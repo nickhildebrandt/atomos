@@ -105,6 +105,13 @@ disallowed-methods = [
     { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    # A project's vault is sealed only under its lock (REQ-VAULT-287): by
+    # atomos-cli's vault::Guard, which every command that writes the vault takes
+    # before it reads it, so that two commands at once -- two machines' builds
+    # -- each keep what the other wrote. The format's own tests seal a vault to
+    # read it back, and the CLI's tests lay down a vault by hand that a command
+    # is then held to.
+    { path = "atomos_vault::project::Vault::written", reason = "a project's vault is sealed for writing only through atomos-cli's vault::Guard, under the vault's lock (REQ-VAULT-287)", allow-invalid = true },
     # §6b, the command line speaks one way: a handle to standard output or
     # standard error is taken only where a reason is written -- the output
     # crates, a daemon inside an image answering its unit, a channel handed

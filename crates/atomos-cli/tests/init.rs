@@ -235,6 +235,58 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     assert!(ok, "{said}");
 }
 
+/// Verifies: REQ-VAULT-287. Technique: scenario. Oracle: specification.
+/// A founding cut short after the vault is written -- the recovery key's
+/// file cannot be written in a directory that is read-only -- takes back everything init made, the vault
+/// and its lock's directory among them, so that init runs again from
+/// nothing.
+#[test]
+fn a_founding_cut_short_after_its_vault_leaves_nothing_behind() {
+    let (parent, at) = named_directory("lab");
+    let unwritable = parent.path().join("unwritable");
+    std::fs::create_dir(&unwritable).expect("a directory");
+    std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500))
+        .expect("read-only");
+    let nowhere = unwritable.join("recovery.key");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+            "--recovery-key-file",
+            nowhere.to_str().expect("a path in UTF-8"),
+        ],
+        &[PHRASE, PHRASE],
+    );
+    std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700))
+        .expect("writable again");
+    assert!(!ok && said.contains("recovery.key"), "{said}");
+    let left: Vec<_> = std::fs::read_dir(&at)
+        .expect("readable")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    // Only the person's key, made where they had none: theirs, not the
+    // project's, kept where this test keeps it.
+    assert_eq!(left, [".administrator"], "{said}");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+}
+
 #[test]
 fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_refused() {
     let (_parent, at) = named_directory("kept");
