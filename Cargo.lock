@@ -550,6 +550,7 @@ dependencies = [
  "atomos-intake",
  "atomos-json",
  "atomos-output",
+ "atomos-qemu",
  "atomos-secret-patterns",
  "atomos-statistics",
  "atomos-syscall-process",
