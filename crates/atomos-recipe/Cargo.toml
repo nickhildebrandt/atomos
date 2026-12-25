@@ -19,9 +19,17 @@ atomos-cargo = { workspace = true }
 # release's pin checked as SHA-256 (the cryptography standard of
 # 2026-12-13).
 atomos-cryptography = { workspace = true }
+# The line's recipes ordered by their inputs, each after what it is built
+# from, by the one dependency model's engine (decision 0159).
+atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).
 atomos-hardware = { workspace = true }
+# What a linker reads of a shared library -- its dynamic section and
+# symbols, by the one ELF reader (roadmap M15.62) -- for an artefact's
+# interface digest, which keys the recipes that link against it; and what
+# the recipes' plans made, read back (roadmap M24.2).
+atomos-image = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }
@@ -39,18 +47,19 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# What the three recipes' plans made, read back by the one ELF reader
-# (roadmap M24.2).
-atomos-image = { workspace = true }
 # The release index's one grammar of a word, which a recipe's name and
 # version are held to (roadmap M24.7): a development dependency only, as
 # the index knows no recipe.
 atomos-release-index = { workspace = true }
 # Whether a run writes the fuzz seeds and the recipes' goldens, read as
-# every golden test reads it (§5d rule 32).
+# every golden test reads it (§5d rule 32); and pkg-config asked, as the
+# one way to start a program, where a plan's search finds libraries (an
+# oracle, §5d rule 33).
 atomos-testkit = { workspace = true }
 # A recipe's key and compile line held to their properties (§5d rule 41).
 proptest = { workspace = true }
+# A tree on the disk, read as an artefact, in a directory of the test's own.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
