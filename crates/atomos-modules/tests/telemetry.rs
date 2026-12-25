@@ -203,8 +203,9 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
 /// The brake's provider, as its one declaration writes it: its socket at
 /// the interface the settings name, the metrics' account's alone, and its
 /// service an instance a connection, root's as the updater's units are, no
-/// network, of `/run` the brake's clocks and the floor's mark alone, its
-/// answer over the connection.
+/// network, of `/run` the brake's clocks and the time service's socket
+/// alone, reached over local sockets alone, its answer over the
+/// connection.
 fn provider_written(image: &Rootfs) {
     use atomos_config::schema::telemetry::BRAKE;
     let socket = text(image, &format!("/etc/systemd/system/{}.socket", BRAKE.unit));
@@ -230,8 +231,12 @@ fn provider_written(image: &Rootfs) {
         "User=root".to_owned(),
         "TemporaryFileSystem=/run".to_owned(),
         format!("BindReadOnlyPaths=-{}", atomos_brake::clock::DIRECTORY),
-        format!("BindReadOnlyPaths=-{}", atomos_image::floor::DIRECTORY),
+        format!(
+            "BindReadOnlyPaths=-{}",
+            atomos_config::schema::time::INTERFACE
+        ),
         "PrivateNetwork=yes".to_owned(),
+        "RestrictAddressFamilies=AF_UNIX".to_owned(),
         "TimeoutStartSec=1min".to_owned(),
     ] {
         assert!(
