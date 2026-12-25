@@ -55,7 +55,7 @@ impl Text {
     /// `message` in the form `count` chooses, its one placeholder (`%d`)
     /// filled with the count.
     #[must_use]
-    pub fn counting(message: Message, count: u64) -> Self {
+    pub(crate) fn counting(message: Message, count: u64) -> Self {
         Self {
             message,
             count: Some(count),
@@ -78,13 +78,13 @@ impl fmt::Display for Text {
 
 /// A duration of weeks and days (upstream's `src/util.cpp`,
 /// `format_duration_for_display`).
-pub const WEEKS: Message = Message::new("%uw%ud");
+pub(crate) const WEEKS: Message = Message::new("%uw%ud");
 /// Of days and hours.
-pub const DAYS: Message = Message::new("%ud%02uh");
+pub(crate) const DAYS: Message = Message::new("%ud%02uh");
 /// Of hours, minutes and seconds.
-pub const HOURS: Message = Message::new("%u:%02u:%02u");
+pub(crate) const HOURS: Message = Message::new("%u:%02u:%02u");
 /// Of minutes, seconds and centiseconds.
-pub const MINUTES: Message = Message::new("%u:%02u.%02u");
+pub(crate) const MINUTES: Message = Message::new("%u:%02u.%02u");
 
 /// `centiseconds` as upstream writes a process's processor time: in the
 /// two largest units it has, down to the hundredth of a second under an
