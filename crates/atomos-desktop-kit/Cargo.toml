@@ -51,6 +51,11 @@ name = "location"
 harness = false
 name = "patterns"
 
+# The row that offers choices and explains each, on its own display.
+[[test]]
+harness = false
+name = "choice_row"
+
 # The one motion: each kind of change given and read back, a crossfade's
 # input, a reload's fade, and the frames each transition draws, on its own
 # display.

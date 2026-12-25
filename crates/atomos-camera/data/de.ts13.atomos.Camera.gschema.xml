@@ -7,9 +7,12 @@
      picture format, under upstream's names; and the last camera, now a camera's PipeWire
      node name, which a restart of PipeWire keeps, where upstream kept a serial it
      renumbers. New in the port (roadmap M22.91, decision 0266): the viewfinder's mirror
-     (upstream #261, #72) and the microphone a video records. A video's format, upstream's
-     hardware encoding switch and a camera's mode are no settings: the machine's best
-     encoder is taken by itself, and a mode chosen holds while the window is open (the
+     (upstream #261, #72) and the microphone a video records. A video's format and the
+     quality steps of a video, its sound and a picture, each "automatic" first, are the
+     catalogue of encodings' choices (atomos_encoding; the owner, 2026-12-24,
+     D-20261224-0145-3): every sensible setting the machine can do, explained. Upstream's
+     hardware encoding switch and a camera's mode are no settings: the graphics card is
+     used wherever it can, and a mode chosen holds while the window is open (the
      coordinator on archreview-r31, 2026-12-23). The window's size and maximised
      state are the keys every app of the atomos Desktop keeps them in
      (atomos_desktop_kit::window_state; the rulebook, R23.13). -->
@@ -25,8 +28,23 @@
     <value nick="ten-seconds" value="10"/>
   </enum>
   <enum id="de.ts13.atomos.Camera.PictureFormat">
-    <value nick="jpeg" value="0"/>
-    <value nick="png" value="1"/>
+    <value nick="automatic" value="0"/>
+    <value nick="jpeg" value="1"/>
+    <value nick="png" value="2"/>
+  </enum>
+  <enum id="de.ts13.atomos.Camera.VideoFormat">
+    <value nick="automatic" value="0"/>
+    <value nick="h264" value="1"/>
+    <value nick="av1" value="2"/>
+    <value nick="vp9" value="3"/>
+  </enum>
+  <enum id="de.ts13.atomos.Camera.Quality">
+    <value nick="automatic" value="0"/>
+    <value nick="smallest" value="1"/>
+    <value nick="small" value="2"/>
+    <value nick="standard" value="3"/>
+    <value nick="high" value="4"/>
+    <value nick="best" value="5"/>
   </enum>
   <schema id="de.ts13.atomos.Camera" path="/de/ts13/atomos/Camera/" gettext-domain="atomos-camera">
     <key name="capture-mode" enum="de.ts13.atomos.Camera.CaptureMode">
@@ -70,9 +88,29 @@
       <description>The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone.</description>
     </key>
     <key name="picture-format" enum="de.ts13.atomos.Camera.PictureFormat">
-      <default>'jpeg'</default>
+      <default>'automatic'</default>
       <summary>Picture format</summary>
       <description>Whether to save pictures as png or jpeg</description>
+    </key>
+    <key name="picture-quality" enum="de.ts13.atomos.Camera.Quality">
+      <default>'automatic'</default>
+      <summary>Picture quality</summary>
+      <description>The quality step a JPEG picture is saved at, or automatic for the recommended one.</description>
+    </key>
+    <key name="video-format" enum="de.ts13.atomos.Camera.VideoFormat">
+      <default>'automatic'</default>
+      <summary>Video format</summary>
+      <description>The video codec to record in where this computer records and plays it, or automatic for the best one it does.</description>
+    </key>
+    <key name="video-quality" enum="de.ts13.atomos.Camera.Quality">
+      <default>'automatic'</default>
+      <summary>Video quality</summary>
+      <description>The quality step a video's picture is recorded at, or automatic for the recommended one.</description>
+    </key>
+    <key name="sound-quality" enum="de.ts13.atomos.Camera.Quality">
+      <default>'automatic'</default>
+      <summary>Sound quality</summary>
+      <description>The quality step a video's sound is recorded at, or automatic for the recommended one.</description>
     </key>
     <key name="window-width" type="i">
       <default>-1</default>

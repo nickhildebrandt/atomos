@@ -34,6 +34,8 @@
 
 use std::fmt;
 
+use atomos_encoding::unit::Unit;
+
 /// Who decodes a camera's JPEG frames, the first that can taken first:
 /// the graphics processor through VA-API (`vajpegdec`, `GStreamer`'s VA
 /// plugin, which registers it where the machine's VA driver decodes JPEG),
@@ -52,25 +54,6 @@ pub const CONVERTERS: [(&[&str], Unit); 2] = [
     (&["vapostproc"], Unit::Graphics),
     (&["glupload", "glcolorconvert"], Unit::Graphics),
 ];
-
-/// Who works on a frame: decodes or converts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Unit {
-    /// The graphics processor.
-    Graphics,
-    /// The processor.
-    Processor,
-}
-
-impl Unit {
-    /// The unit's name in a sentence.
-    const fn named(self) -> &'static str {
-        match self {
-            Self::Graphics => "the graphics processor",
-            Self::Processor => "the processor",
-        }
-    }
-}
 
 /// Where a frame is held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
