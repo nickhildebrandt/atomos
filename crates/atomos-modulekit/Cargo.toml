@@ -33,6 +33,9 @@ atomos-graph = { workspace = true }
 # The options the XDP program is compiled with, the very ones its object is
 # pinned by: the recipe of the build facility writes them from there.
 atomos-ingress-definition = { workspace = true }
+# The owned objects and the words a declaration is keyed in, the leaf both
+# sides link (decision 0275, roadmap M3.170).
+atomos-objects = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
