@@ -3,8 +3,8 @@
 # up
 # rd.
 archive 0bf084a89cd70184dbbd24ac19dadc8214ea67370c4b5d0a255a140a7adb4514
-release http://deb.debian.org/debianOdists/trixie/InRelease 1714
-release http://deb.debian.org/debianOdists/trixie/InRelease 1789199741
+release debianOdists/trixie/InRelease 1714
+release debianOdists/trixie/InRelease 1789199741
 index maimd64/Packages absent
 download dbip-asn-lite https://downlee/dbip-asn-lite000p0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000/00000000000000000000000000000000000000000000000000000000000000000000tps://downloaD.db-ip.com/free/dbip-country-lite-2026-12.csv.gz aff64e4fd520bd185cb01adab98d2d20060f621c62d5cad5204712cfa2294ef7 5021874 gw nas
 package libssl3t64 3.5.1-1 amd64 e6689aab28298ea5cc8f57044f2e1f330f92bd4600c255fdd60022013cd99bda 1010 http:n/libssl3t64eb gw nas

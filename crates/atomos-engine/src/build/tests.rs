@@ -165,7 +165,7 @@ pub(in crate::build) mod fixtures {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: None,
-            url: None,
+            path: None,
             built_from: None,
             source: None,
             built_using: Vec::new(),
@@ -195,10 +195,84 @@ pub(in crate::build) mod fixtures {
     }
 }
 
-/// A release file of `url`, signed at `date` seconds since the epoch.
-fn release(url: &str, date: u64) -> crate::upstream::ReleaseFile {
+// Requirement Q-635 Q2: a raced mirror is timed by the release file it
+// was raced on, the same each build; the race's verified answer is
+// taken, not asked again; a package it tampered with or lost names it;
+// a build that passed it over says so and races again at the next.
+// Technique: state transitions of one build's reach (chosen, timed,
+// passed over, said); oracle: decision 0357 section 3.
+#[test]
+fn a_raced_mirror_is_timed_by_its_race_s_file_and_said_raced_again_where_passed_over() {
+    use crate::mirror::race::{Chosen, How};
+    let raced = "http://ftp.fr.debian.org/debian";
+    let reach = super::reach::Reach::chosen(Some(Chosen {
+        mirrors: crate::mirror::Mirrors::network().raced("debian", raced),
+        how: How::Raced {
+            candidates: 2,
+            took: std::time::Duration::ZERO,
+            compared: true,
+        },
+        on: Some("dists/trixie-updates/InRelease".to_owned()),
+        answer: Some(b"verified by the race".to_vec()),
+    }));
+    let release = format!("{raced}/dists/trixie-updates/InRelease");
+    assert_eq!(reach.release.as_deref(), Some(release.as_str()));
+    let files = |_: &str| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
+    let timed = reach.timed(&files);
+    assert_eq!(
+        timed(&release).expect("taken"),
+        b"verified by the race",
+        "the race's answer, not asked again"
+    );
+    assert!(
+        reach.took.lock().expect("its time").is_none(),
+        "nothing fetched"
+    );
+    assert!(timed(&format!("{raced}/dists/trixie/InRelease")).is_ok());
+    assert!(
+        reach.took.lock().expect("its time").is_none(),
+        "another file: untimed"
+    );
+    assert_eq!(timed(&release).expect("fetched"), b"", "asked once taken");
+    assert!(
+        reach.took.lock().expect("its time").is_some(),
+        "its race's file: timed"
+    );
+    let passed = reach.mirrors_among(vec![
+        atomos_oci::fetch::PassedOver {
+            place: format!("{raced}/pool/main/b/busybox/busybox_1_amd64.deb"),
+            why: "its SHA-256 is 00, not 11".to_owned(),
+        },
+        atomos_oci::fetch::PassedOver {
+            place: "https://downloads.example/tool.tar.gz".to_owned(),
+            why: "answered 404".to_owned(),
+        },
+    ]);
+    assert_eq!(passed.len(), 1, "the mirror's place alone: {passed:?}");
+    let cache = crate::store::Cache::none();
+    assert_eq!(
+        reach.said(&cache, true, &passed),
+        Some(format!(
+            "{raced}, the first of 2 candidates whose answer held, in 0.00 s; {raced} gave \
+             this build no answer it took: the next build races again"
+        ))
+    );
+    assert_eq!(
+        reach.said(&cache, false, &passed),
+        None,
+        "nothing installed"
+    );
+    assert_eq!(
+        reach.behind(&crate::upstream::Asked::Nothing),
+        None,
+        "a raced mirror is held to Debian's network"
+    );
+}
+
+/// A release file at `path`, signed at `date` seconds since the epoch.
+fn release(path: &str, date: u64) -> crate::upstream::ReleaseFile {
     crate::upstream::ReleaseFile {
-        url: url.to_owned(),
+        path: path.to_owned(),
         date,
         indexes: Vec::new(),
         snapshot: None,
@@ -290,12 +364,9 @@ fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
     // after the release's own -- to the minute; the same for every build
     // of that state, whenever it runs.
     let releases = vec![
+        release("debian/dists/trixie/InRelease", 1_796_000_000),
         release(
-            "http://deb.debian.org/debian/dists/trixie/InRelease",
-            1_796_000_000,
-        ),
-        release(
-            "http://security.debian.org/debian-security/dists/trixie-security/InRelease",
+            "debian-security/dists/trixie-security/InRelease",
             1_796_774_459,
         ),
     ];
@@ -874,7 +945,7 @@ mod told {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: sha256.map(str::to_owned),
-            url: None,
+            path: None,
             built_from: None,
             source: None,
             built_using: Vec::new(),

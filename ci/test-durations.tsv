@@ -88,6 +88,9 @@ crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settin
 crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
 crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: the watch returns when its patience is spent
 crates/atomos-engine/src/build/tests.rs	Duration::from_millis(1500)	how long the steps took, said in the log line under test
+crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(250)	how long a race took, said in the line under test
+crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(700)	how long a kept mirror's release file took, judged against three times what it won in: within it
+crates/atomos-engine/src/mirror/race.rs	Duration::from_secs(1)	how long a kept mirror's release file took, judged against three times what it won in: past it
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/sandbox/tests.rs	Duration::from_millis(1200)	how long the recipe's build took, said in the log line under test
@@ -109,7 +112,7 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_millis(10)	the fetcher's set
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
-crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
+crates/atomos-engine/tests/sandbox/limits.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a run past its limit ends within it
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a refusal takes no registry's time
 crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a command past its bound is stopped, not waited for
@@ -315,13 +318,13 @@ crates/atomos-cache/src/arriving.rs	Duration::from_hours(1)	how long ago a file 
 crates/atomos-engine/src/snapshot.rs	Duration::from_hours(1)	how long after its release file was signed a test's build runs: the subject, within the period snapshot.debian.org imports in
 crates/atomos-oci/src/fetch/controller.rs	Duration::from_secs(1)	a second of a host's clock: the subject, when transfers begin and end against the quiet and the epochs
 crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap between a burst's refusals on a host's clock: the subject, a burst of 80 ms that takes a host to one connection
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(3)	the pause before a lost request is asked again, the setting under test: the subject, what a request nobody answers waits in all
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(71)	a value the code under test answers: how long a request nobody answers is waited for by default, measurement 0082
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(1)	a value the code under test answers: the default pause before the second attempt
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(4)	a value the code under test answers: the default pause before the fourth attempt
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(600)	a pause a host asks for, handed to the code under test, which follows at most a minute of it
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(5 * 510)	a value the code under test answers: the longest a fetch of one place goes without a byte
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(9 * 510)	a value the code under test answers: the longest a fetch of two places goes without a byte
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(3)	the pause before a lost request is asked again, the setting under test: the subject, what a request nobody answers waits in all
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(71)	a value the code under test answers: how long a request nobody answers is waited for by default, measurement 0082
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(1)	a value the code under test answers: the default pause before the second attempt
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(4)	a value the code under test answers: the default pause before the fourth attempt
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(600)	a pause a host asks for, handed to the code under test, which follows at most a minute of it
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(5 * 510)	a value the code under test answers: the longest a fetch of one place goes without a byte
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_secs(9 * 510)	a value the code under test answers: the longest a fetch of two places goes without a byte
 crates/atomos-oci/src/fetch/transfer.rs	Duration::from_secs(1)	a second over which a body's bytes are held to the floor: the subject
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
@@ -809,7 +812,7 @@ crates/atomos-node/src/sampling.rs	Duration::from_secs(60)	the interval handed t
 crates/atomos-node/src/sampling.rs	Duration::from_millis(600)	an interval handed to the serving loop, so that its readings come soon
 crates/atomos-node/src/sampling.rs	Duration::from_millis(1200)	a bound asserted on what the serving loop took: two intervals between three readings at the least
 crates/atomos-node/tests/sampled.rs	Duration::from_secs(3600)	a moment handed to the draining that the test's draining does not reach
-crates/atomos-oci/src/fetch/mod.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
+crates/atomos-oci/src/fetch/tests.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
 crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(200)	a window: the server is not to end within it, which a failure would at once
 crates/atomos-archive-manager/tests/window/operations.rs	Duration::from_millis(500)	a window: no launch is to fail and be said within it
