@@ -10,7 +10,7 @@
 //! details, and its `next_1_hours`, `next_6_hours` and `next_12_hours`,
 //! each a symbol and the details MET gives. What else MET sends is passed
 //! over, so that a field it adds reads; what it takes is held to the
-//! forecast's bounds ([`crate::forecast`]) and to its own: a moment as RFC
+//! forecast's bounds (`atomos_forecasts_interface::forecast`) and to its own: a moment as RFC
 //! 3339 writes it at UTC, a temperature at every instant, a symbol in each
 //! period. A value that breaks one is refused, named by its path in the
 //! answer: `answer.properties.timeseries[3].data.instant.details.air_temperature`.
@@ -23,13 +23,13 @@
 //! length: a megabyte of objects of one field each was a hundred megabytes
 //! held, and sixteen such fetches at once 1.4 GB (2026-12-21).
 
+use atomos_forecasts_interface::forecast::{
+    self, Error, Forecast, LARGEST, Period, STEPS, Step, field, invalid, number, object, optional,
+};
 use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 
 use crate::cell::Cell;
-use crate::forecast::{
-    self, Error, Forecast, LARGEST, Period, STEPS, Step, field, invalid, number, object, optional,
-};
 
 /// What MET's answer holds of a forecast.
 #[derive(Debug, Clone, PartialEq)]
@@ -397,6 +397,9 @@ pub fn read(input: &[u8]) -> Result<Answer, Error> {
         .enumerate()
         .map(|(index, entry)| step(entry, &format!("{series_at}[{index}]")))
         .collect::<Result<Vec<_>, _>>()?;
+    if steps.is_empty() {
+        return Err(invalid(series_at, "holds no step"));
+    }
     forecast::steps_checked(&steps, series_at)?;
     Ok(Answer {
         altitude,
@@ -407,12 +410,12 @@ pub fn read(input: &[u8]) -> Result<Answer, Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_forecasts_interface::forecast::{Error, Period, STEPS};
     use serde_json::{Value, json};
 
     use super::{Answer, Kept, kept, read};
     use crate::cell::Cell;
-    use crate::forecast::tests::changed;
-    use crate::forecast::{Error, Period, STEPS};
+    use crate::tests::changed;
 
     /// MET's complete answer for Oslo, trimmed to its first entries.
     fn oslo() -> Value {
@@ -639,7 +642,10 @@ mod tests {
             format!("{series} holds more than 200 steps")
         );
         assert!(matches!(
-            read(&vec![b' '; crate::forecast::LARGEST + 1]),
+            read(&vec![
+                b' ';
+                atomos_forecasts_interface::forecast::LARGEST + 1
+            ]),
             Err(Error::TooLarge)
         ));
         assert!(matches!(read(b"{"), Err(Error::Json(_))));

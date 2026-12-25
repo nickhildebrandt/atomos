@@ -15,6 +15,14 @@ description = "The central search's one privileged step: a fanotify group markin
 carried = false
 role = "service"
 
+# A user and mount namespace of the test's own, where it mounts a home and
+# a dataset beneath it and is served the feed as the service serves it to
+# the person's search: it unshares before any thread is made, so it runs
+# as its own `main`.
+[[test]]
+harness = false
+name = "namespaced"
+
 [dependencies]
 # A refusal and a failure said whole, each cause under it once (§5d rule
 # 39).
@@ -24,18 +32,18 @@ atomos-journal = { workspace = true }
 # The mount table, which a home's mount and the datasets beneath it are
 # judged against before they are granted a feed (decision 0205).
 atomos-mounts = { workspace = true }
-# Its interface's name, its socket's and its method's, built from
-# atomos's namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# What it and the person's search speak: the interface, its refusals,
+# its frames and the wait bounded by a deadline (§5d rule 4).
+atomos-search-feed-interface = { workspace = true }
 # fanotify, statx, openat2, capabilities and no_new_privs (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# The protocol the person's search service asks it over, a descriptor
+# The connection the person's search service asks over, a descriptor
 # beside the call and the connection upgraded to the feed (decision 0136).
 atomos-varlink = { workspace = true }
 # What the program says to `--version` and to `GetInfo`, as every atomos
@@ -46,12 +54,17 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The person's search, this program's consumer: its index follows the feed
+# the service relays (tests/followed.rs) and is served it whole in the
+# namespaced test -- the end-to-end tests live with the program they run,
+# so that no test of the search links the privileged program (§5d rule 4).
+atomos-search = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # a test's timeouts.
 atomos-testkit = { workspace = true }
-# Property tests over a frame and a refusal read (§7: every parser
-# boundary); the afl target is fuzz/targets/read_feed_answers.rs.
-proptest = { workspace = true }
+# The tests the namespaced target lists and runs, with libtest's
+# arguments and output (decision 0104).
+libtest-mimic = { workspace = true }
 # A test's home, removed when the test ends (§5d rule 31, decision 0052).
 tempfile = { workspace = true }
 

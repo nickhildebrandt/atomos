@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Why a feed is refused, as the service's reply names it: each error the
+//! interface declares, written as the reply the service sends and read
+//! from the reply the person's service receives -- by one definition, so
+//! that the two sides cannot name a refusal two ways.
+
+use std::path::PathBuf;
+
+use atomos_syscall_process::Errno;
+use atomos_varlink::message::Reply;
+use serde_json::{Map, Value, json};
+
+use crate::INTERFACE;
+
+/// Why the feed was refused, as the service's reply names it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// The call passed no descriptor, or more than one.
+    #[error("the call passed {passed} descriptors, and one home is asked for")]
+    NoHome {
+        /// How many it passed.
+        passed: usize,
+    },
+    /// The call did not ask to upgrade the connection to the feed.
+    #[error("the call did not ask to upgrade the connection to the feed")]
+    ExpectedUpgrade,
+    /// What was passed is no directory.
+    #[error("what was passed is no directory")]
+    NoDirectory,
+    /// The directory is another's.
+    #[error("the directory belongs to user {owner}, not to user {peer}, who asked")]
+    Foreign {
+        /// Who owns it.
+        owner: u32,
+        /// Who asked.
+        peer: u32,
+    },
+    /// The directory is no mount's root: its file system holds more.
+    #[error("the directory is no mount's root, so its file system holds more than the home")]
+    NoMountRoot,
+    /// The mount is not in the service's table: another namespace's.
+    #[error("the directory's mount {id} is not one of the service's mounts")]
+    Unmounted {
+        /// The mount's identifier.
+        id: u64,
+    },
+    /// The mount shows a part of a file system, which holds more.
+    #[error("the mount shows {} of its file system, which holds more than the home", root.display())]
+    Part {
+        /// The part it shows.
+        root: PathBuf,
+    },
+    /// The mount is no home dataset atomos made: another file system than
+    /// ZFS, or a dataset not named as a person's home. The directory is
+    /// the caller's, but its file system may hold what is not.
+    #[error("the mount is {kind:?} from {origin:?}, no home dataset atomos made")]
+    NotAHome {
+        /// Its file system's type.
+        kind: String,
+        /// Its source, as the mount table names it, any byte that is no
+        /// text replaced.
+        origin: String,
+    },
+    /// The mount's place in the table is another directory than the one
+    /// passed: something is mounted over it, or the table was not the
+    /// home's.
+    #[error("the mount's place {} is another directory than the one passed", point.display())]
+    Elsewhere {
+        /// The place the table names.
+        point: PathBuf,
+    },
+    /// The service could not read its mount table.
+    #[error("the service could not read its mount table")]
+    MountsUnreadable,
+    /// The kernel refused to tell or to mark.
+    #[error("the kernel refused it")]
+    Kernel(#[from] Errno),
+    /// An error the service answered that this side does not name: one of
+    /// the Varlink service interface's, as a rule.
+    #[error("the service answered {error}")]
+    Other {
+        /// The error's name.
+        error: String,
+    },
+}
+
+impl Refusal {
+    /// The error's name, as the interface declares it.
+    #[must_use]
+    pub fn word(&self) -> String {
+        let name = match self {
+            Self::NoHome { .. } => "NoHome",
+            Self::ExpectedUpgrade => "ExpectedUpgrade",
+            Self::NoDirectory => "NoDirectory",
+            Self::Foreign { .. } => "Foreign",
+            Self::NoMountRoot => "NoMountRoot",
+            Self::Unmounted { .. } => "Unmounted",
+            Self::Part { .. } => "Part",
+            Self::NotAHome { .. } => "NotAHome",
+            Self::Elsewhere { .. } => "Elsewhere",
+            Self::MountsUnreadable => "MountsUnreadable",
+            Self::Kernel(_) => "Kernel",
+            Self::Other { error } => return error.clone(),
+        };
+        format!("{INTERFACE}.{name}")
+    }
+
+    /// The refusal as the service's reply.
+    #[must_use]
+    pub fn reply(&self) -> Reply {
+        let parameters: Vec<(&str, Value)> = match self {
+            Self::NoHome { passed } => vec![("passed", json!(passed))],
+            Self::Foreign { owner, peer } => vec![("owner", json!(owner)), ("peer", json!(peer))],
+            Self::Unmounted { id } => vec![("id", json!(id))],
+            Self::Part { root } => vec![("root", json!(root.to_string_lossy()))],
+            Self::NotAHome { kind, origin } => {
+                vec![("kind", json!(kind)), ("origin", json!(origin))]
+            }
+            Self::Elsewhere { point } => vec![("point", json!(point.to_string_lossy()))],
+            Self::Kernel(errno) => vec![("errno", json!(errno.raw_os_error()))],
+            Self::ExpectedUpgrade
+            | Self::NoDirectory
+            | Self::NoMountRoot
+            | Self::MountsUnreadable
+            | Self::Other { .. } => Vec::new(),
+        };
+        let parameters: Map<String, Value> = parameters
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect();
+        Reply::failed(&self.word(), parameters)
+    }
+
+    /// The refusal a reply that failed says: one this side names, with
+    /// what it names, or [`Refusal::Other`] -- a name it does not know, or
+    /// one whose parameters are not as the interface declares them.
+    #[must_use]
+    pub fn of(reply: &Reply) -> Self {
+        let error = reply.error.clone().unwrap_or_default();
+        let other = || Self::Other {
+            error: error.clone(),
+        };
+        let number = |key: &str| reply.parameters.get(key).and_then(Value::as_u64);
+        let text = |key: &str| reply.parameters.get(key).and_then(Value::as_str);
+        let Some(name) = error
+            .strip_prefix(INTERFACE)
+            .and_then(|name| name.strip_prefix('.'))
+        else {
+            return other();
+        };
+        let refusal = match name {
+            "NoHome" => number("passed")
+                .and_then(|passed| usize::try_from(passed).ok())
+                .map(|passed| Self::NoHome { passed }),
+            "ExpectedUpgrade" => Some(Self::ExpectedUpgrade),
+            "NoDirectory" => Some(Self::NoDirectory),
+            "Foreign" => number("owner")
+                .and_then(|owner| u32::try_from(owner).ok())
+                .zip(number("peer").and_then(|peer| u32::try_from(peer).ok()))
+                .map(|(owner, peer)| Self::Foreign { owner, peer }),
+            "NoMountRoot" => Some(Self::NoMountRoot),
+            "Unmounted" => number("id").map(|id| Self::Unmounted { id }),
+            "Part" => text("root").map(|root| Self::Part { root: root.into() }),
+            "NotAHome" => text("kind")
+                .zip(text("origin"))
+                .map(|(kind, origin)| Self::NotAHome {
+                    kind: kind.to_owned(),
+                    origin: origin.to_owned(),
+                }),
+            "Elsewhere" => text("point").map(|point| Self::Elsewhere {
+                point: point.into(),
+            }),
+            "MountsUnreadable" => Some(Self::MountsUnreadable),
+            "Kernel" => number("errno")
+                .and_then(|errno| i32::try_from(errno).ok())
+                .map(|errno| Self::Kernel(Errno::from_raw_os_error(errno))),
+            _ => None,
+        };
+        refusal.unwrap_or_else(other)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_varlink::message::Reply;
+    use proptest::prelude::{any, proptest};
+    use serde_json::{Map, Value};
+
+    use super::Refusal;
+    use crate::INTERFACE;
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERM-71, REQ-PERM-72. Technique: property, any
+        /// error reply of the interface's or another's name with any
+        /// parameter. Oracle: specification, round trip: every reply is
+        /// read as one typed refusal, which is written back as a reply
+        /// read as the same refusal.
+        #[test]
+        fn any_reply_is_read_as_a_refusal_that_is_written_as_it(
+            name in "[A-Za-z]{0,12}",
+            key in "(passed|owner|peer|id|root|kind|origin|point|errno)",
+            number in any::<i64>(),
+            text in ".{0,8}",
+            as_text in any::<bool>(),
+        ) {
+            let value = if as_text {
+                Value::String(text)
+            } else {
+                Value::from(number)
+            };
+            let mut parameters = Map::new();
+            parameters.insert(key, value);
+            let reply = Reply::failed(&format!("{INTERFACE}.{name}"), parameters);
+            let refusal = Refusal::of(&reply);
+            assert_eq!(Refusal::of(&refusal.reply()), refusal);
+        }
+    }
+}

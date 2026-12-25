@@ -33,6 +33,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_forecasts_interface::reply::Refusal;
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
@@ -50,7 +51,7 @@ use crate::journal::Journal;
 use crate::service::{Service, machine_clock};
 
 /// The socket unit the desktop module installs: systemd listens at
-/// [`crate::interface::SOCKET`], every person's apps may connect.
+/// `atomos_forecasts_interface::SOCKET`, every person's apps may connect.
 pub const SOCKET_UNIT: &str = include_str!("../data/atomos-forecasts.socket");
 
 /// The service unit it starts: a user of the moment, its cache directory,
@@ -173,7 +174,7 @@ fn info() -> Info {
         product: "atomos-forecasts".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         url: "https://atomos.ts13.de".to_owned(),
-        interfaces: vec![interface::DEFINITION],
+        interfaces: vec![atomos_forecasts_interface::DEFINITION],
     }
 }
 
@@ -406,7 +407,7 @@ fn admit(
 /// A connection past the bounds, answered `TooMany` as far as its socket
 /// takes it at once, and closed.
 fn refused(mut connection: Connection) {
-    connection.send(&interface::too_many().json(), Vec::new());
+    connection.send(&Refusal::TooMany.reply().json(), Vec::new());
     let _ = connection.flush();
 }
 

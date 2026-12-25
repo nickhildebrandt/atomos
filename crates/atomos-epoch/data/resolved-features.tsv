@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	2cae2f5bcc847bba
+inputs	6a538a482b90445e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -46,6 +46,7 @@ workspace	atomos-clocks-interface 0.1.0	-
 workspace	atomos-clocks-model 0.1.0	-
 workspace	atomos-composition 0.1.0	-
 workspace	atomos-compositor 0.1.0	-
+workspace	atomos-compositor-interface 0.1.0	-
 workspace	atomos-config 0.1.0	-
 workspace	atomos-confinement 0.1.0	-
 workspace	atomos-conformance 0.1.0	-
@@ -81,6 +82,7 @@ workspace	atomos-files 0.1.0	-
 workspace	atomos-files-model 0.1.0	-
 workspace	atomos-files-thumbnailer 0.1.0	-
 workspace	atomos-forecasts 0.1.0	-
+workspace	atomos-forecasts-interface 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
@@ -169,6 +171,7 @@ workspace	atomos-scand 0.1.0	-
 workspace	atomos-scanner-interface 0.1.0	-
 workspace	atomos-search 0.1.0	-
 workspace	atomos-search-feed 0.1.0	-
+workspace	atomos-search-feed-interface 0.1.0	-
 workspace	atomos-secret 0.1.0	-
 workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
@@ -208,6 +211,7 @@ workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
 workspace	atomos-wake 0.1.0	-
+workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
 workspace	atomos-wayland-protocols 0.1.0	client,default,server
 workspace	atomos-wayland-scanner 0.1.0	-
@@ -543,6 +547,7 @@ workspace-tests	atomos-clocks-interface 0.1.0	-
 workspace-tests	atomos-clocks-model 0.1.0	-
 workspace-tests	atomos-composition 0.1.0	-
 workspace-tests	atomos-compositor 0.1.0	-
+workspace-tests	atomos-compositor-interface 0.1.0	-
 workspace-tests	atomos-config 0.1.0	recommended
 workspace-tests	atomos-confinement 0.1.0	-
 workspace-tests	atomos-conformance 0.1.0	-
@@ -578,6 +583,7 @@ workspace-tests	atomos-files 0.1.0	-
 workspace-tests	atomos-files-model 0.1.0	-
 workspace-tests	atomos-files-thumbnailer 0.1.0	-
 workspace-tests	atomos-forecasts 0.1.0	-
+workspace-tests	atomos-forecasts-interface 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
@@ -666,6 +672,7 @@ workspace-tests	atomos-scand 0.1.0	-
 workspace-tests	atomos-scanner-interface 0.1.0	-
 workspace-tests	atomos-search 0.1.0	-
 workspace-tests	atomos-search-feed 0.1.0	-
+workspace-tests	atomos-search-feed-interface 0.1.0	-
 workspace-tests	atomos-secret 0.1.0	-
 workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
@@ -705,6 +712,7 @@ workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
+workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	-
 workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
@@ -1090,7 +1098,7 @@ atomos-cli	atomos-usb 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
-atomos-cli	atomos-wake 0.1.0	-
+atomos-cli	atomos-wake-interface 0.1.0	-
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	base64 0.23.1	alloc,std
@@ -1252,7 +1260,7 @@ atomos-manual-build	atomos-usb 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
-atomos-manual-build	atomos-wake 0.1.0	-
+atomos-manual-build	atomos-wake-interface 0.1.0	-
 atomos-manual-build	atomos-wayland-scanner 0.1.0	-
 atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-

@@ -1701,6 +1701,41 @@ mod tests {
             "is not in the index, so nothing says which way the crates may depend",
         ),
         (
+            "C-DEPS-3",
+            "a crate that links a program's library in its build",
+            "atomos-a links the library of the program atomos-b (a normal dependency)",
+        ),
+        (
+            "C-DEPS-3",
+            "a program's library linked by its build script alone",
+            "atomos-a links the library of the program atomos-b (a build dependency)",
+        ),
+        (
+            "C-DEPS-3",
+            "a program's library linked for a target alone",
+            "atomos-a links the library of the program atomos-b (a normal dependency)",
+        ),
+        (
+            "C-DEPS-3",
+            "a program's library linked under another name",
+            "atomos-a links the library of the program atomos-b (a normal dependency)",
+        ),
+        (
+            "C-DEPS-3",
+            "a program's library linked by another crate's tests alone",
+            "atomos-a links the library of the program atomos-b (a development dependency)",
+        ),
+        (
+            "C-DEPS-3",
+            "a debt whose edge is gone",
+            "lists atomos-a linking atomos-b, which none of its targets does now",
+        ),
+        (
+            "C-DEPS-3",
+            "the list moved away",
+            "is no file of the tree, and the rule reads its exceptions there",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",

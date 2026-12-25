@@ -18,8 +18,9 @@ use std::net::TcpListener;
 use std::thread::JoinHandle;
 
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
-use atomos_forecasts::interface::{Cause, Request};
+use atomos_forecasts::interface::Request;
 use atomos_forecasts::service::{Answer, Service};
+use atomos_forecasts_interface::reply::Cause;
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 

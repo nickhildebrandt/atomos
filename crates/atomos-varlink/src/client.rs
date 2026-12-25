@@ -8,7 +8,7 @@
 //! interrupts the wait makes it wait again for what is left, never longer
 //! and never by starting over.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -36,13 +36,22 @@ pub struct Client {
     connection: Connection,
 }
 
-/// Waits until `connection` is ready for `events`, or `deadline` -- the
-/// end of `within` from when the call was asked -- has passed; a signal
-/// makes it wait again for what is left.
-fn ready(
-    connection: &Connection,
+/// Waits until `socket` is ready for `events`, or `deadline` -- the end of
+/// `within` from when the wait was asked -- has passed; a signal makes it
+/// wait again for what is left (CONTRIBUTING.md §5d rule 38). The one
+/// bounded wait of a Varlink peer's socket: the client's own, and a
+/// service's or a client's that took the socket over from Varlink.
+///
+/// # Errors
+///
+/// [`Error::TimedOut`] with `within` where the deadline passed first, and
+/// [`Error::Socket`] with what the kernel answered where it refused the
+/// wait.
+pub fn ready(
+    socket: impl AsFd,
     events: PollFlags,
-    (deadline, within): (Instant, Duration),
+    deadline: Instant,
+    within: Duration,
 ) -> Result<(), Error> {
     let ready = retry_on_intr(|| {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -50,7 +59,7 @@ fn ready(
             tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: i64::from(left.subsec_nanos()),
         };
-        atomos_syscall::event::poll(&mut [PollFd::new(connection, events)], Some(&timeout))
+        atomos_syscall::event::poll(&mut [PollFd::new(&socket, events)], Some(&timeout))
     })
     .map_err(Error::Socket)?;
     if ready == 0 {
@@ -94,7 +103,7 @@ impl Client {
         let deadline = Instant::now() + within;
         self.connection.send(&call.json(), descriptors);
         while !self.connection.flush()? {
-            ready(&self.connection, PollFlags::OUT, (deadline, within))?;
+            ready(&self.connection, PollFlags::OUT, deadline, within)?;
         }
         Ok(())
     }
@@ -121,7 +130,7 @@ impl Client {
             match self.connection.fill()? {
                 Filled::Read => {}
                 Filled::Ended => return Err(Error::Ended),
-                Filled::Waiting => ready(&self.connection, PollFlags::IN, (deadline, within))?,
+                Filled::Waiting => ready(&self.connection, PollFlags::IN, deadline, within)?,
             }
         }
     }

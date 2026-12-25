@@ -28,8 +28,9 @@
 //! The namespaces are unshared by `main` before any thread is made, which
 //! the kernel requires; a libtest harness starts its threads first.
 
+mod common;
+
 use std::fs;
-use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -40,14 +41,16 @@ use atomos_search::home::Home;
 use atomos_search::index::Index;
 use atomos_search::names::{Kind, Names, Node, ROOT};
 use atomos_search_feed::Error;
-use atomos_search_feed::client::requested;
-use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::service::{Scope, serve};
+use atomos_search_feed_interface::client::requested;
+use atomos_search_feed_interface::refusal::Refusal;
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall::thread::UnshareFlags;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use libtest_mimic::{Arguments, Failed, Trial};
+
+use common::opened;
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
 /// it makes there goes with the namespace.
@@ -149,10 +152,6 @@ fn privileges(thread: i32) -> Vec<String> {
 }
 
 /// The directory at `path` opened for reading.
-fn opened(path: &str) -> OwnedFd {
-    OwnedFd::from(fs::File::open(path).expect("the directory"))
-}
-
 fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     // The home, a dataset beneath it and one deeper down, a file system of
     // another kind, a dataset that is no child of the home's, and a part of
@@ -221,7 +220,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         atomos_syscall::mount::unmount(HOME, UnmountFlags::DETACH),
         Err(Errno::PERM)
     );
-    let refused = std::thread::spawn(|| requested(Path::new(SOCKET), &opened(HOME)));
+    let refused = std::thread::spawn(|| requested(Path::new(SOCKET), &opened(Path::new(HOME))));
     let (connection, _) = listener.accept().expect("the session's connection");
     let kernel = serve(connection, table, Scope::FileSystem).expect_err("refused");
     assert!(
@@ -230,7 +229,10 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     );
     let refused = refused.join().expect("asked").expect_err("refused");
     assert!(
-        matches!(refused, Error::Refused(Refusal::Kernel(Errno::PERM))),
+        matches!(
+            refused,
+            atomos_search_feed_interface::Error::Refused(Refusal::Kernel(Errno::PERM))
+        ),
         "{refused:?}"
     );
 }
@@ -238,7 +240,7 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
 /// The person's session: the feed asked for, the index walked and followed;
 /// the service's thread `server` seen to hold nothing once the feed runs.
 fn session(server: i32) {
-    let home = opened(HOME);
+    let home = opened(Path::new(HOME));
     let granted = requested(Path::new(SOCKET), &home)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(

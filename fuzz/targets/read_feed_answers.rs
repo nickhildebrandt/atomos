@@ -9,9 +9,9 @@
 
 /// One run: the bytes read as a reply, and as frames.
 fn exercise(data: &[u8]) {
-    use atomos_search_feed::BATCH;
-    use atomos_search_feed::client::{datasets, frame};
-    use atomos_search_feed::grant::Refusal;
+    use atomos_search_feed_interface::client::datasets;
+    use atomos_search_feed_interface::refusal::Refusal;
+    use atomos_search_feed_interface::{BATCH, frame};
     use atomos_varlink::message::{self, Message};
     let first = data.split(|&byte| byte == 0).next().unwrap_or_default();
     if let Ok(Message::Reply(reply)) = message::read(first) {
@@ -21,7 +21,7 @@ fn exercise(data: &[u8]) {
     }
     let mut pending = data.to_vec();
     // Each frame taken shortens what is pending by four bytes at least.
-    while let Ok(Some(read)) = frame(&mut pending) {
+    while let Ok(Some(read)) = frame::read(&mut pending) {
         assert!(read.len() <= BATCH);
     }
 }

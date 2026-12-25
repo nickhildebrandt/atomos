@@ -10,8 +10,8 @@
 //! (§7).
 
 use atomos_forecasts::cache::HELD_FOR;
-use atomos_forecasts::interface::SOCKET;
 use atomos_forecasts::program::{SERVICE_UNIT, SOCKET_UNIT, TIMER_UNIT};
+use atomos_forecasts_interface::SOCKET;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

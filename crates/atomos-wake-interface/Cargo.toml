@@ -1,0 +1,23 @@
+[package]
+name = "atomos-wake-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A request read back as itself, whatever its moment (§7: every parser
+# boundary); the afl target is fuzz/targets/read_wake_request.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

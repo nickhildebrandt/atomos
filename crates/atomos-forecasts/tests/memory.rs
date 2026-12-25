@@ -22,10 +22,10 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER, configuration};
-use atomos_forecasts::forecast::{LARGEST, STEPS};
 use atomos_forecasts::interface::Request;
 use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_forecasts_interface::forecast::{LARGEST, STEPS};
 use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
 

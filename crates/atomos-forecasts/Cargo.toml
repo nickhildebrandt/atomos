@@ -18,14 +18,15 @@ role = "service"
 [dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Its interface, de.ts13.atomos.Forecasts -- the description, a forecast
+# written and read, the replies and the form of MET's symbols -- by the one
+# definition the Weather reads (§5d rule 4).
+atomos-forecasts-interface = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
 # machine's own trust store (Q-237).
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
-# Its interface's name, its socket's and its errors', built from atomos's
-# namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
@@ -36,8 +37,8 @@ atomos-syscall = { workspace = true }
 # file and the state replaced whole, the one way
 # (atomos_syscall_process::replacement::Replacement).
 atomos-syscall-process = { workspace = true }
-# Its interface, de.ts13.atomos.Forecasts, on atomos's own Varlink (decision
-# 0136; one protocol for the system layer, the owner, 2026-12-20).
+# A call read and a reply sent, on atomos's own Varlink (decision 0136; one
+# protocol for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }

@@ -107,6 +107,10 @@ atomos-engine = { path = "../crates/atomos-engine" }
 atomos-forecasts = { path = "../crates/atomos-forecasts" }
 # The ECB's reference rates (`read_reference_rates`).
 atomos-exchange-rates = { path = "../crates/atomos-exchange-rates" }
+# The forecast service's interface: a forecast's bounds, as MET's answer is
+# held to them (`read_forecasts_answer`), and the form of MET's symbols the
+# Weather's reading is held to (`read_weather_forecast`).
+atomos-forecasts-interface = { path = "../crates/atomos-forecasts-interface" }
 # A Cargo manifest and a lock, as the cache epochs read what they link
 # (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), and what cargo
 # resolves, as they read the features (`read_resolved_features`).
@@ -182,7 +186,7 @@ atomos-search = { path = "../crates/atomos-search" }
 # What the central search's feed service answers the person's service: a
 # grant's reply or its refusal, and the frames of events after it
 # (`read_feed_answers`).
-atomos-search-feed = { path = "../crates/atomos-search-feed" }
+atomos-search-feed-interface = { path = "../crates/atomos-search-feed-interface" }
 # A machine's network plan, read (`read_plan`), and the intended
 # state and comparison the Network Manager makes of it; the kernel's route
 # netlink answers, read (`read_route_netlink`); the calls on its socket
@@ -330,9 +334,10 @@ atomos-feeds = { path = "../crates/atomos-feeds" }
 # Unbound's answer over its control socket, as the threat feeds' loader
 # reads it (`read_unbound_control_reply`, decision 0313).
 atomos-unbound-control = { path = "../crates/atomos-unbound-control" }
-# The kernel's trace of the display, and the compositor's frame records
-# (`read_frame_trace`, `read_frame_records`, decision 0225).
+# The kernel's trace of the display (`read_frame_trace`, decision 0225).
 atomos-frametrace = { path = "../crates/atomos-frametrace" }
+# The compositor's frame records (`read_frame_records`, decision 0225).
+atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
@@ -488,7 +493,7 @@ atomos-ledger = { path = "../crates/atomos-ledger" }
 atomos-release-index = { path = "../crates/atomos-release-index" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
-atomos-wake = { path = "../crates/atomos-wake" }
+atomos-wake-interface = { path = "../crates/atomos-wake-interface" }
 # A process's limits as the grant of realtime scheduling reads them
 # (`read_realtime_files`, decision 0253).
 atomos-realtime = { path = "../crates/atomos-realtime" }

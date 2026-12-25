@@ -146,7 +146,15 @@ holds the one capability and nothing else.**
   target. The service writes the eight bytes by a copy of its own, held to
   the same vectors as the broker's writer: a program's library is no
   other program's dependency (CONTRIBUTING §5d rule 4), and the format is
-  this paragraph's. A broker that ends the connection -- restarted, or
+  this paragraph's. *Amended 2026-12-25 (block interfacecrates, roadmap
+  M3.262; archreview-r3 R3-7, the coordinator's structure under Q-339):*
+  the broker and the service write and read the eight bytes and the answer
+  by one definition, `atomos-wake-interface`, which both depend on, with
+  the socket's place and the one unit the broker answers; the copy is
+  gone. The reason the copy gave -- a program's library is no other
+  program's dependency -- holds, and is met by the interface crate, which
+  is neither program's library; the licence boundary it also cited (§11)
+  never forbade it, as a GPL crate links atomos's Apache crates. A broker that ends the connection -- restarted, or
   refusing a service that asks too often -- is asked again five seconds
   later, for the wake wanted then, a dozen times a minute at most, within
   its own bound. A broker that cannot be reached is tried again five

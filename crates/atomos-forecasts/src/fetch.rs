@@ -26,10 +26,11 @@
 use std::io::Read as _;
 use std::time::Duration;
 
+use atomos_forecasts_interface::forecast::{self, LARGEST};
+use atomos_forecasts_interface::reply::Cause;
+
 use crate::answer::{self, Answer};
 use crate::cell::Cell;
-use crate::forecast::{self, LARGEST};
-use crate::interface::Cause;
 
 /// MET's complete forecast of a position, `locationforecast/2.0/complete`.
 pub const MET: &str = "https://api.met.no/weatherapi/locationforecast/2.0/complete";
@@ -294,9 +295,10 @@ pub fn answered(head: &Head, body: &[u8], now: i64) -> Result<Fetched, Error> {
 mod tests {
     use std::io::Write as _;
 
+    use atomos_forecasts_interface::forecast::LARGEST;
+    use atomos_forecasts_interface::reply::Cause;
+
     use super::{Error, Fetched, Head, LARGEST_TRANSFER, answered, configuration, unpacked};
-    use crate::forecast::LARGEST;
-    use crate::interface::Cause;
 
     /// MET's answer for Oslo, trimmed.
     fn oslo() -> Vec<u8> {

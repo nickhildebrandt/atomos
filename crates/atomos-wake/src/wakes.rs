@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
-use crate::protocol::{self, Answer, Request};
+use atomos_wake_interface::protocol::{self, Answer, Request};
 
 /// How far ahead a wake may be: eight days.
 pub const HORIZON: Duration = Duration::from_hours(8 * 24);
@@ -244,10 +244,11 @@ fn counted(times: &mut VecDeque<Duration>, now: Duration) -> usize {
 mod tests {
     use std::time::Duration;
 
+    use atomos_wake_interface::protocol::{Answer, Request};
+
     use super::{
         CONNECTIONS, CONNECTIONS_A_MINUTE, Crowded, Effect, HORIZON, REQUESTS_A_MINUTE, Table,
     };
-    use crate::protocol::{Answer, Request};
 
     /// A moment of the boot clock, in seconds.
     fn at(seconds: u64) -> Duration {
@@ -444,10 +445,10 @@ mod tests {
         use std::collections::BTreeMap;
         use std::time::Duration;
 
+        use atomos_wake_interface::protocol::Answer;
         use proptest::prelude::*;
 
         use super::super::{Effect, HORIZON, Table};
-        use crate::protocol::Answer;
 
         /// What a client does.
         #[derive(Debug, Clone)]

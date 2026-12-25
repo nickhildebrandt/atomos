@@ -11,11 +11,11 @@
 //! - **An answer** is one byte, [`Answer`]: the request held, or why it was
 //!   refused; a refused request changes nothing.
 //!
-//! The alarm service is the one client. It is GPL-licensed and links none
-//! of this crate: it keeps its own copy of the record's layout and the
-//! answers' bytes (CONTRIBUTING §11, the licence boundary), held to these
-//! by its own tests. [`Request::encoded`] and [`Answer::read`] are the
-//! client's side for the broker's tests and fuzz target.
+//! The alarm service is the one client: it writes [`Request::encoded`] and
+//! reads [`Answer::read`], and the broker [`read`] and [`Answer::byte`] --
+//! one definition of each side's bytes, which the GPL-licensed service may
+//! link as it links every Apache-licensed crate of atomos's (CONTRIBUTING
+//! §11).
 
 use std::time::Duration;
 
@@ -43,6 +43,13 @@ impl Request {
             Self::Nothing => 0,
         };
         nanoseconds.to_le_bytes()
+    }
+}
+
+impl From<Option<Duration>> for Request {
+    /// A wake at the moment `at`, or none.
+    fn from(at: Option<Duration>) -> Self {
+        at.map_or(Self::Nothing, Self::Wake)
     }
 }
 
@@ -144,8 +151,13 @@ impl std::fmt::Display for Answer {
 mod tests {
     use std::time::Duration;
 
+    use proptest::prelude::proptest;
+
     use super::{Answer, Error, REQUEST_LENGTH, Request, read};
 
+    /// Verifies: REQ-PERM-266. Technique: example, decision 0138's own vector.
+    /// Oracle: specification, decision 0138: a request is nanoseconds of the
+    /// boot clock, a little-endian `u64`, nought for none.
     #[test]
     fn a_request_is_its_moment_in_nanoseconds_little_endian() {
         let wake = Request::Wake(Duration::new(3, 7));
@@ -156,6 +168,20 @@ mod tests {
         assert_eq!(read(&[0; REQUEST_LENGTH]), Ok(Request::Nothing));
     }
 
+    /// Verifies: REQ-PERM-266. Technique: example, the moment the service asks
+    /// while it wants a wake and while it wants none. Oracle: specification,
+    /// decision 0138: a wake at its moment, and nought for none.
+    #[test]
+    fn a_wake_wanted_is_asked_at_its_moment_and_none_as_nought() {
+        assert_eq!(
+            Request::from(Some(Duration::new(3, 7))).encoded(),
+            3_000_000_007_u64.to_le_bytes()
+        );
+        assert_eq!(Request::from(None).encoded(), [0; REQUEST_LENGTH]);
+    }
+
+    /// Verifies: REQ-PERM-266. Technique: boundary, the boot's first moment.
+    /// Oracle: specification, nought means none.
     #[test]
     fn a_wake_at_the_boot_s_first_moment_is_asked_as_a_nanosecond_later() {
         // Nought means nothing, so a wake at nought cannot be said as it;
@@ -163,6 +189,9 @@ mod tests {
         assert_eq!(Request::Wake(Duration::ZERO).encoded(), 1_u64.to_le_bytes());
     }
 
+    /// Verifies: REQ-PERM-266. Technique: boundary, past the largest moment 64
+    /// bits hold. Oracle: specification, the broker's horizon refuses the last
+    /// they hold.
     #[test]
     fn a_moment_past_sixty_four_bits_is_asked_as_the_last_they_hold() {
         assert_eq!(
@@ -171,6 +200,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-266. Technique: boundary, a byte fewer and a byte
+    /// more. Oracle: specification, a request is eight bytes.
     #[test]
     fn a_record_of_another_length_is_no_request() {
         assert_eq!(read(&[]), Err(Error { length: 0 }));
@@ -182,9 +213,23 @@ mod tests {
         );
     }
 
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERM-266. Technique: property, any moment of the boot
+        /// clock to the nanosecond. Oracle: invariant, what the service writes
+        /// the broker reads back as the request it was written from.
+        #[test]
+        fn any_wake_asked_reads_back_as_itself(nanoseconds in 1_u64..) {
+            let wake = Request::Wake(Duration::from_nanos(nanoseconds));
+            assert_eq!(read(&wake.encoded()), Ok(wake));
+        }
+    }
+
+    /// Verifies: REQ-PERM-266. Technique: exhaustive, every byte. Oracle:
+    /// specification, decision 0138's answers and their bytes.
     #[test]
     fn every_answer_reads_back_from_its_byte_and_no_other_byte_reads() {
-        // The bytes, as the alarm service's own copy has them.
+        // The bytes, as decision 0138's protocol numbers them.
         let bytes: Vec<u8> = Answer::ALL.into_iter().map(Answer::byte).collect();
         assert_eq!(bytes, [0, 1, 2, 3, 4, 5]);
         for answer in Answer::ALL {

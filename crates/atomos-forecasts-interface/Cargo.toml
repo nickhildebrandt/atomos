@@ -1,0 +1,34 @@
+[package]
+name = "atomos-forecasts-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the forecast service and the Weather speak (decision 0206): de.ts13.atomos.Forecasts's description, its calls, its forecast and its refusals written and read, and the form of MET Norway's symbols"
+
+[dependencies]
+# Its interface's name, its socket's and its errors', built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
+# The protocol: the interface's description, a call and a reply (decision
+# 0136).
+atomos-varlink = { workspace = true }
+# A forecast as JSON, written and read; a number written as it reads back
+# (`float_roundtrip`), so that a forecast kept reads back as itself.
+serde_json = { features = ["float_roundtrip"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole, in the readers' tests.
+atomos-error = { workspace = true }
+# Finite numbers drawn for the property tests.
+atomos-testkit = { workspace = true }
+# Property tests over a forecast written and read (§7: every parser
+# boundary); the afl targets are fuzz/targets/read_forecasts_*.rs and
+# read_weather_forecast.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

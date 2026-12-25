@@ -8,11 +8,14 @@
 //!
 //! - [`cell`]: the cell a position falls in, the one place MET is asked for.
 //! - [`time`]: MET's moments and HTTP's dates, read.
-//! - [`symbol`]: the form of MET's symbols, and no list of them.
-//! - [`forecast`]: a forecast as the service holds and answers it.
 //! - [`answer`]: MET's answer, read.
-//! - [`interface`]: `de.ts13.atomos.Forecasts`, its calls read and its replies
-//!   written.
+//! - [`interface`]: a call of `de.ts13.atomos.Forecasts` read into its
+//!   cell.
+//!
+//! The interface itself -- its description, a forecast and its bounds, the
+//! replies and the form of MET's symbols -- is `atomos-forecasts-interface`'s,
+//! the one definition the service writes and the Weather reads
+//! (CONTRIBUTING §5d rule 4).
 //! - [`accounts`]: the machine's accounts, whose persons forecasts are held
 //!   for.
 //! - [`cache`]: the forecasts held, one file a cell.
@@ -30,13 +33,11 @@ pub mod answer;
 pub mod cache;
 pub mod cell;
 pub mod fetch;
-pub mod forecast;
 pub mod interface;
 pub mod journal;
 pub mod program;
 pub mod service;
 pub mod state;
-pub mod symbol;
 pub mod time;
 
 /// How it introduces itself to MET, as MET's terms ask: the client and
@@ -46,3 +47,30 @@ pub const USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION"),
     " +https://atomos.ts13.de"
 );
+
+/// What the service's tests share.
+#[cfg(test)]
+pub(crate) mod tests {
+    use serde_json::Value;
+
+    /// `value` with what is at `pointer` (RFC 6901) set to `to`, or taken
+    /// away where `to` is none; the whole, where `pointer` is empty.
+    pub(crate) fn changed(mut value: Value, pointer: &str, to: Option<Value>) -> Value {
+        let Some((parent, key)) = pointer.rsplit_once('/') else {
+            return to.unwrap_or(Value::Null);
+        };
+        match (value.pointer_mut(parent).expect("its parent"), to) {
+            (Value::Object(object), Some(to)) => {
+                object.insert(key.to_owned(), to);
+            }
+            (Value::Object(object), None) => {
+                object.remove(key);
+            }
+            (Value::Array(array), Some(to)) => {
+                array[key.parse::<usize>().expect("an index")] = to;
+            }
+            _ => panic!("{pointer} is no place a value is set"),
+        }
+        value
+    }
+}

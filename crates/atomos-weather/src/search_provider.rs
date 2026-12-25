@@ -12,7 +12,7 @@
 //! result's description is the forecast the service holds, asked with
 //! `Held`, never `Forecast`: nothing leaves the machine while a person
 //! types. Every description of a call is waited for `Held`'s deadline
-//! ([`Method::deadline`]) at most, together; a place without a forecast held is named without one.
+//! ([`forecasts::deadline`]) at most, together; a place without a forecast held is named without one.
 //! The matching is the engine's ([`atomos_weather_model::search`]), each
 //! result named by what it is (gw#209, gw#539, gw#110: upstream named them
 //! by an index).
@@ -26,6 +26,7 @@ use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::{journal, settings};
+use atomos_forecasts_interface::call::Method;
 use atomos_journal::Priority;
 use atomos_places::{Coordinates, Place, Table};
 use atomos_weather_model::forecast::Forecast;
@@ -34,7 +35,7 @@ use atomos_weather_model::search::{self, Candidate, Found, Searched};
 use gio::prelude::DBusMethodCall;
 
 use crate::application::{Sources, open_window};
-use crate::forecasts::{Method, Service};
+use crate::forecasts::{self, Service};
 use crate::locale;
 use crate::messages::{self, translated};
 use crate::places;
@@ -459,7 +460,7 @@ async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<HashMap<String, gl
 /// menu's entry say.
 pub async fn held(sources: &Sources, positions: Vec<Option<Coordinates>>) -> Vec<Option<Forecast>> {
     let service: Service = sources.forecasts.clone();
-    let deadline = Instant::now() + Method::Held.deadline();
+    let deadline = Instant::now() + forecasts::deadline(Method::Held);
     gio::spawn_blocking(move || {
         positions
             .into_iter()

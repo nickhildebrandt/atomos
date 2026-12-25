@@ -28,9 +28,9 @@ use atomos_testkit::peers::{own_uid, readable, waiting, written};
 use atomos_testkit::run::test_started;
 use atomos_testkit::timeout::Timeout;
 use atomos_wake::peer::UNIT;
-use atomos_wake::protocol::{Answer, Request};
 use atomos_wake::serving::Broker;
 use atomos_wake::wakes::{CONNECTIONS_A_MINUTE, REQUESTS_A_MINUTE};
+use atomos_wake_interface::protocol::{Answer, Request};
 
 /// The variable that makes this test binary a client that connects to the
 /// socket it names and ends at once: a process that connected and is gone.

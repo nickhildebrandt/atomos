@@ -45,6 +45,7 @@ crates/atomos-openssl/src/raw/foreign.rs	3	repetition: an OpenSSL type's owner a
 crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers and writers, one body for each type over its own OpenSSL function (adopted from rust-openssl, decision 0261)
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-syscall/src/drm/mod.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
+crates/atomos-wake-interface/src/lib.rs	1	repetition: the alarm service's unit's name as one literal, which concat! joins into the unit the broker answers and takes from a macro alone, beside the name the desktop writes the unit by
 crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-activation's interfaces
 crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the compositor's interfaces, on the state type a compositor names
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the data device's interfaces

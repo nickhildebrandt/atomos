@@ -42,9 +42,10 @@ use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
 use atomos_syscall_process::Errno;
+use atomos_wake_interface::SOCKET;
+use atomos_wake_interface::protocol::{Answer, REQUEST_LENGTH};
 
 use crate::peer;
-use crate::protocol::{Answer, REQUEST_LENGTH};
 use crate::wakes::{Connection, Crowded, Effect, Table};
 
 /// The broker: its socket, its connections, its timers and its table.
@@ -70,10 +71,6 @@ pub struct Broker {
     /// one out.
     backoff: Backoff,
 }
-
-/// Where the broker's socket is: systemd's, `atomos-wake.socket`, and the
-/// one place a person's alarm service connects to.
-pub const SOCKET: &str = "/run/atomos-wake/socket";
 
 /// The send buffer asked for each connection: the kernel keeps twice it,
 /// no less than its least, room for a few one-byte answers with their

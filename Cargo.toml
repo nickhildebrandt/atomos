@@ -164,6 +164,10 @@ members = [
     "crates/atomos-matching",
     "crates/atomos-search",
     "crates/atomos-search-feed",
+    "crates/atomos-search-feed-interface",
+    "crates/atomos-wake-interface",
+    "crates/atomos-compositor-interface",
+    "crates/atomos-forecasts-interface",
     "crates/atomos-portal",
     "crates/atomos-shell-model",
     "crates/atomos-shell-interface",
@@ -503,7 +507,11 @@ atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
-atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }
+atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
+atomos-search-feed-interface = { path = "crates/atomos-search-feed-interface", version = "0.1.0" }
+atomos-wake-interface = { path = "crates/atomos-wake-interface", version = "0.1.0" }
+atomos-compositor-interface = { path = "crates/atomos-compositor-interface", version = "0.1.0" }
+atomos-forecasts-interface = { path = "crates/atomos-forecasts-interface", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.0" }
@@ -576,7 +584,6 @@ atomos-label-colour = { path = "crates/atomos-label-colour", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
-atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
 atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }

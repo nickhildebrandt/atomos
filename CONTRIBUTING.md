@@ -1248,6 +1248,7 @@ can test.
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
+| `atomos-forecasts-interface` | What the forecast service and the Weather speak (decision 0206): de.ts13.atomos.Forecasts's description, its calls, its forecast and its refusals written and read, and the form of MET Norway's symbols |
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-exchange-rates` | The exchange rates of a desktop machine (decision 0369): the European Central Bank's reference rates, fetched on TARGET working days by a process no caller reaches, kept as the document the ECB published, and answered over Varlink by a process without network |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
@@ -1264,6 +1265,7 @@ can test.
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
+| `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
@@ -1408,10 +1410,12 @@ can test.
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
+| `atomos-search-feed-interface` | What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
 | `atomos-scanner-interface` | The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over |
 | `atomos-document-scanner` | The Document Scanner of the atomos Desktop: GNOME Document Scanner ported to Rust on GTK 4 and libadwaita, scanning through the scan service alone |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports |
+| `atomos-compositor-interface` | What the atomos Desktop's compositor and the programs that read it share: its frame records (decision 0225), their fields, their reader and their writer, one JSON object a line |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 | `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, the compositor's renderer, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
@@ -1451,6 +1455,27 @@ inherited from the workspace, each by the crate it is:
   that is intended: the list is what a reviewer reads. A module that runs
   no recipe is added beside the others as before.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
+- **What two programs share is an interface crate, never one program's
+  library** (§5d rule 4; archreview-r3 R3-7). A protocol between two
+  programs -- a Varlink or D-Bus interface, a record one writes and the
+  other reads, where a socket is and whom it answers -- lives in one pure
+  leaf, `atomos-<service>-interface`, named for the program that serves it:
+  its types, its reader and its writer, its description, the client its
+  consumers call and the tests that are its vectors, once. The producer
+  and every consumer depend on it and on nothing of each other's: the
+  person's search links nothing of the privileged feed's program
+  (`atomos-search-feed-interface`), the alarm service nothing of the wake
+  broker's (`atomos-wake-interface`), the fluidity harness nothing of the
+  compositor (`atomos-compositor-interface`), the Weather nothing of the
+  forecast service (`atomos-forecasts-interface`). An interface crate holds no
+  program and no service's state -- the transports beneath it and what its
+  types are made of, no more -- so linking it grants nothing of the
+  producer's privilege, and a change of the producer's program relinks no
+  consumer. A second copy of a protocol, held to the same vectors, is not
+  written: it is a second definition that drifts wherever the vectors do
+  not reach. `atomos-clocks-interface`, `atomos-shell-interface`,
+  `atomos-scanner-interface`, `atomos-network-plan` and
+  `atomos-time-record` are of this kind, named before the rule was.
 - `atomos-init`, `atomos-pools`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
@@ -1580,7 +1605,9 @@ inherited from the workspace, each by the crate it is:
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
-  Norway, on `atomos-varlink`, over which it serves the forecasts, on
+  Norway, on `atomos-forecasts-interface`, the interface it serves by the
+  one definition the Weather reads (§5d rule 4), on `atomos-varlink`, over
+  which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216) and
   reads the persons' lines of `/etc/passwd` by its one reader of the
   machine's accounts, on
@@ -1703,14 +1730,15 @@ inherited from the workspace, each by the crate it is:
   `atomos-version`, `atomos-peer`, by which it judges a caller (decision
   0216), and `atomos-syscall` and `atomos-syscall-process`, whose timers
   and `poll(2)` it holds a wake by
-  (decision 0125). It runs on the target as the one
-  holder of `CAP_WAKE_ALARM`, started by its socket (decision 0138). Its
-  `protocol` -- a pure reader and writer of a request and an answer -- is
-  the format decision 0138 states; the alarm service writes the same eight
-  bytes by its own copy, held to the same vectors, as a program's library
-  is no other program's dependency (§5d rule 4). `atomos-modules` reads
-  where its socket is (`serving::SOCKET`) -- a constant, no process -- so
-  that the units the desktop writes are where the broker listens. Where
+  (decision 0125), and on `atomos-wake-interface`, what it and the alarm
+  service speak. It runs on the target as the one
+  holder of `CAP_WAKE_ALARM`, started by its socket (decision 0138).
+  `atomos-wake-interface` depends on nothing of this project: where the
+  broker listens, the one unit it answers, and the protocol -- a pure
+  reader and writer of a request and an answer, the format decision 0138
+  states -- which the broker, the alarm service and `atomos-modules`, whose
+  units the desktop writes where the broker listens, each link in place of
+  the broker's library (§5d rule 4). Where
   its program is, the table of programs says, with the desktop's other
   internal programs (`atomos_programs::WAKE`): it reaches
   an image in the atomos Desktop's bundle.
@@ -2447,7 +2475,10 @@ inherited from the workspace, each by the crate it is:
   linked statically names a loader (roadmap M15.133); its `hardware` task
   starts the hardware harness's program on a machine under test over SSH
   and reads its records by its own copy of their format, linking nothing
-  of the harness (decision 0263);
+  of the harness (decision 0263) -- a second definition of a protocol,
+  which §5's direction does not allow: an open departure, carried by
+  roadmap M3.262 until the records move into an
+  `atomos-hardware-harness-interface` both depend on;
   `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo`,
   `atomos-debian` and `atomos-elf` are leaves, and none of them links the
   product, so that the driver compiles in seconds after a change of it and
@@ -2487,7 +2518,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-cyclonedx` is, and the direction table names it on no crate's
   line.
 - `atomos-frametrace` depends on `atomos-output`, through which its
-  commands say what they judged, and on nothing else of this project.
+  commands say what they judged, and on `atomos-compositor-interface`,
+  whose frame records it reads, and on nothing else of this project.
   `atomos-ci` depends on it, whose `cargo xtask frametrace` gives its
   commands their grammar -- every tool of the project lives in the CI
   folder -- and `atomos-hardware-harness`, whose latency claims take its
@@ -2500,9 +2532,13 @@ inherited from the workspace, each by the crate it is:
   no crate of a build reaches it. It reads the kernel's
   trace of the display, never the compositor's own word, so that it judges
   any compositor alike; the compositor's frame records are held to it, and
-  the compositor writes them by its own copy of the format, held to the
-  harness's fixtures (§5d rule 4, [decision
-  0225](docs/decisions/0225-the-fluidity-harness.md)).
+  the compositor will write them (roadmap M22.6) by the one definition
+  the harness reads them by (§5d rule 4, [decision
+  0225](docs/decisions/0225-the-fluidity-harness.md), amended
+  2026-12-25). `atomos-compositor-interface` depends on nothing of this
+  project, on serde, serde_json and thiserror alone: a pure leaf the GPL compositor (roadmap
+  M22.6) and the harness both reach, which builds whatever the product
+  does, so that the driver still builds while the product does not.
 - `atomos-hardware-harness` depends on `atomos-syscall`, whose uinput
   requests its injected input is made through -- and its captures' kernel
   SHA-256 and event devices' axes --, on `atomos-archive`, whose tar
@@ -2521,8 +2557,10 @@ inherited from the workspace, each by the crate it is:
   because it links `atomos-syscall`, which the driver may not (decision
   0059): `cargo xtask hardware` copies it to the machine under test for one
   run and keeps the records it writes, by its own copy of their format
-  ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)). No
-  image carries it.
+  ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)) --
+  the open departure from §5's direction that roadmap M3.262 carries,
+  until the records move into an interface crate both depend on. No image
+  carries it.
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -2608,7 +2646,8 @@ inherited from the workspace, each by the crate it is:
   opens the Clocks by, on `atomos-gettext`,
   `atomos-textdomain`, `atomos-journal`, `atomos-error`, `atomos-version`,
   and `atomos-syscall` and `atomos-syscall-process`, whose clocks it
-  watches. What the app and its service
+  watches, and on `atomos-wake-interface`, by which it asks the broker that
+  wakes the machine (§5d rule 4). What the app and its service
   share -- the service's interface on the bus, the records' form and the
   files of a person's state -- is a library of its own,
   `atomos-clocks-interface`, on the model and `atomos-gettext` alone,
@@ -2677,15 +2716,23 @@ inherited from the workspace, each by the crate it is:
   `atomos-config` and `atomos-cli` ask, and every place a password is set
   asks it too (decision 0270). `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
-  `atomos-search-feed`, whose library is the feed's protocol, the client
-  side; no app depends on it -- an app is a provider the shell asks over
-  the session bus (decision 0205). `atomos-search-feed` depends on
+  `atomos-search-feed-interface`, the feed's protocol and its client; no
+  app depends on it -- an app is a provider the shell asks over the
+  session bus (decision 0205). `atomos-search-feed` depends on
   `atomos-syscall`, on `atomos-mounts`, whose table a home's mount and the
   datasets beneath it are judged against, on `atomos-varlink`, which it
-  speaks, on `atomos-peer`, by which it names who connected, on
+  speaks, on `atomos-search-feed-interface`, what it speaks, on
+  `atomos-peer`, by which it names who connected, on
   `atomos-journal` and on `atomos-version`, and on nothing of
   the session's: it is the privileged program, and `atomos-search` the
-  person's (§5d rule 4). `atomos-desktop-testkit` is a harness, as `atomos-testkit`
+  person's, and neither links the other but the feed's own tests, which
+  run the search's index on the feed end to end, the search a development
+  dependency of them (§5d rule 4).
+  `atomos-search-feed-interface` depends on `atomos-varlink`, whose one
+  bounded wait both sides of the feed wait with, on `atomos-namespace`,
+  which its names are built from, on `atomos-syscall`, whose fanotify
+  flags lay out what a frame carries, and on `atomos-syscall-process`,
+  whose error number a refusal of the kernel's carries. `atomos-desktop-testkit` is a harness, as `atomos-testkit`
   is, and is only ever a development dependency (§5d rule 3); it depends on
   `atomos-desktop-kit`, whose program, common keys, widths and smallest
   size its conformance check holds an app to, on `atomos-activation`, by
@@ -2718,7 +2765,8 @@ inherited from the workspace, each by the crate it is:
 A pull request that violates the direction is rejected by the pipeline, not by a
 reviewer. The direction holds for what a build links: a development dependency
 is in no build and may reach what its tests need — `atomos-modules`' tests plan
-and run a build through `atomos-engine`. No crate links the harness into a
+and run a build through `atomos-engine` — but a program's library, which
+§5d rule 4 holds for every target. No crate links the harness into a
 build: `atomos test` disturbs a machine's hypervisor through
 `atomos-qemu`'s QMP client (Q-187), the one the harness uses too, and
 `atomos-cli`'s acceptance tests boot through the testkit as a development
@@ -3137,7 +3185,16 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
    says which; for a command-line tool that is its whole run, which its
    tests link: its `main` parses with clap and hands over to `program::run`
-   (`atomos`, decision 0285; every program, M3.85).
+   (`atomos`, decision 0285; every program, M3.85). **A program's library
+   is no other program's dependency** (C-DEPS-3), nor any crate's a build links but
+   the workspace's tasks: what another needs of it -- a protocol, a record,
+   a socket's place -- moves into the pure interface crate §5's direction
+   names, `atomos-<service>-interface`, which the program and its consumers
+   depend on alike (archreview-r3 R3-7). Nor is it another crate's
+   development dependency: a test that runs the program end to end with
+   its consumer is the program's own, the consumer a development
+   dependency of it, and the vectors the interface crate's, which both
+   sides run.
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from
@@ -3170,7 +3227,14 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
 
 **Enforcement:** the `lint` stage's rule §5d rule 5 (`atomos-conformance`)
 fails a source file of `src/` without its `//!` (a file another `include!`s,
-where rustc refuses an inner doc, says it in a plain comment); the `contract`
+where rustc refuses an inner doc, says it in a plain comment); the `deps`
+stage's rule C-DEPS-3 (`atomos-conformance`'s `program_libraries`) holds
+each crate any target links -- its build, its build script, its tests --
+to what it is: a crate that links a program's library -- a member with a
+`src/main.rs` -- is one of the workspace's tasks (`atomos-manual-build`),
+or a debt of `ci/program-libraries.tsv`, each an edge older than the rule
+that M3.262 moves onto an interface crate or into the program's own
+tests; the `contract`
 stage fails a `src/bin/`, a crate README and a non-Rust file under `src/`
 but a property test's kept cases beside its own file (§5d rule 51); the
 `lint` stage's rule of rule 7, atomos-conformance's `data_places`, fails a

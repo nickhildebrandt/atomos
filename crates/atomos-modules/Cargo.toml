@@ -168,10 +168,11 @@ atomos-unbound-control = { workspace = true }
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.
 atomos-vault = { workspace = true }
-# The broker that wakes the machine for a person's alarm (decision 0138):
-# where its socket is, which the desktop's units name -- one place, as the
-# ingress module's are with its loader.
-atomos-wake = { workspace = true }
+# The interface of the broker that wakes the machine for a person's alarm
+# (decision 0138): where its socket is and the alarm service's unit, which
+# the desktop's units name -- one place for the broker, the service and
+# the units.
+atomos-wake-interface = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }

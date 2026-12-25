@@ -17,9 +17,8 @@ use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
 use serde_json::{Map, Value};
 
-use crate::grant::Refusal;
-use crate::service::ready;
-use crate::{ASK, BATCH, Error, GRANT, LIMIT, PATIENCE};
+use crate::refusal::Refusal;
+use crate::{ASK, BATCH, Error, GRANT, LIMIT, PATIENCE, frame};
 
 /// A feed granted: its frames, and the datasets beneath the home it
 /// tells of too, each by its path beneath the home.
@@ -107,17 +106,19 @@ impl Feed {
         let mut batches = Vec::new();
         let mut chunk = vec![0_u8; BATCH];
         loop {
-            while let Some(frame) = frame(&mut self.pending)? {
-                if frame.is_empty() {
+            while let Some(batch) = frame::read(&mut self.pending)? {
+                if batch.is_empty() {
                     return Ok(batches);
                 }
-                batches.push(frame);
+                batches.push(batch);
             }
-            ready(
+            atomos_varlink::client::ready(
                 self.stream.as_fd(),
                 PollFlags::IN,
                 Instant::now() + PATIENCE,
-            )?;
+                PATIENCE,
+            )
+            .map_err(Error::Varlink)?;
             let read = retry_on_intr(|| atomos_syscall::io::read(&self.stream, &mut chunk))
                 .map_err(|errno| Error::Framing(errno.into()))?;
             if read == 0 {
@@ -132,80 +133,5 @@ impl AsFd for Feed {
     /// The connection, readable where events were passed on.
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.stream.as_fd()
-    }
-}
-
-/// The first whole frame of the bytes `pending`, taken from them; none
-/// where it has not come whole.
-///
-/// # Errors
-///
-/// [`Error::Frame`] for a frame that says more than a batch.
-pub fn frame(pending: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Error> {
-    let Some(&[a, b, c, d]) = pending.get(..4) else {
-        return Ok(None);
-    };
-    let length = u32::from_le_bytes([a, b, c, d]) as usize;
-    if length > BATCH {
-        return Err(Error::Frame { length });
-    }
-    if pending.len() < 4 + length {
-        return Ok(None);
-    }
-    let frame = pending[4..4 + length].to_vec();
-    pending.drain(..4 + length);
-    Ok(Some(frame))
-}
-
-#[cfg(test)]
-mod tests {
-    use proptest::collection::vec;
-    use proptest::prelude::{any, proptest};
-
-    use super::frame;
-    use crate::{BATCH, Error};
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn frames_written_are_read_back_however_the_bytes_come(
-            frames in vec(vec(any::<u8>(), 0..64), 0..8),
-            cut in 1_usize..16,
-        ) {
-            let mut written = Vec::new();
-            for bytes in &frames {
-                written.extend(u32::try_from(bytes.len()).expect("short").to_le_bytes());
-                written.extend(bytes);
-            }
-            let mut pending = Vec::new();
-            let mut read = Vec::new();
-            for part in written.chunks(cut) {
-                pending.extend_from_slice(part);
-                while let Some(one) = frame(&mut pending).expect("a frame") {
-                    read.push(one);
-                }
-            }
-            assert_eq!(pending, Vec::<u8>::new());
-            assert_eq!(read, frames);
-        }
-
-        #[test]
-        fn any_bytes_are_frames_or_a_length_refused_without_a_panic(
-            bytes in vec(any::<u8>(), 0..256),
-        ) {
-            let mut pending = bytes;
-            loop {
-                let before = pending.len();
-                match frame(&mut pending) {
-                    Ok(Some(one)) => assert_eq!(pending.len(), before - 4 - one.len()),
-                    Ok(None) => break,
-                    Err(Error::Frame { length }) => {
-                        assert!(length > BATCH);
-                        break;
-                    }
-                    Err(other) => panic!("{other:?}"),
-                }
-            }
-        }
     }
 }
