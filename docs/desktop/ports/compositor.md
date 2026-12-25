@@ -343,7 +343,9 @@ Every **F** has a test that pins it, in the crate named.
     `replace`) and said; a manager not yet on the bus waited for by the
     bus's `NameOwnerChanged` and asked once it came; a refusal and a bus
     that cannot be reached said at error; the session's display server
-    begins it on a thread of its own, a session nested in another's starts
+    begins it on a thread of its own once its first frame was shown, at
+    once where it is away from the front, a session nested in another's
+    starts
     nothing and says so -- as the program nested in a session does, told
     the desktop's target (`tests/program.rs`).
   - The privileged interfaces (decision 0219) on a `dbus-daemon` of the
