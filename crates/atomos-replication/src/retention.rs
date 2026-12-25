@@ -124,6 +124,7 @@ mod tests {
     /// The grid of [`LOCAL`].
     const GRID: [Tier; 3] = grid(LOCAL);
 
+    /// Verifies: REQ-REPLICATION-12. Technique: boundary. Oracle: specification.
     #[test]
     fn the_grid_reaches_back_the_window_it_is_given_and_no_further() {
         // One fact once (archreview-r21 F-4): the daily tier ends where the
@@ -156,6 +157,7 @@ mod tests {
     const HOUR: i64 = 60 * MINUTE;
     const DAY: i64 = 24 * HOUR;
 
+    /// Verifies: REQ-REPLICATION-12. Technique: boundary. Oracle: specification.
     #[test]
     fn the_last_hour_keeps_every_snapshot() {
         let now = MIDNIGHT + 12 * HOUR;
@@ -163,6 +165,7 @@ mod tests {
         assert!(kept(&taken, now, &GRID).iter().all(|&kept| kept));
     }
 
+    /// Verifies: REQ-REPLICATION-12. Technique: boundary. Oracle: specification.
     #[test]
     fn the_last_day_keeps_the_oldest_of_each_quarter_hour() {
         let now = MIDNIGHT + 12 * HOUR;
@@ -181,6 +184,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-REPLICATION-12. Technique: boundary. Oracle: specification.
     #[test]
     fn the_fortnight_keeps_the_oldest_of_each_day_and_nothing_older() {
         let now = MIDNIGHT + 12 * HOUR;
@@ -202,6 +206,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-REPLICATION-12. Technique: partition. Oracle: specification.
     #[test]
     fn the_newest_and_a_snapshot_from_after_now_are_always_kept() {
         let now = MIDNIGHT;
@@ -215,6 +220,7 @@ mod tests {
         assert_eq!(kept(&[], now, &GRID), Vec::<bool>::new());
     }
 
+    /// Verifies: REQ-REPLICATION-12. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_clock_set_forward_thins_nothing_a_new_snapshot_would_not() {
         let newest = MIDNIGHT + 12 * HOUR;
@@ -224,6 +230,7 @@ mod tests {
         assert_eq!(kept(&taken, newest + 400 * DAY, &GRID), in_time);
     }
 
+    /// Verifies: REQ-REPLICATION-12. Technique: boundary. Oracle: specification.
     #[test]
     fn a_tier_reaching_further_than_the_clock_counts_keeps_everything_young() {
         let forever = Tier {
@@ -238,6 +245,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-REPLICATION-12. Technique: property, metamorphic. Oracle: relation.
         #[test]
         fn what_is_kept_is_the_same_whatever_order_the_snapshots_come_in(
             offsets in proptest::collection::vec(0i64..20 * DAY, 1..60),
@@ -254,6 +262,7 @@ mod tests {
             prop_assert_eq!(again, turned.iter().map(|(_, kept)| *kept).collect::<Vec<_>>());
         }
 
+        /// Verifies: REQ-REPLICATION-12. Technique: property. Oracle: invariant.
         #[test]
         fn the_grid_keeps_the_newest_and_a_bounded_history(
             offsets in proptest::collection::vec(0i64..20 * DAY, 1..300),
@@ -268,6 +277,7 @@ mod tests {
             prop_assert!(moments.len() <= within_the_hour + 96 + 14 + 1);
         }
 
+        /// Verifies: REQ-REPLICATION-12. Technique: property, metamorphic. Oracle: relation.
         #[test]
         fn what_is_kept_of_the_past_does_not_change_as_snapshots_arrive(
             ages in proptest::collection::vec(2 * HOUR..20 * HOUR, 1..80),

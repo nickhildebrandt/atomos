@@ -309,23 +309,22 @@ crates/atomos-replication/src/interval.rs	Duration::from_secs(327)	the worst los
 crates/atomos-replication/src/interval.rs	Duration::from_secs(3_600)	a recovery point asked
 crates/atomos-replication/src/interval.rs	Duration::from_secs(80)	a recovery point asked, too short for its transfer
 crates/atomos-replication/src/interval.rs	Duration::from_secs(90)	the least recovery point expected of a transfer and the floor
-crates/atomos-replication/src/lease.rs	Duration::from_nanos(1)	the span a takeover's wait falls short by
+crates/atomos-replication/src/lease.rs	Duration::from_nanos(1)	the span a takeover's wait falls short by, a confirmation's answer comes past its belief by, answers or a takeover's answer come before the watchdog's interval by, or a moment comes before a promise ends by
 crates/atomos-replication/src/lease.rs	Duration::from_secs(3)	the time a drain is given, which the test passes
 crates/atomos-replication/src/lease.rs	Duration::from_secs(3_600)	the time a Lease was seen unchanged
 crates/atomos-replication/src/lease.rs	Duration::from_secs(60)	the time a drain is given
 crates/atomos-replication/src/retention.rs	Duration::from_hours(14 * 24)	the window a machine keeps its own snapshots for, which the grid is given and reaches back
 crates/atomos-replication/src/timing.rs	Duration::from_micros(1_000_003)	a second hastened by the standard drift, expected
 crates/atomos-replication/src/timing.rs	Duration::from_millis(113_985)	the end of a belief expected of a renewal sent at 100 s
-crates/atomos-replication/src/timing.rs	Duration::from_millis(13_985)	the standard timing's belief, expected
+crates/atomos-replication/src/timing.rs	Duration::from_millis(13_985)	the standard timing's belief, expected, or a renewal interval as long, refused
 crates/atomos-replication/src/timing.rs	Duration::from_millis(16_015)	the standard timing's takeover wait, expected
 crates/atomos-replication/src/timing.rs	Duration::from_millis(8_985)	the standard timing's tolerated outage, expected, or a watchdog as long
 crates/atomos-replication/src/timing.rs	Duration::from_nanos(1_000_001)	a span a drift slows or hastens
-crates/atomos-replication/src/timing.rs	Duration::from_nanos(1_000_005)	a span hastened by a drift, expected
+crates/atomos-replication/src/timing.rs	Duration::from_nanos(1_000_005)	a span hastened, or stretched, by a drift, expected
 crates/atomos-replication/src/timing.rs	Duration::from_nanos(999_997)	a span slowed by a drift, expected
-crates/atomos-replication/src/timing.rs	Duration::from_secs(1)	a span a drift hastens
+crates/atomos-replication/src/timing.rs	Duration::from_secs(1)	a span a drift hastens, or the standard margins, decision 0127 rule 3
 crates/atomos-replication/src/timing.rs	Duration::from_secs(100)	a moment on the boot clock a renewal is sent or a belief ends at
 crates/atomos-replication/src/timing.rs	Duration::from_secs(101)	a moment on the boot clock after a belief's end
-crates/atomos-replication/src/timing.rs	Duration::from_secs(14)	a renewal interval longer than the belief, refused
 crates/atomos-replication/src/timing.rs	Duration::from_secs(20)	a holder's margin longer than the Lease, refused
 crates/atomos-replication/tests/model.rs	Duration::from_millis(500)	the model's tick and the model timing's margins, or the mutant's renewal interval
 crates/atomos-replication/tests/model.rs	Duration::from_nanos(1)	the naive mutant's margins
@@ -351,6 +350,13 @@ crates/atomos-replication/src/timing.rs	Duration::from_millis(98_001)	a moment a
 crates/atomos-replication/src/timing.rs	Duration::from_millis(1_999)	a watchdog shorter than twice the stop, refused
 crates/atomos-replication/tests/model.rs	Duration::from_millis(250)	the renewal interval and the stop of the mutant whose successors wait out a shorter Lease
 crates/atomos-replication/tests/model.rs	Duration::from_millis(600)	the watchdog of the mutant whose successors wait out a shorter Lease
+crates/atomos-replication/src/lease.rs	Duration::from_secs(1)	the span after a refused question to the next look, which asks again
+crates/atomos-replication/src/timing.rs	Duration::from_millis(8_984)	a watchdog a millisecond shorter than the standard belief beyond a renewal, accepted
+crates/atomos-replication/src/timing.rs	Duration::from_secs(15)	the standard Lease duration, decision 0127 rule 3
+crates/atomos-replication/src/timing.rs	Duration::from_secs(2)	the standard watchdog, decision 0127 rule 3
+crates/atomos-replication/src/timing.rs	Duration::from_secs(5)	the standard renewal interval, decision 0127 rule 3
+crates/atomos-replication/src/timing.rs	Duration::from_nanos(2_002_002_003)	the standard watchdog stretched by the standard drift, expected
+crates/atomos-replication/src/timing.rs	Duration::from_nanos(2_004_004_006)	the standard timing's promise, expected
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(1500)	a receive timeout set and read back, the call's subject: hundredths of a second, which every HZ divides
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout set and read back, the call's subject
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN
