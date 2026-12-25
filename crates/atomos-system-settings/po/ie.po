@@ -213,6 +213,10 @@ msgstr "Conexente"
 msgid "Disabled"
 msgstr "Despermisset"
 
+#, fuzzy
+msgid "Cable unplugged"
+msgstr "Cable"
+
 msgid "Status unknown"
 msgstr "Ínconosset statu"
 

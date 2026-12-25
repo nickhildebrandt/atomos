@@ -1639,7 +1639,7 @@ fn run(steps: &[Step]) -> Vec<String> {
                     .iter_mut()
                     .filter(|link| link.name == "enx0")
                 {
-                    link.carrier = Some(*carrier);
+                    link.carrier = *carrier;
                 }
             }
         }

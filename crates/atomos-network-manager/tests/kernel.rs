@@ -22,7 +22,9 @@ use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
-use atomos_network_manager::model::Model;
+use atomos_network_manager::model::{
+    CauseKind, Delta, Kind as ObjectKind, LinkState, Model, Object,
+};
 use atomos_network_manager::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket, radios};
 use atomos_network_manager::profile::layer::{Layer, Retained, RetainedCheckpoint, RetainedJoin};
 use atomos_network_manager::profile::store::Profiles;
@@ -879,6 +881,85 @@ fn announcements_are_heard_and_an_overrun_is_one() {
     });
 }
 
+/// Verifies: M21.35, REQ-NETLINK-6. Technique: state-transition. Oracle: observation.
+#[test]
+fn a_veth_whose_peer_goes_down_loses_its_carrier_in_the_model_and_regains_it() {
+    namespaced(
+        "a_veth_whose_peer_goes_down_loses_its_carrier_in_the_model_and_regains_it",
+        || {
+            cabled();
+            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
+            let mut transactions = Transactions::new(gateway(), true, Layers::default());
+            let mut model = Model {
+                lineage: lineage(7),
+                ..Model::default()
+            };
+            let mut advance = |model: &mut Model, look| {
+                transactions
+                    .advance(&mut kernel, model, None, (Instant::now(), 0), Some(look))
+                    .expect("an advance")
+                    .deltas
+            };
+            let uplink = (ObjectKind::Link, "uplink".to_owned());
+            // What the model says of the uplink in the last change of
+            // `deltas` that carries it: its carrier, whether it is up, its
+            // state and its index -- what the kernel says of the link's
+            // addresses and of the other links settles in its own time, and
+            // the model's unit tests hold the delta's whole object.
+            let said = |object: Option<&Object>| match object {
+                Some(Object::Link(link)) => Some((link.carrier, link.up, link.state, link.index)),
+                _ => None,
+            };
+            let changed = |deltas: &[Delta]| {
+                said(
+                    deltas
+                        .iter()
+                        .flat_map(|delta| &delta.changes)
+                        .rfind(|change| change.key == uplink)
+                        .and_then(|change| change.object.as_ref()),
+                )
+            };
+            // `ip`'s reading of the kernel: the uplink's index, and whether
+            // it has a carrier (`LOWER_UP`).
+            let index = || {
+                links()["uplink"]["ifindex"]
+                    .as_u64()
+                    .and_then(|index| u32::try_from(index).ok())
+            };
+            let carried = || flagged(&links()["uplink"], "LOWER_UP");
+            // The plan made: the card up, the other end of its wire too.
+            assert_ne!(
+                advance(&mut model, CauseKind::Start),
+                Vec::new(),
+                "the plan made"
+            );
+            assert!(carried());
+            let made = index();
+            assert_eq!(
+                said(model.entries.get(&uplink).map(|entry| &entry.object)),
+                Some((Some(true), true, LinkState::Held, made))
+            );
+            // Its other end taken down: the carrier is gone, and the model's
+            // next generation says so, the link up and held as before, its
+            // index the same.
+            ip(&["link", "set", "uplink_peer", "down"]);
+            assert!(!carried());
+            assert_eq!(
+                changed(&advance(&mut model, CauseKind::Kernel)),
+                Some((Some(false), true, LinkState::Held, made))
+            );
+            // And back up: the carrier with it.
+            ip(&["link", "set", "uplink_peer", "up"]);
+            assert!(carried());
+            assert_eq!(
+                changed(&advance(&mut model, CauseKind::Kernel)),
+                Some((Some(true), true, LinkState::Held, made))
+            );
+            assert_eq!(index(), made);
+        },
+    );
+}
+
 #[test]
 fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
     namespaced(
@@ -1157,7 +1238,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         master: None,
         parent: None,
         up: false,
-        carrier: None,
+        carrier: false,
         state: OperationalState::Down,
         multicast: true,
         promote_secondaries: None,

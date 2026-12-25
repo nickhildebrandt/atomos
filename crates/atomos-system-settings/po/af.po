@@ -213,6 +213,9 @@ msgstr "Koppel tans"
 msgid "Disabled"
 msgstr "Gedeaktiveer"
 
+msgid "Cable unplugged"
+msgstr "Kabel uitgeprop"
+
 msgid "Status unknown"
 msgstr "Status onbekend"
 
