@@ -17,6 +17,7 @@ carried = false
 # from the repository's move (the coordinator's ruling C1, 2026-12-23).
 domain = "desktop/session/settings-daemon"
 renamed = "atomos-settings-daemon"
+needs = ["atomos-power"]
 role = "service"
 
 [package.metadata.atomos.origin]

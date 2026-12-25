@@ -18,10 +18,14 @@
 //! what the service then says. A Varlink service or the sound server that
 //! does not answer, or refuses this account, is said on the page
 //! ([`waiting::unreachable`], [`waiting::denied`]) and once in the
-//! journal, and followed again as it comes back ([`varlink::follow`], and
-//! the same waits for the sound server); localed and accountsservice,
-//! which the bus starts as they are asked, are said so where the bus
-//! cannot reach them.
+//! journal. No timer stands in for a service's start: its socket is
+//! systemd's, which queues a connection until the service it starts
+//! accepts it. A stream that ran and ended is called again at once, which
+//! starts the service again; one that ended before it ran is called once
+//! more, and a second such in a row, a refusal, or a call that cannot be
+//! made ends the page's feed ([`varlink::follow`], and the same rule for
+//! the sound server); localed and accountsservice, which the bus starts as
+//! they are asked, are said so where the bus cannot reach them.
 //!
 //! Each feed holds its page and runs as the page's task; the page's window
 //! stops the page as it goes ([`Page::stop`]), which ends the feeds. A
@@ -262,8 +266,8 @@ pub async fn set_profile(sources: &Sources, profile: &str) -> Result<(), Error> 
 }
 
 /// The Network page fed by the Network Manager's stream of networks and
-/// links, subscribed to again where the stream follows a restart or asks
-/// to be.
+/// links, subscribed to again where the stream ended after it took a
+/// reply -- the service restarted -- or asks to be.
 fn network_fed(page: Page, sources: &Sources) -> impl Future<Output = ()> + use<> {
     let mut kinds = serde_json::Map::new();
     kinds.insert(
@@ -314,7 +318,8 @@ fn network_fed(page: Page, sources: &Sources) -> impl Future<Output = ()> + use<
 }
 
 /// The Bluetooth page fed by the settings daemon's state of Bluetooth,
-/// followed again as it comes back; a search held open on the page's
+/// its stream called again at once where it ended after it ran
+/// ([`varlink::follow`]); a search held open on the page's
 /// adapter for as long as the page lives -- the daemon ends it as the page
 /// hangs up --; and the page's actions ([`bluetooth::actions`]), each a
 /// call of the daemon's, a refusal said.
@@ -681,21 +686,43 @@ async fn keyboard_fed(page: Page, sources: Sources) {
     }
 }
 
-/// The Sound page fed by PipeWire's `PulseAudio` server: followed again as
-/// it comes back, with the waits a Varlink service is followed with
-/// ([`varlink::RETRY`], [`varlink::RETRY_LIMIT`]).
+/// The Sound page fed by PipeWire's `PulseAudio` server, as a Varlink
+/// service is followed ([`varlink::follow`]): its socket is the person's
+/// socket unit's, which starts the server for a connection, so a
+/// connection that showed the server's state and ended is made again at
+/// once. One that ended or failed under the page before it showed the
+/// state is made once more, and a second such in a row ends the feed; a
+/// connection that could not be made, or an answer that refuses or breaks
+/// the protocol before the state was shown, ends it at once.
 async fn sound_fed(window: Window, page: Page, sources: Sources) {
-    let mut wait = varlink::RETRY;
+    // Whether the connection before this one ended before it showed the
+    // state.
+    let mut unshown = false;
     loop {
-        let (taken, error) = sound_followed(&window, &page, &sources).await;
+        let (followed, error) = sound_followed(&window, &page, &sources).await;
         page.insert_action_group(sound::actions::GROUP, None::<&gio::ActionGroup>);
+        let ended = matches!(
+            error,
+            Error::Sound(crate::pulse::Error::Ended | crate::pulse::Error::Socket(_))
+        );
         gone(&page, Panel::Sound, &error);
-        if taken {
-            wait = varlink::RETRY;
+        match followed {
+            Followed::Shown => unshown = false,
+            Followed::Unshown if ended && !unshown => unshown = true,
+            Followed::Unshown | Followed::Unmade => return,
         }
-        glib::timeout_future(wait).await;
-        wait = (wait * 2).min(varlink::RETRY_LIMIT);
     }
+}
+
+/// How far one connection to the sound server came before it ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Followed {
+    /// It could not be made.
+    Unmade,
+    /// It was made, and ended before it showed the server's state.
+    Unshown,
+    /// It showed the server's state.
+    Shown,
 }
 
 /// What a query of the sound server's state asks for.
@@ -719,11 +746,11 @@ fn ask(writer: &Rc<Writer>, asked: &mut BTreeMap<u32, Asked>) {
 }
 
 /// The page fed by one connection to the sound server, until it ends:
-/// whether it showed the server's state, and why it ended. Each event the
+/// how far it came ([`Followed`]), and why it ended. Each event the
 /// server says asks the state again -- once more after the queries in
 /// flight, where events come while they are -- and the page shows it
 /// once the three replies are in.
-async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (bool, Error) {
+async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (Followed, Error) {
     let connection = match crate::pulse::Connection::opened(
         &sources.sound,
         &messages::translated(messages::SETTINGS),
@@ -733,7 +760,7 @@ async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (boo
     .await
     {
         Ok(connection) => connection,
-        Err(error) => return (false, error.into()),
+        Err(error) => return (Followed::Unmade, error.into()),
     };
     let writer = connection.writer();
     let devices: Rc<RefCell<Devices>> = Rc::default();
@@ -744,12 +771,12 @@ async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (boo
     );
     let mut asked = BTreeMap::new();
     let mut stale = false;
-    let mut taken = false;
+    let mut followed = Followed::Unshown;
     ask(&writer, &mut asked);
     loop {
         let packet = match connection.receive().await {
             Ok(packet) => packet,
-            Err(error) => return (taken, error.into()),
+            Err(error) => return (followed, error.into()),
         };
         match packet {
             pulse::Packet::Reply { tag, values } => {
@@ -757,7 +784,7 @@ async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (boo
                     // A change taken; a reply of nothing asked breaks the
                     // protocol.
                     if !changes.borrow_mut().remove(&tag) {
-                        return (taken, crate::pulse::Error::Unexpected(tag).into());
+                        return (followed, crate::pulse::Error::Unexpected(tag).into());
                     }
                     continue;
                 };
@@ -773,11 +800,11 @@ async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (boo
                     }),
                 };
                 if let Err(error) = read {
-                    return (taken, crate::pulse::Error::from(error).into());
+                    return (followed, crate::pulse::Error::from(error).into());
                 }
                 if asked.is_empty() {
                     page.show(sound::view(&devices.borrow()));
-                    taken = true;
+                    followed = Followed::Shown;
                     if std::mem::take(&mut stale) {
                         ask(&writer, &mut asked);
                     }
@@ -785,7 +812,7 @@ async fn sound_followed(window: &Window, page: &Page, sources: &Sources) -> (boo
             }
             pulse::Packet::Failed { tag, code } => {
                 if !changes.borrow_mut().remove(&tag) {
-                    return (taken, crate::pulse::Error::Failed(code).into());
+                    return (followed, crate::pulse::Error::Failed(code).into());
                 }
                 window.refused(&Error::Sound(crate::pulse::Error::Failed(code)));
                 // The device and volume in force shown again in place of
