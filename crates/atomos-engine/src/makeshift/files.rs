@@ -5,7 +5,8 @@
 //! configuration and activation files, desktop entries, kmod's
 //! configuration, and the accounts' login shells.
 
-use super::{Error, Searched, UNKNOWN, file_name};
+use super::{Error, Searched, UNKNOWN};
+use crate::units::reader::file_name;
 
 /// Whether `path` is a PAM stack.
 pub(super) fn a_pam_stack(path: &str) -> bool {

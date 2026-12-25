@@ -28,7 +28,6 @@
 
 mod files;
 mod udev;
-mod unit;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,15 +39,13 @@ use atomos_config::wrapped::{DEPTH, MOVING, Wrapped, wrapped};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 use crate::units::SEARCHED;
+use crate::units::reader::{Unit, UnitCommand, a_unit, file_name, unit_lines, unit_starts};
 use files::{
     a_bus_configuration, a_file_of_keys, a_modprobe_file, a_pam_stack, an_exec_file,
     an_sshd_configuration, an_sshrc, exec_lines, field_codes, forced_commands, key_commands,
     key_file_value, keyed_commands, login_shells, modprobe_commands, pam_programs, service_helpers,
 };
 use udev::{a_udev_rule, udev_programs, udev_words};
-use unit::unit_lines;
-
-pub(crate) use unit::{Unit, UnitCommand, a_unit, unit_starts};
 
 /// Why a reader does not take a line as its program reads it: what
 /// systemd, udev or GLib refuses, warns of, or reads otherwise than
@@ -89,6 +86,18 @@ pub(crate) enum Error {
     },
 }
 
+impl From<crate::units::reader::Error> for Error {
+    fn from(error: crate::units::reader::Error) -> Self {
+        use crate::units::reader::Error as Read;
+        match error {
+            Read::FilledIn { word } => Self::FilledIn { word },
+            Read::Unclosed { what } => Self::Unclosed { what },
+            Read::Escape { escape } => Self::Escape { escape },
+            Read::Specifier { word } => Self::Specifier { word },
+        }
+    }
+}
+
 /// The directories of the commands a person types: a script there is a
 /// command of a person's, and a makeshift only where a program of the
 /// system starts it.
@@ -101,9 +110,6 @@ const COMMANDS: &[&str] = &[
     "usr/local/sbin",
     "usr/games",
 ];
-
-/// The blanks systemd and udev part words at (`WHITESPACE`).
-const BLANKS: [char; 4] = [' ', '\t', '\n', '\r'];
 
 /// What a word holds where only the machine fills it in: a variable, a
 /// specifier the image does not determine, a substitution of udev's. No
@@ -803,7 +809,7 @@ impl Findings {
         entries: &BTreeMap<String, Entry>,
         (path, lookup): UnitRead<'_>,
         line: String,
-        commands: Result<Vec<UnitCommand>, Error>,
+        commands: Result<Vec<UnitCommand>, crate::units::reader::Error>,
     ) {
         let Ok(commands) = commands else {
             return self.add(path, Kind::Unreadable, line);
@@ -994,11 +1000,6 @@ fn sets_the_path(name: &str, own: &[String]) -> bool {
     })
 }
 
-/// The file name of `path`: what is after its last `/`.
-fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
 /// The interpreter line of a file of `mode`: none for a file no one may
 /// run or that does not begin with one.
 fn interpreter_line(mode: u32, contents: &[u8]) -> Option<String> {
@@ -1144,10 +1145,8 @@ mod tests {
     use super::files::{field_codes, key_file_value};
     use super::files::{kmod_lines, pam_lines, pam_words};
     use super::udev::{udev_keys, udev_lines};
-    use super::unit::{read_lines, unit_commands, unit_word};
-    use super::{
-        Error, Found, UNKNOWN, Unit, audited, declared_units, found, udev_words, unit_lines, words,
-    };
+    use super::{Found, UNKNOWN, audited, declared_units, found, udev_words, unit_lines, words};
+    use crate::units::reader::read_lines;
 
     /// A program of the tree's that is no script.
     const BINARY: &[u8] = b"\x7fELF\x02\x01\x01\x00";
@@ -1629,203 +1628,6 @@ mod tests {
             field_codes("100%% %U %"),
             format!("100% {unknown} {unknown}")
         );
-    }
-
-    /// The words of a unit's command line `line`, or why systemd does not
-    /// read it as written.
-    fn unit_words(line: &str) -> Result<Vec<String>, Error> {
-        let mut rest = line;
-        let mut words = Vec::new();
-        while let Some(word) = unit_word(&mut rest)? {
-            words.push(word);
-        }
-        Ok(words)
-    }
-
-    #[test]
-    fn a_unit_s_word_is_decoded_as_systemd_decodes_it() {
-        // Technique: equivalence partitioning over systemd.syntax(7)'s
-        // escapes, each class and its boundaries; oracle: the manual's
-        // table, and `cunescape_one`'s limits (no NUL, no byte past 255, a
-        // character's code only).
-        for (line, decoded) in [
-            ("a 'b c' \"d \\\" e\"", &["a", "b c", "d \" e"][..]),
-            ("x\"y z\"w", &["xy zw"]),
-            ("'a\\tb'", &["a\tb"]),
-            ("\\a\\b\\f\\n\\r\\t\\v", &["\x07\x08\x0c\n\r\t\x0b"]),
-            ("\\\\ \\\" \\' \\s", &["\\", "\"", "'", " "]),
-            ("\\x41\\x7e\\x01", &["A~\x01"]),
-            ("\\101\\001\\177", &["A\x01\x7f"]),
-            ("\\u00e9\\U0001F600", &["\u{e9}\u{1F600}"]),
-            ("/bin/\\u0073h", &["/bin/sh"]),
-            ("''", &[""]),
-            ("  a\t\tb  ", &["a", "b"]),
-        ] {
-            assert_eq!(
-                unit_words(line),
-                Ok(decoded.iter().map(|word| (*word).to_owned()).collect()),
-                "{line}"
-            );
-        }
-        for line in [
-            "\\q",
-            "a\\ b",
-            "\\x0",
-            "\\x00",
-            "\\xg1",
-            "\\000",
-            "\\400",
-            "\\18",
-            "\\u0000",
-            "\\U00110000",
-            "\\U0000D800",
-            "\\U0000FFFE",
-            "\\U0000FDD0",
-            "\\u12",
-            "\\",
-            "'a",
-            "\"a",
-        ] {
-            assert!(unit_words(line).is_err(), "{line}");
-        }
-        // `\u` takes any code but 0, as systemd does; bytes that are no
-        // text are a word no path of the tree's is.
-        assert_eq!(
-            unit_words("\\uFFFE\\uFDD0"),
-            Ok(vec!["\u{FFFE}\u{FDD0}".to_owned()])
-        );
-        assert_eq!(unit_words("\\uD800"), Ok(vec!["\u{FFFD}".repeat(3)]));
-        assert_eq!(unit_words("a\\xffb"), Ok(vec!["a\u{FFFD}b".to_owned()]));
-    }
-
-    /// The commands systemd reads of the value `value` of `unit`'s, each
-    /// its prefixes and its words.
-    fn read(value: &str, unit: &Unit) -> Result<Vec<(String, Vec<String>)>, Error> {
-        unit_commands(value, unit).map(|commands| {
-            commands
-                .into_iter()
-                .map(|command| (command.prefixes, command.words))
-                .collect()
-        })
-    }
-
-    fn owned(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
-    }
-
-    #[test]
-    fn a_unit_s_commands_are_parted_and_prefixed_as_systemd_reads_them() {
-        let template = Unit::of(
-            "etc/systemd/system/a-b@.service",
-            "etc/systemd/system/a-b@.service",
-        );
-        assert_eq!(
-            read("-+/x a ; @/y name b ; ; /z \\; c", &template),
-            Ok(vec![
-                ("-+".to_owned(), owned(&["/x", "a"])),
-                ("@".to_owned(), owned(&["/y", "b"])),
-                (String::new(), owned(&["/z", ";", "c"])),
-            ])
-        );
-        // Each prefix once, `+` never after `!`, `!` twice at most.
-        for (value, prefixes, program) in [
-            ("--/x", "-", "-/x"),
-            ("!+/x", "!", "+/x"),
-            ("!!!/x", "!!", "!/x"),
-            ("+!/x", "+", "!/x"),
-            ("@-:|/x", "@-:|", "/x"),
-        ] {
-            assert_eq!(
-                read(value, &template),
-                Ok(vec![(prefixes.to_owned(), owned(&[program]))]),
-                "{value}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_unit_s_specifiers_and_variables_are_the_unit_s_or_the_machine_s() {
-        let template = Unit::of(
-            "etc/systemd/system/a-b@.service",
-            "etc/systemd/system/a-b@.service",
-        );
-        let instance = Unit::of(
-            "usr/lib/systemd/system/a-b@c.service.d/x.conf",
-            "usr/lib/systemd/system/a-b@c.service.d/x.conf",
-        );
-        let every = Unit::of(
-            "etc/systemd/system/service.d/x.conf",
-            "etc/systemd/system/service.d/x.conf",
-        );
-        let person = Unit::of(
-            "usr/lib/systemd/user/a.service",
-            "usr/lib/systemd/user/a.service",
-        );
-        // A unit whose file is outside the unit directories is named as the
-        // path it is read at.
-        let outside = Unit::of("etc/systemd/system/o.service", "opt/o/real");
-        assert_eq!(outside.name.as_deref(), Some("o.service"));
-        assert!(outside.system);
-        assert_eq!(
-            read("/x %n %N %p %j %t %S %C %L %E %h %T %V %%", &instance),
-            Ok(vec![(
-                String::new(),
-                owned(&[
-                    "/x",
-                    "a-b@c.service",
-                    "a-b@c",
-                    "a-b",
-                    "b",
-                    "/run",
-                    "/var/lib",
-                    "/var/cache",
-                    "/var/log",
-                    "/etc",
-                    "/root",
-                    "/tmp",
-                    "/var/tmp",
-                    "%",
-                ])
-            )])
-        );
-        let unknown = UNKNOWN.to_string();
-        let plain = |words: Vec<String>| Ok(vec![(String::new(), words)]);
-        assert_eq!(
-            read("/x %i %H", &template),
-            plain(vec!["/x".to_owned(), unknown.clone(), unknown.clone()])
-        );
-        assert_eq!(read("/x %i", &instance), plain(owned(&["/x", "c"])));
-        // An alias's unit is named as its target, as systemd names it.
-        let alias = Unit::of(
-            "etc/systemd/system/b.service",
-            "usr/lib/systemd/system/a.service",
-        );
-        assert_eq!(read("/x %n", &alias), plain(owned(&["/x", "a.service"])));
-        assert_eq!(
-            read("/x %n", &every),
-            plain(vec!["/x".to_owned(), unknown.clone()])
-        );
-        assert_eq!(
-            read("/x %h %t", &person),
-            plain(vec!["/x".to_owned(), unknown.clone(), unknown.clone()])
-        );
-        assert_eq!(
-            read("/x $A ${B} a$C $$D", &template),
-            plain(vec![
-                "/x".to_owned(),
-                unknown.clone(),
-                unknown,
-                "a$C".to_owned(),
-                "$D".to_owned()
-            ])
-        );
-        assert_eq!(
-            read(":/x $A", &template),
-            Ok(vec![(":".to_owned(), owned(&["/x", "$A"]))])
-        );
-        for value in ["%i/x", "/x %z", "/x %", "%H"] {
-            assert!(read(value, &template).is_err(), "{value}");
-        }
     }
 
     #[test]
