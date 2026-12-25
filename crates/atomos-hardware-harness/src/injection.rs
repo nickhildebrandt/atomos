@@ -136,6 +136,51 @@ pub trait Pointing: Drive {
     fn step(&mut self, index: u32) -> Result<(), Error>;
 }
 
+/// The virtual pointer attached through `drive`, moved `motions` times
+/// `gap` apart and taken away, so that the compositor draws and shows it
+/// ([`crate::claims::gpu`], [`crate::claims::cursor`]). Where that failed,
+/// the claim's verdict and why: unmet where what it needs is not there
+/// ([`Error::absent`]), the run invalid otherwise.
+///
+/// # Errors
+///
+/// The verdict and the reason, as above.
+pub fn pointer_moved(
+    drive: &mut impl Pointing,
+    motions: u32,
+    gap: Duration,
+) -> Result<(), (crate::record::Verdict, String)> {
+    use crate::record::Verdict;
+    if let Err(error) = drive.attach(Device::Pointer) {
+        let verdict = if error.absent() {
+            Verdict::Unmet
+        } else {
+            Verdict::Invalid
+        };
+        return Err((
+            verdict,
+            format!(
+                "the virtual pointer was not attached: {}",
+                atomos_error::said(&error)
+            ),
+        ));
+    }
+    let stepped = (0..motions).try_for_each(|index| {
+        drive.pause(gap);
+        drive.step(index)
+    });
+    let detached = drive.detach();
+    stepped.and(detached).map_err(|error| {
+        (
+            Verdict::Invalid,
+            format!(
+                "the pointer's motions were not injected: {}",
+                atomos_error::said(&error)
+            ),
+        )
+    })
+}
+
 /// What a claim that presses keys does to the machine.
 pub trait Typing: Drive {
     /// The keyboard made and read by the compositor: its event node.

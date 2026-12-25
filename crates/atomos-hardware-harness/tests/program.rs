@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
