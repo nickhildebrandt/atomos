@@ -1,0 +1,148 @@
+# libcap-ng 1.0: the capability library util-linux's setpriv links
+# (TSV needed_by, checked: atomos's expectations run setpriv on images --
+# atomos-config src/expectations/journal.rs:345, hardware.rs:144; util-linux
+# builds setpriv only with libcap-ng). audit is dropped, smartmontools is
+# built --without-libcap-ng, dbus is replaced: setpriv is the one consumer.
+# Built without the Python bindings (no Python on an image:
+# D-20261213-0000-4), without cap-audit (a BPF tracer needing clang,
+# bpftool, libbpf and libaudit; no consumer) and without the deprecated
+# captest.
+#
+# Source: libcap-ng ships no release tarball since 0.9 (README.md:179:
+# "no longer being distributed from people.redhat.com ... watch this github
+# page"); v1.0 is a GitHub release with no assets, on a lightweight,
+# unsigned tag (refs/tags/v1.0 names commit
+# 442be80d643ba0cb5f8d43b4588621440cc248cd directly; GitHub reports the
+# commit "unsigned"). The file is GitHub's archive of the tag: uncompressed,
+# it is byte for byte `git archive --format=tar --prefix=libcap-ng-1.0/ v1.0`
+# (sha256 64ddbe1a...7322 both, its pax header naming the commit), and
+# unpacked its tree is the tag's, 24faf8eb12cb6bf1b54679fd2102f355bdbdd3f6
+# (build21, 2026-12-24). Only the gzip layer is GitHub's own (local git
+# 2.47.3 compresses it otherwise), so the pin is of GitHub's bytes.
+#
+# The archive is the git tree, with no generated build: the release's own
+# way is autogen.sh (README.md:181-186), which is `touch NEWS` and
+# `autoreconf -fv --install` (autogen.sh:4-5) and nothing else. The plan
+# does the same without running the script (`bootstrap:`): it writes an
+# empty NEWS -- configure.ac:40's AM_INIT_AUTOMAKE is GNU strictness, and
+# autoreconf without it fails "required file './NEWS' not found" -- then
+# runs `autoreconf --force --install --verbose`. The generated configure is
+# GNU Autoconf 2.72's (it takes --runstatedir and
+# --enable-option-checking=fatal), and with it Makefile.in, ltmain.sh,
+# libtool's m4/lt*.m4, config.guess/sub and pkg-config's pkg.m4 come from
+# the line's toolchain (autoconf 2.72, automake 1.17, libtool 2.5.4 on
+# build21; configure.ac:33 asks only AC_PREREQ 2.50), which M24.5
+# carries. Two bootstraps gave byte-identical outputs.
+#
+# --disable-static: libtool's LT_INIT (configure.ac:41) records it in no
+# conditional or definition; the switch is held to the result configure
+# logs for libtool's check (config.log:315-316, "no").
+#
+# Installed with no switch to leave them out, and shipped by none: the
+# programs pscap, netcap, filecap (utils/Makefile.am:35), their bash
+# completions and cap-audit's, although cap-audit is not built
+# (utils/Makefile.am:37-38,59-66; no bash on the standard image,
+# D-20261223-0254), the manual pages (D-20261223-0309), the autoconf macro
+# cap-ng.m4 (m4/Makefile.am:25-26), and libdrop_ambient.so.0, an LD_PRELOAD
+# helper built wherever the headers declare PR_CAP_AMBIENT
+# (configure.ac:371,383-386; src/Makefile.am:33-35) -- no consumer is
+# named. Listed under development.
+#
+# Check: the library's own suite, `make -C src check` (7 of 7 pass on
+# build21). `make check` fails on one test, cap_audit_path_test, built even
+# with cap-audit disabled (utils/cap-audit/test/Makefile.am:12-20): it
+# intercepts confstr() with -Wl,--wrap=confstr, which the profile's
+# -D_FORTIFY_SOURCE=3 bypasses (glibc's fortified confstr calls
+# __confstr_chk: `nm -u` shows `U __confstr_chk@GLIBC_2.4`;
+# utils/cap-audit/cap_audit_path.c:67). The utilities' tests (utils/test,
+# 5) pass as well. The test's defect is upstream's to fix (open: report it).
+name: libcap-ng
+version: "1.0"
+tag: v1.0
+# unsigned: the date upstream announces -- the GitHub release v1.0,
+# published_at 2026-12-01T16:44:51Z (api.github.com
+# repos/stevegrubb/libcap-ng/releases/tags/v1.0).
+released: 2026-12-01T16:44:51Z
+licence:
+  expression: LGPL-2.1-or-later AND GPL-2.0-or-later
+  verified_in: [COPYING.LIB:2-3, COPYING:1-2, "src/cap-ng.c:5-8", "utils/pscap.c:6-9"]
+source:
+  url: https://github.com/stevegrubb/libcap-ng/archive/refs/tags/v1.0.tar.gz
+  sha256: c6d1d1bff16023846300bf73b6b06339a1c0753a9c0557500bc3d71e7764f865
+  size: 279467
+  unsigned:
+    reason: "libcap-ng publishes no signature and no release tarball: the GitHub release v1.0 has no assets, the tag v1.0 is lightweight (it names commit 442be80d643ba0cb5f8d43b4588621440cc248cd, no tag object) and the commit is unsigned (GitHub verification: unsigned); people.redhat.com/sgrubb/libcap-ng ends at 0.8.5 (README.md:179). Checked 2026-12-24"
+    announced: https://github.com/stevegrubb/libcap-ng/releases/tag/v1.0
+watch:
+  github: stevegrubb/libcap-ng
+  fixes_in: series
+build:
+  autotools:
+    # The generated build made from the release's sources before
+    # configure, as autogen.sh does it, without running the script.
+    bootstrap:
+      verified_in: ["autogen.sh:4-5", "README.md:181-186"]
+      # Written empty first: AM_INIT_AUTOMAKE without `foreign` requires it,
+      # and the tag has none (autogen.sh:4 `touch NEWS`).
+      empty: [NEWS]
+    switches:
+      - disable: static
+        verified_in: ["configure.ac:41"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+      - without: python3
+        verified_in: ["configure.ac:391-400", "configure.ac:471-487"]
+        reason: {decision: D-20261213-0000-4}
+        conditional: USE_PYTHON3
+      - disable: cap-audit
+        verified_in: ["configure.ac:76-79", "configure.ac:98-113", "configure.ac:215"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: BUILD_CAP_AUDIT
+      - disable: deprecated
+        verified_in: ["configure.ac:194-204", "configure.ac:217", "utils/Makefile.am:53-57"]
+        reason: {row: M24.18}
+        conditional: BUILD_DEPRECATED
+check:
+  command: [make, -C, src, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libcap-ng.so.0.0.0
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libcap-ng.so.0
+      target: libcap-ng.so.0.0.0
+  development:
+    - file: /usr/include/cap-ng.h
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libcap-ng.so
+      target: libcap-ng.so.0.0.0
+    - file: /usr/lib/pkgconfig/libcap-ng.pc
+      mode: "0644"
+    # libtool's archives: installed, no switch leaves them out.
+    - file: /usr/lib/libcap-ng.la
+      mode: "0644"
+    - file: /usr/lib/libdrop_ambient.la
+      mode: "0644"
+    # Installed, shipped by none (see the header).
+    - file: /usr/share/aclocal/cap-ng.m4
+      mode: "0644"
+    - file: /usr/lib/libdrop_ambient.so.0.0.0
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libdrop_ambient.so.0
+      target: libdrop_ambient.so.0.0.0
+    - link: /usr/lib/libdrop_ambient.so
+      target: libdrop_ambient.so.0.0.0
+    - file: /usr/bin/pscap
+      mode: "0755"
+      licence: GPL-2.0-or-later
+    - file: /usr/bin/netcap
+      mode: "0755"
+      licence: GPL-2.0-or-later
+    - file: /usr/bin/filecap
+      mode: "0755"
+      licence: GPL-2.0-or-later
+    - directory: /usr/share/bash-completion
+    - directory: /usr/share/man
