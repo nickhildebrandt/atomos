@@ -59,7 +59,7 @@ use gtk::prelude::*;
 use libtest_mimic::{Arguments, Trial};
 
 use crate::display::{self, Display};
-use crate::warnings;
+use crate::{journal, warnings};
 
 /// The variable that tells the child it is one.
 const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
@@ -302,6 +302,8 @@ impl Harness {
         if child {
             // Before GTK can say anything: GLib takes one writer a process.
             warnings::kept();
+            // Before the app can say anything: its journal is the process's.
+            journal::kept();
             gtk::init().map_err(Error::Gtk)?;
             adw::init().map_err(Error::Gtk)?;
             // A test sees a widget where it ends up, not on its way there:
@@ -578,6 +580,7 @@ fn trials(tests: &[Test], record: Option<&Arc<File>>, language: Option<fn(&Path)
                 let before = gtk::Window::list_toplevels();
                 let began = Began::now();
                 recorded(record.as_deref(), BEGAN, name);
+                journal::began();
                 run_as(Some(name));
                 let outcome = std::panic::catch_unwind(body);
                 run_as(None);

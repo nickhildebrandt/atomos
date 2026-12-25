@@ -18,12 +18,14 @@ use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_encoding::codec::SoundCodec;
 use atomos_encoding::container::Container;
 use atomos_encoding::encoder::{LIBVPX_VP9, SVT_AV1, VideoEncoder};
 use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::recording::{self, Recording, Row};
 use atomos_encoding::step::{Kind, Step};
+use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
@@ -1080,6 +1082,8 @@ fn no_microphone() {
     act(&window, "win.mode", Some(&"video".to_variant()));
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -1097,7 +1101,8 @@ fn unanswered(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
 }
 
 /// A video whose microphone reaches no sound server is said as that --
-/// the pipeline names the microphone, not the file -- and leaves no file.
+/// the pipeline names the microphone, not the file, in the journal as an
+/// error -- and leaves no file.
 fn unanswered_microphone() {
     let root = scratch("unanswered-");
     let devices = Devices {
@@ -1132,6 +1137,12 @@ fn unanswered_microphone() {
     act(&window, "win.mode", Some(&"video".to_variant()));
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let unreached = format!(
+        "{}: the microphone could not reach the sound server",
+        messages::VIDEO_FAILED.identifier
+    );
+    let failure = journal::awaited(Sought::Failure(&unreached));
+    assert_eq!(failure.priority(), Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -1156,13 +1167,21 @@ fn cut_picture() {
         Vec::<std::path::PathBuf>::new()
     );
     toasted(&window, &translated(messages::PICTURE_FAILED));
+    let cut = format!(
+        "{}: the picture was cut off",
+        messages::PICTURE_FAILED.identifier
+    );
+    let failure = journal::awaited(Sought::Failure(&cut));
+    assert_eq!(failure.priority(), Priority::Error);
     window.destroy();
     super::settled();
 }
 
 /// The pipeline asked directly: a branch whose file cannot be opened does
 /// not start and is taken away, a second video while one records is
-/// refused, and a picture whose file fails as it is written is said.
+/// refused, and a picture whose file fails as it is written is said; that
+/// picture and a video stopped before its first frame are said in a toast
+/// and in the journal as an error.
 fn refusals() {
     let root = scratch("refusals-");
     let window = opened(places(root.path()), &[FRONT]);
@@ -1203,6 +1222,12 @@ fn refusals() {
     );
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let unbegun = format!(
+        "{}: the video was stopped before its first frame",
+        messages::VIDEO_FAILED.identifier
+    );
+    let failure = journal::awaited(Sought::Field("MESSAGE", &unbegun));
+    assert_eq!(failure.priority(), Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -1231,6 +1256,8 @@ fn refusals() {
         .photograph(Path::new("/dev/full"), JPEG.0, JPEG.1)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     toasted(&window, &translated(messages::PICTURE_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::PICTURE_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
     assert!(Path::new("/dev/full").exists());
     // A picture still being written when the window closes is cut with the
     // camera.
@@ -1284,6 +1311,8 @@ fn unwritable_picture() {
     let window = opened(places(root.path()), &[FRONT]);
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::PICTURE_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::PICTURE_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     closed(&window);
 }
@@ -1297,6 +1326,8 @@ fn unwritable_video() {
     act(&window, "win.mode", Some(&"video".to_variant()));
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     closed(&window);
 }
@@ -1328,6 +1359,8 @@ fn failing_branch() {
     act(&window, "win.mode", Some(&"video".to_variant()));
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
     until("the camera shows on", || window.state() == State::Viewing);
     assert!(
         window
