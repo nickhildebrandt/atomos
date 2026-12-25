@@ -28,6 +28,12 @@ fn settings_unit() -> String {
     atomos_peer::unit::app_unit("de.ts13.atomos.SystemSettings")
 }
 
+/// A launch of the Settings with `panel` on its command line, run in the
+/// person's service manager and waited for, what it says handed back.
+fn launched(panel: &str) -> String {
+    format!("systemd-run --user --quiet --wait --pipe atomos-system-settings {panel}")
+}
+
 /// What WirePlumber names the machine's sound card, a PC's chipset audio:
 /// the word its every node of it begins with.
 const CARD: &str = "Built-in Audio";
@@ -88,19 +94,24 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
         std::thread::sleep(Duration::from_secs(1));
     }
     // A second launch hands its command line to the Settings running, which
-    // show the panel it names, as the shell's quick settings open one.
+    // show the panel it names, as the shell's quick settings open one: in
+    // the person's service manager, whose environment names the kit's
+    // schemas (`GSETTINGS_SCHEMA_DIR`), which every launch opens before it
+    // hands its command line on (the kit's `program::application`). A login
+    // by ssh has no such environment, and a launch from it says the schema
+    // is not installed.
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
     as_ada(
         port,
         key,
-        "atomos-system-settings power",
+        &launched("power"),
         "the Settings could not be asked for their Power page",
     );
     let power = settled(machine, "the Power page");
     as_ada(
         port,
         key,
-        "atomos-system-settings sound",
+        &launched("sound"),
         "the Settings could not be asked for their Sound page",
     );
     let shown = settled(machine, "the Sound page");
