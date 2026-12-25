@@ -53,6 +53,10 @@ impl Sandbox for KernelPackaging {
         Some(&common::sandboxes::Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         let environment = grant.variables();

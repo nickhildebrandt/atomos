@@ -78,9 +78,13 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
 
 /// What `recipe`'s build would install: each declared output as declared
 /// -- a file holding its path and `salt`, a directory holding one header
-/// -- and each path left out.
+/// -- and each path left out: a package's own tree, its units among them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a recipe's destination is a package's own tree, holding its units as a package does (ci/owners.tsv)"
+)]
 fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
-    let mut tree = Rootfs::new();
+    let mut tree = Rootfs::payload();
     for output in recipe.outputs.all() {
         let path = output.path.to_string();
         match &output.kind {
@@ -158,6 +162,10 @@ impl<'a> Builder<'a> {
         self.asked.lock().expect("the record").clone()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
         self.asked
             .lock()
@@ -678,6 +686,10 @@ fn what_a_node_made_comes_back_from_the_store_as_it_was_made() {
 /// trees of the same files, one linked; oracle: their digests, equal, and
 /// unequal to a tree whose second file differs).
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_hard_link_is_the_file_it_names_in_an_artefact() {
     let mut copied = Rootfs::new();
     copied.write("/usr/lib/a", b"bytes", 0o755).expect("a file");

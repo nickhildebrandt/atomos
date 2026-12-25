@@ -778,12 +778,24 @@ fn a_forwarding_answer_neither_true_nor_false_is_refused_rather_than_read_as_eit
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_that_refuses_the_write_says_which_file() {
     use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut blocked = Rootfs::new();
-    blocked.link("/etc", "usr/etc").expect("a link");
+    blocked
+        .undergo(
+            &[],
+            vec![(
+                "etc".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("usr/etc"),
+            )],
+        )
+        .expect("laid as a package lays it");
 
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
@@ -1324,24 +1336,35 @@ fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() 
 /// machine gives no unit one -- in which systemd would hide every other
 /// unit's credentials -- and takes none away.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_as_it_is() {
     use atomos_engine::{deliver, measured};
     use atomos_image::initramfs::Content;
+    use atomos_modulekit::rootfs::Entry;
 
     let (mut namespaced, mut opened) = (0, 0);
     for machine in &common::every_example_machine() {
         let (_, image) = common::example_in(machine, with_the_packages_groups());
         let before = measured::in_a_mount_namespace(&image);
         let mut laid = Rootfs::seeded(image.entries().clone()).expect("the image's tree");
-        for (path, mode, content) in deliver::measurement_laid_over(&image) {
-            match content {
-                Content::File(bytes) => laid.write(&path, &bytes, mode),
-                Content::Symlink(to) => laid.link(&path, &to),
-                Content::Directory => panic!("{path}: a measured image lays no directory"),
-            }
-            .expect("a path of systemd's");
-            opened += usize::from(path.ends_with("/atomos-measurement-share.conf"));
-        }
+        // Laid over the tree as the measured image's layer lays them, past
+        // the tree's writers: systemd's directories are the layer's to fill.
+        let measurement: Vec<(String, Entry)> = deliver::measurement_laid_over(&image)
+            .into_iter()
+            .map(|(path, mode, content)| {
+                opened += usize::from(path.ends_with("/atomos-measurement-share.conf"));
+                let entry = match content {
+                    Content::File(bytes) => Entry::file(bytes, mode),
+                    Content::Symlink(to) => Entry::symlink(to),
+                    Content::Directory => panic!("{path}: a measured image lays no directory"),
+                };
+                (path.trim_start_matches('/').to_owned(), entry)
+            })
+            .collect();
+        laid.undergo(&[], measurement).expect("a path of systemd's");
         assert_eq!(measured::in_a_mount_namespace(&laid), before, "{machine}");
         namespaced += before.len();
     }
