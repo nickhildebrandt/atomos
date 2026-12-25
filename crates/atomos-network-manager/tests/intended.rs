@@ -745,6 +745,8 @@ fn planned() -> impl Strategy<Value = (Plan, Facts)> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     #[test]
     fn the_plan_s_part_of_the_intended_state_is_the_same_whatever_the_profiles(
         layer in layer(),
