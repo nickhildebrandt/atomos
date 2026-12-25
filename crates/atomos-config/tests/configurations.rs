@@ -416,48 +416,353 @@ fn acknowledged(machine: &Path, warning: &atomos_config::warnings::Warning, beca
     std::fs::write(machine, written).expect("acknowledged");
 }
 
-/// Every Rust file of a test target that boots machines -- one built only
-/// with the `qemu` feature -- under `tests`: the target's own file, and the
-/// files of the modules it declares.
-fn booting(tests: &Path, found: &mut Vec<PathBuf>) {
+/// Every Rust file a test target that boots machines -- one built only with
+/// the `qemu` feature -- under `tests` compiles, with its text: the target's
+/// own file, `tests/<name>.rs` or `tests/<name>/main.rs` as Cargo finds
+/// them, and the file of every module it declares, and of theirs, as rustc
+/// finds them. A module declared and found in no file, or declared in a form
+/// not read here, is an error naming its line.
+fn booting(tests: &Path, found: &mut Vec<(PathBuf, String)>) -> Result<(), String> {
     let Ok(entries) = std::fs::read_dir(tests) else {
-        return;
+        return Ok(());
     };
-    for target in entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|found| found == "rs"))
-    {
+    for target in entries.flatten().filter_map(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            Some(path.join("main.rs")).filter(|main| main.is_file())
+        } else {
+            path.extension()
+                .is_some_and(|found| found == "rs")
+                .then_some(path)
+        }
+    }) {
         let source = std::fs::read_to_string(&target).expect("readable");
         let gated = source
             .lines()
             .any(|line| line.starts_with("#![cfg(") && line.contains("feature = \"qemu\""));
-        if !gated {
-            continue;
+        if gated {
+            // A crate's root looks for its modules beside it, as a `mod.rs`.
+            let root = Owner {
+                directory: target.parent().expect("a directory above").to_path_buf(),
+                stem: None,
+            };
+            compiled(target, source, &root, found)?;
         }
-        for module in source.lines().filter_map(|line| {
-            line.strip_prefix("mod ")
-                .and_then(|rest| rest.strip_suffix(';'))
-        }) {
-            modules(&tests.join(module), found);
-            found.push(tests.join(format!("{module}.rs")));
+    }
+    Ok(())
+}
+
+/// Where the modules a file declares are looked for, as rustc looks for
+/// them: the file's own directory, and below it, for a file that is neither
+/// a crate's root, a `mod.rs` nor one a `#[path]` names, the directory of
+/// the file's own name (the Rust Reference, "Module Source Filenames").
+struct Owner {
+    directory: PathBuf,
+    stem: Option<String>,
+}
+
+impl Owner {
+    /// The file of the module `module` a file so owned declares, `named` by
+    /// a `#[path]` relative to the file's own directory or else
+    /// `<module>.rs` or `<module>/mod.rs`, and where its own modules are
+    /// looked for.
+    fn module(&self, module: &str, named: Option<&str>) -> (PathBuf, Self) {
+        if let Some(path) = named {
+            // A file a `#[path]` names counts as a `mod.rs`.
+            let path = self.directory.join(path);
+            let directory = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+            return (
+                path,
+                Self {
+                    directory,
+                    stem: None,
+                },
+            );
         }
-        found.push(target);
+        let directory = match &self.stem {
+            Some(stem) => self.directory.join(stem),
+            None => self.directory.clone(),
+        };
+        let file = directory.join(format!("{module}.rs"));
+        if file.is_file() {
+            let stem = Some(module.to_owned());
+            return (file, Self { directory, stem });
+        }
+        let directory = directory.join(module);
+        (
+            directory.join("mod.rs"),
+            Self {
+                directory,
+                stem: None,
+            },
+        )
     }
 }
 
-/// Every Rust file under `directory`, its subdirectories included.
-fn modules(directory: &Path, found: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
-    };
-    for path in entries.flatten().map(|entry| entry.path()) {
-        if path.is_dir() {
-            modules(&path, found);
-        } else if path.extension().is_some_and(|found| found == "rs") {
-            found.push(path);
+/// The file `file`, holding `source` and looking for its modules as `owner`
+/// says, in `found`, and before it every module file it declares, each where
+/// [`Owner::module`] finds it.
+fn compiled(
+    file: PathBuf,
+    source: String,
+    owner: &Owner,
+    found: &mut Vec<(PathBuf, String)>,
+) -> Result<(), String> {
+    let at = |number: usize| format!("{}:{}", file.display(), number + 1);
+    // The file a `#[path]` names, for the module item after it.
+    let mut named: Option<String> = None;
+    // An attribute begun on an earlier line and not closed yet: the line it
+    // began on, and its text so far.
+    let mut open: Option<(usize, String)> = None;
+    for (number, line) in source.lines().enumerate() {
+        let (begun, text) = match open.take() {
+            Some((begun, earlier)) => {
+                if module_item(line).is_some() {
+                    return Err(format!(
+                        "{}: `{}` lies inside the attribute begun at line {}, which is not closed",
+                        at(number),
+                        line.trim(),
+                        begun + 1
+                    ));
+                }
+                (begun, format!("{earlier}\n{line}"))
+            }
+            None => (number, line.trim_start().to_owned()),
+        };
+        let Some((attributes, rest)) = attributes(&text) else {
+            open = Some((begun, text));
+            continue;
+        };
+        for attribute in attributes {
+            match path_attribute(attribute) {
+                PathAttribute::Named(path) => named = Some(path.to_owned()),
+                PathAttribute::Other => {}
+                PathAttribute::Unread => {
+                    return Err(format!(
+                        "{}: `{attribute}` names a module's file in a form the check does not read: `#[path = \"<file>\"]`",
+                        at(begun)
+                    ));
+                }
+            }
+        }
+        if rest.is_empty() || rest.starts_with('/') {
+            continue;
+        }
+        let module = match module_item(rest) {
+            None if named.is_some() => {
+                return Err(format!(
+                    "{}: a `#[path]` stands on `{rest}`, which is no module item",
+                    at(number)
+                ));
+            }
+            None => continue,
+            // A `#[path]` on an inline module ends with it.
+            Some(ModuleItem::Inline) => {
+                named = None;
+                continue;
+            }
+            Some(ModuleItem::Unread) => {
+                return Err(format!(
+                    "{}: `{rest}` declares a module in a form the check does not read: `mod <name>;`",
+                    at(number)
+                ));
+            }
+            Some(ModuleItem::Declared(module)) => module,
+        };
+        if line.starts_with(char::is_whitespace) {
+            // Declared inside another item's block, an inline module's,
+            // whose file lies where that module's name says: not followed.
+            return Err(format!(
+                "{}: `mod {module};` is declared inside a block, whose module files the check does not follow",
+                at(number)
+            ));
+        }
+        let (path, below) = owner.module(module, named.take().as_deref());
+        let text = std::fs::read_to_string(&path).map_err(|error| {
+            format!(
+                "{}: `mod {module};` names {}, which cannot be read: {}",
+                at(number),
+                path.display(),
+                atomos_error::said(&error)
+            )
+        })?;
+        compiled(path, text, &below, found)?;
+    }
+    if let Some((begun, _)) = open {
+        return Err(format!(
+            "{}: an attribute begun here is never closed",
+            at(begun)
+        ));
+    }
+    found.push((file, source));
+    Ok(())
+}
+
+/// The attributes `text` begins with, each whole, and what follows them,
+/// or `None` when the last of them is not closed in `text`.
+fn attributes(text: &str) -> Option<(Vec<&str>, &str)> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while rest.starts_with("#[") {
+        let (attribute, after) = rest.split_at(attribute_end(rest)?);
+        found.push(attribute);
+        rest = after.trim_start();
+    }
+    Some((found, rest))
+}
+
+/// Where the attribute `text` begins with ends: past the bracket that
+/// closes its first, brackets inside string literals not counted.
+fn attribute_end(text: &str) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (index, character) in unquoted(text) {
+        match character {
+            '[' => depth += 1,
+            ']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(index + 1);
+                }
+            }
+            _ => {}
         }
     }
+    None
+}
+
+/// What an attribute says of a module's file.
+#[derive(Debug, PartialEq, Eq)]
+enum PathAttribute<'a> {
+    /// `#[path = "<file>"]`: the file.
+    Named(&'a str),
+    /// An attribute that names no path.
+    Other,
+    /// A path given in another form: `cfg_attr`'s, a raw string's, one
+    /// with an escape.
+    Unread,
+}
+
+/// What the attribute `attribute`, whole, says of a module's file.
+fn path_attribute(attribute: &str) -> PathAttribute<'_> {
+    if let Some(path) = attribute
+        .strip_prefix("#[path = \"")
+        .and_then(|rest| rest.strip_suffix("\"]"))
+        .filter(|path| !path.contains(['"', '\\']))
+    {
+        return PathAttribute::Named(path);
+    }
+    // The word `path` before an `=`, outside every string literal.
+    let mut word = String::new();
+    let mut after_path = false;
+    for (_, character) in unquoted(attribute) {
+        if character.is_ascii_alphanumeric() || character == '_' {
+            word.push(character);
+            continue;
+        }
+        if !word.is_empty() {
+            after_path = word == "path";
+            word.clear();
+        }
+        match character {
+            '=' if after_path => return PathAttribute::Unread,
+            character if character.is_whitespace() => {}
+            _ => after_path = false,
+        }
+    }
+    PathAttribute::Other
+}
+
+/// The characters of `text` outside its string literals, each with its
+/// place; a literal stands as its opening quote alone.
+fn unquoted(text: &str) -> impl Iterator<Item = (usize, char)> + '_ {
+    let mut quoted = false;
+    let mut escaped = false;
+    text.char_indices().filter(move |&(_, character)| {
+        if !quoted {
+            quoted = character == '"';
+            return true;
+        }
+        if escaped {
+            escaped = false;
+        } else if character == '\\' {
+            escaped = true;
+        } else if character == '"' {
+            quoted = false;
+        }
+        false
+    })
+}
+
+/// What a line of Rust source that begins a module item, of any
+/// visibility, holds.
+#[derive(Debug, PartialEq, Eq)]
+enum ModuleItem<'a> {
+    /// `mod <name>;`, its file elsewhere: the name, as the file is named.
+    Declared(&'a str),
+    /// `mod <name> {`, its items in the same file.
+    Inline,
+    /// A module item in another form.
+    Unread,
+}
+
+/// The module item `line` begins, if it begins one.
+fn module_item(line: &str) -> Option<ModuleItem<'_>> {
+    let item = line.trim_start();
+    let item = match item.strip_prefix("pub") {
+        Some(rest) if rest.starts_with('(') => rest.split_once(')')?.1.trim_start(),
+        Some(rest) if rest.starts_with(char::is_whitespace) => rest.trim_start(),
+        Some(_) => return None,
+        None => item,
+    };
+    let rest = item
+        .strip_prefix("mod")
+        .filter(|rest| rest.starts_with(char::is_whitespace))?
+        .trim_start();
+    let code = rest
+        .split_once("//")
+        .map_or(rest, |(code, _)| code)
+        .trim_end();
+    if code.ends_with('{') || code.ends_with('}') {
+        return Some(ModuleItem::Inline);
+    }
+    let name = code
+        .strip_suffix(';')
+        .map(|name| name.strip_prefix("r#").unwrap_or(name))
+        .filter(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        });
+    Some(name.map_or(ModuleItem::Unread, ModuleItem::Declared))
+}
+
+/// The Rust files the booting tests of the crates under `crates` compile,
+/// sorted, and every line among them that holds a configuration, as
+/// `<file>:<line>`.
+fn booting_configurations(crates: &Path) -> Result<(Vec<PathBuf>, Vec<String>), String> {
+    let mut found = Vec::new();
+    for crate_directory in std::fs::read_dir(crates)
+        .expect("the crates are there")
+        .flatten()
+    {
+        booting(&crate_directory.path().join("tests"), &mut found)?;
+    }
+    found.sort();
+    found.dedup();
+    let inline = found
+        .iter()
+        .flat_map(|(path, source)| {
+            source
+                .lines()
+                .enumerate()
+                .filter(|(_, line)| holds_a_configuration(line))
+                .map(|(number, _)| format!("{}:{}", path.display(), number + 1))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let read = found.into_iter().map(|(path, _)| path).collect();
+    Ok((read, inline))
 }
 
 /// Whether a line of Rust source holds a configuration's `target:` line: at
@@ -474,40 +779,25 @@ fn every_configuration_a_booting_test_builds_is_a_file_the_check_reads() {
     // the slowest tier builds it. So every one is a file of a crate's
     // `data/`, which the check reads, and a booting test includes it.
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut found = Vec::new();
-    for crate_directory in std::fs::read_dir(here.join("../../crates"))
-        .expect("the crates are there")
-        .flatten()
-    {
-        booting(&crate_directory.path().join("tests"), &mut found);
+    let (read, inline) = booting_configurations(&here.join("../../crates"))
+        .unwrap_or_else(|why| panic!("a booting test's module is out of reach: {why}"));
+    println!("the booting tests compile {} files, all read", read.len());
+    // The targets' own files, a module by its bare name, and modules a
+    // `#[path]` names, the files the QEMU tests were split into, in both
+    // crates.
+    for file in [
+        "atomos-cli/tests/qemu.rs",
+        "atomos-cli/tests/acceptance/vm.rs",
+        "atomos-cli/tests/qemu/floor.rs",
+        "atomos-testkit/tests/qemu.rs",
+        "atomos-testkit/tests/qemu/installer.rs",
+    ] {
+        assert!(
+            read.iter().any(|path| path.ends_with(file)),
+            "{file} is among the {} files read: {read:?}",
+            read.len()
+        );
     }
-    found.retain(|path| path.is_file());
-    found.sort();
-    assert!(
-        found
-            .iter()
-            .any(|path| path.ends_with("atomos-cli/tests/qemu.rs"))
-            && found
-                .iter()
-                .any(|path| path.ends_with("atomos-cli/tests/acceptance/vm.rs"))
-            && found
-                .iter()
-                .any(|path| path.ends_with("atomos-testkit/tests/qemu.rs")),
-        "the booting tests are found: {found:?}"
-    );
-
-    let inline: Vec<String> = found
-        .iter()
-        .flat_map(|path| {
-            let source = std::fs::read_to_string(path).expect("readable");
-            source
-                .lines()
-                .enumerate()
-                .filter(|(_, line)| holds_a_configuration(line))
-                .map(|(number, _)| format!("{}:{}", path.display(), number + 1))
-                .collect::<Vec<_>>()
-        })
-        .collect();
     assert!(
         inline.is_empty(),
         "a configuration written in a booting test, not a file of `data/`:\n{}",
@@ -526,6 +816,343 @@ fn a_configuration_s_target_line_is_found_however_a_string_is_written() {
     // no configuration.
     assert!(!holds_a_configuration("    let target: Target = read();"));
     assert!(!holds_a_configuration("    // the target: a VM"));
+}
+
+/// A directory of crates holding `files`, each a path below it and its text.
+fn crates_holding(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let crates = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    for (path, text) in files {
+        let path = crates.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("a directory above")).expect("a directory");
+        std::fs::write(path, text).expect("written");
+    }
+    crates
+}
+
+/// The root of a test target that boots machines, its declarations after.
+const BOOTING: &str = "#![cfg(feature = \"qemu\")]\n";
+
+#[test]
+fn a_configuration_written_in_a_booting_test_s_module_a_path_names_is_found() {
+    let crates = crates_holding(&[
+        (
+            "x/tests/qemu.rs",
+            &format!("{BOOTING}// Moved.\n#[path = \"qemu/moved.rs\"]\nmod moved;\n"),
+        ),
+        (
+            "x/tests/qemu/moved.rs",
+            "const A: &str = \"name: a\\ntarget: vm\\n\";\n",
+        ),
+    ]);
+    let (read, inline) = booting_configurations(crates.path()).expect("every module read");
+    let moved = crates.path().join("x/tests/qemu/moved.rs");
+    // A directory sorts before a file whose name begins with it.
+    assert_eq!(read, [moved.clone(), crates.path().join("x/tests/qemu.rs")]);
+    assert_eq!(inline, [format!("{}:1", moved.display())]);
+}
+
+#[test]
+fn a_configuration_in_a_module_a_path_with_a_comment_names_is_found() {
+    // The `#[path]` read as written, a comment after it: the module's file
+    // is the one it names, never the target of the module's bare name.
+    let crates = crates_holding(&[
+        (
+            "x/tests/qemu.rs",
+            &format!("{BOOTING}#[path = \"qemu/vault.rs\"] // Split from qemu.rs.\nmod vault;\n"),
+        ),
+        ("x/tests/vault.rs", ""),
+        (
+            "x/tests/qemu/vault.rs",
+            "const A: &str = \"name: a\\ntarget: vm\\n\";\n",
+        ),
+    ]);
+    let (read, inline) = booting_configurations(crates.path()).expect("every module read");
+    let vault = crates.path().join("x/tests/qemu/vault.rs");
+    assert_eq!(read, [vault.clone(), crates.path().join("x/tests/qemu.rs")]);
+    assert_eq!(inline, [format!("{}:1", vault.display())]);
+}
+
+#[test]
+fn a_booting_test_s_modules_are_found_where_rustc_finds_them() {
+    let crates = crates_holding(&[
+        (
+            "x/tests/qemu.rs",
+            &format!(
+                "{BOOTING}mod plain; // Its own name.\nmod common;\n#[path = \"qemu/moved.rs\"]\n#[expect(dead_code)]\npub(crate) mod moved;\n#[path = \"qemu/inline\"]\nmod inline {{}}\nmod after;\nmod r#type;\n#[expect(\n    dead_code,\n    reason = \"a [bracket] in a string\"\n)]\n#[path = \"qemu/kept.rs\"]\nmod kept;\n#[cfg(feature = \"qemu\")] mod same;\npub(crate)mod tight;\n"
+            ),
+        ),
+        // A file of its own name: its modules lie in the directory so
+        // named, and those a `#[path]` names relative to its own.
+        (
+            "x/tests/plain.rs",
+            "pub mod inner;\n#[path = \"elsewhere.rs\"]\nmod elsewhere;\n",
+        ),
+        ("x/tests/plain/inner.rs", ""),
+        ("x/tests/elsewhere.rs", ""),
+        // A `mod.rs`: its modules lie beside it.
+        ("x/tests/common/mod.rs", "pub(crate) mod part;\n"),
+        ("x/tests/common/part.rs", ""),
+        // A file a `#[path]` names counts as a `mod.rs`: beside it too.
+        ("x/tests/qemu/moved.rs", "mod sibling;\n"),
+        ("x/tests/qemu/sibling.rs", ""),
+        // A `#[path]` on an inline module ends with it, and a raw name is
+        // the file's.
+        ("x/tests/after.rs", ""),
+        ("x/tests/type.rs", ""),
+        // An attribute over several lines, one on the item's own line, and
+        // a visibility without a space.
+        ("x/tests/qemu/kept.rs", ""),
+        ("x/tests/same.rs", ""),
+        ("x/tests/tight.rs", ""),
+        // A target in a directory of its own, as Cargo finds one.
+        ("x/tests/suite/main.rs", &format!("{BOOTING}mod part;\n")),
+        ("x/tests/suite/part.rs", ""),
+        // A target that boots nothing is not read, nor are files no
+        // module names.
+        ("x/tests/unit.rs", "mod unit_only;\n"),
+        ("x/tests/unit_suite/main.rs", "mod unit_only;\n"),
+        ("x/tests/qemu/stray.rs", ""),
+        ("y/src/lib.rs", ""),
+    ]);
+    let (read, inline) = booting_configurations(crates.path()).expect("every module read");
+    let expected: Vec<PathBuf> = [
+        "x/tests/after.rs",
+        "x/tests/common/mod.rs",
+        "x/tests/common/part.rs",
+        "x/tests/elsewhere.rs",
+        "x/tests/plain/inner.rs",
+        "x/tests/plain.rs",
+        "x/tests/qemu/kept.rs",
+        "x/tests/qemu/moved.rs",
+        "x/tests/qemu/sibling.rs",
+        "x/tests/qemu.rs",
+        "x/tests/same.rs",
+        "x/tests/suite/main.rs",
+        "x/tests/suite/part.rs",
+        "x/tests/tight.rs",
+        "x/tests/type.rs",
+    ]
+    .iter()
+    .map(|path| crates.path().join(path))
+    .collect();
+    assert_eq!(read, expected);
+    assert!(inline.is_empty(), "{inline:?}");
+}
+
+#[test]
+fn a_module_a_booting_test_names_and_no_file_holds_is_an_error_at_its_line() {
+    let crates = crates_holding(&[(
+        "x/tests/qemu.rs",
+        &format!("{BOOTING}#[path = \"qemu/gone.rs\"]\nmod gone;\n"),
+    )]);
+    let why = booting_configurations(crates.path()).expect_err("an unread module");
+    let gone = crates.path().join("x/tests/qemu/gone.rs");
+    assert!(
+        why.starts_with(&format!(
+            "{}:3: `mod gone;` names {}, which cannot be read: ",
+            crates.path().join("x/tests/qemu.rs").display(),
+            gone.display()
+        )),
+        "{why}"
+    );
+
+    // By its bare name, the last place rustc looks is the one named.
+    let crates = crates_holding(&[("x/tests/qemu.rs", &format!("{BOOTING}mod gone;\n"))]);
+    let why = booting_configurations(crates.path()).expect_err("an unread module");
+    assert!(
+        why.starts_with(&format!(
+            "{}:2: `mod gone;` names {}, which cannot be read: ",
+            crates.path().join("x/tests/qemu.rs").display(),
+            crates.path().join("x/tests/gone/mod.rs").display()
+        )),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_module_item_of_a_booting_test_in_a_form_not_read_is_an_error_at_its_line() {
+    let crates = crates_holding(&[
+        (
+            "x/tests/qemu.rs",
+            &format!("{BOOTING}pub mod floor /* the floor */;\n"),
+        ),
+        ("x/tests/floor.rs", "target: vm\n"),
+    ]);
+    let why = booting_configurations(crates.path()).expect_err("a module not read");
+    assert_eq!(
+        why,
+        format!(
+            "{}:2: `pub mod floor /* the floor */;` declares a module in a form the check does not read: `mod <name>;`",
+            crates.path().join("x/tests/qemu.rs").display()
+        )
+    );
+}
+
+#[test]
+fn a_path_attribute_of_a_booting_test_in_a_form_not_read_is_an_error_at_its_line() {
+    for attribute in [
+        "#[cfg_attr(feature = \"qemu\", path = \"qemu/x.rs\")]",
+        "#[path = r\"qemu/x.rs\"]",
+        "#[path=\"qemu/x.rs\"]",
+    ] {
+        let crates = crates_holding(&[
+            (
+                "x/tests/qemu.rs",
+                &format!("{BOOTING}{attribute}\nmod x;\n"),
+            ),
+            ("x/tests/qemu/x.rs", "target: vm\n"),
+            ("x/tests/x.rs", ""),
+        ]);
+        let why = booting_configurations(crates.path()).expect_err("a path not read");
+        assert_eq!(
+            why,
+            format!(
+                "{}:2: `{attribute}` names a module's file in a form the check does not read: `#[path = \"<file>\"]`",
+                crates.path().join("x/tests/qemu.rs").display()
+            )
+        );
+    }
+}
+
+#[test]
+fn a_path_attribute_of_a_booting_test_on_no_module_is_an_error_at_its_item() {
+    let crates = crates_holding(&[(
+        "x/tests/qemu.rs",
+        &format!("{BOOTING}#[path = \"qemu/x.rs\"]\nfn x() {{}}\n"),
+    )]);
+    let why = booting_configurations(crates.path()).expect_err("a path on no module");
+    assert_eq!(
+        why,
+        format!(
+            "{}:3: a `#[path]` stands on `fn x() {{}}`, which is no module item",
+            crates.path().join("x/tests/qemu.rs").display()
+        )
+    );
+}
+
+#[test]
+fn an_attribute_of_a_booting_test_left_open_is_an_error_at_its_line() {
+    // A module item where the attribute is still open.
+    let crates = crates_holding(&[
+        ("x/tests/qemu.rs", &format!("{BOOTING}#[expect(\nmod a;\n")),
+        ("x/tests/a.rs", ""),
+    ]);
+    let why = booting_configurations(crates.path()).expect_err("an open attribute");
+    assert_eq!(
+        why,
+        format!(
+            "{}:3: `mod a;` lies inside the attribute begun at line 2, which is not closed",
+            crates.path().join("x/tests/qemu.rs").display()
+        )
+    );
+
+    // The file's end where the attribute is still open.
+    let crates = crates_holding(&[(
+        "x/tests/qemu.rs",
+        &format!("{BOOTING}#[expect(\n    dead_code,\n"),
+    )]);
+    let why = booting_configurations(crates.path()).expect_err("an open attribute");
+    assert_eq!(
+        why,
+        format!(
+            "{}:2: an attribute begun here is never closed",
+            crates.path().join("x/tests/qemu.rs").display()
+        )
+    );
+}
+
+#[test]
+fn a_line_s_attributes_are_told_from_what_follows_them() {
+    assert_eq!(
+        attributes("#[a] #[b(\"]\")] mod x;"),
+        Some((vec!["#[a]", "#[b(\"]\")]"], "mod x;"))
+    );
+    assert_eq!(
+        attributes("#[cfg(all(a, b))] // A comment."),
+        Some((vec!["#[cfg(all(a, b))]"], "// A comment."))
+    );
+    assert_eq!(
+        attributes("#[doc = \"[x\\\"]\"]"),
+        Some((vec!["#[doc = \"[x\\\"]\"]"], ""))
+    );
+    assert_eq!(attributes("mod x;"), Some((Vec::new(), "mod x;")));
+    // Not closed on the line.
+    assert_eq!(attributes("#[expect("), None);
+    assert_eq!(attributes("#[a] #[b = \"]"), None);
+}
+
+#[test]
+fn a_path_attribute_is_told_from_other_attributes() {
+    use PathAttribute::{Named, Other, Unread};
+    assert_eq!(
+        path_attribute("#[path = \"qemu/x.rs\"]"),
+        Named("qemu/x.rs")
+    );
+    assert_eq!(path_attribute("#[cfg(test)]"), Other);
+    assert_eq!(path_attribute("#[serde(rename = \"path\")]"), Other);
+    assert_eq!(
+        path_attribute("#[expect(dead_code, reason = \"the path = of a file\")]"),
+        Other
+    );
+    assert_eq!(path_attribute("#[doc(alias = \"xpath\")]"), Other);
+    assert_eq!(path_attribute("#[route(subpath = \"x\")]"), Other);
+    assert_eq!(
+        path_attribute("#[cfg_attr(feature = \"qemu\", path = \"x.rs\")]"),
+        Unread
+    );
+    assert_eq!(path_attribute("#[path = r\"x.rs\"]"), Unread);
+    assert_eq!(path_attribute("#[path=\"x.rs\"]"), Unread);
+    assert_eq!(path_attribute("#[path = \"a\\\"b.rs\"]"), Unread);
+    assert_eq!(
+        path_attribute("#[cfg_attr(\n    x,\n    path = \"x.rs\"\n)]"),
+        Unread
+    );
+}
+
+#[test]
+fn a_module_declared_inside_a_block_of_a_booting_test_is_an_error_at_its_line() {
+    let crates = crates_holding(&[
+        (
+            "x/tests/qemu.rs",
+            &format!("{BOOTING}mod tests {{\n    mod inner;\n}}\n"),
+        ),
+        ("x/tests/tests/inner.rs", "target: vm\n"),
+    ]);
+    let why = booting_configurations(crates.path()).expect_err("a module not followed");
+    assert_eq!(
+        why,
+        format!(
+            "{}:3: `mod inner;` is declared inside a block, whose module files the check does not follow",
+            crates.path().join("x/tests/qemu.rs").display()
+        )
+    );
+}
+
+#[test]
+fn a_module_item_is_told_from_other_lines() {
+    use ModuleItem::{Declared, Inline, Unread};
+    assert_eq!(module_item("mod a;"), Some(Declared("a")));
+    assert_eq!(module_item("pub mod a_1;"), Some(Declared("a_1")));
+    assert_eq!(module_item("pub(crate) mod a;"), Some(Declared("a")));
+    assert_eq!(module_item("pub(in crate::b) mod a;"), Some(Declared("a")));
+    assert_eq!(module_item("    mod a;"), Some(Declared("a")));
+    assert_eq!(module_item("mod a; // A comment."), Some(Declared("a")));
+    assert_eq!(module_item("mod r#type;"), Some(Declared("type")));
+    assert_eq!(module_item("pub(crate)mod a;"), Some(Declared("a")));
+    assert_eq!(module_item("pub  mod\ta;"), Some(Declared("a")));
+    assert_eq!(module_item("mod tests {"), Some(Inline));
+    assert_eq!(module_item("pub mod a {}"), Some(Inline));
+    assert_eq!(module_item("mod a {} // Empty."), Some(Inline));
+    assert_eq!(module_item("mod ;"), Some(Unread));
+    assert_eq!(module_item("mod a::b;"), Some(Unread));
+    assert_eq!(module_item("mod a /* A comment. */;"), Some(Unread));
+    // Another item, a comment, and words that only begin alike.
+    assert_eq!(module_item("pub fn mod_a();"), None);
+    assert_eq!(module_item("public mod a;"), None);
+
+    assert_eq!(module_item("// mod a;"), None);
+    assert_eq!(module_item("module a;"), None);
+    assert_eq!(module_item("pub(crate) fn mod_a();"), None);
 }
 
 /// What a machine is, as its files say it: whether it provides a network
