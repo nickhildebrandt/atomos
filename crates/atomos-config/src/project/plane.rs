@@ -34,16 +34,16 @@
 //! **Where it runs best** is one placement model ([`best`]), from facts
 //! the configuration has, in this order: a machine the internet does not
 //! reach and that serves no network to others -- a plane on the perimeter
-//! is where an attack arrives first (Q-345's precedent, read without kinds
-//! of machine, D-20261223-0828); one with no desktop session, as the people
-//! working at it are no place for the project's management (Q-622); one
-//! with a redundant pool, which repairs what it reads; one that never
-//! sleeps. Its cores, its memory and whether it stands where only its
-//! administrators reach it are not facts of the files before the machine
-//! is installed (M17.3 attests them), so the model reads none of them;
-//! the floor the installer holds the machine to is the requirements'
-//! (`crate::requirements`). Ties go to the machine the project lists
-//! first.
+//! is where an attack arrives first (the perimeter known by facts, never
+//! by kinds of machine: D-20261223-0828); one with no desktop session, as
+//! the people working at it are no place for the project's management
+//! (Q-622); one with a redundant pool, which repairs what it reads; one
+//! that never sleeps. Its cores, its memory and whether it stands where
+//! only its administrators reach it are not facts of the files before the
+//! machine is installed (M17.3 attests them), so the model reads none of
+//! them; the floor the installer holds the machine to is the
+//! requirements' (`crate::requirements`). Ties go to the machine the
+//! project lists first.
 
 use std::fmt;
 

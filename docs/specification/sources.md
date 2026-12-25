@@ -178,7 +178,7 @@ entered by the block that adds it.
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | - | in force | owed: DESKTOP |
 | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70 |
-| [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | in force | owed: DESKTOP |
+| [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended 2026-12-25 | in force | owed: DESKTOP |
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-25 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
@@ -580,7 +580,7 @@ entered by the block that adds it.
 | Q-342 | amended by Q-450 | superseded by Q-487 | owed: IDENTITY, CONFIG |
 | Q-343 | amended by Q-505 | in force | REQ-BOOT-2, REQ-UPDATE-84, REQ-VAULT-86; owed: INSTALL |
 | Q-344 | amended 2026-12-20 | in force | owed: IMAGE, MODULE, CLUSTER |
-| Q-345 | amended by Q-485 | in force | REQ-PLANE-13; owed: IDENTITY |
+| Q-345 | amended 2026-12-25 | in force | owed: IDENTITY |
 | Q-346 | amended 2026-12-20 | in force | owed: IDENTITY, DEP, CRYPTO |
 | Q-347 | amended 2026-12-20 | in force | owed: IDENTITY, DATABASE, CLUSTER |
 | Q-348 | amended by Q-487 | in force | owed: NET, IDENTITY |
