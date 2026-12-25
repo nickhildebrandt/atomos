@@ -87,6 +87,10 @@
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
+//! And programs of a few instructions, written as bytes, that make one
+//! system call no library of atomos's makes and end with its answer, or
+//! make it through another architecture's ABI: [`machine_code`], what a
+//! seccomp filter's breakers run.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -116,6 +120,7 @@ pub mod kernel_module;
 pub mod linked;
 pub mod listening;
 pub mod logind;
+pub mod machine_code;
 pub mod measured;
 pub mod network_namespace;
 pub mod oracle;

@@ -6,15 +6,16 @@
 //! program. §3's ban is about atomos's own build process needing a program on
 //! the operator's machine; installing a package means running `dpkg` and the
 //! maintainer scripts the packages carry, and there is no version of that
-//! which does not. [§15.5] grants it under four conditions, and this module is
-//! where all four are kept:
+//! which does not. [§15.5] grants it under five conditions, and this module is
+//! where all five are kept, the sandbox keeping the last two with it:
 //!
 //! | | |
 //! | --- | --- |
 //! | **Where** | In the [build sandbox](../../../docs/build/sandbox.md), never in the builder's own process |
 //! | **Which binary** | `/usr/bin/dpkg` from the image being built, by absolute path, never from a `PATH` |
-//! | **Network** | None: every package is fetched by the build, held to the verified index's hash, and handed over |
-//! | **Environment** | Fixed here: non-interactive, no prompts, one locale |
+//! | **Network** | None but the sandbox's own loopback: every package is fetched by the build, held to the verified index's hash, and handed over |
+//! | **Environment** | Fixed here: non-interactive, no prompts; and by the sandbox for every program action: `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8` |
+//! | **Confinement** | The sandbox's for every program action (roadmap M15.93, `atomos_confinement::program`): `no_new_privs`, limits of data, a file's size and processes, a Landlock domain over the tree that makes no device, the seccomp deny filter; what a program leaves running ends with it |
 //!
 //! The module keeps its name for the plans and records that say it; apt
 //! itself runs on no path ([decision 0055], Q-375).
