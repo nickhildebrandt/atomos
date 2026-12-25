@@ -21,7 +21,9 @@
 //! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
 //! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209).
+//! unsaved work holding the session's end (decision 0209). And a person's
+//! earlier versions of their files, read from their home's snapshots and
+//! restored in Files (roadmap M22.23).
 
 use std::path::Path;
 use std::time::Duration;
@@ -752,4 +754,28 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             spread(&quiet)
         );
     }
+}
+
+#[test]
+fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files() {
+    // Roadmap M22.23 (the owner, 2026-12-18): ada's home a dataset of the
+    // machine's pool, snapshotted by the backup's names; Files, in its
+    // app's unit, lists her file's version from the snapshot directory and
+    // restores it beside the file by the keys a person presses; she reads
+    // her snapshots herself, the first look's time said; and the breakers
+    // of the boundaries -- a snapshot is read-only, a file she could not
+    // read then she cannot read in it now, another account reads nothing of
+    // it, and a snapshot open while it is thinned stays until it is closed.
+    use acceptance::desktop::the_session_s_apps_run;
+    use acceptance::versions::{
+        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files,
+    };
+
+    let at = workspace();
+    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    the_session_s_apps_run(&machine, port, &key);
+    earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
 }

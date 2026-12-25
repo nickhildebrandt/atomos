@@ -174,7 +174,7 @@ fn all_write(test: fn(), runs: usize) {
 
 /// Runs the main context until no operation runs.
 #[track_caller]
-fn ended() {
+pub(crate) fn ended() {
     let operations = operations();
     until("the operations end", || !operations.holds());
 }
@@ -222,7 +222,7 @@ fn pasted(window: &Window, chosen_names: &[&str], cut: bool, destination: &Path,
 
 /// Undoes what was done last, and waits until it is undone.
 #[track_caller]
-fn undone(window: &Window) {
+pub(crate) fn undone(window: &Window) {
     assert!(enabled(window, "win.undo"));
     act(window, "win.undo", None);
     ended();
@@ -247,7 +247,7 @@ fn asked(window: &Window) -> adw::AlertDialog {
 /// Answers the question `window` asks with the response `id`, and waits
 /// until it is gone.
 #[track_caller]
-fn answered(window: &Window, id: &str) {
+pub(crate) fn answered(window: &Window, id: &str) {
     let shown = asked(window);
     let label = shown.response_label(id);
     descendants(shown.upcast_ref())
