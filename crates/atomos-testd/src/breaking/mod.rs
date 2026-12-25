@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Every claim shown able to fail (Q-230,
-//! [breakers](../../../docs/planning/breakers.md)): once each claim is
+//! [breakers](../../../../docs/planning/breakers.md)): once each claim is
 //! answered, a test image booted with `atomos.break` breaks each that held,
 //! asks it again -- it must fail -- mends it, and asks a third time -- it must
 //! hold again. A claim that holds whatever the machine does proves nothing.
@@ -39,6 +39,8 @@ use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
 use crate::systemd;
+
+mod network;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
 pub(crate) const BREAKERS: &str = "/usr/lib/atomos/breakers";
@@ -209,6 +211,8 @@ enum Undo {
     /// Units held stopped, released and started again -- after the script
     /// that mends the rest, where there is one.
     Release { held: Held, mends: Option<String> },
+    /// Commands that mend it, each its program and arguments, run in turn.
+    Commands(Vec<Vec<String>>),
 }
 
 impl Undo {
@@ -288,6 +292,7 @@ impl Undo {
                     Err(why.join("; "))
                 }
             }
+            Self::Commands(commands) => commands.iter().try_for_each(|argv| commanded(argv)),
         }
     }
 }
@@ -394,10 +399,17 @@ enum ByItsKind {
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
     Scripted { breaks: String, mends: String },
+    /// What the machine holds changed by commands, and changed back by
+    /// others, each a program and its arguments: the kinds of the machine's
+    /// sockets.
+    Commanded {
+        breaks: Vec<Vec<String>>,
+        mends: Vec<Vec<String>>,
+    },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
-/// [the specification](../../../docs/boot/testd.md#how-each-claim-is-broken)
+/// [the specification](../../../../docs/boot/testd.md#how-each-claim-is-broken)
 /// -- or why it says nothing.
 fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     Ok(match (kind, fields) {
@@ -441,6 +453,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             PathBuf::from(crate::written::RECORD),
             b"/etc/atomos-broken\n",
         ),
+        ("listeners-declared", _) => undeclared_listener(fields)?,
+        ("sockets-attributed", _) => unowned_socket(fields)?,
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
@@ -451,7 +465,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             | "clocked" | "leased" | "exposed" | "exposed-not" | "encrypted"
             | "answers-not-for" | "latency"),
             _,
-        ) => return network_s(kind, fields),
+        ) => return network::by_kind(kind, fields),
         // An echo, broken as a port is, by the prober's word for it (Q-255):
         // dropped on its way in where it is answered, and let in ahead of
         // atomos's rules, for the kernel to answer, where it is not.
@@ -461,7 +475,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             } else {
                 "port-closed"
             };
-            return network_s(open, &[network, "icmp", network]);
+            return network::by_kind(open, &[network, "icmp", network]);
         }
         (kind, _) => {
             return Err(format!(
@@ -537,7 +551,109 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+        ByItsKind::Commanded { breaks, mends } => {
+            match breaks.iter().try_for_each(|argv| commanded(argv)) {
+                Ok(()) => Ok(Undo::Commands(mends)),
+                // Mended all the same, as far as the breaker went.
+                Err(why) => {
+                    let mended = Undo::Commands(mends).apply(held::MACHINE).map_or_else(
+                        |why| format!("and mending what it did: {why}"),
+                        |()| "what it did is mended".to_owned(),
+                    );
+                    Err(format!("{why}; {mended}"))
+                }
+            }
+        }
     }
+}
+
+/// Run `argv` -- a program and its arguments, no shell -- as root, as the
+/// daemon is.
+fn commanded(argv: &[String]) -> Result<(), String> {
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    match answer::output_within(&argv, PATIENCE.mending) {
+        Ok(ran) if ran.worked => Ok(()),
+        Ok(ran) => Err(format!("{} failed: {}", argv.join(" "), ran.said.trim())),
+        Err(why) => Err(format!("{} could not be run: {why}", argv.join(" "))),
+    }
+}
+
+/// The unit a breaker of the machine's sockets runs what it makes in:
+/// outside the test's slice, which is no unit of the image's either.
+const BROKEN_UNIT: &str = "atomos-broken-sockets";
+
+/// A TCP listener at the wildcard on a port no network of the claim's
+/// declares -- the first from 9 up --, the daemon's own `listen` run as a
+/// service of the system's slice, which no rule counts as the harness's:
+/// what `listeners-declared` refuses. Stopped to mend it.
+fn undeclared_listener(fields: &[&str]) -> Result<ByItsKind, String> {
+    let declared = crate::sockets::networks(fields)?;
+    let port = (9..=u16::MAX)
+        .find(|port| !declared.values().any(|ports| ports.contains(port)))
+        .ok_or("every port is declared")?;
+    let unit = format!("--unit={BROKEN_UNIT}");
+    let listened = format!("tcp/{port}");
+    Ok(ByItsKind::Commanded {
+        breaks: vec![owned(&[
+            "systemd-run",
+            "--quiet",
+            "--collect",
+            &unit,
+            "/usr/lib/atomos/atomos-testd",
+            "listen",
+            "0.0.0.0",
+            &listened,
+        ])],
+        mends: vec![owned(&[
+            "systemctl",
+            "stop",
+            &format!("{BROKEN_UNIT}.service"),
+        ])],
+    })
+}
+
+/// A socket the kernel holds for an interface and no process holds, made
+/// in a control group that is gone: a VXLAN device brought up by a service
+/// that then ended (`systemd-run --wait`), whose UDP socket the kernel
+/// keeps -- what `sockets-attributed` names no owner of. Its port is the
+/// first from 4799 up that no tunnel of the claim's is at: a tunnel's port
+/// would count the VXLAN's socket as that interface's, and the claim would
+/// hold while broken. The device taken away to mend it.
+fn unowned_socket(fields: &[&str]) -> Result<ByItsKind, String> {
+    let tunnels = crate::sockets::tunnels(fields)?;
+    let port = (4799..=u16::MAX)
+        .find(|port| !tunnels.contains_key(port))
+        .ok_or("every port from 4799 up is a tunnel's")?;
+    let unit = format!("--unit={BROKEN_UNIT}");
+    let dstport = port.to_string();
+    Ok(ByItsKind::Commanded {
+        breaks: vec![owned(&[
+            "systemd-run",
+            "--quiet",
+            "--collect",
+            "--wait",
+            &unit,
+            "ip",
+            "link",
+            "add",
+            "atomos-broken",
+            "up",
+            "type",
+            "vxlan",
+            "id",
+            "4242",
+            "dstport",
+            &dstport,
+            "local",
+            "127.0.0.1",
+        ])],
+        mends: vec![owned(&["ip", "link", "del", "atomos-broken"])],
+    })
+}
+
+/// A command's words, owned.
+fn owned(argv: &[&str]) -> Vec<String> {
+    argv.iter().map(|word| (*word).to_owned()).collect()
 }
 
 /// The key of `q` on a US keyboard, and of `a` on a French one, made `@`:
@@ -565,254 +681,6 @@ fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
 /// A path as a shell takes it, whatever it holds.
 fn quoted(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
-}
-
-/// atomos's own table of the ruleset saved while a breaker lets something
-/// in ahead of it -- never the whole ruleset, which holds the tables other
-/// programs load, a cluster member's k3s's of iptables-nft among them, that
-/// nft lists in words it cannot load again (the QEMU test of a cluster,
-/// 2026-12-21). As the configuration's breakers save it.
-const SAVE_RULESET: &str = "nft list table inet atomos > /run/atomos-broken.nft";
-
-/// atomos's own table put back as [`SAVE_RULESET`] kept it, in one
-/// transaction, and no other table touched.
-const PUT_BACK_RULESET: &str = "{ echo 'add table inet atomos'; echo 'delete table inet atomos'; \
-                                cat /run/atomos-broken.nft; } | nft -f -";
-
-/// Where a breaker keeps whether the machine forwarded before it was told to.
-const SAVED_FORWARDING: &str = "/run/atomos-broken-forwarding";
-
-/// The port a breaker answers on where a closed one is asked: one no service
-/// of atomos's has.
-const ANSWERING: u16 = 47_391;
-
-/// The table of a breaker's own, beside atomos's: what it drops there is
-/// dropped whatever atomos's own chains say, and taking the table away puts
-/// everything back.
-const OWN_TABLE: &str = "inet atomos_broken";
-
-/// A breaker's own table at a device, where what leaves it is dropped after
-/// every other hook: the last a packet socket's frame passes.
-const ANSWERS_TABLE: &str = "netdev atomos_broken";
-
-/// DHCP's server port, as a claim writes it: on the network it serves, the
-/// prober asks it as a client does, never by a scan.
-const DHCP_SERVER: &str = "udp/67";
-
-/// A network's name, which is its device's: a word of the characters a
-/// device's name has.
-fn named(network: &str) -> Result<String, String> {
-    if network.is_empty()
-        || !network
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-    {
-        return Err(format!("{network:?} is no network's name"));
-    }
-    Ok(network.to_owned())
-}
-
-/// A network's device, as nft takes it: in quotes.
-fn device(network: &str) -> Result<String, String> {
-    named(network).map(|name| format!("'\"{name}\"'"))
-}
-
-/// A port, as nft matches it: `tcp dport 22`.
-fn port(port: &str) -> Result<String, String> {
-    // The prober's word for an echo, which is no port (Q-255).
-    if port == "icmp" {
-        return Ok("icmp type echo-request".to_owned());
-    }
-    match port.split_once('/') {
-        Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
-            Ok(format!("{protocol} dport {number}"))
-        }
-        _ => Err(format!("{port:?} is no port")),
-    }
-}
-
-/// A port that is to be closed, answered after all, whatever else listens
-/// there: what arrives from the network at it turned to one of the
-/// breaker's own, let in, and answered -- a service that holds the port and
-/// answers nobody from there would leave it closed.
-fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
-    let device = device(network)?;
-    let matched = port(asked)?;
-    // An echo, which the kernel answers itself once the ruleset lets it in.
-    if asked == "icmp" {
-        return Ok(ByItsKind::Scripted {
-            breaks: format!(
-                "{SAVE_RULESET} && nft insert rule inet atomos input \
-                 iifname {device} {matched} accept"
-            ),
-            mends: PUT_BACK_RULESET.to_owned(),
-        });
-    }
-    let protocol = asked
-        .split_once('/')
-        .map_or("tcp", |(protocol, _)| protocol);
-    Ok(ByItsKind::Scripted {
-        breaks: format!(
-            "{SAVE_RULESET} && nft add table {OWN_TABLE} && nft add \
-             chain {OWN_TABLE} prerouting '{{ type nat hook prerouting priority -100; }}' \
-             && nft add rule {OWN_TABLE} prerouting iifname {device} {matched} redirect \
-             to :{ANSWERING} && nft insert rule inet atomos input iifname {device} \
-             {protocol} dport {ANSWERING} accept && systemd-run --quiet \
-             --unit=atomos-broken-listen /usr/lib/atomos/atomos-testd listen 0.0.0.0 \
-             {protocol}/{ANSWERING}"
-        ),
-        mends: format!(
-            "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft add \
-             table {OWN_TABLE} && nft delete table {OWN_TABLE} && {PUT_BACK_RULESET}"
-        ),
-    })
-}
-
-/// Kea's answers on `network` dropped as they leave the network's device,
-/// from 67, at nftables' `egress` hook in a table of the breaker's own. Kea
-/// hears a client on a packet socket, which a frame reaches before `tc` and
-/// nftables' ingress and input do (measurement 0095): what it is asked
-/// cannot be dropped on its way in, and what it answers leaves by the
-/// device's egress.
-fn answers_dropped(network: &str) -> Result<ByItsKind, String> {
-    let name = named(network)?;
-    Ok(ByItsKind::Scripted {
-        breaks: format!(
-            "nft add table {ANSWERS_TABLE} && nft add chain {ANSWERS_TABLE} egress '{{ type \
-             filter hook egress device \"{name}\" priority 0; }}' && nft add rule \
-             {ANSWERS_TABLE} egress udp sport 67 drop"
-        ),
-        mends: format!("nft delete table {ANSWERS_TABLE}"),
-    })
-}
-
-/// How the prober's kinds are broken, from the claim's own fields: a port
-/// or a route dropped in a table of the breaker's own -- or, where a TLS
-/// handshake or a page is asked for, refused with a reset, which the client
-/// hears at once where a drop leaves it waiting out its patience; one atomos
-/// refuses let in ahead of atomos's rules, and the ruleset as it was put
-/// back; an address answered for by a proxy entry.
-fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    let ended = |hook: &str, matched: String, verdict: &str| ByItsKind::Scripted {
-        breaks: format!(
-            "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
-             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} {verdict}"
-        ),
-        mends: format!("nft delete table {OWN_TABLE}"),
-    };
-    let dropped = |hook: &str, matched: String| ended(hook, matched, "drop");
-    let refused = |network: &str, port: u16| {
-        Ok::<_, String>(ended(
-            "input",
-            format!("iifname {} tcp dport {port}", device(network)?),
-            "reject with tcp reset",
-        ))
-    };
-    Ok(match (kind, fields) {
-        // DHCP on the network it serves, which the prober asks as a client
-        // asks: Kea hears that client on a packet socket, before any rule
-        // on the way in does (measurement 0095), so its answers are dropped
-        // on their way out, as an address is.
-        ("port-open", [network, DHCP_SERVER, on]) if network == on => answers_dropped(network)?,
-        // Dropped as it arrives, before anything decides where it goes: a
-        // port the machine answers on itself. And a connection timed,
-        // dropped the same: none is made in time.
-        ("port-open", [network, asked, _]) | ("latency", [network, _, asked, _]) => dropped(
-            "prerouting",
-            format!("iifname {} {}", device(network)?, port(asked)?),
-        ),
-        // A port that is to be closed, or to speak TLS, answered in the
-        // clear by the breaker's own.
-        ("port-closed", [network, asked, _]) | ("encrypted", [network, _, asked]) => {
-            answered_after_all(network, asked)?
-        }
-        // What answers: one port more than the test names, answered by the
-        // breaker's own -- or, turned round, the first it names.
-        ("exposed", [network, _, _]) => answered_after_all(network, &format!("tcp/{ANSWERING}"))?,
-        ("exposed-not", [network, _, ports]) => {
-            let first = ports.split(',').next().filter(|port| *port != "-");
-            answered_after_all(network, first.ok_or("no port is named")?)?
-        }
-        ("routes" | "forwards-port", [from, to, ..]) => dropped(
-            "forward",
-            format!("iifname {} oifname {}", device(from)?, device(to)?),
-        ),
-        // A page and a certificate: what asks for them refused on its way
-        // in, at the port each answers on -- where nothing gets through,
-        // nothing is answered. A node of a page's answer is asked of the
-        // page.
-        ("http" | "http-node", [network, _, url, ..]) => {
-            let port = crate::page::Page::of(url)
-                .map(|page| page.port)
-                .ok_or_else(|| format!("{url:?} is no page"))?;
-            refused(network, port)?
-        }
-        ("tls", [network, _, _, at] | [network, _, _, at, _])
-        | ("tls-audited", [network, _, _, _, at, _]) => {
-            let at = at
-                .parse::<u16>()
-                .map_err(|_| format!("{at:?} is no port"))?;
-            refused(network, at)?
-        }
-        // A clock and an address: what asks for them dropped on its way
-        // in, at the port each answers on.
-        ("clocked", [network, _]) => dropped(
-            "input",
-            format!("iifname {} udp dport 123", device(network)?),
-        ),
-        // An address: what the server answers dropped as it leaves.
-        ("leased", [network, _]) => answers_dropped(network)?,
-        ("echoed", [from, to]) => dropped(
-            "forward",
-            format!(
-                "iifname {} oifname {} icmp type echo-request",
-                device(from)?,
-                device(to)?
-            ),
-        ),
-        ("not-echoed", [from, to]) => ByItsKind::Scripted {
-            breaks: format!(
-                "{SAVE_RULESET} && nft insert rule inet atomos forward \
-                 iifname {} oifname {} icmp type echo-request accept",
-                device(from)?,
-                device(to)?
-            ),
-            mends: PUT_BACK_RULESET.to_owned(),
-        },
-        // Let through -- and forwarded at all, on a machine that forwards
-        // nothing, where a rule alone lets nothing cross: a machine on two
-        // networks of other people's.
-        ("no-route", [from, to, ..]) => ByItsKind::Scripted {
-            breaks: format!(
-                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
-                 inet atomos forward iifname {} oifname {} accept",
-                device(from)?,
-                device(to)?
-            ),
-            mends: format!(
-                "{PUT_BACK_RULESET} && sysctl -q -w \
-                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
-            ),
-        },
-        ("answers-not-for", [network, address]) => {
-            let address: std::net::Ipv4Addr = address
-                .parse()
-                .map_err(|_| format!("{address:?} is no address"))?;
-            // The kernel answers a proxy entry only for an address whose
-            // way is through another device than the question came in on.
-            let network = named(network)?;
-            ByItsKind::Scripted {
-                breaks: format!(
-                    "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev {network}"
-                ),
-                mends: format!(
-                    "ip neigh del proxy {address} dev {network} && ip route del {address}/32 dev lo"
-                ),
-            }
-        }
-        (kind, _) => return Err(format!("a {kind} claim of {} field(s)", fields.len())),
-    })
 }
 
 /// The id nobody has.
@@ -1168,6 +1036,7 @@ pub(crate) fn run_over(
          breaker"
     );
     crate::evidence::said("the breaking run");
+    crate::sockets::said("the breaking run", claims);
     wrong == 0
 }
 
@@ -1181,7 +1050,7 @@ mod tests {
 
     use super::{
         BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, broken, by_its_kind,
-        declared, keymap_broken, run_over,
+        declared, keymap_broken, owned, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
@@ -2376,7 +2245,7 @@ mod tests {
     }
 
     /// The specification, which says which kinds are broken as they are.
-    const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");
+    const SPECIFIED: &str = include_str!("../../../../docs/boot/testd.md");
 
     /// The words in backticks.
     fn quoted(text: &str) -> Vec<&str> {
@@ -2474,195 +2343,6 @@ mod tests {
                     "no breaker for a {kind} claim: its module says how to break it, or why it \
                      cannot"
                 ))
-            );
-        }
-    }
-
-    #[test]
-    fn what_the_prober_asks_is_broken_from_the_claim_s_own_fields_and_mended() {
-        let planned = |kind: &str, fields: &[&str]| match by_its_kind(kind, fields) {
-            Ok(ByItsKind::Scripted { breaks, mends }) => (breaks, mends),
-            other => panic!("{kind}: {other:?}"),
-        };
-        let (breaks, mends) = planned("port-open", &["private", "tcp/22", "private"]);
-        assert!(
-            breaks.ends_with(
-                "nft add rule inet atomos_broken prerouting iifname '\"private\"' tcp dport 22 \
-                 drop"
-            ),
-            "{breaks}"
-        );
-        assert_eq!(mends, "nft delete table inet atomos_broken");
-        let (breaks, mends) = planned("port-closed", &["uplink", "udp/123", "private"]);
-        assert!(
-            breaks.contains(
-                "nft add rule inet atomos_broken prerouting iifname '\"uplink\"' udp dport 123 \
-                 redirect to :47391"
-            ) && breaks.contains(
-                "nft insert rule inet atomos input iifname '\"uplink\"' udp dport 47391 accept"
-            ) && breaks.ends_with("atomos-testd listen 0.0.0.0 udp/47391"),
-            "{breaks}"
-        );
-        assert!(
-            mends.ends_with(
-                "nft add table inet atomos_broken && nft delete table inet atomos_broken && { \
-                 echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \
-                 /run/atomos-broken.nft; } | nft -f -"
-            ),
-            "{mends}"
-        );
-        let (breaks, mends) = planned("no-route", &["guests", "private"]);
-        assert!(
-            breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
-            "{breaks}"
-        );
-        // Forwarded at all for the moment, and as it was again.
-        assert!(
-            breaks.starts_with(
-                "sysctl -n net.ipv4.ip_forward > /run/atomos-broken-forwarding && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && "
-            ),
-            "{breaks}"
-        );
-        assert!(
-            mends.ends_with(
-                "sysctl -q -w net.ipv4.ip_forward=\"$(cat /run/atomos-broken-forwarding)\" && rm \
-                 /run/atomos-broken-forwarding"
-            ),
-            "{mends}"
-        );
-        let (breaks, _) = planned(
-            "http",
-            &[
-                "office",
-                "office",
-                "https://wiki.example.org/health",
-                "200",
-                "10",
-            ],
-        );
-        assert!(
-            breaks.ends_with("iifname '\"office\"' tcp dport 443 reject with tcp reset"),
-            "{breaks}"
-        );
-        let (breaks, mends) = planned("echoed", &["office", "uplink"]);
-        assert!(
-            breaks
-                .ends_with("iifname '\"office\"' oifname '\"uplink\"' icmp type echo-request drop"),
-            "{breaks}"
-        );
-        assert_eq!(mends, "nft delete table inet atomos_broken");
-        let (breaks, _) = planned("not-echoed", &["voice", "uplink"]);
-        assert!(
-            breaks.ends_with(
-                "iifname '\"voice\"' oifname '\"uplink\"' icmp type echo-request accept"
-            ),
-            "{breaks}"
-        );
-        let (breaks, mends) = planned("answers-not-for", &["office", "192.0.2.9"]);
-        assert_eq!(
-            breaks,
-            "ip route add 192.0.2.9/32 dev lo && ip neigh add proxy 192.0.2.9 dev office"
-        );
-        assert_eq!(
-            mends,
-            "ip neigh del proxy 192.0.2.9 dev office && ip route del 192.0.2.9/32 dev lo"
-        );
-        // Nothing that would reach a shell as more than a name, a port or an
-        // address.
-        for (kind, fields) in [
-            ("port-open", &["a b", "tcp/22", "a"][..]),
-            ("port-open", &["private", "tcp/22; reboot", "private"][..]),
-            ("answers-not-for", &["office", "192.0.2.9; reboot"][..]),
-        ] {
-            assert!(by_its_kind(kind, fields).is_err(), "{kind} {fields:?}");
-        }
-    }
-
-    #[test]
-    fn what_an_operator_s_test_asks_from_outside_is_broken_at_its_port() {
-        let planned = |kind: &str, fields: &[&str]| match by_its_kind(kind, fields) {
-            Ok(ByItsKind::Scripted { breaks, mends }) => (breaks, mends),
-            other => panic!("{kind}: {other:?}"),
-        };
-        for (kind, fields, matched) in [
-            (
-                "tls",
-                &["office", "office", "wiki.example", "8443"][..],
-                "tcp dport 8443 reject with tcp reset",
-            ),
-            (
-                "tls-audited",
-                &[
-                    "office",
-                    "vault.example",
-                    "office",
-                    "internal",
-                    "4460",
-                    "nts",
-                ][..],
-                "tcp dport 4460 reject with tcp reset",
-            ),
-            ("clocked", &["office", "office"][..], "udp dport 123 drop"),
-        ] {
-            let (breaks, _) = planned(kind, fields);
-            assert!(
-                breaks.ends_with(&format!("iifname '\"office\"' {matched}")),
-                "{kind}: {breaks}"
-            );
-        }
-        // An address, by the server's answers at the device they leave by:
-        // Kea hears its clients before any rule does (measurement 0095).
-        assert_eq!(
-            planned("leased", &["office", "192.168.10.0/24"]),
-            (
-                "nft add table netdev atomos_broken && nft add chain netdev atomos_broken egress \
-                 '{ type filter hook egress device \"office\" priority 0; }' && nft add rule \
-                 netdev atomos_broken egress udp sport 67 drop"
-                    .to_owned(),
-                "nft delete table netdev atomos_broken".to_owned()
-            )
-        );
-        assert!(by_its_kind("leased", &["a b", "any"]).is_err());
-        // DHCP on the network it serves, as the prober asks it -- a client
-        // of the network's own -- broken where Kea's answers leave: a drop
-        // on the way in is one its packet socket never sees, and the claim
-        // held while broken (stage 3 at 4ddb22d9). From another network it
-        // is a port as any other.
-        assert_eq!(
-            planned("port-open", &["office", "udp/67", "office"]),
-            planned("leased", &["office", "any"])
-        );
-        let (breaks, _) = planned("port-open", &["guests", "udp/67", "office"]);
-        assert!(
-            breaks.ends_with("prerouting iifname '\"guests\"' udp dport 67 drop"),
-            "{breaks}"
-        );
-        assert!(by_its_kind("port-open", &["a b", "udp/67", "a b"]).is_err());
-        // What answers: an answer where none is to be, and one in the clear.
-        for (kind, fields, answered) in [
-            (
-                "exposed",
-                &["office", "office", "tcp/443"][..],
-                "tcp dport 47391",
-            ),
-            (
-                "exposed-not",
-                &["office", "office", "tcp/23,udp/69"][..],
-                "tcp dport 23",
-            ),
-            (
-                "encrypted",
-                &["office", "office", "tcp/8443"][..],
-                "tcp dport 8443",
-            ),
-        ] {
-            let (breaks, _) = planned(kind, fields);
-            assert!(
-                breaks.contains(&format!(
-                    "prerouting iifname '\"office\"' {answered} redirect"
-                )),
-                "{kind}: {breaks}"
             );
         }
     }
@@ -2847,6 +2527,136 @@ mod tests {
             "{scripted:?}"
         );
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    // Requirement: the unowned socket a breaker of `sockets-attributed`
+    // makes is at a port no tunnel of the claim's is at, so that the rule
+    // of a tunnel's port never counts it as that interface's and the claim
+    // fails as it must (roadmap M3.170; the review's finding 4).
+    // Technique: boundary (no tunnel; a tunnel at 4799; tunnels at 4799 and
+    // 4800; fields that are no pairs). Oracle: the device's `dstport`.
+    #[test]
+    fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
+        let port = |fields: &[&str]| match by_its_kind("sockets-attributed", fields) {
+            Ok(ByItsKind::Commanded { breaks, .. }) => {
+                let at = breaks[0]
+                    .iter()
+                    .position(|word| word == "dstport")
+                    .expect("a port");
+                breaks[0][at + 1].clone()
+            }
+            _ => panic!("an unowned socket's plan"),
+        };
+        assert_eq!(port(&[]), "4799");
+        assert_eq!(port(&["wireguard/vpn", "4799"]), "4800");
+        assert_eq!(
+            port(&[
+                "wireguard/vpn",
+                "4799",
+                "links/vx0",
+                "4800",
+                "wireguard/site",
+                "51820"
+            ]),
+            "4801"
+        );
+        assert!(by_its_kind("sockets-attributed", &["wireguard/vpn"]).is_err());
+    }
+
+    // Requirement: the claims of the machine's sockets are broken by the
+    // daemon's own commands, each a program and its words, no shell, and
+    // mended as far as a breaker went where one fails (Q-230; roadmap
+    // M3.170). Technique: partition (each kind's plan; a breaker that
+    // works, one that fails partway, one that cannot be run). Oracle: the
+    // commands' effects on a file of the test's own, and the plans' words.
+    #[test]
+    fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
+        let Ok(ByItsKind::Commanded { breaks, mends }) =
+            by_its_kind("listeners-declared", &["lan", "9,10,22", "dmz", "11"])
+        else {
+            panic!("a listener's plan");
+        };
+        assert_eq!(
+            breaks,
+            [owned(&[
+                "systemd-run",
+                "--quiet",
+                "--collect",
+                "--unit=atomos-broken-sockets",
+                "/usr/lib/atomos/atomos-testd",
+                "listen",
+                "0.0.0.0",
+                "tcp/12",
+            ])],
+            "the first port no network declares"
+        );
+        assert_eq!(
+            mends,
+            [owned(&[
+                "systemctl",
+                "stop",
+                "atomos-broken-sockets.service"
+            ])]
+        );
+        assert!(by_its_kind("listeners-declared", &["lan"]).is_err());
+        let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind("sockets-attributed", &[])
+        else {
+            panic!("an unowned socket's plan");
+        };
+        assert_eq!(breaks.len(), 1);
+        assert_eq!(
+            breaks[0][..5],
+            owned(&[
+                "systemd-run",
+                "--quiet",
+                "--collect",
+                "--wait",
+                "--unit=atomos-broken-sockets"
+            ])
+        );
+        assert!(breaks[0].ends_with(&owned(&[
+            "type",
+            "vxlan",
+            "id",
+            "4242",
+            "dstport",
+            "4799",
+            "local",
+            "127.0.0.1"
+        ])));
+        assert_eq!(mends, [owned(&["ip", "link", "del", "atomos-broken"])]);
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let mark = directory.path().join("broken");
+        let path = mark.to_str().expect("a path of text");
+        let undo = super::applied(ByItsKind::Commanded {
+            breaks: vec![owned(&["touch", path])],
+            mends: vec![owned(&["rm", path])],
+        })
+        .expect("broken");
+        assert!(mark.exists());
+        undo.apply(held::MACHINE).expect("mended");
+        assert!(!mark.exists());
+        let why = super::applied(ByItsKind::Commanded {
+            breaks: vec![owned(&["touch", path]), owned(&["false"])],
+            mends: vec![owned(&["rm", path])],
+        })
+        .expect_err("it fails partway");
+        assert!(
+            why.starts_with("false failed") && why.ends_with("; what it did is mended"),
+            "{why}"
+        );
+        assert!(!mark.exists());
+        let why = super::applied(ByItsKind::Commanded {
+            breaks: vec![owned(&["/nonexistent/breaker"])],
+            mends: vec![owned(&["false"])],
+        })
+        .expect_err("it cannot be run");
+        assert!(
+            why.starts_with("/nonexistent/breaker ")
+                && why.ends_with("; and mending what it did: false failed: "),
+            "{why}"
+        );
     }
 
     #[test]
