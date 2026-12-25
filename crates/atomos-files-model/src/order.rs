@@ -10,18 +10,21 @@
 //! turned; a sort by size or type puts folders first of itself, and that
 //! turns with the rest, as upstream's does.
 //!
-//! A name sorts as a person reads it, by the one order of file names of the
-//! atomos Desktop, `atomos-name-order` (GLib's filename collation key, and
-//! a name that starts with `.` or `#` after every other), which the Image
-//! Viewer's pictures of a folder are walked by too. Upstream sorts folders
-//! by size by the number of items each holds, which the model does not
-//! count: folders sort among themselves by name there.
+//! A name sorts as a person reads it, by the desktop's one order of names
+//! (decision 0205, 5.) with a name that starts with `.` or `#` after every
+//! other -- `atomos_matching::compare_file_names`, by which the Image
+//! Viewer walks the pictures of a folder too --, each name's key made
+//! once by the view ([`Sorted::name_key`], a text whose bytes order as
+//! the names do) and compared as bytes, not the names again at each
+//! comparison. Upstream sorts folders by size by the number of items each
+//! holds, which the model does not count: folders sort among themselves
+//! by name there.
 
 use std::cmp::Ordering;
 use std::fmt;
 use std::str::FromStr;
 
-use atomos_name_order::{NameKey, compare_names};
+use atomos_matching::compare_names;
 
 /// What a view is sorted by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -84,8 +87,11 @@ impl FromStr for SortKey {
 /// What a sort reads of an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Sorted<'a> {
-    /// The name as it is shown.
-    pub name: &'a str,
+    /// The key of the name as it is shown,
+    /// `atomos_matching::file_collation_key(name)`: made once for each
+    /// entry and kept, its bytes in the order of the names, the name
+    /// written at its end.
+    pub name_key: &'a str,
     /// Whether the entry is a folder, or a link to one.
     pub folder: bool,
     /// The size in bytes; 0 for a folder.
@@ -119,7 +125,7 @@ pub fn compare(
         SortKey::Type => by_type(a, b),
         SortKey::Modified => a.modified.cmp(&b.modified),
     }
-    .then_with(|| compare_names(a.name, b.name))
+    .then_with(|| a.name_key.cmp(b.name_key))
     .then_with(|| b.folder.cmp(&a.folder))
     .then_with(|| a.size.cmp(&b.size))
     .then_with(|| a.modified.cmp(&b.modified))
@@ -144,13 +150,17 @@ fn by_size(a: &Sorted<'_>, b: &Sorted<'_>) -> Ordering {
 }
 
 /// Folders before files, then a known type before an unknown one, then
-/// the types as names are read (`compare_by_type`).
+/// the types as names are read (`compare_by_type`); two types are weighed
+/// only where they differ, which most files of a folder's do not.
 fn by_type(a: &Sorted<'_>, b: &Sorted<'_>) -> Ordering {
     if a.folder || b.folder {
         return b.folder.cmp(&a.folder);
     }
-    a.kind
-        .is_empty()
-        .cmp(&b.kind.is_empty())
-        .then_with(|| NameKey::of(a.kind).cmp(&NameKey::of(b.kind)))
+    a.kind.is_empty().cmp(&b.kind.is_empty()).then_with(|| {
+        if a.kind == b.kind {
+            Ordering::Equal
+        } else {
+            compare_names(a.kind, b.kind)
+        }
+    })
 }
