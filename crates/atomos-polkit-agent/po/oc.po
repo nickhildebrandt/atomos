@@ -33,11 +33,13 @@ msgstr "Senhal"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Fracàs de l’autentificacion. Ensajatz tornamai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "L'autentificacion es pas disponibla : impossible de contactar lo servici d'autentificacion."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Aquesta responsa pòt pas èsser donada : es tròp longa o conten un saut de linha."
 
 msgid "Identity"
 msgstr "Identitat"
