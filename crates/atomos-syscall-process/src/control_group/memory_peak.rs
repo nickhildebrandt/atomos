@@ -59,6 +59,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-SYSCALL-6. Technique: property. Oracle:
         /// specification (any count the kernel writes is read as written).
         #[test]

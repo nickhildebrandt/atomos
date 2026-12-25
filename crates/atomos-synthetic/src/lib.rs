@@ -136,6 +136,8 @@ fn project_file(machines: &[Machine]) -> String {
          networks:\n  - name: lan\n    internet: outbound\n\
          proprietary: true\n\
          time:\n  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]\n\
+         retention:\n  security_evidence: 90d\n\
+         plane: services-000\n\
          machines:\n",
     );
     for machine in machines {
@@ -161,11 +163,11 @@ fn machine_file(machine: &Machine, shipped: usize) -> String {
     if commanded {
         let _ = write!(
             text,
-            "variables:\n  revision:\n    command: [/usr/bin/printf, \"%s\", \"{}\"]\n",
+            "variables:\n  - name: revision\n    command: [/usr/bin/printf, \"%s\", \"{}\"]\n",
             machine.index
         );
     }
-    let revision = if commanded { " {{ revision }}" } else { "" };
+    let revision = if commanded { " ${revision}" } else { "" };
     let _ = write!(
         text,
         "description: \"The {} {}{revision}\"\nnetworks:\n  - network: lan\n",
@@ -198,22 +200,13 @@ fn kind_keys(kind: &str) -> &'static str {
         "desk" => {
             "hardware: [intel_graphics, audio]\npackages: [firefox-esr]\n\
              target: installation\nkeyboard: us\nlocale: C.UTF-8\n\
-             journal: { keep: 90d }\nsleep: allowed\n"
-        }
-        "runner" => {
-            "target: vm\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\n\
              sleep: allowed\n"
         }
+        "runner" => "target: vm\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n",
         // It runs services, so it never sleeps, which follows and is not
         // written (Q-518).
-        "services" => {
-            "target: installation\nkeyboard: us\nlocale: C.UTF-8\n\
-             journal: { keep: 90d }\n"
-        }
-        _ => {
-            "target: installation\nkeyboard: us\nlocale: C.UTF-8\n\
-             journal: { keep: 90d }\nsleep: allowed\n"
-        }
+        "services" => "target: installation\nkeyboard: us\nlocale: C.UTF-8\n",
+        _ => "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n",
     }
 }
 
@@ -361,7 +354,7 @@ mod tests {
     fn the_tree_at_scale_one_is_the_golden_one() {
         assert_eq!(
             format!("{:016x}", fingerprint(&project(1))),
-            "8f3e5a34beb02af1"
+            "1858c3f06cdd3e1b"
         );
     }
 
@@ -437,10 +430,11 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property: a power law's points give back its exponent. Oracle:
         /// q = c s^k, whose logarithms lie on a line of slope k.
         #[test]
-        fn a_power_law_gives_back_its_exponent(k in -3.0_f64..3.0, c in 0.01_f64..1000.0) {
+        fn a_power_law_gives_back_its_exponent(k in atomos_testkit::floats::within(-3.0_f64..3.0), c in atomos_testkit::floats::within(0.01_f64..1000.0)) {
             let points: Vec<(f64, f64)> = [1.0, 2.0, 4.0, 8.0]
                 .iter()
                 .map(|&scale: &f64| (scale, c * scale.powf(k)))

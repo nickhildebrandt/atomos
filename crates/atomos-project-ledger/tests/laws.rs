@@ -14,9 +14,7 @@ use atomos_project_ledger::kind::Kind;
 use atomos_project_ledger::verify::State;
 use atomos_statement::{Digest, Field};
 use atomos_vault::administrator::rights::{Grants, Right};
-use proptest::prelude::{
-    ProptestConfig, Strategy, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
-};
+use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 use common::{Person, TODAY, admission, entry_on, founded, holding, owner, signed};
 
@@ -217,7 +215,7 @@ fn reference(ledger: &[Vec<u8>]) -> Vec<BTreeMap<Digest, Grants>> {
 proptest! {
     // 48 cases, fewer than the tier's: each signs and verifies a ledger of up
     // to sixteen entries with Ed25519 keys made for it, and folds it again.
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
     #[test]
     fn appending_never_changes_an_earlier_entry_s_verdict(steps in prop::collection::vec(step(), 0..16)) {

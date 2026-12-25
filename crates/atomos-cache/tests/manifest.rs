@@ -138,6 +138,7 @@ fn manifests() -> impl Strategy<Value = Manifest> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-BUILD-8. Technique: property. Oracle: invariant.
     #[test]
     fn a_manifest_is_read_back_as_it_was_written(manifest in manifests()) {
