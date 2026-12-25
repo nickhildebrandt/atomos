@@ -552,6 +552,8 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         ))
     );
     assert!(world.session.is_blanked() && world.session.screen().inner.is_blanked());
+    // Off, nothing it shows is judged (roadmap M7.75).
+    assert!(!world.session.frame_record().is_active());
     let answered = no_frame_while_off(&mut world, &window);
     // The key that wakes it reaches nobody, its release neither.
     world.tap(KEY_A);
@@ -564,6 +566,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
         )]
     );
     assert!(!world.session.is_blanked());
+    assert!(world.session.frame_record().is_active());
     let _frame = window.surface.frame(&world.handle(), ());
     window.surface.commit();
     world.until(

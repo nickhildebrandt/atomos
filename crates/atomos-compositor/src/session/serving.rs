@@ -9,7 +9,7 @@ use std::io;
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::security_context::ContextAccepted;
 use atomos_wayland::socket::ListeningSocketSource;
@@ -211,10 +211,7 @@ pub fn turn<S: Screen + 'static>(
             })
             .map_err(Error::from)?;
     }
-    let now = session.now_us()?;
-    let wait = session.deadline().map_or(longest, |deadline| {
-        Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
-    });
+    let wait = wait_of(session, session.now_us()?, longest);
     event_loop.dispatch(Some(wait), session)?;
     listen_on_sandboxes(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals
@@ -223,10 +220,27 @@ pub fn turn<S: Screen + 'static>(
     session.advance(session.now_us()?)
 }
 
+/// How long a turn of the loop at `now_us` waits at most, `longest` at
+/// the most: until the session's next deadline or its frame record's,
+/// whichever comes first.
+#[must_use]
+pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) -> Duration {
+    let due = session
+        .deadline()
+        .into_iter()
+        .chain(session.record_deadline())
+        .min();
+    due.map_or(longest, |deadline| {
+        Duration::from_micros(u64::try_from(deadline.saturating_sub(now_us)).unwrap_or(0))
+            .min(longest)
+    })
+}
+
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
 /// one of them asks the session to stop, saying each line with `say`, and
-/// saying last the frame statistics;
+/// saying last the frame statistics and each output's frame record
+/// (`journal` takes the record's entries);
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
@@ -240,6 +254,7 @@ pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
     mut say: impl FnMut(Priority, &str),
+    journal: &mut dyn Journal,
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
     // Half the time watched, a millisecond at the least, so that a watchdog
@@ -259,6 +274,7 @@ pub fn serve<S: Screen + 'static>(
             session.give_up_screen();
         }
         session.say_said(&mut say);
+        session.say_records(journal);
         if stopping {
             break;
         }
@@ -278,6 +294,8 @@ pub fn serve<S: Screen + 'static>(
     }
     session.stop_greeter();
     say(Priority::Info, &session.statistics().said());
+    session.finish_record(session.now_us()?);
+    session.say_records(journal);
     Ok(())
 }
 
