@@ -407,7 +407,8 @@ fn kept_by_the_time_service(
     // The wait for the clock, where anything can set it: elsewhere it is a
     // verdict delayed and never changed, `time-sync.target` and every
     // calendar timer behind it held back at every boot for nothing -- as
-    // the updater asks the kernel once there (`settable`).
+    // the updater's own question ends there at the service's first answer,
+    // that nothing can set it (`settable`).
     if settable {
         systemd::install(build.image, ID, &waiter())?;
     }

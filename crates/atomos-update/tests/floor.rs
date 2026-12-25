@@ -311,7 +311,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
         held(
             pumped,
             "20260130T0800Z",
-            Clock::Synchronised(today),
+            || Clock::Synchronised(today),
             Proven::Of(today),
             None
         ),
@@ -321,7 +321,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
         held(
             pumped,
             "20260130T0800Z",
-            Clock::Unsynchronised,
+            || Clock::Unsynchronised,
             Proven::Of(today),
             None
         ),

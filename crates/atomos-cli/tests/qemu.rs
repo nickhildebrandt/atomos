@@ -518,7 +518,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
 /// What the gateway built without its settings claims untrue: no network
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel.
+/// writer hears so of the time service.
 const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 3] = [
     (
         "time:synchronised",

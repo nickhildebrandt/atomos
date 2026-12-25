@@ -3554,9 +3554,9 @@ On the machine, `atomos-update brake` shows what the brake counts there --
 the alerts first, each class's limits and counts, every plan, release and
 publication past a limit --
 reading the ledger and never writing it, and `atomos-update brake metrics`
-exposes the same as OpenMetrics for monitoring. `atomos-update clock` says
-whether the kernel says the clock is set, as the updater's judgements read
-it: `set` (0), `not set` (3), or that the kernel would not say (1).
+exposes the same as OpenMetrics for monitoring; each counts by the clocks
+as the updater's judgements read them, whether the clock is set the time
+service's word (`atomos-time status` says how it stands).
 
 ## `atomos restore [config]`
 
