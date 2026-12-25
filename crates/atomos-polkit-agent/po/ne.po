@@ -33,11 +33,13 @@ msgstr "पासवर्ड"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "त्यो कार्य भएन : पुन प्रयास गर्नुस।."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "प्रमाणीकरण उपलब्ध छैन: प्रमाणीकरण सेवासम्म पुग्न सकिँदैन।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "यो उत्तर दिन सकिँदैन: यो धेरै लामो छ वा यसमा लाइन ब्रेक छ।"
 
 msgid "Identity"
 msgstr "परिचय"

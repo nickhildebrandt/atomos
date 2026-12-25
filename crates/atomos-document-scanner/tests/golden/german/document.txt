@@ -26,7 +26,7 @@ Window AtomosDocumentScannerWindow [named]
                             Group AdwButtonContent
                               Generic GtkBox
                                 Presentation GtkImage
-                                Label GtkLabel "_New Document" [named]
+                                Label GtkLabel "_Neues Dokument" [named]
                         Generic GtkBox
                           Button GtkButton [named]
                             Presentation GtkImage

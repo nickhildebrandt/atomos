@@ -91,7 +91,7 @@ msgstr "దాగినవున్న దస్త్రాలను చూప�
 msgid "_Open"
 msgstr "తెరువు (_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "కొత్త ట్యాబ్‌లో తెరువు (_T)"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr ""
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"
