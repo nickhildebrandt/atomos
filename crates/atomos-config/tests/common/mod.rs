@@ -20,6 +20,19 @@ pub(crate) mod variables;
 
 use std::path::{Path, PathBuf};
 
+/// The oracles' pinned root, Debian's packages as an image installs them,
+/// which the mechanism stage lays out and names (decision 0077).
+pub(crate) fn pinned() -> PathBuf {
+    let root = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).map(PathBuf::from);
+    root.filter(|root| root.join("usr/bin").is_dir())
+        .unwrap_or_else(|| {
+            panic!(
+                "{} names no root laid out: run `cargo xtask oracles lay` and name what it answers",
+                atomos_testkit::oracle::ENVIRONMENT
+            )
+        })
+}
+
 /// A directory of a test's own, under the integration tests' temporary
 /// directory, removed when the test ends (§5d rule 31, decision 0052).
 pub(crate) fn scratch() -> tempfile::TempDir {

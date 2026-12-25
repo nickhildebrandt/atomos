@@ -41,8 +41,8 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    a_desktop_built, a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_showing,
-    a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_built, a_desktop_built_in, a_desktop_machine, a_desktop_machine_attacked,
+    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
@@ -685,6 +685,48 @@ fn the_shell_of_her_first_session(
     a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);
     a_hung_part_is_ended_and_its_unit_starts_it_again(machine, port, root);
     counted
+}
+
+/// Verifies: R9.5. Technique: scenario, fault-injection. Oracle: observation.
+#[test]
+fn a_german_desktop_session_s_toolkit_speaks_german() {
+    // Roadmap M12.36, decision 0105: a desktop machine whose locale is
+    // German holds that its toolkit's catalogues say what their releases
+    // say in German -- GTK's file dialog's title and the key Ctrl's name,
+    // libadwaita's About page's sections, GtkSourceView's, GLib's and
+    // libgweather's -- each looked up as the C library looks it up. Booted
+    // once more, each catalogue is moved aside: its claim fails, and holds
+    // again once it is back.
+    let at = workspace();
+    a_desktop_built_in(&at, "de_DE.UTF-8");
+    let (mut machine, _) = a_desktop_started(&at, &at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    for domain in [
+        "gtk40",
+        "libadwaita",
+        "gtksourceview-5",
+        "glib20",
+        "libgweather-4.0",
+        "libgweather-4.0-locations",
+    ] {
+        let claim = format!("TESTD ok desktop:translated/{domain} ");
+        let line = reported(&said)
+            .into_iter()
+            .find(|line| line.starts_with(&claim))
+            .unwrap_or_else(|| panic!("{claim}was not held:\n{}", tail(&said)));
+        println!("{line}");
+    }
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    nothing_failed_to_start(&said);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    broken_again(
+        &its_raw_disk(&at),
+        its_hardware(&at, Network::User { forwards: vec![] }),
+        &at,
+        (&[], &[]),
+    );
 }
 
 /// How many machines the measurement of the desktop's time to serve

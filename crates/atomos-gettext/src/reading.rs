@@ -191,22 +191,27 @@ pub fn read(written: &[u8]) -> Result<Catalogue, Error> {
     if entry.begun() {
         finish(&mut catalogue, &mut entry)?;
     }
-    if let Some(declared) = catalogue.header("Content-Type") {
-        let charset = declared
-            .split(';')
-            .find_map(|part| part.trim().strip_prefix("charset="))
-            .unwrap_or("UTF-8")
-            .trim();
-        if !["UTF-8", "CHARSET", "ASCII", "US-ASCII"]
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(charset))
-        {
-            return Err(Error::Charset {
-                charset: charset.to_owned(),
-            });
-        }
+    match refused_charset(&catalogue) {
+        Some(charset) => Err(Error::Charset { charset }),
+        None => Ok(catalogue),
     }
-    Ok(catalogue)
+}
+
+/// The charset `catalogue`'s header declares in its `Content-Type`, where
+/// it is one whose bytes are not UTF-8's: none where it declares UTF-8, its
+/// subset ASCII or the template's placeholder `CHARSET`, or nothing. The
+/// one judgement of both readers, the PO file's and the MO file's.
+pub(crate) fn refused_charset(catalogue: &Catalogue) -> Option<String> {
+    let declared = catalogue.header("Content-Type")?;
+    let charset = declared
+        .split(';')
+        .find_map(|part| part.trim().strip_prefix("charset="))
+        .unwrap_or("UTF-8")
+        .trim();
+    (!["UTF-8", "CHARSET", "ASCII", "US-ASCII"]
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(charset)))
+    .then(|| charset.to_owned())
 }
 
 /// The field a keyword opens.

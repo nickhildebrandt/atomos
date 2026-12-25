@@ -31,6 +31,11 @@
 //! the kernel's own word for it: no virtual console's driver is the
 //! framebuffer console's.
 //!
+//! **Its toolkit speaks its person's language** (roadmap M12.36): the
+//! catalogues of GTK, libadwaita, GLib, GtkSourceView and libgweather
+//! translate what they are asked as their releases do, for the machine's
+//! locale ([`super::toolkit`]).
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
@@ -143,6 +148,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(no_kiosk_login(origin()));
+    out.extend(super::toolkit::claims(
+        &config.locale.value,
+        &Origin::placed("locale", &config.locale),
+    ));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,

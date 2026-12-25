@@ -34,4 +34,5 @@ crates/atomos-config/src/expectations/traffic.rs	what crossed a run's wires, cla
 crates/atomos-config/src/expectations/blocklist.rs	the kernel modules every image blocks: the one list the kernel's command line, the package filters and the kernel step read, which no block of a machine's file writes
 crates/atomos-config/src/expectations/socket_started.rs	the units held under a ceiling that a socket starts, claimed by their sockets: a part of the hardening every image has, whichever block brings the unit
 crates/atomos-config/src/expectations/k3s.rs	the claims of a member of a site's cluster (decision 0148): the project's sites.cluster, read in project/cluster.rs, which no block of a machine's file writes
+crates/atomos-config/src/expectations/toolkit.rs	the desktop toolkit's catalogues in the language of the machine: the desktop block's session crossed with the configuration's top-level locale, one table of the toolkit's releases for both (roadmap M12.36)
 crates/atomos-config/src/expectations/unit_files.rs	the unit files a claim's breaker lays over a running machine and takes away again, drop-ins and added units, for the claims of every block (Q-230)

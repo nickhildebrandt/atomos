@@ -114,6 +114,20 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// [`a_desktop_built`], with `packages` installed: the configuration's
 /// own list, `socat` among them for the tests' hostile clients.
 pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
+    a_desktop_built_from(at, packages, BOUNDED_LOCALE)
+}
+
+/// The locale the bounded fixture writes.
+const BOUNDED_LOCALE: &str = "C.UTF-8";
+
+/// [`a_desktop_built`], its locale `locale` in place of the bounded
+/// fixture's: the language its person's session speaks.
+pub(crate) fn a_desktop_built_in(at: &Path, locale: &str) -> PathBuf {
+    a_desktop_built_from(at, &["socat"], locale)
+}
+
+/// [`a_desktop_built`], with `packages` installed and its locale `locale`.
+fn a_desktop_built_from(at: &Path, packages: &[&str], locale: &str) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -122,7 +136,7 @@ pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project_with(at, &public, packages);
+    let configuration = a_desktop_project_with(at, &public, packages, locale);
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -132,15 +146,24 @@ pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
 /// The project of [`a_desktop_built`]'s machine in `at`, `ada` logging in
 /// by the key `public`, looked up by nobody: the machine's file to build.
 pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
-    a_desktop_project_with(at, public, &["socat"])
+    a_desktop_project_with(at, public, &["socat"], BOUNDED_LOCALE)
 }
 
-/// [`a_desktop_project`], with `packages` installed.
-fn a_desktop_project_with(at: &Path, public: &str, packages: &[&str]) -> PathBuf {
+/// [`a_desktop_project`], with `packages` installed and its locale
+/// `locale` in place of the bounded fixture's.
+fn a_desktop_project_with(at: &Path, public: &str, packages: &[&str], locale: &str) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        let written = format!("locale: {BOUNDED_LOCALE}");
+        assert!(
+            fixture.contains(&written),
+            "the bounded fixture writes {written}"
+        );
+        // The locale is replaced before the key goes in, so the search
+        // reads the fixture's own text alone.
+        let localised = fixture.replace(&written, &format!("locale: {locale}"));
         format!(
             "{}\ndesktop:\n  users: [ada]\npackages: [{}]\n",
-            edited(&fixture, EXAMPLE_KEY, public.trim()),
+            edited(&localised, EXAMPLE_KEY, public.trim()),
             packages.join(", ")
         )
     });

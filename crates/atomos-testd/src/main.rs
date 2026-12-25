@@ -79,6 +79,7 @@ mod systemd;
 mod threads;
 mod tls;
 mod tracked;
+mod translated;
 mod tunnels;
 mod way;
 
