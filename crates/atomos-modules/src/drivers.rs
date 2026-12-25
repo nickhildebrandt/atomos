@@ -596,7 +596,7 @@ pub fn support(
     if hardware.contains(&Hardware::Bluetooth) {
         bluetooth(build)?;
     }
-    if heard_over_bluetooth(hardware) {
+    if bluetooth_sound(hardware) {
         systemfile::install(
             build.image,
             &SystemFile {
@@ -791,15 +791,19 @@ fn free_for(driver: Hardware) -> &'static [&'static str] {
 /// it without AAC, whose encoder is non-free (DQ-21, ME-14): a headset that
 /// offers AAC is spoken to in one of the others.
 fn together(hardware: &[Hardware]) -> &'static [&'static str] {
-    if heard_over_bluetooth(hardware) {
+    if bluetooth_sound(hardware) {
         return &["libspa-0.2-bluetooth"];
     }
     &[]
 }
 
-/// Whether a machine has both a sound server and Bluetooth: where PipeWire
-/// and WirePlumber register with BlueZ.
-fn heard_over_bluetooth(hardware: &[Hardware]) -> bool {
+/// Whether a machine with `hardware` has `PipeWire`'s Bluetooth plugin,
+/// which the drivers lay with what two categories need together: a sound
+/// card and Bluetooth both. The media module tells
+/// WirePlumber the same, so that its Bluetooth monitors run where the plugin
+/// is and nowhere else.
+#[must_use]
+pub fn bluetooth_sound(hardware: &[Hardware]) -> bool {
     hardware.contains(&Hardware::Audio) && hardware.contains(&Hardware::Bluetooth)
 }
 

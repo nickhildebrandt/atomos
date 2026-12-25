@@ -1,3 +1,13 @@
+== /etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf  file, 0644, 0:0
+# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and Bluetooth where PipeWire's plugin is (media).
+# Changes here are replaced on the next build; change the configuration instead.
+wireplumber.profiles = {
+  main = {
+    support.portal-permissionstore = disabled
+    script.client.access-portal = disabled
+    hardware.bluetooth = disabled
+  }
+}
 == /usr/lib/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire-pulse.service.
 # Changes here are replaced on the next build; change the configuration instead.
