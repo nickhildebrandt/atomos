@@ -486,6 +486,12 @@ entries! {
     /// 2026-12-25 on systemdrecipe's review, decision 1).
     SYSTEMD_WALLS_OPEN = "systemd-walls-open", Security, Operational, Tree, None,
         "The image's systemd leaves /run writable to the services it confines";
+    /// A service of a package the project alone adds sends its output or
+    /// its errors where no journal reads them: the person's own choice,
+    /// told and not refused, as a unit of atomos's or of a package a module
+    /// brings is (CONTRIBUTING section 12d, STD-DIAG-04).
+    STREAM_PAST_THE_JOURNAL = "stream-past-the-journal", Reliability, Operational, Tree, None,
+        "A service of a package the project adds logs past the journal";
     /// The initramfs carries no rescue shell (Q-094).
     NO_RESCUE_SHELL = "no-rescue-shell", Build, Operational, Operation, None,
         "The initramfs carries no rescue shell";
