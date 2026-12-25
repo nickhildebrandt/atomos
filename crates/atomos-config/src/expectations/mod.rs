@@ -92,8 +92,9 @@ pub use hardening::{
 };
 pub use health::CRASH_STORE;
 pub use networks::{
-    ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN,
-    PUBLISHED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
+    ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES,
+    NEVER_GIVEN, PUBLISHED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
+    lease_names_file,
 };
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{
@@ -641,6 +642,32 @@ pub enum Check {
         holding: String,
         /// The script that releases it again.
         releasing: String,
+    },
+    /// Every network's Kea holds packet sockets on its own network's
+    /// interface alone; then the state in which Kea 2.6.3 took another
+    /// network's interface is made (keavlan): the VLAN `interface` taken
+    /// down, the Kea of `beside` started with its DHCP port held by the
+    /// daemon, so that it cannot open it and keeps trying, the VLAN brought
+    /// up once that Kea has tried -- an interface made after it started --,
+    /// and the Kea of `interface` stopped for longer than a Kea waits
+    /// between tries. Meanwhile no Kea holds a socket on `interface`. Then
+    /// both are put back, whether it held or not: the port let go, the Kea
+    /// of `beside` started again, the Kea of `interface` started again;
+    /// each holds its socket on its own interface alone, and every other
+    /// network's ran on undisturbed.
+    DhcpRestarted {
+        /// The interface, a VLAN's that Kea serves beside another network.
+        interface: String,
+        /// The script, run by `sh -c` as root, that takes the VLAN down.
+        taking_down: String,
+        /// The script that brings it up again: another interface.
+        bringing_up: String,
+        /// The script that stops its Kea.
+        stopping: String,
+        /// The script that starts it again.
+        starting: String,
+        /// The other network, whose Kea is kept trying its sockets.
+        beside: Beside,
     },
     /// The card `interface` is on taken off its bus and found again, as a
     /// card plugged in while the machine runs: while it is gone, the Kea of
@@ -1195,6 +1222,19 @@ impl Speaks {
             Self::Nts => "nts",
         }
     }
+}
+
+/// The network whose Kea [`Check::DhcpRestarted`] keeps trying its sockets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Beside {
+    /// The network, and its interface.
+    pub network: String,
+    /// The machine's own address there, whose DHCP port the daemon holds.
+    pub address: String,
+    /// The script, run by `sh -c` as root, that stops its Kea.
+    pub stopping: String,
+    /// The script that starts it again.
+    pub starting: String,
 }
 
 /// How the frames of a DHCP starvation are sent ([`Check::DhcpFloodWithstood`]):
