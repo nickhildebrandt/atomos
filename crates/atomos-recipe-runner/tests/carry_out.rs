@@ -549,7 +549,7 @@ fn the_runners_own_steps_do_as_the_plan_says() {
         PathBuf::from("tool")
     );
 
-    let refused: [Refusing; 4] = [
+    let refused: [Refusing; 5] = [
         (
             Step::Create {
                 path: "/source/ChangeLog".to_owned(),
@@ -579,6 +579,15 @@ fn the_runners_own_steps_do_as_the_plan_says() {
                 wrapper: "LOG_COMPILER".to_owned(),
             },
             |cause| matches!(cause, Cause::Guest),
+        ),
+        (
+            Step::GoTests {
+                directory: "/source".to_owned(),
+                list: words(&["go", "list", "./..."]),
+                test: words(&["go", "test"]),
+                except: Vec::new(),
+            },
+            |cause| matches!(cause, Cause::GoTests),
         ),
     ];
     for (step, expected) in refused {
@@ -940,6 +949,7 @@ fn a_record_is_held_to_the_switches_asked() {
                 path: "/build/meson-log.txt".to_owned(),
                 log: Log::Meson,
             }),
+            symbols: Vec::new(),
             asked: asked(value),
         }];
         let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
@@ -971,6 +981,7 @@ fn a_record_is_held_to_the_switches_asked() {
         record: "/build/.config".to_owned(),
         format: Format::Kconfig,
         log: None,
+        symbols: Vec::new(),
         asked: asked("CONFIG_A=y"),
     }];
     let (_, ended) = carried(unrecorded.path(), &order(None, &steps), succeeded);
@@ -987,6 +998,51 @@ fn a_record_is_held_to_the_switches_asked() {
         std::fs::read_to_string(below(unrecorded.path(), SWITCHES)).expect("kept"),
         expected.to_string()
     );
+}
+
+/// Requirement: a Go build's hold step holds each program's symbols to
+/// every string its link was asked to set, and a string that names no
+/// variable of any program ends the build (brief k3srecipe, item 2).
+/// Technique: example-based, one hold kept and one refused. Oracle: `go
+/// tool nm`'s form, and the cause.
+#[test]
+fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
+    use atomos_recipe::effective::{Format, Requested};
+    let record = "bin/a: go1.26.12\n\tpath\tex.com/m/a\n\tmod\tex.com/m\t(devel)\t\n\
+                  \tbuild\t-ldflags=\"-X main.Version=1\"\n\tbuild\tCGO_ENABLED=0\n";
+    let hold = |table: &str| {
+        let root = root(&[]);
+        std::fs::create_dir_all(below(root.path(), "/effective")).expect("the records");
+        std::fs::write(
+            below(root.path(), "/effective/go-build-information"),
+            record,
+        )
+        .expect("the record");
+        std::fs::write(below(root.path(), "/effective/go-symbols-a"), table).expect("the table");
+        let steps = [Step::Hold {
+            record: "/effective/go-build-information".to_owned(),
+            format: Format::Go,
+            log: None,
+            symbols: vec!["/effective/go-symbols-a".to_owned()],
+            asked: vec![Requested {
+                switch: "-X main.Version=1".to_owned(),
+                key: "-X main.Version".to_owned(),
+                value: Some("1".to_owned()),
+            }],
+        }];
+        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        assert!(asked.is_empty(), "no program is started for it");
+        ended
+    };
+    hold("00401000 D main.Version\n").expect("the string names a variable");
+    match hold("00401000 D main.Other\n") {
+        Err(Failed::Step {
+            index: 1,
+            cause: Cause::Symbols(_),
+            ..
+        }) => {}
+        other => panic!("{other:?}"),
+    }
 }
 
 /// Requirement: a release beside the recipe's own is unpacked where its
