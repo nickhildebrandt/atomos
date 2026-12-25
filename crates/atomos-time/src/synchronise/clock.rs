@@ -12,7 +12,7 @@ use std::time::{Instant, SystemTime};
 use atomos_cryptography::tls::Validity;
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
+use atomos_ntp::algorithm::kalman::ControllerMessage;
 use atomos_ntp::configuration::SourceId;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
@@ -213,7 +213,7 @@ impl Synchroniser {
     }
 
     /// The controller's `message` passed to every source.
-    pub(super) fn sources_told(&mut self, message: &KalmanControllerMessage) {
+    pub(super) fn sources_told(&mut self, message: &ControllerMessage) {
         for server in &mut self.servers {
             if let Standing::Asking(asked) = &mut server.standing {
                 asked.source.handle_system_update(message);
@@ -281,7 +281,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
-    use atomos_ntp::time::NtpDuration;
+    use atomos_ntp::time::SignedDuration;
     use atomos_syscall::net::{
         AddressFamily, RecvFlags, Shutdown, SocketAddrUnix, SocketType, accept, bind, listen, recv,
         send, shutdown, socket,
@@ -332,7 +332,7 @@ mod tests {
                 answered_over(
                     &responder,
                     (&opening, &sealing),
-                    NtpDuration::from_seconds(0.040),
+                    SignedDuration::from_seconds(0.040),
                 );
                 synchroniser.waited(Timeout::Answer.duration(), &mut journal);
                 synchroniser.known()

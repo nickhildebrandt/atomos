@@ -412,8 +412,20 @@ here: the fault a guess aims at is a class of inputs, and the test names
 the class. **Every implementation of an established format or protocol
 -- adopted or atomos's own -- is compared with a reference
 implementation** (YAML, JSON and Jinja against their upstreams, the PDF
-engine against MuPDF or pdf.js, time and DNS against chrony and
-Unbound), as §7's table already asks of what atomos writes.
+engine against MuPDF or pdf.js, DNS against Unbound), as §7's table
+already asks of what atomos writes.
+
+**Amended 2026-12-25** (ntpsound, roadmap M5.183): time is the exception,
+by the owner's decision of 2026-12-20 ~23:20, restated as D-20261222-1959
+("no chrony anywhere, not even in tests ... we would copy chrony's bugs"),
+which this record contradicted when it was accepted on 2026-12-22: the list
+said "time and DNS against chrony and Unbound", and CONTRIBUTING's rule 6
+"time against ntpd-rs, its upstream". NTP and NTS are tested against the
+specification -- RFC 5905 and RFC 8915, with recorded packets of independent
+servers and clients (ntp-proto 1.9.0's captured exchanges) whose expected
+fields are read from the RFCs' layout by hand -- and against a known true
+time, the virtual clock; no other implementation of NTP runs in a test. The
+words for time are struck from the list above; DNS's entry is untouched.
 
 **A test for a found defect is an instance of a class.** The defect is
 first an entry of the escape ledger; the test states the partition or the

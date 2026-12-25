@@ -579,9 +579,9 @@ fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Res
 /// the web's names rarely and the field's purpose never does.
 fn validate_tls(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     let value = &name.value;
+    // A host name's top label is never a number: no address passes.
     if value.contains('.')
-        && super::dns_name(value)
-        && super::networks::parse_octets(value).is_none()
+        && atomos_dns::name::is_host_name(value)
         && !value.bytes().any(|byte| byte.is_ascii_uppercase())
     {
         return Ok(());

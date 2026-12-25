@@ -9,9 +9,9 @@ use std::time::Instant;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_ntp::configuration::{SourceConfiguration, SourceId};
-use atomos_ntp::packet::NtpLeapIndicator;
+use atomos_ntp::packet::LeapIndicator;
 use atomos_ntp::source::Measurement;
-use atomos_ntp::time::{NtpDuration, NtpInstant};
+use atomos_ntp::time::{MonotonicInstant, SignedDuration};
 use atomos_syscall::ptp::Reading;
 
 use super::{
@@ -98,14 +98,14 @@ impl Synchroniser {
 fn measurement(reading: Reading) -> Measurement<()> {
     Measurement {
         delay: (),
-        offset: NtpDuration::from_seconds(seconds(reading.offset)),
+        offset: SignedDuration::from_seconds(seconds(reading.offset)),
         localtime: timestamp(reading.at),
-        monotime: NtpInstant::now(),
+        monotime: MonotonicInstant::now(),
         stratum: 0,
-        root_delay: NtpDuration::ZERO,
-        root_dispersion: NtpDuration::from_seconds(seconds(reading.uncertainty)),
+        root_delay: SignedDuration::ZERO,
+        root_uncertainty: SignedDuration::from_seconds(seconds(reading.uncertainty)),
         // It carries no word of leap seconds, and casts no vote on them.
-        leap: NtpLeapIndicator::Unknown,
+        leap: LeapIndicator::Unknown,
         precision: -20,
     }
 }
@@ -116,8 +116,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
-    use atomos_ntp::packet::NtpLeapIndicator;
-    use atomos_ntp::time::NtpDuration;
+    use atomos_ntp::packet::LeapIndicator;
+    use atomos_ntp::time::SignedDuration;
     use atomos_syscall::ptp::Reading;
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
@@ -146,10 +146,10 @@ mod tests {
         });
         assert_eq!(measured.stratum, 0);
         assert_eq!(measured.localtime, timestamp(at));
-        assert_eq!(measured.leap, NtpLeapIndicator::Unknown);
+        assert_eq!(measured.leap, LeapIndicator::Unknown);
         assert!((measured.offset.to_seconds() - 2.0).abs() < 1e-9);
-        assert!((measured.root_dispersion.to_seconds() - 5e-7).abs() < 1e-9);
-        assert_eq!(measured.root_delay, NtpDuration::ZERO);
+        assert!((measured.root_uncertainty.to_seconds() - 5e-7).abs() < 1e-9);
+        assert_eq!(measured.root_delay, SignedDuration::ZERO);
     }
 
     #[test]

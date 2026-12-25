@@ -16,18 +16,23 @@
 //! - No answer is longer than its request (RFC 8915 section 5.7: no
 //!   amplification): every reply passes one bound, and one longer is
 //!   dropped.
-//! - A request of mode 3 without NTS's fields is answered plain, unsigned,
-//!   in its own version, 4 or 3 -- the fallback for the devices of a network
-//!   that speak no NTS (Q-263); atomos's own machines ask over NTS alone.
+//! - A request of mode 3 without any of NTS's fields -- no unique
+//!   identifier, cookie, placeholder or authenticator -- is answered plain,
+//!   unsigned, in its own version, 4 or 3 -- the fallback for the devices of
+//!   a network that speak no NTS (Q-263); atomos's own machines ask over NTS
+//!   alone. Any one of NTS's fields makes a request NTS's, answered over NTS
+//!   or not at all.
 //! - Anything else -- another mode, a control message (modes 6 and 7), a
-//!   packet cut short, NTS's fields in a shape no client sends -- is no
-//!   request, and is dropped unanswered.
+//!   packet cut short, NTS's fields in a shape no client sends (a
+//!   placeholder of another length than the cookie's, RFC 8915 section
+//!   5.5; a nonce with too little room, section 5.6) -- is no request, and
+//!   is dropped unanswered.
 
 use atomos_cryptography::nts;
 
 use super::cookie::{self, KeySet, Unopened};
 use super::key_exchange::COOKIES;
-use crate::packet::{self, Answer, ExtensionField, NtpAssociationMode, NtpPacket};
+use crate::packet::{self, Answer, AssociationMode, ExtensionField, Packet};
 
 /// The shortest unique identifier a request carries: RFC 8915 section 5.3's
 /// 32 bytes.
@@ -44,7 +49,7 @@ pub enum Error {
     #[error("a packet of mode {mode:?}, where a request is of the client's")]
     Mode {
         /// Its mode.
-        mode: NtpAssociationMode,
+        mode: AssociationMode,
     },
     /// NTS's fields with no cookie or more than one (RFC 8915 section 5.7).
     #[error("NTS's fields with {count} cookie(s), where a request carries one")]
@@ -58,9 +63,19 @@ pub enum Error {
     #[error("NTS's fields without exactly one unique identifier of 32 bytes or more in the clear")]
     Identifier,
     /// The cookie opened and the request did not read under its key as a
-    /// packet: an authenticator that holds an authenticator.
+    /// packet: an authenticator that holds an authenticator, or one whose
+    /// nonce has too little room (RFC 8915 section 5.6).
     #[error("a request whose sealed fields are no fields")]
     Sealed(#[source] packet::Error),
+    /// A placeholder whose length is not the cookie's (RFC 8915 section
+    /// 5.5: "MUST be the same as the body length of the NTS Cookie").
+    #[error("an NTS cookie placeholder of {placeholder} bytes beside a cookie of {cookie}")]
+    Placeholder {
+        /// The placeholder's length.
+        placeholder: usize,
+        /// The cookie's.
+        cookie: usize,
+    },
     /// A session's key, or a new cookie, could not be made.
     #[error("no key or cookie of the session could be made")]
     Keys(#[source] nts::Error),
@@ -100,7 +115,7 @@ pub enum Request<'a> {
     /// cookie it carries, and its bytes, read again under the cookie's key.
     Nts {
         /// The packet, every field untrusted.
-        packet: NtpPacket,
+        packet: Packet,
         /// The cookie.
         cookie: Vec<u8>,
         /// The request's bytes.
@@ -109,7 +124,7 @@ pub enum Request<'a> {
     /// Plain NTP, version 4 or 3.
     Plain {
         /// The packet.
-        packet: NtpPacket,
+        packet: Packet,
         /// The request's bytes.
         bytes: &'a [u8],
     },
@@ -136,7 +151,7 @@ pub enum Reply {
 /// [`Error`]: why it is none, and is dropped.
 pub fn read(input: &[u8]) -> Result<Request<'_>, Error> {
     let packet = packet::read_unopened(input).map_err(Error::Packet)?;
-    if packet.mode() != NtpAssociationMode::Client {
+    if packet.mode() != AssociationMode::Client {
         return Err(Error::Mode {
             mode: packet.mode(),
         });
@@ -155,11 +170,14 @@ pub fn read(input: &[u8]) -> Result<Request<'_>, Error> {
             _ => None,
         })
         .collect();
-    let placeholders = fields
-        .iter()
-        .any(|field| matches!(field, ExtensionField::CookiePlaceholder { .. }));
+    let other_nts = fields.iter().any(|field| {
+        matches!(
+            field,
+            ExtensionField::CookiePlaceholder { .. } | ExtensionField::Authenticator(_)
+        )
+    });
     match first {
-        None if identifiers.is_empty() && !placeholders => Ok(Request::Plain {
+        None if identifiers.is_empty() && !other_nts => Ok(Request::Plain {
             packet,
             bytes: input,
         }),
@@ -221,7 +239,7 @@ fn unamplified(reply: Reply, request: usize) -> Result<Reply, Error> {
 /// The reply to the request over NTS `bytes` are, `unopened` as read with
 /// its authenticator shut, carrying `cookie`.
 fn answered(
-    unopened: &NtpPacket,
+    unopened: &Packet,
     cookie: &[u8],
     bytes: &[u8],
     keys: &KeySet,
@@ -239,7 +257,9 @@ fn answered(
     };
     let opened = match packet::read(bytes, &session.client_to_server().map_err(Error::Keys)?) {
         Ok(opened) => opened,
-        Err(packet::Error::Unauthenticated) => return refused(Refusal::Unauthenticated),
+        Err(packet::Error::Unauthenticated | packet::Error::Unsealed) => {
+            return refused(Refusal::Unauthenticated);
+        }
         Err(error) => return Err(Error::Sealed(error)),
     };
     let is_identifier =
@@ -253,14 +273,25 @@ fn answered(
     if !authenticated.iter().any(is_identifier) {
         return refused(Refusal::Unauthenticated);
     }
-    let placeholders = authenticated
-        .iter()
-        .filter(|field| matches!(field, ExtensionField::CookiePlaceholder { .. }))
-        .count();
+    // The placeholders that count are those the seal vouches for, before
+    // it or inside it (RFC 8915 section 5.7: "MUST be authenticated and MAY
+    // be encrypted"); each as long as the cookie, or the request is none.
+    let mut placeholders = 0;
+    for field in authenticated.iter().chain(&opened.fields().encrypted) {
+        if let ExtensionField::CookiePlaceholder { length } = field {
+            if *length != cookie.len() {
+                return Err(Error::Placeholder {
+                    placeholder: *length,
+                    cookie: cookie.len(),
+                });
+            }
+            placeholders += 1;
+        }
+    }
     // As many cookies as the request asked for, a client keeps, and its
-    // length has room for -- placeholders shorter than the cookies they
-    // make room for make room for fewer -- counted before any is sealed: so
-    // that a request costs at most [`COOKIES`] seals, whatever it carries.
+    // length has room for -- an answer is never longer than its request
+    // (RFC 8915 section 5.7) -- counted before any is sealed: so that a
+    // request costs at most [`COOKIES`] seals, whatever it carries.
     let length = cookie::length(session.algorithm());
     let count = (0..=COOKIES.min(1 + placeholders))
         .rev()
@@ -291,11 +322,11 @@ mod tests {
     use crate::key_exchange::Direction;
     use crate::packet::tests::{said, with_fields};
     use crate::packet::{
-        self, Answer, ExtensionField, Fields, NtpAssociationMode, NtpLeapIndicator, NtpPacket,
+        self, Answer, AssociationMode, ExtensionField, Fields, LeapIndicator, Packet,
     };
     use crate::server::cookie::{KeySet, ROTATED_EVERY, SessionKeys, Unopened};
     use crate::server::key_exchange::COOKIES;
-    use crate::time::{NtpTimestamp, PollInterval};
+    use crate::time::{PollInterval, Timestamp};
 
     /// A session of AES-SIV-CMAC-256, and its two keys.
     fn session() -> (SessionKeys, Key, Key) {
@@ -325,8 +356,7 @@ mod tests {
     ) -> (Vec<u8>, packet::RequestIdentifier) {
         let cookie = keys.seal(session).expect("a cookie");
         let (packet, identifier) =
-            NtpPacket::nts_request(cookie, placeholders, PollInterval::default())
-                .expect("randomness");
+            Packet::nts_request(cookie, placeholders, PollInterval::default()).expect("randomness");
         (packet.write(Some(sealing)).expect("written"), identifier)
     }
 
@@ -337,7 +367,7 @@ mod tests {
     fn unsealed(keys: &KeySet, session: &SessionKeys) -> (Vec<u8>, packet::RequestIdentifier) {
         let cookie = keys.seal(session).expect("a cookie");
         let (packet, identifier) =
-            NtpPacket::nts_request(cookie, 0, PollInterval::default()).expect("randomness");
+            Packet::nts_request(cookie, 0, PollInterval::default()).expect("randomness");
         let mut bytes = packet
             .write(Some(&session.client_to_server().expect("a key")))
             .expect("written");
@@ -361,6 +391,28 @@ mod tests {
         bytes.extend_from_slice(&u16::try_from(seal.len()).expect("short").to_be_bytes());
         bytes.extend_from_slice(&nonce);
         bytes.extend_from_slice(&seal);
+        bytes
+    }
+
+    /// `before` with an authenticator of no secret field sealing it under
+    /// `key`, its nonce `nonce` octets long and `padding` octets of
+    /// additional padding after the ciphertext (RFC 8915 section 5.6).
+    fn sealed_with(before: &[u8], key: &Key, nonce: usize, padding: usize) -> Vec<u8> {
+        let drawn = vec![3_u8; nonce];
+        let seal = key.seal(&drawn, before, &[]).expect("sealed");
+        let value = 4 + nonce.next_multiple_of(4) + seal.len().next_multiple_of(4) + padding;
+        let mut bytes = before.to_vec();
+        bytes.extend_from_slice(&[0x04, 0x04]);
+        bytes.extend_from_slice(&u16::try_from(4 + value).expect("short").to_be_bytes());
+        bytes.extend_from_slice(&u16::try_from(nonce).expect("short").to_be_bytes());
+        bytes.extend_from_slice(&u16::try_from(seal.len()).expect("short").to_be_bytes());
+        bytes.extend_from_slice(&drawn);
+        bytes.resize(bytes.len() + nonce.next_multiple_of(4) - nonce, 0);
+        bytes.extend_from_slice(&seal);
+        bytes.resize(
+            bytes.len() + seal.len().next_multiple_of(4) - seal.len() + padding,
+            0,
+        );
         bytes
     }
 
@@ -399,15 +451,16 @@ mod tests {
 
     #[test]
     fn a_request_asks_for_at_most_eight_cookies_however_many_placeholders_it_carries() {
-        // 310 placeholders of no length -- 4 bytes each on the wire -- in one
-        // datagram of some 1.5 KB: room for twelve cookies, of which eight
-        // are sealed, as many as a client keeps (RFC 8915 section 5.7).
+        // Twelve placeholders, each as long as the cookie (RFC 8915 section
+        // 5.5): room for thirteen cookies, of which eight are sealed, as
+        // many as a client keeps (section 5.7).
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
         let (session, client, server) = session();
         let (mut before, identifier) = unsealed(&keys, &session);
-        before.extend_from_slice(&[0x03, 0x04, 0, 4].repeat(310));
+        let mut placeholder = vec![0x03, 0x04, 0, 108];
+        placeholder.resize(108, 0);
+        before.extend_from_slice(&placeholder.repeat(12));
         let bytes = sealed(&before, &[], &client);
-        assert_eq!(bytes.len(), 1472);
         let Reply::Time(answer) = read(&bytes)
             .expect("a request")
             .answer(&keys, &said())
@@ -463,8 +516,8 @@ mod tests {
             let asked = read(&bytes).expect("a request");
             assert!(matches!(asked, Request::Nts { .. }));
             let told = Answer {
-                receive: NtpTimestamp::from_seconds_nanoseconds(10, 0),
-                transmit: NtpTimestamp::from_seconds_nanoseconds(11, 0),
+                receive: Timestamp::from_seconds_nanoseconds(10, 0),
+                transmit: Timestamp::from_seconds_nanoseconds(11, 0),
                 ..said()
             };
             let Reply::Time(answer) = asked.answer(&keys, &told).expect("answered") else {
@@ -477,7 +530,7 @@ mod tests {
             // the session.
             let back = packet::read(&answer, &server).expect("sealed under S2C");
             assert!(back.answers(&identifier));
-            assert_eq!(back.mode(), NtpAssociationMode::Server);
+            assert_eq!(back.mode(), AssociationMode::Server);
             assert_eq!(back.transmit_timestamp(), told.transmit);
             let cookies: Vec<&[u8]> = back.new_cookies().collect();
             assert_eq!(cookies.len(), 1 + usize::from(placeholders));
@@ -540,7 +593,7 @@ mod tests {
         // Our cookie, its identifier after the seal, where nothing vouches
         // for it.
         let cookie = keys.seal(&session).expect("a cookie");
-        let mut packet = NtpPacket::nts_request(cookie, 0, PollInterval::default())
+        let mut packet = Packet::nts_request(cookie, 0, PollInterval::default())
             .expect("randomness")
             .0;
         let mut fields = packet.fields().clone();
@@ -562,20 +615,74 @@ mod tests {
     }
 
     #[test]
-    fn placeholders_shorter_than_the_cookies_get_fewer_cookies_never_a_longer_answer() {
+    fn a_placeholder_of_another_length_than_the_cookie_s_is_no_request() {
+        // Verifies: RFC 8915 section 5.5 ("The body length of the NTS Cookie
+        // Placeholder extension field MUST be the same as the body length of
+        // the NTS Cookie extension field"). Technique: boundary -- a word
+        // shorter, as long, a word longer. Oracle: the section's text.
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
         let (session, client, server) = session();
         let cookie = keys.seal(&session).expect("a cookie");
-        let (mut packet, identifier) =
-            NtpPacket::nts_request(cookie, 0, PollInterval::default()).expect("randomness");
-        let mut fields = packet.fields().clone();
-        for _ in 0..3 {
+        let length = cookie.len();
+        for (placeholder, answered) in [(length - 4, false), (length, true), (length + 4, false)] {
+            let (mut packet, identifier) =
+                Packet::nts_request(cookie.clone(), 0, PollInterval::default())
+                    .expect("randomness");
+            let mut fields = packet.fields().clone();
             fields
                 .authenticated
-                .push(ExtensionField::CookiePlaceholder { length: 12 });
+                .push(ExtensionField::CookiePlaceholder {
+                    length: placeholder,
+                });
+            packet = with_fields(&packet, fields);
+            let bytes = packet.write(Some(&client)).expect("written");
+            let reply = read(&bytes).expect("a request").answer(&keys, &said());
+            if answered {
+                let Ok(Reply::Time(answer)) = reply else {
+                    panic!("the time");
+                };
+                let back = packet::read(&answer, &server).expect("sealed");
+                assert!(back.answers(&identifier));
+                assert_eq!(back.new_cookies().count(), 2);
+            } else {
+                let error = reply.expect_err("dropped");
+                assert!(
+                    matches!(error, Error::Placeholder { placeholder: found, cookie } if found == placeholder && cookie == length),
+                    "{}",
+                    atomos_error::said(&error)
+                );
+                assert_eq!(
+                    error.to_string(),
+                    format!(
+                        "an NTS cookie placeholder of {placeholder} bytes beside a cookie of {length}"
+                    )
+                );
+            }
         }
-        packet = with_fields(&packet, fields);
-        let bytes = packet.write(Some(&client)).expect("written");
+    }
+
+    #[test]
+    fn a_placeholder_s_contents_are_ignored_and_one_inside_the_seal_counts() {
+        // Verifies: RFC 8915 section 5.5 (the placeholder's contents,
+        // "aside from checking its length, MUST be ignored by the server")
+        // and section 5.7 (placeholders "MUST be authenticated and MAY be
+        // encrypted"). Technique: partition -- a body of zeros, one of
+        // anything, one inside the seal. Oracle: the sections' text.
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let (session, client, server) = session();
+        let (before, identifier) = unsealed(&keys, &session);
+        let cookie = keys.seal(&session).expect("a cookie");
+        let mut placeholder = vec![0x03, 0x04];
+        placeholder.extend_from_slice(
+            &u16::try_from(4 + cookie.len())
+                .expect("short")
+                .to_be_bytes(),
+        );
+        placeholder.extend(std::iter::repeat_n(0xA5, cookie.len()));
+        // One of anything before the seal, and one inside it.
+        let mut with_one = before.clone();
+        with_one.extend_from_slice(&placeholder);
+        let bytes = sealed(&with_one, &placeholder, &client);
         let Reply::Time(answer) = read(&bytes)
             .expect("a request")
             .answer(&keys, &said())
@@ -583,12 +690,72 @@ mod tests {
         else {
             panic!("the time");
         };
-        assert!(answer.len() <= bytes.len());
         let back = packet::read(&answer, &server).expect("sealed");
         assert!(back.answers(&identifier));
-        // Three placeholders of 16 bytes make room for no cookie of 104: the
-        // answer carries the one the request spent.
-        assert_eq!(back.new_cookies().count(), 1);
+        assert_eq!(back.new_cookies().count(), 3);
+    }
+
+    #[test]
+    fn any_of_nts_s_fields_makes_a_request_nts_s_never_plain() {
+        // Verifies: RFC 8915 section 5.7 and the module's rule -- a request
+        // with any NTS field is answered over NTS or not at all, never
+        // plain. Technique: partition by the one NTS field a request
+        // carries; here the authenticator alone, and an identifier and
+        // cookie with no authenticator. Oracle: the section's text.
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let (session, client, _) = session();
+        let mut header = vec![0_u8; 48];
+        header[0] = (4 << 3) | 3;
+        let alone = sealed(&header, &[], &client);
+        let error = read(&alone).expect_err("dropped");
+        assert!(
+            matches!(error, Error::Cookies { count: 0 }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // Its cookie and identifier, and no authenticator: refused with
+        // NTSN, as a request that cannot be authenticated.
+        let (before, identifier) = unsealed(&keys, &session);
+        let reply = read(&before)
+            .expect("a request")
+            .answer(&keys, &said())
+            .expect("answered");
+        let Reply::Refused { bytes, why } = reply else {
+            panic!("refused");
+        };
+        assert_eq!(why, Refusal::Unauthenticated);
+        let refusal = packet::read_unopened(&bytes).expect("a packet");
+        assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
+    }
+
+    #[test]
+    fn a_nonce_with_less_room_than_16_octets_is_discarded_and_padding_makes_room() {
+        // Verifies: RFC 8915 section 5.6 ("Servers MUST enforce this
+        // requirement by discarding any packet that does not conform"):
+        // N_REQ is 16 for AES-SIV-CMAC. Technique: boundary -- nonces of 0,
+        // 12 and 15 octets without additional padding, 12 with 4 octets of
+        // it, 16 without. Oracle: the section's formula.
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let (session, client, _) = session();
+        let (before, _) = unsealed(&keys, &session);
+        for (nonce, padding, kept) in [
+            (0, 0, false),
+            (12, 0, false),
+            (15, 0, true),
+            (12, 4, true),
+            (16, 0, true),
+        ] {
+            let bytes = sealed_with(&before, &client, nonce, padding);
+            let outcome = read(&bytes).expect("a request").answer(&keys, &said());
+            if kept {
+                assert!(matches!(outcome, Ok(Reply::Time(_))), "{nonce} {padding}");
+            } else {
+                assert!(
+                    matches!(outcome, Err(Error::Sealed(packet::Error::Unpadded))),
+                    "{nonce} {padding}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -602,10 +769,10 @@ mod tests {
             let asked = read(&bytes).expect("a request");
             assert!(matches!(asked, Request::Plain { .. }));
             let told = Answer {
-                leap: NtpLeapIndicator::Leap61,
+                leap: LeapIndicator::Leap61,
                 stratum: 2,
                 reference_id: ReferenceId::from_bytes([192, 0, 2, 1]),
-                transmit: NtpTimestamp::from_seconds_nanoseconds(11, 0),
+                transmit: Timestamp::from_seconds_nanoseconds(11, 0),
                 ..said()
             };
             let Reply::Time(answer) = asked.answer(&keys, &told).expect("answered") else {
@@ -705,7 +872,7 @@ mod tests {
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
         let (session, client, _) = session();
         let cookie = keys.seal(&session).expect("a cookie");
-        let packet = NtpPacket::nts_request(cookie, 0, PollInterval::default())
+        let packet = Packet::nts_request(cookie, 0, PollInterval::default())
             .expect("randomness")
             .0;
         let mut fields = packet.fields().clone();
@@ -736,17 +903,25 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_answer_over_nts_is_never_longer_than_its_request(
-            placeholders in proptest::collection::vec(0..200u16, 0..8),
+            placeholders in 0..12usize,
+            inside in 0..4usize,
         ) {
+            // Verifies: RFC 8915 section 5.7 (no amplification). Technique:
+            // property over the placeholders before and inside the seal.
+            // Oracle: the request's own length.
             let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
             let (session, client, _) = session();
             let cookie = keys.seal(&session).expect("a cookie");
-            let packet = NtpPacket::nts_request(cookie, 0, PollInterval::default())
+            let length = cookie.len();
+            let packet = Packet::nts_request(cookie, 0, PollInterval::default())
                 .expect("randomness")
                 .0;
             let mut fields = packet.fields().clone();
             fields.authenticated.extend(
-                placeholders.into_iter().map(|length| ExtensionField::CookiePlaceholder { length }),
+                std::iter::repeat_n(ExtensionField::CookiePlaceholder { length }, placeholders),
+            );
+            fields.encrypted.extend(
+                std::iter::repeat_n(ExtensionField::CookiePlaceholder { length }, inside),
             );
             let bytes = with_fields(&packet, fields).write(Some(&client)).expect("written");
             let reply = read(&bytes).expect("a request").answer(&keys, &said()).expect("answered");

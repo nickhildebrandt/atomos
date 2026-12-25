@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/packet/extension_fields.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/packet/extension_fields.rs (ntp-proto
+// 1.9.0's, before its upstream, ntpd-rs, was renamed Statime), by the ntpd-rs
+// and Statime contributors (Trifecta Tech Foundation, Tweede Golf), under
+// Apache-2.0 OR MIT (ATTRIBUTION.md).
 
 //! NTP version 4's extension fields (RFC 7822) as NTS uses them (RFC 8915 section
 //! 5): the unique identifier, the cookie and its placeholder, and the
@@ -40,18 +41,25 @@ const SHORTEST_LAST: usize = 28;
 
 /// One extension field, as NTS knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExtensionField {
+pub(crate) enum ExtensionField {
     /// The unique identifier a request carries and its answer returns
     /// (RFC 8915 section 5.3): 32 random bytes of the client's.
     UniqueIdentifier(Vec<u8>),
     /// A cookie (section 5.4): the server's state, opaque to the client.
     Cookie(Vec<u8>),
     /// A placeholder (section 5.5): room for one more cookie in the
-    /// answer, as long as the cookie the request carries.
+    /// answer, as long as the cookie the request carries. Its body is
+    /// zeros as written here; as read, only its length counts, its
+    /// contents ignored as the section bids a server.
     CookiePlaceholder {
         /// The cookie's length the placeholder holds room for.
-        length: u16,
+        length: usize,
     },
+    /// An authenticator left shut (section 5.6), its value as it came: what
+    /// a packet read without its key carries in the authenticator's place,
+    /// so that what was sealed is known to have been, and is written back
+    /// as it was.
+    Authenticator(Vec<u8>),
     /// A field NTS does not name, kept as it came.
     Unknown {
         /// Its type.
@@ -67,9 +75,8 @@ impl ExtensionField {
         match self {
             Self::UniqueIdentifier(identifier) => (UNIQUE_IDENTIFIER, identifier.clone()),
             Self::Cookie(cookie) => (COOKIE, cookie.clone()),
-            Self::CookiePlaceholder { length } => {
-                (COOKIE_PLACEHOLDER, vec![0; usize::from(*length)])
-            }
+            Self::CookiePlaceholder { length } => (COOKIE_PLACEHOLDER, vec![0; *length]),
+            Self::Authenticator(value) => (AUTHENTICATOR, value.clone()),
             Self::Unknown { type_id, value } => (*type_id, value.clone()),
         }
     }
@@ -90,53 +97,55 @@ impl ExtensionField {
     /// How long its value is, without the padding the wire adds.
     fn value_length(&self) -> usize {
         match self {
-            Self::UniqueIdentifier(value) | Self::Cookie(value) | Self::Unknown { value, .. } => {
-                value.len()
-            }
-            Self::CookiePlaceholder { length } => usize::from(*length),
+            Self::UniqueIdentifier(value)
+            | Self::Cookie(value)
+            | Self::Authenticator(value)
+            | Self::Unknown { value, .. } => value.len(),
+            Self::CookiePlaceholder { length } => *length,
         }
     }
 
-    /// The field a raw one is: a placeholder holds zeros alone.
-    fn decoded(raw: &Raw<'_>) -> Result<Self, Error> {
-        Ok(match raw.type_id {
+    /// The field a raw one, other than an authenticator, is: of a
+    /// placeholder its length alone, its contents ignored (RFC 8915
+    /// section 5.5: "aside from checking its length, MUST be ignored").
+    fn decoded(raw: &Raw<'_>) -> Self {
+        match raw.type_id {
             UNIQUE_IDENTIFIER => Self::UniqueIdentifier(raw.value.to_vec()),
             COOKIE => Self::Cookie(raw.value.to_vec()),
-            COOKIE_PLACEHOLDER => {
-                if raw.value.iter().any(|byte| *byte != 0) {
-                    return Err(Error::Placeholder);
-                }
-                // A raw field's value fits the u16 its length was read from.
-                let length = u16::try_from(raw.value.len()).map_err(|_| Error::Placeholder)?;
-                Self::CookiePlaceholder { length }
-            }
+            COOKIE_PLACEHOLDER => Self::CookiePlaceholder {
+                length: raw.value.len(),
+            },
             type_id => Self::Unknown {
                 type_id,
                 value: raw.value.to_vec(),
             },
-        })
+        }
     }
 }
 
 /// A packet's extension fields, by what vouches for them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Fields {
+pub(crate) struct Fields {
     /// The fields before an authenticator that opened: sealed, not secret.
-    pub authenticated: Vec<ExtensionField>,
+    pub(crate) authenticated: Vec<ExtensionField>,
     /// The fields inside it: sealed and secret.
-    pub encrypted: Vec<ExtensionField>,
+    pub(crate) encrypted: Vec<ExtensionField>,
     /// The fields nothing vouches for: those of a packet with no
     /// authenticator, and those after one.
-    pub untrusted: Vec<ExtensionField>,
+    pub(crate) untrusted: Vec<ExtensionField>,
 }
 
 impl Fields {
-    /// The fields after a packet's header, as `out` gets them: the
-    /// authenticated ones and the authenticator sealing them and the
-    /// header under `key`, where there are any, then the untrusted ones.
+    /// The fields after a packet's header, as `out` gets them: under a
+    /// `key`, the authenticated ones and the authenticator sealing them and
+    /// the header -- always, sealing nothing where there is nothing, so that
+    /// what is written under a key is NTS's and reads as authentic -- then
+    /// the untrusted ones.
     pub(super) fn write(&self, out: &mut Vec<u8>, key: Option<&Key>) -> Result<(), Error> {
-        if !self.authenticated.is_empty() || !self.encrypted.is_empty() {
-            let key = key.ok_or(Error::Keyless)?;
+        if key.is_none() && (!self.authenticated.is_empty() || !self.encrypted.is_empty()) {
+            return Err(Error::Keyless);
+        }
+        if let Some(key) = key {
             for field in &self.authenticated {
                 field.write(out, SHORTEST)?;
             }
@@ -193,17 +202,18 @@ impl Fields {
         before + written(value, 0)
     }
 
-    /// The fields of `packet` after its header of `header` bytes, the
-    /// authenticator opened with `key`. Where it did not open, or there is
-    /// no key to open it with, the fields are said all the same, every one
-    /// of them untrusted, and `false` beside them.
+    /// The fields of `packet` after its header of `header` bytes, each
+    /// authenticator opened with `key`, and what vouches for them. Where
+    /// one did not open, or there is no key to open it with, the fields are
+    /// said all the same -- every one of them untrusted, the authenticator
+    /// among them as it came -- and [`Seal::Unopened`] beside them.
     pub(super) fn read(
         packet: &[u8],
         header: usize,
         key: Option<&Key>,
-    ) -> Result<(Self, bool), Error> {
+    ) -> Result<(Self, Seal), Error> {
         let mut fields = Self::default();
-        let mut authentic = true;
+        let mut seal = Seal::Absent;
         let mut offset = header;
         while offset < packet.len() {
             let raw = Raw::read(&packet[offset..])?;
@@ -212,19 +222,54 @@ impl Fields {
                     Some(key) => open(&raw, &packet[..offset], key)?,
                     None => None,
                 };
-                match opened {
-                    Some(encrypted) => {
-                        fields.encrypted.extend(encrypted);
-                        fields.authenticated.append(&mut fields.untrusted);
-                    }
-                    None => authentic = false,
+                if let Some(Opened { encrypted, room }) = opened {
+                    fields.encrypted.extend(encrypted);
+                    fields.authenticated.append(&mut fields.untrusted);
+                    seal = seal.opened(room);
+                } else {
+                    fields
+                        .untrusted
+                        .push(ExtensionField::Authenticator(raw.value.to_vec()));
+                    seal = Seal::Unopened;
                 }
             } else {
-                fields.untrusted.push(ExtensionField::decoded(&raw)?);
+                fields.untrusted.push(ExtensionField::decoded(&raw));
             }
             offset += raw.length;
         }
-        Ok((fields, authentic))
+        Ok((fields, seal))
+    }
+}
+
+/// What vouches for a packet's fields, as they were read: the one answer
+/// to whether a packet is authentic, which every reader takes from here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Seal {
+    /// The packet carries no authenticator: nothing vouches for it.
+    Absent,
+    /// An authenticator it carries did not open, or was not opened.
+    Unopened,
+    /// Every authenticator it carries opened under the key.
+    Opened {
+        /// The least room any of them gave its nonce: the nonce's padded
+        /// length and the additional padding after the ciphertext together
+        /// (RFC 8915 section 5.6, `N_LEN` and the Additional Padding field).
+        nonce_room: usize,
+    },
+}
+
+impl Seal {
+    /// What vouches once one more authenticator opened, giving its nonce
+    /// `nonce_room`: the least room of all that opened; an unopened one
+    /// before it leaves the packet unopened.
+    fn opened(self, nonce_room: usize) -> Self {
+        match self {
+            Self::Absent => Self::Opened { nonce_room },
+            Self::Opened { nonce_room: before } => Self::Opened {
+                nonce_room: before.min(nonce_room),
+            },
+            Self::Unopened => Self::Unopened,
+        }
     }
 }
 
@@ -235,9 +280,18 @@ pub(super) fn written(value: usize, shortest: usize) -> usize {
     (HEADER + value).max(shortest).next_multiple_of(4)
 }
 
-/// The fields an authenticator carries, opened with `key` over
-/// `associated`, the packet before it; none where it did not open.
-fn open(raw: &Raw<'_>, associated: &[u8], key: &Key) -> Result<Option<Vec<ExtensionField>>, Error> {
+/// An authenticator opened: the fields it carries, and the room it gave
+/// its nonce (see [`Seal::Opened`]).
+struct Opened {
+    /// The fields it carries, secret.
+    encrypted: Vec<ExtensionField>,
+    /// The nonce's padded length and the additional padding together.
+    room: usize,
+}
+
+/// The authenticator `raw` opened with `key` over `associated`, the packet
+/// before it; none where it did not open.
+fn open(raw: &Raw<'_>, associated: &[u8], key: &Key) -> Result<Option<Opened>, Error> {
     let [n0, n1, c0, c1, rest @ ..] = raw.value else {
         return Err(Error::Length);
     };
@@ -248,6 +302,11 @@ fn open(raw: &Raw<'_>, associated: &[u8], key: &Key) -> Result<Option<Vec<Extens
     let sealed = rest
         .get(start..start + sealed_length)
         .ok_or(Error::Length)?;
+    // What the value holds besides the two lengths and the padded
+    // ciphertext: the padded nonce and the additional padding. The value
+    // is a whole number of words, so the padded ciphertext fits wherever
+    // the ciphertext does.
+    let room = rest.len() - sealed_length.next_multiple_of(4);
     let Ok(plaintext) = key.open(nonce, associated, sealed) else {
         return Ok(None);
     };
@@ -258,10 +317,10 @@ fn open(raw: &Raw<'_>, associated: &[u8], key: &Key) -> Result<Option<Vec<Extens
         if inner.type_id == AUTHENTICATOR {
             return Err(Error::Nested);
         }
-        encrypted.push(ExtensionField::decoded(&inner)?);
+        encrypted.push(ExtensionField::decoded(&inner));
         offset += inner.length;
     }
-    Ok(Some(encrypted))
+    Ok(Some(Opened { encrypted, room }))
 }
 
 /// One field as the wire frames it, not yet told apart.
@@ -298,7 +357,7 @@ impl<'a> Raw<'a> {
 mod tests {
     use atomos_cryptography::nts::{Algorithm, Key};
 
-    use super::{AUTHENTICATOR, ExtensionField, Fields, written};
+    use super::{AUTHENTICATOR, ExtensionField, Fields, Seal, written};
     use crate::packet::Error;
 
     fn key() -> Key {
@@ -349,8 +408,8 @@ mod tests {
         };
         let mut packet = vec![0xAB; 48];
         fields.write(&mut packet, Some(&key())).expect("written");
-        let (read, authentic) = Fields::read(&packet, 48, Some(&key())).expect("read");
-        assert!(authentic);
+        let (read, seal) = Fields::read(&packet, 48, Some(&key())).expect("read");
+        assert_eq!(seal, Seal::Opened { nonce_room: 16 });
         assert_eq!(read, fields);
     }
 
@@ -389,9 +448,13 @@ mod tests {
         let mut packet = vec![0; 48];
         fields.write(&mut packet, Some(&key())).expect("written");
         let other = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[8; 32])).expect("a key");
-        let (read, authentic) = Fields::read(&packet, 48, Some(&other)).expect("read");
-        assert!(!authentic);
-        assert_eq!(read.untrusted, fields.authenticated);
+        let (read, seal) = Fields::read(&packet, 48, Some(&other)).expect("read");
+        assert_eq!(seal, Seal::Unopened);
+        assert_eq!(read.untrusted[..1], fields.authenticated);
+        assert!(matches!(
+            read.untrusted[1],
+            ExtensionField::Authenticator(_)
+        ));
         assert_eq!(read.authenticated, Vec::new());
     }
 
@@ -430,6 +493,24 @@ mod tests {
     }
 
     #[test]
+    fn what_is_written_under_a_key_is_sealed_even_where_there_is_nothing_to_seal() {
+        // Verifies: a packet written under a key is NTS's and reads as
+        // authentic (RFC 8915 section 5.6), found by the fuzz target
+        // read_ntp_packet: an authenticator over nothing, read and written
+        // again, had lost its seal. Technique: round trip. Oracle: the
+        // seal read back.
+        let key = key();
+        let mut written = vec![0x23; 48];
+        Fields::default()
+            .write(&mut written, Some(&key))
+            .expect("written");
+        assert!(written.len() > 48);
+        let (fields, seal) = Fields::read(&written, 48, Some(&key)).expect("read");
+        assert_eq!(fields, Fields::default());
+        assert_eq!(seal, Seal::Opened { nonce_room: 16 });
+    }
+
+    #[test]
     fn malformed_framing_is_refused() {
         let key = key();
         for packet in [
@@ -451,9 +532,90 @@ mod tests {
             let error = Fields::read(&packet, 0, Some(&key)).expect_err("malformed");
             assert!(matches!(error, Error::Length), "{packet:?}");
         }
-        let placeholder = [0x03, 0x04, 0, 8, 0, 1, 0, 0];
-        let error = Fields::read(&placeholder, 0, Some(&key)).expect_err("not zeros");
-        assert!(matches!(error, Error::Placeholder));
+    }
+
+    #[test]
+    fn a_placeholder_is_read_by_its_length_its_contents_ignored() {
+        // Verifies: RFC 8915 section 5.5 ("aside from checking its length,
+        // MUST be ignored by the server"). Technique: partition -- a body of
+        // zeros and one of anything else. Oracle: the section's text.
+        for body in [[0_u8; 12], [0xA5; 12]] {
+            let mut packet = vec![0x03, 0x04, 0, 16];
+            packet.extend_from_slice(&body);
+            let (read, seal) = Fields::read(&packet, 0, None).expect("read");
+            assert_eq!(seal, Seal::Absent);
+            assert_eq!(
+                read.untrusted,
+                [ExtensionField::CookiePlaceholder { length: 12 }]
+            );
+        }
+    }
+
+    #[test]
+    fn a_packet_is_authentic_only_where_every_authenticator_opened() {
+        // Verifies: RFC 8915 section 5.6 -- what vouches for a packet is an
+        // authenticator that opened. Technique: state transition over the
+        // seal's three states. Oracle: the section's rule, written as the
+        // table below.
+        let key = key();
+        let sealed = |before: &mut Vec<u8>| {
+            Fields {
+                authenticated: vec![ExtensionField::UniqueIdentifier(vec![9; 32])],
+                ..Fields::default()
+            }
+            .write(before, Some(&key))
+            .expect("written");
+        };
+        // None: nothing vouches.
+        let (_, seal) = Fields::read(
+            &[0x12, 0x34, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            0,
+            Some(&key),
+        )
+        .expect("read");
+        assert_eq!(seal, Seal::Absent);
+        // Two that open: the least room either gave its nonce -- 16 before
+        // one of 20, its ciphertext followed by a word of additional
+        // padding.
+        let mut two = Vec::new();
+        sealed(&mut two);
+        let nonce = [3u8; 16];
+        let ciphertext = key.seal(&nonce, &two, &[]).expect("sealed");
+        let mut value = vec![0, 16];
+        value.extend_from_slice(
+            &u16::try_from(ciphertext.len())
+                .expect("short")
+                .to_be_bytes(),
+        );
+        value.extend_from_slice(&nonce);
+        value.extend_from_slice(&ciphertext);
+        value.resize(value.len().next_multiple_of(4) + 4, 0);
+        ExtensionField::Unknown {
+            type_id: AUTHENTICATOR,
+            value,
+        }
+        .write(&mut two, 0)
+        .expect("written");
+        let (_, seal) = Fields::read(&two, 0, Some(&key)).expect("read");
+        assert_eq!(seal, Seal::Opened { nonce_room: 16 });
+        // One that did not open before one that did: unopened still.
+        let other = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[8; 32])).expect("a key");
+        let mut mixed = Vec::new();
+        Fields {
+            authenticated: vec![ExtensionField::UniqueIdentifier(vec![9; 32])],
+            ..Fields::default()
+        }
+        .write(&mut mixed, Some(&other))
+        .expect("written");
+        sealed(&mut mixed);
+        let (_, seal) = Fields::read(&mixed, 0, Some(&key)).expect("read");
+        assert_eq!(seal, Seal::Unopened);
+        // Read without a key, an authenticator is kept as it came.
+        let (read, seal) = Fields::read(&two, 0, None).expect("read");
+        assert_eq!(seal, Seal::Unopened);
+        let mut again = Vec::new();
+        read.write(&mut again, None).expect("written");
+        assert_eq!(again, two);
     }
 
     #[test]

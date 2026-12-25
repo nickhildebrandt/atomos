@@ -61,11 +61,11 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
-use atomos_ntp::packet::{Answer, NtpLeapIndicator};
+use atomos_ntp::packet::{Answer, LeapIndicator};
 use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, SessionKeys};
 use atomos_ntp::server::key_exchange::{self as served, COOKIES, Request};
 use atomos_ntp::server::request::{self, Reply};
-use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+use atomos_ntp::time::{SignedDuration, Timestamp};
 use atomos_secret::credential;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
@@ -627,7 +627,7 @@ const fn unix(time: Timespec) -> i64 {
 }
 
 /// `nanoseconds` since 1970, as NTP counts them.
-fn ntp(nanoseconds: i64) -> NtpTimestamp {
+fn ntp(nanoseconds: i64) -> Timestamp {
     timestamp(Timespec {
         tv_sec: nanoseconds.div_euclid(NANOSECONDS),
         tv_nsec: nanoseconds.rem_euclid(NANOSECONDS),
@@ -635,8 +635,8 @@ fn ntp(nanoseconds: i64) -> NtpTimestamp {
 }
 
 /// `nanoseconds` as NTP's duration: nought for less.
-fn duration(nanoseconds: i64) -> NtpDuration {
-    NtpDuration::from_system_duration(Duration::from_nanos(
+fn duration(nanoseconds: i64) -> SignedDuration {
+    SignedDuration::from_system_duration(Duration::from_nanos(
         u64::try_from(nanoseconds).unwrap_or(0),
     ))
 }
@@ -673,22 +673,22 @@ pub fn answer_of(status: Option<&Synchronisation>, now: i64, precision: i8) -> A
     });
     let Some((status, root_delay, root_dispersion, updated)) = keeping else {
         return Answer {
-            leap: NtpLeapIndicator::Unsynchronised,
+            leap: LeapIndicator::Unsynchronised,
             stratum: 0,
             precision,
-            root_delay: NtpDuration::ZERO,
-            root_dispersion: NtpDuration::ZERO,
+            root_delay: SignedDuration::ZERO,
+            root_dispersion: SignedDuration::ZERO,
             reference_id: ReferenceId::KISS_INIT,
-            reference_timestamp: NtpTimestamp::default(),
-            receive: NtpTimestamp::default(),
-            transmit: NtpTimestamp::default(),
+            reference_timestamp: Timestamp::default(),
+            receive: Timestamp::default(),
+            transmit: Timestamp::default(),
         };
     };
     Answer {
         leap: match status.leap {
-            LeapSecond::None => NtpLeapIndicator::NoWarning,
-            LeapSecond::Insert => NtpLeapIndicator::Leap61,
-            LeapSecond::Delete => NtpLeapIndicator::Leap59,
+            LeapSecond::None => LeapIndicator::NoWarning,
+            LeapSecond::Insert => LeapIndicator::Leap61,
+            LeapSecond::Delete => LeapIndicator::Leap59,
         },
         stratum: status.stratum,
         precision,
@@ -696,8 +696,8 @@ pub fn answer_of(status: Option<&Synchronisation>, now: i64, precision: i8) -> A
         root_dispersion: duration(root_dispersion),
         reference_id: ReferenceId::from_bytes(status.reference.to_be_bytes()),
         reference_timestamp: ntp(updated),
-        receive: NtpTimestamp::default(),
-        transmit: NtpTimestamp::default(),
+        receive: Timestamp::default(),
+        transmit: Timestamp::default(),
     }
 }
 
@@ -1152,10 +1152,10 @@ mod tests {
     use atomos_cryptography::tls::NtsServer;
     use atomos_journal::Priority;
     use atomos_ntp::identifiers::ReferenceId;
-    use atomos_ntp::packet::NtpLeapIndicator;
+    use atomos_ntp::packet::LeapIndicator;
     use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
     use atomos_ntp::server::key_exchange as served;
-    use atomos_ntp::time::NtpDuration;
+    use atomos_ntp::time::SignedDuration;
     use atomos_syscall::event::{PollFd, poll};
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
@@ -1228,7 +1228,7 @@ mod tests {
     #[test]
     fn a_clock_that_keeps_time_is_said_as_its_record_says_with_its_dispersion_grown() {
         let answer = answer_of(Some(&keeping()), UPDATED, -24);
-        assert_eq!(answer.leap, NtpLeapIndicator::NoWarning);
+        assert_eq!(answer.leap, LeapIndicator::NoWarning);
         assert_eq!(answer.stratum, 2);
         assert_eq!(answer.precision, -24);
         assert_eq!(answer.reference_id, ReferenceId::from_bytes([192, 0, 2, 1]));
@@ -1243,8 +1243,8 @@ mod tests {
         let ahead = answer_of(Some(&keeping()), UPDATED - NANOSECONDS / 2, -24);
         assert_eq!(ahead.root_dispersion, duration(3_000_000));
         for (leap, indicator) in [
-            (LeapSecond::Insert, NtpLeapIndicator::Leap61),
-            (LeapSecond::Delete, NtpLeapIndicator::Leap59),
+            (LeapSecond::Insert, LeapIndicator::Leap61),
+            (LeapSecond::Delete, LeapIndicator::Leap59),
         ] {
             let record = Synchronisation { leap, ..keeping() };
             assert_eq!(answer_of(Some(&record), UPDATED, -24).leap, indicator);
@@ -1281,13 +1281,13 @@ mod tests {
             }),
         ] {
             let answer = answer_of(record.as_ref(), UPDATED, -24);
-            assert_eq!(answer.leap, NtpLeapIndicator::Unsynchronised, "{record:?}");
+            assert_eq!(answer.leap, LeapIndicator::Unsynchronised, "{record:?}");
             assert_eq!(answer.stratum, 0);
             assert_eq!(answer.reference_id, ReferenceId::KISS_INIT);
-            assert_eq!(answer.root_dispersion, NtpDuration::ZERO);
+            assert_eq!(answer.root_dispersion, SignedDuration::ZERO);
         }
         let old = answer_of(Some(&keeping()), UPDATED + stale + 1, -24);
-        assert_eq!(old.leap, NtpLeapIndicator::Unsynchronised);
+        assert_eq!(old.leap, LeapIndicator::Unsynchronised);
         // A clock whose root distance -- half its root delay and its root
         // dispersion grown to now -- is past 1 s: one slewing back an
         // hour after a pause, its offset in its dispersion.
@@ -1297,7 +1297,7 @@ mod tests {
             ..keeping()
         };
         let alarm = answer_of(Some(&slewing), UPDATED, -24);
-        assert_eq!(alarm.leap, NtpLeapIndicator::Unsynchronised);
+        assert_eq!(alarm.leap, LeapIndicator::Unsynchronised);
         assert_eq!(alarm.stratum, 0);
         let within = Synchronisation {
             root_delay: Some(NANOSECONDS),
@@ -1307,8 +1307,8 @@ mod tests {
         assert_eq!(answer_of(Some(&within), UPDATED, -24).stratum, 2);
         // The same a second of PHI later: grown past it.
         let later = answer_of(Some(&within), UPDATED + 100 * NANOSECONDS, -24);
-        assert_eq!(later.leap, NtpLeapIndicator::Unsynchronised);
-        assert_eq!(duration(-1), NtpDuration::ZERO);
+        assert_eq!(later.leap, LeapIndicator::Unsynchronised);
+        assert_eq!(duration(-1), SignedDuration::ZERO);
     }
 
     #[test]
@@ -1322,7 +1322,7 @@ mod tests {
         assert_eq!(answer_of(Some(&keeping()), UPDATED - ahead, -24).stratum, 2);
         for now in [UPDATED - ahead - 1, UPDATED - 3600 * NANOSECONDS] {
             let answer = answer_of(Some(&keeping()), now, -24);
-            assert_eq!(answer.leap, NtpLeapIndicator::Unsynchronised, "{now}");
+            assert_eq!(answer.leap, LeapIndicator::Unsynchronised, "{now}");
             assert_eq!(answer.stratum, 0);
             assert_eq!(answer.reference_id, ReferenceId::KISS_INIT);
         }
