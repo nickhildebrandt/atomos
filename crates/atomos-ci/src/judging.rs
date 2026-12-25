@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The tasks over a machine's history of times: `cargo xtask judge`, a
-//! run's times judged against it ([`crate::judge`]), and `cargo xtask
+//! run's times on a tree judged against it ([`crate::judge`]), and `cargo xtask
 //! deadlines`, the deadline of each job named and the histories replayed
 //! against the deadlines ([`crate::deadline`]).
 
@@ -22,15 +22,20 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
         Some((first, rest)) if first == "--replay" => (true, rest),
         _ => (false, arguments),
     };
-    let (path, tier, recorded) = match rest {
-        [path, tier] => (path, tier, None),
-        [path, tier, records, phases] if !replay => {
-            (path, tier, Some((Path::new(records), Path::new(phases))))
-        }
+    let (path, tier, tree, recorded) = match rest {
+        [path, tier] if replay => (path, tier, crate::judge::UNKNOWN_TREE, None),
+        [path, tier, tree] if !replay => (path, tier, tree.as_str(), None),
+        [path, tier, tree, records, phases] if !replay => (
+            path,
+            tier,
+            tree.as_str(),
+            Some((Path::new(records), Path::new(phases))),
+        ),
         _ => {
             usage_error(
-                "judge takes a history and a tier, and a run's records of its tests with the \
-                 history of their phases: judge [--replay] <history> <tier> [<records> <phases>]",
+                "judge takes a history, a tier and the tree the run was on, and a run's records \
+                 of its tests with the history of their phases: judge <history> <tier> <tree> \
+                 [<records> <phases>], judge --replay <history> <tier>",
             );
             return ExitCode::from(USAGE);
         }
@@ -70,7 +75,7 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
             output.note(&format!("{test}: {why}"));
         }
     }
-    let answer = match crate::judge::judge(&history, tier, &results, phases.as_ref()) {
+    let answer = match crate::judge::judge(&history, tier, tree, &results, phases.as_ref()) {
         Ok(answer) => answer,
         Err(error) => return failed(&output, &atomos_error::said(&error)),
     };
@@ -80,11 +85,7 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
             .unwrap_or_default()
             .as_secs()
             .to_string();
-        let commit: String = std::env::var("ATOMOS_COMMIT").map_or_else(
-            |_| "-".to_owned(),
-            |commit| commit.chars().take(10).collect(),
-        );
-        for row in phases.rows(&answer, tier, (&when, &commit)) {
+        for row in phases.rows(&answer, tier, (&when, tree)) {
             if let Err(error) = history::append(file, &row) {
                 return failed(&output, &atomos_error::said(&error));
             }
