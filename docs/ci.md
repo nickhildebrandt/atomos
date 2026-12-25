@@ -944,8 +944,6 @@ ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/
   set for a machine given more time, or less, for the property tests
 ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
   set for a machine whose test programs contend with other runs
-ATOMOS_VARIANT: the one pairwise variant the acceptance tests boot, by name (default: every one in the release tier, the day's in another)
-  set for a variant that failed, booted again in the tier it failed in
 ```
 
 ## Folding a batch

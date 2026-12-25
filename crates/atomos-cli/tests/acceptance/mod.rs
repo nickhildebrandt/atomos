@@ -2,9 +2,9 @@
 
 //! What the acceptance tests of `tests/qemu.rs` share: their helpers, their
 //! constants and their types, a module for each topic. The tests stay in
-//! that file's root, where the effect stage runs each by its name, and
-//! this directory is not named `qemu*`, which that stage takes for a test
-//! target of its own.
+//! that file's root, where the effect stage runs each by its name; the
+//! pairwise variants' are `tests/variants_booted.rs`'s, a test each, made
+//! as its program runs.
 
 pub(crate) mod alarms;
 pub(crate) mod atomos_test;
@@ -51,7 +51,6 @@ pub(crate) mod shipped;
 pub(crate) mod slots;
 pub(crate) mod threats;
 pub(crate) mod transfer;
-pub(crate) mod variants;
 pub(crate) mod vaulted;
 pub(crate) mod vm;
 

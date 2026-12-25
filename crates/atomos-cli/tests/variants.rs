@@ -56,9 +56,14 @@ fn every_variant_is_read_as_atomos_test_reads_it() {
     );
 }
 
+/// The command that reads every variant again, as this target does: in
+/// seconds, booting nothing.
+const READ_AGAIN: &str = "cargo test -p atomos-cli --test variants";
+
 /// `variant` made ready in `directory` and validated: what refused it.
 fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result<(), String> {
-    let configuration = common::variants::prepared(directory, variant, Path::new(KEY), PASSPHRASE)?;
+    let configuration = common::variants::prepared(directory, variant, Path::new(KEY), PASSPHRASE)
+        .map_err(|why| format!("{why}\n-- `{READ_AGAIN}` reads it again"))?;
     let validated = common::atomos()
         .env("ATOMOS_ADMIN_KEY", KEY)
         .args(["validate".as_ref(), configuration.as_os_str()])
@@ -75,10 +80,9 @@ fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result
         return Ok(());
     }
     Err(format!(
-        "{} ({}) -- ATOMOS_VARIANT={} boots it again; atomos validate said ({}):\n{}{}",
+        "{} ({}) -- `{READ_AGAIN}` reads it again; atomos validate said ({}):\n{}{}",
         variant.name,
         variant.levels,
-        variant.name,
         validated.status,
         String::from_utf8_lossy(&validated.stdout),
         String::from_utf8_lossy(&validated.stderr)
