@@ -331,6 +331,7 @@ fn a_machine_opening_to_a_network_kept_apart_with_no_address_there_is_refused() 
         .unwrap_or_else(|error| panic!("accepted: {}", atomos_error::said(&error)));
 }
 
+/// Verifies: REQ-FIREWALL-54. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_ceilings_hold_what_its_clients_start_to_a_machine_of_the_project() {
     // Roadmap M5.64 with Q-492: ceilings on a network kept apart, no route

@@ -141,6 +141,8 @@ fn departed(
         )]));
     }
     if member == "Get" {
+        // Ordering: Relaxed -- only the flag's own value is read; it publishes no other data,
+        // and the played logind's channel carries the store to this thread.
         if unreadable.load(Ordering::Relaxed) {
             return Some(Departure::Instead(vec![refusal(
                 call,
@@ -167,6 +169,8 @@ fn departed(
         }
         Lost::Lid | Lost::Unreadable => {
             state.lid_closed = true;
+            // Ordering: Relaxed -- only the flag's own value is read back; it publishes no
+            // other data.
             unreadable.store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);
             manager_changed("LidClosed", true.into())
         }

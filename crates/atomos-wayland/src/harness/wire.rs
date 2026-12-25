@@ -158,6 +158,8 @@ impl Bytes<'_> {
 /// An abstract socket's name, new for each listening socket a run makes.
 fn listener_name() -> String {
     static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Ordering: Relaxed -- a sequence that only makes the socket names unique; nothing
+    // else is published through it.
     format!(
         "atomos-wayland-harness-{}-{}",
         std::process::id(),

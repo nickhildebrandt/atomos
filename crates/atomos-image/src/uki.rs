@@ -1115,6 +1115,8 @@ mod tests {
         bytes
     }
 
+    /// Verifies: REQ-BOOT-12. Technique: boundary. Oracle: specification (a loaded size that
+    /// reaches 4 GiB is refused).
     #[test]
     fn an_image_past_4_gib_loaded_is_refused_rather_than_wrapped() {
         // Under its file limit and past what a PE's sizes say in memory: the
@@ -1150,6 +1152,8 @@ mod tests {
         assert_eq!((after.address, after.offset), (0xFFFF_F000, 0x1_0000));
     }
 
+    /// Verifies: REQ-BOOT-12. Technique: boundary. Oracle: specification (checked from the
+    /// declared payload lengths before layout).
     #[test]
     fn a_payload_set_that_cannot_fit_is_refused_before_anything_is_built() {
         let stub = minimal_stub();
@@ -1171,6 +1175,8 @@ mod tests {
         assert_eq!(size, 1112, "the reported size is the one that was refused");
     }
 
+    /// Verifies: REQ-BOOT-12. Technique: boundary. Oracle: specification (checked again section
+    /// by section).
     #[test]
     fn a_set_that_only_fails_once_it_is_aligned_is_refused_too() {
         // 512 + 600 is 1112, under the limit. Padded out to the file
@@ -1194,6 +1200,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-12. Technique: boundary. Oracle: specification.
     #[test]
     fn a_payload_set_that_reaches_the_limit_exactly_is_built() {
         // The limit is the most an image may be, and an image may be the most.
@@ -1225,6 +1232,8 @@ mod tests {
         bytes
     }
 
+    /// Verifies: REQ-BOOT-11. Technique: boundary. Oracle: specification (16 MiB of file, sections
+    /// ending at 2 GiB).
     #[test]
     fn a_stub_at_each_bound_is_read_and_past_it_refused() {
         // Sixteen mebibytes of file, two gibibytes of memory: at them, a stub;
@@ -1242,6 +1251,8 @@ mod tests {
         assert!(why.contains("ends past 2048 MiB"), "{why}");
     }
 
+    /// Verifies: REQ-BOOT-11. Technique: boundary. Oracle: specification (the room between the
+    /// section table and the first section's data).
     #[test]
     fn where_a_stub_s_data_starts_is_its_first_section_s_where_its_header_says_more() {
         // A stub whose header claims more room for its headers than its first
@@ -1253,6 +1264,7 @@ mod tests {
         assert!(pe.room_for(2).is_ok() && pe.room_for(3).is_err());
     }
 
+    /// Verifies: REQ-BOOT-11. Technique: boundary. Oracle: specification.
     #[test]
     fn a_section_that_holds_nothing_in_the_file_is_not_where_the_file_s_data_starts() {
         // A section of uninitialised data has no bytes in the file, and its
@@ -1273,6 +1285,8 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-BOOT-14. Technique: partition. Oracle: specification (the PE checksum's
+    /// sum of 16-bit words, then the length).
     #[test]
     fn the_checksum_covers_the_last_byte_of_an_odd_buffer() {
         // A PE is always even, so this is the case the format never produces
@@ -1286,6 +1300,7 @@ mod tests {
         assert_eq!(pe_checksum(&[0x01, 0x00, 0x7F]), 0x01 + 0x7F + 3);
     }
 
+    /// Verifies: REQ-BOOT-14. Technique: boundary. Oracle: specification (the carry folded back).
     #[test]
     fn the_checksum_folds_its_carry_rather_than_wrapping() {
         // Two words that sum past 16 bits. The carry belongs back at the
@@ -1294,6 +1309,8 @@ mod tests {
         assert_eq!(pe_checksum(&[0xFF, 0xFF, 0xFF, 0xFF]), 0xFFFF + 4);
     }
 
+    /// Verifies: REQ-BOOT-15. Technique: boundary. Oracle: specification (a section's name is
+    /// eight bytes).
     #[test]
     fn a_name_longer_than_a_pe_s_eight_bytes_names_no_section() {
         // A section's name is eight bytes in the table: one longer is no

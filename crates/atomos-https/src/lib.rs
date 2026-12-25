@@ -980,6 +980,8 @@ mod tests {
             _: &ureq::config::Config,
             _: NextTimeout,
         ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            // Ordering: Relaxed -- a count whose own value is all that is read; no other data
+            // is published through it.
             self.asked
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Err(ureq::Error::Io(std::io::Error::other(format!(
@@ -1020,6 +1022,8 @@ mod tests {
                 answered.is_err_and(|error| error.to_string().contains(said)),
                 "{said}"
             );
+            // Ordering: Relaxed -- the count is read once `resolve`, which made it, has
+            // returned; no other data is published through it.
             assert_eq!(
                 patient
                     .asked

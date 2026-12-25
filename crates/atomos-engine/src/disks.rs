@@ -508,6 +508,7 @@ pools:
         }
     }
 
+    /// Verifies: REQ-SIGN-107. Technique: partition. Oracle: specification.
     #[test]
     fn a_virtual_machine_s_disk_carries_its_members_list_beside_its_uki() {
         // Q-370: what the ESP holds beside the UKI and its boot loader is

@@ -652,9 +652,13 @@ fn each<I: Sync, T: Send>(items: &[I], work: impl Fn(&I) -> T + Sync) -> Vec<T> 
             .map(|_| {
                 scope.spawn(|| {
                     let mut done = Vec::new();
+                    // Ordering: Relaxed -- a counter that hands out distinct indices; the
+                    // read-modify-write alone makes them unique, `items` is shared read-only,
+                    // and the results return through `join`, which synchronises.
                     let mut index = next.fetch_add(1, Ordering::Relaxed);
                     while let Some(item) = items.get(index) {
                         done.push((index, work(item)));
+                        // Ordering: Relaxed -- as above: only distinct indices are handed out.
                         index = next.fetch_add(1, Ordering::Relaxed);
                     }
                     done
@@ -1153,6 +1157,7 @@ mod tests {
         assert_eq!(tail.said, said[5000 - super::TAIL..]);
     }
 
+    /// Verifies: REQ-CI-361. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_tool_that_ran_past_its_deadline_or_was_interrupted_is_said_so() {
         let program = Program::new("llvm-cov").arg("export");
@@ -1336,6 +1341,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-361. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_tool_that_failed_fails_the_run_with_what_it_said() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

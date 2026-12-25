@@ -228,6 +228,8 @@ fn a_commit_git_signs_with_ssh_keygen_s_key_is_verified_here() {
     );
 }
 
+/// Verifies: REQ-VAULT-193. Technique: scenario. Oracle: reference (Git signing through
+/// ssh-keygen with the key atomos wrote).
 #[test]
 #[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn git_signs_with_the_key_atomos_wrote_and_it_is_verified_here() {
@@ -258,6 +260,7 @@ fn git_signs_with_the_key_atomos_wrote_and_it_is_verified_here() {
         .expect("verified");
 }
 
+/// Verifies: REQ-VAULT-193. Technique: partition. Oracle: reference (ssh-keygen).
 #[test]
 #[ignore = "an oracle: needs the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn ssh_keygen_opens_the_key_atomos_wrote_and_says_its_public_half() {
@@ -296,6 +299,7 @@ fn ssh_keygen_opens_the_key_atomos_wrote_and_says_its_public_half() {
     assert!(ok && listed.contains(&fingerprint), "{listed}");
 }
 
+/// Verifies: REQ-SIGN-123. Technique: differential. Oracle: reference (ssh-keygen -Y).
 #[test]
 #[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_signature_atomos_makes_ssh_keygen_verifies_and_the_other_way() {

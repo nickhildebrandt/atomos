@@ -700,6 +700,8 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
         false,
         &later,
         &mut |progress: &Progress| {
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the undo that polls
+            // it only stops, reading nothing written before it.
             later.store(progress.items >= 1, Ordering::Relaxed);
         },
     ) else {
@@ -750,6 +752,8 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
         false,
         &cancel,
         &mut |progress: &Progress| {
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the undo that polls
+            // it only stops, reading nothing written before it.
             cancel.store(progress.items >= 1, Ordering::Relaxed);
         },
     ) else {
@@ -766,6 +770,8 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
     // Restore the first too, then redo both, cancelled after the first.
     let _ = sure(undone(&Record::Trashed(entries[..1].to_vec()), &trash));
     let cancel = AtomicBool::new(false);
+    // Ordering: Relaxed -- a cancel flag that publishes no data: the redo that polls it only
+    // stops, reading nothing written before it.
     let Err(stopped) = undo::redo(
         &record,
         &trash,

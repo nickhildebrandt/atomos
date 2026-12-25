@@ -51,6 +51,8 @@ fn unchanged() -> Limits {
     }
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition, fault-injection.
+/// Oracle: observation (the limits as getrlimit(2) reads them from the kernel).
 #[test]
 fn the_limits_are_laid_soft_and_hard_and_a_dump_s_is_nought() {
     let limits = unchanged();
@@ -120,6 +122,8 @@ fn started_without_privileges() -> bool {
         .any(|line| line == "NoNewPrivs:\t1")
 }
 
+/// Verifies: REQ-PERM-122. Technique: state-transition.
+/// Oracle: observation (the kernel's answers to the confined thread).
 #[test]
 fn a_thread_confined_by_the_three_layers_opens_nothing_and_makes_its_calls() {
     assert!(

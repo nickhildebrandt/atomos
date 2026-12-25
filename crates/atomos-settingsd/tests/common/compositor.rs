@@ -141,6 +141,8 @@ fn serve(
         notifications: BTreeMap::new(),
         idle: BTreeSet::new(),
     };
+    // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the thread ends
+    // and reads nothing the test wrote before setting it.
     while !stopped.load(Ordering::Relaxed) {
         if display.dispatch_clients(&mut served).is_err() {
             return;
@@ -262,6 +264,8 @@ impl Dispatch<ExtIdleNotificationV1, ()> for Served {
 
 impl Drop for Compositor {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below
+        // synchronises.
         self.stopped.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();

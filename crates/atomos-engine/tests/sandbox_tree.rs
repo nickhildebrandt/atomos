@@ -190,6 +190,7 @@ fn everything_in_the_image_lands_on_disk_the_way_it_was_described() {
     );
 }
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: relation (the round trip).
 #[test]
 fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
     // Its mode is set after the owner, inside, once everything is written:
@@ -235,6 +236,7 @@ fn writing_the_same_image_out_twice_is_writing_it_out() {
 
 // --- back --------------------------------------------------------------
 
+/// Verifies: REQ-PERM-41. Technique: partition. Oracle: relation (the round trip).
 #[test]
 fn what_is_on_disk_comes_back_as_the_image_it_was() {
     let workspace = common::directory("back");
@@ -592,6 +594,8 @@ fn given_an_acl(path: &std::path::Path) {
         .expect("an access control list");
 }
 
+/// Verifies: REQ-PERM-49. Technique: partition. Oracle: invariant (no access control list
+/// and no overlay mark in what is read back or folded in).
 #[test]
 fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;

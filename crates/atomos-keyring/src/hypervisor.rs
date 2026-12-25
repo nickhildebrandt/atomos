@@ -66,6 +66,7 @@ mod tests {
         temporary
     }
 
+    /// Verifies: REQ-VAULT-49. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_credential_is_the_passphrase_without_its_line_break() {
         for (name, written, expected) in [
@@ -82,6 +83,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-47. Technique: partition. Oracle: specification.
     #[test]
     fn a_missing_credential_says_how_to_pass_one() {
         assert!(matches!(passphrase(None), Err(Missing::NoDirectory)));
@@ -98,6 +100,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-47. Technique: partition. Oracle: specification.
     #[test]
     fn a_credential_that_is_not_text_is_unreadable() {
         let temporary = holding("binary", Some(b"\xff\xfe"));
@@ -108,6 +111,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-47. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_credential_there_but_not_readable_is_unreadable_and_not_missing() {
         // A directory where the file is: there, so not to be passed again,

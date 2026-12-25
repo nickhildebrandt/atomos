@@ -382,6 +382,8 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
     static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let runs = root.join("test");
     std::fs::create_dir_all(&runs).with_context(|| format!("creating {}", runs.display()))?;
+    // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write alone
+    // yields distinct values, and no other data is published through it.
     let run = match MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
         0 => runs.join(std::process::id().to_string()),
         later => runs.join(format!("{}-{later}", std::process::id())),

@@ -80,6 +80,7 @@ fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
     assert!(why.contains("CERTIFICATE block"), "{why}");
 }
 
+/// Verifies: REQ-SIGN-72. Technique: partition. Oracle: specification.
 #[test]
 fn a_certificate_whose_key_does_not_read_is_refused_as_the_certificate_s() {
     // The db certificate's key is read and held to the db key
@@ -170,6 +171,7 @@ fn self_signed(key: &PrivateKey, name: &str) -> String {
     .expect("signed")
 }
 
+/// Verifies: REQ-SIGN-69. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     // What `atomos install --image` holds a finished build's UKI to.
@@ -351,6 +353,8 @@ fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, Strin
     )
 }
 
+/// Verifies: REQ-SIGN-49, REQ-SIGN-50. Technique: differential, partition.
+/// Oracle: reference (sbverify).
 #[test]
 #[ignore = "an oracle: needs openssl and sbverify, and the mechanism stage runs it"]
 fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
@@ -376,6 +380,8 @@ fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
     assert_eq!(db.sign(pe32_plus()).expect("signed"), signed);
 }
 
+/// Verifies: REQ-SIGN-49, REQ-SIGN-72. Technique: differential, partition.
+/// Oracle: reference (sbverify).
 #[test]
 #[ignore = "an oracle: needs sbverify, and the mechanism stage runs it"]
 fn sbverify_believes_what_a_project_s_own_db_key_signs() {
@@ -400,6 +406,8 @@ fn sbverify_believes_what_a_project_s_own_db_key_signs() {
     assert!(believed, "{said}");
 }
 
+/// Verifies: REQ-SIGN-49, REQ-SIGN-53. Technique: boundary, differential.
+/// Oracle: reference (sbverify).
 #[test]
 #[ignore = "an oracle: needs openssl and sbverify, and the mechanism stage runs it"]
 fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
@@ -417,6 +425,7 @@ fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
     assert!(believed, "{said}");
 }
 
+/// Verifies: REQ-SIGN-51. Technique: partition. Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_signed() {
@@ -426,6 +435,7 @@ fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_si
     assert!(matches!(Signer::new(&key, &other), Err(Error::Mismatched)));
 }
 
+/// Verifies: REQ-SIGN-52. Technique: partition. Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_made_db_key_signs_an_image_once() {
@@ -464,6 +474,8 @@ fn split_module(signed: &[u8]) -> (&[u8], &[u8]) {
     body.split_at(body.len() - length)
 }
 
+/// Verifies: REQ-SIGN-37. Technique: differential, partition.
+/// Oracle: reference (OpenSSL's CMS verification).
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
@@ -519,6 +531,7 @@ fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
     );
 }
 
+/// Verifies: REQ-SIGN-37. Technique: differential. Oracle: reference (the kernel's sign-file).
 #[test]
 #[ignore = "a measurement: run it with --ignored when ATOMOS_SIGN_FILE names the kernel's sign-file"]
 fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {

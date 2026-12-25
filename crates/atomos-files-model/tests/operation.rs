@@ -322,6 +322,8 @@ fn a_cancel_between_files_leaves_what_was_placed_and_no_hidden_copy() {
     lay_out(root.path(), &nodes);
     let sources: Vec<PathBuf> = names.iter().map(|name| root.path().join(name)).collect();
     let cancel = AtomicBool::new(false);
+    // Ordering: Relaxed -- a cancel flag that publishes no data: the copy that polls it only
+    // stops, reading nothing written before it.
     let result = operation::copy(
         &sources,
         &root.path().join("to"),
@@ -369,6 +371,8 @@ fn a_cancel_between_chunks_of_a_large_file_removes_its_hidden_copy() {
         &cancel,
         &mut |progress| {
             chunks.push(progress.bytes);
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the copy that polls
+            // it only stops, reading nothing written before it.
             cancel.store(progress.bytes > 0, Ordering::Relaxed);
         },
     );

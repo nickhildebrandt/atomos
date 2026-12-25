@@ -59,6 +59,8 @@ fn breaks(claim: &Expectation) -> &str {
     }
 }
 
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-88. Technique: partition.
+/// Oracle: specification (proxied where the internet reaches in, not on the served network).
 #[test]
 fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
     let claims = public(PUBLIC);
@@ -102,6 +104,8 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-91. Technique: partition.
+/// Oracle: specification (dropped by the ruleset, the kernel's `rp_filter` off).
 #[test]
 fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
     let claims = public(PUBLIC);
@@ -153,6 +157,8 @@ fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-93. Technique: partition.
+/// Oracle: specification (stepping aside where the machine's own address is special-purpose).
 #[test]
 fn a_bogon_is_claimed_refused_only_where_the_internet_routes_to_the_machine() {
     let claims = public(PUBLIC);
@@ -184,6 +190,9 @@ fn a_bogon_is_claimed_refused_only_where_the_internet_routes_to_the_machine() {
     assert!(!ids(&closed).contains(&"firewall:bogons/uplink"));
 }
 
+/// Verifies: REQ-FIREWALL-55, REQ-FIREWALL-57, REQ-FIREWALL-89. Technique: partition.
+/// Oracle: specification (131072 to 4194304 entries at 6 % over 384 bytes; 7440 s translated,
+/// five days otherwise; `nf_conntrack_tcp_loose = 0` where a port is proxied alone).
 #[test]
 fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     let claims = public(PUBLIC);
@@ -273,6 +282,8 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-87. Technique: partition. Oracle: specification (a sixteenth of
+/// the table over 120 s over the proxied ports, at least one).
 #[test]
 fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_them() {
     let claims = public(&PUBLIC.replace("speaks: [https]", "speaks: [https, https/8443]"));
@@ -313,6 +324,8 @@ fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_the
     assert!(!ids(&closed).contains(&"firewall:handshake_thresholds"));
 }
 
+/// Verifies: REQ-FIREWALL-92. Technique: partition.
+/// Oracle: specification (what arrives by a way out marked with that way's table).
 #[test]
 fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
     let project = indoc! {"
@@ -406,6 +419,8 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-91. Technique: partition.
+/// Oracle: specification (loosely on a `WireGuard` tunnel, by the firewall alone).
 #[test]
 fn a_tunnel_is_claimed_filtered_loosely_by_the_firewall_and_nowhere_else() {
     let joined = claims_on(

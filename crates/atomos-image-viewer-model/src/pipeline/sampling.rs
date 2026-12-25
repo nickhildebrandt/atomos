@@ -105,6 +105,8 @@ pub(super) fn sampled(
     }
     let mut place = 0;
     for row in region.y..region.y + region.height {
+        // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+        // seeing it the sampling only stops, reading nothing the canceller wrote before it.
         if cancel.load(Ordering::Relaxed) {
             return None;
         }

@@ -338,6 +338,8 @@ impl Walk<'_> {
             listing::hidden_of(folder)
         };
         for listing::Named { name, .. } in names {
+            // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+            // seeing it the search only ends, reading nothing the canceller wrote before it.
             if self.cancel.load(Ordering::Relaxed) {
                 return Ok(Some(Outcome::Cancelled));
             }

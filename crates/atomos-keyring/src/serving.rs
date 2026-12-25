@@ -53,6 +53,8 @@ impl Serving {
 /// accepted with it.
 #[must_use]
 pub fn going_on(stop: &AtomicBool) -> bool {
+    // Ordering: Acquire -- pairs with the Release store as the server is dropped; the flag
+    // publishes no data of its own, and on seeing it the loop only stops accepting.
     !stop.load(Ordering::Acquire)
 }
 
@@ -63,6 +65,8 @@ impl Drop for Serving {
     /// process rather than waited for. A thread that panicked has said so on
     /// standard error as it ended.
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in `going_on`; the flag publishes
+        // no data of its own.
         self.stop.store(true, Ordering::Release);
         let woken = atomos_syscall::net::shutdown_reading(&*self.listener).is_ok();
         let _ = self.thread.take().filter(|_| woken).map(JoinHandle::join);

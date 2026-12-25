@@ -58,6 +58,8 @@ pub(super) fn seen_while_held(work: &Path, carried: &str) -> Seen {
     // This hold's own mark on the program's line: a line a hold before it
     // in this process said, carrying the same word, is heard already, and
     // would be taken for this program's before it runs.
+    // Ordering: Relaxed -- a sequence that only makes the marks unique; nothing else is
+    // published through it.
     let hold_mark = format!(
         "hold-{}",
         HOLDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -182,6 +184,8 @@ pub(super) fn the_layer_below_changed(work: &Path) {
     let laid = own[0].join("root").join("base").join("laid-from-outside");
     let carried = carried_in(work);
     let directory = work.display().to_string();
+    // Ordering: Relaxed -- a sequence that only makes the marks unique; nothing else is
+    // published through it.
     let hold_mark = format!(
         "hold-{}",
         HOLDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)

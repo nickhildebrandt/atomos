@@ -9,6 +9,8 @@ use indoc::indoc;
 
 use super::common::claims::claims_on;
 
+/// Verifies: REQ-FIREWALL-45, REQ-FIREWALL-8. Technique: exhaustive.
+/// Oracle: specification (one claim for each of the six ordered pairs).
 #[test]
 fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
     // Three networks make six ordered pairs. One rule permits one of them;
@@ -63,6 +65,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-8. Technique: partition. Oracle: specification (no route, closed).
 #[test]
 fn a_pair_with_no_rule_is_claimed_from_the_default() {
     let blocks = indoc! {"
@@ -131,6 +134,7 @@ const NARROWED: &str = indoc! {"
       unlock: passphrase
 "};
 
+/// Verifies: REQ-FIREWALL-47. Technique: partition. Oracle: specification.
 #[test]
 fn a_route_narrowed_to_a_port_is_asked_across_it_by_any_host_of_its_network() {
     // What a narrowed route lets through is a host on the far network,
@@ -164,6 +168,8 @@ fn a_route_narrowed_to_a_port_is_asked_across_it_by_any_host_of_its_network() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition.
+/// Oracle: specification (the named limit `route.<from>.<to>.<way>` each way).
 #[test]
 fn a_route_s_rate_is_claimed_each_way_as_the_named_limit_of_its_pair() {
     let expectations = claims_on(NARROWED_ON, NARROWED);
@@ -190,6 +196,8 @@ fn a_route_s_rate_is_claimed_each_way_as_the_named_limit_of_its_pair() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-53. Technique: partition.
+/// Oracle: specification (8192 at once, 256 a second with a burst of 1024).
 #[test]
 fn every_client_s_ceilings_are_claimed_alike_with_the_table_they_share() {
     // Q-156, Q-196: the table as the kernel holds it, and every client's
@@ -248,6 +256,8 @@ fn routing(routes: &str) -> String {
     )
 }
 
+/// Verifies: REQ-FIREWALL-32. Technique: partition.
+/// Oracle: specification (`udp/67` open with a pool, closed without one).
 #[test]
 fn dhcp_is_only_claimed_where_it_serves() {
     // It is not routed by anybody, so "reachable from another network" is not
@@ -332,6 +342,8 @@ fn dhcp_is_only_claimed_where_it_serves() {
     assert_eq!(served.origin.field, "networks.dhcp");
 }
 
+/// Verifies: REQ-FIREWALL-49. Technique: partition.
+/// Oracle: specification (a way left out not held).
 #[test]
 fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     // Q-124: a way left out is not held, so it is not claimed either; each
@@ -377,6 +389,8 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     assert_eq!(egress.origin.line, Some(13), "the line `upload:` is on");
 }
 
+/// Verifies: REQ-FIREWALL-15. Technique: partition.
+/// Oracle: invariant (no port claimed open and closed at one address from one network).
 #[test]
 fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // Two networks this machine serves, each with its resolver and clock: the
@@ -429,6 +443,8 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-52, REQ-FIREWALL-54. Technique: partition.
+/// Oracle: specification (the limit `network.<network>.<way>` and the network's own sets).
 #[test]
 fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
     // Roadmap M5.64: the network's named limit each way it holds, and that
@@ -518,15 +534,14 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
     }
 }
 
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification (decision 0284: the
+/// reflector's discovery reaches the links the machine provides alone).
 #[test]
 fn the_links_a_machine_provides_are_its_provided_networks_by_its_own_address() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence partitioning of a machine's networks by role:
-    // one it provides, with the address it has there, and one it joins by
-    // PPPoE. Oracle: decision 0284 and the coordinator's reading of
-    // 2026-12-22 -- the reflector's discovery reaches the links the machine
-    // provides alone, never one it is a client of.
+    // A machine's networks by role: one it provides, with the address it
+    // has there, and one it joins by PPPoE. By the coordinator's reading of
+    // 2026-12-22, the reflector never reaches one the machine is a client of.
     let Check::WiresEncrypted(declared) = super::check_of(
         &claims_on(super::HOME, super::COHERENT),
         atomos_config::expectations::traffic::CLAIM,

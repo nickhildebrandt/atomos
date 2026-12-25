@@ -46,6 +46,8 @@ impl SurfaceData {
     /// Whether the surface is not yet destroyed.
     #[must_use]
     pub fn is_alive(&self) -> bool {
+        // Ordering: Acquire -- pairs with the Release store in `destroyed`; only the flag's
+        // own value is read, the surface's state being behind its mutex.
         self.alive.load(Ordering::Acquire)
     }
 }
@@ -231,6 +233,8 @@ where
     }
 
     fn destroyed(state: &mut D, _client: ClientId, surface: &WlSurface, data: &SurfaceData) {
+        // Ordering: Release -- pairs with the Acquire load in `SurfaceData::is_alive`; the
+        // flag publishes no other data, the surface's state being behind its mutex.
         data.alive.store(false, Ordering::Release);
         // What the surface would have shown never will be.
         crate::presentation::surface_destroyed(surface);

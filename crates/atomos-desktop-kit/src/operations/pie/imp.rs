@@ -186,6 +186,9 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: R23.5. Technique: property. Oracle: invariant (no point of
+        /// the path beyond the radius).
+        ///
         /// Whatever the fraction, the sector drawn stays on the disc: no
         /// fraction reported -- however far out of range -- draws beyond
         /// the pie.
@@ -210,39 +213,80 @@ mod tests {
         }
     }
 
-    /// The bounds of a pie of `fraction` around (8, 8), 8 wide: x, y,
-    /// width, height, rounded to the pixel.
-    fn bounds(fraction: f64) -> Option<[i32; 4]> {
-        let path = sector(gtk::graphene::Point::new(8.0, 8.0), 8.0, fraction)?;
-        let rect = path.bounds()?;
+    /// Whether the sector of a pie of `fraction` around (8, 8), 8 wide,
+    /// covers the point half way out from its centre `turn` of a full turn
+    /// clockwise from the top: what the pie draws there.
+    fn covers(fraction: f64, turn: f64) -> bool {
+        let centre = gtk::graphene::Point::new(8.0, 8.0);
+        let angle = std::f64::consts::TAU * turn;
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "a pie a few pixels wide, rounded to the pixel"
+            reason = "a point on a circle a few pixels wide, in GSK's f32"
         )]
-        let rounded =
-            [rect.x(), rect.y(), rect.width(), rect.height()].map(|value| value.round() as i32);
-        Some(rounded)
+        let point = gtk::graphene::Point::new(
+            8.0 + 4.0 * angle.sin() as f32,
+            8.0 - 4.0 * angle.cos() as f32,
+        );
+        sector(centre, 8.0, fraction)
+            .is_some_and(|path| path.in_fill(&point, gtk::gsk::FillRule::Winding))
     }
 
+    /// The sixty-fourths of a turn whose middles a pie of `fraction` covers,
+    /// counted clockwise from the top.
+    fn covered(fraction: f64) -> Vec<u8> {
+        (0_u8..64)
+            .filter(|part| covers(fraction, (f64::from(*part) + 0.5) / 64.0))
+            .collect()
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: R23.5. Technique: property, partition. Oracle: specification
+        /// (the done part runs clockwise from the top through `fraction` of a turn,
+        /// the whole disc from 1 on).
+        #[test]
+        fn a_sector_covers_its_fraction_of_the_turn_from_the_top(
+            fraction in floats::within(-2.0_f64..3.0),
+        ) {
+            for part in 0_u8..64 {
+                let turn = (f64::from(part) + 0.5) / 64.0;
+                // A point on the sector's edge is neither side of it.
+                if (turn - fraction).abs() > 1.0 / 128.0 {
+                    prop_assert_eq!(covers(fraction, turn), turn < fraction, "{} of a turn", turn);
+                }
+            }
+        }
+    }
+
+    /// Verifies: R23.5. Technique: boundary. Oracle: specification (nothing
+    /// done draws nothing).
     #[test]
     fn no_work_done_draws_no_sector() {
-        assert_eq!(bounds(0.0), None);
-        assert_eq!(bounds(-0.5), None);
+        let centre = gtk::graphene::Point::new(8.0, 8.0);
+        assert!(sector(centre, 8.0, 0.0).is_none());
+        assert!(sector(centre, 8.0, -0.5).is_none());
     }
 
+    /// Verifies: R23.5. Technique: partition. Oracle: specification (the first
+    /// quarter of the turn, top to right).
     #[test]
     fn a_quarter_runs_from_the_top_to_the_right() {
-        assert_eq!(bounds(0.25), Some([8, 0, 8, 8]));
+        assert_eq!(covered(0.25), (0..16).collect::<Vec<u8>>());
     }
 
+    /// Verifies: R23.5. Technique: partition. Oracle: specification (three
+    /// quarters of the turn, the last quarter left open).
     #[test]
     fn more_than_half_takes_the_long_way_round() {
-        assert_eq!(bounds(0.75), Some([0, 0, 16, 16]));
+        assert_eq!(covered(0.75), (0..48).collect::<Vec<u8>>());
     }
 
+    /// Verifies: R23.5. Technique: boundary. Oracle: specification (every
+    /// part of the turn).
     #[test]
     fn all_of_it_and_more_is_the_whole_disc() {
-        assert_eq!(bounds(1.0), Some([0, 0, 16, 16]));
-        assert_eq!(bounds(2.0), Some([0, 0, 16, 16]));
+        assert_eq!(covered(1.0), (0..64).collect::<Vec<u8>>());
+        assert_eq!(covered(2.0), (0..64).collect::<Vec<u8>>());
     }
 }

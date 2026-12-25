@@ -87,6 +87,8 @@ fn ours(image: &[u8]) -> (Verity, Vec<u8>) {
     (written.verity, written.partition)
 }
 
+/// Verifies: REQ-BOOT-47. Technique: differential, boundary. Oracle: reference (`veritysetup
+/// format`).
 #[test]
 #[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
@@ -114,6 +116,8 @@ fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
     }
 }
 
+/// Verifies: REQ-BOOT-47. Technique: differential, fault-injection. Oracle: reference
+/// (`veritysetup verify`).
 #[test]
 #[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_holds_the_image_to_our_tree_and_refuses_a_flipped_bit() {
@@ -137,6 +141,8 @@ fn veritysetup_holds_the_image_to_our_tree_and_refuses_a_flipped_bit() {
     assert!(!held, "a flipped bit is refused: {said}");
 }
 
+/// Verifies: REQ-BOOT-47. Technique: differential, fault-injection. Oracle: reference
+/// (`veritysetup verify` with the parity).
 #[test]
 #[ignore = "an oracle: needs the pinned veritysetup, and the mechanism stage runs it"]
 fn veritysetup_finds_a_damaged_block_repairable_from_our_parity() {

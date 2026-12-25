@@ -130,6 +130,8 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
     }
 }
 
+/// Verifies: REQ-SIGN-107. Technique: partition. Oracle: specification (each machine's UKI
+/// and manifest as given, beside each other).
 #[test]
 fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() {
     let (gw, gw_held) = a_system(3, 0);

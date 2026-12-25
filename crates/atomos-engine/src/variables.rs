@@ -599,6 +599,8 @@ fn ran_within(
         Ok(Waited::Ended) => child.wait().map_err(unstartable)?,
         // A command still printing past the bound is stopped here; whether
         // what it printed is too much is asked once it is all read, below.
+        // Ordering: Relaxed -- a flag that is only polled and publishes no data: on seeing it
+        // this only stops the command, reading nothing the reader wrote before it.
         Ok(Waited::TooMuch) => {
             stop_the_group();
             child.wait().map_err(unstartable)?
@@ -622,6 +624,8 @@ fn ran_within(
     // ended: one that printed a little past the bound ends before its reader
     // has said so, and what is read of it is cut off -- not an answer, and
     // refused for that before its exit status is looked at.
+    // Ordering: Relaxed -- both readers' messages were received (`heard_by`), and each
+    // reader stores before it sends, so the channel's receipt orders the store before this.
     if over(&stdout) || over(&stderr) {
         return Err(Error::TooMuch {
             name: name.to_owned(),

@@ -344,6 +344,10 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
     in one file, `src/<component>.rs` (a module with submodules
     `src/<component>/mod.rs`, CONTRIBUTING §5d rule 9). There is no
     `imp.rs`, no template and no `data/ui/`: the view is Rust (§5).
+- **R3.6** *(decision 0108.)* The places the Clocks and the Weather offer
+  are `atomos-places`' one table, compiled in and read once: every city
+  and named zone of libgweather's `Locations.xml` as Debian 13 ships it --
+  a city given twice kept once -- and no other.
 
 ## 4. Model, ViewModel and View
 
@@ -1861,6 +1865,17 @@ the shell's or Settings' block before it lands, in the kind named.)*
     own path, unchanged ([measurement 0151](../measurements/0151-the-names-index-s-memory-and-speed.md)).
   - Built are the rules and the store (M22.49); the overview's search ranks
     by them, records each choice and keeps the file in M22.50.
+- **R21.9 The keyboard's layout.**
+  - The compositor lays the keyboard out as `/etc/default/keyboard` names
+    it, read as a shell that sources it sets the four names of
+    keyboard(5) -- `XKBMODEL`, `XKBLAYOUT`, `XKBVARIANT`, `XKBOPTIONS` --
+    each the value of its last assignment, bare or in one pair of quotes,
+    a name it leaves out at the configuration's default.
+  - A file it cannot read whole is refused, by the line and why: a line
+    that assigns no shell variable, a value a shell would expand, unquote
+    unevenly or split, a value of the four with a character no XKB name
+    has, or no layout named (R18.2). The keyboard is then the
+    configuration's default, `us` on a `pc105`, and the journal says why.
 
 ## 22. Quality rules
 
@@ -2736,7 +2751,7 @@ own test.
 | R1.4 | §8 | later work (isolation, screen capture, audio, displays, power) constrains today's design |
 | R1.5-R1.7 | §7, §8 | accessibility withdrawn (decision 0393); digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
 | R1.8 | §11b | GNOME's customisability the upper bound: a new setting names the way people differ that it serves and the GNOME setting it matches |
-| R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs`; on the library, the program's run in its `lib.rs` and a component one file |
+| R3.1-R3.6 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs`; on the library, the program's run in its `lib.rs` and a component one file; the places of the Clocks and the Weather libgweather's whole table (decision 0108) |
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; on the library, no ViewModel and a view a function of the model's state, by the runtime's thirteen rules; R4.7 withdrawn |
 | R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test; on the library, no interface definition and no view language |
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
@@ -2756,7 +2771,7 @@ own test.
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations, on the library motion by `atomos-motion`'s values alone, by construction |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library |
-| R21.1-R21.8 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use |
+| R21.1-R21.9 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use, the keyboard's layout |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |

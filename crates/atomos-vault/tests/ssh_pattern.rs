@@ -67,6 +67,8 @@ fn list() -> impl Strategy<Value = String> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-VAULT-225, REQ-LOGIN-112. Technique: property, differential.
+    /// Oracle: reference (a matcher written from the manual's rules).
     #[test]
     fn the_overlap_decided_is_the_overlap_the_manual_s_rules_give(
         first in list(),

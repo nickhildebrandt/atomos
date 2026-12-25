@@ -250,6 +250,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-8. Technique: partition. Oracle: specification.
     #[test]
     fn what_cannot_be_shipped_is_said() {
         assert_eq!(

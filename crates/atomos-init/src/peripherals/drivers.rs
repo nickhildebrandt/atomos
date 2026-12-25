@@ -360,7 +360,7 @@ kernel/drivers/net/mii.ko.xz:
         );
     }
 
-    /// Verifies: REQ-PERIPHERAL-3. Technique: error guessing. Oracle: specification.
+    /// Verifies: REQ-PERIPHERAL-3. Technique: partition. Oracle: specification.
     /// A table of another form is refused, by the table, never read as one that names less.
     #[test]
     fn a_table_of_another_form_is_refused_by_its_reader() {

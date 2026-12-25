@@ -335,6 +335,8 @@ impl Browser {
     /// Reads the place shown again, or searches it where a query is set.
     pub fn reload(&self) {
         let imp = self.imp();
+        // Ordering: Relaxed -- a cancel flag that publishes no data: the work that polls it
+        // only stops, and what it still answers is dropped by its generation.
         imp.cancel.borrow().store(true, Ordering::Relaxed);
         let cancel = Arc::new(AtomicBool::new(false));
         imp.cancel.replace(Arc::clone(&cancel));
@@ -551,6 +553,8 @@ impl Browser {
 
     /// Ends the work for the place, and its watch.
     fn stopped(&self) {
+        // Ordering: Relaxed -- a cancel flag that publishes no data: the work that polls it
+        // only stops, reading nothing written here before it.
         self.imp().cancel.borrow().store(true, Ordering::Relaxed);
         self.unwatched();
     }
@@ -632,6 +636,8 @@ fn read_folder(folder: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> 
 /// The entries of `paths`, each with the folder it is in; a path that is
 /// gone is left out.
 fn read_paths(paths: &[PathBuf], cancel: &AtomicBool) -> Vec<Read> {
+    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+    // seeing it the reading only ends early.
     paths
         .iter()
         .take_while(|_| !cancel.load(Ordering::Relaxed))

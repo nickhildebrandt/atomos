@@ -13,7 +13,7 @@ use std::ffi::OsString;
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
-use atomos_time_record::waiting::Waited;
+use atomos_time_interface::client::Waited;
 use atomos_update::program::{Context, run_with};
 
 use common::{Closed, Left, Machine, NEWER, RUNNING, today};
@@ -133,6 +133,7 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
     machine.write("sys/class/net/enp0s2/type", "1\n");
 }
 
+/// Verifies: REQ-UPDATE-148. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     let machine = Machine::new(None);
@@ -277,9 +278,10 @@ fn the_clock_mode_says_the_kernel_s_answer_and_fails_where_it_cannot_say_it() {
         "{status} {said:?}"
     );
     let arguments = ["atomos-update", "clock"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut Closed), 1);
+    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 1);
 }
 
+/// Verifies: REQ-UPDATE-11. Technique: partition. Oracle: specification.
 #[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
@@ -367,6 +369,8 @@ fn a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_
     assert_eq!(ran(&other, &["brake", "metrics"]), 0);
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-83.
+/// Technique: partition, boundary, fault-injection. Oracle: specification.
 #[test]
 fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // Decision 0078: the units read the TPM's counter with tpm2-tools; the
@@ -496,6 +500,16 @@ thread_local! {
         const { std::cell::RefCell::new((Vec::new(), false)) };
 }
 
+/// What the time service says of a synchronised clock: synchronised, its
+/// uncertainty three microseconds.
+fn synchronised() -> atomos_time_interface::Synchronisation {
+    atomos_time_interface::Synchronisation {
+        standing: atomos_time_interface::Standing::Synchronised,
+        uncertainty: Some(3_000),
+        ..atomos_time_interface::Synchronisation::default()
+    }
+}
+
 /// A wait for the clock that its keeper ends having set it: noted in
 /// [`WAITS`], which [`clocks_as_waited`] then reads; said as a wait that
 /// ended so is.
@@ -505,14 +519,22 @@ fn waited_set(within: std::time::Duration) -> (atomos_journal::Priority, String)
         waits.0.push(within);
         waits.1 = true;
     });
-    atomos_update::program::waited_said(&Ok(Waited::Synchronised { maximum_error: 1 }))
+    atomos_update::program::waited_said(
+        std::path::Path::new(atomos_time_interface::SOCKET),
+        within,
+        &Ok(Waited::Synchronised(synchronised())),
+    )
 }
 
 /// A wait for the clock that runs out with it not set: noted in [`WAITS`],
 /// said as a wait that ran out is.
 fn waited_unset(within: std::time::Duration) -> (atomos_journal::Priority, String) {
     WAITS.with(|waits| waits.borrow_mut().0.push(within));
-    atomos_update::program::waited_said(&Ok(Waited::Elapsed { within }))
+    atomos_update::program::waited_said(
+        std::path::Path::new(atomos_time_interface::SOCKET),
+        within,
+        &Ok(Waited::NotYet(None)),
+    )
 }
 
 /// The clocks as the waits so far left them: [`common::now`] -- noon of
@@ -535,6 +557,8 @@ fn waits_taken() -> Vec<std::time::Duration> {
     WAITS.with(|waits| std::mem::take(&mut *waits.borrow_mut()).0)
 }
 
+/// Verifies: REQ-UPDATE-230. Technique: partition. Oracle: specification
+/// (decision 0078's table "The clock a trial is judged by").
 #[test]
 fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowhere_else() {
     // Requirement: the brief trialoffline, decision 0078 as amended
@@ -616,68 +640,81 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
     assert_eq!(waits_taken(), Vec::<std::time::Duration>::new());
 }
 
+/// Verifies: REQ-UPDATE-230. Technique: fault-injection. Oracle:
+/// specification (decision 0078 as amended 2026-12-26, decision 0207).
 #[test]
-fn the_machine_s_wait_for_the_clock_answers_as_the_kernel_says_the_clock_stands() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- on a machine the
-    // check of the minimum waits by the one wait for the clock, the time
-    // service's, and says how it ended. Technique: the wait run on this
-    // host with no time to wait, the kernel's word read beside it. Oracle:
-    // `atomos_syscall::time::synchronised` over
-    // `atomos_time_record::waiting::synchronisation`: information where the
-    // clock is synchronised, a warning where it is not -- never the error of
-    // a wait that failed.
+fn the_machine_s_wait_for_the_clock_fails_said_where_the_time_service_is_not_there() {
+    // On a machine the check of the minimum waits by the time service's
+    // interface, the one client `atomos-time wait` waits by too; where its
+    // socket is not there the wait ends at once, an error that names the
+    // socket and its cause -- never a clock taken for synchronised.
     use atomos_journal::Priority;
-    let (unsynchronised, maximum_error) = atomos_time_record::waiting::synchronisation()
-        .expect("the kernel says how the clock stands");
-    let (priority, said) = atomos_update::program::wait_for_the_clock(std::time::Duration::ZERO);
-    let expected = if atomos_syscall::time::synchronised(unsynchronised, maximum_error) {
-        Priority::Info
-    } else {
-        Priority::Warning
-    };
-    assert_eq!(priority, expected, "{said}");
+    let directory = tempfile::tempdir().expect("a directory");
+    let interface = directory.path().join("de.ts13.atomos.Time");
+    let (priority, said) =
+        atomos_update::program::wait_for_the_clock_at(&interface, Timeout::Answer.duration());
+    assert_eq!(priority, Priority::Error, "{said}");
+    assert!(
+        said.starts_with(&format!(
+            "the time service at {} would not say how the clock stands: ",
+            interface.display()
+        )),
+        "{said}"
+    );
 }
 
+/// Verifies: REQ-UPDATE-230. Technique: partition. Oracle: specification
+/// (decision 0078 as amended 2026-12-26).
 #[test]
 fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- the wait's end
-    // said as the time service's `wait` said it in the unit's step before:
-    // information where the clock is synchronised, a warning where it is
-    // not, an error with its cause where the wait failed. Technique: every
-    // end of a wait. Oracle: the wait's own words
-    // (`atomos_time_record::waiting::Waited`'s).
+    // The wait's end said as the time service's `wait` says it: information
+    // where the clock is synchronised, a warning where it is not -- nothing
+    // can set it, or the time ran out -- an error with its cause where the
+    // service would not say. Technique: every end of a wait.
     use atomos_journal::Priority;
-    use atomos_time_record::waiting::Error;
-    let ended = |waited: Waited| (waited, waited.to_string());
-    let (synchronised, said) = ended(Waited::Synchronised { maximum_error: 3 });
+    let interface = std::path::Path::new(atomos_time_interface::SOCKET);
+    let within = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+    let said = |waited| atomos_update::program::waited_said(interface, within, &waited);
     assert_eq!(
-        atomos_update::program::waited_said(&Ok(synchronised)),
-        (Priority::Info, said)
+        said(Ok(Waited::Synchronised(synchronised()))),
+        (
+            Priority::Info,
+            "the clock is synchronised, within 3 microseconds".to_owned()
+        )
     );
-    for waited in [
-        Waited::Unsettable,
-        Waited::Elapsed {
-            within: std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE)),
-        },
-    ] {
-        let (waited, said) = ended(waited);
-        assert_eq!(
-            atomos_update::program::waited_said(&Ok(waited)),
-            (Priority::Warning, said)
-        );
-    }
     assert_eq!(
-        atomos_update::program::waited_said(&Err(Error::Unwatched(
-            atomos_syscall_process::Errno::NOENT
-        ))),
+        said(Ok(Waited::Unsettable {
+            reason: "no server to ask".to_owned()
+        })),
+        (
+            Priority::Warning,
+            "the clock is not synchronised, and nothing this machine reaches can set it: no \
+             server to ask"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        said(Ok(Waited::NotYet(None))),
+        (
+            Priority::Warning,
+            "the clock is not synchronised after 120 s: no source met the quorum yet".to_owned()
+        )
+    );
+    assert_eq!(
+        said(Err(atomos_time_interface::client::Error::Ended)),
         (
             Priority::Error,
-            "the clock's changes could not be watched: No such file or directory (os error 2)"
-                .to_owned()
+            format!(
+                "the time service at {} would not say how the clock stands: the time service \
+                 ended the watch",
+                interface.display()
+            )
         )
     );
 }
 
+/// Verifies: REQ-UPDATE-88, REQ-UPDATE-85, REQ-UPDATE-87, REQ-UPDATE-79.
+/// Technique: state-transition, fault-injection. Oracle: specification.
 #[test]
 fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_place() {
     // Review 3, minor 6, and decision 0094: the version marked good is
@@ -800,15 +837,16 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     assert!(!next.exists(), "recorded unread");
 }
 
-/// Requirement: decision 0094, amended 2026-12-23 -- with the minimum
-/// ahead of a clock its keeper set and no record of the last version marked
-/// good, a version passes the check only where its own moment, signed in
-/// its image, is of the last thirty days; a record taken away, written
-/// under another Secure Boot state or not read locks no update out, and
-/// holds a rollback past thirty days closed. Technique: boundary values --
-/// the version that runs thirty and thirty-one days old -- across every
-/// way the record is lost. Oracle: decision 0094 and
-/// `atomos_update::floor::RECENT`.
+/// Verifies: REQ-UPDATE-89, REQ-UPDATE-188, REQ-UPDATE-87. Technique: partition, boundary.
+/// Oracle: specification (decision 0094 and `atomos_update::floor::RECENT`).
+///
+/// Decision 0094, amended 2026-12-23 -- with the minimum ahead of a clock
+/// its keeper set and no record of the last version marked good, a version
+/// passes the check only where its own moment, signed in its image, is of
+/// the last thirty days; a record taken away, written under another Secure
+/// Boot state or not read locks no update out, and holds a rollback past
+/// thirty days closed. The cases: the version that runs thirty and
+/// thirty-one days old, across every way the record is lost.
 #[test]
 fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_passes() {
     use atomos_image::floor::DIRECTORY;
@@ -931,13 +969,16 @@ fn reason(machine: &Machine, reason: atomos_update::machine::Restart) -> Option<
     .ok()
 }
 
-/// Requirement: decision 0067 -- a version on trial whose boot did not
+/// Verifies: REQ-UPDATE-61, REQ-UPDATE-60. Technique: state-transition, fault-injection.
+/// Oracle: specification.
+///
+/// Decision 0067 -- a version on trial whose boot did not
 /// complete starts the machine again where a version keeps a try, and
 /// nothing else does; the decision is the program's, run confined, and
 /// reaches systemd as a reason left where the unit that starts the machine
-/// again is conditioned on it. Technique: state transition over the trial's
-/// states, and the faults of each read and of the reason's write. Oracle:
-/// decision 0067 and the Boot Loader Specification's boot counting.
+/// again is conditioned on it. The cases: the trial's states, and the faults
+/// of each read and of the reason's write; decided by decision 0067 and the
+/// Boot Loader Specification's boot counting.
 #[test]
 fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     use atomos_update::machine::{RESTART, Restart};
@@ -980,11 +1021,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     // A reason that cannot be left: the machine is not started again.
     std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
     let restart_mode = |mode| {
-        std::fs::set_permissions(
-            machine.path(RESTART),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path(RESTART), mode).expect("set");
     };
     restart_mode(0o500);
     let unwritten = ran(&context, &["trial"]);
@@ -1016,11 +1053,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no try left");
     // An ESP that does not list, and a variable that does not read.
     let mode = |mode| {
-        std::fs::set_permissions(
-            machine.path("efi/EFI/Linux"),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path("efi/EFI/Linux"), mode).expect("set");
     };
     mode(0o300);
     let unlisted = ran(&context, &["trial"]);
@@ -1035,12 +1068,15 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no variables");
 }
 
-/// Requirement: decision 0078 -- the minimum is raised for a version marked
+/// Verifies: REQ-UPDATE-78, REQ-UPDATE-81. Technique: state-transition, fault-injection.
+/// Oracle: specification.
+///
+/// Decision 0078 -- the minimum is raised for a version marked
 /// good on this boot or never on trial, skipped on trial or marked bad, and
 /// where it cannot be said, the raise's unit fails rather than skip: a
-/// minimum never raised and nobody told would be no minimum. Technique:
-/// state transition over the boot's assessment, and each read's fault.
-/// Oracle: systemd-bless-boot.service(8) (`good`, `clean`,
+/// minimum never raised and nobody told would be no minimum. The cases: the
+/// boot's assessment, and each read's fault; decided by
+/// systemd-bless-boot.service(8) (`good`, `clean`,
 /// `indeterminate`, `bad`) and systemd.service(5) (`ExecCondition=`: 1 to
 /// 254 skip, 255 fails).
 #[test]
@@ -1161,6 +1197,7 @@ fn started(name: &std::path::Path, arguments: &[&str]) -> (Option<i32>, String) 
     )
 }
 
+/// Verifies: REQ-UPDATE-11. Technique: partition. Oracle: specification.
 #[test]
 fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_expect() {
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_atomos-update"));

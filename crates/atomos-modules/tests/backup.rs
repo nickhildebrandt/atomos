@@ -255,6 +255,7 @@ fn the_endpoint_is_an_ssh_server_of_keys_alone_run_as_its_account_whose_shell_se
     }
 }
 
+/// Verifies: REQ-PERM-158. Technique: partition. Oracle: specification.
 #[test]
 fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability() {
     let (_, files) = site(&files("passphrase", ""), "backup:\n  every: 3d\n");

@@ -141,6 +141,8 @@ impl Archive {
             // A connection that could not be taken is the client's to
             // retry: its fetcher asks again.
             for stream in listener.incoming().flatten() {
+                // Ordering: Acquire -- pairs with the Release store in `Archive::drop`; the flag
+                // publishes no data -- on seeing it the listener only stops.
                 if stop.load(Ordering::Acquire) {
                     break;
                 }
@@ -166,6 +168,8 @@ impl Archive {
     /// from what was kept.
     #[must_use]
     pub fn counted(&self) -> (u64, u64) {
+        // Ordering: Relaxed -- two statistics whose own values are all that is read; no
+        // other data is published through them.
         (
             self.counted.fetched.load(Ordering::Relaxed),
             self.counted.kept.load(Ordering::Relaxed),
@@ -175,6 +179,8 @@ impl Archive {
 
 impl Drop for Archive {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in the listening thread of
+        // `served_from`; the flag publishes no data -- on seeing it the listener only stops.
         self.stopping.store(true, Ordering::Release);
         // The listener waits for a connection: one, to hear it is to stop.
         let _ = TcpStream::connect(self.address);
@@ -288,6 +294,8 @@ impl Served {
         let _held = lock.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = self.store.join(&request.kept);
         if kept.is_file() {
+            // Ordering: Relaxed -- a statistic whose own value is all that is read
+            // (`Archive::counted`); no other data is published through it.
             self.counted.kept.fetch_add(1, Ordering::Relaxed);
             return Ok(());
         }
@@ -325,6 +333,8 @@ impl Served {
         }
         moved(Name::path(&arriving), Name::path(&kept), Existing::Replaced)
             .map_err(|error| gateway(&kept, &error))?;
+        // Ordering: Relaxed -- a statistic whose own value is all that is read
+        // (`Archive::counted`); no other data is published through it.
         self.counted.fetched.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }

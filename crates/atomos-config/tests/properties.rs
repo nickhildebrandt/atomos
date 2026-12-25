@@ -28,12 +28,17 @@ use common::projects::{alone, machine, on};
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-PERM-36. Technique: property. Oracle: relation (written octally and read
+    /// back).
+    ///
     /// Every set of bits a file can carry survives being written octally.
     #[test]
     fn octal_notation_round_trips(bits in 0u32..=0o7777) {
         prop_assert_eq!(parse_mode(&format!("{bits:04o}")), Some(bits));
     }
 
+    /// Verifies: REQ-PERM-36. Technique: property. Oracle: specification (octal text alone).
+    ///
     /// The way `ls` prints a mode is not read: one spelling, octal.
     #[test]
     fn symbolic_notation_is_never_read(text in "[-rwxsStT]{9}") {
@@ -257,9 +262,11 @@ fn plausible_sources() -> impl Strategy<Value = Sources> {
 }
 
 proptest! {
-    // More than the tier's count: the files are the one surface that takes
-    // input from outside the project, and a case is read in memory.
-    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        512,
+        "More than the tier's count: the files are the one surface that takes input from \
+        outside the project, and a case is read in memory."
+    ))]
 
     /// The files are the only surface that takes input from outside the
     /// project, and a panic there is a stack trace where an error message
@@ -343,7 +350,7 @@ fn the_generator_actually_reaches_the_derivation() {
     assert!(
         accepted * 2 > rounds,
         "only {accepted} of {rounds} generated projects assemble; the properties below are \
-         mostly running on rejected input"
+       mostly running on rejected input"
     );
 }
 
@@ -368,8 +375,8 @@ fn router_beside((octet, prefix): (u8, u8)) -> Option<String> {
 fn office_under(network: &str) -> String {
     format!(
         "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
-         name: {network}\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
-         192.168.10.100-192.168.10.200\n"
+       name: {network}\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+       192.168.10.100-192.168.10.200\n"
     )
 }
 
@@ -380,8 +387,8 @@ fn router_testing(network: &str, test: &str) -> Result<Config, Error> {
         &office_under(network),
         &format!(
             "networks:\n  - network: uplink\n  - network: {network}\n    role: provider\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\ntests:\n  - \
-             name: named\n    {test}\n    from: {network}\n"
+           upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\ntests:\n  - \
+           name: named\n    {test}\n    from: {network}\n"
         ),
     )
 }

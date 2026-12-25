@@ -34,10 +34,11 @@
 //!   the machine reaches can set the clock, that it is not: answered either
 //!   way, never refused. Asked the same way, and broken by a drop-in that
 //!   gives it `ProtectClock=` again, which refuses the reading, so that it
-//!   would refuse every push. Where the clock is expected set, the kernel
-//!   is asked first, and a clock not set fails the claim at once: the
-//!   writer would hear the same, and its start waits behind the raise of
-//!   the minimum, which waits five minutes for the clock.
+//!   would refuse every push. Where the clock is expected set, the time
+//!   service is asked first, over its interface, and a clock it does not
+//!   say synchronised fails the claim at once: the writer would hear the
+//!   same, and its start waits behind the raise of the minimum, which
+//!   waits five minutes for the clock.
 //!
 //!   Each of these four starts an instance of the writer -- the clock's
 //!   where its first question let it -- which starts
@@ -513,21 +514,28 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 }
 
 /// What `updates:writer_clock` asks first on a machine whose clock
-/// something can set: the kernel, once, whether the clock is set -- the
-/// time service's own command -- the claim failing at once where it does
-/// not say so: not set, status 3 (`atomos_time::program::NOT_YET`), or not
-/// said, status 1. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
+/// something can set: the time service, once, over its interface, whether
+/// the clock is synchronised -- its own command, `atomos-time wait 0`
+/// ([`crate::schema::time::waited`]), never the kernel -- the claim failing
+/// at once where it does not say so: not synchronised, status 3
+/// (`atomos_time::waiting::NOT_YET`), or not said, status 1, where the
+/// service would not say how the clock stands. Asked by the coordinator on
+/// 2026-12-26 (roadmap M9.95).
 /// The writer it starts would hear the same in its sandbox and fail the
 /// claim all the same; but its start waits for the raise of
 /// the minimum, which waits five minutes for the clock
 /// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`): on a machine whose
 /// servers do not answer, that wait held the claim for 114 s of a round's
 /// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
+/// What the wait said is kept and said after the claim's own sentence, the
+/// cause after what happened, both whole: the wait's line, said first, once
+/// took 170 of a report's 240 characters and cut the claim's own words (the
+/// QEMU test `made_up`, 2026-12-26).
 fn clock_set_first() -> String {
     format!(
-        "{} || {{ echo 'the kernel does not say that the clock is set, so the writer, which \
-         starts after the raise of the minimum that waits for it, would not hear it either: it \
-         is not started to be asked' >&2; exit 1; }}",
+        "said=$({} 2>&1) || {{ printf '%s\\n' 'the time service does not say that the clock is \
+         synchronised, so the writer, which starts after the raise of the minimum that waits for \
+         it, would not hear it either: it is not started to be asked' \"$said\" >&2; exit 1; }}",
         crate::schema::time::waited(0)
     )
 }
@@ -666,6 +674,9 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-UPDATE-141. Technique: partition. Oracle: specification (with
+    /// `reachable_from` empty, nothing of a push's claimed, the minimum, the assessment and
+    /// the fallback kept).
     #[test]
     fn a_machine_by_stick_alone_is_claimed_to_listen_for_no_push() {
         let source = "users:\n  - name: nick\n    service: false\nupdates:\n  reachable_from: []\nacknowledge:\n  \
@@ -723,6 +734,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-141. Technique: partition. Oracle: specification (no unit of a
+    /// push's and no account `atomos-receive`).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_stick_claim_holds_where_nothing_listens_for_a_push() {
@@ -780,6 +793,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-6. Technique: partition. Oracle: specification (asked in the
+    /// writer's own sandbox, an empty `/run` of its own).
     #[test]
     fn the_writer_is_claimed_unreached_in_its_own_sandbox() {
         let config = receiving();
@@ -920,6 +935,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-6, REQ-UPDATE-139. Technique: partition. Oracle: specification
+    /// (a PID namespace of its own, `/dev` read-only, the clock's answer read).
     #[test]
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
         let config = receiving();
@@ -1012,6 +1029,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-139. Technique: partition. Oracle: specification (where nothing
+    /// can set the clock, the writer hears it unset, status 3).
     #[test]
     fn a_writer_whose_clock_nothing_can_set_is_claimed_to_hear_it_unset() {
         // Its claims ask nothing of the clock first, as the writer waits for
@@ -1057,16 +1076,17 @@ mod tests {
         assert!(breaks.contains("ProtectClock=yes\n"), "{breaks}");
     }
 
+    /// Verifies: REQ-UPDATE-139. Technique: decision-table. Oracle: specification (decision
+    /// 0098: the clock set where it can be, unset where it cannot, and a refused reading
+    /// never taken for either).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_writer_s_question_of_the_clock_holds_where_its_answer_is_the_one_expected() {
         // What the writer's sandbox is asked, the updater's own reading a
         // stand-in of the test's own that ends `status`: set, not set, and
         // the reading refused, on a machine whose clock something can set
-        // and on one whose clock nothing can. Technique: decision table over
-        // the three answers and the two machines. Oracle: decision 0098 --
-        // the clock set where it can be, unset where it cannot, and a
-        // refused reading never taken for either.
+        // and on one whose clock nothing can -- the three answers and the
+        // two machines.
         let asked = |settable: bool, status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let program = at.path().join("atomos-update");
@@ -1119,15 +1139,18 @@ mod tests {
         // expected set, the time service's command a stand-in of the test's
         // own that ends `status`. Technique: equivalence partitioning over
         // its three answers. Oracle: roadmap M9.95, as the coordinator
-        // asked it on 2026-12-26 -- a clock not set fails the claim at once,
-        // said, as the writer would hear it; a clock set asks the writer as
+        // asked it on 2026-12-26 -- a clock the time service does not say
+        // synchronised (3), or one it would not say (1), fails the claim at
+        // once, said, as the writer would hear it, and what the time
+        // service's command said after it, so that a report's bound keeps
+        // the claim's own words; a clock synchronised (0) asks the writer as
         // before.
         let asked = |status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let program = at.path().join("atomos-time");
             atomos_testkit::executable::write(
                 &program,
-                format!("#!/bin/sh\nexit {status}\n"),
+                format!("#!/bin/sh\necho 'atomos-time: ended {status}' >&2\nexit {status}\n"),
                 0o755,
             );
             let out = atomos_testkit::run::pinned("bash")
@@ -1154,10 +1177,12 @@ mod tests {
                 (
                     Some(1),
                     String::new(),
-                    "the kernel does not say that the clock is set, so the writer, which starts \
-                     after the raise of the minimum that waits for it, would not hear it either: \
-                     it is not started to be asked\n"
-                        .to_owned()
+                    format!(
+                        "the time service does not say that the clock is synchronised, so the \
+                         writer, which starts after the raise of the minimum that waits for it, \
+                         would not hear it either: it is not started to be asked\n\
+                         atomos-time: ended {status}\n"
+                    )
                 ),
                 "{status}"
             );
@@ -1167,14 +1192,14 @@ mod tests {
     #[test]
     fn the_writer_s_clock_is_asked_first_where_it_is_expected_set_and_nothing_else_is() {
         // Requirement: roadmap M9.95, as the coordinator asked it on
-        // 2026-12-26 -- on a machine
-        // whose clock something can set, `updates:writer_clock` asks the
-        // kernel first and fails at once where the clock is not set,
-        // rather than wait for the writer's start behind the raise's five
-        // minutes for the clock; the writer's other claims, whose answers
-        // do not depend on the clock, start it as before. Technique:
-        // specification-based, each claim's script's start. Oracle: the
-        // first question's own oracle above.
+        // 2026-12-26 -- on a machine whose clock something can set,
+        // `updates:writer_clock` asks the time service first and fails at
+        // once where it does not say the clock synchronised, rather than
+        // wait for the writer's start behind the raise's five minutes for
+        // the clock; the writer's other claims, whose answers do not depend
+        // on the clock, start it as before. Technique: specification-based,
+        // each claim's script's start. Oracle: the first question's own
+        // oracle above.
         let claims = super::super::derive(&receiving());
         for id in [
             "updates:writer_unreached",
@@ -1264,6 +1289,9 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-135, REQ-UPDATE-138. Technique: partition. Oracle: specification
+    /// (the receiver's confinement as systemd loaded it, and each socket it hands on to its
+    /// account's alone).
     #[test]
     fn the_receiver_is_claimed_confined_and_the_sockets_it_hands_on_to_its_alone() {
         let claims = super::super::derive(&receiving());
@@ -1455,6 +1483,8 @@ echo '{said}'
         );
     }
 
+    /// Verifies: REQ-UPDATE-135. Technique: partition. Oracle: specification (no capability,
+    /// a network namespace of its own, Unix sockets alone, its sockets' directory alone).
     #[test]
     fn the_receiver_is_claimed_powerless_unnetworked_and_unix_alone_in_its_own_sandbox() {
         let claims = super::super::derive(&receiving());
@@ -1565,6 +1595,8 @@ echo '{said}'
         )
     }
 
+    /// Verifies: REQ-UPDATE-135. Technique: partition. Oracle: observation (the kernel's
+    /// namespaces, made by `unshare`, and its refusal of a connection).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, grep, find, sort, tr, unshare, mount and ip, and the mechanism stage runs it"]
     fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
@@ -1647,6 +1679,8 @@ echo '{said}'
         )
     }
 
+    /// Verifies: REQ-UPDATE-138. Technique: partition. Oracle: specification (owner and
+    /// group `atomos-receive`, mode 0600).
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_sockets_the_receiver_hands_on_to_are_its_account_s_alone() {

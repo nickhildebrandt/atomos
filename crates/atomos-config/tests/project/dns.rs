@@ -372,18 +372,18 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
     );
 }
 
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification (the project's
+/// derivation, `networks.named_by`).
 #[test]
 fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_network_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-project` row's declaration (Q-634, M5.132): a machine asks
     // the resolver of its project's router on the network the two share,
     // and the claim of its wires names that address -- nobody's else.
-    // Technique: equivalence partitioning of the office's machines -- the
+    // The office's machines -- the
     // router, which runs `lan` and joins `uplink`, nobody's in the project;
     // a server at a fixed address and a desk by DHCP on `lan` -- and a
-    // breaker: the server's network run by a router of no project of its
-    // (oracle: the project's derivation, `networks.named_by`).
+    // breaker: the server's network run by a router of no project of its.
     use atomos_config::expectations::traffic::{CLAIM, NamesAsked};
     let mut machines = office(&[
         ("gw", ROUTER),
@@ -417,9 +417,10 @@ fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_netwo
     assert_eq!(declared(&machines[1]).1, Vec::<std::net::Ipv4Addr>::new());
 }
 
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification
+/// (`Config::project_zones`).
 #[test]
 fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zones_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The way of asking names the wires' claim declares is the machine's
     // own (`Config::resolution`): a server that provides no network but
@@ -427,8 +428,7 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zon
     // its own, asks over TLS, and asks the project's router on `lan` for
     // the project's names alone -- the instance's domain and `lan`'s
     // reverse zone (the owner's answer of 2026-12-22 to item 11.8).
-    // Technique: equivalence partitioning by resolution, against
-    // `of-the-network` above (oracle: `Config::project_zones`).
+    // The machines differ by resolution, against `of-the-network` above.
     let machines = office(&[
         ("gw", ROUTER),
         (

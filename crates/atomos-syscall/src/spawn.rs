@@ -154,6 +154,8 @@ mod tests {
         table
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition.
+    /// Oracle: specification (the map, applied by the test's model of the table).
     #[test]
     fn a_map_that_swaps_two_numbers_swaps_their_files() {
         let table = BTreeMap::from([(0, 10), (1, 11), (2, 12), (3, 13), (4, 14), (9, 19)]);
@@ -163,6 +165,7 @@ mod tests {
         assert_eq!(actions.last(), Some(&FileAction::CloseFrom(5)));
     }
 
+    /// Verifies: REQ-PERM-125. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_map_closes_every_number() {
         let table = BTreeMap::from([(0, 10), (1, 11), (7, 17)]);
@@ -171,6 +174,7 @@ mod tests {
         assert!(applied(table, &actions).is_empty());
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: specification.
     #[test]
     fn a_number_given_twice_or_below_nought_is_refused() {
         assert_eq!(actions(&[(3, 0), (4, 0)]), Err(Errno::INVAL));
@@ -181,6 +185,7 @@ mod tests {
         assert_eq!(actions(&[(3, RawFd::MAX - 1), (4, 0)]), Err(Errno::INVAL));
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: specification.
     #[test]
     fn a_source_near_the_limit_is_staged_low_passing_over_the_sources() {
         // A parent holding a descriptor near its soft limit, as an app with
@@ -201,6 +206,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERM-125. Technique: property.
+        /// Oracle: specification (the map, applied by the test's model of the table).
         #[test]
         fn the_child_s_table_is_the_map_and_nothing_else(
             (open, map) in prop::collection::btree_set(0..40_i32, 1..12).prop_flat_map(|open| {
@@ -247,6 +254,8 @@ mod tests {
             .expect("ended")
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition.
+    /// Oracle: observation (the child's own `/proc/self/fd`).
     #[test]
     fn a_child_holds_what_it_is_given_where_it_is_told_and_nothing_else() {
         use crate::fs::{Mode, OFlags};
@@ -291,6 +300,8 @@ mod tests {
         assert!(leaked.as_raw_fd() > 2);
     }
 
+    /// Verifies: REQ-PERM-125. Technique: partition. Oracle: observation (what the child says).
+    ///
     /// The child `pidfd_spawn` starts, through its hand-written declaration,
     /// has exactly the environment and arguments it was handed.
     ///

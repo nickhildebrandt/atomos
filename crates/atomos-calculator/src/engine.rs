@@ -441,6 +441,8 @@ impl Editor {
 
     /// Cancels the running financial calculation.
     fn cancel_financing(&mut self) {
+        // Ordering: Relaxed -- a cancel flag that publishes no data: the calculation that
+        // polls it (`Budget::check`) only stops, reading nothing written here before it.
         self.financing
             .take()
             .iter()

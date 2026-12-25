@@ -81,6 +81,9 @@ for disk in vdb vdc; do
 done
 $B sync
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#
     .to_owned()
@@ -193,7 +196,7 @@ fn started_from_the_medium(
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     drop(machine);
     let atomos = reported(&said);
     assert_eq!(
@@ -246,7 +249,7 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario.duration()));
     // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);
@@ -630,7 +633,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     );
     // Two starts: the guest that installs, and atomos after it, which
     // powers the machine off when its init is done.
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario.duration()));
     drop(machine);
     let (installing, started) = said
         .split_once("PROBE rebooting")

@@ -371,6 +371,8 @@ where
         let made = checked
             .map_err(|refused| (refused.error(), atomos_error::said(&refused)))
             .and_then(|checked| {
+                // Ordering: Relaxed -- a sequence that only makes the buffers' ids unique;
+                // nothing else is published through it.
                 let dmabuf = Dmabuf {
                     id: data.served.next.fetch_add(1, Ordering::Relaxed),
                     size: checked.size,

@@ -30,6 +30,7 @@ fn held_by_the_policy(config: &Config, id: &str) -> Option<atomos_config::warnin
     }
 }
 
+/// Verifies: REQ-LOGIN-6. Technique: boundary, partition. Oracle: specification.
 #[test]
 fn a_minimum_out_of_range_or_the_standard_itself_is_refused_at_the_project_s_line() {
     for (written, says) in [
@@ -51,6 +52,8 @@ fn a_minimum_out_of_range_or_the_standard_itself_is_refused_at_the_project_s_lin
     }
 }
 
+/// Verifies: REQ-LOGIN-29, REQ-LOGIN-7. Technique: partition, state-transition.
+/// Oracle: specification.
 #[test]
 fn a_stricter_minimum_is_taken_and_said_unbuilt_until_the_login_holds_it() {
     let written = "passwords:\n  minimum_length: 20\n";
@@ -99,6 +102,7 @@ fn a_stricter_minimum_is_taken_and_said_unbuilt_until_the_login_holds_it() {
     );
 }
 
+/// Verifies: REQ-LOGIN-7. Technique: partition, state-transition. Oracle: specification.
 #[test]
 fn a_minimum_below_the_standard_holds_every_machine_until_the_project_acknowledges_it() {
     let lowered = "passwords:\n  minimum_length: 8\n";

@@ -450,6 +450,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-108, REQ-LOGIN-111. Technique: partition.
+    /// Oracle: specification (the names below the domain and each network's subdomain, never
+    /// the bare name; the authority trusted for the project's names alone).
     #[test]
     fn a_machine_is_told_its_names_its_key_and_the_keys_revoked() {
         let read = super::super::read(
@@ -500,6 +503,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-108, REQ-LOGIN-111. Technique: partition.
+    /// Oracle: specification (without a domain, the machine's own name alone).
     #[test]
     fn without_a_domain_a_machine_is_its_name_alone() {
         let source = project("")

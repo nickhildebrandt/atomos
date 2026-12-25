@@ -193,8 +193,10 @@ fn failures(log: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Verifies: REQ-CI-9. Technique: the positive partition. Oracle: the
-/// stage's summary -- every target builds and passes every committed input.
+/// Verifies: REQ-CI-9. Technique: partition (the positive partition). Oracle: specification
+/// (the stage's summary).
+///
+/// Every target builds and passes every committed input.
 #[test]
 fn every_target_built_and_every_committed_input_passing_passes() {
     let fixture = Fixture::new();
@@ -222,8 +224,10 @@ fn every_target_built_and_every_committed_input_passing_passes() {
     );
 }
 
-/// Verifies: REQ-CI-9. Technique: the crash partition. Oracle: Rust's
-/// panic, said with the input and how to run it again -- every input that
+/// Verifies: REQ-CI-9. Technique: partition (the crash partition). Oracle: specification
+/// (Rust's panic, said with the input and how to run it again).
+///
+/// Every input that
 /// ever crashed a target is replayed as an ordinary regression test, and
 /// fails it while it crashes (decision 0059).
 #[test]
@@ -251,13 +255,15 @@ fn an_input_that_crashes_its_target_fails_the_job_naming_it() {
     );
 }
 
-/// Verifies: REQ-CI-10. Technique: boundary -- one second of the
+/// Verifies: REQ-CI-10. Technique: boundary. Oracle: observation (the kernel's end at
+/// `RLIMIT_CPU`, the clock's, and Rust's failed allocation under `RLIMIT_AS`).
+///
+/// One second of the
 /// processor, with the clock's bound a minute so that only the processor's
 /// can end the spinning target however loaded the machine is, on two inputs
 /// that both spin and the seed after them; two seconds of the clock for the
 /// waiting one; 256 MiB of address space for the one that asks for 8 GiB.
-/// Oracle: the kernel's end at `RLIMIT_CPU`, the clock's, and Rust's failed
-/// allocation under `RLIMIT_AS`; one finding a target, and the inputs run --
+/// One finding a target, and the inputs run --
 /// a target past a bound once is not run on its later inputs, so that a
 /// loop every input drives it into costs one bound, not one an input.
 #[test]
@@ -330,8 +336,10 @@ fn an_input_past_a_bound_of_the_processor_the_clock_or_the_memory_fails() {
     );
 }
 
-/// Verifies: REQ-CI-11. Technique: equivalence partitioning of the
-/// pairing. Oracle: the pairing by name -- a target without a committed
+/// Verifies: REQ-CI-11. Technique: partition (the pairing). Oracle: specification (the
+/// pairing by name).
+///
+/// A target without a committed
 /// corpus fails the stage, and so does a corpus of no target.
 #[test]
 fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
@@ -359,8 +367,10 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
     );
 }
 
-/// Verifies: REQ-CI-9. Technique: two breakers of the build. Oracle:
-/// cargo's refusal -- a file of `fuzz/targets/` that the manifest does not
+/// Verifies: REQ-CI-9. Technique: partition (two breakers of the build). Oracle: reference
+/// (cargo's refusal).
+///
+/// A file of `fuzz/targets/` that the manifest does not
 /// declare is never left unbuilt, and the fuzz workspace's own lock is held
 /// (`--locked`).
 #[test]
@@ -395,14 +405,16 @@ fn a_target_the_manifest_does_not_build_and_a_stale_lock_fail_the_build() {
     assert!(log.contains("--locked"), "{log}");
 }
 
-/// Verifies: REQ-CI-13. Technique: boundary -- a build given no time --
-/// and the partitions of the programs the job starts: cargo, the driver's
+/// Verifies: REQ-CI-13. Technique: boundary, fault-injection. Oracle: observation (the
+/// job's failures, as the kernel's refusals).
+///
+/// A build given no time,
+/// and the programs the job starts: cargo, the driver's
 /// own, which no environment it is handed can make one that cannot be
 /// started save a string past the kernel's bound of one (`MAX_ARG_STRLEN`,
 /// 32 pages, execve(2)), and the prlimit each target runs under, which a
-/// PATH without it does not find. Oracle: the job's failures, as the
-/// kernel's refusals -- every wait has a deadline, and a program the job
-/// cannot start is said, not passed over (§10).
+/// PATH without it does not find. Every wait has a deadline, and a program
+/// the job cannot start is said, not passed over (§10).
 #[test]
 fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
     let fixture = Fixture::new();
@@ -452,8 +464,10 @@ fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
     }
 }
 
-/// Verifies: REQ-CI-11. Technique: the empty and the unreadable
-/// partitions. Oracle: the stage's refusals -- nothing to replay is no
+/// Verifies: REQ-CI-11. Technique: partition, fault-injection. Oracle: specification (the
+/// stage's refusals).
+///
+/// The empty and the unreadable partitions: nothing to replay is no
 /// pass, and an index that cannot be read is said.
 #[test]
 fn no_target_and_no_index_fail_saying_why() {
@@ -481,8 +495,10 @@ fn no_target_and_no_index_fail_saying_why() {
     );
 }
 
-/// Verifies: REQ-CI-12. Technique: state transition, asked to end before
-/// its build. Oracle: the job is cancelled (decision 0200).
+/// Verifies: REQ-CI-12. Technique: state-transition. Oracle: specification (the job is
+/// cancelled).
+///
+/// Asked to end before its build (decision 0200).
 #[test]
 fn a_replay_asked_to_end_is_cancelled() {
     let fixture = Fixture::new();
@@ -511,7 +527,7 @@ fn a_replay_asked_to_end_while_a_target_runs_is_cancelled() {
         // The target says where it waits by its mark: looked for each time
         // the kernel says a name was made beside it, never after a pause.
         assert!(
-            atomos_testkit::watched::made(&mark, Timeout::Build.duration()),
+            atomos_testkit::watched::made(&mark, Timeout::Build),
             "the waiting target never ran"
         );
         stop.store(true, std::sync::atomic::Ordering::SeqCst);

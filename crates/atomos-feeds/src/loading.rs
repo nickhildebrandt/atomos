@@ -954,6 +954,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-104, REQ-FIREWALL-109. Technique: partition. Oracle: specification.
     #[test]
     fn every_set_is_filled_from_what_is_kept_and_believed() {
         let loading = Loading::new(
@@ -1004,6 +1005,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-105. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn an_address_the_machine_needs_is_taken_out_of_every_set() {
         // A resolver the settings name, and an address a name never
@@ -1065,6 +1067,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-112, REQ-FIREWALL-117. Technique: partition, boundary.
+    /// Oracle: specification (`notice` within 92 days, `warning` past them).
     #[test]
     fn a_feed_not_believed_drops_nothing_and_countries_fall_to_the_floor() {
         let loading = Loading::new(
@@ -1131,6 +1135,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-117. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_floor_that_cannot_be_had_leaves_a_set_of_countries_as_it_is_and_says_so() {
         let loading = Loading::new("feed countries\ncountries DE\n");
@@ -1196,6 +1201,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-106, REQ-FIREWALL-112. Technique: partition, boundary.
+    /// Oracle: specification (DROP's most of 10,000 entries).
     #[test]
     fn a_list_that_does_not_read_or_floods_is_not_loaded() {
         let loading = Loading::new(
@@ -1258,6 +1265,9 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-106. Technique: boundary, partition, fault-injection.
+    /// Oracle: specification (DROP's most of 83,886,080 addresses; one address an entry of
+    /// Feodo Tracker's).
     #[test]
     fn a_list_past_its_feed_s_bounds_is_refused_by_the_loader_too() {
         let loading = Loading::new(
@@ -1327,6 +1337,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-105. Technique: boundary.
+    /// Oracle: specification (at most 32 addresses for each name never refused).
     #[test]
     fn what_the_names_never_refused_resolve_to_is_bounded_by_how_many_they_are() {
         let loading = Loading::new("feed drop\nblocked drop\npassed deb.debian.org\n");
@@ -1386,6 +1398,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-108. Technique: boundary.
+    /// Oracle: specification (a set of at most 2^18 prefixes).
     #[test]
     fn a_set_the_needed_addresses_split_past_the_most_prefixes_is_not_loaded() {
         // 8,193 names never refused, each of which may resolve to 32: the
@@ -1427,6 +1441,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-106, REQ-FIREWALL-118. Technique: partition, boundary.
+    /// Oracle: specification (a quarter lost, twice held, twice a /16's at least).
     #[test]
     fn a_version_of_countries_that_moved_against_the_floor_is_not_loaded() {
         let loading = Loading::new("feed countries\ncountries DE\ncountries AT\n");
@@ -1510,6 +1526,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-106. Technique: boundary. Oracle: specification.
     #[test]
     fn a_table_of_countries_past_its_bound_is_not_believed() {
         let loading = Loading::new("feed countries\ncountries DE\n");
@@ -1546,6 +1563,8 @@ mod tests {
             .concat()
     }
 
+    /// Verifies: REQ-FIREWALL-108, REQ-FIREWALL-117. Technique: boundary, partition.
+    /// Oracle: specification (a set of at most 2^18 prefixes).
     #[test]
     fn a_set_past_the_most_prefixes_is_never_loaded() {
         let loading = Loading::new("feed countries\ncountries DE\ncountries FR\n");
@@ -1611,6 +1630,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-120. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_set_holds_is_said_as_the_monitoring_reads_it() {
         let loaded = [
@@ -1692,6 +1712,8 @@ mod tests {
         assert!(ran.said.contains("metrics.pending: "), "{}", ran.said);
     }
 
+    /// Verifies: REQ-FIREWALL-103, REQ-FIREWALL-120. Technique: scenario, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn once_committed_the_connections_to_the_sets_are_forgotten_and_the_metrics_published() {
         let mut loading = Loading::new(

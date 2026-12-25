@@ -151,6 +151,7 @@ mod tests {
     /// What the same program lists with `--ignored`.
     const IGNORED: &str = "real_world::a_router_asks_the_real_quad9: test\n";
 
+    /// Verifies: REQ-CI-498. Technique: partition. Oracle: specification.
     #[test]
     fn an_ignored_test_is_none_a_stage_runs_by_its_name() {
         assert_eq!(
@@ -159,6 +160,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-498. Technique: partition. Oracle: specification.
     #[test]
     fn the_measurements_stage_asks_for_the_ignored_alone() {
         assert_eq!(
@@ -211,6 +213,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-498. Technique: partition. Oracle: specification.
     #[test]
     fn a_program_that_ignores_nothing_has_every_test_run() {
         assert_eq!(
@@ -224,6 +227,7 @@ mod tests {
         assert_eq!(gating("", ""), Ok(vec![]));
     }
 
+    /// Verifies: REQ-CI-498. Technique: syntax. Oracle: specification (libtest's terse listing).
     #[test]
     fn a_listing_is_read_as_libtest_writes_it() {
         assert_eq!(tests("a: test\n\nb: bench\nc: test"), Ok(vec!["a", "c"]));

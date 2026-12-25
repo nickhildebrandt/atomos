@@ -98,6 +98,8 @@ fn club_gateway(project: &str, routed: bool) -> Result<atomos_config::schema::Co
     )
 }
 
+/// Verifies: REQ-FIREWALL-99. Technique: partition.
+/// Oracle: specification (dropped by every feed of addresses where a route crosses the machine).
 #[test]
 fn a_machine_that_forwards_drops_by_both_free_feeds_its_project_takes() {
     // The project takes both free feeds of addresses.
@@ -127,6 +129,9 @@ fn a_machine_that_forwards_drops_by_both_free_feeds_its_project_takes() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-101. Technique: decision-table.
+/// Oracle: specification (`threats` written empty or short of a free feed held until
+/// acknowledged with a reason).
 #[test]
 fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     // Unacknowledged, a build error at the project's line.
@@ -229,6 +234,8 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-99, REQ-FIREWALL-109. Technique: partition.
+/// Oracle: specification (each feed's set, its canary in 192.0.2.0/24 and its named counter).
 #[test]
 fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
     let claims = derive(&forwarding(GATEWAY));
@@ -335,6 +342,9 @@ fn the_feeds_a_forwarding_machine_drops_by_are_said_as_decisions() {
     assert!(exempt[0].1.contains("www.spamhaus.org"), "{}", exempt[0].1);
 }
 
+/// Verifies: REQ-FIREWALL-113, REQ-FIREWALL-115. Technique: partition.
+/// Oracle: specification (the early chain's drop counted as `narrowed.<service>`, the set
+/// filled from the image's floor by the ruleset itself).
 #[test]
 fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
     let source = format!("{GATEWAY}    countries: [DE, CH, AT]\n");
@@ -446,6 +456,8 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
     assert_eq!(narrowings(&forwarding(GATEWAY)), Vec::<Vec<String>>::new());
 }
 
+/// Verifies: REQ-FIREWALL-113. Technique: partition.
+/// Oracle: specification (dropped over the internet before the tracker and the SYN proxy).
 #[test]
 fn a_narrowed_port_is_asked_refused_to_the_prober_and_nothing_before_it() {
     let claims = derive(&forwarding(&format!(
@@ -597,6 +609,8 @@ fn the_fetcher_s_retries_are_claimed_wherever_it_runs_from_what_runs_it() {
     assert_eq!(retried(&config), []);
 }
 
+/// Verifies: REQ-FIREWALL-110. Technique: partition.
+/// Oracle: specification (no request `/run/atomos-feeds/listed` left once the path unit ran).
 #[test]
 fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_filled() {
     // Wherever a unit fills the firewall's sets -- for a feed a route drops
@@ -692,6 +706,8 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-105. Technique: partition.
+/// Oracle: specification (its resolvers and its clock's servers named by address).
 #[test]
 fn every_address_the_machine_reaches_by_its_address_is_needed() {
     let config = on(
@@ -755,6 +771,8 @@ fn needs(config: &atomos_config::schema::Config) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Verifies: REQ-FIREWALL-105. Technique: partition.
+/// Oracle: specification (a site link's other end).
 #[test]
 fn the_other_end_of_a_site_link_is_needed() {
     // Two gateways at addresses of their own, linked: each needs the
@@ -791,6 +809,8 @@ fn the_other_end_of_a_site_link_is_needed() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-105. Technique: partition.
+/// Oracle: specification (the backup hub and the machines it pulls).
 #[test]
 fn a_backup_hub_needs_the_machines_it_pulls_and_they_it() {
     let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
@@ -829,6 +849,8 @@ fn a_backup_hub_needs_the_machines_it_pulls_and_they_it() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-105. Technique: partition.
+/// Oracle: specification (the server that keeps its domain, where named by address).
 #[test]
 fn the_server_that_keeps_the_domain_is_needed_where_it_is_an_address() {
     let mut config = forwarding(&format!(

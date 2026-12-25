@@ -107,6 +107,8 @@ fn entry_of(file: &File, name: &[u8; 11]) -> u64 {
     AT + found as u64 * 32
 }
 
+/// Verifies: REQ-BOOT-87, REQ-BOOT-88. Technique: partition. Oracle: relation (a round trip
+/// through the editor, the information sector held to the table).
 #[test]
 fn a_file_put_on_a_shared_esp_reads_back_and_every_other_file_stays_as_it_was() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -186,6 +188,8 @@ fn free_as_the_table_says(file: &File) {
     assert!(word(492) >= 2);
 }
 
+/// Verifies: REQ-BOOT-87, REQ-BOOT-88. Technique: partition. Oracle: specification (the
+/// clusters each file takes).
 #[test]
 fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_kept() {
     // Decision 0061: what an installation writes goes under a name of its
@@ -327,6 +331,7 @@ fn a_trial_with_room_counts_what_writing_takes_at_its_most_and_never_writes() {
     assert!(after == before, "nothing reached the disk");
 }
 
+/// Verifies: REQ-BOOT-88. Technique: partition, syntax. Oracle: specification.
 #[test]
 fn nothing_that_is_not_there_is_read_and_no_file_is_taken_for_a_directory() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -361,6 +366,7 @@ fn nothing_that_is_not_there_is_read_and_no_file_is_taken_for_a_directory() {
     }
 }
 
+/// Verifies: REQ-BOOT-88. Technique: partition. Oracle: specification.
 #[test]
 fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
     // Decision 0061: a version's UKI under `EFI/Linux/`, which is no
@@ -396,6 +402,8 @@ fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
     );
 }
 
+/// Verifies: REQ-BOOT-88. Technique: boundary. Oracle: specification (a long name's three
+/// entries in one run).
 #[test]
 fn a_long_name_takes_a_run_of_free_entries_and_a_cluster_where_none_is_long_enough() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -478,6 +486,7 @@ fn a_volume_with_no_free_cluster_is_refused_naming_what_it_needs() {
     );
 }
 
+/// Verifies: REQ-BOOT-86. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_volume_that_is_no_fat32_or_whose_numbers_disagree_is_refused_before_it_is_written() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -508,6 +517,7 @@ fn a_volume_that_is_no_fat32_or_whose_numbers_disagree_is_refused_before_it_is_w
     ));
 }
 
+/// Verifies: REQ-BOOT-86. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refused() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -567,9 +577,11 @@ impl Medium for Counted<'_> {
     }
 }
 
+/// Verifies: REQ-BOOT-86. Technique: boundary, fault-injection. Oracle: specification (FAT's
+/// `DIR_FileSize` and the bound given).
 #[test]
 fn a_file_is_read_up_to_its_bound_and_one_its_entry_says_is_larger_is_refused_unread() {
-    // Boundary values of the bound a reader gives, by FAT's specification:
+    // The bound a reader gives, by FAT's specification:
     // a file's size is its directory entry's DIR_FileSize, 32 bits -- four
     // gibibytes less a byte at most, whatever its chain holds -- and its
     // clusters are its chain's, one cluster nowhere twice in it.
@@ -649,6 +661,8 @@ fn a_file_is_read_up_to_its_bound_and_one_its_entry_says_is_larger_is_refused_un
     assert_eq!(counted.read.get() - before, directories);
 }
 
+/// Verifies: REQ-BOOT-86. Technique: boundary, fault-injection. Oracle: specification (FAT's
+/// 65,536 entries a directory).
 #[test]
 fn a_directory_longer_than_fat_lets_one_be_is_refused_before_it_is_read() {
     // `EFI/BOOT`'s chain run on through free clusters, past FAT's 65,536
@@ -687,6 +701,8 @@ fn a_directory_longer_than_fat_lets_one_be_is_refused_before_it_is_read() {
     );
 }
 
+/// Verifies: REQ-BOOT-87, REQ-BOOT-88. Technique: scenario. Oracle: reference (fsck.fat and
+/// mtools).
 #[test]
 #[ignore = "an oracle: needs the pinned mkfs.fat, fsck.fat and mtools, and the mechanism stage runs it"]
 fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_whole() {
@@ -840,6 +856,8 @@ fn named_too(file: &File, path: &str, short: &[u8; 11], (first, size): (u32, u32
     pointed(file, at, first, size);
 }
 
+/// Verifies: REQ-BOOT-81. Technique: fault-injection, scenario. Oracle: reference (fsck.fat
+/// and mtools).
 #[test]
 fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept() {
     // A UKI staged, and put in place by the kernel's FAT driver -- the new
@@ -946,6 +964,8 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     assert_eq!(ran("mtype", &["-i", &path, &format!("::/{placed}")]), uki);
 }
 
+/// Verifies: REQ-BOOT-86, REQ-BOOT-87. Technique: fault-injection, partition.
+/// Oracle: specification.
 #[test]
 fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_one_is_left() {
     let (_directory, file) = a_disk_with_another_system_s_esp();
@@ -1051,6 +1071,8 @@ proptest::proptest! {
     // the fuzz target repair_esp runs the long search.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
+    /// Verifies: REQ-BOOT-86. Technique: property, fault-injection. Oracle: invariant (no
+    /// panic).
     #[test]
     fn a_damaged_esp_is_read_and_repaired_without_a_panic(
         flips in proptest::collection::vec(

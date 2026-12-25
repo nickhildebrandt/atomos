@@ -620,11 +620,11 @@ fn every_ask_reaches_bluez_and_each_refusal_is_named() {
 
 #[test]
 fn a_search_lasts_as_long_as_its_call_and_while_the_adapter_is_on() {
-    // Requirement (M22.106): Settings searches while its page is open, and
-    // a Settings that ends leaves no search behind. Technique: state
-    // transitions -- a search asked while the adapter is off, switched on,
-    // the caller hanging up, off and on again. Oracle: BlueZ's calls and
-    // the adapter's `discovering`.
+    // M22.106: Settings searches while its page is open, and a Settings
+    // that ends leaves no search behind. The cases: the transitions of a
+    // search asked while the adapter is off, switched on, the caller
+    // hanging up, off and on again; decided by BlueZ's calls and the
+    // adapter's `discovering`.
     let mut hosted = Hosted::of(Pairing::Compare(1));
     let (mut watcher, _) = watching(&mut hosted);
     let mut client = hosted.client();
@@ -1036,11 +1036,11 @@ fn only_the_person_s_own_processes_are_served_and_so_many_at_most() {
 
 #[test]
 fn an_app_other_than_settings_and_a_unit_bearing_an_app_s_name_are_not_served() {
-    // Requirement (decision 0274): an app uses Bluetooth only once the
-    // person allows it, which no service asks yet; and an app is told by
-    // atomos-peer alone, which fails closed. Technique: equivalence classes
-    // -- another app's own unit, a scope that only bears Settings' name.
-    // Oracle: the connection ended at once, said with why.
+    // Decision 0274: an app uses Bluetooth only once the person allows it,
+    // which no service asks yet; and an app is told by atomos-peer alone,
+    // which fails closed. The cases: another app's own unit, a scope that
+    // only bears Settings' name; decided by the connection ended at once,
+    // said with why.
     for (group, why) in [
         (
             IN_AN_APP,
@@ -1063,12 +1063,11 @@ fn an_app_other_than_settings_and_a_unit_bearing_an_app_s_name_are_not_served() 
 
 #[test]
 fn only_settings_pairs_invites_or_answers_and_another_program_of_the_person_does_the_rest() {
-    // Requirement (decision 0226, Q-594): pairing only from Settings.
-    // Technique: equivalence classes of the callers -- Settings' unit,
-    // another unit of the person's, a shell of a terminal of theirs, a
-    // process whose unit cannot be read -- each held to every method that
-    // could bond a device and to one that cannot. Oracle: the interface's
-    // error, and BlueZ never asked.
+    // Decision 0226 and Q-594: pairing only from Settings. The cases: the
+    // classes of callers -- Settings' unit, another unit of the person's,
+    // a shell of a terminal of theirs, a process whose unit cannot be read
+    // -- each held to every method that could bond a device and to one
+    // that cannot; decided by the interface's error, and BlueZ never asked.
     let denied = (
         Some("org.varlink.service.PermissionDenied".to_owned()),
         json!({}),
@@ -1132,10 +1131,10 @@ fn only_settings_pairs_invites_or_answers_and_another_program_of_the_person_does
 
 #[test]
 fn nothing_pairs_while_the_session_is_locked() {
-    // Requirement (Q-594, decision 0226): nothing pairs while locked.
-    // Technique: state transitions -- a pairing asked, then the lock; the
-    // machine visible, then the lock; then every bonding call while
-    // locked, and the unlock. Oracle: the question withdrawn and the
+    // Q-594 and decision 0226: nothing pairs while locked. The cases: the
+    // transitions of a pairing asked, then the lock; the machine visible,
+    // then the lock; then every bonding call while locked, and the unlock;
+    // decided by the question withdrawn and the
     // pairing ended as BlueZ says it, the machine hidden, the interface's
     // `Locked`, pairing possible again once unlocked, and each change of
     // the hold noted for the journal once.

@@ -220,6 +220,8 @@ mod tests {
     use super::Reading::{Begun, Counted, Undefined};
     use super::{Asked, BEGUN, Behind, First, asked, behind, counter, kept, recorded};
 
+    /// Verifies: REQ-UPDATE-108. Technique: partition. Oracle: specification (an unwritten
+    /// record, or one holding the count, reads as begun; any other as counted).
     #[test]
     fn a_counter_is_begun_while_its_record_holds_its_count_or_nothing_yet() {
         assert_eq!(counter(40, First::Holds(40)), Begun(40));
@@ -229,6 +231,8 @@ mod tests {
         assert_eq!(counter(40, First::Absent), Counted(40));
     }
 
+    /// Verifies: REQ-UPDATE-107. Technique: decision-table, boundary. Oracle: specification
+    /// (begun only where the ledger asks and no counter exists; raised one count at a time).
     #[test]
     fn the_unit_begins_once_and_raises_one_count_at_a_time_and_never_further() {
         // One count above the counter's: what the pass before asked for,
@@ -256,6 +260,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-107. Technique: partition, boundary. Oracle: specification (the
+    /// count a pass records beforehand is one above the counter's).
     #[test]
     fn a_pass_records_one_count_above_the_counter_or_the_begin_or_nothing_unread() {
         assert_eq!(recorded(Some(Counted(4))), Some(5));
@@ -265,6 +271,8 @@ mod tests {
         assert_eq!(recorded(Some(Counted(u64::MAX))), None);
     }
 
+    /// Verifies: REQ-UPDATE-109. Technique: decision-table. Oracle: specification (a ledger
+    /// behind its counter is anchored again only by a pass that begins an epoch).
     #[test]
     fn a_pass_anchors_over_a_log_behind_its_counter_only_where_it_begins_it_anew() {
         assert_eq!(kept(Some(8), Some(Counted(7)), false), Ok(Some(8)));
@@ -281,6 +289,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-109. Technique: decision-table, boundary. Oracle: specification
+    /// (the conditions under which the writer begins an epoch).
     #[test]
     fn a_ledger_is_behind_where_it_lost_entries_or_the_tpm_its_counter() {
         // Never met; asked for the begin, and begun.

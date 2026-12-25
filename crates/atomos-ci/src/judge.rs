@@ -554,12 +554,16 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-392. Technique: partition. Oracle: reference (Python's
+    /// `statistics.median`, whose values these are).
     #[test]
     fn the_median_is_python_s() {
         assert!((median(&[3.0, 1.0, 2.0]) - 2.0).abs() < f64::EPSILON);
         assert!((median(&[4.0, 1.0, 2.0, 3.0]) - 2.5).abs() < f64::EPSILON);
     }
 
+    /// Verifies: REQ-CI-393. Technique: boundary. Oracle: specification (half a tenth of a
+    /// second).
     #[test]
     fn a_time_written_as_nought_is_judged_as_half_a_tenth() {
         let runs: Vec<(f64, &str)> = vec![(0.0, "ok"); 6];
@@ -579,6 +583,7 @@ mod tests {
         assert_eq!(verdict.words, "1 runs before, too few to judge by");
     }
 
+    /// Verifies: REQ-CI-392. Technique: decision-table, partition. Oracle: specification.
     #[test]
     fn a_run_is_held_to_its_level_failed_only_far_and_a_minute_over_it() {
         let runs: Vec<(f64, &str)> = [100.0, 101.0, 99.0, 100.0, 102.0, 98.0]
@@ -604,6 +609,8 @@ mod tests {
         assert_eq!(judged(&short, 20.0, 0.1).verdict, "high");
     }
 
+    /// Verifies: REQ-CI-392. Technique: state-transition, boundary. Oracle: reference (the
+    /// answers the Python judge gave on the same history).
     #[test]
     fn three_runs_in_a_row_that_agree_move_the_level_and_the_level_starts_there() {
         let mut runs: Vec<(f64, &str)> = vec![(100.0, "ok"); 6];
@@ -634,6 +641,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-392. Technique: partition. Oracle: specification.
     #[test]
     fn the_machine_s_spread_is_pooled_across_its_tests() {
         let mut history = Vec::new();
@@ -662,6 +670,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-392. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_test_judged_slower_is_said_with_the_phase_that_grew_the_most() {
         // Requirement: roadmap M0.268, the judge names beside a test it
@@ -878,6 +887,8 @@ mod tests {
         assert_eq!(verdicts[2][..3], [&format!("{test}[v1]")[..], "ok", "ok"]);
     }
 
+    /// Verifies: REQ-CI-394, REQ-CI-392. Technique: partition. Oracle: reference (the Python
+    /// judge's --replay on the same history).
     #[test]
     fn a_replay_judges_each_run_by_the_runs_before_it() {
         let mut history: Vec<Row> = (0..6).map(|index| row(index, "t", 100.0, "ok")).collect();
@@ -898,6 +909,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-394. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_of_several_tests_is_one_run_and_fails_once() {
         // Two tests in each run, both slow in the last: one run would have
@@ -918,15 +930,15 @@ mod tests {
         );
     }
 
-    // Requirement: a stage's time is judged on what its jobs spent of the
+    // A stage's time is judged on what its jobs spent of the
     // processor, never on the clock, which a loaded machine stretches
     // (CONTRIBUTING §5d rule 45; decision 0279 section 4, the cpu gate on
-    // the judge's moving level). Technique: metamorphic -- the same runs'
+    // the judge's moving level). The relation: the same runs'
     // processor times judged give the verdicts their clock's times would
     // give when the clock is the processor's; a clock stretched fourfold
-    // by load changes no verdict on the processor. And partition: a row of
-    // the clock's alone is no run of the processor's. Oracle: the judge's
-    // rule, as the module states it.
+    // by load changes no verdict on the processor. And the classes: a row
+    // of the clock's alone is no run of the processor's. Decided by the
+    // judge's rule, as the module states it.
     #[test]
     fn a_time_is_judged_on_the_processor_and_a_loaded_clock_changes_nothing() {
         let measured = |when: u64, wall: f64, processor: f64| super::Row {
@@ -970,6 +982,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-392. Technique: property. Oracle: invariant.
         #[test]
         fn a_run_is_never_failed_for_being_quicker_than_its_level(
             times in proptest::collection::vec(floats::within(1.0f64..10_000.0), FEWEST..30),

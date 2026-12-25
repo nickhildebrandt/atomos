@@ -208,7 +208,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-VAULT-200. Technique: boundary. Oracle:
+    /// Verifies: REQ-VAULT-200. Technique: partition, boundary. Oracle:
     /// specification, the Gregorian calendar's leap years: a leap day a
     /// year on, a century on that is no leap year and four centuries on
     /// that is, across the epoch backwards, and beyond the calendar's
@@ -231,6 +231,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-201. Technique: boundary. Oracle: specification.
     #[test]
     fn days_later_count_over_a_month_s_and_a_year_s_end() {
         assert_eq!(day("2027-12-12").days_later(30), day("2028-01-11"));

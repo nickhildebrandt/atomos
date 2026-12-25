@@ -119,7 +119,9 @@ mod tests {
         a_sys_of_its_own(std::path::Path::new(&place)).expect("an empty /sys, mounted");
     }
 
-    /// The machine of 2026-12-17, made in a user namespace: a mount below
+    /// The machine of measurement 0099
+    /// (docs/measurements/0099-an-empty-sys-in-the-build-sandbox.md), made in a
+    /// user namespace: a mount below
     /// `/sys` under a directory of mode 0700 whose owner the sandbox's
     /// namespace does not map, as tracefs under debugfs is, and
     /// `/sys/firmware` masked, as a container's runtime masks it. There,

@@ -472,6 +472,8 @@ mod tests {
     /// A new object, as a C constructor answers it: on the heap, its one
     /// reference the caller's.
     fn made() -> *mut Counted {
+        // Ordering: Relaxed -- a sequence that only makes the objects' numbers unique;
+        // nothing else is published through it.
         Box::into_raw(Box::new(Counted {
             number: NUMBERS.fetch_add(1, Ordering::Relaxed),
         }))

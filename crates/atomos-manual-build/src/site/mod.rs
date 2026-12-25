@@ -620,6 +620,9 @@ fn compressed(public: &Path) -> Result<usize, Error> {
         for _ in 0..threads {
             scope.spawn(|| {
                 while failed.get().is_none() {
+                    // Ordering: Relaxed -- a counter that hands out unique indices into
+                    // `found`, which is not written while the threads run; nothing is
+                    // published through it.
                     let Some(path) =
                         found.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                     else {
@@ -627,6 +630,9 @@ fn compressed(public: &Path) -> Result<usize, Error> {
                     };
                     match compressed_beside(public, path) {
                         Ok(made) => {
+                            // Ordering: Relaxed -- a count read only once the scope has
+                            // joined the threads, which synchronises; nothing else is
+                            // published through it.
                             written
                                 .fetch_add(usize::from(made), std::sync::atomic::Ordering::Relaxed);
                         }

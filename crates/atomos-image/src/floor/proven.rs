@@ -349,6 +349,8 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-UPDATE-85. Technique: partition. Oracle: reference (the Names swtpm 0.7 gave
+    /// the record).
     #[test]
     fn the_record_is_an_ordinary_index_beside_the_counter_written_by_its_policy() {
         assert_eq!(INDEX, super::super::INDEX + 1);
@@ -374,6 +376,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-86, REQ-UPDATE-85. Technique: partition. Oracle: specification.
     #[test]
     fn a_record_reads_as_the_day_it_holds_and_none_as_none() {
         let public = said(&name(&POLICY, true), 0x2204_0008);
@@ -391,6 +394,7 @@ mod tests {
         assert_eq!(read(&public, &POLICY, None), Err(Error::Size { bytes: 0 }));
     }
 
+    /// Verifies: REQ-UPDATE-86. Technique: partition. Oracle: specification.
     #[test]
     fn an_index_of_the_record_s_shape_under_another_policy_is_no_record() {
         // Defined under this start's policy and never written.
@@ -409,6 +413,7 @@ mod tests {
         assert_eq!(read(&unbound, &POLICY, None), Ok(Found::Unbound));
     }
 
+    /// Verifies: REQ-UPDATE-86. Technique: partition. Oracle: specification.
     #[test]
     fn an_index_that_is_not_the_record_is_refused_rather_than_read() {
         // The counter's attributes at the record's handle: another kind.
@@ -472,6 +477,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-85, REQ-UPDATE-91, REQ-UPDATE-82. Technique: partition.
+    /// Oracle: specification (the `tpm2-tools` commands).
     #[test]
     fn the_record_is_written_only_where_it_is_to_be_raised_under_its_policy_and_read_back() {
         let commands = super::record_commands("/run/x", 300);

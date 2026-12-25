@@ -70,8 +70,9 @@ fn file(contents: &[u8]) -> OwnedFd {
     file.into()
 }
 
-/// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
-/// asked for. Oracle: observation, the bus's answer.
+/// Verifies: REQ-NAMESPACE-5. Technique: partition. Oracle: observation (the bus's answer).
+///
+/// The partition: a name of atomos's own asked for.
 #[test]
 fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
     let bus = started();

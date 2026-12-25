@@ -12,7 +12,8 @@
 mod common;
 
 use atomos_config::schema::time::{
-    ACCOUNT, PROGRAM, SERVER_ACCOUNT, SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    ACCOUNT, PROGRAM, SERVER_ACCOUNT, SERVER_UNIT, STEERER_UNIT, SYNCHRONISED_TARGET,
+    SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::download::Downloads;
@@ -835,7 +836,7 @@ fn time_sync_target_is_reached_once_the_time_service_says_the_clock_is_set() {
         "WantedBy=multi-user.target",
         "DefaultDependencies=no",
         // The status the program ends a wait whose time ran out with.
-        &format!("SuccessExitStatus={}", atomos_time::program::NOT_YET),
+        &format!("SuccessExitStatus={}", atomos_time::waiting::NOT_YET),
         "PrivateNetwork=yes",
         "RestrictAddressFamilies=AF_UNIX",
         "CapabilityBoundingSet=",
@@ -861,7 +862,7 @@ const UNREACHED: common::Case<'static> = (
 
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
-    // Requirement: the wait for the clock where anything can set it
+    // The wait for the clock where anything can set it
     // (`atomos_config::schema::time::settable`), and nowhere else: a wait
     // that can only run out holds `time-sync.target` -- and every
     // calendar timer and unit ordered after it -- back for three minutes at
@@ -890,6 +891,83 @@ fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
         assert_eq!(about_the_wait, if waits { 3 } else { 0 }, "{case:?}");
         // The time service itself everywhere.
         assert!(image.entry(&unit(SYNCHRONISER_UNIT)).is_some(), "{case:?}");
+    }
+}
+
+#[test]
+fn the_target_of_the_clock_synchronised_is_reached_by_its_waiter_s_success_on_every_machine() {
+    // Decision 0207 as amended 2026-12-26 (the coordinator's ruling: no
+    // mark file, for systemd either): `atomos-time-synchronised.target` is
+    // reached by `atomos-time wait` with no bound, which ends well only once
+    // the time service says the clock synchronised, its success starting the
+    // target (`OnSuccess=`). Up once executed and wanted by
+    // `multi-user.target`, so that no job of the boot waits for it; started
+    // again where it failed, never given up; killed at a stop, which is so
+    // no success and reaches nothing; the waiter's account and walls -- a
+    // user of the moment, local sockets alone, no capability -- after the
+    // interface's socket, never wanting it, so that its start again never
+    // starts a socket somebody stopped. No path unit, and no file it
+    // watches. On every
+    // machine, one nothing is thought to set the clock of among them, as a
+    // clock judged unsettable may still be set. Technique: equivalence
+    // classes -- a machine with a server, one with a hypervisor's clock, one
+    // with neither. Oracle: systemd.unit(5) and systemd.service(5) of
+    // systemd 257: `OnSuccess=`, `Type=exec`, `Restart=on-failure`,
+    // `KillSignal=`.
+    for case in [LAPTOP, GUEST, UNREACHED] {
+        let image = common::build_case(case, &Recording::default());
+        let target = text(&image, &unit(SYNCHRONISED_TARGET));
+        assert!(
+            target.contains("\n[Unit]\nDescription=The clock synchronised by the time service\n"),
+            "{case:?}: {target}"
+        );
+        let waiting = text(&image, &unit(SYNCHRONISED_WAITER_UNIT));
+        for line in [
+            &format!("ExecStart={PROGRAM} wait"),
+            &format!("OnSuccess={SYNCHRONISED_TARGET}"),
+            "Type=exec",
+            "Restart=on-failure",
+            "RestartSec=1s",
+            "RestartMaxDelaySec=1min",
+            "StartLimitIntervalSec=0",
+            "KillSignal=SIGKILL",
+            "After=atomos-time.socket",
+            "WantedBy=multi-user.target",
+            "PrivateNetwork=yes",
+            "RestrictAddressFamilies=AF_UNIX",
+            "CapabilityBoundingSet=",
+            "ProtectClock=yes",
+            "DynamicUser=yes",
+        ] {
+            assert!(
+                waiting.contains(&format!("\n{line}\n")),
+                "{case:?}: {line}: {waiting}"
+            );
+        }
+        // Up once executed, and nothing but 0 a success.
+        for absent in [
+            "RemainAfterExit=",
+            "SuccessExitStatus=",
+            "DefaultDependencies=",
+            "Wants=",
+        ] {
+            assert!(!waiting.contains(absent), "{case:?}: {absent}: {waiting}");
+        }
+        assert_eq!(
+            image
+                .entry(&format!(
+                    "/etc/systemd/system/multi-user.target.wants/{SYNCHRONISED_WAITER_UNIT}"
+                ))
+                .expect("enabled")
+                .content,
+            Content::Symlink(format!("../{SYNCHRONISED_WAITER_UNIT}"))
+        );
+        assert!(
+            image
+                .entry("/etc/systemd/system/atomos-time-synchronised.path")
+                .is_none(),
+            "{case:?}"
+        );
     }
 }
 
@@ -1106,8 +1184,10 @@ fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
     // waiter, units of atomos's own under the baseline from the start, each
     // held under the ceiling the booted machine is held to
     // (`hardening:confined/<unit>`) -- on a real machine, and on a virtual
-    // one, whose synchronising process reads the hypervisor's clock; and the
-    // server, on a machine that serves time (roadmap M5.155).
+    // one, whose synchronising process reads the hypervisor's clock; the
+    // waiter that reaches the target of the clock synchronised, whose
+    // account and walls are the waiter's, under the waiter's ceiling; and
+    // the server, on a machine that serves time (roadmap M5.155).
     use atomos_config::expectations::{
         TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE,
         TIME_WAITER_EXPOSURE,
@@ -1132,6 +1212,7 @@ fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
                 STEERER_UNIT,
                 SYNCHRONISER_UNIT,
                 WAITER_UNIT,
+                SYNCHRONISED_WAITER_UNIT,
                 "atomos-time-steer.socket",
                 "atomos-time.socket",
                 SERVER_UNIT,
@@ -1142,6 +1223,7 @@ fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
                 STEERER_UNIT,
                 SYNCHRONISER_UNIT,
                 WAITER_UNIT,
+                SYNCHRONISED_WAITER_UNIT,
                 "atomos-time-steer.socket",
                 "atomos-time.socket",
             ]
@@ -1160,9 +1242,10 @@ fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
             (STEERER_UNIT, TIME_STEERER_EXPOSURE),
             (SYNCHRONISER_UNIT, TIME_SYNCHRONISER_EXPOSURE),
             (WAITER_UNIT, TIME_WAITER_EXPOSURE),
+            (SYNCHRONISED_WAITER_UNIT, TIME_WAITER_EXPOSURE),
             (SERVER_UNIT, TIME_SERVER_EXPOSURE),
         ];
-        for (unit, ceiling) in &measured[..if serves { 4 } else { 3 }] {
+        for (unit, ceiling) in &measured[..if serves { 5 } else { 4 }] {
             let out = atomos_testkit::run::pinned("systemd-analyze")
                 .arg("security")
                 .arg("--offline=true")
