@@ -434,7 +434,7 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
 /// whose vault carries its telemetry certificate needs the root that
 /// issues it, however its vault opens.
 fn for_the_build(config: &Config) -> Vec<Key> {
-    let opens = config.vault.is_some();
+    let opens = config.vault_opened_at_boot().is_some();
     let telemetry = telemetry::entry(&config.name.value);
     let refers = config
         .references()
