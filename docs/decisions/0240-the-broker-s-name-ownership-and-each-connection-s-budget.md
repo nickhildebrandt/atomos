@@ -1,6 +1,7 @@
 # 0240 -- The broker's name ownership and each connection's budget
 
-**Date:** 2026-12-21 · **Status:** proposed · **Paragraphs:** §3, §5, §12
+**Date:** 2026-12-21 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed · **Paragraphs:** §3, §5, §12
 ("Everything has a rate limit") · **Amends:** [decision
 0228](0228-the-d-bus-broker-s-core.md) · [measurement
 0171](../measurements/0171-the-broker-s-budgets-measured.md) · roadmap

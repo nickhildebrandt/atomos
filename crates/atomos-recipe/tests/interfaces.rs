@@ -9,7 +9,7 @@
 //!
 //! Both sides are read as the loader reads them, by the one ELF reader
 //! (`atomos_image::elf::symbols`, held to REQ-IMAGE-3 of
-//! `docs/specification/image.md`): the replacing library as the recipe's
+//! `docs/specification/images.md`): the replacing library as the recipe's
 //! plan built it, and the replaced one built from its own release with the
 //! profile's flags as far as its build takes them (bzip2's makefile takes
 //! no link flags), each kept as a header skeleton -- every byte the loader
