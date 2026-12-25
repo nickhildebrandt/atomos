@@ -60,6 +60,11 @@ pub enum Error {
     },
     /// The image's PCR public key could not be read, or is no RSA-2048 key
     /// of the exponent 65537.
+    /// The digest of what is to be signed could not be computed: OpenSSL
+    /// refused it here, before the TPM was asked.
+    #[error("the digest of what is to be signed could not be computed: {0}")]
+    Digest(atomos_cryptography::Refused),
+    /// The image's PCR public key is unfit.
     #[error("the image's PCR public key is unfit: {0}")]
     PolicyKey(String),
     /// The image's signature of PCR 11 could not be read, or names another
