@@ -107,9 +107,8 @@ atomos-setting-lines = { workspace = true }
 # keeps, held apart from its signatures and read by the form's one reader
 # within its one pair of bounds (decision 0349 as amended by onestatement).
 atomos-statement = { workspace = true }
-# A partition's pages dropped before it is read back, the ESP's room, the
-# boot's monotonic clock and whether the kernel says the wall clock is set,
-# by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
+# A partition's pages dropped before it is read back, the ESP's room and
+# the boot's monotonic clock (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # A writer's verdict carries its words as one quoted value, the one form of
@@ -118,9 +117,11 @@ atomos-syscall-process = { workspace = true }
 atomos-terminal-text = { workspace = true }
 # The time service's interface and its one client (decision 0207,
 # D-20261224-1329-4) -- a leaf, never the time service's program (§5d rule
-# 4): what the check of the minimum waits for the clock by, in its own
-# process, where its verdict needs a clock its keeper set and only there
-# (decision 0078, as amended 2026-12-26).
+# 4): whether the clock is set, the time service's word, asked in its own
+# process and followed while a judgement may wait for it -- the check of
+# the minimum only where its verdict needs a clock its keeper set (decision
+# 0078, as amended 2026-12-26); and, where a judgement cannot be undone,
+# the kernel's flag believed beside that word (as amended 2026-12-31).
 atomos-time-interface = { workspace = true }
 # The minimum version's counter, the record of the last version marked good
 # and the brake ledger's anchor in the TPM, each held to its Name before it
