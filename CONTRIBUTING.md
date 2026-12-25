@@ -5536,8 +5536,8 @@ installing a machine — not for one of them.
 `atomos-output`, which every tool prints through and nothing prints around:
 
 - **The route first.** A command works out every step it will take before it
-  takes the first, and shows how many there are — *step 3 of 41*, with real
-  numbers, and a progress bar over the whole run.
+  takes the first, and shows each step's place as `[n/total]` — `[3/41]`,
+  with real numbers. There is no bar over the whole run.
 - **One line per running step**, with the activity indicator on that line —
   never a second line for the same step.
 - **A finished step is a line of its own with a check mark**, and the next step
@@ -6672,11 +6672,16 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      code does not meet it yet and a row of the roadmap's milestones
      carries it -- the table of what was dropped or changed names a row
      again, and carries nothing -- (`in force; not met until M8.30`), so that the traceability check
-     tells a requirement not met from one not tested; or `superseded
+     tells a requirement not met from one not tested; `superseded
      by` the decision and, where requirements replaced it, those
-     requirements (`superseded by Q-326, REQ-CI-8, REQ-CI-9`). A
-     superseded requirement keeps its row: the specification is the
-     memory of what was required, not only of what is.
+     requirements (`superseded by Q-326, REQ-CI-8, REQ-CI-9`); or, for a
+     requirement a decision supersedes only once a row of the roadmap
+     has built what replaces it, `in force until <row>; then superseded
+     by` the decision (`in force until M24.29; then superseded by
+     [0300](...)`): it holds, and its tests stay required, until that
+     row is done. A superseded requirement keeps its row: the
+     specification is the memory of what was required, not only of what
+     is.
    - **Quality**: the key of its characteristic in rule 13's table
      (`security.integrity`, `performance.resource-utilisation`).
    - **Level**: critical, major or minor (rule 10).
@@ -6694,10 +6699,14 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    an id no book defines, and an id two books define. **The desktop
    rulebook's R-ids are the desktop's requirement ids**: a rule of the
    rulebook gets no second, `REQ-` id, and its tests trace to it as
-   `Verifies: R22.35`; what a row of this table adds -- its source,
-   status, quality key and level -- the rulebook records beside each of
-   its rules, from phase 2 on (M0.129), beginning with its sections 22
-   and 16.
+   `Verifies: R22.35`; what a row of this table adds to its id and its
+   requirement -- its source, status, quality key, level and
+   verification -- the rulebook records beside each of its rules, in a
+   table of one row and these five columns, `Source | Status | Quality |
+   Level | Verified by`, within the rule's item (M0.129), which ends at
+   the next rule and at every other line at the margin that is neither
+   blank nor a table's. A number of either book is written without a
+   leading zero (`REQ-CI-8`, `R16.3`; never `REQ-CI-08` or `R016.3`).
 2. **Every decision yields its requirements** -- every decision record,
    the oldest included, with its amendments; every settled question of
    `docs/QUESTIONS.md`; every entry of `docs/planning/decided.md`. Each
@@ -6706,19 +6715,22 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    decision that yields none -- one of process alone -- says why. The
    inventory of sources, `docs/specification/sources.md`, holds a row
    for every source -- `Source | Newest amendment | Status | Yields` --
-   whose yields are the requirements written from it, every one whose
-   Source names it among them, `owed:` and the areas whose rows are not
-   written yet, or `none:` and why. What
-   the owner decides outside the repository reaches the specification
-   through the decision record or question it is first written into.
+   whose yields are exactly the requirements whose Source names it,
+   the rulebook's rules among them, or `none:` and why: the inventory's
+   yields are the converse of the book's Sources, so that from any
+   decision its requirements are found, and from any requirement its
+   decisions. What the owner decides outside the repository reaches the
+   specification through the decision record or question it is first
+   written into.
 
    **Read in stage 1.** The repository's rules C-SPEC-1, C-SPEC-2 and
    C-SPEC-3 (§7a.1, §7a.2 and §7a.10)
    (`atomos-conformance`, class P) read the book: every page one table
    in this form, each requirement an EARS sentence whose sources, status,
    quality key, level and techniques are the ones written here, its id
-   given once; every row of the inventory resolved, and the yields of
-   each the requirements that cite it; every crate levelled, and every
+   given once, and every rule of the desktop rulebook with its record;
+   every row of the inventory resolved, and the yields of each exactly
+   the requirements that cite it; every crate levelled, and every
    module at the level of the requirements it names or above (rule 10).
    The words a cell may hold are this section's own -- rule 13's keys
    and rule 6's techniques -- read from this file. The reader

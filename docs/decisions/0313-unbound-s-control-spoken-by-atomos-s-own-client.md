@@ -1,6 +1,7 @@
 # 0313 -- Unbound's control spoken by atomos's own client: `atomos-unbound-control`
 
-**Date:** 2026-12-23 · **Status:** proposed 2026-12-23 by the
+**Date:** 2026-12-23 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed 2026-12-23 by the
 controlclients block (the dependency audit's item 4), for the coordinator's
 review · **Paragraphs:** §3 (no external command), §5, §5d rules 17 and
 28, §7, §12b
