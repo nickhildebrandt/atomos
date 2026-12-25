@@ -173,7 +173,7 @@ entered by the block that adds it.
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
 | [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md) | - | in force | owed: DESKTOP, SEC |
-| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
+| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-25 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | - | in force | owed: DESKTOP |

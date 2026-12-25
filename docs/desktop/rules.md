@@ -149,15 +149,15 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 
   The model depends on `atomos-gettext` and `atomos-matching` alone of
   this project -- the latter the one way every list and search of the
-  desktop matches what is typed (decision 0205) -- but for the named
-  exceptions of CONTRIBUTING §5 (the Clocks' and the Weather's on
-  `atomos-places`, decision 0206). The program depends on its model, on
-  `atomos-gettext`, on `atomos-matching`, on `atomos-desktop-kit`, on
-  `atomos-version` and on `atomos-journal`; the Clocks and the Weather on
-  `atomos-places`, whose places they keep by identifier; an app whose
-  data a system service holds, on `atomos-varlink` too, over which it asks
-  that service (the Weather's forecasts, decision 0206: the system layer
-  speaks Varlink); no app
+  desktop matches what is typed and orders names (decision 0205) -- but
+  for the named exceptions of CONTRIBUTING §5 (the Clocks' and the
+  Weather's on `atomos-places`, decision 0206). The program depends on its
+  model, on `atomos-gettext`, on `atomos-matching`, on
+  `atomos-desktop-kit`, on `atomos-version` and on `atomos-journal`; the
+  Clocks and the Weather on `atomos-places`, whose places they keep by
+  identifier; an app whose data a system service holds, on
+  `atomos-varlink` too, over which it asks that service (the Weather's
+  forecasts, decision 0206: the system layer speaks Varlink); no app
   depends on another app.
   An app that reads what it must not trust -- an archive, an image, a
   document -- reads it in a **helper**, a third crate (decision 0139;
@@ -1791,6 +1791,15 @@ own test.
     screenful, and type-to-search through `key-capture-widget` always.
   - In a document, find is a bar in the document: `Ctrl+F`, `Ctrl+G`,
     `Shift+Ctrl+G`, `Ctrl+H` to replace.
+  - A list that orders names orders them in the desktop's one order of
+    names, `atomos_matching::compare_names` (decision 0205, amended
+    2026-12-25): numbers by their value, a dot before anything else, the
+    letters by the one folding, then accents, case and leading zeros; a
+    GTK list by the kit's sorter of names
+    (`atomos_desktop_kit::order::names`) where `gtk::StringSorter` and
+    `glib::CollationKey` would collate by the language -- so that `file2`
+    comes before `file10` and `\u{E9}` stands beside `e` in every list
+    alike.
   - View options -- sort, a flat or folder view, hidden files, the size of
     icons -- have their own control beside the content, as Files's View
     Options, and are remembered without a Preferences entry, each written

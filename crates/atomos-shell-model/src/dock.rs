@@ -9,12 +9,16 @@
 //! showed the favourites (`org.gnome.shell favorite-apps`), then the
 //! running apps that are no favourite, and left the rest to the app grid
 //! (`js/ui/appDisplay.js`, sorted by name with `localeCompare`). Here the
-//! grid's apps join the dash after the favourites; a running app is marked
-//! by its dot, as in the dash, and not moved.
+//! grid's apps join the dash after the favourites, by their names in the
+//! desktop's one order of names ([`atomos_matching::compare_names`],
+//! decision 0205) where the grid had the language's collation; a running
+//! app is marked by its dot, as in the dash, and not moved.
 //!
 //! A window's application is matched to a desktop entry as gnome-shell's
 //! `ShellWindowTracker` does first: the window's app identifier with
 //! `.desktop` added is the entry's desktop identifier.
+
+use atomos_matching::compare_names;
 
 use crate::desktop::Desktop;
 use crate::launcher::{Entry, Launchers};
@@ -80,10 +84,7 @@ pub fn items(
         .filter(|app| !first.iter().any(|known| known.id == app.id))
         .collect();
     rest.sort_by(|one, other| {
-        one.name
-            .to_lowercase()
-            .cmp(&other.name.to_lowercase())
-            .then_with(|| one.id.cmp(&other.id))
+        compare_names(&one.name, &other.name).then_with(|| one.id.cmp(&other.id))
     });
     let focused = desktop.focused_application();
     let mut items: Vec<Item> = first
@@ -196,6 +197,31 @@ mod tests {
         assert_eq!(shown[3].id, "a.desktop");
         assert_eq!(shown[2].entry.progress(), Some(0.5));
         assert!(shown[2].installed && !shown[5].installed);
+    }
+
+    /// Verifies: R23.4. Technique: partition. Oracle: specification (the
+    /// one order of names, decision 0205).
+    #[test]
+    fn the_apps_are_in_the_desktops_one_order_of_names() {
+        let installed = [
+            app("ten.desktop", "Player 10"),
+            app("two.desktop", "Player 2"),
+            app("e.desktop", "\u{C9}diteur"),
+            app("d.desktop", "editor"),
+            app("f.desktop", "Fichiers"),
+        ];
+        let shown = items(&installed, &[], Client::new().desktop(), &Launchers::new());
+        let names: Vec<&str> = shown.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "\u{C9}diteur",
+                "editor",
+                "Fichiers",
+                "Player 2",
+                "Player 10"
+            ]
+        );
     }
 
     #[test]

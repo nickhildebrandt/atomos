@@ -15,6 +15,9 @@ atomos-gettext = { workspace = true }
 # The label colour a provider gives a live item, read by its word
 # (decisions 0262 and 0267).
 atomos-label-colour = { workspace = true }
+# The dock's apps and the file actions in the desktop's one order of
+# names (decision 0205).
+atomos-matching = { workspace = true }
 # The calendar's dates, weekdays and ISO weeks (decision 0107).
 jiff = { workspace = true }
 thiserror = { workspace = true }

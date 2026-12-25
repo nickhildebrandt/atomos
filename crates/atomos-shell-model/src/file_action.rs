@@ -41,8 +41,9 @@
 //! fixed rule, from the selection alone: the actions that take every file
 //! chosen and their number, the one made for the files' own type before
 //! the one for a type above it, before the one for a whole media type,
-//! before the one for any file -- then by name, then by app -- the first
-//! [`SHOWN`] shown and the rest under "More Actions". An action named as
+//! before the one for any file -- then by name, in the desktop's one
+//! order of names, then by app -- the first [`SHOWN`] shown and the rest
+//! under "More Actions". An action named as
 //! one of the menu's own items is withheld, and so is every action of a
 //! name two take: no app takes another's name, nor the one of whichever
 //! came first.
@@ -416,13 +417,11 @@ pub fn offer<'a>(
             Some((fit, folded(declared.action.name()), declared))
         })
         .collect();
-    fitting.sort_by(|(one_fit, one_name, one), (other_fit, other_name, other)| {
-        (one_fit, one_name, &one.app, one.action.name()).cmp(&(
-            other_fit,
-            other_name,
-            &other.app,
-            other.action.name(),
-        ))
+    fitting.sort_by(|(one_fit, _, one), (other_fit, _, other)| {
+        one_fit
+            .cmp(other_fit)
+            .then_with(|| atomos_matching::compare_names(one.action.name(), other.action.name()))
+            .then_with(|| one.app.cmp(&other.app))
     });
     let own: BTreeSet<String> = own.iter().map(|label| folded(label)).collect();
     let mut seen = BTreeSet::new();
@@ -1029,6 +1028,44 @@ mod tests {
             assert_eq!(names(&offer.more), ["View", "Zip"]);
             assert_eq!(offer.withheld, [] as [&Declared; 0]);
             assert_eq!(offer.shown.len(), SHOWN);
+        }
+
+        /// Verifies: R23.17, R23.4. Technique: partition. Oracle:
+        /// specification (actions of one fit by the one order of names,
+        /// decision 0205: numbers by value, accents after the letters).
+        #[test]
+        fn actions_of_one_fit_are_in_the_desktops_one_order_of_names() {
+            let all = [
+                declared("a.desktop", "Resize to 10", ANY_FILE, "1-"),
+                declared("b.desktop", "Resize to 2", ANY_FILE, "1-"),
+                declared("c.desktop", "\u{C9}diter", ANY_FILE, "1-"),
+                declared("d.desktop", "Envoyer", ANY_FILE, "1-"),
+            ];
+            let offer = offer(&all, &["text/plain"], &[], is_a);
+            assert_eq!(
+                names(&offer.shown),
+                ["\u{C9}diter", "Envoyer", "Resize to 2"]
+            );
+            assert_eq!(names(&offer.more), ["Resize to 10"]);
+        }
+
+        /// Verifies: R23.17, R18.2. Technique: boundary, one name written
+        /// alike by two apps. Oracle: specification (both withheld, as two
+        /// apps of one name are, and listed by their apps).
+        #[test]
+        fn one_name_of_two_apps_is_withheld_in_the_order_of_the_apps() {
+            let all = [
+                declared("z.desktop", "Envoyer", ANY_FILE, "1-"),
+                declared("y.desktop", "Envoyer", ANY_FILE, "1-"),
+            ];
+            let offer = offer(&all, &["text/plain"], &[], is_a);
+            assert!(offer.shown.is_empty() && offer.more.is_empty());
+            let apps: Vec<&str> = offer
+                .withheld
+                .iter()
+                .map(|declared| declared.app.as_str())
+                .collect();
+            assert_eq!(apps, ["y.desktop", "z.desktop"]);
         }
 
         /// Verifies: R23.17, R18.2. Technique: decision table, a name equal

@@ -13,6 +13,8 @@ description = "The Camera's model, without a screen: GNOME Camera's choice of a 
 # translations with too: Apache-licensed and GTK-free, so the model stays
 # free of GTK.
 atomos-gettext = { workspace = true }
+# The cameras in the desktop's one order of names (decision 0205).
+atomos-matching = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

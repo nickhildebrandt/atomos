@@ -8,6 +8,7 @@
 //! a face whose service cannot be reached shows nothing and says so.
 
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -16,6 +17,7 @@ use atomos_clocks::alarm_item::AlarmItem;
 use atomos_clocks::alarm_row::AlarmRow;
 use atomos_clocks::alarm_service::AlarmService;
 use atomos_clocks::alarm_setup::AlarmSetup;
+use atomos_clocks::application;
 use atomos_clocks::bell::Bell;
 use atomos_clocks::clock::Clock;
 use atomos_clocks::day_picker_row::DayPickerRow;
@@ -36,8 +38,9 @@ use atomos_clocks_model::sound::Sound;
 use atomos_clocks_model::timer::Timer;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{TimeZone, Timestamp, Weekday};
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{motion, picture};
+use atomos_desktop_testkit::{motion, picture, translations};
 
 use crate::{
     MINUTE, START, act, advance, clock, dialog, engine, fresh_settings, looks, narrowest, of_type,
@@ -54,6 +57,10 @@ pub(crate) fn alarm_tests() -> Vec<Test> {
         test(
             "the_sound_chooser_plays_stops_and_names_its_sounds",
             sounds_chosen,
+        ),
+        test(
+            "the_sounds_are_in_the_desktop_s_one_order_of_names",
+            sounds_ordered,
         ),
         test(
             "the_twelve_hour_format_shows_and_toggles_the_half_of_the_day",
@@ -183,6 +190,57 @@ fn window_of_alarms(clock: &Clock, alarms: &[Alarm]) -> Window {
     }
     settled();
     window
+}
+
+/// A catalogue, in the language of the tests, that names seven sounds so
+/// that the one order of names and a collation of code points -- GLib's
+/// in the build machines' C locale -- put them apart.
+const ORDERED_NAMES: &str = concat!(
+    "msgid \"\"\nmsgstr \"\"\n",
+    "\"Content-Type: text/plain; charset=UTF-8\\n\"\n",
+    "\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n",
+    "msgid \"Beep-Beep\"\nmsgstr \"file10\"\n\n",
+    "msgid \"Bird\"\nmsgstr \"file2\"\n\n",
+    "msgid \"Bonfire\"\nmsgstr \"b\"\n\n",
+    "msgid \"Boudoir\"\nmsgstr \"B\"\n\n",
+    "msgid \"Bouncing\"\nmsgstr \"a\"\n\n",
+    "msgid \"Cautious Steps\"\nmsgstr \"\u{C9}\"\n\n",
+    "msgid \"Chirping\"\nmsgstr \"e\"\n",
+);
+
+/// Verifies: R23.4. Technique: partition, names apart by case, accent and
+/// number. Oracle: specification (decision 0205 item 5: the lower case
+/// first, an accent beside its letter, numbers by their value; GLib's
+/// collation in the C locale would put `B` before `a`, `file10` before
+/// `file2` and `\u{C9}` last).
+fn sounds_ordered() {
+    let catalogue = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ordered-sounds.po");
+    std::fs::write(&catalogue, ORDERED_NAMES).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let compiled = translations::compiled(
+        &catalogue,
+        atomos_clocks::messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::translate_from(compiled.path());
+    let clock = clock();
+    let window = alarm_window(&clock);
+    let setup = new_dialog(&window);
+    let labels: Vec<String> = chooser_of(&setup)
+        .items()
+        .iter()
+        .map(SoundItem::label)
+        .collect();
+    window.destroy();
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    let named = ["a", "b", "B", "e", "\u{C9}", "file2", "file10"];
+    let ordered: Vec<&str> = labels
+        .iter()
+        .map(String::as_str)
+        .filter(|label| named.contains(label))
+        .collect();
+    assert_eq!(ordered, named, "{labels:?}");
+    assert_eq!(labels.first().map(String::as_str), Some("Silent"));
 }
 
 /// The new alarm's dialog, opened by `win.new`.

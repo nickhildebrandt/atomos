@@ -16,8 +16,8 @@ atomos-confinement = { workspace = true }
 # identifiers (decision 0105).
 atomos-gettext = { workspace = true }
 # A name searched for as a person types it, case and accents folded away
-# by the desktop's one folding, as every list and search of it matches
-# (decision 0205).
+# by the desktop's one folding, and a view sorted by the one order of
+# names, as every list and search of it matches and orders (decision 0205).
 atomos-matching = { workspace = true }
 # The kernel's mount table, whose mounts a person reached are the
 # sidebar's drives.
@@ -34,9 +34,6 @@ atomos-syscall-process = { workspace = true }
 # writes it.
 jiff = { workspace = true }
 thiserror = { workspace = true }
-# The compatibility decomposition and the marks a name's sort key is made
-# of (`order`).
-unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).

@@ -535,19 +535,17 @@ pub(crate) fn note(message: Message) -> Option<&'static str> {
     (message == Column::WaitingChannel.title()).then_some(WAITING_CHANNEL_NOTE)
 }
 
-/// How `column` orders `one` before `other`, ascending: text by its
-/// letters, case aside, then as written; numbers by value, a value the
+/// How `column` orders `one` before `other`, ascending: text in the
+/// desktop's one order of names ([`atomos_matching::compare_names`],
+/// decision 0205: numbers within it by their value, then accents, case and
+/// leading zeros); numbers by value, a value the
 /// person may not know lowest; the status by the state; the priority from
 /// the lowest to the highest, the nice value's reverse; and rows that are
 /// equal there by their IDs, so that the order never depends on the order
 /// the rows came in.
 #[must_use]
 pub fn compare(column: Column, one: &Process, other: &Process) -> Ordering {
-    let text = |one: &str, other: &str| {
-        one.to_lowercase()
-            .cmp(&other.to_lowercase())
-            .then_with(|| one.cmp(other))
-    };
+    let text = atomos_matching::compare_names;
     let optional = |one: Option<&String>, other: Option<&String>| match (one, other) {
         (Some(one), Some(other)) => text(one, other),
         (one, other) => one.is_some().cmp(&other.is_some()),
@@ -804,8 +802,9 @@ mod tests {
     fn a_column_orders_by_its_values_then_by_id() {
         let mut one = process(1, "b");
         let mut other = process(2, "B");
-        assert_eq!(compare(Column::Name, &one, &other), Ordering::Greater);
-        assert_eq!(compare(Column::Name, &other, &one), Ordering::Less);
+        // Lower case first, where the letters are alike.
+        assert_eq!(compare(Column::Name, &one, &other), Ordering::Less);
+        assert_eq!(compare(Column::Name, &other, &one), Ordering::Greater);
         assert_eq!(compare(Column::Pid, &one, &other), Ordering::Less);
         one.cpu = 2.0;
         assert_eq!(compare(Column::Cpu, &one, &other), Ordering::Greater);
@@ -818,6 +817,44 @@ mod tests {
         assert_eq!(rates(Some(1.0), Some(2.0)), Ordering::Less);
         assert_eq!(rates(Some(1.0), None), Ordering::Greater);
         assert_eq!(rates(None, None), Ordering::Equal);
+    }
+
+    /// Verifies: R23.4. Technique: partition. Oracle: specification (the
+    /// one order of names, decision 0205).
+    #[test]
+    fn a_column_of_text_is_in_the_desktops_one_order_of_names() {
+        let names = [
+            "kworker/10:2",
+            "kworker/2:1",
+            "\u{C9}vince",
+            "evolution",
+            "Xorg",
+        ];
+        let mut rows: Vec<Process> = names
+            .iter()
+            .zip(1..)
+            .map(|(name, pid)| {
+                let mut row = process(pid, name);
+                row.user = (*name).to_owned();
+                row.arguments = (*name).to_owned();
+                row
+            })
+            .collect();
+        for column in [Column::Name, Column::User, Column::CommandLine] {
+            rows.sort_by(|one, other| compare(column, one, other));
+            let sorted: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+            assert_eq!(
+                sorted,
+                [
+                    "\u{C9}vince",
+                    "evolution",
+                    "kworker/2:1",
+                    "kworker/10:2",
+                    "Xorg"
+                ],
+                "{column:?}"
+            );
+        }
     }
 
     #[test]

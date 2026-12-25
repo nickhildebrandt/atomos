@@ -38,6 +38,10 @@ pub(super) fn folder_tests() -> Vec<Test> {
             tree_shown,
         ),
         Test::new(
+            "a_folder_s_names_are_in_the_desktop_s_one_order_of_names",
+            tree_ordered,
+        ),
+        Test::new(
             "the_pane_s_toggles_show_ignored_and_hidden_entries_for_every_window",
             toggles,
         ),
@@ -185,11 +189,11 @@ fn folder_opened(root: &Path) -> (Window, FolderPane) {
     (window, pane)
 }
 
-/// A folder's tree: folders first, names by GLib's collation (`a2` before
-/// `a10`), with the hidden file, the ignored log and the ignored build
-/// folder left out (requirement M12.22: "ignored and hidden files hidden";
-/// technique: partition of entries by kind; oracle: gitignore(5) and
-/// GLib's `g_utf8_collate_key_for_filename`).
+/// A folder's tree: folders first, names in the desktop's one order of
+/// names (`a2` before `a10`), with the hidden file, the ignored log and the
+/// ignored build folder left out (requirement M12.22: "ignored and hidden
+/// files hidden"; technique: partition of entries by kind; oracle:
+/// gitignore(5) and decision 0205's order of names).
 fn tree_shown() {
     let root = scratch();
     project(root.path());
@@ -205,6 +209,43 @@ fn tree_shown() {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
     assert_eq!(Some(heading(&pane)), expected);
+    window.destroy();
+}
+
+/// Verifies: R23.4. Technique: partition, names apart by case, accent and
+/// number. Oracle: specification (decision 0205 item 5: folders first,
+/// then the lower case first, an accent beside its letter, numbers by
+/// their value; GLib's file name collation in the C locale would put
+/// `B.txt` before `a.txt` and `\u{C9}.txt` last).
+fn tree_ordered() {
+    let root = scratch();
+    for name in [
+        "b.txt",
+        "B.txt",
+        "a.txt",
+        "\u{C9}.txt",
+        "e.txt",
+        "file10",
+        "file2",
+    ] {
+        place(root.path(), name, "text\n");
+    }
+    place(root.path(), "Zed/inside.txt", "text\n");
+    let (window, pane) = folder_opened(root.path());
+    until_rows(
+        &pane,
+        "the tree read in the one order of names",
+        &[
+            "Zed",
+            "a.txt",
+            "b.txt",
+            "B.txt",
+            "e.txt",
+            "\u{C9}.txt",
+            "file2",
+            "file10",
+        ],
+    );
     window.destroy();
 }
 

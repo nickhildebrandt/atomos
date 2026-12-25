@@ -43,6 +43,21 @@ pub(crate) const CARGO: u32 = 1305;
 /// The person's browser, which lives throughout.
 pub(crate) const FIREFOX: u32 = 1290;
 
+/// The person's shell, whose memory maps are named so that the one order
+/// of names and a collation of code points put them apart.
+pub(crate) const SHELL: u32 = 812;
+
+/// The files the shell's maps are of, as written into its maps.
+pub(crate) const SHELL_MAPPED: [&str; 7] = [
+    "/opt/b",
+    "/opt/B",
+    "/opt/a",
+    "/opt/\u{C9}",
+    "/opt/e",
+    "/opt/file10",
+    "/opt/file2",
+];
+
 /// The kernel's thread keeper.
 pub(crate) const KTHREADD: u32 = 2;
 
@@ -263,16 +278,16 @@ impl Scripted {
             process(1, 0, "systemd", 0, 0, 12 << 20, step, wanted),
             process(KTHREADD, 0, "kthreadd", 0, 0, 0, step, wanted),
             process(40, KTHREADD, "kworker/0:1", 0, 1, 0, step, wanted),
-            process(812, 1, "gnome-shell", ADA, 30, 420 << 20, step, wanted),
-            process(FIREFOX, 812, "firefox", ADA, 60, 1 << 30, step, wanted),
-            process(CARGO, 812, "cargo", ADA, 5, 90 << 20, step, wanted),
+            process(SHELL, 1, "gnome-shell", ADA, 30, 420 << 20, step, wanted),
+            process(FIREFOX, SHELL, "firefox", ADA, 60, 1 << 30, step, wanted),
+            process(CARGO, SHELL, "cargo", ADA, 5, 90 << 20, step, wanted),
             process(SSHD, 1, "sshd", BOB, 10, 8 << 20, step, wanted),
             process(2200, SSHD, "bash", BOB, 0, 5 << 20, step, wanted),
         ]
         .into_iter()
         .chain(own)
         .chain(self.forged.then(|| {
-            let mut forged = process(FORGED, 812, MARKUP, ADA, 1, 1 << 20, step, wanted);
+            let mut forged = process(FORGED, SHELL, MARKUP, ADA, 1, 1 << 20, step, wanted);
             forged.arguments = MARKUP.split(' ').map(str::to_owned).collect();
             forged
         }))
@@ -536,6 +551,13 @@ impl ProcessFiles for Files {
             shared_clean: 4096,
             shared_dirty: 0,
         };
+        if target.pid == SHELL {
+            return Ok(SHELL_MAPPED
+                .iter()
+                .zip(0..)
+                .map(|(path, index)| map(0x7f00_0000_0000 + index * 0x1_0000, 1, "r--p", path, 0))
+                .collect());
+        }
         Ok(vec![
             map(
                 0x5555_5555_4000,

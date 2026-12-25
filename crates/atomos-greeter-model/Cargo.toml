@@ -13,6 +13,8 @@ description = "The greeter's model, without a screen: GNOME's login screen as on
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of
 # GTK.
 atomos-gettext = { workspace = true }
+# The people's list in the desktop's one order of names (decision 0205).
+atomos-matching = { workspace = true }
 # The login daemon's interface's name, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }

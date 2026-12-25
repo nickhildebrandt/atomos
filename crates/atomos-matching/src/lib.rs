@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How every list, filter and search of the atomos Desktop matches what a
-//! person types (decision 0205): one folding, one notion of a word's start
-//! and one score, so that the shell's search, Files and an app's own lists
-//! find and rank alike.
+//! person types and orders names (decision 0205): one folding, one notion
+//! of a word's start, one score and one order of names, so that the
+//! shell's search, Files and an app's own lists find, rank and sort alike.
 //!
 //! - [`folded`]: the one folding of case, accents and compatibility forms
 //!   -- Unicode's compatibility caseless match, its stacking marks and its
@@ -15,6 +15,9 @@
 //!   anywhere -- or [`contained`](Pattern::contained) -- a term whole; a
 //!   [`Match`] with its score, the parts of the text to highlight, and a
 //!   [`Rank`] that orders matches the same every time.
+//! - [`compare_names`]: the one order of names -- numbers by their value,
+//!   letters by the folding, then accents, case and leading zeros -- and
+//!   [`NameKey`], what a name sorts by, made once.
 //!
 //! The crate is Apache-2.0 and written anew, not from the matchers the
 //! ports carried (decision 0103's boundary): the score is fzf's, in the
@@ -26,11 +29,13 @@
 #![forbid(unsafe_code)]
 
 mod candidate;
+mod collation;
 mod folding;
 mod pattern;
 mod scoring;
 
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
+pub use collation::{NameKey, collation_key, compare_names};
 pub use folding::folded;
 pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, Pattern, Rank};
 
