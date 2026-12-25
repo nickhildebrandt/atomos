@@ -405,6 +405,7 @@ mod tests {
                 step,
                 module: "packages",
                 key: Key::root(),
+                own: Key::root(),
                 installs: true,
             }],
         };

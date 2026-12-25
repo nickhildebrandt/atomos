@@ -207,6 +207,16 @@ fn the_networks_that_take_part_are_those_of_a_pair_with_the_machine_s_address_on
     // pair, in the order the configuration declares them -- and the
     // project's rule that a provider's address is its range's first host.
     let config = routed_config(&route_entry("c", "a", &["tcp/631"]));
+    // Each where the file names it: what its reflection is opened by.
+    let entered = |name: &str| {
+        config
+            .networks
+            .iter()
+            .find(|network| network.name.value == name)
+            .expect("declared")
+            .name
+            .defined
+    };
     assert_eq!(
         reflection::networks(&config),
         [
@@ -215,12 +225,14 @@ fn the_networks_that_take_part_are_those_of_a_pair_with_the_machine_s_address_on
                 address: [10, 0, 1, 1],
                 prefix: 24,
                 routers: Vec::new(),
+                entered: entered("a"),
             },
             Reflected {
                 name: "c".to_owned(),
                 address: [10, 0, 4, 1],
                 prefix: 24,
                 routers: Vec::new(),
+                entered: entered("c"),
             },
         ]
     );

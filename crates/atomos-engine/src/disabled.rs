@@ -471,6 +471,7 @@ mod tests {
                     step: Step::new(module, *module, Limit::minutes(2)).installs(names.to_vec()),
                     module,
                     key: Key::root(),
+                    own: Key::root(),
                     installs: true,
                 })
                 .collect(),

@@ -1840,6 +1840,7 @@ mod tests {
                 step: Step::new(module, module, Limit::minutes(2)).installs(names.to_vec()),
                 module,
                 key: Key::root(),
+                own: Key::root(),
                 installs,
             }
         }
@@ -2101,6 +2102,7 @@ mod tests {
                         step: Step::new("m", "a step", atomos_modulekit::limit::Limit::minutes(1)),
                         module: "m",
                         key: Key::root(),
+                        own: Key::root(),
                         installs: *installs,
                     })
                     .collect(),
