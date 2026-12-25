@@ -266,7 +266,7 @@ pub(crate) fn fresh_settings() -> gio::Settings {
 
 /// A window on `clock` with `settings`, presented and drawn, the alarm
 /// service holding nothing at its time. The settings are the application's
-/// too, as a launch opens them: the kit keeps the window's size in them.
+/// too, as a launch opens them.
 pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
     let window = window_unread(clock, settings);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

@@ -1,16 +1,7 @@
 {
   "shutdown": true,
-  "default_window_size": {
-    "width": 900,
-    "height": 700
-  },
   "windows": [
     {
-      "size": {
-        "width": 900,
-        "height": 700
-      },
-      "maximised": false,
       "active": true,
       "pages": [
         {
@@ -52,8 +43,6 @@
       ]
     },
     {
-      "size": null,
-      "maximised": true,
       "active": false,
       "pages": []
     }

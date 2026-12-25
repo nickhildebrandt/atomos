@@ -78,7 +78,8 @@ GPL-3.0-or-later with the rest.
   app's icon of the same name stands in for them, under `data/icons/`. The
   File Systems page shows Adwaita's `drive-harddisk-symbolic`, as upstream's.
 - **Data**: the settings schema (the keys the port reads, with upstream's
-  summaries; the window's size and maximised state are the kit's keys, the
+  summaries; the window's size and maximised state are the compositor's to
+  keep, decision 0361; the
   colours one key a series and the tables' columns kept by name in child
   schemas, as the schema's header says), the desktop entry and the
   AppStream metainfo, in `data/`.

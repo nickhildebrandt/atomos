@@ -58,8 +58,8 @@ pub use lifecycle::{
 pub use paths::{Alone, DevSeen, Directories, GroupAccess, Preserved, Shown};
 pub use resources::Limits;
 pub use session::{
-    MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session, UNKILLED, console_held,
+    MESA_ENVIRONMENT, PersonBus, PersonState, PersonsOwn, RENDER_NODES, SESSION_UNSET,
+    SOFTWARE_RASTERISER, Screen, Session, UNKILLED, console_held,
 };
 pub use walls::{
     AddressFamily, Capability, ClockAccess, Device, Exception, Mounting, Network, SystemCalls,

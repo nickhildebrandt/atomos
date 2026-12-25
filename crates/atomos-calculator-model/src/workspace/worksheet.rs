@@ -25,9 +25,10 @@
 //!
 //! An entry left out takes its default ([`Worksheet::default`]). The file
 //! of kept windows starts with the line [`WINDOWS_HEADER`]; a `window`
-//! entry -- its width, its height, `maximised` or `restored`, and the
-//! position of its selected tab -- begins each window, and a `sheet` entry
-//! each of its tabs, whose worksheet entries follow.
+//! entry -- the position of its selected tab -- begins each window, and a
+//! `sheet` entry each of its tabs, whose worksheet entries follow. A
+//! window's size and whether it was maximised are not kept here: the
+//! compositor keeps every window's (decision 0361).
 //!
 //! The format carries no version (CONTRIBUTING §13a): before 1.0 it may
 //! change, and a file of an older form is refused at its first line that
@@ -69,9 +70,6 @@ pub const WINDOWS_HEADER: &str = "atomos-calculator windows";
 /// with a full history of long calculations; where the windows are larger
 /// still, the oldest calculations are not written ([`write_windows`]).
 pub const LARGEST_FILE: u64 = 64 << 20;
-
-/// The largest width or height of a kept window, in pixels.
-pub const LARGEST_SIDE: i32 = 1 << 15;
 
 /// The most tabs a file of kept windows holds, in all its windows: each a
 /// widget tree the program builds as it starts.
@@ -119,11 +117,9 @@ pub enum Error {
         /// How many tabs they hold together.
         count: usize,
     },
-    /// A window to write is none a file keeps: a side out of its range, no
-    /// tab, or none at the position it says was selected.
-    #[error(
-        "window {position} has a side outside 1 to {LARGEST_SIDE} pixels, no tab, or none selected"
-    )]
+    /// A window to write is none a file keeps: no tab, or none at the
+    /// position it says was selected.
+    #[error("window {position} has no tab, or none selected")]
     Window {
         /// Its position among the windows, from zero.
         position: usize,
@@ -195,15 +191,9 @@ impl Default for Worksheet {
     }
 }
 
-/// A window the program keeps between runs: its size, and its tabs.
+/// A window the program keeps between runs: its tabs.
 #[derive(Debug, Clone)]
 pub struct KeptWindow {
-    /// Its width, in pixels.
-    pub width: i32,
-    /// Its height, in pixels.
-    pub height: i32,
-    /// Whether it was maximised.
-    pub maximised: bool,
     /// The position of the tab that was selected.
     pub selected: usize,
     /// Its tabs' worksheets, in order; never none.
@@ -412,21 +402,7 @@ fn calculation_line(text: &mut String, calculation: &Calculation) {
 pub fn windows_text(windows: &[KeptWindow]) -> String {
     let mut text = format!("{WINDOWS_HEADER}\n");
     for window in windows {
-        let maximised = if window.maximised {
-            "maximised"
-        } else {
-            "restored"
-        };
-        line(
-            &mut text,
-            "window",
-            &[
-                &window.width.to_string(),
-                &window.height.to_string(),
-                maximised,
-                &window.selected.to_string(),
-            ],
-        );
+        line(&mut text, "window", &[&window.selected.to_string()]);
         for sheet in &window.sheets {
             line(&mut text, "sheet", &[]);
             text.push_str(&sheet.text());
@@ -508,26 +484,12 @@ fn complete(window: Option<&KeptWindow>, line: usize) -> Result<(), Error> {
     }
 }
 
-/// A `window` entry's fields: its size, whether it was maximised, its
-/// selected tab; its tabs to come.
+/// A `window` entry's fields: its selected tab; its tabs to come.
 fn window_of(fields: &[String]) -> Option<KeptWindow> {
-    let [width, height, maximised, selected] = fields else {
+    let [selected] = fields else {
         return None;
     };
-    let side = |written: &String| {
-        written
-            .parse::<i32>()
-            .ok()
-            .filter(|side| (1..=LARGEST_SIDE).contains(side))
-    };
     Some(KeptWindow {
-        width: side(width)?,
-        height: side(height)?,
-        maximised: match maximised.as_str() {
-            "maximised" => true,
-            "restored" => false,
-            _ => return None,
-        },
         selected: selected.parse().ok()?,
         sheets: Vec::new(),
     })
@@ -540,8 +502,8 @@ fn window_of(fields: &[String]) -> Option<KeptWindow> {
 /// # Errors
 ///
 /// The windows are none [`read_windows`] reads back -- more than
-/// [`MOST_TABS`] tabs, or a window of a side outside 1 to
-/// [`LARGEST_SIDE`], without a tab or without the one selected -- or are
+/// [`MOST_TABS`] tabs, or a window without a tab or without the one
+/// selected -- or are
 /// larger than [`LARGEST_FILE`] even without their calculations, the
 /// directory could not be made, or the file not written; the file is left
 /// as it was.
@@ -580,12 +542,10 @@ fn check_windows(windows: &[KeptWindow]) -> Result<(), Error> {
     if count > MOST_TABS {
         return Err(Error::TooManyTabs { count });
     }
-    let sides = 1..=LARGEST_SIDE;
-    match windows.iter().position(|window| {
-        !sides.contains(&window.width)
-            || !sides.contains(&window.height)
-            || window.selected >= window.sheets.len()
-    }) {
+    match windows
+        .iter()
+        .position(|window| window.selected >= window.sheets.len())
+    {
         Some(position) => Err(Error::Window { position }),
         None => Ok(()),
     }
@@ -768,9 +728,6 @@ mod tests {
     /// the oldest.
     fn window_of(calculations: &[usize]) -> KeptWindow {
         KeptWindow {
-            width: 360,
-            height: 600,
-            maximised: false,
             selected: 0,
             sheets: calculations
                 .iter()

@@ -7,8 +7,8 @@
 //! Kept from upstream: the scanner chosen, text or image, the two
 //! resolutions, the sides the feeder scans, the paper's size, the delay
 //! between the pages of a batch, the format a document is saved in and its
-//! folder, and the JPEG quality. The window's size is the kit's
-//! (`atomos_desktop_kit::window_state`). Not kept: brightness and
+//! folder, and the JPEG quality. The window's size is the compositor's
+//! (decision 0361). Not kept: brightness and
 //! contrast, which the scan service does not ask of a scanner, and the
 //! post-processing script, which the port has none of (rulebook R22.23).
 

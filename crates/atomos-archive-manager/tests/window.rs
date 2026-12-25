@@ -260,7 +260,7 @@ fn window_with(prepared: impl FnOnce(&gio::Settings)) -> Window {
     let application = registered();
     let settings = fresh_settings();
     prepared(&settings);
-    // The settings a launch opens, which the kit keeps the window's size in.
+    // The settings a launch opens, which the kit hands every start.
     program::set_settings(&application, &settings);
     let window = Window::new(&application, &settings, &linked_reader());
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

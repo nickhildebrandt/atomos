@@ -179,7 +179,7 @@ pub(crate) fn window_with(settings: &gio::Settings) -> Window {
 
 /// A window on `sources` with `settings`, presented, drawn and done with
 /// its first work. The settings are the application's too, as a launch
-/// opens them: the kit keeps the window's size in them.
+/// opens them.
 pub(crate) fn window_on(settings: &gio::Settings, sources: &Sources) -> Window {
     let application = registered();
     program::set_settings(&application, settings);

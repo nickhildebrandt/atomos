@@ -18,13 +18,13 @@
 //! home folder's for `Activate`, the folder's for `Open` -- as upstream's
 //! service does. The kit opens the settings as Files is launched, so that
 //! a missing schema is said on the command line and the program ends,
-//! rather than GLib aborting it, and gives every main window the size the
-//! last one closed at (R23.13).
+//! rather than GLib aborting it; where and how large a window opens is the
+//! compositor's (R23.13).
 
 use std::path::PathBuf;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_files_model::location::Location;
 
 use crate::history::History;
@@ -101,7 +101,6 @@ pub static PROGRAM: Program = Program {
     close: "win.close-tab",
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// Runs Files with the process's arguments, and returns its exit code.
