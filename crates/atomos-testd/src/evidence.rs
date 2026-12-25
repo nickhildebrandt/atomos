@@ -39,8 +39,10 @@ pub(crate) fn said(after: &str) {
     print!("{said}");
 }
 
-/// What `argv` printed, where it ended well; why not, where it did not.
-fn listed(argv: &[&str]) -> Result<String, String> {
+/// What `argv` printed, where it ended well; why not, where it did not:
+/// how what the machine holds is asked of its own commands, the pools' and
+/// the sockets' ([`crate::sockets`]).
+pub(crate) fn listed(argv: &[&str]) -> Result<String, String> {
     let ran = crate::answer::output_within(argv, PATIENCE)?;
     if ran.worked {
         Ok(ran.printed)
