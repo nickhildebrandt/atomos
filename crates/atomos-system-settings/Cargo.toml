@@ -13,13 +13,17 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 data = ["entry", "icons", "schema", "catalogue"]
+# Taken by every desktop whatever applications it chooses: how a person
+# sets the machine up.
+desktop = true
 domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
 needs = ["atomos-picture-loader", "atomos-power"]
 role = "app"
-# Taken by every desktop whatever applications it chooses: how a person
-# sets the machine up.
-desktop = true
+# The services its pages ask, which no image carries yet, each with the
+# roadmap row that lays it: the atomos Network Manager and the settings
+# daemon's Bluetooth.
+waits = { atomos-network-manager = "M21.27", atomos-settingsd = "M22.72" }
 
 [package.metadata.atomos.origin]
 kind = "ported"

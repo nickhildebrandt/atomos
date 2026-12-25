@@ -45,7 +45,6 @@ atomos-archive-reader	pinned /usr/bin/tar /usr/bin/gzip /usr/bin/xz /usr/bin/unz
 atomos-text-editor	/usr/bin/glib-compile-schemas	The Text Editor's settings schema, compiled by GLib's compiler, held to the committed fixture its window tests open settings from.
 atomos-system-monitor	/usr/bin/glib-compile-schemas	The System Monitor's settings schema alike.
 atomos-console	/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint	The Console's settings schema and its bundle of status icons, likewise (decision 0109).
-atomos-console-host	pinned /usr/bin/systemd-analyze unshare	filter: systemd_analyze_scores	The Console's host service's unit, held under its exposure ceiling by systemd's own score of it.
 atomos-camera	/usr/bin/glib-compile-schemas	The Camera's settings schema alike.
 atomos-document-scanner	/usr/bin/glib-compile-schemas	The Document Scanner's settings schema alike.
 atomos-text-editor-model	pinned /usr/bin/python3 unshare	filter: every_character	Debian's GLib and Pango, called through python3's ctypes: every character placed in a word as Pango does it, and random texts and paths answered by them as by the Text Editor's model (its counts, its paths).

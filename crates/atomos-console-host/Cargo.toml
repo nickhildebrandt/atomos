@@ -12,11 +12,9 @@ description = "The Console's host service: the person's shell started outside th
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-# Not carried yet: the host service enters the image with its user unit
-# once M22.3's sandbox exists (roadmap M22.24); until then no image holds
-# it, its activation file or a unit of it, and the Console says it cannot
-# start a shell.
-carried = false
+# Carried wherever the Console is, by the Console's need: its activation
+# file is its own; its unit, a unit of the person's service manager, the
+# desktop module's (`atomos_modules::desktop::console_host_unit`).
 data = ["activation"]
 domain = "desktop/apps/console"
 identifier = "de.ts13.atomos.ConsoleHost"
@@ -70,8 +68,8 @@ thiserror = { workspace = true }
 # The bus names the stand-in service manager asks for, built from the
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
-# Where the service lives, its role's place in atomos's one table of
-# programs, which its unit starts it from.
+# The service's facts in atomos's one table of programs -- its name, its
+# role's place and its name on the bus -- which its unit is named by.
 atomos-programs = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35), and the program run to its
 # end.
