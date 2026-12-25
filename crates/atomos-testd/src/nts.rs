@@ -362,7 +362,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
     use std::path::Path;
     use std::sync::Arc;
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
     use atomos_cryptography::nts::Key;
     use atomos_cryptography::tls::{NtsClient, NtsServer};
@@ -371,11 +371,16 @@ mod tests {
     use atomos_ntp::packet::{self, Answer, NtpLeapIndicator, NtpPacket};
     use atomos_ntp::server::key_exchange::{self as served, Request};
     use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+    use atomos_testkit::timeout::Timeout;
     use atomos_time::serve::{Journal, Sockets};
-    use atomos_time_record::{LeapSecond, Status};
+    use atomos_time_interface::client::Client;
+    use atomos_time_interface::server::Product;
+    use atomos_time_interface::serving::Serving;
+    use atomos_time_interface::{LeapSecond, Standing, Synchronisation};
 
     use super::{Heard, asked, asking, judged, leap_bits};
     use crate::answer::Answer as Answered;
+    use crate::probe::clock::bound;
 
     /// A name the tests' servers are certified for.
     const NAME: &str = "time.test";
@@ -391,25 +396,65 @@ mod tests {
         .expect("before 2262")
     }
 
-    /// A router's record: synchronised at stratum 2, a millisecond's root
-    /// delay and two of dispersion, updated now.
-    fn a_router_s() -> Status {
-        Status {
-            synchronised: true,
+    /// A router's synchronisation: synchronised at stratum 2, a
+    /// millisecond's root delay and two of dispersion, updated now.
+    fn a_router_s() -> Synchronisation {
+        Synchronisation {
+            standing: Standing::Synchronised,
             stratum: 2,
             reference: u32::from_be_bytes([192, 0, 2, 1]),
             root_delay: Some(1_000_000),
             root_dispersion: Some(2_000_000),
             updated: Some(nanoseconds()),
             leap: LeapSecond::None,
-            ..Status::default()
+            ..Synchronisation::default()
         }
     }
 
-    /// `atomos-time serve` itself on the loopback, serving the record at
-    /// `record`, certified for [`NAME`]: its key exchange's port and its
-    /// time's, and its certificate.
-    fn served_by_atomos_time(record: &Path) -> ((u16, u16), String) {
+    /// The time service's interface served at `interface` by the
+    /// interface's one server, as this daemon serves the world's clock,
+    /// `said` published on it -- and held by the server once a call of the
+    /// test's own is answered with it.
+    fn the_time_service_says(interface: &Path, said: &Synchronisation) -> Serving {
+        let serving = Serving::started(
+            bound(interface).expect("bound"),
+            Product {
+                name: "a test",
+                version: "0",
+            },
+            Synchronisation::default(),
+            Box::new(drop),
+        )
+        .expect("served");
+        serving.publish(said.clone());
+        let held = Client::connect(interface)
+            .and_then(|mut client| client.status(Timeout::Answer.duration()))
+            .expect("answered");
+        assert_eq!(&held, said);
+        serving
+    }
+
+    /// What the server at `ports` answers, asked again until `wanted`
+    /// holds of it, within [`Timeout::Answer`]: `atomos-time serve` takes
+    /// each synchronisation it is told on a thread of its own, and nothing
+    /// it says tells the test when it took one in. The last answer, where
+    /// none held.
+    fn heard_once(client: &NtsClient, ports: (u16, u16), wanted: impl Fn(&Heard) -> bool) -> Heard {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        loop {
+            let heard =
+                asked(client, IpAddr::V4(Ipv4Addr::LOCALHOST), NAME, ports).expect("answered");
+            if wanted(&heard) || Instant::now() >= deadline {
+                return heard;
+            }
+        }
+    }
+
+    /// `atomos-time serve` itself on the loopback, serving the time the
+    /// time service's interface at `interface` says, certified for
+    /// [`NAME`]: its key exchange's port and its time's, and its
+    /// certificate.
+    fn served_by_atomos_time(interface: &Path) -> ((u16, u16), String) {
         let (certificate, key) = NtsServer::self_certified(NAME).expect("credentials");
         let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
             .expect("a server");
@@ -424,7 +469,7 @@ mod tests {
             atomos_ntp::server::cookie::ROTATED_EVERY,
         )
         .expect("keys");
-        let record = record.to_path_buf();
+        let interface = interface.to_path_buf();
         std::thread::spawn(move || {
             atomos_time::serve::serve(
                 Sockets {
@@ -433,7 +478,7 @@ mod tests {
                 },
                 Some(server),
                 keys,
-                &record,
+                &interface,
                 &Arc::new(Journal::new(Box::new(std::io::sink()))),
             )
         });
@@ -443,14 +488,14 @@ mod tests {
     #[test]
     fn a_clock_is_asked_over_nts_and_judged_by_what_it_answers() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let record = directory.path().join("status");
-        atomos_time_record::write(&record, &a_router_s()).expect("written");
-        let (ports, certificate) = served_by_atomos_time(&record);
+        let interface = directory.path().join("de.ts13.atomos.Time");
+        let serving = the_time_service_says(&interface, &a_router_s());
+        let (ports, certificate) = served_by_atomos_time(&interface);
         let client = NtsClient::trusting_only(certificate.as_bytes()).expect("a client");
         let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
         // Keys agreed for the name, the request authenticated, its answer
         // opened: a router's clock, which is this machine's.
-        let heard = asked(&client, localhost, NAME, ports).expect("answered");
+        let heard = heard_once(&client, ports, |heard| heard.stratum == 2);
         assert_eq!((heard.leap, heard.stratum), (0, 2), "{heard:?}");
         // The wire's root delay and dispersion are counted in 2^-16 s, some
         // 15 microseconds, and cut down to it.
@@ -460,7 +505,7 @@ mod tests {
         );
         assert!(
             (1_984_000..2_100_000).contains(&heard.root_dispersion),
-            "the record's dispersion grown by 15 ppm since: {heard:?}"
+            "the dispersion said grown by 15 ppm since: {heard:?}"
         );
         assert!((0..1_000_000_000).contains(&heard.delay), "{heard:?}");
         // One clock asked of itself: its offset nought, measured within
@@ -491,20 +536,16 @@ mod tests {
             asking(&arguments(&roots), ports.1)
                 .is_err_and(|why| why.starts_with("the key exchange at 127.0.0.1:"))
         );
-        // The record made stale -- unsynchronised -- as its breaker makes it:
-        // answered with the alarm, which no client takes, once the server
-        // read it again after its second.
-        let stale = Status {
-            synchronised: false,
+        // The clock no longer synchronised -- as when the time service's
+        // breaker stops it -- told the server: answered with the alarm,
+        // which no client takes.
+        let unset = Synchronisation {
+            standing: Standing::Unset,
             ..a_router_s()
         };
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the subject is a while: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
-        )]
-        std::thread::sleep(Duration::from_millis(1_100));
-        atomos_time_record::write(&record, &stale).expect("written");
-        let alarm = asked(&client, localhost, NAME, ports).expect("answered");
+        serving.publish(unset);
+        let unsynchronised = leap_bits(NtpLeapIndicator::Unsynchronised);
+        let alarm = heard_once(&client, ports, |heard| heard.leap == unsynchronised);
         assert_eq!(leap_bits(NtpLeapIndicator::Unsynchronised), alarm.leap);
         assert_eq!(
             judged(&alarm, 0, "the clock"),
