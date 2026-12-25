@@ -315,7 +315,7 @@ fn the_router_s_resolver(at: &std::path::Path, site: &str) -> String {
     let router = common::built_assembled(common::neighbouring_router());
     let confined = common::units::confined(
         &router.image,
-        common::units::UNBOUND_UNIT,
+        &common::units::unbound_unit(),
         &at.join("unbound.bpf"),
     );
     format!("{confined} unbound -d -c {}/unbound.conf", at.display())

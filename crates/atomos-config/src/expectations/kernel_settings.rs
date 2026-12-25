@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The kernel's settings an image holds (§12), as one table: the hardening
+//! module writes them into a `sysctl.d(5)` file from it, and the hardening
+//! claims ask the running kernel for each of its rows -- so that no setting
+//! is written that nothing asks for, nor asked for that nothing writes
+//! (archreview-r5 R5-6: written twice, the two had drifted, and one key was
+//! written that no claim read).
+
+/// Where the hardening module writes [`kernel_settings`] (`atomos-modules`).
+/// The number puts it after a distribution's own files, which is where a
+/// system's own answer belongs.
+pub const KERNEL_SETTINGS_FILE: &str = "/etc/sysctl.d/90-atomos.conf";
+
+/// The setting that says whether the machine forwards packets: the one of
+/// [`kernel_settings`] the configuration decides ([`forwarding`]).
+pub const FORWARDING: &str = "net.ipv4.ip_forward";
+
+/// One of the kernel's settings an image holds (§12): one row, which the
+/// hardening module writes into [`KERNEL_SETTINGS_FILE`] ([`Self::written`])
+/// and the claims ask the running kernel for -- so that no setting is
+/// written that nothing claims, and none is claimed that nothing writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KernelSetting {
+    /// One setting by its whole name, held at a value: claimed as
+    /// `hardening:<facet>`, `sysctl -n` of it.
+    Held {
+        /// What its claim is called after `hardening:`.
+        facet: &'static str,
+        /// The setting, as `sysctl(8)` names it.
+        key: &'static str,
+        /// The value it holds.
+        value: &'static str,
+    },
+    /// A switch every IPv4 interface has, `net.ipv4.conf.<interface>.<switch>`,
+    /// held off on all of them, by name or not: `all` and `default`, those
+    /// there when the file is read -- made with the kernel's own value, which
+    /// `default` does not reach -- and those made later. The kernel acts on
+    /// such a switch when `all` *or* the interface says so. Written as the one
+    /// line `net.ipv4.conf.*.<switch> = 0`, `*` being every interface
+    /// systemd-sysctl finds, `all` and `default` among them; claimed as
+    /// `hardening:<facet>` of `all`, and `hardening:<facet>/everywhere` of
+    /// every interface at once.
+    OffEverywhere {
+        /// What its claims are called after `hardening:`.
+        facet: &'static str,
+        /// The switch, the last part of the setting's name.
+        switch: &'static str,
+    },
+}
+
+impl KernelSetting {
+    /// The line of a `sysctl.d(5)` file that sets it.
+    #[must_use]
+    pub fn written(self) -> String {
+        match self {
+            Self::Held { key, value, .. } => format!("{key} = {value}"),
+            Self::OffEverywhere { switch, .. } => format!("net.ipv4.conf.*.{switch} = 0"),
+        }
+    }
+}
+
+/// Settings that hold on every image, whatever it is for; [`kernel_settings`]
+/// adds [`forwarding`]. The hardening claims are derived from its rows.
+pub(super) const ALWAYS: &[KernelSetting] = &[
+    // Somebody flooding half-open connections does not get to fill the table.
+    held("syncookies", "net.ipv4.tcp_syncookies", "1"),
+    // A packet claiming to come from a direction it could not have come from
+    // is dropped by the firewall's early chain, once (`fib saddr . iif`;
+    // `firewall:unspoofed/<network>` claims it): the kernel's own filter is
+    // off, on every interface made later too -- it would look every
+    // forwarded packet's route up a second time.
+    held("rp_filter/all", "net.ipv4.conf.all.rp_filter", "0"),
+    held("rp_filter/default", "net.ipv4.conf.default.rp_filter", "0"),
+    held("arp_filter/all", "net.ipv4.conf.all.arp_filter", "1"),
+    held(
+        "arp_filter/default",
+        "net.ipv4.conf.default.arp_filter",
+        "1",
+    ),
+    // Redirects are a way to be told where to send traffic by somebody who
+    // does not get to decide that; and a redirect from a gateway the machine
+    // already uses is still somebody else deciding it (CIS Debian 13 3.3.x).
+    // The kernel sends one when `all` *or* the interface says so, and takes
+    // one the same way on a machine that does not forward.
+    KernelSetting::OffEverywhere {
+        facet: "redirects/accept",
+        switch: "accept_redirects",
+    },
+    KernelSetting::OffEverywhere {
+        facet: "redirects/send",
+        switch: "send_redirects",
+    },
+    KernelSetting::OffEverywhere {
+        facet: "redirects/secure",
+        switch: "secure_redirects",
+    },
+    // Source routing lets the sender pick the path, which is a way around
+    // every rule that depends on where a packet arrived.
+    held("source_route", "net.ipv4.conf.all.accept_source_route", "0"),
+    held(
+        "source_route/default",
+        "net.ipv4.conf.default.accept_source_route",
+        "0",
+    ),
+    // Impossible addresses are logged rather than ignored: they are the first
+    // sign of something misconfigured or somebody probing -- on an interface
+    // made later, too.
+    held("martians", "net.ipv4.conf.all.log_martians", "1"),
+    held(
+        "martians/default",
+        "net.ipv4.conf.default.log_martians",
+        "1",
+    ),
+    // The three that cost nothing at all.
+    held("aslr", "kernel.randomize_va_space", "2"),
+    held("kptr", "kernel.kptr_restrict", "2"),
+    held("dmesg", "kernel.dmesg_restrict", "1"),
+    // IPv6 is not partially supported. It is off, and "off" is checkable.
+    held("ipv6/all", "net.ipv6.conf.all.disable_ipv6", "1"),
+    held("ipv6/default", "net.ipv6.conf.default.disable_ipv6", "1"),
+    // Cut to atomos (§12e, the hardening module's page), against CIS Debian
+    // 13 1.5 and 3.3 and the Kernel Self-Protection Project. The kernel's own
+    // defaults, said so that they are checked: no answer to a ping sent to a
+    // broadcast address, nothing logged for a malformed ICMP error.
+    held(
+        "icmp/broadcasts",
+        "net.ipv4.icmp_echo_ignore_broadcasts",
+        "1",
+    ),
+    held(
+        "icmp/bogus",
+        "net.ipv4.icmp_ignore_bogus_error_responses",
+        "1",
+    ),
+    // Only a process with the right to may trace another (Yama's mode 2): a
+    // service that is taken over cannot read the memory of the next one.
+    held("ptrace", "kernel.yama.ptrace_scope", "2"),
+    // A program that crashes leaves no copy of its memory behind: not a core
+    // file beside it -- a file of its own (§12d), with whatever secret it
+    // held -- and not one of a program that changed its user. The kernel says
+    // that it crashed, in the journal.
+    held("core_dumps", "kernel.core_pattern", "|/bin/false"),
+    held("core_dumps/setuid", "fs.suid_dumpable", "0"),
+    // What the Kernel Self-Protection Project recommends and nothing here
+    // uses: no line discipline loaded for an account that asks, no other
+    // kernel started with kexec, no magic SysRq keys -- the rescue shell is
+    // how a stuck machine is reached -- and BPF for root alone, hardened.
+    held("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
+    held("kexec", "kernel.kexec_load_disabled", "1"),
+    // A kernel that panics reboots ten seconds after, its message on the
+    // console, rather than staying where it stopped: Debian's stays, and a
+    // machine nobody sits at without a watchdog would stay with it (Q-296).
+    held("panic/reboots", "kernel.panic", "10"),
+    held("sysrq", "kernel.sysrq", "0"),
+    held("bpf/unprivileged", "kernel.unprivileged_bpf_disabled", "1"),
+    held("bpf/jit", "net.core.bpf_jit_harden", "2"),
+    held("perf", "kernel.perf_event_paranoid", "3"),
+    // A FIFO or a file in a directory everybody may write to, sticky, that
+    // somebody else made is not opened for writing by its name.
+    held("protected/fifos", "fs.protected_fifos", "2"),
+    held("protected/regular", "fs.protected_regular", "2"),
+    // Values the machine has already -- systemd's for the links, the Debian
+    // kernel's for the rest -- said so that they are checked (the Kernel
+    // Self-Protection Project's, measurement 0063): no link followed and no
+    // hard link made to a file somebody else owns, in a directory everybody
+    // may write to; no character pushed into another's terminal; and no page
+    // fault a user's program handles for the kernel, which is how a race in
+    // the kernel is held open long enough to win.
+    held("protected/symlinks", "fs.protected_symlinks", "1"),
+    held("protected/hardlinks", "fs.protected_hardlinks", "1"),
+    held("tiocsti", "dev.tty.legacy_tiocsti", "0"),
+    held("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
+];
+
+/// A row of [`ALWAYS`] held at a value.
+const fn held(facet: &'static str, key: &'static str, value: &'static str) -> KernelSetting {
+    KernelSetting::Held { facet, key, value }
+}
+
+/// Forwarding, the one kernel setting the configuration decides, and it
+/// decides it without a field: on for a machine that runs a network of its
+/// own, which is a router, or is a member of a cluster, which forwards
+/// between its pods (`forwards`, [`Config::forwards`]), and off for one that
+/// only joins other people's -- a consumer-only machine that forwards is a
+/// router nobody asked for. Written either way, never left out: "forwarding
+/// is off" is a setting somebody can read, and an absent line is a default
+/// somebody has to look up.
+///
+/// [`Config::forwards`]: crate::schema::Config::forwards
+#[must_use]
+pub const fn forwarding(forwards: bool) -> KernelSetting {
+    held("ip_forward", FORWARDING, if forwards { "1" } else { "0" })
+}
+
+/// Every kernel setting an image holds, in the order the hardening module
+/// writes them: what every image holds, and [`forwarding`].
+pub fn kernel_settings(forwards: bool) -> impl Iterator<Item = KernelSetting> {
+    ALWAYS
+        .iter()
+        .copied()
+        .chain(std::iter::once(forwarding(forwards)))
+}
+
+/// [`KERNEL_SETTINGS_FILE`] as the hardening module writes it: a line of
+/// [`kernel_settings`] each.
+#[must_use]
+pub fn kernel_settings_file(forwards: bool) -> String {
+    kernel_settings(forwards)
+        .map(|setting| setting.written() + "\n")
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ALWAYS, FORWARDING, kernel_settings_file};
+
+    /// Verifies: REQ-SEC-234. Technique: partition. Oracle: specification.
+    #[test]
+    fn forwarding_is_the_last_line_and_the_only_one_the_role_changes() {
+        // Requirement (§12; the hardening module's page): forwarding is
+        // written either way, after the standing settings, and it is the
+        // one setting a router's file and another machine's differ in.
+        // Technique: the two roles side by side. Oracle: the table and
+        // the role.
+        let consumer = kernel_settings_file(false);
+        let router = kernel_settings_file(true);
+        let differing: Vec<(&str, &str)> = consumer
+            .lines()
+            .zip(router.lines())
+            .filter(|(one, other)| one != other)
+            .collect();
+        assert_eq!(
+            differing,
+            [(&*format!("{FORWARDING} = 0"), &*format!("{FORWARDING} = 1"))]
+        );
+        assert_eq!(consumer.lines().count(), ALWAYS.len() + 1);
+        assert!(router.ends_with(&format!("{FORWARDING} = 1\n")));
+    }
+}

@@ -8,9 +8,57 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
-    scan_service,
+    A_32_BIT_PROGRAM, Breaker, Check, KernelSetting, Origin, SCAN_EXPOSURE, UNHELD, claimed,
+    confinement_of, pattern_matches, scan_service,
 };
+use crate::expectations::kernel_settings::kernel_settings;
+
+/// Verifies: REQ-SEC-234. Technique: exhaustive. Oracle: specification.
+#[test]
+fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_its_own_name() {
+    // Requirement (archreview-r5 R5-6; sysctl.d(5)): the one table is
+    // written as lines `key = value` systemd-sysctl reads, a `*` standing
+    // for every interface, and each row is claimed under ids no other
+    // row's claims take -- so that the claims of two rows never stand
+    // for one another. Technique: exhaustive over the table of both
+    // roles. Oracle: sysctl.d(5)'s line form and the row's own fields.
+    let origin = Origin::defaulted("hardening");
+    let mut ids = std::collections::BTreeSet::new();
+    for forwards in [false, true] {
+        for setting in kernel_settings(forwards) {
+            let line = setting.written();
+            let (key, value) = line.split_once(" = ").expect("a key and its value");
+            match setting {
+                KernelSetting::Held {
+                    key: held,
+                    value: holds,
+                    ..
+                } => {
+                    assert_eq!((key, value), (held, holds));
+                    assert!(!key.contains('*'), "{key} names one setting");
+                }
+                KernelSetting::OffEverywhere { switch, .. } => {
+                    assert!(!switch.contains('.'), "{switch} is one part of a name");
+                    assert_eq!((key, value), (&*format!("net.ipv4.conf.*.{switch}"), "0"));
+                }
+            }
+            assert!(
+                key.split('.').all(|part| !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'*')),
+                "{key} is a sysctl name"
+            );
+            // The rows of one role, each claimed under ids of its own:
+            // the other role's are the same rows.
+            if !forwards {
+                for claim in claimed(setting, &origin) {
+                    assert!(ids.insert(claim.id.clone()), "{} twice", claim.id);
+                }
+            }
+        }
+    }
+}
 
 /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
 /// Gregorian calendar, as `date` counts it); none for what is no date.

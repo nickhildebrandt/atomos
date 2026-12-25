@@ -5437,7 +5437,7 @@ three levels: purely, from the model, inside every `cargo test`; offline against
 the built artefact; and against the image booted in QEMU, exercised from each
 declared network including the ones that must be denied.
 
-Three rules govern this and none of them is optional:
+Four rules govern this and none of them is optional:
 
 - **Negative expectations are derived as systematically as positive ones.** A
   rule that is only ever tested from the side that should succeed is not tested.
@@ -5453,6 +5453,23 @@ Three rules govern this and none of them is optional:
 - **The expectation set is deterministic** (§13) and is **embedded in the
   image**, so `atomos test <image>` works on an image this machine did not
   build.
+- **What a module writes and a claim checks is stated once** (archreview-r5
+  R5-6), in `atomos-config`, which both may reach: a `pub const` or a
+  function of the model -- `KERNEL_COMMAND_LINE`, `kernel_settings`,
+  `UNIT_BASELINE`, `A_BROWSER`, a unit's name, the path a breaker sets
+  aside. The module writes from it, the claim asks the running machine for
+  each of its rows, and the breaker takes its path from the same constant.
+  A claim is an oracle because it reads the machine, not because its table
+  is typed a second time: two copies drift (the sysctl file once set a key
+  no claim asked for), and a breaker of a renamed file breaks nothing. A
+  test over the one table holds that every row written is claimed. A
+  unit's name lives in `schema::<block>`, the module of the block that
+  brings the unit in, or at the root of `schema` where that module is
+  private -- `schema::vault::KEYRING_UNIT`, `schema::dns::RESOLVER_UNIT`,
+  `schema::SSH_UNIT` -- where the next module or claim that names the
+  unit looks for it, rather than in `expectations` or a module's own
+  constant; a table of no one block, `kernel_settings` or `UNIT_BASELINE`,
+  lives in `expectations` beside the claims it yields.
 
 Three things follow, and all three are standing rules rather than a description
 of section 23:
@@ -9729,7 +9746,7 @@ when apt left:
    its own.** A just-in-time compiler cannot run under it, and a browser — the
    kiosk's (Q-109) — has one, and three needs beside it, each measured, because Chromium does not start
    without any of them: `ProcSubset` lifted, since it reads the processor and
-   the memory from `/proc`; `RestrictNamespaces` narrowed to `user pid net`,
+   the memory from `/proc`; `RestrictNamespaces` narrowed to `net pid user`,
    the three its own sandbox confines every page in, rather than lifted; and
    `chroot`, the one system call it makes beyond the baseline's set. A caller
    asks for the case, never for a directive — which is what

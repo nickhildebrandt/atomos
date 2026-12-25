@@ -140,7 +140,7 @@ ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
 RestrictRealtime=yes
-RestrictNamespaces=user pid net
+RestrictNamespaces=net pid user
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
@@ -149,7 +149,7 @@ SystemCallErrorNumber=EPERM
 UMask=0077
 DevicePolicy=closed
 
-# Excepted from the baseline (§12, §5a): this unit runs a web browser and therefore has MemoryDenyWriteExecute lifted, because it compiles the scripts of the pages it shows; ProcSubset lifted, because it reads the processor and the memory the machine has from /proc; RestrictNamespaces narrowed to user, pid and net, which its sandbox confines each page in; and chroot allowed, which it shuts each page out of the file system with.
+# Excepted from the baseline (§12, §5a): this unit runs a web browser and therefore has MemoryDenyWriteExecute lifted, because it compiles the scripts of the pages it shows; ProcSubset lifted, because it reads the processor and the memory the machine has from /proc; RestrictNamespaces narrowed to net, pid and user, which its sandbox confines each page in; and chroot allowed, which it shuts each page out of the file system with.
 X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
 == /etc/systemd/system/atomos-kiosk.service  file, 0644, 0:0
 # Written by atomos: the atomos-kiosk service.
