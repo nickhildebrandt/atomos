@@ -199,7 +199,7 @@ proptest! {
                     provided::Value::Text(word) if key == "colour" => Some(word.as_str()),
                     _ => None,
                 });
-                prop_assert_eq!(item.colour.map(atomos_label_colour::Colour::word), said);
+                prop_assert_eq!(item.colour.map(atomos_palette::Accent::word), said);
                 for action in item.buttons.iter().map(|button| &button.action).chain(item.action.as_ref()) {
                     let read = Action::read(&action.detailed());
                     prop_assert_eq!(read.as_ref(), Ok(action));

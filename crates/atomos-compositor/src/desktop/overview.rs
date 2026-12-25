@@ -86,10 +86,10 @@ pub const ANIMATION_US: i64 = atomos_motion::MICROSECONDS;
 /// `#222226` ([`atomos_palette::BACKDROP`]).
 pub const BACKDROP: Colour = Colour::opaque(atomos_palette::BACKDROP);
 
-/// GNOME's default accent colour, `#3584e4` ([`atomos_palette::ACCENT`]):
-/// the border of the workspace shown in the strip, and of a window dragged
-/// to an edge's place.
-pub const ACCENT: Colour = Colour::opaque(atomos_palette::ACCENT);
+/// GNOME's default accent colour, `#3584e4`
+/// ([`atomos_palette::Accent::DEFAULT`]): the border of the workspace shown
+/// in the strip, and of a window dragged to an edge's place.
+pub const ACCENT: Colour = Colour::opaque(atomos_palette::Accent::DEFAULT.srgb());
 
 /// The width of the border round the workspace shown in the strip
 /// (`.workspace-thumbnail-indicator`, 3 pixels).
