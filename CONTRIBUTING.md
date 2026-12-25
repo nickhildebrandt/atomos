@@ -2210,6 +2210,7 @@ can test.
 | `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
+| `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust, of the libraries on thiserror alone |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-append` | The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
@@ -2833,6 +2834,12 @@ inherited from the workspace, each by the crate it is:
   the dynamic DNS client's file and its credential's name, and the place of
   the time service's configuration, each a constant the program and the
   build both link in place of the program's library (§5d rule 4).
+- `atomos-erasure` depends, of the libraries, on `thiserror` alone, which
+  derives its error as every library's (M23.9, §5d rule 22): the code its
+  S3 keeps every blob in is a format kept for as long as the data exists,
+  so nothing of another's decides a byte of it; the gateway
+  that stripes a blob and the storage daemons that rebuild a shard both
+  reach it.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
   fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on

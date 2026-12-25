@@ -1720,6 +1720,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-erasure"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-error"
 version = "0.1.0"
 dependencies = [
