@@ -16,12 +16,21 @@
 #   session then -- its control group, the compositor and its PAM helper --
 #   judged apart, so that the compositor's growth is its own;
 # - session-processes: the proportional set size of the person's other
-#   processes then.
+#   processes then;
+# - idle-desktop: the owner's measure of the desktop at rest -- every
+#   process of the machine's proportional set size, the reading login's and
+#   the test daemon's apart, five minutes after the session's apps were
+#   stopped -- held to what GNOME on Debian 13 holds on the same machine,
+#   read by the same lines (measurement 0389): a ceiling the owner set
+#   (2026-12-22), not a regression budget, measured in the first login,
+#   no app running -- the coordinator's reading, which the owner is asked;
+#   with the stand-in's apps open a login holds 1.4 to 1.75 times GNOME's.
 #
-# The test measures in the person's second login, after a logout, and so
-# do the runs every row rests on. Each budget is a regression budget of
-# today's state, not a goal: the apps' wait for the owner's Q-655 and
-# Q-656, the compositor's and the other processes' for M22.322.
+# The other rows the test measures in the person's second login, after a
+# logout, and so do the runs every row rests on. Each of them is a
+# regression budget of today's state, not a goal: the apps' wait for the
+# owner's Q-655 and Q-656, the compositor's and the other processes' for
+# M22.322.
 #
 # A row changes only with a reason, and with the measurement it rests on
 # (R22.7): the columns are what, the budget, the median measured, the
@@ -30,7 +39,9 @@
 # holds vary between runs by what was paged in and what the allocator kept;
 # measured over the runs the measurement names (each app's shader cache warm,
 # as the session's start fills it), each budget is the largest run plus a
-# tenth, rounded up to the next 5 MiB.
+# tenth, rounded up to the next 5 MiB -- but idle-desktop's, which is no
+# regression budget: the least of GNOME's runs, to the whole MiB, the
+# owner's "at most what GNOME holds".
 what	budget_mib	measured_mib	measurement	reason
 atomos-archive-manager	155	138.0	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
 atomos-calculator	175	156.3	docs/measurements/0186-the-desktop-apps-memory.md	a regression budget of today's state, not a goal, past R22.9's 150 MiB: every app draws through Mesa's llvmpipe here (no GPU), whose IR, LLVM and threads are about 100 MiB of it, GNOME's apps' too (0186); R22.9's own number waits for the owner's Q-655 and Q-656 (ESC-2, M0.142)
@@ -45,3 +56,4 @@ atomos-text-editor	165	147.7	docs/measurements/0186-the-desktop-apps-memory.md	a
 session-idle	655	576.7	docs/measurements/0186-the-desktop-apps-memory.md	what the machine holds with the session idle and no app in the second login, on 3 GiB, without the processors' free lists (34 to 66 MiB here, the kernel's to fill): 227 MiB of it the zones' watermarks MemAvailable leaves out (transparent huge pages raise min_free_kbytes), the compositor's login session 185 to 198 MiB; a regression budget of today's state, not a goal, that M22.322 lowers with the compositor's row (0186)
 session-processes	40	31.6	docs/measurements/0186-the-desktop-apps-memory.md	the person's processes outside the compositor's login session with the session idle and no app, read as root: the sound server 19.9 MiB (WirePlumber 9.0, PipeWire 6.4 and its filter chain 1.2, pipewire-pulse 3.3), her service manager and its PAM helper 6.4, atomos's Secret Service 2.6 (not dumpable: closed to the person), dconf 1.5, the bus 1.2; 31.4 to 31.9 MiB, whose tenth rounds up to 40; a regression budget of today's state, not a goal, which M22.322 lowers with the compositor's row (0186)
 compositor	220	194.8	docs/measurements/0186-the-desktop-apps-memory.md	the compositor's login session -- the compositor and its PAM helper, 1.8 MiB -- with the session idle and no app: 185 to 198 MiB on softpipe, of it 41 MiB of libLLVM's pages it has paged in since line K with no llvmpipe thread and 99 to 112 MiB of anonymous memory that varies with what it has drawn (0186's finding); a regression budget of today's state, not a goal: M22.322 profiles it and lowers this row
+idle-desktop	738	357.0	docs/measurements/0389-the-idle-desktop-s-memory-against-gnome-s.md	the owner's ceiling (2026-12-22), not a regression budget: GNOME 48 on Debian 13 on this machine, read by the same lines five minutes after its login, held 738.5, 748.9 and 881.5 MiB (its first login, when its search miners and software centre start), the least of them to the whole MiB; ours held 356.1 to 357.6 MiB, 214 to 218 MiB of it the compositor's anonymous memory in transparent huge pages (block shellinimage, its row on the idle session's memory spread); judged with the stand-in's apps stopped, the coordinator's reading (2026-12-25) that the owner is asked, as a login with the apps open holds 1,232 to 1,292 MiB until the dock (M22.13) replaces the stand-in (M22.424)

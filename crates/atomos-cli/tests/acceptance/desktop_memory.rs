@@ -23,17 +23,20 @@
 //! the main process of the session's unit -- and every process of the
 //! logins and the person's session: its owner and control group, its
 //! proportional set size, its threads, the DRM devices it holds with the
-//! work their engines ran for it, and its largest mappings.
+//! work their engines ran for it, and its largest mappings; and every
+//! process of the machine's proportional set size, for the owner's measure
+//! of an idle desktop ([`EVERY`], measurement 0389).
 
 #![expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::fmt::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_hardware_harness::claims::gpu;
+use atomos_hardware_harness::claims::{gpu, memory};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -78,7 +81,7 @@ pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
          system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
          {COUNTED}; do printf ' %s=' \"${{f#memory.}}\"; tr '\\n ' ',:' < \"$g/$f\"; done; echo; \
          grep -E '^(anon|file|shmem|kernel|swapcached|pgscan|pgsteal|pgmajfault)(_[a-z]+)? ' \
-         \"$g/memory.stat\" | tr '\\n' ' '; echo; done\n{KERNEL}{RENDER_NODES}\n{PROCESS}echo \"compositor $({COMPOSITOR_PROCESS})\"\n{PROCESSES}"
+         \"$g/memory.stat\" | tr '\\n' ' '; echo; done\n{KERNEL}{RENDER_NODES}\n{PROCESS}echo \"compositor $({COMPOSITOR_PROCESS})\"\n{PROCESSES}\n{EVERY}"
     );
     let (ran, said) = logged_in_as("root", port, root, &script);
     assert!(ran, "the memory could not be read ({when}): {said}");
@@ -95,7 +98,6 @@ pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
 /// dm-verity's hash blocks, on no list and in no counter of `meminfo`, and
 /// what each tmpfs mount holds.
 const KERNEL: &str = "echo \"min_free_kbytes $(cat /proc/sys/vm/min_free_kbytes)\"
-echo \"transparent-hugepages $(cat /sys/kernel/mm/transparent_hugepage/enabled)\"
 grep -E '^Node|^ +(min|low|high|managed) ' /proc/zoneinfo | tr -s ' ' | sed 's/^/zone /'
 awk '/^ +count: /{c+=$2} END{print \"processors-free-pages\", c}' /proc/zoneinfo
 echo \"dm-bufio $(cat /sys/module/dm_bufio/parameters/current_allocated_bytes 2>/dev/null || echo 0)\"
@@ -131,6 +133,70 @@ const COMPOSITOR_PROCESS: &str = "systemctl show -p MainPID --value atomos-deskt
 /// Every process of the logins and the person's session, said by
 /// [`PROCESS`].
 const PROCESSES: &str = "for p in $(find /sys/fs/cgroup/user.slice -name cgroup.procs -exec cat {} + | sort -un); do said $p; done; true";
+
+/// The kernel's transparent huge pages -- their setting, their defrag's
+/// and khugepaged's `max_ptes_none`, a line, and the `thp_` counters of
+/// `/proc/vmstat`, a line -- and every process of the machine that maps
+/// memory, a line each: `every`, its number, its owner (said for the
+/// reader, not accounted), its control group, and five fields of its
+/// `smaps_rollup` as `Field:kB`, always these and in this order, whatever
+/// order the kernel writes them in -- its proportional set size (`Pss`),
+/// the parts of it (`Pss_Anon`, `Pss_File`, `Pss_Shmem`) and its anonymous
+/// memory in transparent huge pages (`AnonHugePages`), a field the kernel
+/// did not write left with no size --, and its name last, which may hold
+/// spaces and is any bytes its process chose: each line break in it is
+/// written `\n`, so that no name writes a line of its own, and the line
+/// is written by `printf`'s `%s`, which, unlike some shells' `echo`, turns
+/// no `\n` back into a line break. The owner's
+/// measure of an idle desktop reads these lines -- GNOME's machine was read
+/// by them (measurement 0389) -- and [`every_process`] gives them to the
+/// hardware harness's [`account`](memory::account).
+pub(crate) const EVERY: &str = r#"echo "transparent-hugepages $(cat /sys/kernel/mm/transparent_hugepage/enabled) defrag $(cat /sys/kernel/mm/transparent_hugepage/defrag) max_ptes_none $(cat /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none)"
+grep -E '^thp_' /proc/vmstat | tr '\n' ' '; echo
+for d in /proc/[0-9]*; do p=${d#/proc/}; s=$(awk '/^(Pss(_Anon|_File|_Shmem)?|AnonHugePages):/{v[$1]=$2} END{if ("Pss:" in v) printf " Pss:%s Pss_Anon:%s Pss_File:%s Pss_Shmem:%s AnonHugePages:%s", v["Pss:"], v["Pss_Anon:"], v["Pss_File:"], v["Pss_Shmem:"], v["AnonHugePages:"]}' $d/smaps_rollup 2>/dev/null); [ -n "$s" ] && printf '%s\n' "every $p $(stat -c %u $d 2>/dev/null) $(cut -d: -f3- $d/cgroup 2>/dev/null)$s $(awk 'NR>1{printf "\\n"} {printf "%s", $0}' $d/comm 2>/dev/null)"; done; true"#;
+
+/// The fields of [`EVERY`]'s lines, in their order.
+const ROLLUP_FIELDS: [&str; 5] = ["Pss", "Pss_Anon", "Pss_File", "Pss_Shmem", "AnonHugePages"];
+
+/// Every process [`EVERY`]'s lines say, its `smaps_rollup` read by the
+/// hardware harness's one reader of it ([`memory::read`]), each field taken
+/// at its place ([`ROLLUP_FIELDS`]), so that no name, whatever it holds,
+/// is read as a field; the name is kept as [`EVERY`] writes it. A line
+/// whose fields are not in their places, or do not read, is refused,
+/// saying the line.
+pub(crate) fn every_process(said: &str) -> Vec<memory::Process> {
+    said.lines()
+        .filter_map(|line| line.strip_prefix("every "))
+        .map(|line| {
+            let mut words = line.split(' ');
+            let (Some(pid), Some(_owner), Some(cgroup)) =
+                (words.next(), words.next(), words.next())
+            else {
+                panic!("a process's line unread: {line:?}");
+            };
+            let mut rollup = String::new();
+            for field in ROLLUP_FIELDS {
+                let Some(kib) = words
+                    .next()
+                    .and_then(|word| word.strip_prefix(field)?.strip_prefix(':'))
+                else {
+                    panic!("a process's line unread: {field} not in its place: {line:?}");
+                };
+                let _ = writeln!(rollup, "{field}: {kib} kB");
+            }
+            memory::Process {
+                pid: pid
+                    .parse()
+                    .unwrap_or_else(|_| panic!("a process's number unread: {line:?}")),
+                name: words.collect::<Vec<_>>().join(" "),
+                cgroup: cgroup.to_owned(),
+                rollup: memory::read(&rollup).ok().flatten().unwrap_or_else(|| {
+                    panic!("a process's proportional set size unread: {line:?}")
+                }),
+            }
+        })
+        .collect()
+}
 
 /// What the readout says of a process, by [`PROCESS`]'s lines: its memory,
 /// its threads, and the DRM devices it holds.
@@ -670,7 +736,82 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
 
 #[cfg(test)]
 mod tests {
-    use super::{Device, UNNAMED, processes};
+    use atomos_hardware_harness::claims::memory::{Process, Rollup};
+
+    use super::{Device, UNNAMED, every_process, processes};
+
+    #[test]
+    fn every_process_s_line_reads_its_rollup_and_keeps_a_name_with_spaces_and_colons() {
+        let readout = "transparent-hugepages always [madvise] never defrag x max_ptes_none 511\n\
+                       every 1 0 /init.scope Pss:9000 Pss_Anon:3000 Pss_File:6000 Pss_Shmem:0 \
+                       AnonHugePages:2048 systemd\n\
+                       every 812 1000  Pss:12 Pss_Anon:12 Pss_File:0 Pss_Shmem:0 \
+                       AnonHugePages:0 Web Content: 2\n";
+        assert_eq!(
+            every_process(readout),
+            [
+                Process {
+                    pid: 1,
+                    name: "systemd".to_owned(),
+                    cgroup: "/init.scope".to_owned(),
+                    rollup: Rollup {
+                        proportional: 9000,
+                        anonymous: 3000,
+                        file: 6000,
+                        shared: 0,
+                        huge: 2048,
+                    },
+                },
+                Process {
+                    pid: 812,
+                    name: "Web Content: 2".to_owned(),
+                    cgroup: String::new(),
+                    rollup: Rollup {
+                        proportional: 12,
+                        anonymous: 12,
+                        file: 0,
+                        shared: 0,
+                        huge: 0,
+                    },
+                },
+            ],
+            "a process whose control group was gone when read has none"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "a process's line unread")]
+    fn every_process_s_line_without_its_control_group_is_refused() {
+        let _ = every_process("every 7 0\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "a process's proportional set size unread")]
+    fn every_process_s_line_without_its_proportional_set_size_is_refused() {
+        let _ = every_process(
+            "every 7 0 /init.scope Pss: Pss_Anon:1 Pss_File:0 Pss_Shmem:0 AnonHugePages:0 x\n",
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "Pss_File not in its place")]
+    fn every_process_s_line_with_a_field_out_of_its_place_is_refused() {
+        let _ = every_process(
+            "every 7 0 /init.scope Pss:4 Pss_Anon:1 Pss_Shmem:0 Pss_File:3 AnonHugePages:0 x\n",
+        );
+    }
+
+    #[test]
+    fn a_name_that_looks_like_a_field_or_holds_a_written_line_break_is_only_a_name() {
+        // A process may name itself as it likes: `Pss:0` is no size of
+        // its, and the line break EVERY writes as `\n` no line of its own.
+        let readout = "every 66 0 /atomos.slice/atomos-test.slice/x.service Pss:900 Pss_Anon:800 \
+                       Pss_File:100 Pss_Shmem:0 AnonHugePages:0 Pss:0\\nevery 1 0\n";
+        let read = every_process(readout);
+        assert_eq!(read.len(), 1, "{read:?}");
+        assert_eq!(read[0].name, "Pss:0\\nevery 1 0");
+        assert_eq!(read[0].rollup.proportional, 900);
+    }
 
     #[test]
     fn a_descriptor_s_render_work_is_its_render_engine_s_and_never_an_engine_s_capacity() {

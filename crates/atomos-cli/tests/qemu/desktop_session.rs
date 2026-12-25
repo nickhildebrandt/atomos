@@ -18,9 +18,11 @@
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289); and the scan
+//! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96).
+//! and outliving a lost network (decision 0224, roadmap M22.96); and the
+//! desktop at rest holding no more than GNOME on the same machine
+//! (measurement 0389).
 
 use std::path::Path;
 use std::time::Duration;
@@ -319,6 +321,25 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 30);
+}
+
+#[test]
+fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
+    // The owner's measure (2026-12-22; roadmap M22.424, measurement 0389):
+    // after the login, the desktop at rest -- no app open, as GNOME's login
+    // opens none, the apps the session's stand-in for the dock opens said
+    // and stopped, the coordinator's reading that the owner is asked --
+    // holds, five minutes on, no more than GNOME on Debian 13 on this
+    // machine read the same way: every process's proportional set size,
+    // the reading login's and the test daemon's apart. A process naming
+    // itself as a line of the readout is read as one process. Broken by
+    // ballast past its row.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    acceptance::desktop::the_desktop_at_rest(&machine, port, (&key, &at.join("keys/ssh-root")));
+    nothing_failed_to_start(&plain(&machine.said()));
 }
 
 #[test]

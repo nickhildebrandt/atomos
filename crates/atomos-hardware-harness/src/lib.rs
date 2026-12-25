@@ -25,7 +25,8 @@
 //! [`claims`], one module a claim: sleep and resume, power at idle, heat
 //! under load, the compositor drawing on the GPU, a pointer's and a
 //! touchpad's input to latch (the fluidity harness's measure, decision
-//! 0225), the lid, the camera, the sound card and Wi-Fi by SAE. Each reads
+//! 0225), the lid, the camera, the sound card, Wi-Fi by SAE, and what the
+//! desktop holds in memory at rest (measurement 0389). Each reads
 //! the kernel's files through [`machine`], under a root a test lays out,
 //! and acts on the machine through a seam its tests replace. The claims
 //! that sleep the machine split each resume into its phases by the

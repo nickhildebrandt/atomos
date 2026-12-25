@@ -74,6 +74,9 @@ pub enum Claim {
     Sound,
     /// The machine's Wi-Fi is associated by SAE.
     Wifi,
+    /// What the desktop holds at rest, every process's proportional set
+    /// size five minutes after its login.
+    IdleMemory,
     /// A version that cannot start put on trial through the machine's
     /// boot counting: the first half of `reboot --rollback`.
     RollbackTrial,
@@ -84,7 +87,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -97,6 +100,7 @@ impl Claim {
         Self::Camera,
         Self::Sound,
         Self::Wifi,
+        Self::IdleMemory,
         Self::RollbackTrial,
         Self::Rollback,
     ];
@@ -117,6 +121,7 @@ impl Claim {
             Self::Camera => "camera",
             Self::Sound => "sound",
             Self::Wifi => "wifi",
+            Self::IdleMemory => "idle-memory",
             Self::RollbackTrial => "rollback-trial",
             Self::Rollback => "rollback",
         }
@@ -141,6 +146,7 @@ impl Claim {
             Self::Camera => &["capture-nodes"],
             Self::Sound | Self::RollbackTrial => &[],
             Self::Wifi => &["associated-by-sae"],
+            Self::IdleMemory => &["held"],
             Self::Rollback => &["tries-done"],
         }
     }

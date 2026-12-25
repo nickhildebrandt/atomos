@@ -70,6 +70,25 @@ impl Machine {
         })
     }
 
+    /// The text of the machine's file `absolute`, any bytes in it that are
+    /// not UTF-8 each read as U+FFFD: for what the kernel takes as bytes
+    /// from anyone -- a process's name (`PR_SET_NAME`), the name of a
+    /// control group its owner made -- which no reader may pass over for
+    /// what it holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Reached`] where it cannot be read.
+    pub fn lossy_text(&self, absolute: &str) -> Result<String, Error> {
+        std::fs::read(self.path(absolute))
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map_err(|source| Error::Reached {
+                path: absolute.to_owned(),
+                action: "read",
+                source,
+            })
+    }
+
     /// The integer the machine's file `absolute` holds, as sysfs writes one:
     /// a decimal on a line of its own.
     ///
@@ -198,6 +217,26 @@ mod tests {
         assert_eq!(
             unwritten.to_string(),
             "/sys/power/state could not be written"
+        );
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf_8_read_as_the_replacement_character_where_asked_so() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        std::fs::create_dir_all(machine.path("/proc/7")).expect("laid out");
+        std::fs::write(machine.path("/proc/7/comm"), b"hid\xffden\n").expect("laid out");
+        assert!(machine.text("/proc/7/comm").is_err(), "no UTF-8");
+        assert_eq!(
+            machine.lossy_text("/proc/7/comm").expect("read"),
+            "hid\u{fffd}den\n"
+        );
+        assert_eq!(
+            machine
+                .lossy_text("/proc/8/comm")
+                .expect_err("missing")
+                .to_string(),
+            "/proc/8/comm could not be read"
         );
     }
 

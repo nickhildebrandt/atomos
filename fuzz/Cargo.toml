@@ -305,7 +305,8 @@ atomos-unbound-control = { path = "../crates/atomos-unbound-control" }
 # (`read_frame_trace`, `read_frame_records`, decision 0225).
 atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # What the hardware test harness reads of a machine under test (decision
-# 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
+# 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), a process's
+# `smaps_rollup` (`read_smaps_rollup`, measurement 0389), the kernel's
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
 # (`read_sound_cards`); and what its captures read: a display's EDID,
 # scrubbed of its serial (`scrub_edid`), and a TPM's public area
@@ -1768,6 +1769,10 @@ path = "targets/read_hardware_record.rs"
 [[bin]]
 name = "read_drm_fdinfo"
 path = "targets/read_drm_fdinfo.rs"
+
+[[bin]]
+name = "read_smaps_rollup"
+path = "targets/read_smaps_rollup.rs"
 
 [[bin]]
 name = "read_hardware_interrupts"

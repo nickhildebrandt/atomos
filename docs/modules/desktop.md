@@ -673,7 +673,19 @@ one memory reader, `readout` of
 `crates/atomos-cli/tests/acceptance/desktop_memory.rs`, and judged in
 `crates/atomos-cli/tests/acceptance/memory_budgets.rs`. A row of the table
 changes only with its measurement and a reason; each is a regression budget
-of today's state, not a goal (Q-655, Q-656). And whether each draws on a GPU
+of today's state, not a goal (Q-655, Q-656) -- but one, `idle-desktop`, the
+owner's ceiling: what GNOME on Debian 13 holds on the same machine, read by
+the same lines ([measurement
+0389](../measurements/0389-the-idle-desktop-s-memory-against-gnome-s.md)).
+It is judged not in the second login but in a test of its own in the first,
+`a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine`: once
+the stand-in's apps came up the machine is read with them open, said and not
+judged -- what a login costs today, 1.4 to 1.75 times GNOME's --, then the
+apps are stopped, and after five minutes at rest with no app every process's
+proportional set size, the measuring's own apart, is held to the row, by the
+hardware harness's own account (`claims::memory`), and ballast past it is
+refused. Judging it without the apps is the coordinator's reading, which the
+owner is asked (roadmap M22.424). And whether each draws on a GPU
 where the machine has one (rulebook R20.1): with a render node of a GPU's
 driver in `/sys/class/drm` (a software driver's, as vgem's, aside), the
 compositor and every app must have had work run on its render engine, as

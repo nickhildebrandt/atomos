@@ -1902,6 +1902,23 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
     empty
 }
 
+/// The desktop at rest by the owner's measure, held to what GNOME holds on
+/// the same machine (measurement 0389): once the session's apps are up
+/// after the login, they are stopped -- the stand-in for the dock opens
+/// them, GNOME's login opens none -- and the desktop rests five minutes
+/// before every process of the machine is read, as root with `root`'s key.
+pub(crate) fn the_desktop_at_rest(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let budgets = memory_budgets::budgets();
+    let ask = |script: &str, what: &str| as_ada(port, key, script, what);
+    let read = |when: &str| readout(port, root, when);
+    let as_root = |script: &str| super::pooled::as_root(port, root, script);
+    let stopped = || {
+        every_app_stopped(machine, port, key);
+    };
+    the_session_s_apps_run(machine, port, key);
+    memory_budgets::the_desktop_s_memory_at_rest(&budgets, &ask, &as_root, &read, &stopped);
+}
+
 /// Every app of the kit, started alone in the session by `ada`'s service
 /// manager, draws its window: the screen, once still, is held to the app's
 /// reference picture. The apps the session started are stopped first, so

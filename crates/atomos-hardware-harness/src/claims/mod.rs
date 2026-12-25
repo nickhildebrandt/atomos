@@ -12,6 +12,7 @@ pub mod camera;
 pub mod gpu;
 pub mod latency;
 pub mod lid;
+pub mod memory;
 pub mod power;
 pub mod rollback;
 pub mod sound;
@@ -50,6 +51,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Camera => camera::run(machine, settings),
         Claim::Sound => sound::run(machine, settings),
         Claim::Wifi => wifi::run(machine, settings),
+        Claim::IdleMemory => memory::run(machine, settings),
         Claim::RollbackTrial => rollback::trial(machine, settings),
         Claim::Rollback => rollback::judged(machine, settings),
     }
@@ -79,6 +81,7 @@ mod tests {
             (Claim::Camera, include_str!("camera.rs")),
             (Claim::Sound, include_str!("sound.rs")),
             (Claim::Wifi, include_str!("wifi.rs")),
+            (Claim::IdleMemory, include_str!("memory.rs")),
             (Claim::RollbackTrial, include_str!("rollback.rs")),
             (Claim::Rollback, include_str!("rollback.rs")),
         ];
