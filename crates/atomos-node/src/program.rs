@@ -96,7 +96,8 @@ pub const LINGER: Duration = Duration::from_secs(1);
 pub const POLL: Duration = Duration::from_secs(10);
 
 /// The longest the program waits without telling systemd it is alive,
-/// where systemd does not watch.
+/// where systemd does not watch: the shipper's, and the observer of
+/// isolation's ([`crate::isolation::program`]).
 pub(crate) const BEAT: Duration = Duration::from_secs(60);
 
 /// The cursor's file in the state directory.

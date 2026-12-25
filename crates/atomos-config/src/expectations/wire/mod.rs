@@ -1051,6 +1051,9 @@ fn check(check: &Check) -> Vec<String> {
         ),
         Check::AnsweredAfar { network, port } => two("answered-afar", network, &port.written()),
         Check::ReachedApart { network, port } => two("reached-apart", network, &port.written()),
+        Check::IsolationLeakSaid { network, provider } => {
+            two("isolation-leak-said", network, provider)
+        }
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),

@@ -153,12 +153,32 @@ VLAN 7, or the provider's equipment ignores them.
   keeps its client ports apart: protected ports, or an isolated port of a
   private VLAN, the router's port promiscuous. The router would then answer
   for every address of the network (RFC 3069's proxy ARP), so that a
-  client's traffic for a peer comes to it; it does so only once atomos
-  detects such a switch at run time, as behind any other switch the answer
-  would send a client's traffic one way through the router and the reply
-  back past it, and connections would hang. Until then every build says
-  so, `clients-isolated-on-a-wire`. `isolation: none` lets the clients reach
-  each other, a weakening acknowledged.
+  client's traffic for a peer comes to it; it is to do so only once an
+  administrator states, signed, that the switch keeps its ports apart -- a
+  statement the watch below revokes when it finds a leak -- as behind any
+  other switch the answer would send a client's traffic one way through the
+  router and the reply back past it, and connections would hang. Until then
+  every build says so, `clients-isolated-on-a-wire`. `isolation: none` lets
+  the clients reach each other, a weakening acknowledged.
+- Every machine of the project that is a client of such a network watches
+  for the opposite: a device that reaches it directly. Its kernel learns a
+  neighbour's hardware address from the neighbour's own frames; on a network
+  kept apart that address is always the provider's -- it answers for its
+  clients, or nobody answers but for itself -- and the build tells the
+  machine which one that is where the provider's socket is named by its
+  card's hardware address. A neighbour the kernel confirmed under any other
+  hardware address proves a frame that came past the provider -- a switch or
+  access point that does not keep its ports apart. The machine says so in
+  its journal, `isolation-leak` with the network, the neighbour's address
+  and its hardware address, once for the network while any such neighbour is
+  left, and `isolation-leak-cleared` once none is -- each run of the
+  observer anew; it changes nothing on the network. What this cannot show is
+  as important: two foreign devices that reach each other past the provider
+  leave no trace on any atomos machine, a network with no atomos machine
+  among its clients is watched by nobody, and no leak seen is no proof of a
+  switch that keeps its ports apart -- a device that never spoke to an
+  atomos machine left nothing to see. An observer without privilege proves a
+  leak, never the isolation of a switch it does not manage.
 
 ## Specifications
 
