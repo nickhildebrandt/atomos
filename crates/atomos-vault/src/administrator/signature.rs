@@ -8,7 +8,7 @@
 //! the signature -- so that a signature made for one purpose is no
 //! signature for another.
 
-use atomos_cryptography::digest::{Sha2, SignatureFormat};
+use atomos_cryptography::digest::{Digesting, Sha2, SignatureFormat};
 use atomos_cryptography::ssh::wire::{Reader, put_string};
 
 use super::Error;
@@ -50,7 +50,7 @@ impl Signature {
     ///
     /// [`Error::Unusable`] where the key cannot sign or say its public half.
     pub fn made(key: &PrivateKey, namespace: &str, message: &[u8]) -> Result<Self, Error> {
-        let signed = signed_data(namespace, HASH, message);
+        let signed = signed_data(namespace, HASH, message)?;
         Ok(Self {
             signer: key.public()?,
             namespace: namespace.to_owned(),
@@ -181,7 +181,7 @@ impl Signature {
         }
         if !self
             .signer
-            .verifies(&self.bytes, &signed_data(namespace, &self.hash, message))
+            .verifies(&self.bytes, &signed_data(namespace, &self.hash, message)?)
         {
             return Err(Error::Signature {
                 why: format!(
@@ -219,19 +219,29 @@ impl std::fmt::Display for Signature {
 
 /// What a signature is made over: the magic, the namespace, the reserved
 /// field, the digest's name and the message's digest.
-fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Vec<u8> {
-    let digest = if hash == "sha256" {
+///
+/// # Errors
+///
+/// [`Error::Unusable`] where OpenSSL would not compute the digest.
+fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Result<Vec<u8>, Error> {
+    let algorithm = if hash == "sha256" {
         Sha2::Sha256
     } else {
         Sha2::Sha512
-    }
-    .of(SignatureFormat::SshSig, message);
+    };
+    let digested = || {
+        let mut digest = Digesting::new(algorithm, SignatureFormat::SshSig)?;
+        digest.update(message)?;
+        digest.finish()
+    };
+    let digested = digested().map_err(super::unusable("the message's digest"))?;
+    let digest = digested.as_bytes();
     let mut out = MAGIC.to_vec();
     put_string(&mut out, namespace.as_bytes());
     put_string(&mut out, b"");
     put_string(&mut out, hash.as_bytes());
-    put_string(&mut out, &digest);
-    out
+    put_string(&mut out, digest);
+    Ok(out)
 }
 
 #[cfg(test)]
