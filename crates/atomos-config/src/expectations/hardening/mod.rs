@@ -23,6 +23,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
+mod command_line;
 mod helpers;
 mod media;
 
@@ -34,6 +35,7 @@ use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::networks::Role;
+use command_line::command_line;
 use helpers::{confined_helpers, helper_layers};
 
 pub use media::{
@@ -2709,116 +2711,6 @@ fn module_tree() -> Vec<Expectation> {
     out
 }
 
-/// Whether the running kernel took each word of [`KERNEL_COMMAND_LINE`]
-/// beyond the two [`modules`] asks: asked of what it reports, what it said as
-/// it booted or what it does -- never of `/proc/cmdline` alone, which holds a
-/// word the kernel did not understand as faithfully as one it did. And, of
-/// `/proc/cmdline`, that each word is the last of its name there
-/// ([`LAST_ON_THE_LINE`], decision 0102).
-fn command_line() -> Vec<Expectation> {
-    let said = |start: &str, needle: &str| Check::CommandOutputContains {
-        argv: vec![
-            "journalctl".to_owned(),
-            "--dmesg".to_owned(),
-            "--boot".to_owned(),
-            "--output=cat".to_owned(),
-            format!("--grep=^{start}"),
-        ],
-        needle: needle.to_owned(),
-    };
-    let mut out = vec![
-        kernel_claim(
-            "init_on_alloc",
-            Level::Two,
-            said("mem auto-init: ", "heap alloc:on"),
-        ),
-        kernel_claim(
-            "init_on_free",
-            Level::Two,
-            said("mem auto-init: ", "heap free:on"),
-        ),
-        // A cache merged into another is a link in the slab directory to the
-        // one it was merged into: 124 of them on Debian's kernel as it boots.
-        kernel_claim(
-            "slab_nomerge",
-            Level::Three,
-            Check::CommandOutputExcludes {
-                argv: vec![
-                    "find".to_owned(),
-                    "/sys/kernel/slab".to_owned(),
-                    "-maxdepth".to_owned(),
-                    "1".to_owned(),
-                    "-type".to_owned(),
-                    "l".to_owned(),
-                ],
-                needle: "/sys/kernel/slab/".to_owned(),
-            },
-        ),
-        kernel_claim(
-            "page_alloc_shuffle",
-            Level::Two,
-            reports("/sys/module/page_alloc/parameters/shuffle", "Y"),
-        ),
-        kernel_claim(
-            "vsyscall",
-            Level::Three,
-            Check::CommandOutputExcludes {
-                argv: vec!["cat".to_owned(), "/proc/self/maps".to_owned()],
-                needle: "[vsyscall]".to_owned(),
-            },
-        ),
-        kernel_claim(
-            "iommu_translated",
-            Level::Two,
-            said("iommu: Default domain type: ", "Translated"),
-        ),
-        kernel_claim(
-            "iommu_strict",
-            Level::Two,
-            said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
-        ),
-        // `dd` writes one byte through its shell's memory file into the first
-        // page the shell mapped read-only -- its program's header -- which
-        // only a forced write reaches. The kernel refuses it as an I/O error;
-        // Debian's own kernel lets it through.
-        kernel_claim(
-            "proc_mem",
-            Level::Three,
-            Check::CommandOutputContains {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
-                     of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
-                        .to_owned(),
-                ],
-                needle: "Input/output error".to_owned(),
-            },
-        ),
-    ];
-    out.push(ia32());
-    out.push(the_line_as_a_whole());
-    out.extend(kfence());
-    out
-}
-
-/// The claim `hardening:kernel/<facet>` that the running kernel took a word
-/// of its command line, asked by `check` at `level`: unbreakable, as only
-/// another boot changes what it read as it booted.
-fn kernel_claim(facet: &str, level: Level, check: Check) -> Expectation {
-    Expectation {
-        breaker: Breaker::Unbreakable(
-            Why::SetAtStart,
-            "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
-        ),
-        id: format!("hardening:kernel/{facet}"),
-        level,
-        origin: Origin::defaulted("hardening"),
-        check,
-    }
-}
-
 /// That the file `path` the kernel reports holds `content`.
 fn reports(path: &str, content: &str) -> Check {
     Check::FileEquals {
@@ -2826,113 +2718,6 @@ fn reports(path: &str, content: &str) -> Check {
         content: content.to_owned(),
     }
 }
-
-/// KFENCE's two words: its sample taken while the processor is awake
-/// anyway, which only another boot changes; and its interval, the one word
-/// a running machine can change -- sampling stopped, and started again.
-fn kfence() -> [Expectation; 2] {
-    let interval = "/sys/module/kfence/parameters/sample_interval";
-    [
-        kernel_claim(
-            "kfence_deferrable",
-            Level::Two,
-            reports("/sys/module/kfence/parameters/deferrable", "Y"),
-        ),
-        Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("echo 0 > {interval}"),
-                mends: format!("echo {KFENCE_INTERVAL} > {interval}"),
-            },
-            ..kernel_claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
-        },
-    ]
-}
-
-/// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
-/// `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision 0102).
-///
-/// Verifies: STD-SEC-37, class P. That the running line is the image's own,
-/// whole, is `atomos-init`'s to hold, which stops a boot whose line departs
-/// from the copy the signed UKI carries (decision 0102), and the QEMU tests'
-/// of `atomos-testkit` that boot a UKI under Secure Boot and read the line
-/// back.
-fn the_line_as_a_whole() -> Expectation {
-    Expectation {
-        breaker: Breaker::Unbreakable(
-            Why::SetAtStart,
-            "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
-        ),
-        id: "hardening:kernel/command_line".to_owned(),
-        level: Level::Two,
-        origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
-                .into_iter()
-                .chain(KERNEL_COMMAND_LINE.iter().copied())
-                .map(str::to_owned)
-                .collect(),
-        },
-    }
-}
-
-/// That the kernel runs no 32-bit program (`ia32_emulation=0`, Q-267): one,
-/// written to a filesystem of the claim's own -- every one the machine has
-/// to write to is `noexec` -- and started by bash, which says the kernel's
-/// refusal as it is rather than run the file as a script, in a language
-/// every machine reads the same.
-fn ia32() -> Expectation {
-    Expectation {
-        breaker: Breaker::Unbreakable(
-            Why::SetAtStart,
-            "a word of the kernel's command line, read once as it boots: only another boot \
-             changes it",
-        ),
-        id: "hardening:kernel/ia32".to_owned(),
-        level: Level::Three,
-        origin: Origin::defaulted("hardening"),
-        check: Check::CommandOutputContains {
-            argv: [
-                "env",
-                "LC_ALL=C",
-                "unshare",
-                "--mount",
-                "bash",
-                "-c",
-                "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
-                 printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
-                A_32_BIT_PROGRAM,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            needle: "Exec format error".to_owned(),
-        },
-    }
-}
-
-/// Whether each word of the image's hardening, every argument after the
-/// file `$0` holding a kernel's command line, is the last of its name on that
-/// line (decision 0102): the words the kernel was given, as the later of two
-/// values is the one it keeps -- where the claims above ask what the kernel
-/// made of each word, this asks that nothing after it took it back, and holds
-/// the two words no running kernel reports. Quotes are taken off as the
-/// kernel takes them off, and a name is read as the kernel reads it, `-` and
-/// `_` the same (`parameqn`, `kernel/params.c`): `init-on-free=0` takes
-/// `init_on_free=1` back. A parameter whose quoted value holds a word of the
-/// image's fails the claim, which is the safe side of a reading by words.
-/// Each word that is not the last of its name is said, with what is.
-const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
-     line=$(tr -d '\"' < \"$0\" | tr -s ' \\t\\n' '\\n\\n\\n' \
-     | sed 'h;s/=.*//;y/-/_/;G;s/\\n[^=]*//') || exit 2; failed=0; \
-     for want in \"$@\"; do name=$(printf %s \"${want%%=*}\" | tr - _); \
-     value=${want#\"${want%%=*}\"}; got=; \
-     for word in $line; do case $word in \"$name\"|\"$name\"=*) got=$word;; esac; done; \
-     [ \"$got\" = \"$name$value\" ] || { echo \"$name: ${got:-not on the line}, where the image \
-     says $want\"; failed=1; }; done; exit $failed";
-
-/// How often KFENCE samples an allocation, in milliseconds: the word of
-/// [`KERNEL_COMMAND_LINE`] a breaker sets back.
-const KFENCE_INTERVAL: &str = "100";
 
 /// The §12 baseline as systemd reads it for every service unit: the values
 /// `systemctl show` reports, one property a line. `SystemCallFilter` is not

@@ -627,6 +627,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/expectations/blocklist.rs | critical | CONTRIBUTING §12 | the kernel modules no machine loads and no image carries; a module left out of the list is attack surface shipped |
 | crates/atomos-config/src/expectations/delivery.rs | critical | REQ-BOOT-56, x76 | the root's and the machine ID's claims |
 | crates/atomos-config/src/expectations/firewall.rs | critical | REQ-FIREWALL-8; REQ-FIREWALL-15; REQ-FIREWALL-43; REQ-FIREWALL-45; REQ-FIREWALL-49; REQ-FIREWALL-53; REQ-FIREWALL-87; REQ-FIREWALL-91; REQ-FIREWALL-93 | derives the claims that catch a ruleset with a hole, the forged-source and bogon drops among them: a missing claim lets a gate pass that should fail |
+| crates/atomos-config/src/expectations/hardening/command_line.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); Q-267 | the claims that the running kernel took the image's command line, each word the last of its name |
 | crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the confinement claims on every image |
 | crates/atomos-config/src/expectations/ingress.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-138; REQ-FIREWALL-142; REQ-FIREWALL-145 | claims the attached tag and that no process holds `CAP_BPF` |
 | crates/atomos-config/src/expectations/journal.rs | major | REQ-LOGIN-141 | asks a booted machine for no log file but the journal's and `wtmp.db` |
