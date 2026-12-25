@@ -192,6 +192,10 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     // gives it a mode: an image's root is 0755, whatever the builder's umask
     // made it. Under 077 it was 0700, and a maintainer script that dropped to
     // its own account -- mandb, as `man` -- could not reach its own library.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an image's root directory is 0755, whatever the builder's umask"
+    )]
     fs::set_permissions(root, fs::Permissions::from_mode(0o755))?;
     let mut manifest = Manifest::default();
     // A hard link is another name for a file that has to exist already, and
@@ -861,6 +865,7 @@ mod tests {
         assert!(said.starts_with(&gone.display().to_string()), "{said}");
     }
 
+    /// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification (the value set).
     #[test]
     fn a_file_s_attributes_are_read_whole() {
         // A read that takes the question how long an answer is for a read of
@@ -881,6 +886,7 @@ mod tests {
         assert_eq!(read.expect("read")["user.atomos"], [1, 2, 3]);
     }
 
+    /// Verifies: REQ-PERM-49. Technique: partition. Oracle: specification.
     #[test]
     fn an_access_control_list_not_carried_is_said_with_its_kind_and_path() {
         assert_eq!(
@@ -894,10 +900,21 @@ mod tests {
         );
     }
 
+    /// A file at `path` of mode `mode`, as a program leaves one: one that
+    /// someone may execute written by a process of its own, as every file a
+    /// test gives an execute bit is (§5d rule 36).
+    fn program_of_mode(path: &std::path::Path, mode: u32) {
+        if mode & 0o111 == 0 {
+            std::fs::write(path, b"ELF").expect("a file");
+            atomos_testkit::mode::set(path, mode).expect("the owner may set it");
+        } else {
+            atomos_testkit::executable::write(path, b"ELF", mode);
+        }
+    }
+
     /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_a_program_made_set_id_is_read_back_without_the_bits_and_said() {
-        use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-set-id-")
             .tempdir()
@@ -906,11 +923,10 @@ mod tests {
             let path = temporary.path().join(name);
             if name.ends_with('/') {
                 std::fs::create_dir(&path).expect("a directory");
+                atomos_testkit::mode::set(&path, mode).expect("the owner may set it");
             } else {
-                std::fs::write(&path, b"ELF").expect("a file");
+                program_of_mode(&path, mode);
             }
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
-                .expect("the owner may set it");
             read_entry(&path, name).expect("read").0.mode
         };
         assert_eq!(at("mount", 0o4755), 0o755);
@@ -965,14 +981,11 @@ mod tests {
                 temporary.path().join("again"),
                 temporary.path().join("made"),
             );
-            std::fs::write(&program, b"ELF").expect("a file");
+            program_of_mode(&program, file);
             std::fs::hard_link(&program, &again).expect("a second name");
             std::fs::create_dir(&made).expect("a directory");
-            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(file))
-                .expect("the owner may set it");
             // Its owner keeps reading it, so that it can be taken away.
-            std::fs::set_permissions(&made, std::fs::Permissions::from_mode(directory | 0o700))
-                .expect("the owner may set it");
+            atomos_testkit::mode::set(&made, directory | 0o700).expect("the owner may set it");
             // What the kernel kept: it takes set-group-ID off a file of a
             // group its owner is not in.
             let on_disk = |path: &std::path::Path| {
@@ -1017,7 +1030,7 @@ mod tests {
         assert_eq!((mode, kept.len(), said), (0o2775, 0, Vec::<String>::new()));
     }
 
-    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-41, REQ-PERM-49, REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_path_carries_that_the_image_does_not_is_said_each_once() {
         let listed = [
@@ -1088,8 +1101,7 @@ mod tests {
                 .expect("a directory of the test's own");
             let at = temporary.path();
             fs::write(at.join("file"), b"x").expect("a file");
-            fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640))
-                .expect("a mode");
+            atomos_testkit::mode::set(at.join("file"), 0o640).expect("a mode");
             // Given to whoever runs the test, the one owner it may give a file
             // outside a namespace.
             let us = Owner::user(

@@ -188,6 +188,8 @@ pub fn read(folder: &Path, bounds: &Bounds, cancel: &AtomicBool) -> Result<Listi
 
 /// Whether the work may go on: an error where `cancel` was set.
 fn proceeding(cancel: &AtomicBool) -> Result<(), Error> {
+    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data: on
+    // seeing it the work only stops, reading nothing the canceller wrote before it.
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }

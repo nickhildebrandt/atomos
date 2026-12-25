@@ -131,6 +131,7 @@ mod tests {
         released(sums, statement, COMMIT).expect("released")
     }
 
+    /// Verifies: REQ-SIGN-130. Technique: partition. Oracle: specification (the text written out).
     #[test]
     fn checks_names_the_commit_the_build_the_run_its_statement_and_every_artefact() {
         // Specification (the coordinator's ruling (c), decision 0115 as

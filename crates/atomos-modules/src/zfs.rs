@@ -950,10 +950,6 @@ fn unsupported(problem: String) -> Error {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the module's tests install the package it built, as the module does (§7a rule 17)"
-)]
 mod tests {
     use std::collections::BTreeMap;
     use std::io::Read as _;
@@ -1494,7 +1490,7 @@ mod tests {
             refusing,
             asked: Mutex::default(),
         };
-        let (sources, written) = (Sources::new("."), Written::default());
+        let (sources, written) = handed();
         let done = Zfs.run(
             &step,
             &mut Build {
@@ -1534,6 +1530,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-33. Technique: partition. Oracle: specification (RFC 9580's
+    /// version-4 framing of the key packet, and the fingerprint the measurement names).
     #[test]
     fn the_release_built_is_the_one_whose_known_defects_were_read() {
         // Decision 0054, zfscheck F1: OpenZFS's open defects that meet
@@ -1702,14 +1700,15 @@ mod tests {
         );
     }
 
-    /// Requirement: the keys OpenZFS's halves are kept under are the same
-    /// for a build of the recipes alone, whose image the steps before laid
-    /// with public halves made for the run, as for a build of the image,
-    /// whose steps laid the project's own -- so that a store warmed by the
-    /// first serves the second (`atomos build --recipes-only`). Technique:
-    /// equivalence classes of what the steps before wrote -- the project's
-    /// keys, keys made for the run, none -- and the key's own inputs, another
-    /// kernel's modules another.
+    /// Verifies: REQ-BUILD-3. Technique: partition, metamorphic. Oracle: relation.
+    ///
+    /// The keys OpenZFS's halves are kept under are the same for a build
+    /// of the recipes alone, whose image the steps before laid with public
+    /// halves made for the run, as for a build of the image, whose steps
+    /// laid the project's own -- so that a store warmed by the first serves
+    /// the second (`atomos build --recipes-only`). The cases are what the
+    /// steps before wrote -- the project's keys, keys made for the run,
+    /// none -- and the key's own inputs, another kernel's modules another.
     #[test]
     fn the_key_is_the_same_whatever_keys_the_steps_before_laid_and_another_for_another_kernel() {
         let keys_of = |laid: &[(&str, &str)]| {
@@ -1953,6 +1952,13 @@ mod tests {
         }
     }
 
+    /// The sources and the record a step is handed, made outside the two
+    /// tests' lift of `install_local`, which covers that function alone
+    /// (§7a rule 17).
+    fn handed() -> (Sources, Written) {
+        (Sources::new("."), Written::default())
+    }
+
     /// A package of atomos's of `version`, built from `source`.
     fn local(version: &str, source: &str) -> crate::apt::Local {
         let control = crate::deb::Control {
@@ -1972,6 +1978,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test installs the package it built, as the module does (§7a rule 17)"
+    )]
     fn a_package_atomos_built_is_named_as_its_control_file_names_it() {
         // The record's name, version and architecture are the control file's,
         // the epoch kept; the file dpkg is handed is named after them, the
@@ -1981,7 +1991,7 @@ mod tests {
             refusing: None,
             asked: Mutex::default(),
         };
-        let (sources, written) = (Sources::new("."), Written::default());
+        let (sources, written) = handed();
         let mut image = image_with(&[KERNEL]);
         let local = local("1:2.4.5-1", "https://example.org/zfs-2.4.5.tar.gz");
         assert_eq!(local.file(), "atomos-openzfs_2.4.5-1_amd64.deb");
@@ -2023,13 +2033,17 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test installs the package it built, as the module does (§7a rule 17)"
+    )]
     fn a_package_that_names_no_source_or_cannot_be_laid_is_not_installed() {
         let machine = Machine {
             facility: None,
             refusing: None,
             asked: Mutex::default(),
         };
-        let (sources, written) = (Sources::new("."), Written::default());
+        let (sources, written) = handed();
         let mut image = image_with(&[KERNEL]);
         let refused = crate::apt::install_local(
             &mut Build {
@@ -2108,6 +2122,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-37. Technique: partition. Oracle: specification (the module shipped is
+    /// the signer's output, compressed after it).
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -2207,6 +2223,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-64. Technique: partition. Oracle: specification.
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -2521,6 +2538,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BUILD-3. Technique: property. Oracle: relation.
         #[test]
         fn the_key_is_the_same_for_the_same_inputs_and_another_for_any_other(
             epoch in any::<[u8; 32]>(),
