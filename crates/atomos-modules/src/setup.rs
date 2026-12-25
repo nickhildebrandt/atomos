@@ -174,7 +174,7 @@ fn service() -> Service {
     program.writable = vec![EFIVARS.to_owned()];
     program.readable = vec!["/efi".to_owned(), declared::FILE.to_owned()];
     program.directories.runtime = vec![SERVICE.to_owned()];
-    program.directories.private_runtime = true;
+    program.directories.alone.runtime = true;
     // Its mark that it installed the machine, kept past its run for the
     // restart's condition ([`restart`]).
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
