@@ -140,8 +140,9 @@ atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
-# (`read_places_table`), and which matches any text (`match_text`,
-# decision 0205).
+# (`read_places_table`), which matches any text (`match_text`, decision
+# 0205), and whose store of a person's use reads any file
+# (`read_search_usage`, roadmap M22.49).
 atomos-matching = { path = "../crates/atomos-matching" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does, and the shared reader's lookups by its
@@ -1686,6 +1687,10 @@ path = "targets/read_result_id.rs"
 [[bin]]
 name = "match_text"
 path = "targets/match_text.rs"
+
+[[bin]]
+name = "read_search_usage"
+path = "targets/read_search_usage.rs"
 
 [[bin]]
 name = "read_portal_input"

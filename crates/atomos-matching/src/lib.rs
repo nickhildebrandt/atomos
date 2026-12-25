@@ -13,15 +13,30 @@
 //! - [`Pattern`]: what a person typed, its words folded, matched in a
 //!   candidate [`fuzzy`](Pattern::fuzzy) -- a term's characters in order,
 //!   anywhere -- or [`contained`](Pattern::contained) -- a term whole; a
-//!   [`Match`] with its score, the parts of the text to highlight, and a
-//!   [`Rank`] that orders matches the same every time.
+//!   [`Match`] with its score, the parts of the text to highlight, how
+//!   closely it follows what was typed ([`MatchKind`]), and a [`Rank`] that
+//!   orders matches the same every time.
+//! - [`usage`]: the ranking from use -- what a person chose before, how
+//!   often and how lately ranks what matches now, a typed text stays
+//!   bound to its choice, and the result on top does not jump while a
+//!   person types -- and the person's store of it.
 //!
 //! The crate is Apache-2.0 and written anew, not from the matchers the
 //! ports carried (decision 0103's boundary): the score is fzf's, in the
 //! shape of its version 2, and exactly the best alignment's (`scoring`).
-//! It holds no state and does nothing but compute: no file, no clock, no
-//! process, so every side links it and none inherits anything through it.
-//! What a person used before, and how often, is the caller's to rank by.
+//! It reads no file and no clock and starts no process -- the store of a
+//! person's use is a value, its file a text the caller reads and replaces,
+//! its moments handed in -- so every side links it and none inherits
+//! anything through it.
+//!
+//! ```
+//! use atomos_matching::{Candidate, MatchKind, Pattern};
+//!
+//! let pattern = Pattern::new("cafe").expect("a term");
+//! let found = pattern.fuzzy(&Candidate::new("Caf\u{E9} Noir")).expect("a match");
+//! assert_eq!(found.ranges(), [0..5]);
+//! assert_eq!(found.kind(), MatchKind::WordPrefix);
+//! ```
 
 #![forbid(unsafe_code)]
 
@@ -29,10 +44,11 @@ mod candidate;
 mod folding;
 mod pattern;
 mod scoring;
+pub mod usage;
 
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
 pub use folding::folded;
-pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, Pattern, Rank};
+pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, MatchKind, Pattern, Rank};
 
 /// The one Unicode version of atomos's text: that of the decompositions
 /// and combining classes the folding is made of (`unicode-normalization`'s),

@@ -1,0 +1,5 @@
+atomos-search-usage
+used	1798000000	org.gnome.Calculator.desktop
+used	1795408000	de.ts13.atomos.Files.desktop
+latched	1798000000	word-prefix	org.gnome.Calculator.desktop	c
+latched	1798000100	word-prefix	Grosse Tabelle	gross	t
