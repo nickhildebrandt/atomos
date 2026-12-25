@@ -15,7 +15,13 @@
 //!   processor answers ([`cpuid`]);
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
-//! - [`judged`]: the one comparison of the two;
+//! - [`fact`]: what a reading is -- known, not reported, unread, or a
+//!   virtual machine's host's -- so that nothing is judged on less than a
+//!   known fact;
+//! - [`judged`]: the one comparison of the two, with the rules of
+//!   [`fitness`] beyond the dimensions -- the processor's flaws
+//!   ([`vulnerability`]), judged only on a machine of its own
+//!   ([`hypervisor`]);
 //! - [`parts`]: what each part of a machine is -- maker, model, serial,
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
@@ -40,6 +46,9 @@
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod fact;
+pub mod fitness;
+pub mod hypervisor;
 pub mod inventory;
 pub mod judged;
 pub mod level;
@@ -50,3 +59,4 @@ pub mod signatures;
 pub mod smbios;
 pub mod sysfs;
 pub mod transport;
+pub mod vulnerability;
