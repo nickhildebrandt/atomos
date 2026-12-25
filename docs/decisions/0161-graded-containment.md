@@ -1,6 +1,6 @@
 # 0161 -- Graded containment: freeze and fence, never shut down
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-15 by the owner's voice
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-15 by the owner's voice
 (about 21:25 to 22:00), its fine-tuning delegated to the coordinator the
 same night; recorded 2026-12-20 by the reconciliation of that day (R-05);
 not built. A study of the state of the art comes first (roadmap M5.127),
@@ -9,7 +9,16 @@ then the engine (M5.127), the internal decoys (M5.128) and the scan counters
 0097](0097-the-velocity-brake.md) (the velocity brake), [decision
 0083](0083-the-incident-assistant.md) (the incident assistant), Q-436 ·
 **Paragraphs:** §6a, §12 · **Amends:** [0097](0097-the-velocity-brake.md)
-(the containment engine)
+(the containment engine) · **Amended by:**
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(containment stays outside the register)
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): **containment stays outside
+> the admission register.** A fence or a freeze is an automatic,
+> reversible measure, not a decision on a subject's standing, and is never
+> an act of the register; it never restricts an administrator's key, a
+> plane instance or a revocation.
 
 ## Context
 
