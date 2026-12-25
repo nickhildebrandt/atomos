@@ -1760,6 +1760,14 @@ keys:
     source: english
     not: [allowed_ips, route_all]
 
+  - word: uid
+    sense: The id an account has, POSIX's user ID -- the number the files it owns on a pool or a mounted home keep -- which may be written on any account and is needed where the one its name leads to would be another account's.
+    form: singular
+    shape: value
+    source: standard
+    reference: POSIX.1-2017
+    not: [id, user_id, number]
+
   - word: unit
     sense: In a test, a systemd unit asked to be active, by its name (`wiki.service`).
     form: singular

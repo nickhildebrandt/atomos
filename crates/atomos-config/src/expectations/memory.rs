@@ -108,11 +108,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// while something does -- and, where the kernel has it, the kernel's own
 /// values the same.
 fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expectation> {
-    let planned = crate::accounts::planned(&config.users);
     seat.accounts()
         .into_iter()
         .filter_map(|account| {
-            let uid = planned.get(&account.value)?;
+            let uid = crate::accounts::id_of(&config.users, &account.value)?;
             let unit = format!("user-{uid}.slice");
             let slice = format!("{SLICE}/{unit}");
             Some(Expectation {

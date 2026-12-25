@@ -443,18 +443,16 @@ impl Legacy for Kiosk {
     }
 }
 
-/// The id the plan gives `account` (Q-125): the kiosk's, whose slice its
-/// program runs in and is held to what every login together may hold.
+/// The id the plan gives `account`, its entry's alone (Q-125, amended
+/// 2026-12-24): the kiosk's, whose slice its program runs in and is held to
+/// what every login together may hold.
 fn planned_id(config: &Config, account: &str) -> Result<u32, Error> {
-    atomos_config::accounts::planned(&config.users)
-        .get(account)
-        .copied()
-        .ok_or_else(|| Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a kiosk as {account:?}, which no account declares: the check step refuses it"
-            ),
-        })
+    atomos_config::accounts::id_of(&config.users, account).ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a kiosk as {account:?}, which no account declares: the check step refuses it"
+        ),
+    })
 }
 
 /// How a step says what the kiosk shows: `page:` and the address, or
