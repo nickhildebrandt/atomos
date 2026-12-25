@@ -14,6 +14,7 @@
 //!   configured for the machines its place says: the tools for the target,
 //!   the rest for it as their host -- never natively.
 
+use atomos_recipe::key::Environment;
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::Step;
 use atomos_recipe::toolchain::{self, BUILD, Place, TARGET};
@@ -39,10 +40,14 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
         read.plan(recipes, &BASE).as_ref(),
         "a plan is a function"
     );
-    let inputs = (&[0; 32], b"fuzzed".as_slice());
+    let environment = Environment {
+        output: [0; 32],
+        description: [1; 32],
+    };
+    let given = (&environment, &[2; 32]);
     assert_eq!(
-        read.key(recipes, &BASE, inputs),
-        read.key(recipes, &BASE, inputs)
+        read.key(recipes, &BASE, given),
+        read.key(recipes, &BASE, given)
     );
     assert_eq!(plans[0].0, "sysroot", "the sysroot's links first");
     assert_eq!(

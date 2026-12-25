@@ -2468,6 +2468,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-graph",
  "atomos-hardware",
  "atomos-image",
  "atomos-release-index",
@@ -2478,6 +2479,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
 ]
 

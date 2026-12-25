@@ -1585,7 +1585,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-graph",
  "atomos-hardware",
+ "atomos-image",
  "atomos-yaml",
  "hex",
  "jiff",

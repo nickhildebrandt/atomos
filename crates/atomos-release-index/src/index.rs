@@ -14,7 +14,8 @@
 //! Each number is C2SP's decimal (no sign, no leading zero), each moment
 //! seconds since 1970, each digest lower-case hexadecimal: `kept under`
 //! the 32 bytes of the key the recipe's build is kept under
-//! (`atomos_recipe::Recipe::key`), `sha256` its result's. The recipes follow in the order of their names,
+//! (`atomos_recipe::key::Key::digest`), `sha256` its result's output digest
+//! (`atomos_recipe::artefact::Artefact::output`). The recipes follow in the order of their names,
 //! each once, one at least. Read strictly, in the one form [`Index::text`]
 //! writes, so that one index has one text and one SHA-512.
 
@@ -48,9 +49,10 @@ pub struct Entry {
     /// the recipe's own `SOURCE_DATE_EPOCH`.
     pub released: u64,
     /// The key the recipe's build is kept under
-    /// (`atomos_recipe::Recipe::key`).
+    /// (`atomos_recipe::key::Key::digest`).
     pub kept_under: [u8; 32],
-    /// Its result's SHA-256.
+    /// Its result's SHA-256: the output digest of its artefact
+    /// (`atomos_recipe::artefact::Artefact::output`).
     pub sha256: [u8; 32],
 }
 

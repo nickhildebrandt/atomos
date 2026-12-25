@@ -41,32 +41,51 @@
 //! that refuses no unknown option is held before it runs to taking every
 //! switch asked, read from its own text ([`options`]).
 //!
+//! - **its `inputs`** ([`input`]): the other recipes of the line its build
+//!   is built from, each `link` or `run`, with where the release's own
+//!   build asks for it; none where it builds from its release and its
+//!   environment alone.
+//!
 //! What a recipe does not say is the line's ([`Line`]): the processor's
 //! level, which is one value for all of atomos
 //! ([`atomos_hardware::level::BASELINE`], decision 0301), the
 //! build profile ([`profile::PROFILE`]), and where things go in the image
 //! ([`Layout`]). So changing the level is one line of code, and every
-//! recipe's key changes with it ([`Recipe::key`]).
+//! recipe's key changes with it ([`Recipe::keyed`]).
 //!
-//! What a recipe builds with -- its environment -- is no Debian index: it
-//! is the line's toolchain recipe (M24.5) and the recipes it builds
-//! against, whose keys go into its own ([`Inputs::environment`]). And
+//! What a recipe builds with is no Debian index: the line's build
+//! environment and compilers, and the artefacts of the other recipes it
+//! declares as its **inputs** ([`input`]), each `link` or `run`. And
 //! [`plan`] says, before anything runs, every command the build runs and
 //! every variable it sees: what a golden file holds and a reviewer reads.
+//! A recipe's **key** ([`key`]) is made of exactly what its build reads --
+//! its release, its plan, its line, the code that carries the plan out,
+//! its environment, its compilers, and of each input its interface or all
+//! of it ([`artefact`]) -- and the places its build is laid with are worked
+//! out from the same value, so that what is laid is what the key holds.
 //!
 //! ```
-//! use atomos_recipe::line::{self, BASE};
-//! use atomos_recipe::{Inputs, plan::plan};
+//! use std::collections::BTreeMap;
 //!
-//! # fn main() -> Result<(), atomos_recipe::Refused> {
+//! use atomos_recipe::key::{Compilers, Environment, Given};
+//! use atomos_recipe::line::{self, BASE};
+//! use atomos_recipe::plan::plan;
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let environment = Environment { output: [1; 32], description: [2; 32] };
+//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! let given = Given {
+//!     protocol: &[0; 32],
+//!     environment: &environment,
+//!     compilers: &compilers,
+//!     inputs: &BTreeMap::new(),
+//! };
 //! for recipe in line::recipes()? {
 //!     // Every command and variable of its build, before anything runs.
 //!     let planned = plan(&recipe, &BASE);
-//!     // The key its result is kept under: its toolchain's key and the
-//!     // engine's epoch beside what the recipe and the line say.
-//!     let inputs = Inputs { environment: &[0; 32], epoch: b"epoch" };
-//!     let key = recipe.key(&BASE, inputs);
-//!     assert_eq!(key, recipe.key(&BASE, inputs));
+//!     // The key its result is kept under, of what its build reads.
+//!     let keyed = recipe.keyed(&BASE, &given)?;
+//!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
 //!     assert!(!planned.steps.is_empty());
 //! }
 //! # Ok(())
@@ -85,9 +104,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod artefact;
 pub mod checks;
 pub mod compiler;
 pub mod effective;
+pub mod input;
+pub mod key;
 pub mod line;
 pub mod options;
 pub mod outputs;
@@ -100,11 +122,12 @@ pub mod toolchain;
 pub mod value;
 pub mod watch;
 
-use atomos_cryptography::digest::Framed;
 use atomos_hardware::level::Level;
 use serde::Deserialize;
 
 use self::compiler::Compiler;
+use self::input::Inputs;
+use self::key::{Given, Keyed, Unkeyed};
 use self::outputs::{Kind, Outputs};
 use self::profile::{BuildProfile, Changes, Language};
 use self::source::Source;
@@ -140,6 +163,8 @@ pub struct Recipe {
     pub compiler: Compiler,
     /// What it changes of the line's build profile.
     pub profile: Changes,
+    /// The other recipes of the line it is built from.
+    pub inputs: Inputs,
     /// How the release's own tests run.
     pub check: Check,
     /// What it installs.
@@ -171,6 +196,8 @@ struct RawRecipe {
     compiler: Compiler,
     #[serde(default)]
     profile: Changes,
+    #[serde(default)]
+    inputs: Inputs,
     check: Check,
     outputs: Outputs,
 }
@@ -215,6 +242,9 @@ pub enum Contradiction {
     /// No output at all.
     #[error("a recipe makes something: its runtime and its development outputs are both empty")]
     NothingMade,
+    /// An input that is the recipe itself.
+    #[error("{0} is its own input: a recipe is built from what was built before it")]
+    OwnInput(String),
 }
 
 impl TryFrom<RawRecipe> for Recipe {
@@ -263,6 +293,9 @@ impl TryFrom<RawRecipe> for Recipe {
         if raw.outputs.all().next().is_none() {
             return Err(Contradiction::NothingMade);
         }
+        if raw.inputs.of(raw.name.as_str()).is_some() {
+            return Err(Contradiction::OwnInput(raw.name.to_string()));
+        }
         Ok(Self {
             name: raw.name,
             version: raw.version,
@@ -274,6 +307,7 @@ impl TryFrom<RawRecipe> for Recipe {
             build: raw.build,
             compiler: raw.compiler,
             profile: raw.profile,
+            inputs: raw.inputs,
             check: raw.check,
             outputs: raw.outputs,
         })
@@ -323,6 +357,14 @@ pub enum Refused {
     /// The toolchain names what the line's recipes cannot build.
     #[error("toolchain: the toolchain is refused")]
     Toolchain(#[source] toolchain::Unplanned),
+    /// An input that is no recipe of the line: the edge from the recipe
+    /// to it, as the one dependency model's engine refuses it.
+    #[error("an input is no recipe of the line")]
+    Unlined(#[source] atomos_graph::Error<String>),
+    /// The line's inputs make a cycle: a recipe built, through its inputs,
+    /// from itself -- each cycle by its way round, edge by edge.
+    #[error("the line's inputs cannot be built each after its own: {}", .0.join("; "))]
+    Cyclic(Vec<String>),
 }
 
 /// The recipe `text`, from the file named `name`.
@@ -408,18 +450,6 @@ pub struct Line {
     pub layout: Layout,
 }
 
-/// What a recipe's key is made of besides the recipe and its line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Inputs<'a> {
-    /// The key of its environment: the toolchain recipe's and those of the
-    /// recipes it builds against, folded by the action graph that builds
-    /// them first.
-    pub environment: &'a [u8; 32],
-    /// The epoch of the engine's code that runs a recipe (decision 0056:
-    /// "the engine's code that ran it").
-    pub epoch: &'a [u8],
-}
-
 impl Recipe {
     /// The language whose half of the profile it builds with.
     #[must_use]
@@ -427,37 +457,17 @@ impl Recipe {
         self.build.language()
     }
 
-    /// The key its result is kept under: everything that makes its bytes
-    /// -- the source, every crate's and every release's beside it pin, the plan's every command and
-    /// variable (its switches, its compiler, the line's baseline, profile and layout, its
-    /// departures and constraints) and every output it declares, each with
-    /// its line, an output's own licence among it -- its environment's key
-    /// and the engine's epoch -- and nothing that does not: not its
-    /// citations or reasons, its watch, the release's licence or how its source was
+    /// The recipe in `line` keyed by what it is given ([`key`]): its key,
+    /// its check's, and the places its build is laid with, each of what
+    /// its build reads and of nothing else -- not its citations or reasons,
+    /// its watch, the release's licence or how its source was
     /// authenticated, so that none of them rebuilds anything.
-    #[must_use]
-    pub fn key(&self, line: &Line, inputs: Inputs<'_>) -> [u8; 32] {
-        self.keyed(line, inputs, &plan::plan(self, line))
-    }
-
-    /// Its key where `planned` builds it: a pass of the toolchain's, whose
-    /// plan is the pass's, never an image's.
-    pub(crate) fn keyed(&self, line: &Line, inputs: Inputs<'_>, planned: &plan::Plan) -> [u8; 32] {
-        let mut framed = Framed::new("atomos recipe");
-        framed.field(self.name.as_str().as_bytes());
-        self.source.pin.keyed(&mut framed);
-        if let Build::Cargo(cargo) = &self.build {
-            for pinned in cargo.crates() {
-                framed.field(pinned.sha256.bytes());
-            }
-        }
-        for beside in self.build.beside() {
-            beside.source.pin.keyed(&mut framed);
-        }
-        framed.field(planned.to_string().as_bytes());
-        framed.field(line.baseline.word().as_bytes());
-        framed.field(line.profile.canonical().as_bytes());
-        framed.field(inputs.environment).field(inputs.epoch);
-        framed.finish()
+    ///
+    /// # Errors
+    ///
+    /// [`Unkeyed`]: an input it declares that is not given, or one given
+    /// that it does not declare.
+    pub fn keyed(&self, line: &Line, given: &Given<'_>) -> Result<Keyed, Unkeyed> {
+        key::keyed(self, line, given)
     }
 }

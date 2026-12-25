@@ -270,7 +270,8 @@ atomos-time-record = { path = "../crates/atomos-time-record" }
 # `read_cmake_cache`, `read_cargo_tree`), the run-checks' log of meson
 # (`read_meson_log`), the options a configure script takes
 # (`judge_configure_options`), and its toolchain, held to its recipes
-# (`read_toolchain`, M24.5).
+# (`read_toolchain`, M24.5); an artefact's interface digest over the one
+# ELF reader (`read_elf`, roadmap M24.81).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).

@@ -74,7 +74,7 @@ entered by the block that adds it.
 | [0053](../decisions/0053-hex.md) | - | in force | owed: DEP |
 | [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
 | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | - | in force | REQ-PERM-41, REQ-SIGN-2, REQ-SIGN-28, REQ-SIGN-31; owed: BUILD, DEP |
-| [0056](../decisions/0056-the-build-sandbox-a-central-facility.md) | amended 2026-12-13 | in force | REQ-RESOURCE-5, REQ-SIGN-33, REQ-SIGN-35, REQ-SIGN-36; owed: BUILD, CONTAINER |
+| [0056](../decisions/0056-the-build-sandbox-a-central-facility.md) | amended 2026-12-13 | in force | REQ-RESOURCE-5, REQ-SIGN-33, REQ-SIGN-35, REQ-SIGN-36, REQ-BUILD-702, REQ-BUILD-703, REQ-BUILD-704, REQ-BUILD-705, REQ-BUILD-706; owed: BUILD, CONTAINER |
 | [0057](../decisions/0057-the-administrators-trust-model.md) | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-LOGIN-115, REQ-LOGIN-116, REQ-PERM-127, REQ-PERM-135, REQ-PERM-136, REQ-PERM-139, REQ-PERM-144, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-124, REQ-VAULT-168, REQ-VAULT-170, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-183, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-272; owed: IDENTITY |
 | [0058](../decisions/0058-the-backup-role.md) | amended 2026-12-20 | in force in part; superseded in part by Q-454, [0097](../decisions/0097-the-velocity-brake.md) | owed: BACKUP, STORAGE |
 | [0059](../decisions/0059-the-test-strategy.md) | amended by [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | in force in part; superseded in part by [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md), Q-586 | REQ-CI-8, REQ-CI-9, REQ-CI-10, REQ-CI-26, REQ-CI-330, REQ-CI-331, REQ-CI-332, REQ-CI-333, REQ-CI-334, REQ-CI-336, REQ-CI-337, REQ-CI-338, REQ-CI-339, REQ-CI-340, REQ-CI-415, REQ-CI-419, REQ-CI-429, REQ-CI-430, REQ-CI-431, REQ-CI-439, REQ-CI-440, REQ-CI-453, REQ-CI-484, REQ-CI-485, REQ-CI-499, REQ-CI-500, REQ-CI-587, REQ-CI-588, REQ-RESOURCE-17; owed: TEST |
@@ -2292,6 +2292,7 @@ entered by the block that adds it.
 | M23.21 | - | in force | owed: STORAGE |
 | M23.22 | amended 2026-12-20 | in force | owed: DOCS, STORAGE |
 | M23.23 | - | in force | none: measurements that set the sidecar's limits and inform the owner's choices |
+| M24.81 | - | in force | REQ-BUILD-702, REQ-BUILD-703, REQ-BUILD-704, REQ-BUILD-705, REQ-BUILD-706, REQ-IMAGE-324 |
 
 ## Paragraphs of CONTRIBUTING
 
