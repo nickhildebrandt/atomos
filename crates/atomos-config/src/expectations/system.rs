@@ -23,7 +23,148 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(sleep(config));
     out.push(root_cannot_be_logged_into());
     out.push(no_policy_against_starting_services());
+    out.extend(caches_made_in_the_build());
     out
+}
+
+/// Every unit of systemd's that runs only where `/etc` or `/var` needs an
+/// update (`ConditionNeedsUpdate=`), and why its work is in the image once
+/// the build has laid the stamps that say neither does (roadmap M15.102,
+/// the last of the build's phase that makes the image's caches):
+/// the build refuses an image with any other, and every image claims that
+/// none of these ran at its start.
+pub const UPDATED_IN_THE_BUILD: [(&str, &str); 5] = [
+    (
+        "ldconfig.service",
+        "the image's ldconfig makes the linker's cache last in the build, once the package \
+         tooling is out (CONTRIBUTING §15.18)",
+    ),
+    (
+        "systemd-journal-catalog-update.service",
+        "the build makes the journal's catalogue from the image's catalogue files, after the \
+         image's cache builders",
+    ),
+    (
+        "systemd-update-done.service",
+        "its two stamps are laid in the build",
+    ),
+    (
+        "systemd-hwdb-update.service",
+        "udev's package compiles the hardware database into /usr/lib/udev/hwdb.bin as it is \
+         installed, and the unit's other conditions -- a database or its files in /etc -- are \
+         false in the image: the build refuses an image with this unit and without that file, \
+         or with either in /etc",
+    ),
+    (
+        "systemd-sysusers.service",
+        "every package's maintainer script makes the accounts its sysusers.d file names as it is \
+         installed: the build refuses an image without an account a sysusers.d file of it names, \
+         and the claim system:caches/accounts_made holds it on the running machine",
+    ),
+];
+
+/// What the build makes from the finished tree rather than leaving to a
+/// start (roadmap M15.102), claimed of every image: none of the units that
+/// would remake it ran, the loader finds the C library through the linker's
+/// cache, `journalctl` reads the journal's catalogue, and no account a
+/// sysusers file names is left for `systemd-sysusers` to make.
+fn caches_made_in_the_build() -> Vec<Expectation> {
+    let units: Vec<&str> = UPDATED_IN_THE_BUILD.iter().map(|(unit, _)| *unit).collect();
+    // A unit the image does not have, or masks, runs at no start: the
+    // build lets an image leave out or mask any of the five, and asks the
+    // rest whether its condition was weighed and found false.
+    let not_run = format!(
+        "for unit in {}; do case \"$(systemctl show -P LoadState \"$unit\")\" in not-found|masked) \
+         continue;; esac; test \"$(systemctl show -P ConditionResult \"$unit\")\" = no && test \
+         \"$(systemctl show -P ConditionTimestampMonotonic \"$unit\")\" -gt 0 || exit 1; done",
+        units.join(" ")
+    );
+    // A unit that asks for an update, the core dump's message in systemd's
+    // catalogue and the account of a breaker's own.
+    let core = "fc2e22bc6ee647b6b90729ab34a250b1";
+    vec![
+        Expectation {
+            // The stamp of /etc taken away, and the linker's cache made again
+            // as a start without it would; both put back, and the unit
+            // started again with its condition false.
+            breaker: Breaker::Commands {
+                breaks: "cp -p /etc/.updated /run/atomos-broken-updated && cp -p \
+                         /etc/ld.so.cache /run/atomos-broken-ld.so.cache && rm /etc/.updated && \
+                         systemctl restart ldconfig.service"
+                    .to_owned(),
+                mends: "cp -p /run/atomos-broken-ld.so.cache /etc/ld.so.cache && cp -p \
+                        /run/atomos-broken-updated /etc/.updated && rm \
+                        /run/atomos-broken-updated /run/atomos-broken-ld.so.cache && systemctl \
+                        restart ldconfig.service"
+                    .to_owned(),
+            },
+            id: "system:caches/not_remade_at_start".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("(always)"),
+            check: Check::CommandSucceeds {
+                argv: argv(&["sh", "-c", &not_run]),
+            },
+        },
+        Expectation {
+            // An empty cache in its place: the loader searches its
+            // directories instead.
+            breaker: Breaker::Commands {
+                breaks: "cp -p /etc/ld.so.cache /run/atomos-broken-ld.so.cache && : > \
+                         /etc/ld.so.cache"
+                    .to_owned(),
+                mends: "cp -p /run/atomos-broken-ld.so.cache /etc/ld.so.cache && rm \
+                        /run/atomos-broken-ld.so.cache"
+                    .to_owned(),
+            },
+            id: "system:caches/linker".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("(always)"),
+            check: Check::CommandSucceeds {
+                argv: argv(&[
+                    "sh",
+                    "-c",
+                    "LD_DEBUG=libs /usr/bin/true 2>&1 | grep -A1 'search cache=/etc/ld.so.cache' \
+                     | grep -q 'trying file=.*/libc.so.6$'",
+                ]),
+            },
+        },
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: "mv /var/lib/systemd/catalog/database /run/atomos-broken-catalogue"
+                    .to_owned(),
+                mends: "mv /run/atomos-broken-catalogue /var/lib/systemd/catalog/database"
+                    .to_owned(),
+            },
+            id: "system:caches/catalogue".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("(always)"),
+            // `journalctl` itself, which the test daemon runs and reads
+            // whole (`reading`): it lists the entry by its identifier and
+            // subject, and nothing where the database is not there.
+            check: Check::CommandOutputContains {
+                argv: argv(&["journalctl", "--list-catalog", core]),
+                needle: core.to_owned(),
+            },
+        },
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: "mkdir -p /etc/sysusers.d && printf 'u atomos-broken-account - \"A \
+                         breaker\"\\n' > /etc/sysusers.d/atomos-broken.conf"
+                    .to_owned(),
+                mends: "rm /etc/sysusers.d/atomos-broken.conf".to_owned(),
+            },
+            id: "system:caches/accounts_made".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("(always)"),
+            // What it would make it says as "Creating ...", and then which
+            // files it "Would write" (systemd 257, read on Debian 13): with
+            // nothing to make, it writes none.
+            check: Check::CommandOutputExcludes {
+                argv: argv(&["sh", "-c", "systemd-sysusers --dry-run 2>&1"]),
+                needle: "Would write".to_owned(),
+            },
+        },
+    ]
 }
 
 /// No `policy-rc.d` on any image: `invoke-rc.d` and `deb-systemd-invoke` ask

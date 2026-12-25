@@ -97,7 +97,7 @@ pub use ssh::{
     SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KEX, SSH_KNOWN_HOSTS, SSH_MACS, SSH_POLICY,
     SSH_REVOKED_HOSTS, SshDirective, authorised_keys,
 };
-pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
+pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD};
 
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

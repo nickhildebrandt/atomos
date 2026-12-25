@@ -422,7 +422,8 @@ fn takes_updates(source: &Path) -> bool {
 /// ([`its_raw_disk`]), which a test of it starts from beneath an overlay of
 /// its own ([`started_from`]) -- never read into memory, a disk of
 /// gibibytes. Says, for the record, how long the build took to build the
-/// image's caches (measurement 0082).
+/// image's caches (measurement 0082), a stage that follows the package
+/// tooling's going.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -443,6 +444,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     {
         println!("{}", stage.trim());
     }
+    the_caches_follow_the_tooling(&said);
 
     // The UKI, which a build writes of every target.
     let bytes = std::fs::read(output(at, "efi")).expect("the image is where it was asked to be");
@@ -1130,6 +1132,23 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
 /// UKI on its own.
 pub(crate) const SIGNED_CONFIGURATION: &str = "data/machines/signed/signed.atomos.yaml";
 
+/// Holds that the build `said` it removed the package tooling and then
+/// built the image's caches, in that order: the tooling's going sets off
+/// ldconfig's trigger, whose work is that stage's (roadmap M15.102). A
+/// build that says either stage nowhere fails, naming it, rather than
+/// passing on an order it never showed.
+fn the_caches_follow_the_tooling(said: &str) {
+    let place = |stage: &str| {
+        said.lines()
+            .position(|line| line.contains(stage))
+            .unwrap_or_else(|| panic!("the build never said {stage:?}:\n{said}"))
+    };
+    assert!(
+        place("Remove package tooling") < place("Build the image's caches"),
+        "the image's caches built before the package tooling went:\n{said}"
+    );
+}
+
 /// Says how large what the build made is, each file the build wrote beside
 /// its image and how many packages its record lists: how large a kiosk's
 /// image is against a desktop's, said by the tests that boot each.
@@ -1157,4 +1176,33 @@ pub(crate) fn say_what_was_built(at: &Path) {
     .expect("the record is JSON");
     let packages = record["packages"].as_array().map_or(0, Vec::len);
     println!("built with {packages} packages installed");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::the_caches_follow_the_tooling;
+
+    /// Verifies: REQ-BUILD-711. Technique: scenario. Oracle: specification.
+    #[test]
+    fn the_caches_after_the_tooling_hold() {
+        the_caches_follow_the_tooling(
+            "[46/54] Remove package tooling\n[48/54] Build the image's caches\n",
+        );
+    }
+
+    /// Verifies: REQ-BUILD-711. Technique: error guessing. Oracle: specification.
+    #[test]
+    #[should_panic(expected = "the image's caches built before the package tooling went")]
+    fn the_caches_before_the_tooling_fail() {
+        the_caches_follow_the_tooling(
+            "[46/54] Build the image's caches\n[48/54] Remove package tooling\n",
+        );
+    }
+
+    /// Verifies: REQ-BUILD-711. Technique: error guessing. Oracle: specification.
+    #[test]
+    #[should_panic(expected = "the build never said \"Remove package tooling\"")]
+    fn a_build_that_never_says_the_tooling_s_stage_fails_naming_it() {
+        the_caches_follow_the_tooling("[48/54] Build the image's caches\n");
+    }
 }

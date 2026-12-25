@@ -202,6 +202,114 @@ fn negative_claims_are_derived_too() {
     }
 }
 
+/// systemd's message identifier of a process that dumped core, which its
+/// own catalogue explains.
+const CORE_DUMPED: &str = "fc2e22bc6ee647b6b90729ab34a250b1";
+
+/// Verifies: REQ-BUILD-715. Technique: partition. Oracle: specification.
+#[test]
+fn every_image_claims_its_caches_were_made_in_the_build_and_none_remade_at_its_start() {
+    // Roadmap M15.102: the units the build's stamps keep from running, each
+    // asked by name whether its condition was weighed and found false; the
+    // loader, journalctl and systemd-sysusers asked what they find. Each
+    // with a breaker that undoes what it holds.
+    let expectations = claims("");
+    let by_id = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id}: not claimed"))
+    };
+    let script = |id: &str| match &by_id(id).check {
+        Check::CommandSucceeds { argv } => {
+            assert_eq!(argv[..2], ["sh", "-c"], "{id}");
+            argv[2].clone()
+        }
+        other => panic!("{id}: {other:?}"),
+    };
+    let not_run = script("system:caches/not_remade_at_start");
+    for (unit, _) in atomos_config::expectations::UPDATED_IN_THE_BUILD {
+        assert!(not_run.contains(&format!(" {unit}")), "{unit}: {not_run}");
+    }
+    // Run against a systemd that answers as one does: a unit the image does
+    // not have or masks says its condition is "no" and never weighed. Such a
+    // unit is passed over; any other must have been weighed and found false.
+    let holds = |answers: &str| {
+        let stand_in = format!(
+            "systemctl() {{ case \"$3:$4\" in {answers} LoadState:*) echo loaded;; \
+             ConditionResult:*) echo no;; ConditionTimestampMonotonic:*) echo 5;; esac; }}; \
+             {not_run}"
+        );
+        atomos_testkit::run::command("sh")
+            .args(["-c", &stand_in])
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    let unknown = "LoadState:systemd-hwdb-update.service) echo not-found;; \
+                   ConditionTimestampMonotonic:systemd-hwdb-update.service) echo 0;;";
+    let masked = "LoadState:ldconfig.service) echo masked;; \
+                  ConditionTimestampMonotonic:ldconfig.service) echo 0;;";
+    assert!(holds(""));
+    assert!(holds(unknown));
+    assert!(holds(masked));
+    assert!(holds(&format!("{unknown} {masked}")));
+    // A unit the image has whose condition was never weighed, or held.
+    assert!(!holds(
+        "ConditionTimestampMonotonic:systemd-sysusers.service) echo 0;;"
+    ));
+    assert!(!holds(
+        "ConditionResult:systemd-update-done.service) echo yes;;"
+    ));
+    assert!(script("system:caches/linker").contains("search cache=/etc/ld.so.cache"));
+    assert_eq!(
+        by_id("system:caches/catalogue").check,
+        Check::CommandOutputContains {
+            argv: ["journalctl", "--list-catalog", CORE_DUMPED]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: CORE_DUMPED.to_owned(),
+        }
+    );
+    assert_eq!(
+        by_id("system:caches/accounts_made").check,
+        Check::CommandOutputExcludes {
+            argv: ["sh", "-c", "systemd-sysusers --dry-run 2>&1"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "Would write".to_owned(),
+        }
+    );
+    for (id, level, broken) in [
+        (
+            "system:caches/not_remade_at_start",
+            Level::Three,
+            "rm /etc/.updated",
+        ),
+        ("system:caches/linker", Level::Three, ": > /etc/ld.so.cache"),
+        (
+            "system:caches/catalogue",
+            Level::Three,
+            "/var/lib/systemd/catalog/database",
+        ),
+        (
+            "system:caches/accounts_made",
+            Level::Two,
+            "/etc/sysusers.d/",
+        ),
+    ] {
+        let claim = by_id(id);
+        assert_eq!(claim.level, level, "{id}");
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{id}: {:?}", claim.breaker);
+        };
+        assert!(
+            breaks.contains(broken) && !mends.is_empty(),
+            "{id}: {breaks}"
+        );
+    }
+}
+
 #[test]
 fn derivation_is_deterministic() {
     // §13: the same configuration yields a byte-identical expectation set. Two

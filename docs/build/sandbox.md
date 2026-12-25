@@ -538,9 +538,10 @@ fonts at its start.
 
 §15.18 grants the build's end the image's own seven builders, and no other
 program ([`Cache`](../../crates/atomos-modulekit/src/sandbox.rs), its
-door `caches`). They run once, after every step and after atomos's own
-files are laid, in this sandbox, each only where the image holds its
-program and what it builds from:
+door `caches`). They run once, after every step, after atomos's own files
+are laid and once the package tooling is out, first in the stage that
+makes [the image's caches](image-caches.md), in this sandbox, each only
+where the image holds its program and what it builds from:
 
 | Builder | Command | Writes |
 | --- | --- | --- |

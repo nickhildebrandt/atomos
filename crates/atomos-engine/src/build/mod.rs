@@ -29,7 +29,7 @@ use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{self, Rootfs};
-use atomos_modulekit::sandbox::{self, LIBRARIES_AUXILIARY, Sandbox};
+use atomos_modulekit::sandbox::Sandbox;
 use atomos_modulekit::sources::Sources;
 
 use crate::manifest::{self, Manifest};
@@ -199,16 +199,6 @@ pub enum Error {
     #[error("the build sandbox, which a step that installs packages needs")]
     Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
 
-    /// The image's cache builders could not run over the finished tree, or
-    /// changed what none of them declares (CONTRIBUTING §15.18).
-    #[error("the image's caches, built last over the finished tree")]
-    Caches(#[source] atomos_modulekit::sandbox::Refusal),
-
-    /// What the cache builders left could not be made what the image
-    /// keeps of it: ldconfig's auxiliary cache taken out.
-    #[error("ldconfig's auxiliary cache could not be taken out of the image")]
-    CachesLaid(#[source] Box<rootfs::Error>),
-
     /// The archive's indexes could not be read, and a step installs
     /// packages, which come only from what a verified index names.
     #[error(
@@ -265,6 +255,11 @@ pub enum Error {
     /// The package tooling could not be taken out (Q-402).
     #[error(transparent)]
     Tooling(#[from] tooling::Refusal),
+
+    /// The image's caches could not be made over the finished tree
+    /// (CONTRIBUTING §15.18, roadmap M15.102).
+    #[error(transparent)]
+    Caches(#[from] crate::image_caches::Error),
 
     /// The UKI could not be written.
     #[error(transparent)]
@@ -631,41 +626,6 @@ fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     delivery.signer.sign(bytes).map_err(Error::from)
 }
 
-/// The image's caches, built last over the finished tree (§15.18): every
-/// file the steps and atomos's own laid is in it, and nothing after this
-/// changes what a cache records.
-fn caches_built(
-    sandbox: &dyn Sandbox,
-    assembled: &mut Assembled,
-    at: &At,
-    watching: &dyn progress::Progress,
-) -> Result<(), Error> {
-    let epoch = assembled.upstream.epoch();
-    let rootfs = &mut assembled.rootfs;
-    let caches = || {
-        let ran = sandbox.caches(rootfs, epoch).map_err(Error::Caches)?;
-        without_auxiliary(rootfs, &ran)
-    };
-    // A plan that installs nothing ran no trigger of a package's: its
-    // image's caches are those its base came with.
-    at.caches
-        .map_or(Ok(()), |stage| progress::stage(watching, stage, caches))
-}
-
-/// `rootfs` without ldconfig's auxiliary cache where ldconfig `ran`: it
-/// records the sandbox's inode numbers, and only ldconfig reads it --
-/// taken out, as the package module empties /var/cache/ldconfig after an
-/// install.
-fn without_auxiliary(rootfs: &mut Rootfs, ran: &[sandbox::Cache]) -> Result<(), Error> {
-    if ran.contains(&sandbox::Cache::Libraries) && rootfs.exists(LIBRARIES_AUXILIARY) {
-        rootfs
-            .remove(LIBRARIES_AUXILIARY)
-            .map_err(Box::new)
-            .map_err(Error::CachesLaid)?;
-    }
-    Ok(())
-}
-
 fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
@@ -691,10 +651,12 @@ fn held(
 
     fit_out((config, registry), &mut assembled.rootfs, delivery, at)?;
 
-    caches_built(sandbox, &mut assembled, at, watching)?;
-
-    // The last moment at which "this is what will ship" is a true statement:
-    // every step has run, the vault is in, and nothing has been packed yet.
+    // The last moment at which every rule of the audit can be asked: every
+    // step has run, the vault is in, and dpkg's database, which a rule reads,
+    // is still there. What follows only takes the package tooling out and
+    // makes the caches of what is left, each builder held to the paths it
+    // declares, and what that lays asked the rules a path answers by itself
+    // (roadmap M15.102, CONTRIBUTING §15.18).
     progress::stage(watching, at.audit, || {
         audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
     })?;
@@ -708,6 +670,10 @@ fn held(
     // tooling goes, and the list of what the image carries is written in its
     // place (Q-402).
     let tooling = without_tooling(&mut assembled, &packages, watching, at)?;
+    // Every file is in, and the tooling out: the caches the image's
+    // programs read are made from what is left.
+    let epoch = assembled.upstream.epoch();
+    caches_built(sandbox, (&mut assembled.rootfs, epoch), at.caches, watching)?;
     let makeshifts = makeshifts(config, &mut assembled)?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
@@ -1186,6 +1152,37 @@ fn without_tooling(
         removed: taken.packages,
         kept: taken.kept,
     })
+}
+
+/// The image's caches made over the finished tree, once the package
+/// tooling is out ([`crate::image_caches`]): the image's own cache builders
+/// in `sandbox`, the journal's catalogue, the stamps. The record does not
+/// name them among what atomos laid: they are made from the image's own
+/// packages, so two images of one project hold two of each, where that list
+/// holds one build of every thing (decision 0318). A plan that installs
+/// nothing has no package's cache, and no unit the stamps would stop: no
+/// phase.
+fn caches_built(
+    sandbox: &dyn Sandbox,
+    (rootfs, epoch): (&mut Rootfs, Option<u64>),
+    stage: Option<usize>,
+    watching: &dyn Progress,
+) -> Result<(), Error> {
+    let Some(stage) = stage else {
+        return Ok(());
+    };
+    let made = progress::stage(watching, stage, || {
+        crate::image_caches::built(rootfs, sandbox, epoch).map_err(Error::from)
+    })?;
+    let ran: Vec<&str> = made.ran.iter().map(|cache| cache.program()).collect();
+    tracing::info!(
+        "built the image's caches: ran {} of the image's cache builders{}{}; wrote {}",
+        ran.len(),
+        if ran.is_empty() { "" } else { ": " },
+        ran.join(", "),
+        made.written.join(", ")
+    );
+    Ok(())
 }
 
 /// The declared accounts that do not have the id their names and the others'
@@ -1735,27 +1732,30 @@ fn rescue_shell(
 
 #[cfg(test)]
 mod tests {
-    /// Verifies: ldconfig's auxiliary cache, which records the sandbox's
-    /// inode numbers, is taken out where ldconfig ran and kept where it did
-    /// not (§15.18: two builds of one state make the same bytes).
-    /// Technique: equivalence partitioning, ldconfig among those that ran
-    /// or not. Oracle: the path's presence after.
+    /// Verifies: REQ-BUILD-711. Technique: partition, a plan that installs
+    /// or not. Oracle: specification (the stage is one of a plan that
+    /// installs).
     #[test]
-    fn the_linker_s_auxiliary_cache_goes_where_ldconfig_ran() {
-        use atomos_modulekit::sandbox::{Cache, LIBRARIES_AUXILIARY};
+    fn the_image_s_caches_are_built_only_in_their_stage() {
+        use atomos_modulekit::rootfs::Rootfs;
+        use atomos_modulekit::sandbox::Refusing;
 
-        let mut ran = atomos_modulekit::rootfs::Rootfs::new();
-        ran.write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
-            .expect("written");
-        super::without_auxiliary(&mut ran, &[Cache::Fonts, Cache::Libraries]).expect("taken out");
-        assert!(!ran.exists(LIBRARIES_AUXILIARY));
-        super::without_auxiliary(&mut ran, &[Cache::Libraries]).expect("nothing to take out");
-
-        let mut kept = atomos_modulekit::rootfs::Rootfs::new();
-        kept.write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
-            .expect("written");
-        super::without_auxiliary(&mut kept, &[Cache::Fonts]).expect("left as it is");
-        assert!(kept.exists(LIBRARIES_AUXILIARY));
+        // A plan that installs nothing has no stage: nothing is laid.
+        let mut none = Rootfs::new();
+        super::caches_built(&Refusing, (&mut none, None), None, &crate::progress::Silent)
+            .expect("no stage");
+        assert!(none.is_empty());
+        // In its stage, over a tree that holds none of the seven builders,
+        // the stamps are laid and no sandbox is asked.
+        let mut tree = Rootfs::new();
+        super::caches_built(
+            &Refusing,
+            (&mut tree, None),
+            Some(0),
+            &crate::progress::Silent,
+        )
+        .expect("built");
+        assert!(tree.exists("/etc/.updated") && tree.exists("/var/.updated"));
     }
 
     #[test]

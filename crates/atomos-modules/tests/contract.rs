@@ -882,6 +882,11 @@ const NO_MODULE_S: &[(&str, &str)] = &[
         "every image's: the policy the package step holds dpkg's scripts to and takes away \
          again (M15.30), which no configuration names",
     ),
+    (
+        "system:caches/",
+        "every image's: the caches the build makes from the finished tree rather than at a \
+         start (M15.102), which no configuration names",
+    ),
 ];
 
 /// The beginnings the rows name, and those of the claims no module makes.
