@@ -14,6 +14,8 @@ REQ-FIREWALL-6) · [measurement
 0222](../measurements/0222-the-proof-s-run-time.md) · [the
 manual](../modules/firewall.md#the-proof-before-the-version)
 
+**Amended 2026-12-25 (synproxyack, roadmap M4.205, measurement 0354 section 5):** the window a TCP segment announces, `tcp window`, is modelled rather than refused: a dimension of its own, its domain 0 to 65,535, cut at its literals as the ports are, read only above the reassembly as any transport header. The ruleset keeps the SYN proxy's own answer, a SYN-ACK of window 0, from the tracker by it in `early_output`; the output hook is beside an arriving packet's way, so the dimension parts the classes the input and forward chains judge and changes no fate there. The model is held to the kernel's own matching by the oracle `the_kernel_decides_every_packet_where_the_evaluation_says` (`atomos-modules`, `tests/rule_evaluation.rs`: a bare ACK of window 0 beside the others, through `tcp window 0`), the reader's fields test (`atomos-ruleset`, `tests/fields.rs`) and the exhaustive model check (`tests/evaluation.rs`, whose packets announce two windows).
+
 **Amended 2026-12-24 (fold foldp, roadmap M5.1, decision 0148):** an interfaces' pattern whose one `*` ends it after a prefix -- `veth*`, a cluster member's pods' interfaces, which flannel names at random -- is modelled rather than refused: each such pattern is an atom of the interface dimensions of its own, every interface no name of the ruleset or the plan is whose name begins with its prefix and with no longer prefix of a pattern there, so the atoms still part every name; a pattern stands for its atom, those of the longer patterns within it and every name it begins (`space::Space::matching`), and a packet of its atom is said as an interface the plan does not name, its name beginning so. A `*` anywhere else, a bare `*` and `\` are still refused at their line.
 The model is held to the kernel's own matching by an oracle
 (`atomos-modules`, `tests/rule_evaluation.rs`,
@@ -79,15 +81,15 @@ file is what its writer says it is: declarations of the table that
 includes it (`handshakes.nft`, read as nftables would) or elements of
 named sets filled at run time (the feeds' floor), and nothing else.
 
-**Atoms from both sides.** Twenty dimensions -- the interfaces in and out,
-the family, the protocol, the addresses of either family, the ports, the
-ICMP type, the TCP flags, the connection's state and direction, the mark,
-what the destination is to the machine (`fib daddr`'s answer), whether a
-route leads back, whether the source is the machine's own, whether the
-packet is a fragment -- are each cut at every literal of the ruleset and at
-every boundary of the intent. A class is a cube, a set of atoms per
-dimension; a rule splits the cube it meets into disjoint cubes where its
-tests hold and where they do not.
+**Atoms from both sides.** Twenty-one dimensions -- the interfaces in and
+out, the family, the protocol, the addresses of either family, the ports,
+the ICMP type, the TCP flags and window, the connection's state and
+direction, the mark, what the destination is to the machine (`fib daddr`'s
+answer), whether a route leads back, whether the source is the machine's
+own, whether the packet is a fragment -- are each cut at every literal of
+the ruleset and at every boundary of the intent. A class is a cube, a set
+of atoms per dimension; a rule splits the cube it meets into disjoint cubes
+where its tests hold and where they do not.
 
 **First-match semantics, as the kernel runs a packet.** The prerouting
 chains in the order of their priorities (the connection tracker at -200,

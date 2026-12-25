@@ -28,6 +28,22 @@
 #   connect <target> <port> <times>      a client connecting, 0.3 s apart
 #   options <target> <port>              one connection; the options it agreed
 #   connect-from <source> <target> <port> one connection from that address
+#   again <target> <port> <sport>         a connection from <sport>, greeted and
+#                                        closed by the server first -- so that
+#                                        the client keeps no TIME_WAIT --, and
+#                                        another from <sport> once the first is
+#                                        closed: `again: first <answer>, second
+#                                        <answer>`, each `greeted`, `connected,
+#                                        not greeted` (the handshake answered,
+#                                        nothing read after it), or `not
+#                                        connected: <error>`
+#   counters                             the SYN proxy's counters here, summed
+#                                        over the processors:
+#                                        `synproxy: cookie_invalid <n>
+#                                        cookie_valid <n> cookie_retrans <n>`
+#   observed <nft>                       the flood's record, each set's ports:
+#                                        `observed <set>: <port> ...` for
+#                                        `untracked`, `tracked` and `handed`
 #   hold <target> <port> <seconds> <told> a connection made and kept idle; `held`
 #                                        written to <told> once it is greeted
 #   udp <source> <sport> <target> <port> one datagram, from whatever source
@@ -38,6 +54,7 @@
 #                                        `listening` written to <told> once bound
 #   long <target> <port>                 a datagram of 3000 bytes
 #   flags <target> <port> <flags>        one segment with those flags
+import errno
 import json
 import random
 import select
@@ -400,6 +417,48 @@ elif what == "connect-from":
             print("from %s: %s" % (source, "connected" if c.recv(5) == b"hello" else "silent"))
     except OSError:
         print("from %s: refused" % source)
+elif what == "again":
+    target, port, sport = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+
+    def greeted():
+        connection = socket.socket()
+        connection.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # A close that returns once the server acknowledged it: the client's
+        # end of the first connection is gone, not in LAST_ACK, before the
+        # second is made from its port.
+        connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 3))
+        connection.settimeout(3)
+        try:
+            connection.bind(("0.0.0.0", sport))
+            connection.connect((target, port))
+        except OSError as why:
+            connection.close()
+            return "not connected: %s" % (errno.errorcode.get(why.errno) or type(why).__name__)
+        try:
+            said = connection.recv(5) == b"hello"
+            # The server's end, which it closes first.
+            connection.recv(5)
+            return "greeted" if said else "connected, not greeted"
+        except OSError:
+            return "connected, not greeted"
+        finally:
+            connection.close()
+
+    first = greeted()
+    print("again: first %s, second %s" % (first, greeted()))
+elif what == "counters":
+    with open("/proc/net/stat/synproxy") as stat:
+        names, *processors = [line.split() for line in stat]
+    summed = {name: sum(int(row[i], 16) for row in processors) for i, name in enumerate(names)}
+    print("synproxy: " + " ".join("%s %d" % (name, summed[name])
+                                  for name in ("cookie_invalid", "cookie_valid", "cookie_retrans")))
+elif what == "observed":
+    listed = subprocess.run([sys.argv[2], "-j", "list", "table", "ip", "observed"],
+                            check=True, stdout=subprocess.PIPE, text=True).stdout
+    sets = {item["set"]["name"]: sorted(item["set"].get("elem", []))
+            for item in json.loads(listed)["nftables"] if "set" in item}
+    for name in ("untracked", "tracked", "handed"):
+        print("observed %s: %s" % (name, " ".join(str(port) for port in sets[name])))
 elif what == "udp":
     source, sport, target, port = sys.argv[2], int(sys.argv[3]), sys.argv[4], int(sys.argv[5])
     raw().sendto(udp(a(source), a(target), sport, port, b"question"), (target, 0))
