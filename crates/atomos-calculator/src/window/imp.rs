@@ -83,6 +83,10 @@ pub struct Window {
     /// Whether the selected tab has something to redo.
     #[property(get, set)]
     pub(super) can_redo: Cell<bool>,
+    /// Whether the selected tab's display shows a result that offers
+    /// another form.
+    #[property(get, set)]
+    pub(super) can_switch_form: Cell<bool>,
     /// The bindings of the selected tab to the window's parts, undone when
     /// another is selected.
     pub(super) bound: RefCell<Vec<glib::Binding>>,
