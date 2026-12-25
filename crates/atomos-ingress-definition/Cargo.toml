@@ -21,13 +21,14 @@ atomos-network-plan = { workspace = true }
 # Where the loader is on the machine, from atomos's one table of programs
 # (decision 0264), which the units name.
 atomos-programs = { workspace = true }
+# A hardware address written as Kea writes one, by the one codec of
+# hexadecimal (decision 0053); and, in the tests, as the machine's binding
+# writes it, for the round trip of an attachment (§7).
+atomos-hexadecimal = { workspace = true }
 # Each reader's refusal, said as what its input is not.
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A hardware address written as the machine's binding writes it, for the
-# round trip of an attachment (§7).
-atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
