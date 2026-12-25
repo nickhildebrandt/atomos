@@ -39,6 +39,7 @@ vm.unprivileged_userfaultfd = 0
 net.ipv4.ip_forward = 1
 == /etc/systemd/system-generators/systemd-debug-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system/console-getty.service.d/15-atomos-credentials.conf  file, 0644, 0:0
 # Written by atomos: that console-getty.service imports no credential the machine was handed.
 # Changes here are replaced on the next build; change the configuration instead.
