@@ -134,6 +134,10 @@ impl Sandbox for Enabling {
         Some(&common::sandboxes::Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         if common::sandboxes::handed(commands)
@@ -141,15 +145,23 @@ impl Sandbox for Enabling {
             .any(|name| name == "nginx")
         {
             image
-                .write(
-                    "/usr/lib/systemd/system/nginx.service",
-                    b"[Service]\nExecStart=/usr/sbin/nginx\n\n[Install]\nWantedBy=multi-user.target\n",
-                    0o644,
+                .undergo(
+                    &[],
+                    vec![
+                        (
+                            "usr/lib/systemd/system/nginx.service".to_owned(),
+                            Entry::file(
+                                "[Service]\nExecStart=/usr/sbin/nginx\n\n[Install]\nWantedBy=multi-user.target\n",
+                                0o644,
+                            ),
+                        ),
+                        (
+                            ENABLED.trim_start_matches('/').to_owned(),
+                            Entry::symlink("/usr/lib/systemd/system/nginx.service"),
+                        ),
+                    ],
                 )
-                .expect("the unit");
-            image
-                .link(ENABLED, "/usr/lib/systemd/system/nginx.service")
-                .expect("the link");
+                .expect("laid as a package lays it");
         }
         Ok(())
     }
@@ -184,13 +196,23 @@ fn installing(package: &str) -> Step {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn the_units_its_package_enables_do_not_start_and_nothing_else_is_taken_back() {
     // The firewall's, enabled before: not the package's to take back with.
     let kept = "/etc/systemd/system/multi-user.target.wants/nftables.service";
     let mut image = preset_written(common::image());
     image
-        .link(kept, "/usr/lib/systemd/system/nftables.service")
-        .expect("the link");
+        .undergo(
+            &[],
+            vec![(
+                kept.trim_start_matches('/').to_owned(),
+                Entry::symlink("/usr/lib/systemd/system/nftables.service"),
+            )],
+        )
+        .expect("laid as a package lays it");
     run_step(&installing("nginx"), &mut image, &Enabling).expect("installed");
     assert!(!image.exists(ENABLED), "the package's unit would start");
     assert!(image.exists(kept));
@@ -200,6 +222,10 @@ fn the_units_its_package_enables_do_not_start_and_nothing_else_is_taken_back() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_disabled_unit_loses_every_link_to_it_and_nothing_else() {
     // A unit of the operator's own and a drop-in's directory are not links
     // to the unit; a link that names it by another name is, and goes, as
@@ -241,6 +267,10 @@ fn a_disabled_unit_loses_every_link_to_it_and_nothing_else() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
     for (taken, says) in [
         (

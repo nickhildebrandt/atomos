@@ -225,7 +225,7 @@ mod tests {
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module, ModuleId};
     use atomos_modulekit::registry::Registry;
-    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_modulekit::rootfs::{Entry, Rootfs};
     use atomos_modulekit::step::Step;
     use proptest::prelude::{prop, prop_assert, prop_assert_eq, proptest};
 
@@ -270,17 +270,35 @@ mod tests {
     /// The preset atomos writes, its lines `enabled` and `disable *` last.
     const PRESET: &str = "/usr/lib/systemd/system-preset/00-atomos.preset";
 
+    /// Lay `entry` at `path` into `image` as a package's file, as dpkg lays
+    /// one in systemd's directories.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+        image
+            .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
+            .expect("laid as a package lays it");
+    }
+
     /// Write each `(unit, [Install] lines)` as a package's unit into `image`.
     fn units(image: &mut Rootfs, units: &[(&str, &str)]) {
         for (unit, install) in units {
-            image
-                .write(
-                    &format!("/usr/lib/systemd/system/{unit}"),
-                    format!("[Service]\nExecStart=/bin/true\n\n[Install]\n{install}\n").as_bytes(),
+            packaged(
+                image,
+                &format!("/usr/lib/systemd/system/{unit}"),
+                Entry::file(
+                    format!("[Service]\nExecStart=/bin/true\n\n[Install]\n{install}\n"),
                     0o644,
-                )
-                .expect("written");
+                ),
+            );
         }
+    }
+
+    /// Lay the preset atomos writes, [`PRESET`], saying `text`.
+    fn preset(image: &mut Rootfs, text: &str) {
+        packaged(image, PRESET, Entry::file(text, 0o644));
     }
 
     /// Who ships what: each unit by the package of the same name before its
@@ -321,12 +339,12 @@ mod tests {
                 ("masked.service", "WantedBy=multi-user.target"),
             ],
         );
-        image
-            .link("/etc/systemd/system/masked.service", "/dev/null")
-            .expect("masked");
-        image
-            .write(PRESET, b"enable ssh.service\ndisable *\n", 0o644)
-            .expect("written");
+        packaged(
+            &mut image,
+            "/etc/systemd/system/masked.service",
+            Entry::symlink("/dev/null"),
+        );
+        preset(&mut image, "enable ssh.service\ndisable *\n");
         let all = [
             "bus.service",
             "getty@.service",
@@ -349,9 +367,7 @@ mod tests {
         );
         assert_eq!(left_disabled(&bare, &shipping(&all)), Vec::<String>::new());
         // One it cannot read, which no build that applied it reaches.
-        image
-            .write(PRESET, b"start everything\n", 0o644)
-            .expect("written");
+        preset(&mut image, "start everything\n");
         assert_eq!(left_disabled(&image, &shipping(&all)), Vec::<String>::new());
         assert!(names("getty@tty1.service", "getty@.service"));
         assert!(names("ssh.service", "ssh.service"));
@@ -524,7 +540,7 @@ mod tests {
                 .expect("written");
             units(&mut image, &[(unit, "WantedBy=multi-user.target")]);
         }
-        image.write(PRESET, b"disable *\n", 0o644).expect("written");
+        preset(&mut image, "disable *\n");
         let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
@@ -571,9 +587,7 @@ mod tests {
             ]
         );
         // Enabled after all, by a line of the preset: nothing to say of it.
-        image
-            .write(PRESET, b"enable iperf3.service\ndisable *\n", 0o644)
-            .expect("written");
+        preset(&mut image, "enable iperf3.service\ndisable *\n");
         assert_eq!(said(&plan(&[plain]), &image).len(), 1);
         // Nothing left disabled at all: nothing, whatever the plan.
         assert_eq!(

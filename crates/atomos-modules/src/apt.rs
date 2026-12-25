@@ -898,8 +898,12 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // packages -- what a script enabled and no line enables loses its
     // links. A module that runs a unit decides and enables it after its
     // install.
-    let shipped = shipped_since(build.image, before)?;
+    let changed = changed_since(build.image, before)?;
+    let shipped = shipped_since(build.image, &changed);
     crate::systemd::presets::apply(build.image, &shipped)?;
+    // And what a script enabled for every person's service manager, where
+    // the image has no preset: taken back, a module enabling what it runs.
+    crate::systemd::presets::take_back_for_people(build.image, &changed)?;
 
     // What a maintainer script made for the machine it believed it was on
     // -- a key, a certificate, an identity -- it made for the sandbox, which
@@ -927,24 +931,29 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     taken(build, &ours, doing)
 }
 
-/// The units a run decides: each unit file in the vendor's directory --
-/// not in one below it -- that changed since `before`, and each unit a link
-/// under `/etc/systemd/system` made since points at, by its file's name, as
-/// `systemctl preset` is handed them.
+/// What a run changed: the paths changed in `image` since `before`, as the
+/// image keys them.
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a mark of another tree, of which nothing can
 /// be said.
-fn shipped_since(
+fn changed_since(
     image: &Rootfs,
     before: atomos_modulekit::rootfs::Mark,
 ) -> Result<BTreeSet<String>, Error> {
-    let vendor = format!("{}/", crate::systemd::PACKAGED.trim_start_matches('/'));
-    let changed = image.since(before).ok_or_else(|| Error::Unsupported {
+    image.since(before).ok_or_else(|| Error::Unsupported {
         module: ID,
         problem: "the tree dpkg ran on is not the one the units were looked at in".to_owned(),
-    })?;
+    })
+}
+
+/// The units a run decides: each unit file in the vendor's directory --
+/// not in one below it -- among `changed`, the paths the run changed, and
+/// each unit a link under `/etc/systemd/system` made since points at, by its
+/// file's name, as `systemctl preset` is handed them.
+fn shipped_since(image: &Rootfs, changed: &BTreeSet<String>) -> BTreeSet<String> {
+    let vendor = format!("{}/", crate::systemd::PACKAGED.trim_start_matches('/'));
     // A unit's file or a link to one, not a drop-in's directory, and not
     // what dpkg left out of a package.
     let a_unit = |path: &String| {
@@ -975,7 +984,7 @@ fn shipped_since(
                 _ => None,
             },
         );
-    Ok(shipped.chain(linked).collect())
+    shipped.chain(linked).collect()
 }
 
 /// What the extractor chose for the root: the essential packages to lay as
@@ -1037,6 +1046,10 @@ fn filtered(image: &mut Rootfs, laid: &[String]) -> Result<(), Error> {
 /// Take `paths` out of `image`, the deepest first, so that a directory is
 /// empty by the time it is looked at: a directory only where nothing is left
 /// in it, and a path that is not there passed over. `why` is said of each.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what dpkg's filters keep out of a package, or no package installs, is taken away as the package manager would leave it, systemd's directories included (ci/owners.tsv)"
+)]
 fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<(), Error> {
     paths.sort_by_key(|path| std::cmp::Reverse(path.matches('/').count()));
     for path in paths {
@@ -1050,9 +1063,16 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
             continue;
         }
         tracing::debug!("/{path}: {why}, taken away");
-        image
-            .remove(&format!("/{path}"))
-            .map_err(|source| Error::tree(ID, format!("taking /{path} away"), source))?;
+        // In or above systemd's directories, which no module's removal
+        // reaches, what dpkg would have left out goes as dpkg leaves it out:
+        // the package manager's work, not a module's decision.
+        match image.remove(&format!("/{path}")) {
+            Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. }) => image
+                .undergo(std::slice::from_ref(path), Vec::new())
+                .map(|()| 0),
+            removed => removed,
+        }
+        .map_err(|source| Error::tree(ID, format!("taking /{path} away"), source))?;
     }
     Ok(())
 }
@@ -1583,18 +1603,31 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn the_units_shipped_are_those_written_since_the_mark_and_only_of_its_tree() {
+        use atomos_modulekit::rootfs::Entry;
+
         let mut image = Rootfs::new();
-        image
-            .write("/usr/lib/systemd/system/before.service", b"[Unit]\n", 0o644)
-            .expect("written");
+        let laid = |image: &mut Rootfs, path: &str, entry: Entry| {
+            image
+                .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
+                .expect("laid as a package lays it");
+        };
+        laid(
+            &mut image,
+            "/usr/lib/systemd/system/before.service",
+            Entry::file("[Unit]\n", 0o644),
+        );
         let before = image.mark();
         for path in [
             "/usr/lib/systemd/system/after.service",
             "/usr/lib/systemd/system/after.service.d/drop-in.conf",
             "/usr/lib/systemd/system-preset/50-x.preset",
         ] {
-            image.write(path, b"x\n", 0o644).expect("written");
+            laid(&mut image, path, Entry::file("x\n", 0o644));
         }
         // A script that enables a unit shipped before, and one that masks.
         for (link, target) in [
@@ -1604,13 +1637,16 @@ mod tests {
             ),
             ("/etc/systemd/system/masked.service", "/dev/null"),
         ] {
-            image.link(link, target).expect("linked");
+            laid(&mut image, link, Entry::symlink(target));
         }
         assert_eq!(
-            super::shipped_since(&image, before).expect("this tree's"),
+            super::shipped_since(
+                &image,
+                &super::changed_since(&image, before).expect("this tree's")
+            ),
             ["after.service".to_owned(), "before.service".to_owned()].into()
         );
-        let said = super::shipped_since(&image, Rootfs::new().mark())
+        let said = super::changed_since(&image, Rootfs::new().mark())
             .expect_err("another tree's")
             .to_string();
         assert!(
@@ -1691,6 +1727,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_path_that_cannot_be_taken_away_is_said_by_name() {
         use atomos_modulekit::rootfs::Entry;
 
@@ -1738,6 +1778,27 @@ mod tests {
         image.write("/etc/stray", b"x", 0o644).unwrap();
         super::not_installed(&mut image, &[]).unwrap();
         assert!(image.exists("/etc/stray"));
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn a_unit_laid_for_dpkg_and_installed_by_no_package_goes_as_any_file_does() {
+        use atomos_modulekit::rootfs::Entry;
+
+        // Laid by the extractor in systemd's directories, which no module's
+        // removal reaches: what no list names goes all the same, as the
+        // package manager's work.
+        let unit = "usr/lib/systemd/system/stray.service";
+        let mut image = Rootfs::new();
+        image
+            .undergo(&[], vec![(unit.to_owned(), Entry::file("[Unit]\n", 0o644))])
+            .expect("laid as a package lays it");
+        super::not_installed(&mut image, &laid(&[unit])).expect("taken away");
+        assert!(!image.exists(&format!("/{unit}")));
+        assert!(image.exists("/usr/lib/systemd/system"));
     }
 
     #[test]

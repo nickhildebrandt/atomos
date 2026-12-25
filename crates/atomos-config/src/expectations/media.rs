@@ -42,10 +42,6 @@ use crate::media::{
 };
 use crate::schema::Config;
 
-/// Where a package's maintainer script enables its user units for every
-/// person (`deb-systemd-helper --user enable`, PipeWire's).
-const ENABLED_USER_UNITS: &str = "/etc/systemd/user";
-
 /// `systemd-analyze security`'s offline measure of the person's unit
 /// `unit`, held under its ceiling: read as a person's service manager reads
 /// it, which looks up a runtime directory of its own -- one made for the
@@ -124,8 +120,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         id: "media:sound/starts_for_a_person".to_owned(),
         level: Level::One,
         origin: origin.clone(),
+        // The media module's link, beside the unit (decision 0219): the one
+        // `pipewire`'s script made under `/etc/systemd/user` is taken back
+        // as every package's is (Q-398).
         check: Check::SymlinkTargetEndsWith {
-            path: format!("{ENABLED_USER_UNITS}/sockets.target.wants/pipewire.socket"),
+            path: format!("{PERSON_UNITS}/sockets.target.wants/pipewire.socket"),
             suffix: "pipewire.socket".to_owned(),
         },
     }];

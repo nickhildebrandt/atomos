@@ -65,6 +65,10 @@ const BINARY: &[u8] = b"\x7fELF\x02\x01\x01\x00";
 
 /// The tree of `data`: a shell, `env`, `busybox` and a binary, the links
 /// every Debian image has, and the input's files.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the fuzzer's tree is seeded whole from its input, as the sandbox's read-back seeds one (ci/owners.tsv)"
+)]
 fn tree(data: &[u8]) -> Option<Rootfs> {
     let mut entries = BTreeMap::new();
     for program in [

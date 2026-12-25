@@ -617,9 +617,13 @@ fn variables() -> BTreeMap<String, String> {
 /// the rest at its place in the image, but what [`LEFT_OUT`] names, each
 /// said with its reason in the build's log. A hard link becomes the file it
 /// names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OpenZFS's built package is a package's own tree, holding its units as a package does, installed by the package manager alone (ci/owners.tsv)"
+)]
 fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
     let out = OUT.trim_start_matches('/');
-    let mut results = Rootfs::new();
+    let mut results = Rootfs::payload();
     for (path, entry) in environment.entries() {
         let Some(rest) = path
             .strip_prefix(out)
@@ -666,8 +670,12 @@ fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
 /// and compressed, at its place in the kernel's tree, and the rest as it is.
 /// Every build has the key (Q-405): under `module.sig_enforce=1` the kernel
 /// loads no module it does not sign.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OpenZFS's built package is a package's own tree, holding its units as a package does, installed by the package manager alone (ci/owners.tsv)"
+)]
 fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<Local, Error> {
-    let mut tree = Rootfs::new();
+    let mut tree = Rootfs::payload();
     let mut conffiles = Vec::new();
     for (path, entry) in results.entries() {
         let module = path
@@ -1036,6 +1044,10 @@ mod tests {
             Ok(b"the release".to_vec())
         }
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn recipe(
             &self,
             (_, key): (&str, &[u8; 32]),

@@ -312,6 +312,10 @@ fn a_module_may_write_its_own_file_again() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn two_modules_putting_things_into_one_directory_are_both_accepted() {
     // A directory is where both of them put things, not a thing either of
     // them owns -- also when the second one's step comes from the cache with
@@ -395,6 +399,10 @@ impl Module for InstallsAndWrites {
             .writes(Place::path("/etc/ours")),
         ])
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let tree = |source| {
             atomos_modulekit::module::Error::tree(
@@ -465,6 +473,10 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn and_a_step_from_the_cache_says_the_same() {
     // The layer marks which of its paths the module wrote, so the second
     // writer is refused warm as it is cold.
