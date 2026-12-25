@@ -1635,6 +1635,9 @@ fn of_the_desktop() -> Vec<Check> {
         Check::ManualPage {
             path: String::new(),
         },
+        Check::FontScripts {
+            directory: String::new(),
+        },
     ]
 }
 

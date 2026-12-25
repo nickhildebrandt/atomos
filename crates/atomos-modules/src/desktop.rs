@@ -65,6 +65,16 @@
 //! - **The browser** that a page opens in, Chromium, the default for
 //!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
 //!   `/usr/share/applications` naming Chromium's entry.
+//! - **The order of the fonts** ([`FONT_ORDER`]): the Noto faces are there
+//!   for the PDF engine (decision 0254 section 5), and fontconfig's
+//!   `60-latin.conf` would rank `Noto Sans` and `Noto Serif` before
+//!   `DejaVu Sans` and `DejaVu Serif` for `sans-serif` and `serif` -- and so
+//!   for the interface's own font, `Adwaita Sans` (GNOME 48's default of
+//!   `org.gnome.desktop.interface`'s `font-name`), which the image does not
+//!   carry and fontconfig answers by `sans-serif`. A rule read before it
+//!   ranks the two `DejaVu` faces first, so that the session looks as it
+//!   did without the Noto faces, which draw what those lack: a script of
+//!   their own.
 //! - **The Clocks' alarms** (decision 0138): each person's alarm service, a
 //!   user unit of the session's infrastructure (`session.slice`) started
 //!   with the graphical session and by its bus name, D-Bus activating it
@@ -258,6 +268,12 @@ pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 
+/// fontconfig's rule of the generic families' order, from the image: read
+/// before Debian's `60-latin.conf`, whose order of the same families it
+/// goes before, so that the interface keeps `DejaVu Sans` and `DejaVu
+/// Serif` beside the Noto faces.
+pub const FONT_ORDER: &str = "/etc/fonts/conf.d/59-atomos-desktop.conf";
+
 /// The name of the person's session's target, which starts every app of
 /// the kit and binds `graphical-session.target`, and which the compositor
 /// starts once it serves.
@@ -319,6 +335,18 @@ pub const PACKAGES: &[&str] = &[
     // themes' symbolic SVG pictures are drawn by.
     "fonts-cantarell",
     "fonts-dejavu-core",
+    // Noto's faces for the scripts beyond Latin, which the PDF engine
+    // draws a document's fonts from where the document embeds none
+    // (decision 0254 section 5, Q10), from Debian 13's two narrowest
+    // packages until fonts come from their own releases (decision 0300,
+    // point 2): Noto Sans and Serif with their Greek and Cyrillic, Hebrew,
+    // Arabic, Devanagari and Thai families (`fonts-noto-core`: 11.6 MiB
+    // to fetch, 41.6 MiB installed, and the 1.1 MiB of `fonts-noto-mono`
+    // it depends on), and Noto Sans, Sans Mono and Serif CJK for Japan,
+    // Korea and simplified and traditional Chinese (`fonts-noto-cjk`:
+    // 54.0 MiB to fetch, 89.1 MiB installed).
+    "fonts-noto-core",
+    "fonts-noto-cjk",
     "adwaita-icon-theme",
     "hicolor-icon-theme",
     "shared-mime-info",
@@ -584,6 +612,9 @@ impl Module for Desktop {
         for file in files() {
             systemfile::install(build.image, &file)?;
         }
+        // XML, which takes no `#` line before its declaration: its header is
+        // a comment of its own.
+        systemfile::install_value(build.image, &font_order())?;
         for unit in units() {
             person::install(build.image, person, &unit)?;
         }
@@ -926,6 +957,7 @@ fn files() -> Vec<SystemFile> {
 fn written() -> Vec<Place> {
     let mut places: Vec<Place> = files()
         .into_iter()
+        .chain([font_order()])
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units().iter().flat_map(person::written_by));
@@ -1472,6 +1504,32 @@ fn environment() -> String {
          XDG_SESSION_TYPE=wayland\n\
          GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
     )
+}
+
+/// The rule [`FONT_ORDER`] holds: `DejaVu Sans` before every other face
+/// for `sans-serif`, `DejaVu Serif` for `serif`. fontconfig's `<prefer>`
+/// puts its families before the generic one, after those an earlier rule
+/// put there, so a rule read before `60-latin.conf` ranks the `DejaVu`
+/// faces before the Noto faces that file names first; `monospace`, whose
+/// first there is `DejaVu Sans Mono` already, is left as it is. XML, its
+/// header the comment every system file starts with, after the
+/// declaration.
+fn font_order() -> SystemFile {
+    let because = "the session's fonts as they were before the PDF engine's Noto faces (desktop)";
+    SystemFile {
+        path: FONT_ORDER.to_owned(),
+        contents: format!(
+            "<?xml version=\"1.0\"?>\n\
+             <!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n\
+             <!-- Written by atomos: {because}.\n     \
+             Changes here are replaced on the next build; change the configuration instead. -->\n\
+             <fontconfig>\n  \
+             <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>\n  \
+             <alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>\n\
+             </fontconfig>\n"
+        ),
+        because: because.to_owned(),
+    }
 }
 
 /// Whether the Desktop root takes `program` (`atomos_programs::desktop`).

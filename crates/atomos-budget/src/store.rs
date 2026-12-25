@@ -42,6 +42,10 @@ pub enum EntryKind {
     DecodedStream,
     /// A font program, read.
     Font,
+    /// A face of the machine's fonts a substitute is drawn from, its file
+    /// read: no object of the document, so its key's object is the face's
+    /// place among the machine's faces.
+    SystemFace,
     /// A decoded image.
     Image,
     /// A colour transform between two spaces.

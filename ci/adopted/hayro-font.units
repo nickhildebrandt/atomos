@@ -1,0 +1,10 @@
+src/cid.rs
+src/generated/
+src/lib.rs
+src/outline.rs
+src/program/
+src/standard_font.rs
+src/true_type.rs
+src/type1.rs
+src/type3.rs
+src/util.rs

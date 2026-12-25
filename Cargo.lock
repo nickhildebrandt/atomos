@@ -2371,6 +2371,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pdf-font"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-error",
+ "atomos-pdf-syntax",
+ "atomos-testkit",
+ "bitflags",
+ "brotli-decompressor",
+ "kurbo",
+ "proptest",
+ "skrifa",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pdf-lab"
 version = "0.1.0"
 dependencies = [
@@ -3484,6 +3501,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-ntp",
+ "atomos-pdf-font",
  "atomos-peer",
  "atomos-reflect",
  "atomos-secret",

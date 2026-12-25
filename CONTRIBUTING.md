@@ -1351,13 +1351,18 @@ objects, the pairing agent that answers the person's consent alone, and the
 client Settings and the shell share -- a crate of its own over
 `atomos-dbus`, which neither a program nor the protocol's crate owns;
 and [decision 0254](docs/decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md),
-which made atomos-budget and atomos-pdf-syntax: atomos's own PDF engine,
-its reader adopted from hayro, whose syntax -- objects, cross-reference
+which made atomos-budget, atomos-pdf-syntax and atomos-pdf-font: atomos's
+own PDF engine, its reader adopted from hayro, whose syntax -- objects, cross-reference
 data, revisions, repair, filters and the PostScript lexer -- is the
 lowest crate every part of the engine reads through, and whose one
 budget, cancellation and store are a leaf apart from it, because the
 display list the drawing kit shares (`atomos-paint`) draws on them and
-depends on no PDF crate; and atomos-pdf-lab, the engine's reference lab
+depends on no PDF crate, and whose fonts -- every font dictionary onto
+skrifa, the encodings and `CMap`s, the standard 14 from faces compiled
+in, and a font a document does not embed drawn from the machine's fonts
+-- are a crate of their own (M22.190), because the interpreter, the text
+extraction and the appearance writer all read glyphs through it, and
+none of them through another; and atomos-pdf-lab, the engine's reference lab
 (section 8 of that decision), apart from the engine because it is never
 shipped: the corpora it is judged on and the measures it is judged by;
 and [decision
@@ -1479,6 +1484,7 @@ can test.
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
+| `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -2219,6 +2225,14 @@ inherited from the workspace, each by the crate it is:
   PDF engine's tests and the workspace's tasks (`atomos-manual-build`)
   depend on it, and no engine it measures against is linked or called by
   it (decision 0254 section 8).
+- `atomos-pdf-font` depends on nothing of this project but
+  `atomos-budget`, which holds the font programs a document reads in its
+  one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
+  are read from. It reads fonts from bytes it is handed and the faces of
+  the machine's font directory, read-only, and does no other input or
+  output (decision 0254), so that the interpreter, the text extraction
+  and the appearance writer read glyphs one way and inherit nothing
+  through it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, `atomos-publicsuffix`, whose

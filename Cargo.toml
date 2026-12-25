@@ -211,6 +211,7 @@ members = [
     "crates/atomos-pdf-syntax",
     "crates/atomos-resample",
     "crates/atomos-paint",
+    "crates/atomos-pdf-font",
     "crates/atomos-ipp",
     "crates/atomos-printd",
     "crates/atomos-cbor",
@@ -334,6 +335,10 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 # The GNU make jobserver the CI's driver owns, a token a core, which every
 # cargo it starts draws from (decision 0200).
 jobserver = "0.1.35"
+# The geometry of a glyph's outline in the PDF engine (decision 0254):
+# the version vello_cpu draws, so that an outline reaches the display
+# list as it is.
+kurbo = { version = "0.13.2", default-features = false, features = ["std"] }
 libc = "0.2.180"
 # Netlink's framing and the messages of the kernel's route netlink family,
 # for the one netlink layer, atomos-netlink (decisions 0121, 0312); the
@@ -391,6 +396,10 @@ serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
 serde_json = "1.0.157"
+# The PDF engine's font programs -- Type 1, CFF, TrueType, OpenType --
+# read and drawn unhinted (decision 0254 section 5): no hinting, so no
+# autohinter's shaping.
+skrifa = { version = "0.50.0", default-features = false, features = ["std", "type1"] }
 # GtkSourceView, the Calculator's display (decision 0104): Debian 13's
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
@@ -493,6 +502,8 @@ atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
 atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "0.1.0" }
 atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0" }
 atomos-metrics = { path = "crates/atomos-metrics", version = "0.1.0" }
+atomos-pdf-syntax = { path = "crates/atomos-pdf-syntax", version = "0.1.0" }
+atomos-pdf-font = { path = "crates/atomos-pdf-font", version = "0.1.0" }
 atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
 atomos-system-settings-model = { path = "crates/atomos-system-settings-model", version = "0.1.0" }
 atomos-camera-model = { path = "crates/atomos-camera-model", version = "0.1.0" }
