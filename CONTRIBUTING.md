@@ -2447,6 +2447,8 @@ can test.
 | `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
 | `atomos-layout` | Layout: constraints down, sizes up, in one pass |
 | `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
+| `atomos-openapi` | An OpenAPI 3.2 document of the atomos API Standard's profile, read (Q-355): an I-JSON text into a typed model of the specification's objects and the JSON Schema keywords the standard's rules use, what the standard forbids -- a webhook, a PUT, a discriminator, an extension it does not name -- refused where it stands by its rule; the one reader of an API's description, on atomos-error and the workspace's one matcher of patterns |
+| `atomos-ecmascript-pattern` | The regular expression of a JSON Schema's pattern keyword, ECMA-262's Pattern in Unicode mode: read, every construct it does not hold refused by name, and matched by a Pike machine that never backtracks, each step granted by its caller -- the workspace's one matcher of that dialect, which CycloneDX's schema and an OpenAPI document's are held to; a leaf on nothing |
 | `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's layout -- modes, rotations, scales, arrangement and primary -- each person's own and the machine's last used, remembered and read back, what a switch of person costs each monitor, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns |
@@ -3208,6 +3210,16 @@ inherited from the workspace, each by the crate it is:
   the dynamic DNS client's file and its credential's name, and the place of
   the time service's configuration, each a constant the program and the
   build both link in place of the program's library (§5d rule 4).
+- `atomos-openapi` depends on `atomos-error`, which says a malformed
+  text's reason whole, on `atomos-ecmascript-pattern`, which reads a
+  schema's patterns, and on `atomos-json`, the one JSON reader its text
+  is read by: the one reader of an API's description, which
+  `atomos-conformance`'s lint of the API Standard reads by, as the
+  standard's diff and the APIs' builders will (Q-355).
+- `atomos-ecmascript-pattern` depends on nothing of this project: the
+  workspace's one matcher of ECMA-262's patterns, which JSON Schema asks a
+  `pattern` to be read as, so that CycloneDX's schema and an API's
+  description mean one thing by a pattern (decision 0119, Q-418).
 - `atomos-erasure` depends, of the libraries, on `thiserror` alone, which
   derives its error as every library's (M23.9, §5d rule 22): the code its
   S3 keeps every blob in is a format kept for as long as the data exists,
@@ -5065,9 +5077,10 @@ inherited from the workspace, each by the crate it is:
   repository or, that one task, as that copy on a machine that runs the
   gates -- never on a machine atomos builds -- and nothing it links is
   shipped.
-- `atomos-cyclonedx` depends on `atomos-uri` alone of this project, the
-  one percent-decoder a reference's fragment is read by (decision 0366),
-  and nothing
+- `atomos-cyclonedx` depends on `atomos-uri` and
+  `atomos-ecmascript-pattern` alone of this project: the
+  one percent-decoder a reference's fragment is read by (decision 0366)
+  and the one matcher its schema's patterns are read by; and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the

@@ -136,7 +136,7 @@ entered by the block that adds it.
 | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | amended by [0300](../decisions/0300-the-exit-from-debian.md); amended 2026-12-27 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-185, REQ-BUILD-625, REQ-BUILD-725, REQ-RELEASE-16, REQ-RELEASE-17, REQ-RELEASE-18, REQ-RELEASE-19, REQ-RELEASE-20, REQ-RELEASE-21, REQ-RELEASE-22, REQ-RELEASE-23, REQ-RELEASE-24, REQ-RELEASE-25, REQ-RELEASE-26, REQ-RELEASE-27, REQ-RELEASE-28, REQ-RELEASE-29, REQ-RELEASE-30, REQ-RELEASE-31, REQ-RELEASE-61, REQ-RELEASE-79, REQ-RELEASE-80, REQ-RELEASE-100, REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130, REQ-SIGN-160, REQ-SIGN-161, REQ-SIGN-162, REQ-SIGN-186 |
 | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | amended 2026-12-29 | in force | REQ-PERIPHERAL-116, REQ-PERM-100, REQ-PERM-101, R18.6 |
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended 2026-12-24 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md), M22.15 | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CONFIG-97, REQ-CONFIG-148, REQ-CONFIG-149, REQ-CONFIG-150, REQ-CONFIG-151, REQ-CONFIG-152, REQ-CONFIG-153, REQ-CONFIG-154, REQ-CONFIG-155, REQ-CONFIG-156, REQ-CONFIG-161, REQ-CONFIG-162, REQ-CONFIG-392, REQ-CONFIG-565, REQ-DEP-26, REQ-DEP-27, REQ-DEP-29, REQ-DEP-30, REQ-DEP-112, REQ-DEP-113, REQ-DEP-114, REQ-DEP-115, REQ-DEP-116, REQ-DEP-117, REQ-FORMAT-179, REQ-FORMAT-190, REQ-IMAGE-32, REQ-IMAGE-67, REQ-IMAGE-68, REQ-IMAGE-69, REQ-IMAGE-70, REQ-IMAGE-71, REQ-IMAGE-72, REQ-IMAGE-111, REQ-IMAGE-119, REQ-IMAGE-137, REQ-IMAGE-160, REQ-IMAGE-249, REQ-IMAGE-255, REQ-IMAGE-291, REQ-IMAGE-292, REQ-IMAGE-293, REQ-MODULE-234, REQ-MODULE-235, REQ-PERIPHERAL-65, REQ-PERIPHERAL-73, REQ-PERIPHERAL-77, R21.5, R22.18, R22.20 |
-| [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | REQ-DEP-52, REQ-DEP-53, REQ-DEP-72, REQ-DEP-73, REQ-DEP-74, REQ-DEP-75, REQ-DEP-76, REQ-DEP-118, REQ-DEP-182, REQ-DEP-255, REQ-FORMAT-17, REQ-FORMAT-18, REQ-FORMAT-19, REQ-FORMAT-20, REQ-FORMAT-21, REQ-FORMAT-22, REQ-FORMAT-23, REQ-FORMAT-213, REQ-IMAGE-188, REQ-RELEASE-71, REQ-SCAN-1 |
+| [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | REQ-API-8, REQ-DEP-52, REQ-DEP-53, REQ-DEP-72, REQ-DEP-73, REQ-DEP-74, REQ-DEP-75, REQ-DEP-76, REQ-DEP-118, REQ-DEP-182, REQ-DEP-255, REQ-FORMAT-17, REQ-FORMAT-18, REQ-FORMAT-19, REQ-FORMAT-20, REQ-FORMAT-21, REQ-FORMAT-22, REQ-FORMAT-23, REQ-FORMAT-213, REQ-IMAGE-188, REQ-RELEASE-71, REQ-SCAN-1 |
 | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | - | in force | REQ-DEP-95, REQ-DEP-182, REQ-FORMAT-24, REQ-FORMAT-25, REQ-FORMAT-26, REQ-FORMAT-27, R2.1, R6.3, R9.1, R22.1 |
 | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | amended 2026-12-25 | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-NET-97, REQ-NET-98, REQ-NET-99, REQ-NET-100, REQ-NET-101, REQ-NET-102, REQ-NET-103, REQ-NET-104, REQ-NET-105, REQ-NET-106, REQ-NET-107, REQ-NET-108, REQ-NET-314, REQ-NET-404, REQ-NET-405, REQ-NET-656, REQ-NET-659, REQ-NET-660, REQ-NETLINK-2, REQ-NETLINK-4, REQ-NETLINK-6 |
 | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | amended 2026-12-23 | in force in part; superseded in part by Q-439, [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md) | REQ-CRYPTO-225, REQ-CRYPTO-226, REQ-CRYPTO-227, REQ-IDENTITY-44, REQ-IDENTITY-45, REQ-IDENTITY-46, REQ-IDENTITY-47, REQ-IDENTITY-48, REQ-IDENTITY-49, REQ-IDENTITY-50, REQ-OBSERVE-21, REQ-OBSERVE-39, REQ-OBSERVE-40, REQ-OBSERVE-41, REQ-OBSERVE-42, REQ-OBSERVE-43, REQ-OBSERVE-44, REQ-OBSERVE-45, REQ-OBSERVE-46, REQ-OBSERVE-47, REQ-OBSERVE-48, REQ-OBSERVE-49, REQ-OBSERVE-50, REQ-OBSERVE-51, REQ-OBSERVE-52, REQ-OBSERVE-53, REQ-OBSERVE-54, REQ-OBSERVE-55, REQ-OBSERVE-56, REQ-OBSERVE-99, REQ-OBSERVE-154, REQ-OBSERVE-155, REQ-OBSERVE-156, REQ-OBSERVE-217, REQ-OBSERVE-290, REQ-OBSERVE-300, REQ-OBSERVE-328, REQ-STORAGE-51, REQ-STORAGE-52 |
@@ -651,7 +651,7 @@ entered by the block that adds it.
 | Q-352 | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended by Q-480 | in force | REQ-PERM-139, REQ-SIGN-88, REQ-SIGN-116, REQ-UPDATE-96 |
 | Q-353 | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended by Q-384 | in force in part; superseded in part by Q-384 | REQ-IDENTITY-325, REQ-LOGIN-121, REQ-LOGIN-122, REQ-LOGIN-123, REQ-LOGIN-124, REQ-LOGIN-138, REQ-PERM-143, REQ-PERM-162 |
 | Q-354 | - | in force | REQ-CLI-109, REQ-CLI-110, REQ-CLI-111, REQ-CLI-134, REQ-CONFIG-547, REQ-FLEET-53, REQ-FLEET-54, REQ-FLEET-55, REQ-FLEET-60, REQ-FLEET-61, REQ-FLEET-143, REQ-FLEET-282, REQ-FLEET-283, REQ-IDENTITY-97, REQ-IDENTITY-202, REQ-IDENTITY-203, REQ-IDENTITY-288, REQ-NET-645, REQ-TEST-295 |
-| Q-355 | - | in force | REQ-CI-713, REQ-CI-714, REQ-CI-715, REQ-DOCS-57, REQ-FLEET-56, REQ-FLEET-57, REQ-FLEET-58, REQ-FLEET-59, REQ-FLEET-60, REQ-FLEET-283 |
+| Q-355 | - | in force | REQ-API-2, REQ-API-3, REQ-API-4, REQ-API-5, REQ-CI-713, REQ-CI-714, REQ-CI-715, REQ-DOCS-57, REQ-FLEET-56, REQ-FLEET-57, REQ-FLEET-58, REQ-FLEET-59, REQ-FLEET-60, REQ-FLEET-283 |
 | Q-356 | amended by Q-491 | in force in part; superseded in part by Q-491 | REQ-CONFIG-362, REQ-CONFIG-363, REQ-CONFIG-542, REQ-CONFIG-543, REQ-CONFIG-544, REQ-CONFIG-545, REQ-CONFIG-546, REQ-CRYPTO-198, REQ-DOCS-233, REQ-FLEET-61, REQ-FLEET-62, REQ-FLEET-63, REQ-FLEET-104, REQ-FLEET-121, REQ-FLEET-166, REQ-IDENTITY-14, REQ-IDENTITY-191, REQ-IDENTITY-203, REQ-IDENTITY-204, REQ-IDENTITY-205, REQ-IDENTITY-284, REQ-MODULE-56, REQ-PERM-15, REQ-PERM-164, REQ-SEC-27, REQ-SEC-28, REQ-TEST-296 |
 | Q-357 | amended by Q-487 | in force in part; superseded in part by Q-487 | REQ-CONFIG-364, REQ-CONFIG-365, REQ-CONFIG-542, REQ-CONFIG-543, REQ-CONFIG-546, REQ-FLEET-64 |
 | Q-358 | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended by Q-480 | in force in part; superseded in part by Q-480 | REQ-DOCUMENT-4, REQ-DOCUMENT-24, REQ-FLEET-61, REQ-FLEET-65, REQ-FLEET-66, REQ-FLEET-67, REQ-FLEET-68, REQ-FLEET-69, REQ-FLEET-70, REQ-FLEET-71, REQ-FLEET-262, REQ-FLEET-280, REQ-MIGRATIONS-62, REQ-PLANE-27 |
@@ -713,10 +713,10 @@ entered by the block that adds it.
 | Q-414 | ruled 2026-12-26 by the coordinator, awaiting the owner's confirmation | in force | REQ-SIGN-126, REQ-SIGN-133 |
 | Q-415 | - | in force | none: its musts -- glibc, Debian 13 alone, the package with no install script -- are decision 0069's, which records it, and are that decision's rows, the release stage on other distributions it withdrew is REQ-CI-522, superseded by it |
 | Q-416 | - | in force | REQ-DEP-178, REQ-DEP-179, REQ-RELEASE-7, REQ-RELEASE-42, REQ-RELEASE-43, REQ-RELEASE-44, REQ-RELEASE-45, REQ-RELEASE-46 |
-| Q-417 | - | in force | REQ-BUS-97, REQ-BUS-102, REQ-CONFIG-405, REQ-FLEET-73, REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-NAMESPACE-12, REQ-NAMESPACE-15 |
-| Q-418 | - | in force | REQ-FLEET-74 |
+| Q-417 | - | in force | REQ-API-6, REQ-BUS-97, REQ-BUS-102, REQ-CONFIG-405, REQ-FLEET-73, REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-NAMESPACE-12, REQ-NAMESPACE-15 |
+| Q-418 | - | in force | REQ-API-2, REQ-API-3, REQ-API-8, REQ-FLEET-74 |
 | Q-419 | - | in force | REQ-IDENTITY-95, REQ-IDENTITY-96, REQ-IDENTITY-97, REQ-IDENTITY-98, REQ-IDENTITY-99, REQ-IDENTITY-100 |
-| Q-420 | - | in force | REQ-DOCS-46, REQ-IMAGE-264, REQ-NAMESPACE-14, REQ-RELEASE-12, REQ-RELEASE-47 |
+| Q-420 | - | in force | REQ-API-7, REQ-DOCS-46, REQ-IMAGE-264, REQ-NAMESPACE-13, REQ-NAMESPACE-14, REQ-RELEASE-12, REQ-RELEASE-47 |
 | Q-421 | - | in force in part; superseded in part by M14.55 | REQ-DOCS-47, REQ-DOCS-48, REQ-DOCS-49, REQ-DOCS-50, REQ-DOCS-91, REQ-DOCS-93 |
 | Q-422 | - | in force | REQ-CLI-36, REQ-CLI-52, REQ-CLI-64, REQ-CLI-112, REQ-CLI-113, REQ-CONFIG-375, REQ-INSTALL-31 |
 | Q-423 | amended 2026-12-20 | in force in part; superseded in part by Q-423, as amended 2026-12-20 | REQ-BUILD-201, REQ-BUILD-202, REQ-DEP-22, REQ-RELEASE-73 |
@@ -997,7 +997,7 @@ entered by the block that adds it.
 | M0.32 | - | in force | REQ-BACKUP-78, REQ-BACKUP-79, REQ-INSTALL-73, REQ-TEST-271, REQ-UPDATE-181, REQ-VAULT-57 |
 | M0.33 | 2026-12-20 | in force | REQ-TEST-294, REQ-UPDATE-182 |
 | M0.34 | 2026-12-22 | in force | REQ-BUILD-414, REQ-SCAN-68, REQ-TEST-272 |
-| M0.35 | 2026-12-13 | in force | REQ-CI-713, REQ-CI-714, REQ-CI-715, REQ-DOCS-57, REQ-FLEET-56, REQ-FLEET-57, REQ-FLEET-58, REQ-FLEET-59, REQ-TEST-157 |
+| M0.35 | 2026-12-13 | in force | REQ-API-4, REQ-API-5, REQ-CI-713, REQ-CI-714, REQ-CI-715, REQ-DOCS-57, REQ-FLEET-56, REQ-FLEET-57, REQ-FLEET-58, REQ-FLEET-59, REQ-TEST-157 |
 | M0.36 | - | in force | REQ-CLI-110, REQ-TEST-295 |
 | M0.37 | 2026-12-20 | in force | REQ-FLEET-121, REQ-TEST-296 |
 | M0.38 | 2026-12-20 | superseded by [0200](../decisions/0200-the-ci-in-rust.md) | none: every area it names records why it yields none there |
@@ -1011,7 +1011,7 @@ entered by the block that adds it.
 | M0.46 | 2026-12-13 | in force | REQ-TEST-22 |
 | M0.47 | 2026-12-23 | in force | REQ-SIGN-73, REQ-TEST-26, REQ-TEST-27, REQ-TEST-28, REQ-TEST-29, REQ-TEST-297, REQ-TEST-298, REQ-TEST-299 |
 | M0.48 | 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-417, REQ-CLI-24, REQ-CLI-25, REQ-CLI-121 |
-| M0.49 | 2026-12-23 | in force | REQ-BUS-97, REQ-BUS-102, REQ-CONFIG-405, REQ-CONFIG-406, REQ-FLEET-73, REQ-FLEET-74, REQ-SIGN-142 |
+| M0.49 | 2026-12-23 | in force | REQ-API-6, REQ-API-7, REQ-BUS-97, REQ-BUS-102, REQ-CONFIG-405, REQ-CONFIG-406, REQ-FLEET-73, REQ-FLEET-74, REQ-SIGN-142 |
 | M0.50 | 2026-12-22 | in force | REQ-TEST-298, REQ-TEST-300, REQ-TEST-301, REQ-TEST-302 |
 | M0.51 | 2026-12-18 | in force | REQ-TEST-303, REQ-TEST-304, REQ-TEST-305 |
 | M0.52 | - | in force | REQ-CI-423 |
@@ -2609,7 +2609,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7a "The specification" | - | in force | REQ-CI-69, REQ-CI-70, REQ-CI-459, REQ-CI-460 |
 | CONTRIBUTING §7a "The trace" | - | in force | REQ-CI-428, REQ-CI-461, REQ-CI-473, REQ-CI-477, REQ-CI-478 |
 | CONTRIBUTING §7a "Depth by integrity level" | - | in force | REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-441, REQ-CI-475 |
-| CONTRIBUTING §7a "Every quality characteristic" | - | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446 |
+| CONTRIBUTING §7a "Every quality characteristic" | - | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446, REQ-CI-772 |
 | CONTRIBUTING §7a "Escapes, flaky tests and reviews" | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-SYSCALL-103 |
 | CONTRIBUTING §7a "Construction before absence checks" | - | in force | REQ-CI-468 |
 | CONTRIBUTING §7a "What a check is admitted for" | - | in force | none: process alone, what admits a check to a class; the registry's check of it is the block ruleclasses' |
