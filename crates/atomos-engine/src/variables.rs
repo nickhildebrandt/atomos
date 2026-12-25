@@ -1098,6 +1098,50 @@ mod tests {
         );
     }
 
+    /// State transition, oracle the readers' word: a command that prints
+    /// without end is stopped as soon as it printed past the bound --
+    /// woken by its readers' word, long before its patience -- and one that
+    /// printed past it and ended by itself is refused all the same.
+    #[test]
+    fn a_command_that_prints_too_much_is_stopped_at_once_and_refused() {
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        let started = std::time::Instant::now();
+        let Err(error) = ran_within(
+            Granted(()),
+            "release",
+            &["/usr/bin/yes".to_owned()],
+            Path::new("/"),
+            Some(patience),
+        ) else {
+            panic!("yes prints without end");
+        };
+        assert!(
+            matches!(error, Error::TooMuch { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(started.elapsed() < patience, "woken by the readers' word");
+        let Err(error) = ran_within(
+            Granted(()),
+            "release",
+            &[
+                "/usr/bin/head".to_owned(),
+                "-c".to_owned(),
+                (super::LARGEST + 1).to_string(),
+                "/dev/zero".to_owned(),
+            ],
+            Path::new("/"),
+            None,
+        ) else {
+            panic!("a byte past the bound");
+        };
+        assert!(
+            matches!(error, Error::TooMuch { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
     #[test]
     fn a_helper_that_holds_the_output_open_is_stopped_with_the_command() {
         // The command ends at once; what it left in the background keeps its
