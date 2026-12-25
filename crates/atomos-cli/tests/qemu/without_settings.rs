@@ -160,7 +160,7 @@ pub(crate) fn answered_as_built_without_its_settings(said: &Transcript, asked: u
 /// What the gateway built without its settings claims untrue: no network
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel; and no mark of the clock synchronised
+/// writer hears so of the time service; and no mark of the clock synchronised
 /// reaches the target that would start the raise of the minimum; and the
 /// journal's retention, judging no file by a clock not set, gives no verdict.
 pub(crate) const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 5] = [
