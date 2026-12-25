@@ -78,7 +78,7 @@ nothing but a warning.
 
 ## What the machine runs, which atomos configures and does not fetch with
 
-- **atomos-time** keeps the time from PTB's, Netnod's and TimeNL's servers
+- **atomos-time** keeps the time from PTB's, Netnod's, BEV's and Cloudflare's servers
   over NTS, or the configuration's `time.servers`, over NTS as well: never
   plain NTP (Q-243). On a machine that serves time to its networks, its
   server, `atomos-time serve`, answers the machines there -- over NTS, and
@@ -186,4 +186,4 @@ The servers of the world's atomos itself fetches from that agree no post-quantum
 
 ### A category: time servers, by NTS's key exchange
 
-Every server of it asked as `classical_key_agreement` at the least, the post-quantum groups first still: none of the public time servers atomos recommends agrees a post-quantum exchange, and a machine keeps its clock from them; a server's name does not tell a public one from another. Measured 2026-12-29 on port 4460: X25519 alone, under TLS 1.3, with each of the six atomos recommends; so did 19 more public NTS servers of PTB, Netnod, SIDN, Cloudflare, System76, NIC.br, FAU and others, while two run by private persons, time.txryan.com and ntp1.glypnod.com, agreed SecP384r1MLKEM1024. A check of the CI's (`crates/atomos-cryptography/tests/public_time.rs`, behind `network`) asks `ptbtime1.ptb.de`, `ptbtime4.ptb.de`, `sth1.nts.netnod.se`, `sth2.nts.netnod.se`, `ntppool3.time.nl`, `ntppool4.time.nl` again, and fails the day one of them agrees a post-quantum exchange: then the minimum rises.
+Every server of it asked as `classical_key_agreement` at the least, the post-quantum groups first still: none of the public time servers atomos recommends agrees a post-quantum exchange, and a machine keeps its clock from them; a server's name does not tell a public one from another. Measured 2026-12-29 on port 4460: X25519 alone, under TLS 1.3, with each of the seven atomos recommends -- PTB's two, Netnod's in Stockholm and Gothenburg, BEV's two and Cloudflare's, asked again the same day as BEV's and Cloudflare's took TimeNL's place, whose two agreed X25519 alone as well; so did 19 more public NTS servers of PTB, Netnod, SIDN, Cloudflare, System76, NIC.br, FAU and others, while two run by private persons, time.txryan.com and ntp1.glypnod.com, agreed SecP384r1MLKEM1024. A check of the CI's (`crates/atomos-cryptography/tests/public_time.rs`, behind `network`) asks `ptbtime1.ptb.de`, `ptbtime4.ptb.de`, `sth1.nts.netnod.se`, `gbg1.nts.netnod.se`, `bevtime1.metrologie.at`, `bevtime2.metrologie.at`, `time.cloudflare.com` again, and fails the day one of them agrees a post-quantum exchange: then the minimum rises.
