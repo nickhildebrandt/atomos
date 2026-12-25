@@ -5,24 +5,19 @@ Window AtomosShellOverview [named]
         Presentation GtkImage
         None GtkText "cl"
         Presentation GtkImage
-      Generic GtkScrolledWindow
-        List GtkListView [named]
-          ListItem GtkListItemWidget [named]
-            Presentation GtkToggleButton
-          ListItem GtkListItemWidget [named]
-            Presentation GtkToggleButton
-          ListItem GtkListItemWidget [named]
-            Presentation GtkToggleButton
       Generic GtkOverlay
         Generic GtkBox
         Generic GtkBox
-          Generic GtkScrolledWindow
-            List GtkListView [named]
-              ListItem GtkListItemWidget [named]
-                Generic GtkBox
-                  Img GtkImage
-                  Label GtkLabel "Clocks" [named]
-          List GtkListBox [named]
+          Group AdwClamp
+            Generic GtkBox
+              Generic GtkBox
+                Generic GtkScrolledWindow
+                  List GtkListView [named]
+                    ListItem GtkListItemWidget [named]
+                      Generic GtkBox
+                        Img GtkImage
+                        Label GtkLabel "Clocks" [named]
+              List GtkListBox [named]
       Generic GtkBox
         Generic GtkScrolledWindow
           List GtkListView [named]

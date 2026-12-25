@@ -2,10 +2,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The activities overview's own layer: gnome-shell's ControlsManager
      (js/ui/overviewControls.js, main at 9f080c59) without the windows,
-     which the compositor draws beneath it: the search entry at the top,
-     the workspace strip under it, the search's results where the windows
-     are while a text is typed, each window's caption under its slot, and
-     the dash at the bottom. Everything else is transparent, and lets the
+     which the compositor draws beneath it with their captions: the search
+     entry at the top, the workspace strip under it, the search's results
+     where the windows are while a text is typed, and the dash at the
+     bottom. Everything else is transparent, and lets the
      pointer through to the compositor. -->
 <interface domain="atomos-shell">
   <template class="AtomosShellOverview" parent="GtkWindow">
@@ -112,9 +112,14 @@
                   </object>
                 </property>
                 <child type="overlay">
+                  <!-- gnome-shell's SearchResultsView (js/ui/search.js:591-640):
+                       the results at most 1044px wide (#searchResultsContent,
+                       _search-results.scss:8-10), the apps' section first,
+                       its icons bare and centred (GridSearchResults,
+                       search.js:497-515), then each provider's on its card;
+                       a section without a result is none. -->
                   <object class="GtkBox" id="results_box">
                     <property name="orientation">vertical</property>
-                    <property name="halign">center</property>
                     <property name="valign">start</property>
                     <binding name="visible">
                       <lookup name="searching" type="AtomosShellState">
@@ -122,15 +127,37 @@
                       </lookup>
                     </binding>
                     <style>
-                      <class name="search-section-content"/>
+                      <class name="search-results-view"/>
                     </style>
                     <child>
-                      <object class="GtkScrolledWindow">
-                        <property name="hscrollbar-policy">external</property>
-                        <property name="vscrollbar-policy">never</property>
-                        <property name="propagate-natural-width">true</property>
-                        <property name="propagate-natural-height">true</property>
+                      <object class="AdwClamp">
+                        <property name="maximum-size">1044</property>
+                        <property name="tightening-threshold">1044</property>
+                        <property name="unit">px</property>
                         <property name="child">
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <binding name="visible">
+                                  <lookup name="n-items" type="GListStore">
+                                    <lookup name="results" type="AtomosShellState">
+                                      <lookup name="state">AtomosShellOverview</lookup>
+                                    </lookup>
+                                  </lookup>
+                                </binding>
+                                <style>
+                                  <class name="search-section"/>
+                                </style>
+                                <child>
+                                  <object class="GtkScrolledWindow">
+                                    <property name="halign">center</property>
+                                    <property name="hscrollbar-policy">external</property>
+                                    <property name="vscrollbar-policy">never</property>
+                                    <property name="propagate-natural-width">true</property>
+                                    <property name="propagate-natural-height">true</property>
+                                    <property name="child">
                         <object class="GtkListView" id="results">
                           <property name="orientation">horizontal</property>
                           <property name="single-click-activate">true</property>
@@ -168,8 +195,10 @@
             <class name="overview-tile"/>
           </style>
           <child>
+            <!-- $app_icon_size, _app-grid.scss:3: a GridSearchResult's
+                 BaseIcon (search.js:160-178) -->
             <object class="GtkImage">
-              <property name="pixel-size">64</property>
+              <property name="pixel-size">96</property>
               <binding name="gicon">
                 <lookup name="icon" type="AtomosShellAppItem">
                   <lookup name="item">GtkListItem</lookup>
@@ -196,33 +225,45 @@
                             </object>
                           </property>
                         </object>
+                                    </property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkListBox" id="sections">
+                                <property name="selection-mode">none</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Search Results of the Apps</property>
+                                </accessibility>
+                                <style>
+                                  <class name="search-providers"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
                         </property>
                       </object>
                     </child>
-                    <child>
-                      <object class="GtkListBox" id="sections">
-                        <property name="selection-mode">none</property>
-                        <accessibility>
-                          <property name="label" translatable="yes">Search Results of the Apps</property>
-                        </accessibility>
-                        <style>
-                          <class name="search-providers"/>
-                        </style>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkLabel">
-                        <property name="label" translatable="yes">No results</property>
-                        <binding name="visible">
-                          <lookup name="no-results" type="AtomosShellState">
-                            <lookup name="state">AtomosShellOverview</lookup>
-                          </lookup>
-                        </binding>
-                        <style>
-                          <class name="search-statustext"/>
-                        </style>
-                      </object>
-                    </child>
+                  </object>
+                </child>
+                <child type="overlay">
+                  <!-- "No results" in the middle of the results' place, on no
+                       card: the .search-statusbox, centred both ways
+                       (search.js:623-637, 868-879). -->
+                  <object class="GtkLabel">
+                    <property name="label" translatable="yes">No results</property>
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="can-target">false</property>
+                    <binding name="visible">
+                      <lookup name="no-results" type="AtomosShellState">
+                        <lookup name="state">AtomosShellOverview</lookup>
+                      </lookup>
+                    </binding>
+                    <style>
+                      <class name="search-statustext"/>
+                    </style>
                   </object>
                 </child>
               </object>
@@ -360,16 +401,6 @@
             </child>
           </object>
         </property>
-        <child type="overlay">
-          <object class="GtkFixed" id="captions">
-            <property name="can-target">false</property>
-            <binding name="visible">
-              <lookup name="windows-shown" type="AtomosShellState">
-                <lookup name="state">AtomosShellOverview</lookup>
-              </lookup>
-            </binding>
-          </object>
-        </child>
         <child type="overlay">
           <!-- A launch that failed, said where the person asked for it -
                and so said without the session bus as well - above the

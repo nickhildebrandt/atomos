@@ -45,7 +45,16 @@ window.panel-window {
   /* panel_button(): _drawing.scss:409-433 */
   border: 3px solid transparent;
   border-radius: 999px;
-  background: none;
+  /* The fill is the button's background inside its transparent border,
+     where panel_button() draws it with `box-shadow: inset 0 0 0 100px`.
+     GSK's GPU renderer -- GL and Vulkan alike -- draws an inset shadow
+     wider than the button in pieces that overlap: a band of the fill
+     drawn twice across the button, and at 125 and 150 % a line of it
+     drawn four times, which the owner saw on hover and on click
+     (2026-12-24 14:50). The Cairo renderer, which the goldens use, draws
+     it whole; a background is one rectangle in every renderer. */
+  background-color: transparent;
+  background-clip: padding-box;
   box-shadow: none;
   min-height: 0;
   padding: 0 12px;
@@ -58,7 +67,7 @@ window.panel-window {
 .panel menubutton.panel-button > button:hover,
 .panel menubutton.panel-button > button:focus-visible {
   /* $hover_fill, transparentize($fg, .83): _drawing.scss:419 */
-  box-shadow: inset 0 0 0 100px alpha(#ffffff, 0.17);
+  background-color: alpha(#ffffff, 0.17);
 }
 
 .panel .panel-button:not(menubutton):active,
@@ -66,13 +75,13 @@ window.panel-window {
 .panel menubutton.panel-button > button:active,
 .panel menubutton.panel-button > button:checked {
   /* $active_fill, transparentize($fg, .72): _drawing.scss:420 */
-  box-shadow: inset 0 0 0 100px alpha(#ffffff, 0.28);
+  background-color: alpha(#ffffff, 0.28);
 }
 
 .panel .panel-button:not(menubutton):checked:hover,
 .panel menubutton.panel-button > button:checked:hover {
   /* $active_hover_fill, transparentize($fg, .68): _drawing.scss:421 */
-  box-shadow: inset 0 0 0 100px alpha(#ffffff, 0.32);
+  background-color: alpha(#ffffff, 0.32);
 }
 
 .panel #panelActivities {
@@ -464,21 +473,72 @@ window.overview-window {
   margin-top: 2.2em;
 }
 
+/* The search entry: .search-entry (_search-entry.scss:2-15, main at
+   119761e) extends %system_entry (_common.scss:337-345), entry() with
+   $c $system_fg_color #fafafb and $bc $system_bg_color #2e2e33, always
+   dark (_drawing.scss:85-156):
+     normal  background mix(#fafafb, #2e2e33, 9%) = #404045 (:95,
+             $background_mix_factor 9%, _default-colors.scss:33), text
+             transparentize(#fafafb, .3) (:128-130)
+     hover   lighten(#404045, 4%) = #4a4a50, text #fafafb (:118, 146-149)
+     focus   focus_ring(): an inset 2px of st-transparentize($accent_color,
+             $focus_border_opacity .2) (:57-61, _default-colors.scss:41),
+             background focus_bg_color() = st-mix($accent_color, #404045,
+             5%) (:23-25, 133-136), text #fafafb
+   $accent_color is, dark, st-mix(-st-accent-color, $light_1, 60%)
+   (_default-colors.scss:8): 60 % of the accent, 40 % white; libadwaita's
+   --accent-bg-color is -st-accent-color's counterpart, the accent
+   itself. The selection, st-transparentize(-st-accent-color, .7)
+   (_common.scss:179), is libadwaita's own already (selection:focus-within,
+   30 % of --accent-bg-color). */
 .search-entry {
-  /* _search-entry.scss:2-6; %entry_common, _common.scss:175-177;
-     %system_entry, _common.scss:337-339 */
+  /* radius $forced_circular_radius, margins $base_padding * 2 and
+     $base_padding, width 24em: _search-entry.scss:3-6; padding
+     $base_padding * 1.5: %entry_common, _common.scss:177. St's height is
+     the padding and the text's line, so libadwaita's 34px is none here,
+     nor its outline, which drew a second ring beside the inset one. */
   border-radius: 999px;
   margin-top: 12px;
   margin-bottom: 6px;
   min-width: 24em;
+  min-height: 0;
   padding: 9px;
+  outline: 0 solid transparent;
   background-color: #404045;
+  color: alpha(#fafafb, 0.7);
+}
+
+.search-entry:hover {
+  background-color: #4a4a50;
   color: #fafafb;
 }
 
 .search-entry:focus-within {
-  /* entry(focus): the accent's inset border, _drawing.scss:96 */
-  box-shadow: inset 0 0 0 2px @accent_color;
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, color-mix(in srgb, var(--accent-bg-color) 60%, #ffffff) 80%, transparent);
+  outline: 0 solid transparent;
+  background-color:
+    color-mix(in srgb, color-mix(in srgb, var(--accent-bg-color) 60%, #ffffff) 5%, #404045);
+  color: #fafafb;
+}
+
+.search-entry > text > placeholder {
+  /* StLabel.hint-text: transparentize($system_fg_color, 0.3),
+     _common.scss:344; libadwaita's dimming is none here */
+  color: alpha(#fafafb, 0.7);
+  opacity: 1;
+}
+
+.search-entry > image {
+  /* .search-entry-icon: icon-size $scalable_icon_size 16px, padding 0
+     $base_margin, _search-entry.scss:10-14 (_common.scss:32, 60), in
+     the entry's colour as St draws an icon; its margin-top 2px centres
+     it beside St's text alone, and GTK centres it itself. The gap to the
+     text is the entry's border-spacing above, libadwaita's 6px. */
+  -gtk-icon-size: 16px;
+  padding: 0 4px;
+  margin: 0;
+  opacity: 1;
 }
 
 .workspace-strip {
@@ -500,40 +560,95 @@ window.overview-window {
   border-radius: 6px;
   background-color: alpha(#fafafb, 0.1);
   border: 2px solid transparent;
+  /* The active workspace's is marked by the compositor alone, with
+     .workspace-thumbnail-indicator's 3 pixels of the accent
+     (_workspace-thumbnails.scss:29-32): a border of its own here drew a
+     second one inside it. */
 }
 
-.workspace-thumbnail:checked {
-  border-color: #fafafb;
-  background-color: alpha(#fafafb, 0.2);
+/* The search's results (_search-results.scss, main at 119761e;
+   js/ui/search.js): the apps' icons bare on the overview, each list
+   provider's results on a card of its own as wide as the results, at
+   most 1044px (MaxWidthBox, search.js:48-63), and "No results" in the
+   middle of the results' place, on no card. */
+
+.search-results-view {
+  /* #searchResults: margin 0 $base_margin, _search-results.scss:4-6 */
+  margin: 0 4px;
+}
+
+.search-section {
+  /* .search-section: spacing $base_padding * 3 to its separator, the
+     separator $base_margin * 2 high, _search-results.scss:13-22 and
+     search.js:188-205: 26px under each section */
+  margin-bottom: 26px;
 }
 
 .search-section-content {
-  /* _search-results.scss:25-31 */
+  /* $system_overlay_bg_color mix(#222226, #fafafb, 90%) = #38383b,
+     $system_fg_color, radius $modal_radius * 1.5, padding $base_padding
+     * 2, margin 0 $base_margin * 3, a transparent 2px border:
+     _search-results.scss:25-36 */
   background-color: #38383b;
   color: #fafafb;
   border-radius: 24px;
   padding: 12px;
   margin: 0 12px;
+  border: 2px solid transparent;
 }
 
 .search-results,
-.search-results > row,
 .search-providers,
-.search-providers > row,
-.list-search-results,
-.list-search-results > row {
+.list-search-results {
   background: none;
 }
 
-.search-section {
-  /* the gap between two providers' sections */
-  margin-top: 12px;
+.search-results > row,
+.search-providers > row,
+.list-search-results > row {
+  background: none;
+  padding: 0;
+}
+
+.search-results > row + row {
+  /* .grid-search-results: spacing $base_padding * 5,
+     _search-results.scss:53-55 */
+  margin-left: 30px;
+}
+
+.list-search-results > row {
+  /* %search_section_content_item: tile_button($bg:
+     $system_overlay_bg_color), radius $base_border_radius * 1.65,
+     _search-results.scss:38-41; %tile's padding $base_padding,
+     _common.scss:84-90 */
+  border-radius: 13.2px;
+  padding: 6px;
+}
+
+.list-search-results > row + row {
+  /* .list-search-results: spacing $base_padding, _search-results.scss:81-83 */
+  margin-top: 6px;
+}
+
+.list-search-results > row:hover {
+  /* button(hover) of a flat tile: st-lighten(#38383b, 7%) = #49494d,
+     _drawing.scss:176, 189, 204-205, 272 */
+  background-color: #49494d;
+}
+
+.list-search-result-description {
+  /* $system_insensitive_fg_color, mix(#2e2e33, #fafafb, 37%) = #afafb1:
+     _search-results.scss:103-105, _colors.scss:49 */
+  color: #afafb1;
+  opacity: 1;
 }
 
 .search-statustext {
-  /* %title_1, transparentize($system_fg_color, .2): _search-results.scss:48-51 */
+  /* %title_1: weight 800, fontsize(20pt) = 1.364em (20pt * 1.091 over
+     16px, _drawing.scss:68-75; _common.scss:246-249);
+     transparentize($system_fg_color, .2): _search-results.scss:48-51 */
   font-weight: 800;
-  font-size: 20pt;
+  font-size: 1.364em;
   color: alpha(#fafafb, 0.8);
 }
 
@@ -545,7 +660,27 @@ window.overview-window {
   border-spacing: 6px;
 }
 
-.search-results > row:hover .overview-tile,
+.search-results > row:hover .overview-tile {
+  /* tile_button($bg: $system_base_color), flat, always dark: hover
+     st-lighten(#222226, 7%) = #333339, _app-grid.scss:21-22,
+     _drawing.scss:176, 189, 204-205, 272 */
+  background-color: #333339;
+}
+
+.search-entry:focus-within ~ overlay .search-results > row:first-child .overview-tile {
+  /* The default result, which Enter opens, :selected while the entry
+     has the keyboard focus (SearchResultsView.highlightDefault,
+     search.js:904-941): button(checked), st-lighten(#222226, 8%) =
+     #35353c, _drawing.scss:176, 204-207, 290-292 */
+  background-color: #35353c;
+}
+
+.search-entry:focus-within ~ overlay .search-results > row:first-child:hover .overview-tile {
+  /* checked and hovered: st-lighten(#35353c, 7%) = #46464e,
+     _drawing.scss:189, 211, 293 */
+  background-color: #46464e;
+}
+
 .dash > row:hover .overview-icon {
   /* button(hover) of a flat tile: _drawing.scss:367 */
   background-color: alpha(#fafafb, 0.1);
@@ -617,15 +752,6 @@ progressbar.dash-progress > trough > progress {
   border-radius: 999px;
   background-color: @accent_bg_color;
   color: @accent_fg_color;
-}
-
-.window-caption {
-  /* %tooltip: _window-picker.scss:28-30; _common.scss:225-232 */
-  background-color: alpha(#000000, 0.9);
-  border: 1px solid alpha(#ffffff, 0.1);
-  color: #ffffff;
-  border-radius: 999px;
-  padding: 6px 12px;
 }
 
 /* Window switcher (widgets/_switcher-popup.scss) */

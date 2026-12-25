@@ -3,11 +3,11 @@
 //! The protocol's client against the compositor's own server
 //! (`atomos-wayland`'s `ShellState`), over a socket pair: the global bound
 //! when the registry names it, each group reaching the state only at its
-//! `done`, every request arriving as sent, and an ended connection or a
-//! role not granted ending the component.
+//! `done`, every request arriving as sent -- a caption's pictures as two
+//! surfaces of the caption's role --, and an ended connection or a role
+//! not granted ending the component.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::io::{Read as _, Seek as _, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::net::UnixStream;
@@ -17,19 +17,26 @@ use std::sync::Arc;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::waited;
-use atomos_shell::connection::{Request, Shell};
+use atomos_shell::connection::{Picture, Request, Shell};
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Changes, Desktop};
 use atomos_syscall::process::ChildStatus;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
+use atomos_wayland::compositor::{
+    self, BufferAssignment, CompositorHandler, CompositorState, Role,
+};
+use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::shell::{
     Area as ServerArea, PIECE_BYTES, ShellHandler, ShellState, Switching, Window as ServerWindow,
 };
+use atomos_wayland::shm::ShmState;
+use atomos_wayland::viewporter::ViewporterState;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
-use wayland_server::Display;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
+use wayland_server::{Display, Resource as _};
 
 use crate::{drained, registered, test, until_undrained};
 
@@ -76,15 +83,42 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
             "protocol::a_closed_socket_ends_the_component",
             a_closed_socket_ends_the_component,
         ),
+        test(
+            "protocol::a_caption_arrives_as_two_surfaces_of_its_role",
+            a_caption_arrives_as_two_surfaces_of_its_role,
+        ),
     ]
 }
 
 /// The compositor's side: the state, and each request handed to it.
 struct Server {
     shell: ShellState,
+    /// The surfaces and buffers a caption is drawn in.
+    _compositor: CompositorState,
+    _shm: ShmState,
     asked: Vec<String>,
     /// How often a component bound the global.
     bound: usize,
+    /// Each caption set: the window, its icon's surface and its title's.
+    captions: Vec<(u32, WlSurface, WlSurface)>,
+    /// The surfaces destroyed.
+    destroyed: Vec<WlSurface>,
+    /// The descriptors its clients have it keep, as every display counts them.
+    descriptors: Descriptors,
+}
+
+impl DescriptorHandler for Server {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
+}
+
+impl CompositorHandler for Server {
+    fn commit(&mut self, _surface: &WlSurface) {}
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        self.destroyed.push(surface.clone());
+    }
 }
 
 impl ShellHandler for Server {
@@ -141,9 +175,17 @@ impl ShellHandler for Server {
     fn force_quit_window(&mut self, window: u32) {
         self.asked.push(format!("force quit {window}"));
     }
+
+    fn set_caption(&mut self, window: u32, icon: WlSurface, title: WlSurface) {
+        self.asked.push(format!("caption {window}"));
+        self.captions.push((window, icon, title));
+    }
 }
 
 atomos_wayland::delegate_shell!(Server);
+atomos_wayland::delegate_compositor!(Server);
+atomos_wayland::delegate_shm!(Server);
+atomos_wayland::delegate_viewporter!(Server);
 
 /// The compositor's display and state, and the role its clients are
 /// inserted in.
@@ -162,7 +204,9 @@ impl World {
     fn new() -> Self {
         let display = Display::<Server>::new()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let shell = ShellState::new::<Server>(&display.handle());
+        let handle = display.handle();
+        let shell = ShellState::new::<Server>(&handle);
+        let _ = ViewporterState::new::<Server>(&handle);
         let (theirs, ours) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let application = display
@@ -174,8 +218,13 @@ impl World {
             display,
             server: Server {
                 shell,
+                _compositor: CompositorState::new::<Server>(&handle),
+                _shm: ShmState::new::<Server>(&handle),
                 asked: Vec::new(),
                 bound: 0,
+                captions: Vec::new(),
+                destroyed: Vec::new(),
+                descriptors: Descriptors::new(),
             },
             application,
             _application: ours,
@@ -309,37 +358,23 @@ fn groups_reach_the_state_at_done() {
     assert_eq!(desktop.active_workspace(), 1);
     assert_eq!(desktop.switcher()[0].app_id, "test.atomos.Clocks");
     assert_eq!(shell.desktop(), desktop);
-    // A slot is told with its done: one change each.
-    world.server.shell.slots(&BTreeMap::from([(
-        7,
-        ServerArea {
-            x: 1,
-            y: 2,
-            width: 30,
-            height: 40,
-        },
-    )]));
+    // Two groups told before the client reads: told once, the changes of
+    // both.
+    world.server.shell.workspaces(3, 0);
     world.server.shell.focus(7);
+    world.server.shell.captions(vec![(7, 90)]);
     world.pump();
-    // Both groups were read at once: told once, the changes of both.
     assert_eq!(told.borrow().len(), 2);
     let (desktop, changes) = told.borrow()[1].clone();
-    assert!(changes.slots && changes.focus);
+    assert!(changes.workspaces && changes.focus && changes.captions && !changes.windows);
     assert_eq!(desktop.focus(), Some(7));
-    assert_eq!(
-        desktop.slots().get(&7),
-        Some(&Area {
-            x: 1,
-            y: 2,
-            width: 30,
-            height: 40,
-        })
-    );
+    assert_eq!(desktop.captions(), [(7, 90)]);
+    assert_eq!(desktop.active_workspace(), 0);
     // The same again is no change, and nothing is told.
     world.server.shell.focus(7);
     world.pump();
     assert_eq!(told.borrow().len(), 2);
-    // A closed window leaves the desktop, its slot and the focus with it.
+    // A closed window leaves the desktop, and the focus with it.
     world.server.shell.window_closed(7);
     world.pump();
     assert_eq!(told.borrow().len(), 3);
@@ -564,9 +599,22 @@ fn a_group_out_of_bounds() {
     until_undrained("the global bound", || shell.is_bound());
     // wl_registry.bind, the new object 4.
     assert_eq!(read_message(&mut compositor), (2, 0));
+    // No wl_compositor, wl_shm or wp_viewporter offered: a caption is said
+    // to the journal, and nothing is sent.
+    shell.request(&Request::Caption {
+        window: 5,
+        icon: Some(picture((1, 1), 0xff)),
+        title: None,
+    });
+    let mut nothing = [0_u8; 8];
+    assert_eq!(
+        compositor.read(&mut nothing).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
     let mut group = message(4, 1, &5_u32.to_ne_bytes());
     group.extend(message(4, 3, &2_u32.to_ne_bytes()));
-    group.extend(message(4, 7, &[]));
+    // `done`, the ninth event.
+    group.extend(message(4, 8, &[]));
     compositor
         .write_all(&group)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -714,4 +762,82 @@ fn a_closed_socket_ends_the_component() {
         atomos_shell::application::ended(glib::ExitCode::SUCCESS),
         glib::ExitCode::FAILURE
     );
+}
+
+/// A picture of `logical`'s size at a scale of 2, every pixel `byte`.
+fn picture(logical: (i32, i32), byte: u8) -> Picture {
+    let (width, height) = (logical.0 * 2, logical.1 * 2);
+    Picture {
+        width,
+        height,
+        logical,
+        pixels: vec![byte; usize::try_from(width * height * 4).unwrap_or(0)],
+    }
+}
+
+/// What `surface` shows: its buffer's size in pixels, the size it is
+/// seen at, and whether its buffer is new; none for a surface whose buffer
+/// was removed or never attached.
+fn shown(surface: &WlSurface) -> Option<((i32, i32), (i32, i32))> {
+    compositor::with_state(surface, |state| match &state.buffer {
+        Some(BufferAssignment::New(held)) => {
+            let size = compositor::buffer_size(held.buffer())?;
+            let seen = state.viewport.destination?;
+            Some(((size.width, size.height), (seen.width, seen.height)))
+        }
+        _ => None,
+    })
+    .flatten()
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// A caption handed, handed again and gone, against atomos-shell-v1.xml's
+/// `set_caption` and the compositor's own server.
+fn a_caption_arrives_as_two_surfaces_of_its_role() {
+    let mut world = World::new();
+    let (shell, _, lost) = client(&mut world);
+    world.pump();
+    assert!(shell.is_bound());
+    // Equivalence classes of a caption handed: a window's first, with no
+    // title; the same window's again, with one; and its caption gone.
+    shell.request(&Request::Caption {
+        window: 7,
+        icon: Some(picture((4, 4), 0xff)),
+        title: None,
+    });
+    world.pumped_until("the caption set", Timeout::Answer, |world| {
+        !world.server.captions.is_empty()
+    });
+    assert_eq!(world.server.asked, ["caption 7"]);
+    let (window, icon, title) = world.server.captions[0].clone();
+    assert_eq!(window, 7);
+    assert_ne!(icon.id(), title.id());
+    assert_eq!(compositor::role(&icon), Some(Role::Caption));
+    assert_eq!(compositor::role(&title), Some(Role::Caption));
+    assert_eq!(shown(&icon), Some(((8, 8), (4, 4))));
+    assert_eq!(shown(&title), None);
+    // Drawn again, the caption keeps its surfaces: only their buffers
+    // change, and the compositor is not told it anew.
+    shell.request(&Request::Caption {
+        window: 7,
+        icon: Some(picture((4, 4), 0x80)),
+        title: Some(picture((30, 10), 0xff)),
+    });
+    world.pumped_until("the title shown", Timeout::Answer, |_| {
+        shown(&title).is_some()
+    });
+    assert_eq!(shown(&title), Some(((60, 20), (30, 10))));
+    assert_eq!(world.server.captions.len(), 1);
+    // Gone, both its surfaces are destroyed.
+    shell.request(&Request::CaptionGone(7));
+    world.pumped_until("the surfaces destroyed", Timeout::Answer, |world| {
+        world.server.destroyed.len() == 2
+    });
+    assert!(world.server.destroyed.contains(&icon) && world.server.destroyed.contains(&title));
+    // A caption gone that was never handed is nothing to do.
+    shell.request(&Request::CaptionGone(8));
+    world.pump();
+    assert_eq!(world.server.destroyed.len(), 2);
+    assert!(!lost.get());
 }

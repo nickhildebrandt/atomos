@@ -217,13 +217,6 @@ impl Dispatch<atomos_shell_v1::AtomosShellV1, ()> for Told {
             atomos_shell_v1::Event::Workspaces { count, active } => {
                 format!("workspaces {count} {active}")
             }
-            atomos_shell_v1::Event::Slot {
-                window,
-                x,
-                y,
-                width,
-                height,
-            } => format!("slot {window} {x},{y} {width}x{height}"),
             atomos_shell_v1::Event::Switcher { windows, chosen } => {
                 let windows: Vec<u32> = windows
                     .as_chunks::<4>()
@@ -234,6 +227,20 @@ impl Dispatch<atomos_shell_v1::AtomosShellV1, ()> for Told {
                 format!("switcher {windows:?} {chosen}")
             }
             atomos_shell_v1::Event::CloseDialog { window } => format!("close dialog {window}"),
+            atomos_shell_v1::Event::Captions { windows } => {
+                let pairs: Vec<(u32, u32)> = windows
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|pair| {
+                        (
+                            u32::from_ne_bytes([pair[0], pair[1], pair[2], pair[3]]),
+                            u32::from_ne_bytes([pair[4], pair[5], pair[6], pair[7]]),
+                        )
+                    })
+                    .collect();
+                format!("captions {pairs:?}")
+            }
             atomos_shell_v1::Event::Done => "done".to_owned(),
         };
         told.heard.push(format!("shell {line}"));
