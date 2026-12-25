@@ -336,7 +336,8 @@ pub fn context(algorithm: Algorithm, direction: Direction) -> [u8; 5] {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::nts::Algorithm;
-    use proptest::prelude::{any, prop_assert_eq, proptest};
+    use proptest::collection::vec;
+    use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq, proptest};
 
     use super::{
         Direction, Error, LONGEST, Response, complete, context, read, record::Record, request,
@@ -368,6 +369,7 @@ mod tests {
         ]
     }
 
+    /// Verifies: REQ-TIME-149. Technique: syntax. Oracle: specification.
     #[test]
     fn the_request_offers_ntpv4_and_both_siv_algorithms_critically() {
         assert_eq!(
@@ -378,6 +380,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-148. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn an_answer_that_agrees_everything_is_read_whole() {
         let bytes = answer(&agreed());
@@ -394,6 +397,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-147. Technique: partition. Oracle: specification.
     #[test]
     fn more_cookies_than_a_source_keeps_are_cut_to_eight() {
         let mut records = vec![
@@ -407,6 +411,7 @@ mod tests {
         assert_eq!(response.algorithm, Algorithm::SivCmac512);
     }
 
+    /// Verifies: REQ-TIME-148. Technique: decision-table, syntax. Oracle: specification.
     #[test]
     fn answers_this_client_cannot_take_are_refused_for_their_reason() {
         let with = |replace: usize, record: Record| {
@@ -468,6 +473,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-148. Technique: partition. Oracle: specification.
     #[test]
     fn an_answer_longer_than_the_longest_is_refused() {
         let cookie = Record::NewCookie(vec![0; 1000]);
@@ -487,6 +493,7 @@ mod tests {
         assert!(matches!(complete(&unended), Err(Error::Oversized)));
     }
 
+    /// Verifies: REQ-TIME-150. Technique: partition. Oracle: specification.
     #[test]
     fn the_keys_are_exported_under_rfc_8915_s_contexts() {
         assert_eq!(
@@ -501,12 +508,14 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-134. Technique: property. Oracle: invariant.
         #[test]
         fn reading_any_bytes_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..600)) {
             let _ = complete(&bytes);
             let _ = read(&bytes);
         }
 
+        /// Verifies: REQ-TIME-238. Technique: property. Oracle: relation.
         #[test]
         fn a_complete_answer_is_whole_at_the_length_it_says(
             cookies in proptest::collection::vec(proptest::collection::vec(any::<u8>(), 1..200), 1..8),
@@ -517,6 +526,35 @@ mod tests {
             let bytes = answer(&records);
             prop_assert_eq!(complete(&bytes).expect("framed"), Some(bytes.len()));
             prop_assert_eq!(read(&bytes).expect("read").cookies, cookies);
+        }
+
+        /// Verifies: REQ-TIME-51. Technique: property. Oracle: specification.
+        ///
+        /// Any host name of RFC 1123 section 2.1's grammar -- one to three
+        /// labels of 1 to 63 letters, digits and hyphens, none beginning or
+        /// ending with a hyphen -- that an answer names its NTP server by
+        /// is taken as said. The same name with any one character put in
+        /// anywhere that is neither a letter, a digit, a hyphen, a dot nor
+        /// a colon -- which no host name and no IP address holds -- is
+        /// neither, and the answer is refused (RFC 8915 section 4.1.7).
+        #[test]
+        fn an_answer_naming_its_server_by_neither_a_host_name_nor_an_address_is_refused(
+            labels in vec("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", 1..4),
+            foreign in any::<char>().prop_filter("no character of a name or an address", |&found| {
+                !(found.is_ascii_alphanumeric() || matches!(found, '-' | '.' | ':'))
+            }),
+            at in any::<usize>(),
+        ) {
+            let named = |name: &str| {
+                let mut records = agreed();
+                records[4] = Record::Server(name.to_owned());
+                answer(&records)
+            };
+            let name = labels.join(".");
+            prop_assert_eq!(read(&named(&name)).expect("taken").server, Some(name.clone()));
+            let mut forged = name.clone();
+            forged.insert(at % (name.len() + 1), foreign);
+            prop_assert!(matches!(read(&named(&forged)), Err(Error::Server)));
         }
     }
 }

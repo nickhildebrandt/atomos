@@ -159,6 +159,7 @@ impl<const N: usize, const M: usize> Sub<Self> for Matrix<N, M> {
 mod tests {
     use super::{Matrix, Vector};
 
+    /// Verifies: REQ-TIME-242. Technique: partition. Oracle: specification.
     #[test]
     fn products_sums_and_differences_are_those_of_linear_algebra() {
         let left = Matrix::new([[1., 2.], [3., 4.]]);
@@ -172,6 +173,7 @@ mod tests {
         assert_eq!(Matrix::<2, 2>::unit(), Matrix::new([[1., 0.], [0., 1.]]));
     }
 
+    /// Verifies: REQ-TIME-242. Technique: partition. Oracle: specification.
     #[test]
     fn an_inverse_times_its_matrix_is_the_identity() {
         let matrix = Matrix::new([[4., 7.], [2., 6.]]);
@@ -188,6 +190,7 @@ mod tests {
         assert_eq!(one.determinant(), 4.);
     }
 
+    /// Verifies: REQ-TIME-242. Technique: partition. Oracle: specification.
     #[test]
     fn vectors_have_entries_and_an_inner_product() {
         let vector = Vector::new_vector([1., 2.]);
