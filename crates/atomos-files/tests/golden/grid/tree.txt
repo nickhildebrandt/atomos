@@ -105,10 +105,6 @@ Window AtomosFilesWindow [named]
                                     Group GtkWindowControls
                                       Button GtkButton [named] [described]
                                         Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
                           Generic AdwTabBar
                             Group GtkRevealer
                     Group GtkRevealer
