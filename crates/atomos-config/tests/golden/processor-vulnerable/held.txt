@@ -1,0 +1,1 @@
+the machine's hardware raises what the configuration does not acknowledge -- the kernel says the processor is affected, and no mitigation in effect, by spec_store_bypass (Vulnerable) -- mend it, or say why this machine is right anyway, `acknowledge: [{ warning: processor-vulnerable, because: <the reason> }]`

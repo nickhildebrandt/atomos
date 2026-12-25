@@ -30,6 +30,26 @@ disk's `device`, `sys/class/tpm/tpm<n>`) are plain directories here.
   mode: no PK, KEK, db or dbx is enrolled. No TPM, no battery. Read by root,
   read only.
 
+- `workstation/`: a physical ASUS PRIME B850M-A with an AMD Ryzen,
+  Debian 13's kernel 6.12: only the processor's flaws
+  (`sys/devices/system/cpu/vulnerabilities`) and the firmware's names
+  (`sys/class/dmi/id`), read by an unprivileged user on 2026-12-24. Nothing
+  there is a serial.
+- `laptop/`: the test laptop, an HP EliteBook 650 G10 (Intel Core
+  i5-1345U): the processor's flaws and the firmware's maker and product,
+  taken from QA's read-only capture as root of 2026-12-24 01:42 UTC
+  (`hardwarefitness-laptop-capture.txt`), byte for byte but the line's end
+  the capture's `path:value` form dropped.
+
+The build VM's processor's flaws were read on 2026-12-24 on atomos-build10,
+an Azure VM of the same kind, by the lane's own user (`grep -r -H ''` over
+the directory, read only), and laid beside the 2026-12-23 capture: its
+kernel says three of them `Vulnerable`, two of them "no microcode", since
+Hyper-V does not show its guests the microcode's revision. These four
+machines are the oracle of `src/vulnerability.rs`'s tests: the ground truth
+of each is its platform -- the workstation, the laptop and the router are
+machines of their own, the build VM a Hyper-V guest.
+
 The router's two SATA disks say `removable` `1` in `sys/block/sd?/removable`,
 as the kernel wrote it; a reader that leaves out removable disks leaves them
 out.

@@ -32,6 +32,10 @@ const CONFIGURATION: &str = "reference/configuration.md";
 /// its image needs, as `docs/requirements.md` does.
 const REQUIREMENTS: &str = "overview/requirements.md";
 
+/// The page "Hardware for atomos", which ends with the hardware's rules as
+/// their table says them ([`atomos_config::requirements::judged_beyond`]).
+const HARDWARE: &str = "overview/hardware.md";
+
 /// What the preprocessor found and did, for the build to say.
 #[derive(Debug, Default)]
 struct Found {
@@ -100,6 +104,13 @@ impl Preprocessor for Atomos {
                     chapter
                         .content
                         .push_str(&atomos_config::requirements::documented());
+                    BTreeMap::new()
+                }
+                Some(HARDWARE) => {
+                    chapter.content.push('\n');
+                    chapter
+                        .content
+                        .push_str(&atomos_config::requirements::judged_beyond());
                     BTreeMap::new()
                 }
                 _ => BTreeMap::new(),
@@ -404,7 +415,16 @@ mod tests {
                 (
                     "SUMMARY.md",
                     "# Summary\n\n[The manual](index.md)\n\n- [Commands](reference/commands.md)\n- \
-                     [Glossary](reference/glossary.md)\n- [Configuration](reference/configuration.md)\n",
+                     [Glossary](reference/glossary.md)\n- [Configuration](reference/configuration.md)\n\
+                     - [Requirements](overview/requirements.md)\n- [Hardware](overview/hardware.md)\n",
+                ),
+                (
+                    "overview/requirements.md",
+                    "---\ntype: reference\n---\n\n# Requirements\n\nWhat an image needs.\n",
+                ),
+                (
+                    "overview/hardware.md",
+                    "---\ntype: reference\n---\n\n# Hardware\n\nWhat is judged.\n",
                 ),
                 (
                     "index.md",
@@ -432,11 +452,50 @@ mod tests {
             std::fs::read_to_string(into.join("reference/glossary.html")).expect("built");
         assert!(glossary.contains("One computer atomos builds an image for."));
         assert!(into.join("reference/commands/atomos-build.html").is_file());
+        // The requirements' contributors, and the hardware's rules with
+        // their sources' words, each on its page.
+        let requirements =
+            std::fs::read_to_string(into.join("overview/requirements.html")).expect("built");
+        assert!(requirements.contains("What each part of a machine needs"));
+        let hardware = std::fs::read_to_string(into.join("overview/hardware.html")).expect("built");
+        assert!(hardware.contains("CPU is affected and no mitigation in effect"));
         let index = std::fs::read_to_string(into.join("index.html")).expect("built");
         assert!(
             !index.contains("type: overview"),
             "the front matter is taken out"
         );
+    }
+
+    /// Requirement: D-20261224-0100 and D-20261224-0100-2 (the owner,
+    /// 2026-12-24 01:00), carried by the brief fitnessengine. Technique:
+    /// the manual's page held against each decision's text. Oracle: the
+    /// decisions' words -- a PIN keeps the links down after a power cut
+    /// until typed on site, a PIN is for client devices used with someone
+    /// present, servers rely on a locked rack and room and access control;
+    /// a network that blocks UDP is reported, with no way round it and no
+    /// further protocol in 1.0.
+    #[test]
+    fn the_hardware_page_says_what_the_owner_decided_of_pins_physical_security_and_udp() {
+        let page = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../manual/src/overview/hardware.md"
+        ))
+        .expect("the page");
+        let said = page
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for decided in [
+            "A device with a PIN keeps its network links down after a power cut, until someone \
+             types the PIN on site.",
+            "A PIN is for client devices used with someone present.",
+            "A server relies on physical security: a locked rack and room, and access control.",
+            "On a network that blocks UDP, atomos reports the network by name. There is no way \
+             round it, and atomos 1.0 supports no further protocol.",
+        ] {
+            assert!(said.contains(decided), "{decided}");
+        }
     }
 
     #[test]
