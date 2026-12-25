@@ -145,7 +145,7 @@ pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub(crate) use transition::Transition;
 pub use transition::{Before, FrameTime, PresentationTime};
-pub use window::{Mode, Side, Snap, Window};
+pub use window::{FirstShown, Mode, Side, Snap, Window};
 pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
 
 /// How a held key repeats: GNOME's defaults, a delay of 500 ms and an
@@ -372,6 +372,10 @@ pub struct Desktop {
     /// The sandboxes' sockets committed and not yet listened on: the
     /// session's event loop takes them (`take_security_contexts`).
     security_contexts: Vec<SecurityContext>,
+    /// The applications' windows first shown since the last frame, taken
+    /// by the session for the frame that presents them
+    /// (`take_first_shown`).
+    first_shown: Vec<FirstShown>,
     /// The presentation feedback of each surface's latest commit not yet
     /// in a frame, by the surface: told the frame it is shown in, or that
     /// its content was never shown. A later commit of the surface, with
@@ -620,6 +624,7 @@ impl Desktop {
             activation: ActivationState::new::<Self>(display),
             security_context: SecurityContextState::new::<Self>(display),
             security_contexts: Vec::new(),
+            first_shown: Vec::new(),
             feedback: HashMap::new(),
             outputs,
             retired: Vec::new(),
@@ -1025,6 +1030,13 @@ impl Desktop {
     #[must_use]
     pub fn primary_output(&self) -> Option<&Output> {
         self.outputs.first().map(|shown| &shown.output)
+    }
+
+    /// The applications' windows first shown since the last call, taken:
+    /// the session says each at the presentation of the frame it draws
+    /// next, the first that shows them.
+    pub fn take_first_shown(&mut self) -> Vec<FirstShown> {
+        mem::take(&mut self.first_shown)
     }
 
     /// The sockets sandboxes made since the last call, taken: the session's

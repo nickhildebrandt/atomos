@@ -25,6 +25,7 @@ use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::Untold;
 use atomos_wayland::xdg::{ToplevelConfigure, ToplevelSurface};
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
@@ -55,6 +56,17 @@ pub enum Mode {
     Maximised,
     /// A half of the work area.
     Tiled(Side),
+}
+
+/// An application's window first shown, for the frame that presents it
+/// ([`Desktop::take_first_shown`]): its surface, whose client is the
+/// application's process, and the application's ID as the window gave it.
+#[derive(Debug)]
+pub struct FirstShown {
+    /// The toplevel's surface.
+    pub surface: WlSurface,
+    /// The ID its client gave the toplevel, where it gave one.
+    pub app_id: Option<String>,
 }
 
 /// One window: its toplevel, where its window geometry's corner is on the
@@ -343,14 +355,22 @@ impl Desktop {
         // Shown again, a window keeps its number: what the shell was told
         // of it closed, and is told again; its untaken changes replace each
         // other however often its client shows and hides it.
+        let surface = self.windows[index].toplevel.wl_surface().clone();
         if self.windows[index].number.0 == 0 {
             let number = next_number(self.management.numbered, |number| {
                 self.windows.iter().any(|window| window.number == number)
             });
             self.management.numbered = number.0;
             self.windows[index].number = number;
+            // An application's window, shown the first time: the frame
+            // that presents it says so (the start suites, roadmap M22.32).
+            if self.windows[index].part.is_none() {
+                self.first_shown.push(FirstShown {
+                    surface: surface.clone(),
+                    app_id: self.windows[index].toplevel.app_id().map(String::from),
+                });
+            }
         }
-        let surface = self.windows[index].toplevel.wl_surface().clone();
         let size = self.geometry(&surface).size;
         if let Some(part) = self.windows[index].part {
             if part == ShellSurface::Panel {

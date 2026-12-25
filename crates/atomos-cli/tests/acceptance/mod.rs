@@ -50,6 +50,7 @@ pub(crate) mod settings;
 pub(crate) mod shell_memory;
 pub(crate) mod shipped;
 pub(crate) mod slots;
+pub(crate) mod starts;
 pub(crate) mod threats;
 pub(crate) mod transfer;
 pub(crate) mod variants;

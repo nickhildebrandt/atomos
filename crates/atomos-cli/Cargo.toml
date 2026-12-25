@@ -253,7 +253,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 atomos-cyclonedx = { workspace = true }
 # The order statistics a measurement of the desktop is said in, the
 # nearest rank's with their distribution-free intervals: its time from the
-# kernel's start to the compositor serving (measurement 0208).
+# kernel's start to the compositor serving (measurement 0208); and the
+# gates of the desktop's start suites with their noise model, the host-load
+# guard among it (roadmap M22.32, measurement 0380).
 atomos-frametrace = { workspace = true }
 # A DRM descriptor's fdinfo read by the one reader of drm-usage-stats, and
 # which engine of a driver draws: whether the desktop's processes drew on a

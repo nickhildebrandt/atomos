@@ -48,6 +48,8 @@
 //! [`listen`] adds one, which greeter mode never calls).
 
 mod captures;
+mod first_presentation;
+mod serving;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
@@ -60,13 +62,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
+use atomos_event_loop::LoopHandle;
 use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
 use atomos_journal::Priority;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
@@ -74,8 +75,8 @@ use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::{self, Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
-use atomos_wayland::security_context::{ContextAccepted, ContextListenerSource};
-use atomos_wayland::socket::{Accepted, ListeningSocketSource};
+use atomos_wayland::security_context::ContextListenerSource;
+use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
     Kind, WpPresentationFeedback,
 };
@@ -85,6 +86,7 @@ use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
+use self::first_presentation::FirstPresentation;
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
 use crate::cursor;
@@ -104,9 +106,13 @@ use crate::scene::Painted;
 use crate::shell;
 use crate::shell::greeter::{Ended, Greeter};
 use crate::statistics::{Statistics, is_late};
-use crate::time::{callback_time, now_us};
+use crate::time::callback_time;
 
 pub use captures::watch_read_backs;
+pub use serving::{
+    CHECK_SIGNAL, event_loop, listen, listen_on_sandboxes, serve, serve_clients, signals, turn,
+    watch_seat,
+};
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -517,6 +523,18 @@ struct Waiting {
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+    /// The applications' windows this frame is the first to show.
+    first_shown: Vec<FirstPresentation>,
+}
+
+/// What a frame answers once it is presented: the frame callbacks and the
+/// presentation feedback it takes, and the applications' windows whose
+/// first frame callbacks are among them.
+#[derive(Debug)]
+struct Answered {
+    callbacks: Vec<WlCallback>,
+    feedback: Vec<WpPresentationFeedback>,
+    first_shown: Vec<FirstPresentation>,
 }
 
 /// What a frame drew.
@@ -654,6 +672,9 @@ pub struct Session<S> {
     statistics: Statistics,
     checking: bool,
     said: Vec<(Priority, String)>,
+    /// The applications' windows' first presentations, said apart from the
+    /// other lines ([`Session::take_presented`]).
+    presented: Vec<String>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
     /// handover frame conceals the content from then on, within
@@ -724,6 +745,7 @@ impl<S: Screen> Session<S> {
             statistics: Statistics::new(),
             checking: false,
             said: untold,
+            presented: Vec::new(),
             stopping: false,
             stop_asked_us: None,
             in_front: true,
@@ -1034,10 +1056,14 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the lines said since the last call through `say`.
+    /// Says the lines said since the last call through `say`, and the
+    /// windows' first presentations since ([`Session::take_presented`]).
     pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str)) {
         for (priority, line) in self.take_said() {
             say(priority, &line);
+        }
+        for line in self.take_presented() {
+            say(Priority::Info, &line);
         }
     }
 
@@ -2060,6 +2086,7 @@ impl<S: Screen> Session<S> {
                 continue;
             }
             for waiting in gone.waiting.drain(..) {
+                self.first_shown_presented(&waiting.first_shown, now_us);
                 let time = callback_time(now_us);
                 for callback in waiting.callbacks {
                     callback.done(time);
@@ -2087,17 +2114,21 @@ impl<S: Screen> Session<S> {
     /// the frame callbacks of the surfaces a person sees at it, with what
     /// it found seen, and the presentation feedback; the others draw what
     /// changed.
-    fn answered(
-        &mut self,
-        index: usize,
-        now_us: i64,
-    ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
+    fn answered(&mut self, index: usize, now_us: i64) -> Answered {
         let feedback = self.feedback_of(index);
         if index != 0 {
-            return (Vec::new(), feedback);
+            return Answered {
+                callbacks: Vec::new(),
+                feedback,
+                first_shown: Vec::new(),
+            };
         }
         self.desktop.update_occlusion(now_us);
-        (self.desktop.take_callbacks(), feedback)
+        Answered {
+            callbacks: self.desktop.take_callbacks(),
+            feedback,
+            first_shown: self.first_shown_taken(),
+        }
     }
 
     /// The presentation feedback the frame of the head at `index` answers,
@@ -2133,8 +2164,8 @@ impl<S: Screen> Session<S> {
         self.flash_for(index, frame);
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
-            let (callbacks, feedback) = self.answered(index, now_us);
-            self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
+            let answered = self.answered(index, now_us);
+            self.unchanged(index, answered, false, presented_us, now_us);
             return Ok(());
         }
         let view = head.view;
@@ -2156,8 +2187,8 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
-                let (callbacks, feedback) = self.answered(index, now_us);
-                self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
+                let answered = self.answered(index, now_us);
+                self.unchanged(index, answered, locking, presented_us, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
@@ -2168,7 +2199,7 @@ impl<S: Screen> Session<S> {
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
-        let (callbacks, feedback) = self.answered(index, now_us);
+        let answered = self.answered(index, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2193,8 +2224,8 @@ impl<S: Screen> Session<S> {
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
-            callbacks,
-            feedback,
+            callbacks: answered.callbacks,
+            feedback: answered.feedback,
             at_us,
             sequence: None,
             target_us: target.presentation_time_us.filter(|_| target.is_target),
@@ -2209,6 +2240,7 @@ impl<S: Screen> Session<S> {
             },
             locking,
             first_frame,
+            first_shown: answered.first_shown,
         });
         self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
@@ -2330,8 +2362,7 @@ impl<S: Screen> Session<S> {
     fn unchanged(
         &mut self,
         index: usize,
-        callbacks: Vec<WlCallback>,
-        feedback: Vec<WpPresentationFeedback>,
+        answered: Answered,
         locking: bool,
         presented_us: i64,
         now_us: i64,
@@ -2341,8 +2372,8 @@ impl<S: Screen> Session<S> {
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
         head.waiting.push_back(Waiting {
-            callbacks,
-            feedback,
+            callbacks: answered.callbacks,
+            feedback: answered.feedback,
             at_us: Some(presented_us.max(now_us.saturating_add(1))),
             sequence: None,
             target_us: None,
@@ -2353,6 +2384,7 @@ impl<S: Screen> Session<S> {
             drew: Drew::Nothing,
             locking,
             first_frame: None,
+            first_shown: answered.first_shown,
         });
     }
 
@@ -2380,6 +2412,7 @@ impl<S: Screen> Session<S> {
             drew: Drew::Nothing,
             locking: false,
             first_frame: None,
+            first_shown: Vec::new(),
         });
         self.said.push((
             Priority::Notice,
@@ -2418,6 +2451,7 @@ impl<S: Screen> Session<S> {
                 ),
             ));
         }
+        self.first_shown_presented(&waiting.first_shown, at_us);
         let time = callback_time(at_us);
         for callback in waiting.callbacks {
             callback.done(time);
@@ -2648,261 +2682,12 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)
     (driven, outputs, untold)
 }
 
-/// The signal that switches the check of every frame drawn against it
-/// drawn whole on, and off again ([`crate::compose`]): what the desktop's
-/// QEMU tests send the compositor, as the person whose session it is.
-pub const CHECK_SIGNAL: Signal = Signal::USR1;
-
 /// How long a session that asked logind for a switch waits, its screen
 /// let go, for logind to say it left the front, in microseconds: a switch
 /// takes logind a few milliseconds -- the devices paused, the console
 /// switched -- and a kernel that keeps the consoles where they are
 /// (`VT_LOCKSWITCH`) never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
-
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, and
-/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and no
-/// signal can end the process by its default action or go unread. SIGHUP
-/// is how a session ends as much as SIGTERM: logind's scope of a session
-/// sends it right after SIGTERM (`SendSIGHUP=yes`), and its default action
-/// ended the compositor before it could give anything back.
-///
-/// # Errors
-///
-/// When the signals cannot be blocked or their descriptor made.
-pub fn signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[
-        Signal::TERM,
-        Signal::INT,
-        Signal::HUP,
-        CHECK_SIGNAL,
-    ])?)
-}
-
-/// Adds the sources of `session`'s clients to the loop of `handle`, each
-/// of which dispatches them ([`Session::dispatch_clients`]): their sockets,
-/// ready when one has something to read, and the room of the connections
-/// the shell's state waits on ([`Clients::room_waker`]), ready while one
-/// has room -- the dispatch's flush tells it its next piece. A connection
-/// awaited whose flush failed was ended ([`Clients::room`]) and stays
-/// ready until a dispatch forgets it: `wayland-backend` 0.3.17 marks a
-/// client ended (`rs/server_impl/client.rs:325-328`) and drops it only in
-/// a dispatch of a client that sent something
-/// (`rs/server_impl/common_poll.rs:81-106`), which none may do soon, and
-/// [`Clients::dispatch`] forgets the ended before it reads any.
-///
-/// # Errors
-///
-/// When a descriptor cannot be duplicated or a source registered.
-pub fn serve_clients<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &mut Session<S>,
-) -> Result<(), Error> {
-    let sockets = session.display.backend().poll_fd().try_clone_to_owned()?;
-    let room = session.clients.room_waker().try_clone_to_owned()?;
-    for ready in [sockets, room] {
-        handle.insert_source(Generic::new(ready), |(), session: &mut Session<S>| {
-            session
-                .dispatch_clients(session.now_us()?)
-                .map_err(io::Error::other)?;
-            Ok(PostAction::Continue)
-        })?;
-    }
-    Ok(())
-}
-
-/// The event loop of `session`, with the display, `signals` ([`signals`])
-/// and the DRM device as its sources -- and no listening socket: a client
-/// comes only by one [`listen`] adds, or on a socket the compositor
-/// connected itself.
-///
-/// # Errors
-///
-/// When a source cannot be registered.
-pub fn event_loop<S: Screen + 'static>(
-    session: &mut Session<S>,
-    signals: Signals,
-) -> Result<EventLoop<Session<S>>, Error> {
-    let event_loop = EventLoop::<Session<S>>::new()?;
-    let handle = event_loop.handle();
-    serve_clients(&handle, session)?;
-    handle.insert_source(signals, |signal, session: &mut Session<S>| {
-        if signal == CHECK_SIGNAL {
-            session.set_checking(!session.checking);
-            return;
-        }
-        session.ask_to_stop(&signal.to_string());
-    })?;
-    session.screen.register(&handle)?;
-    watch_read_backs(&handle, session)?;
-    watch_seat(&handle, session)?;
-    Ok(event_loop)
-}
-
-/// Adds `socket` to the loop of `handle`: each client it accepts is served
-/// ([`Session::accept`]). Its place in the loop, which the session's end
-/// takes it out of ([`crate::ending`]).
-///
-/// # Errors
-///
-/// When the loop refuses it.
-pub fn listen<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    socket: ListeningSocketSource,
-) -> Result<RegistrationToken, Error> {
-    Ok(
-        handle.insert_source(socket, |accepted, session: &mut Session<S>| {
-            session.accept(accepted);
-        })?,
-    )
-}
-
-/// Adds the sources of `session`'s seat, where it has one, to the loop of
-/// `handle`: its devices, read when their descriptor says they brought
-/// something, and its bus, on which logind says when the session leaves
-/// the front and comes back.
-///
-/// # Errors
-///
-/// When a descriptor cannot be duplicated, or the loop refuses it.
-pub fn watch_seat<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &Session<S>,
-) -> Result<(), Error> {
-    let Some(seat) = &session.seat else {
-        return Ok(());
-    };
-    let devices = seat.devices.descriptor()?;
-    handle.insert_source(Generic::new(devices), |(), session: &mut Session<S>| {
-        session
-            .read_devices(session.now_us()?)
-            .map_err(io::Error::other)?;
-        Ok(PostAction::Continue)
-    })?;
-    let bus = seat.logind.borrow().watch()?;
-    handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
-        session
-            .read_logind(session.now_us()?)
-            .map_err(io::Error::other)?;
-        Ok(PostAction::Continue)
-    })?;
-    Ok(())
-}
-
-/// Adds a source to the loop of `handle` for each socket a sandbox made
-/// since the last turn: each client it accepts is served sandboxed, with
-/// the app's identity, until the sandbox hangs the socket up. A socket the
-/// loop refuses is given up and said ([`Session::listen_on_sandboxes`]).
-pub fn listen_on_sandboxes<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &mut Session<S>,
-) {
-    session.listen_on_sandboxes(|source| {
-        handle
-            .insert_source(
-                source,
-                |(accepted, identity): ContextAccepted, session: &mut Session<S>| {
-                    session.accept_sandboxed(accepted, identity);
-                },
-            )
-            .map(drop)
-    });
-}
-
-/// One turn of the loop: waits for a source or the session's next
-/// deadline, at most `longest`, then does what is due.
-///
-/// # Errors
-///
-/// When the loop or a frame fails.
-pub fn turn<S: Screen + 'static>(
-    event_loop: &mut EventLoop<Session<S>>,
-    session: &mut Session<S>,
-    longest: Duration,
-) -> Result<(), Error> {
-    // A greeter started in the last turn is watched before the loop waits:
-    // its pidfd becomes readable when it ends, once -- it is reaped then,
-    // and the session stops -- and its source goes then.
-    if let Some(process) = session.greeter_unwatched.take() {
-        event_loop
-            .handle()
-            .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
-                session.reap_greeter();
-                Ok(PostAction::Remove)
-            })
-            .map_err(Error::from)?;
-    }
-    let now = session.now_us()?;
-    let wait = session.deadline().map_or(longest, |deadline| {
-        Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
-    });
-    event_loop.dispatch(Some(wait), session)?;
-    listen_on_sandboxes(&event_loop.handle(), session);
-    // Whatever was asked of logind in the turn may have read its signals
-    // with the answer.
-    session.read_logind(session.now_us()?)?;
-    session.advance(session.now_us()?)
-}
-
-/// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
-/// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
-/// one of them asks the session to stop, saying each line with `say`, and
-/// saying last the frame statistics;
-/// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
-/// time it watches for, where it watches: from the loop itself, so that a
-/// loop that stands still -- the process stopped by a signal, or caught in
-/// a turn -- falls silent, and systemd kills it and starts it again. The
-/// session's end follows ([`crate::ending`]), which removes the socket.
-///
-/// # Errors
-///
-/// When the loop cannot be turned, the clock not read, or a frame fails.
-pub fn serve<S: Screen + 'static>(
-    session: &mut Session<S>,
-    event_loop: &mut EventLoop<Session<S>>,
-    mut say: impl FnMut(Priority, &str),
-    systemd: &mut impl atomos_journal::notify::Supervisor,
-) -> Result<(), Error> {
-    // Half the time watched, a millisecond at the least, so that a watchdog
-    // of a microsecond is no loop that never waits.
-    let every_us = systemd.watchdog().map(|watched| {
-        i64::try_from(watched.as_micros() / 2)
-            .unwrap_or(i64::MAX)
-            .max(1_000)
-    });
-    let mut alive_at = now_us()?;
-    // What was said before the first turn is said before the loop first
-    // waits; what giving the screen up says, in the last turn, before the
-    // loop ends.
-    loop {
-        let stopping = session.may_stop(session.now_us()?);
-        if stopping {
-            session.give_up_screen();
-        }
-        session.say_said(&mut say);
-        if stopping {
-            break;
-        }
-        let longest = match every_us {
-            Some(every) => {
-                let now = now_us()?;
-                if now - alive_at >= every {
-                    systemd.tell("WATCHDOG=1");
-                    alive_at = now;
-                }
-                let until = u64::try_from(alive_at.saturating_add(every) - now).unwrap_or(0);
-                Duration::from_micros(until).min(LONGEST_WAIT)
-            }
-            None => LONGEST_WAIT,
-        };
-        turn(event_loop, session, longest)?;
-    }
-    session.stop_greeter();
-    say(Priority::Info, &session.statistics().said());
-    Ok(())
-}
 
 /// The longest a frame takes where the software rasteriser draws a whole
 /// screen, with a margin, in microseconds: 0.69 to 1.02 s measured on the
@@ -2928,9 +2713,6 @@ pub const SLOW_FRAME_US: i64 = 1_500_000;
 /// few whole frames, said it gave up 3.75 s after the stop, and its frame
 /// in progress showed the content concealed at about 4.0 s.
 pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
-
-/// The longest a turn of the loop sleeps without a reason to wake.
-const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
 #[cfg(test)]
 mod tests {

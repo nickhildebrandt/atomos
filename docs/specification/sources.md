@@ -2150,7 +2150,8 @@ entered by the block that adds it.
 | M22.29 | amended 2026-12-21 | in force | owed: DESKTOP |
 | M22.30 | - | in force | owed: DESKTOP, PERIPHERAL |
 | M22.31 | amended 2026-12-21 | in force | owed: TEST, DESKTOP |
-| M22.32 | - | in force | owed: TEST, DESKTOP |
+| M22.32 | amended 2026-12-25 | in force | owed: TEST, DESKTOP |
+| M22.429 | - | in force | owed: DESKTOP |
 | M22.33 | amended 2026-12-22 | in force | owed: TEST, DESKTOP |
 | M22.34 | amended 2026-12-20 | in force | none: a standing upkeep process of watching upstream, counted from 1.0 |
 | M22.35 | - | in force | owed: BUS |

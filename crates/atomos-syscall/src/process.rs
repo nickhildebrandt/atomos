@@ -320,6 +320,20 @@ pub fn set_dumpable(dumpable: bool) -> Result<(), Errno> {
     raw::thread::prctl(libc::PR_SET_DUMPABLE, u64::from(dumpable)).map(drop)
 }
 
+/// `prctl(PR_SET_THP_DISABLE)`: no transparent huge page for the process's
+/// memory from now on -- none faulted in, and none `khugepaged` collapses
+/// it into, which with the kernel's `max_ptes_none` of 511 makes a 2 MiB
+/// range resident where a single page of it was touched. A child forked
+/// inherits it, and it is kept across `execve(2)`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] from a kernel older than
+/// 3.15, which has no such option.
+pub fn disable_transparent_huge_pages() -> Result<(), Errno> {
+    raw::thread::prctl(libc::PR_SET_THP_DISABLE, 1).map(drop)
+}
+
 /// `umask(2)`: the mask of the permissions new files are made without set;
 /// the one before.
 #[must_use = "the mask before is what a caller puts back"]
@@ -931,6 +945,28 @@ mod tests {
         assert_eq!(Signal::SYS.as_raw().cast_unsigned(), kernel::SIGSYS);
         assert_eq!(Signal::XFSZ.as_raw().cast_unsigned(), kernel::SIGXFSZ);
         assert_eq!(Signal::from_raw(libc::SIGKILL), Signal::KILL);
+    }
+
+    /// Verifies: desktop-quality ST-5 (what a process holds stays what it
+    /// touched). Technique: state transition -- disabled in a child of the
+    /// test's, which inherits nothing of it back. Oracle: the kernel's own
+    /// word, `/proc/self/status`'s `THP_enabled`.
+    #[test]
+    fn a_process_that_disables_transparent_huge_pages_is_said_to_take_none() {
+        let takes_huge_pages = || {
+            std::fs::read_to_string("/proc/self/status")
+                .ok()
+                .and_then(|status| {
+                    status
+                        .lines()
+                        .find_map(|line| line.strip_prefix("THP_enabled:"))
+                        .map(|value| value.trim() == "1")
+                })
+        };
+        let status = forked(|| {
+            super::disable_transparent_huge_pages().is_ok() && takes_huge_pages() == Some(false)
+        });
+        assert_eq!(status, 0, "THP_enabled 0 after PR_SET_THP_DISABLE");
     }
 
     #[test]

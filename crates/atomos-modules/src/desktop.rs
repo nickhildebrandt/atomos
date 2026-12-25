@@ -1537,6 +1537,13 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         ("XDG_SESSION_CLASS", "user"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("XDG_SESSION_DESKTOP", "atomos"),
+        // glibc's own first threshold for serving an allocation by mmap(2),
+        // held: named, glibc no longer raises it to the size of each such
+        // block freed, so that a window's pixels -- 2.5 MiB for a window of
+        // 1082x602 -- are mapped and given back whole when the window goes,
+        // never kept in the heap for a window that never comes back
+        // (desktop-quality ST-5).
+        ("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072"),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
