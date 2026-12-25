@@ -2,6 +2,8 @@
 
 //! `WireGuard` against the networks, the ways out and the wires beside it.
 
+use atomos_config::openings::received_on;
+use atomos_config::schema::networks::Interface;
 use indoc::indoc;
 
 use super::accepts_on;
@@ -194,6 +196,45 @@ fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
     };
     assert_eq!(beside("office"), Some("office-wg".to_owned()));
     assert_eq!(beside("uplink"), None);
+    // The interfaces each network is on (roadmap M9.61): the wire's and,
+    // beside it, the access's tunnel, whose peers are the network's clients
+    // and carry no hardware address; a network without an access is on its
+    // wire alone.
+    let interface = |name: &str, wired: bool| Interface {
+        name: name.to_owned(),
+        wired,
+    };
+    assert_eq!(
+        config.interfaces("office"),
+        [interface("office", true), interface("office-wg", false)]
+    );
+    assert_eq!(config.interfaces("uplink"), [interface("uplink", true)]);
+}
+
+/// Requirement: REQ-UPDATE-223 -- the receiver listens on each interface
+/// of each network `updates.reachable_from` names, the wire's and the
+/// tunnel beside it where a `WireGuard` access joins the network, each
+/// once. Technique: equivalence partitioning -- a network with an access,
+/// named once and named twice (which coherence does not refuse). Oracle:
+/// the requirement's text and Q-132 (an access's peers are the network's
+/// clients, on the tunnel beside its wire).
+#[test]
+fn a_receiver_on_a_network_with_an_access_listens_on_its_wire_and_its_tunnel_once() {
+    let project = project_replacing("key: generate", WRITTEN);
+    let project = crate::common::administrators::admitted(
+        &project[..project.find("  - name: vpn\n").expect("the vpn")],
+    );
+    let gateway = |named: &str| {
+        format!(
+            "{}updates:\n  reachable_from: [{named}]\n",
+            VAULTED.replace("  - network: vpn\n    role: provider\n", "")
+        )
+    };
+    for named in ["office", "office, office"] {
+        let config = accepts_on(&project, &gateway(named));
+        assert!(config.receives_pushes(), "{named}");
+        assert_eq!(received_on(&config), ["office", "office-wg"], "{named}");
+    }
 }
 
 #[test]
