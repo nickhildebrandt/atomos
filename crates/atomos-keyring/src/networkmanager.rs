@@ -288,11 +288,8 @@ impl Agent {
         let holder = connection
             .name_owner(NETWORK_MANAGER, PATIENCE)
             .ok()
-            .flatten()
-            .map(|holder| holder.to_string());
-        let new = holder.is_some() && holder != self.network_manager;
-        self.network_manager = holder;
-        new
+            .flatten();
+        self.held_by(holder.as_ref().map(ToString::to_string))
     }
 
     /// Who holds NetworkManager's name now, as `change` -- the bus's
@@ -309,6 +306,12 @@ impl Agent {
             .and_then(Value::string)
             .filter(|holder| !holder.is_empty())
             .map(str::to_owned);
+        self.held_by(holder)
+    }
+
+    /// NetworkManager's name held by `holder` now, nobody where none:
+    /// whether that is somebody new, to be registered with.
+    fn held_by(&mut self, holder: Option<String>) -> bool {
         let new = holder.is_some() && holder != self.network_manager;
         self.network_manager = holder;
         new

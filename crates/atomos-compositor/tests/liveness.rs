@@ -53,6 +53,15 @@ fn application(world: &mut World) -> Window {
     world.shown(100, 80, WHITE)
 }
 
+/// [`application`]'s window, titled `title` and no identifier set: named by
+/// its title, quoted, as a title is the app's own words.
+fn titled(world: &mut World, title: &str) -> Window {
+    let window = application(world);
+    window.toplevel.set_title(common::wire(title));
+    world.pump();
+    window
+}
+
 /// The close dialog's component, with a keyboard and its
 /// `atomos_shell_v1`, its window not shown yet.
 fn close_dialog_bound(world: &mut World) -> (Guest, atomos_shell_v1::AtomosShellV1) {
@@ -338,14 +347,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         process: Some(Arc::into_inner(pidfd).expect("the one pidfd")),
     });
     let mut app = world.guest_on(near);
-    // Named by its title, where it set no identifier: quoted, as a title is
-    // the app's own words.
-    let _window = world.as_guest(&mut app, |world| {
-        let window = application(world);
-        window.toplevel.set_title(common::wire("Notes"));
-        world.pump();
-        window
-    });
+    let _window = world.as_guest(&mut app, |world| titled(world, "Notes"));
     app.told.silent = true;
     let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
     let number = world
