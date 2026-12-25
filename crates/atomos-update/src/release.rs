@@ -130,6 +130,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Any moment written as the build writes a version is read back as
         /// itself, wherever its line stands among others.
         #[test]
