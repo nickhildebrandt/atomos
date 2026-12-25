@@ -288,7 +288,7 @@ pub fn sign(
         &blob.pair,
         public.curve,
         &moment.steps(signed),
-        &public.curve.digest(message),
+        &public.curve.digest(message).map_err(Error::Digest)?,
     )?;
     signature(&r, &s)
 }
