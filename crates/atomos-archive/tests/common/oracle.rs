@@ -62,6 +62,27 @@ pub(crate) const SEVENZIP: Program = Program {
 /// pinned environment laid over the machine's; the test fails where it
 /// fails, with how it ended and what it said.
 pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> String {
+    let (ended, said, complained) = answered(program, arguments, folder);
+    assert!(
+        ended.success(),
+        "{} {arguments:?} ended with {ended}: {said}{complained}",
+        program.name
+    );
+    said
+}
+
+/// How `program` ended when run as [`asked`] runs it, failing or not --
+/// its own refusal is an answer too -- and what it said on its standard
+/// output and on its standard error. The test fails where `unshare` could
+/// not be started, and where `timeout` says the program ran past its
+/// category's bound (124), or could not be run (125 to 127); a failure
+/// of the namespace or the overlay before the program ran is the caller's
+/// to tell from the program's own by what it said.
+pub(crate) fn answered(
+    program: &Program,
+    arguments: &[&str],
+    folder: &Path,
+) -> (std::process::ExitStatus, String, String) {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
         atomos_testkit::oracle::laid_over()
@@ -116,12 +137,15 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
             )
         });
     assert!(
-        output.status.success(),
-        "{} {arguments:?} ended with {} (timeout's 124: past {bound} s): {}{}",
+        !matches!(output.status.code(), Some(124..=127)),
+        "{} {arguments:?} ran past {bound} s (124) or could not be run: {}{}",
         program.name,
-        output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    (
+        output.status,
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
 }

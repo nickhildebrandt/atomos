@@ -11,6 +11,7 @@ crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
 **Question:** Q-537 (decided: the owner's Q6 of 2026-12-20) · **Amended
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: zlib and libbz2
 their Rust ports and libzstd atomos's build, not Debian's, in M24.18)
+and block contentstrict (2026-12-25: §1, a member described once, M24.83)
 
 ## Context
 
@@ -56,6 +57,21 @@ lock files.
    is read a block at a time, each byte once; a pax map, 0.1's and 1.0's,
    is held to the metadata bound with what holding its numbers costs (16
    bytes each), not by its digits alone.
+   **Amended 2026-12-25** (block contentstrict, roadmap M24.83,
+   REQ-SIGN-202), of "however many" above: a member is described by one pax
+   header, one long name and one long link at most, its name or its link's
+   target by a pax record or a GNU header but not both, and a global header
+   by none of them -- anything else is refused (`Error::Repeated`,
+   `Error::Both`, `Error::BeforeGlobal`), where this reader merged two pax
+   headers, took a pax record over a GNU header, and spent a header before
+   a global header on the global header. GNU tar 1.35 takes the last of two
+   and a pax record over a GNU header, and carries what comes before a
+   global header over it to the member after it; bsdtar 3.7.4 fails on a
+   second pax header, takes the first of a pax path and a long name, and
+   lays no link of a long link's target given twice, beside a pax linkpath
+   or before a global header. Each laid other files from those bytes than
+   the ones this reader read; an archive that extractors read differently
+   is none to trust (`tests/tar.rs`, its oracle of both).
 2. **The tar writer** writes ustar; where ustar cannot hold a member -- a
    name past its prefix and name, a link past a hundred bytes, an owner, a
    size or a time past its digits, an owner's name past thirty-one bytes --
