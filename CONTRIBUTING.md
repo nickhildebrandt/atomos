@@ -6844,12 +6844,22 @@ The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many
 at a time as the machine has room for when the tests start — three threads
 each, at least one, and of the memory free then, four gigabytes kept for the rest of the
-machine, each the most it held at once in its last five runs, ten
+machine, each the most it held or reserved at once in its last five runs, ten
 gigabytes where it was never measured (round 15's 3.3, Q-288,
 [measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md));
 the next
-that fits where the next in order does not —
-`ATOMOS_ACCEPTANCE_JOBS` says how many instead — each to a deadline of three
+that fits where the next in order does not — and **admits every machine by
+what it is given**: before QEMU starts, `atomos test` reserves the memory
+of every machine of a boot in one request, and the harness each machine's,
+at the run's broker (`atomos_qemu::reservation`, `cargo xtask acceptance`,
+`atomos_ci::admission`) and waits until it is free,
+a test counted at the larger of its history and its machines' reservations,
+so that a history too low never overbooks the host, a machine larger than
+the room runs alone, and a wait for room is no time of the test's own and
+moves its deadline (REQ-CI-641, REQ-CI-642; the plane floor's run on
+atomos-build17 of 2026-12-24, which history alone let past the room) —
+`ATOMOS_ACCEPTANCE_JOBS` caps how many instead, never the memory, which is
+counted all the same — each to a deadline of three
 times the most it took in its last five passing runs, a quarter of an hour
 at the least, an hour where it never passed, past which it is taken for
 hung, and a night's eight in the release tier, its directory under
@@ -6873,9 +6883,10 @@ A run's tests share one scope of the user's service manager, delegated to
 the run (`Delegate=yes`), which the stage's shell asks for and the driver
 lays its control groups in (`cargo xtask control-groups`,
 `atomos_ci::control_groups`): each
-test -- its process, the machines it boots and the stand-ins they reach --
-in a group of its own under `tests/`, at `cpu.weight` 1000, and the
-programs it runs to their end, its image builds above all, which
+test -- its process, the machines it boots itself and the stand-ins they
+reach -- in a group of its own under `tests/`, at `cpu.weight` 1000, and the
+programs it runs to their end, its image builds above all -- and, until
+roadmap M0.410 moves them, `atomos test` with the machines it boots -- which
 atomos-testkit's run module starts through a shell that moves itself there
 before it becomes the program, so that all they start is born there
 (`atomos_testkit::contention`), in one under `builds/`, at 100 and never

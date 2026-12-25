@@ -499,7 +499,7 @@ consoles too only after a red one. It holds
   panic, and every table its claims were said in -- every secret withheld
   by the one redaction (the driver's `withhold`), and how it came out, its
   status, seconds and the most memory it held in mebibytes, as the effect
-  stage ran it (`ONE_ACCEPTANCE_TEST` in `ci/legacy.sh`);
+  stage's runner ran it (`cargo xtask acceptance`, atomos-ci's `admission`);
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last

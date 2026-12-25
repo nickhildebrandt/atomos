@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A run of acceptance tests admitted by what their machines are given,
+//! end to end: the driver's runner and broker (`atomos_ci::admission`) and
+//! the reservation a machine takes before it starts
+//! (`atomos_qemu::reservation`), each the real one, so that the two sides
+//! of the one protocol are held to each other.
+//!
+//! The tests the runner starts are this program's own, by their names, as
+//! the effect stage starts an acceptance test: each reserves what a machine
+//! of its would be given at the broker its environment names, says when it
+//! was granted (`<name>.held`), holds it until the test that started the
+//! run releases it (`<name>.release`), and says when it gave it back
+//! (`<name>.ended`). Run by themselves, with no broker named, each holds
+//! that a machine's memory is then reserved nowhere, and the machine
+//! starts at once.
+
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use atomos_ci::admission::{BROKER, OVERRAN, Run, Test, run};
+use atomos_qemu::reservation::Reservation;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::watched::made;
+
+/// How long any one step of a run is waited for.
+const PATIENCE: Duration = Timeout::Start.duration();
+
+/// Nanoseconds since the epoch.
+fn nanoseconds_now() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_nanos()
+}
+
+/// `text` written to `path` whole: made under another name, then moved
+/// there, so that whoever waits for it reads all of it.
+fn placed(path: &Path, text: &str) {
+    let partial = path.with_extension("partial");
+    std::fs::write(&partial, text).expect("written in the test's directory");
+    std::fs::rename(&partial, path).expect("moved into place");
+}
+
+/// The memory of a machine of `mebibytes` reserved by the test `name` at
+/// the broker its run names -- once each of `after` is in the test's
+/// directory -- and held until `<name>.release` is. Where no broker is
+/// named, nothing is reserved, and the machine would start at once.
+fn a_machine_held(name: &str, mebibytes: u64, after: &[&str]) {
+    let Some(broker) = std::env::var_os(BROKER.0) else {
+        let alone = Reservation::taken(mebibytes, None, None).expect("nothing to ask");
+        assert!(!alone.held(), "a machine run alone reserves nothing");
+        return;
+    };
+    let here = Path::new(".");
+    for after in after {
+        assert!(made(&here.join(after), PATIENCE), "{after} never came");
+    }
+    let account = std::env::var(BROKER.1).expect("the test's account");
+    let reservation = Reservation::taken(mebibytes, Some(Path::new(&broker)), Some(account))
+        .expect("the memory granted");
+    placed(
+        &here.join(format!("{name}.held")),
+        &nanoseconds_now().to_string(),
+    );
+    assert!(
+        made(&here.join(format!("{name}.release")), PATIENCE),
+        "never released"
+    );
+    placed(
+        &here.join(format!("{name}.ended")),
+        &nanoseconds_now().to_string(),
+    );
+    drop(reservation);
+}
+
+#[test]
+fn a_machine_of_three_gibibytes() {
+    a_machine_held("a_machine_of_three_gibibytes", 3072, &[]);
+}
+
+#[test]
+fn another_machine_of_three_gibibytes() {
+    a_machine_held("another_machine_of_three_gibibytes", 3072, &[]);
+}
+
+#[test]
+fn a_machine_of_eight_gibibytes() {
+    a_machine_held("a_machine_of_eight_gibibytes", 8192, &[]);
+}
+
+#[test]
+fn a_machine_that_fills_the_room() {
+    a_machine_held("a_machine_that_fills_the_room", 4096, &[]);
+}
+
+#[test]
+fn a_machine_that_waits_for_the_room() {
+    a_machine_held(
+        "a_machine_that_waits_for_the_room",
+        4096,
+        &[
+            "a_machine_that_fills_the_room.held",
+            "a_test_that_outlives_its_deadline.held",
+        ],
+    );
+}
+
+/// Its machine held past its deadline: never released, it is ended there.
+#[test]
+fn a_test_that_outlives_its_deadline() {
+    a_machine_held("a_test_that_outlives_its_deadline", 1, &[]);
+}
+
+/// How a test of a run came out.
+#[derive(Debug)]
+struct Came {
+    /// Its name.
+    name: String,
+    /// What its `.done` says: status, seconds, mebibytes, seconds waited.
+    done: Vec<String>,
+}
+
+impl Came {
+    /// Its `.done`'s field `index` read as seconds.
+    fn seconds(&self, index: usize) -> f64 {
+        self.done[index].parse().expect("seconds")
+    }
+}
+
+/// A run of this program's tests `tests`, each with its deadline,
+/// in `room` mebibytes, three at a time, each estimated at one mebibyte --
+/// a history planted far too low -- in `directory`, started on a thread of
+/// its own while `steer` releases its machines: how each came out, by
+/// name, and the most that ran at once.
+fn run_admitted(
+    directory: &Path,
+    room: u64,
+    tests: &[(&str, Duration)],
+    steer: impl FnOnce(),
+) -> (Vec<Came>, usize) {
+    let binary = std::env::current_exe().expect("this program");
+    let asked = Run {
+        jobs: 3,
+        room,
+        scope: None,
+        driver: binary.clone(),
+        directory: directory.to_owned(),
+        binary,
+        results: directory.to_owned(),
+        ignored: false,
+        sockets: None,
+        records: None,
+    };
+    let tests: Vec<Test> = tests
+        .iter()
+        .map(|(name, deadline)| Test {
+            name: (*name).to_owned(),
+            deadline: *deadline,
+        })
+        .collect();
+    let (sender, ended) = mpsc::channel();
+    let running = std::thread::spawn(move || {
+        let _ = sender.send(run(&asked, tests, |_| 1));
+    });
+    steer();
+    let most = ended
+        .recv_timeout(PATIENCE)
+        .expect("the run ended")
+        .expect("the run ran");
+    running.join().expect("the run's thread");
+    let mut came: Vec<Came> = std::fs::read_dir(directory)
+        .expect("listed")
+        .filter_map(|entry| {
+            let path = entry.expect("an entry").path();
+            let name = path
+                .file_name()?
+                .to_str()?
+                .strip_suffix(".done")?
+                .to_owned();
+            let done = std::fs::read_to_string(&path).expect("read");
+            Some(Came {
+                name,
+                done: done.split_whitespace().map(str::to_owned).collect(),
+            })
+        })
+        .collect();
+    came.sort_by(|first, second| first.name.cmp(&second.name));
+    (came, most)
+}
+
+/// When `test` was granted its memory and when it gave it back, in
+/// nanoseconds since the epoch.
+fn held_between(directory: &Path, test: &str) -> (u128, u128) {
+    let read = |what: &str| -> u128 {
+        std::fs::read_to_string(directory.join(format!("{test}.{what}")))
+            .expect("written")
+            .parse()
+            .expect("a time")
+    };
+    (read("held"), read("ended"))
+}
+
+/// The machine granted its memory in `directory` and not yet released,
+/// once there is one: released, and named in `released`.
+fn release_the_next(directory: &Path, released: &mut Vec<String>) {
+    let mut next = None;
+    assert!(
+        atomos_testkit::watched::made_in(directory, PATIENCE, || {
+            next = std::fs::read_dir(directory)
+                .expect("listed")
+                .filter_map(|entry| {
+                    let name = entry.ok()?.file_name().into_string().ok()?;
+                    name.strip_suffix(".held").map(str::to_owned)
+                })
+                .find(|test| !released.contains(test));
+            next.is_some()
+        }),
+        "no machine was granted its memory after {released:?}"
+    );
+    let next = next.expect("one held");
+    std::fs::write(directory.join(format!("{next}.release")), "").expect("released");
+    released.push(next);
+}
+
+/// Verifies: REQ-CI-641, REQ-CI-642. Technique: scenario (a history
+/// planted too low, two machines that do not fit together, one larger
+/// than the room). Oracle: specification: no machine is granted its
+/// memory before the one that holds the room gave it back, the one larger
+/// than the room is held alone, and each test's history keeps what it
+/// reserved.
+#[test]
+fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_the_largest_runs_alone() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let deadline = Timeout::Start.duration();
+    let mut released = Vec::new();
+    let (came, most) = run_admitted(
+        here,
+        4096,
+        &[
+            ("a_machine_of_three_gibibytes", deadline),
+            ("another_machine_of_three_gibibytes", deadline),
+            ("a_machine_of_eight_gibibytes", deadline),
+        ],
+        || {
+            for _ in 0..3 {
+                release_the_next(here, &mut released);
+            }
+        },
+    );
+    assert_eq!(most, 3, "all three admitted by their history: {came:?}");
+    let said: Vec<(&str, &str, &str)> = came
+        .iter()
+        .map(|came| {
+            (
+                came.name.as_str(),
+                came.done[0].as_str(),
+                came.done[2].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("a_machine_of_eight_gibibytes", "0", "8192"),
+            ("a_machine_of_three_gibibytes", "0", "3072"),
+            ("another_machine_of_three_gibibytes", "0", "3072"),
+        ],
+        "each kept at what it reserved"
+    );
+    // Granted one after another, each once the one before gave its memory
+    // back: the order they were released in.
+    for pair in released.windows(2) {
+        let (before, after) = (held_between(here, &pair[0]), held_between(here, &pair[1]));
+        assert!(
+            before.1 <= after.0,
+            "{} was granted before {} gave its memory back: {came:?}",
+            pair[1],
+            pair[0]
+        );
+    }
+}
+
+/// Verifies: REQ-CI-642. Technique: boundary (a wait for room longer than
+/// the deadline). Oracle: specification: a wait for room moves the
+/// deadline and is no time of the test's own, and a test past its own is
+/// ended, 124.
+#[test]
+fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let second = Duration::from_secs(1);
+    // Room for one machine of 4096 MiB beside the other two tests' machine
+    // of one mebibyte and planted estimate of one.
+    let (came, _) = run_admitted(
+        here,
+        4098,
+        &[
+            ("a_machine_that_fills_the_room", Timeout::Start.duration()),
+            ("a_machine_that_waits_for_the_room", second),
+            ("a_test_that_outlives_its_deadline", second),
+        ],
+        || {
+            // The room is held until the run has ended a test at its
+            // deadline: the one that waits for the room has waited past
+            // its own by then.
+            assert!(made(
+                &here.join("a_test_that_outlives_its_deadline.done"),
+                PATIENCE
+            ));
+            std::fs::write(here.join("a_machine_that_fills_the_room.release"), "")
+                .expect("released");
+            assert!(made(
+                &here.join("a_machine_that_waits_for_the_room.held"),
+                PATIENCE
+            ));
+            std::fs::write(here.join("a_machine_that_waits_for_the_room.release"), "")
+                .expect("released");
+        },
+    );
+    let status: Vec<(&str, &str)> = came
+        .iter()
+        .map(|came| (came.name.as_str(), came.done[0].as_str()))
+        .collect();
+    let overran = OVERRAN.to_string();
+    assert_eq!(
+        status,
+        [
+            ("a_machine_that_fills_the_room", "0"),
+            ("a_machine_that_waits_for_the_room", "0"),
+            ("a_test_that_outlives_its_deadline", overran.as_str()),
+        ],
+        "{came:?}"
+    );
+    let waiting = &came[1];
+    assert!(
+        waiting.seconds(3) > 1.0,
+        "it waited past its deadline: {waiting:?}"
+    );
+    assert!(
+        waiting.seconds(1) < waiting.seconds(3),
+        "its own time: {waiting:?}"
+    );
+}

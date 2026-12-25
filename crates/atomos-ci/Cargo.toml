@@ -73,6 +73,11 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# The machine's side of the run's memory broker, `atomos_qemu::reservation`,
+# asked of the driver's broker end to end (tests/admission.rs): the two
+# sides of one protocol held to each other. A test's alone, so that the
+# driver still builds while the product does not.
+atomos-qemu = { workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).

@@ -12,6 +12,7 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::schema::networks::Addressing;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
+use atomos_qemu::reservation::Reservation;
 use atomos_secret::SecretBox;
 use atomos_test_world::answer::Speaker;
 
@@ -442,7 +443,9 @@ impl Boot<'_> {
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
         keys.unasked = breaking;
-        let neighbours = self.neighbours_started(at, &beside(at)?, &besides)?;
+        // The memory of every machine of the boot reserved, held until the
+        // last of them has stopped.
+        let (_reserved, neighbours) = self.neighbours_started(at, &beside(at)?, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
@@ -535,16 +538,54 @@ fn beside(at: &Path) -> Result<PathBuf, Error> {
 }
 
 impl Boot<'_> {
+    /// The memory of every machine a boot of the image starts, in
+    /// mebibytes: the project's other machines beside it, the image and,
+    /// where one stands beside it, the prober.
+    fn planned(&self) -> u64 {
+        let image = self.memory.unwrap_or(self.carried.memory);
+        let prober = self.prober.map(|_| PROBER_MEMORY);
+        let neighbours = self
+            .neighbours
+            .iter()
+            .map(|neighbour| neighbour.carried.memory);
+        neighbours
+            .chain([Some(image), prober].into_iter().flatten())
+            .map(std::num::NonZeroU64::get)
+            .sum()
+    }
+
+    /// The memory of every machine a boot of the image starts
+    /// ([`Boot::planned`]), reserved in one request at the broker of its run
+    /// that `environment` names, where it names one
+    /// (`atomos_qemu::reservation`): granted before the first of them
+    /// starts, so that a test holding the memory of some of its machines
+    /// never waits for the rest, which the test beside it may hold while it
+    /// waits in turn: hold and wait.
+    fn reserved(
+        &self,
+        environment: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Reservation, Error> {
+        Reservation::named_by(self.planned(), environment)
+            .context("reserving the memory of the machines it boots")
+    }
+
     /// Each of the project's other machines, started on its cards: as it was
     /// built, its vault opened by its own passphrase, where it opens one --
     /// in `run`, the run's directory its wires and switches are in, its files
-    /// in `at`, a directory of their own below it ([`beside`]).
+    /// in `at`, a directory of their own below it ([`beside`]). They are the
+    /// first machines of the boot, so the memory of all of them -- the image
+    /// and the prober too -- is reserved before the first of them starts,
+    /// where the run admits machines by what they are given
+    /// ([`Boot::reserved`]): it waits here until there is room for all of
+    /// them, and the reservation is handed back to be held until the last
+    /// has stopped.
     fn neighbours_started(
         &self,
         run: &Path,
         at: &Path,
         besides: &Besides,
-    ) -> Result<Vec<Running>, Error> {
+    ) -> Result<(Reservation, Vec<Running>), Error> {
+        let reserved = self.reserved(|variable| std::env::var_os(variable))?;
         let mut running = Vec::with_capacity(self.neighbours.len());
         for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
             let carried = &neighbour.carried;
@@ -598,7 +639,7 @@ impl Boot<'_> {
         // One the test stands in for atomos Setup for starts again once its
         // seal is staged (decision 0258): each waited for past that start,
         // after which a reboot it asks for ends it, as the image's does.
-        super::qemu::past_their_staged_starts(running)
+        Ok((reserved, super::qemu::past_their_staged_starts(running)?))
     }
 }
 
@@ -1807,6 +1848,117 @@ mod tests {
         assert!(
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
+        );
+    }
+
+    /// A broker of the host's memory at `socket` that answers the first
+    /// request `answer` and keeps the connection until its other side
+    /// closes it; it says the request it read.
+    fn a_broker(socket: &Path, answer: &'static [u8]) -> std::thread::JoinHandle<String> {
+        use std::io::{BufRead as _, Read as _, Write as _};
+        let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket");
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("asked");
+            let mut reader = std::io::BufReader::new(&stream);
+            let mut request = String::new();
+            reader.read_line(&mut request).expect("a request");
+            (&stream).write_all(answer).expect("answered");
+            let mut rest = Vec::new();
+            reader.read_to_end(&mut rest).expect("held until its end");
+            request
+        })
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition over the machines a boot
+    /// starts. Oracle: specification: `atomos test` reserves the memory of
+    /// every machine of a boot in one request before the first starts,
+    /// under the account its run names.
+    #[test]
+    fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let mut neighbour = super::super::carried(&path).expect("carried");
+        neighbour.memory = atomos_qemu::machine::mebibytes(2048);
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let enrolled =
+            || super::super::enrolling::enrolled(Some(keys.path()), "keeper").expect("enrolled");
+        let neighbours = [super::super::Neighbour {
+            name: "keeper".to_owned(),
+            carried: neighbour,
+            path: path.clone(),
+            passphrase: None,
+            another: false,
+            fixtures: Vec::new(),
+            enrolled: enrolled(),
+        }];
+        let mut image = wired("", "", Vec::new());
+        image.memory = atomos_qemu::machine::mebibytes(4096);
+        let unbroken = std::collections::BTreeMap::new();
+        let own = enrolled();
+        let recorder = crate::testing::record::Recorder::new(
+            None,
+            crate::testing::record::Subject::new("gw", (&path, None, None), run),
+            "",
+        );
+        let alone = super::Boot {
+            path: &path,
+            display: "gw.efi",
+            carried: &image,
+            root: run,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: &own,
+            memory: None,
+            capture: false,
+            neighbours: &[],
+            found: super::super::Found::default(),
+            unbroken: &unbroken,
+            recorder: &recorder,
+        };
+        // The image alone, as it carries its memory.
+        assert_eq!(alone.planned(), 4096);
+        // Beside the prober and a neighbour, the image's memory as the run
+        // asks it: all three together.
+        let built = tempfile::tempdir().expect("the prober's directory");
+        let prober = crate::testing::building::tests::a_prober(built.path());
+        let beside = super::Boot {
+            prober: Some(&prober),
+            memory: Some(atomos_qemu::machine::mebibytes(8192)),
+            neighbours: &neighbours,
+            ..alone
+        };
+        assert_eq!(beside.planned(), 2048 + 8192 + 1536);
+        // Asked of the run's broker once, under its account, and held until
+        // the reservation is dropped.
+        let environment = |broker: &'static str| {
+            let socket = run.join(broker);
+            move |name: &str| match name {
+                atomos_qemu::reservation::BROKER => Some(socket.clone().into_os_string()),
+                atomos_qemu::reservation::ACCOUNT => Some(std::ffi::OsString::from("5")),
+                _ => None,
+            }
+        };
+        let granting = a_broker(&run.join("granting"), b"granted\n");
+        let reserved = beside.reserved(environment("granting")).expect("granted");
+        assert!(reserved.held());
+        drop(reserved);
+        assert_eq!(granting.join().expect("it ran"), "reserve 5 11776\n");
+        // A refusal ends the boot before any machine starts, saying why.
+        let refusing = a_broker(&run.join("refusing"), b"refused nothing will free\n");
+        let refused = beside
+            .reserved(environment("refusing"))
+            .expect_err("refused");
+        assert_eq!(refusing.join().expect("it ran"), "reserve 5 11776\n");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "reserving the memory of the machines it boots: the broker of the host's memory \
+             refused 11776 MiB: nothing will free"
         );
     }
 }
