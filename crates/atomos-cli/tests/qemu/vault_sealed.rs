@@ -9,8 +9,11 @@
 //! version pushed starts and opens the vault by the full seal alone; a
 //! version that never starts falls back to the one before, which opens it
 //! again; and another Secure Boot state -- another certificate in db, so
-//! another PCR 7 -- opens nothing, and the machine stops, said, asking for
-//! nothing (Q-484).
+//! another PCR 7 -- opens nothing, said, asking for nothing (Q-484), and the
+//! machine runs on without what needs its secrets (decision 0152, which
+//! replaced the halt of decision 0031).
+
+use std::path::Path;
 
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -48,6 +51,13 @@ const OPENED: [&str; 7] = [
     "vault:sealed_in_full/tpm",
     "vault:sealed_moment_closed",
 ];
+
+/// What PID 1 says once the machine is up, its vault open or not.
+const RUNS_ON: &str = "Reached target multi-user.target";
+
+/// What the kernel says where the machine halts, as a vault that did not
+/// open made it until decision 0152.
+const HALTED: &str = "reboot: System halted";
 
 /// What PID 1 says where a version on trial did not start.
 const ON_TRIAL: &str = "This version is on trial: the machine starts again in a minute";
@@ -150,24 +160,35 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         .expect("the machine shut down");
     drop(machine);
 
-    // Another Secure Boot state: the seal is handed on -- its headers hold
-    // -- and opens nothing; the keyring opens nothing either, asks for
-    // nothing, says how the vault is recovered, and the machine stops.
-    let Started { machine, .. } = sealed.started(&at, &the_firmware(&at, true));
+    runs_on_without_its_vault(&sealed, &at);
+}
+
+/// The machine `sealed` built in `at` started in another Secure Boot state:
+/// the seal is handed on -- its headers hold -- and opens nothing; the
+/// keyring opens nothing either, asks for nothing, says how the vault is
+/// recovered, its fallback is asked, and the machine runs on: no halt
+/// (decision 0152).
+fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
+    let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
     let refused = plain(&machine.waiting_for(
-        "reboot: System halted",
+        "the machine running on without its vault, or halted",
         Timeout::Boot.duration(),
-        |said| plain(said).contains("reboot: System halted"),
+        |said| {
+            let said = plain(said);
+            said.contains(RUNS_ON) || said.contains(HALTED)
+        },
     ));
     for line in [
         HANDED_IN_FULL,
         "Failed to start atomos-vault-open.service",
         "is never asked for on the machine (Q-484): recover it through atomos Setup (M8.24)",
         "Failed to start atomos-keyring.service",
+        "atomos-keyring.service: Triggering OnFailure= dependencies.",
+        RUNS_ON,
     ] {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
-    for line in ["TESTD summary", "atomos-ask-password-serial"] {
+    for line in [HALTED, "atomos-ask-password-serial"] {
         assert!(!refused.contains(line), "{line}:\n{}", tail(&refused));
     }
 }
