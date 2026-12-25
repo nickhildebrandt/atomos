@@ -270,16 +270,26 @@ pub struct SignedPolicy {
     pub signature: Vec<u8>,
 }
 
-/// systemd-measure's JSON, as far as it is read: per bank, the signed
-/// policies.
+/// systemd-measure's short JSON of the SHA-256 bank, as the build writes
+/// it (`atomos_image::pcr::written`; REQ-TPM-3, decision 0065): the bank's
+/// signed policies, and no other member.
+///
+/// No member is passed over unread: `serde_json` passes over the value of a
+/// member it is not asked for without holding it to what it holds a value
+/// it reads to -- a string UTF-8 (RFC 8259 §8.1), a `\u` escape a Unicode
+/// scalar value, alone or as a surrogate pair (§8.2), a number within its
+/// type --, and would read a file its own `Value` refuses.
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Measured {
     /// The SHA-256 bank's.
     sha256: Vec<Signed>,
 }
 
-/// One signed policy in systemd-measure's JSON.
+/// One signed policy of the bank: its four members, and no other
+/// ([`Measured`] says why).
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Signed {
     /// The PCRs it is for.
     pcrs: Vec<u8>,
@@ -300,8 +310,10 @@ impl SignedPolicy {
     /// # Errors
     ///
     /// [`Error::PolicySignature`] where `json` is larger than
-    /// [`LARGEST_SIGNATURE`], is not systemd-measure's form, or holds no
-    /// policy for PCR 11 by `key`.
+    /// [`LARGEST_SIGNATURE`], is not systemd-measure's short JSON of the
+    /// SHA-256 bank -- that bank alone, each policy with its four members and
+    /// no other, every string UTF-8 and every escape a Unicode scalar value
+    /// --, or holds no policy for PCR 11 by `key`.
     pub fn read(json: &[u8], key: &PolicyKey, now: Option<&[u8; 32]>) -> Result<Self, Error> {
         if json.len() > LARGEST_SIGNATURE {
             return Err(Error::PolicySignature(format!(
@@ -309,8 +321,11 @@ impl SignedPolicy {
                 json.len()
             )));
         }
-        let measured: Measured = serde_json::from_slice(json)
-            .map_err(|why| Error::PolicySignature(format!("not systemd-measure's JSON ({why})")))?;
+        let measured: Measured = serde_json::from_slice(json).map_err(|why| {
+            Error::PolicySignature(format!(
+                "not systemd-measure's short JSON of the SHA-256 bank ({why})"
+            ))
+        })?;
         let fingerprint = hex::encode(key.fingerprint);
         let policed = pcrs(POLICED);
         let mut candidates = Vec::new();
@@ -472,31 +487,174 @@ mod tests {
     #[test]
     fn a_signature_file_without_the_key_s_policy_for_pcr_11_is_refused_naming_why() {
         let key = key();
-        let refused = |json: &str| {
-            SignedPolicy::read(json.as_bytes(), &key, None)
-                .expect_err("refused")
-                .to_string()
-        };
-        assert!(refused("not JSON").contains("not systemd-measure's JSON"));
-        assert!(refused("{\"sha256\":[]}").contains("no policy for PCR 11"));
+        assert!(
+            refused(b"not JSON", &key)
+                .contains("not systemd-measure's short JSON of the SHA-256 bank")
+        );
+        assert!(refused(b"{\"sha256\":[]}", &key).contains("no policy for PCR 11"));
         let other_key =
             "{\"sha256\":[{\"pcrs\":[11],\"pkfp\":\"00\",\"pol\":\"00\",\"sig\":\"\"}]}";
-        assert!(refused(other_key).contains("no policy for PCR 11"));
+        assert!(refused(other_key.as_bytes(), &key).contains("no policy for PCR 11"));
         let fp = hex::encode(key.fingerprint());
         let other_pcr = format!(
             "{{\"sha256\":[{{\"pcrs\":[7],\"pkfp\":\"{fp}\",\"pol\":\"00\",\"sig\":\"\"}}]}}"
         );
-        assert!(refused(&other_pcr).contains("no policy for PCR 11"));
+        assert!(refused(other_pcr.as_bytes(), &key).contains("no policy for PCR 11"));
         let short = format!(
             "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"00\",\"sig\":\"\"}}]}}"
         );
-        assert!(refused(&short).contains("is no SHA-256 digest"));
+        assert!(refused(short.as_bytes(), &key).contains("is no SHA-256 digest"));
         let unencoded = format!(
             "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"{}\",\"sig\":\"*\"}}]}}",
             "00".repeat(32)
         );
-        assert!(refused(&unencoded).contains("not base64"));
+        assert!(refused(unencoded.as_bytes(), &key).contains("not base64"));
         let large = " ".repeat(super::LARGEST_SIGNATURE + 1);
-        assert!(refused(&large).contains("more than"));
+        assert!(refused(large.as_bytes(), &key).contains("more than"));
+    }
+
+    /// The image's signature of PCR 11 as the build writes it
+    /// (`atomos_image::pcr::written`, the build's writer of `.pcrsig`): `key`'s
+    /// approval of the policy of bytes 0xab, its signature the bytes 0, 1, 2.
+    fn written(key: &PolicyKey) -> Vec<u8> {
+        atomos_image::pcr::written(
+            &key.fingerprint(),
+            &atomos_image::pcr::Signed {
+                policy: [0xab; 32],
+                signature: vec![0, 1, 2],
+            },
+        )
+    }
+
+    /// Verifies: REQ-TPM-3. Technique: partition. Oracle: relation.
+    /// The file the build writes is read as the policy and the signature it
+    /// was written with.
+    #[test]
+    fn the_file_the_build_writes_is_read_as_the_policy_and_signature_it_holds() {
+        let key = key();
+        assert_eq!(
+            SignedPolicy::read(&written(&key), &key, None).expect("read"),
+            SignedPolicy {
+                approved: [0xab; 32],
+                signature: vec![0, 1, 2],
+            }
+        );
+    }
+
+    /// The build's file for `key` ([`written`]) changed: a second entry
+    /// after its own, for another key, whose signature is `signature` and
+    /// after whose four members `beside` stands; after the bank, `after`.
+    fn two_entries(key: &PolicyKey, signature: &[u8], beside: &[u8], after: &[u8]) -> Vec<u8> {
+        let written = written(key);
+        let open = written
+            .strip_suffix(b"]}")
+            .expect("the build's file ends its bank and itself");
+        [
+            open,
+            b",{\"pcrs\":[11],\"pkfp\":\"00\",\"pol\":\"ab\",\"sig\":\"",
+            signature,
+            b"\"",
+            beside,
+            b"}]",
+            after,
+            b"}",
+        ]
+        .concat()
+    }
+
+    /// What `file` is refused as, read for `key`.
+    fn refused(file: &[u8], key: &PolicyKey) -> String {
+        SignedPolicy::read(file, key, None)
+            .expect_err("refused")
+            .to_string()
+    }
+
+    /// Verifies: REQ-TPM-3. Technique: partition. Oracle: specification.
+    /// A member the form does not have -- in an entry, or beside the bank --
+    /// is refused by its name, whatever its value: no UTF-8, a number past
+    /// any type's range, a string the form's own members would hold.
+    #[test]
+    fn a_member_beyond_the_form_s_is_refused_by_its_name_whatever_its_value() {
+        let key = key();
+        // The second entry, for another key, as the form has it: passed over.
+        let read = SignedPolicy::read(&two_entries(&key, b"AAEC", b"", b""), &key, None);
+        assert_eq!(read.expect("read").approved, [0xab; 32]);
+        for (beside, after, named) in [
+            (
+                b",\"sij\":\"\x83\"".as_slice(),
+                b"".as_slice(),
+                "unknown field `sij`",
+            ),
+            (b",\"sij\":\"AAEC\"", b"", "unknown field `sij`"),
+            (b",\"sij\":1e400", b"", "unknown field `sij`"),
+            (b"", b",\"sha384\":[]", "unknown field `sha384`"),
+        ] {
+            let said = refused(&two_entries(&key, b"AAEC", beside, after), &key);
+            assert!(
+                said.starts_with(
+                    "the image's PCR signature is unfit: not systemd-measure's short JSON of the \
+                     SHA-256 bank ("
+                ),
+                "{said}"
+            );
+            assert!(said.contains(named), "{said}");
+        }
+    }
+
+    /// Verifies: REQ-TPM-3. Technique: partition. Oracle: specification.
+    /// A string of the form's own members that is no UTF-8, or whose escape
+    /// is no Unicode scalar value, is refused, in an entry for another key
+    /// too, whose signature is never decoded.
+    #[test]
+    fn a_string_that_is_no_unicode_is_refused_in_an_entry_for_another_key_too() {
+        let key = key();
+        for (signature, named) in [
+            (b"\x83".as_slice(), "invalid unicode code point"),
+            // A high surrogate with no low one after it, and a low one alone.
+            (b"\\ud800", "unexpected end of hex escape"),
+            (b"\\udc00", "lone leading surrogate in hex escape"),
+        ] {
+            let said = refused(&two_entries(&key, signature, b"", b""), &key);
+            assert!(
+                said.contains("not systemd-measure's short JSON of the SHA-256 bank ("),
+                "{said}"
+            );
+            assert!(said.contains(named), "{said}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TPM-3. Technique: property. Oracle: reference.
+        /// Whatever bytes stand as a signature, or as the name and the value
+        /// -- quoted, or bare as a number's characters or any bytes -- of a
+        /// member beside an entry's or the bank's: a file read is one
+        /// `serde_json`'s `Value`, which reads every value, reads too.
+        #[test]
+        fn a_file_read_is_one_a_reader_of_every_value_reads_whatever_bytes_stand_in_it(
+            name in proptest::collection::vec(any::<u8>(), 0..6),
+            value in prop_oneof![
+                proptest::collection::vec(any::<u8>(), 0..6),
+                proptest::collection::vec(
+                    proptest::sample::select(b"-+.eE0123456789".to_vec()),
+                    1..8,
+                ),
+            ],
+        ) {
+            let key = key();
+            let quoted = [b",\"".as_slice(), &name, b"\":\"", &value, b"\""].concat();
+            let bare = [b",\"".as_slice(), &name, b"\":", &value].concat();
+            for file in [
+                two_entries(&key, &value, b"", b""),
+                two_entries(&key, b"AAEC", &quoted, b""),
+                two_entries(&key, b"AAEC", b"", &quoted),
+                two_entries(&key, b"AAEC", &bare, b""),
+                two_entries(&key, b"AAEC", b"", &bare),
+            ] {
+                if SignedPolicy::read(&file, &key, None).is_ok() {
+                    prop_assert!(serde_json::from_slice::<serde_json::Value>(&file).is_ok());
+                }
+            }
+        }
     }
 }
