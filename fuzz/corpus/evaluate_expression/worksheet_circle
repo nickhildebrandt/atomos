@@ -1,5 +1,5 @@
 atomos-calculator windows
-window	360	616	restored	0
+window	0
 sheet
 function	f	10	x	f(x)	
 function	g	10	x	g(x)+1	circle

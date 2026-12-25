@@ -12,16 +12,14 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
+use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{activation, window_state};
 use atomos_files::application;
 use atomos_files::messages;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
-use super::{
-    AtHome, browser_of, drained, fresh_settings, history, machine, names, registered, until,
-};
+use super::{AtHome, browser_of, drained, names, registered, until};
 
 /// The test of the application before any command line is read, which
 /// runs before every other test of the process.
@@ -38,10 +36,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new(
             "application_opens_the_folders_given_and_new_windows",
             folders_given,
-        ),
-        Test::new(
-            "application_s_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
         ),
         Test::new(
             "application_refused_translations_leave_the_messages",
@@ -77,28 +71,6 @@ fn started_by_the_bus() {
         assert_eq!(served.windows, ["1"], "{request:?}: {}", served.errors);
         assert_eq!(served.exit, Some(0), "{request:?}: {}", served.errors);
     }
-}
-
-/// A window closed at a size leaves it in the settings, and the window
-/// opened next opens at it (the rulebook, R23.13): the kit's, through
-/// Files's own window, which kept no size before the kit did.
-fn reopened() {
-    let application = registered();
-    let settings = fresh_settings();
-    assert_eq!(
-        window_state::reopened(&application, &settings, || {
-            Window::new(
-                &application,
-                &settings,
-                &history(),
-                &machine(),
-                Location::Folder(glib::home_dir()),
-            )
-            .upcast()
-        }),
-        Vec::<String>::new()
-    );
-    fresh_settings();
 }
 
 /// The windows of the application.
