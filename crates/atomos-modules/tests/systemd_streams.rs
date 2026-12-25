@@ -187,9 +187,11 @@ fn an_instance_for_one_connection_and_a_unit_that_speaks_to_the_console_withhold
             at: Address::Port {
                 port: 9999,
                 per_source: 1,
+                interfaces: vec!["lan".to_owned()],
             },
             connections: 2,
             answers,
+            together: None,
         });
         let unit = template_of(&service);
         assert_eq!(
