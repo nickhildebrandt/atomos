@@ -1125,6 +1125,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-erasure"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+ "atomos-testkit",
+ "hex",
+ "libtest-mimic",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-error"
 version = "0.1.0"
 dependencies = [

@@ -155,6 +155,7 @@ members = [
     "crates/atomos-picture",
     "crates/atomos-picture-loader",
     "crates/atomos-crc",
+    "crates/atomos-erasure",
     "crates/atomos-png",
     "crates/atomos-accounts",
     "crates/atomos-debian",
@@ -483,6 +484,7 @@ atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
+atomos-erasure = { path = "crates/atomos-erasure", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
@@ -679,6 +681,13 @@ opt-level = 3
 # 0173): a test build takes 118 ms where a shipped one takes 82, and
 # unoptimised decoders would make the budget a measure of the build.
 [profile.dev.package.atomos-picture-loader]
+opt-level = 3
+
+# The erasure codec optimised in the tests, so that its budgets of
+# processor time (roadmap M23.9, measurement 0379) judge the codec as it
+# ships: unoptimised, its packets' exclusive ors are not vectorised, and a
+# budget would measure the build. Its overflow checks stay on.
+[profile.dev.package.atomos-erasure]
 opt-level = 3
 
 [profile.dev.package.fdeflate]

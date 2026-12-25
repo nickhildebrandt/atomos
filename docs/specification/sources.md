@@ -2278,7 +2278,7 @@ entered by the block that adds it.
 | M23.6 | amended 2026-12-20 | in force | owed: STORAGE, CLUSTER |
 | M23.7 | - | in force | owed: STORAGE, CLUSTER |
 | M23.8 | - | in force | owed: STORAGE, CRYPTO |
-| M23.9 | - | in force | owed: STORAGE |
+| M23.9 | - | in force | REQ-ERASURE-12, REQ-ERASURE-13, REQ-ERASURE-14, REQ-ERASURE-15, REQ-ERASURE-16, REQ-ERASURE-17, REQ-ERASURE-18, REQ-ERASURE-19, REQ-ERASURE-20, REQ-ERASURE-21, REQ-ERASURE-22, REQ-ERASURE-23 |
 | M23.10 | amended 2026-12-20 | in force | owed: STORAGE |
 | M23.11 | - | in force | owed: STORAGE |
 | M23.12 | amended 2026-12-20 | in force | owed: STORAGE, CLUSTER |

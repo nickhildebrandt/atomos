@@ -763,3 +763,4 @@ crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's in
 crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing
 crates/atomos-document-store/src/protocol.rs	Duration::from_millis(2500)	how long a reply says the kernel may keep an entry, encoded and read back, never waited for
 crates/atomos-document-store/tests/mounted.rs	Duration::from_secs(1_700_000_000)	a moment, 2023-11-14T22:13:20Z, set as a file's modification time through a view
+crates/atomos-erasure/tests/budgets.rs	Duration::from_micros(20)	the budget of making a decoder of 8+2 for two lost shards, counted on the thread's own time, which the test holds the costliest pair's median to (REQ-ERASURE-23)

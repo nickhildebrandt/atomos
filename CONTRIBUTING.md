@@ -1375,6 +1375,7 @@ can test.
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-operations` | The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
+| `atomos-erasure` | The erasure code of atomos's S3: a Cauchy Reed-Solomon code over GF(2^8) in its XOR form, systematic, its first parity the exclusive or and its parity shards stable as more are added, each codec recorded per blob, in safe Rust with no dependency |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
@@ -1615,6 +1616,11 @@ inherited from the workspace, each by the crate it is:
   workspace's one matcher of ECMA-262's patterns, which JSON Schema asks a
   `pattern` to be read as, so that CycloneDX's schema and an API's
   description mean one thing by a pattern (decision 0119, Q-418).
+- `atomos-erasure` depends on nothing, as its roadmap row asks (M23.9):
+  the code its S3 keeps every blob in is a format kept for as long as the
+  data exists, so nothing of another's decides a byte of it; the gateway
+  that stripes a blob and the storage daemons that rebuild a shard both
+  reach it.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -3201,7 +3207,7 @@ and a test of it to compare every row with the source (class T).
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, document-store, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
-    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, erasure, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -3297,8 +3303,9 @@ grammars: for the Wayland scanner, review: until M22.74
 
 22. **A library's error is a type of its own crate** (C-ERROR-4, C-ERROR-5), made with `thiserror`,
     which says its cause once (§6) — but in `atomos-jinja`, which depends on
-    nothing at all (decision 0030) and writes its one `impl Error` by hand,
-    listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
+    nothing at all (decision 0030), and in `atomos-erasure`, which depends
+    on nothing by its roadmap row (M23.9): each writes its one `impl Error`
+    by hand, listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
     type outside `atomos-cli` and test code. There is no `type Result` alias:
     a `Result` in a signature the workspace writes names its error, both its
     parameters -- `Result<Vec<u8>, io::Error>`, not `io::Result<Vec<u8>>`;
