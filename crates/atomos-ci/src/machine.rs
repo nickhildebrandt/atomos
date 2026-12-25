@@ -167,16 +167,14 @@ pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
 }
 
 /// The key of the machine the kernel names `name`: the name, in lower case
-/// as host names compare, where it is one RFC 1123 allows -- labels of
-/// letters, digits and hyphens, none empty, none beginning or ending with a
-/// hyphen, separated by dots, 253 characters at most -- and so one
+/// as host names compare, where it is an LDH name by the one rule of one
+/// ([`atomos_dns::name::is_ldh_name`]: a kernel's host name is often one
+/// label, which the domain completes, and may be a number) -- and so one
 /// directory's name, never `.`, `..` or a path.
 #[must_use]
 pub fn key(name: &str) -> Option<String> {
     let name = name.trim_end_matches('\n');
-    atomos_dns::name::host(name)
-        .is_ok()
-        .then(|| name.to_ascii_lowercase())
+    atomos_dns::name::is_ldh_name(name).then(|| name.to_ascii_lowercase())
 }
 
 /// Where the kernel says what a machine has: its files.
@@ -336,6 +334,8 @@ mod tests {
             Some("builder.example.org")
         );
         assert_eq!(key(&"a".repeat(63)).map(|key| key.len()), Some(63));
+        // A kernel's host name is often one label, and may be a number.
+        assert_eq!(key("1234").as_deref(), Some("1234"));
         let longest = [
             "a".repeat(63),
             "b".repeat(63),

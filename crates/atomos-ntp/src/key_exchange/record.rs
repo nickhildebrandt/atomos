@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/nts/record.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/nts/record.rs (ntp-proto 1.9.0's, before
+// its upstream, ntpd-rs, was renamed Statime), by the ntpd-rs and Statime
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR
+// MIT (ATTRIBUTION.md).
 
 //! The records NTS's key exchange is made of (RFC 8915 section 4): a type
 //! whose top bit says it is critical, a length, and a body.
 
 use std::net::IpAddr;
 
-use super::{Error, host_name};
+use atomos_dns::name::is_host_name;
+
+use super::Error;
 
 /// The critical bit of a record's type.
 const CRITICAL: u16 = 0x8000;
@@ -62,15 +65,20 @@ impl Record {
             2 => Self::Error(number(body, record_type)?),
             3 => Self::Warning(number(body, record_type)?),
             4 => Self::AeadAlgorithm(numbers(body, record_type)?),
+            // A cookie of no byte is none to ask with (section 4.1.6).
+            5 if body.is_empty() => return Err(Error::Body { record_type }),
             5 => Self::NewCookie(body.to_vec()),
             6 => Self::Server(
                 std::str::from_utf8(body)
                     .ok()
-                    .filter(|name| name.parse::<IpAddr>().is_ok() || host_name(name))
+                    .filter(|name| name.parse::<IpAddr>().is_ok() || is_host_name(name))
                     .ok_or(Error::Server)?
                     .to_owned(),
             ),
-            7 => Self::Port(number(body, record_type)?),
+            7 => match number(body, record_type)? {
+                0 => return Err(Error::Port),
+                port => Self::Port(port),
+            },
             0 => return Err(Error::Body { record_type }),
             _ => Self::Unknown {
                 record_type,
@@ -182,12 +190,197 @@ mod tests {
             (vec![0x80, 1, 0, 1, 0], 1),
             (vec![0x80, 2, 0, 1, 0], 2),
             (vec![0x80, 7, 0, 3, 0, 0, 0], 7),
+            // Verifies: RFC 8915 section 4.1.6 -- a New Cookie record's body
+            // is the cookie; one of no byte is none.
+            (vec![0, 5, 0, 0], 5),
         ] {
             let error = Record::read(&bytes).expect_err("malformed");
             assert!(matches!(error, Error::Body { record_type: found } if found == record_type));
         }
         let error = Record::read(&[0x80, 6, 0, 2, 0xC3, 0xA4]).expect_err("not ASCII");
         assert!(matches!(error, Error::Server));
+    }
+
+    #[test]
+    fn a_port_is_taken_only_where_a_server_can_answer_on_it() {
+        // Verifies: RFC 8915 section 4.1.8 -- the record names the UDP port
+        // the NTP server answers on; port 0 is none (RFC 6335 section 6:
+        // reserved). Technique: boundary -- 0, 1, 123, 65535. Oracle: the
+        // sections' text.
+        let error = Record::read(&[0x80, 7, 0, 2, 0, 0]).expect_err("port 0");
+        assert!(matches!(error, Error::Port));
+        assert!(error.to_string().contains("port 0"));
+        for port in [1_u16, 123, 65_535] {
+            let mut bytes = vec![0x80, 7, 0, 2];
+            bytes.extend_from_slice(&port.to_be_bytes());
+            assert_eq!(
+                Record::read(&bytes).expect("read"),
+                Some((Record::Port(port), 6))
+            );
+        }
+    }
+
+    /// What a record's bytes read as: a record and its length, more to
+    /// come, or the type of a record whose body is malformed.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Read {
+        /// A record of so many bytes.
+        Whole(Record, usize),
+        /// Not all there yet.
+        Partial,
+        /// A body of the wrong shape for its type.
+        Malformed(u16),
+    }
+
+    #[test]
+    fn upstream_s_byte_vectors_read_as_rfc_8915_section_4_says() {
+        // Verifies: RFC 8915 section 4 (a record's critical bit, type,
+        // length and body; sections 4.1.1-4.1.8 each record's body).
+        // Technique: known answers -- the byte vectors of ntp-proto 1.9.0's
+        // src/nts/record.rs tests, carried. Oracle: the RFC's layout; where
+        // atomos is stricter than upstream, the section that makes it so is
+        // named beside the vector. A record cut short is "more to come" here
+        // (the key exchange's stream reads on), where upstream refused it.
+        use Read::{Malformed, Partial, Whole};
+        let unknown = |record_type, critical| Record::Unknown {
+            record_type,
+            critical,
+        };
+        let vectors: Vec<(&[u8], Read)> = vec![
+            // End of Message (4.1.1).
+            (&[0, 0, 0, 0], Whole(Record::EndOfMessage, 4)),
+            (&[0x80, 0, 0, 0], Whole(Record::EndOfMessage, 4)),
+            (&[0x80, 0, 0, 0, 0, 0], Whole(Record::EndOfMessage, 4)),
+            // Upstream took a body; section 4.1.1 gives the record none.
+            (&[0, 0, 0, 3, 1, 2, 3], Malformed(0)),
+            (&[0x80, 0, 0, 3, 1, 2, 3], Malformed(0)),
+            (&[0x80, 0, 0, 3], Partial),
+            // Next Protocol Negotiation (4.1.2).
+            (&[0, 1, 0, 2, 0, 0], Whole(Record::NextProtocol(vec![0]), 6)),
+            (
+                &[0, 1, 0, 2, 0, 0, 0, 0],
+                Whole(Record::NextProtocol(vec![0]), 6),
+            ),
+            (
+                &[0x80, 1, 0, 2, 0, 0],
+                Whole(Record::NextProtocol(vec![0]), 6),
+            ),
+            (&[0x80, 1, 0, 0], Whole(Record::NextProtocol(vec![]), 4)),
+            (
+                &[0x80, 1, 0, 4, 0, 0, 0, 4],
+                Whole(Record::NextProtocol(vec![0, 4]), 8),
+            ),
+            (&[0x80, 1, 0, 1, 0], Malformed(1)),
+            (&[0x80, 1, 0, 2, 0], Partial),
+            // Error (4.1.3).
+            (&[0x80, 2, 0, 2, 0, 0], Whole(Record::Error(0), 6)),
+            (&[0, 2, 0, 2, 0, 0], Whole(Record::Error(0), 6)),
+            (&[0x80, 2, 0, 2, 0, 1], Whole(Record::Error(1), 6)),
+            (&[0x80, 2, 0, 2, 0, 2], Whole(Record::Error(2), 6)),
+            (&[0x80, 2, 0, 2, 0, 3], Whole(Record::Error(3), 6)),
+            (&[0x80, 2, 0, 4, 0, 3, 0, 0], Malformed(2)),
+            (&[0x80, 2, 0, 1, 0], Malformed(2)),
+            (&[0x80, 2, 0, 2, 0], Partial),
+            // Warning (4.1.4).
+            (&[0x80, 3, 0, 2, 0, 0], Whole(Record::Warning(0), 6)),
+            (&[0, 3, 0, 2, 0, 0], Whole(Record::Warning(0), 6)),
+            (&[0x80, 3, 0, 2, 0, 0, 0, 0], Whole(Record::Warning(0), 6)),
+            (&[0x80, 3, 0, 2, 0], Partial),
+            (&[0x80, 3, 0, 1, 0], Malformed(3)),
+            (&[0x80, 3, 0, 3, 0, 0, 0], Malformed(3)),
+            // AEAD Algorithm Negotiation (4.1.5).
+            (
+                &[0x80, 4, 0, 2, 0, 0],
+                Whole(Record::AeadAlgorithm(vec![0]), 6),
+            ),
+            (
+                &[0, 4, 0, 4, 0, 15, 0, 17],
+                Whole(Record::AeadAlgorithm(vec![15, 17]), 8),
+            ),
+            (
+                &[0, 4, 0, 2, 0, 0, 1, 2],
+                Whole(Record::AeadAlgorithm(vec![0]), 6),
+            ),
+            (&[0, 4, 0, 2, 0], Partial),
+            (&[0, 4, 0, 3, 0, 2, 0], Malformed(4)),
+            // New Cookie for NTPv4 (4.1.6).
+            (
+                &[0x80, 5, 0, 2, 16, 17],
+                Whole(Record::NewCookie(vec![16, 17]), 6),
+            ),
+            // Upstream took a cookie of no byte; it is none to ask with.
+            (&[0, 5, 0, 0], Malformed(5)),
+            (&[0, 5, 0, 0, 16, 17], Malformed(5)),
+            (&[0x80, 5, 0, 3, 1, 2], Partial),
+            // NTPv4 Server Negotiation (4.1.7).
+            (
+                &[0x80, 6, 0, 5, b'h', b'e', b'l', b'l', b'o'],
+                Whole(Record::Server("hello".to_owned()), 9),
+            ),
+            (
+                &[0x80, 6, 0, 5, b'h', b'e', b'l', b'l', b'o', b' ', b'w'],
+                Whole(Record::Server("hello".to_owned()), 9),
+            ),
+            (&[0x80, 6, 0, 5, b'h', b'e', b'l'], Partial),
+            // NTPv4 Port Negotiation (4.1.8).
+            (&[0x80, 7, 0, 2, 0, 123], Whole(Record::Port(123), 6)),
+            (&[0, 7, 0, 2, 0, 123, 5, 6, 7], Whole(Record::Port(123), 6)),
+            (&[0, 7, 0, 3, 0, 123, 5], Malformed(7)),
+            (&[0, 7, 0, 1, 0, 123], Malformed(7)),
+            (&[0, 7, 0, 2, 0], Partial),
+            // Types no RFC names -- upstream's keep-alive and lists of the
+            // draft of NTS's pools, which atomos did not take -- are records
+            // unknown, critical or not (section 4).
+            (&[0, 8, 0, 0], Whole(unknown(8, false), 4)),
+            (&[0x80, 8, 0, 2, 0, 3], Whole(unknown(8, true), 6)),
+            (&[0, 8, 0, 2], Partial),
+            (&[0x80, 9, 0, 4, 0, 0, 0, 1], Whole(unknown(9, true), 8)),
+            (
+                &[0x80, 10, 0, 8, 0, 15, 0, 32, 0, 17, 0, 64],
+                Whole(unknown(10, true), 12),
+            ),
+        ];
+        for (bytes, expected) in vectors {
+            let found = match Record::read(bytes) {
+                Ok(Some((record, length))) => Whole(record, length),
+                Ok(None) => Partial,
+                Err(Error::Body { record_type }) => Malformed(record_type),
+                Err(error) => panic!("{bytes:?}: {}", atomos_error::said(&error)),
+            };
+            assert_eq!(found, expected, "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn records_are_written_as_upstream_s_byte_vectors() {
+        // Verifies: RFC 8915 section 4 -- each record's type, critical bit
+        // as the RFC asks of a sender, length and body. Technique: known
+        // answers, ntp-proto 1.9.0's serialisation vectors carried. Oracle:
+        // the RFC's layout.
+        for (record, bytes) in [
+            (Record::EndOfMessage, &[0x80, 0, 0, 0][..]),
+            (
+                Record::NextProtocol(vec![0, 1]),
+                &[0x80, 1, 0, 4, 0, 0, 0, 1],
+            ),
+            (Record::Error(0), &[0x80, 2, 0, 2, 0, 0]),
+            (Record::Error(3), &[0x80, 2, 0, 2, 0, 3]),
+            (Record::Warning(3), &[0x80, 3, 0, 2, 0, 3]),
+            (
+                Record::AeadAlgorithm(vec![15, 17]),
+                &[0x80, 4, 0, 4, 0, 15, 0, 17],
+            ),
+            (Record::NewCookie(vec![1, 2, 3]), &[0, 5, 0, 3, 1, 2, 3]),
+            (
+                Record::Server("hi".to_owned()),
+                &[0x80, 6, 0, 2, b'h', b'i'],
+            ),
+            (Record::Port(123), &[0x80, 7, 0, 2, 0, 123]),
+        ] {
+            let mut written = Vec::new();
+            record.write(&mut written);
+            assert_eq!(written, bytes, "{record:?}");
+        }
     }
 
     /// A type 6 record naming `name`.
@@ -221,6 +414,14 @@ mod tests {
             &"a".repeat(64),
             &["a"; 128].join("."),
             "fe80::1%eth0",
+            // Verifies: RFC 8915 section 4.1.7 ("IPv4 addresses MUST be in
+            // dotted decimal notation") with RFC 1123 section 2.1: what
+            // reads as an IPv4 address in a resolver's laxer forms is no
+            // host name.
+            "127.1",
+            "0x7f.1",
+            "999.1.1.1",
+            "0x7f",
         ] {
             let error = Record::read(&server(refused)).expect_err(refused);
             assert!(matches!(error, Error::Server), "{refused:?}");

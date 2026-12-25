@@ -69,7 +69,13 @@ waiter was woken by the markers and released by the kernel's word alone.
 NTP-041 is answered by what the interface may do and by its bounds: it
 reads, changes nothing, judges every caller by its user, and never waits
 on one. Written in *The kernel's flag is the signal*, *The interface* and
-*The server*.
+*The server*. **Amended 2026-12-26** (the coordinator's ruling on the fold
+of train B onto develop, after the brief raiseunsaid had a path unit
+watch a mark file the synchronising process made): the target of the
+clock synchronised, `atomos-time-synchronised.target`, is reached by a
+waiter with no bound whose success starts it, and no file marks the
+clock synchronised, for systemd either. Written in *The target of the
+clock synchronised*.
 
 ## Context
 
@@ -356,6 +362,47 @@ root distance (the dispersion and half the round trip) and the offset
 still to be slewed away, so that nothing waits on a clock as set while it
 is still that far off.
 
+**The target of the clock synchronised** (amended 2026-12-26).
+What is to happen once the clock is set, whenever it is set -- the
+minimum's raise ([decision 0078](0078-the-tpm-anchored-minimum-version.md)),
+which a clock later than its own wait leaves outstanding -- is wanted by
+`atomos-time-synchronised.target`, on every machine, reached once a
+start and never by a wait running out. `atomos-time-synchronised.service`
+runs `atomos-time wait` with no bound: it follows the interface (`Watch`)
+past `unset`, `holdover` and `unsettable` -- which a hypervisor's clock
+read later withdraws -- and ends with 0 only once the service says
+`synchronised`; `OnSuccess=` the target starts it, which systemd.unit(5)
+of systemd 257 has "activated when this unit enters the inactive state",
+and a target stays active once reached. The waiter is up once executed
+(`Type=exec`), wanted by `multi-user.target`, so that no job of the
+boot waits for it, as a oneshot would stay activating and keep the boot
+unfinished. A socket away -- stopped, or not there yet -- ends nothing:
+the waiter says once that the time service is away, waits for the
+socket's directory to change (inotify(7)), and says once that it is
+back, so that the journal holds two lines for the whole of it and
+systemd, which writes lines of its own for every start it makes again,
+starts nothing again. It is started again where it failed for real
+(`Restart=on-failure`, after a wait that grows from a second to a
+minute, never given up), never where it was stopped, and orders itself
+after the interface's socket without wanting it, so that a start of its
+own never starts a socket somebody stopped; and it is killed at a stop
+(`KillSignal=SIGKILL`). systemd.service(5) of systemd 257 counts an end
+by `SIGTERM` -- as by `SIGHUP`, `SIGINT` and `SIGPIPE` -- as a clean
+exit, so a stop by it, the machine's or a breaker's, would be a success
+and reach the target; the waiter only reads a socket and holds nothing
+to put away, so a stop is plainly no success, and a wait that ended
+itself with 0 is the only one. Its account and walls are the waiter's of
+`time-sync.target`. Why this way: the clock's state has one teller, the
+interface (D-20261224-1329-4), and a file the synchronising process kept
+for a path unit would be a second way of telling the same state; the
+waiter is systemd's own means, `OnSuccess=` on a unit that waits, and
+the time service gains no right to start units for it, nor does anything
+poll. Before it, as the brief raiseunsaid first had it (the modules'
+pages, not this decision): a path unit, `atomos-time-synchronised.path`,
+watched `/run/atomos-time/synchronised` (`PathExists=`), a mark the
+synchronising process made, and started the target ([measurement
+0415](../measurements/0415-a-raise-the-clock-starts-later.md)).
+
 **The interface** (amended 2026-12-24, D-20261224-1329-4; the text
 before it said "No listener": a record written whole after every poll
 into `/run/atomos-time/status`, read by `atomos-time status`, and nothing
@@ -435,9 +482,10 @@ verified at may not be the time, so:
 
 The server a key exchange names for NTP (RFC 8915 section 4.1.7) reaches
 the journal and the resolver. It is checked where it is read: an IP
-address, or a host name by the rule the configuration names its own
-servers by (`atomos_ntp::key_exchange::host_name`), and the answer is
-refused otherwise.
+address, or a host name by the one rule every crate holds a host's name
+to (`atomos_dns::name::is_host_name`, whose top label is never a number,
+so that neither `127.1` nor `0x7f.1` names a host; amended 2026-12-25,
+ntpsound), and the answer is refused otherwise.
 
 The owner decided this on 2026-12-22 (voice: "no Roughtime"), against the
 alternative put to him the same morning, a Roughtime bootstrap
@@ -535,8 +583,10 @@ before, the status record `/run/atomos-time/status`, read again at most
 once a second): `Watch` says, besides the clock's standing and sources,
 what a server says of its clock by RFC 5905 section 7.3 -- the stratum it
 answers with, the reference ID of its system peer, the root delay and the
-root dispersion at the last update (the estimate's own standard deviation
-at its moment, grown by PHI to the record's -- its moment a reading of the
+root dispersion at the last update (five of the estimate's own standard
+deviations at its moment, a bound as RFC 5905 has it -- one deviation
+until 2026-12-25, decision 0153's amendment -- grown by PHI to the
+record's -- its moment a reading of the
 clock, moved with a step, so that a step never counts as time elapsed;
 the estimate's frequency variance is not extrapolated, as that of filters
 still starting is no bound: grown so, the record said 7.07 times every

@@ -210,7 +210,7 @@ impl Table {
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
                     if let Some(bad) = names
                         .iter()
-                        .find(|name| atomos_dns::name::host(name).is_err())
+                        .find(|name| !atomos_dns::name::is_host_name(name))
                     {
                         return Err(malformed(format!("{bad:?} is no server's name")));
                     }
@@ -243,7 +243,7 @@ impl Table {
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
                     if let Some(bad) = names
                         .iter()
-                        .find(|name| atomos_dns::name::host(name).is_err())
+                        .find(|name| !atomos_dns::name::is_host_name(name))
                     {
                         return Err(malformed(format!("{bad:?} is no server's name")));
                     }
@@ -415,6 +415,7 @@ fn template_of(unit: &str) -> Option<String> {
 mod tests {
     use super::Table;
 
+    /// Verifies: REQ-VAULT-67, REQ-VAULT-71. Technique: partition. Oracle: specification.
     #[test]
     fn a_table_says_who_is_given_and_who_keeps_what() {
         let mut table = Table::default();
@@ -474,6 +475,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-67. Technique: partition. Oracle: specification.
     #[test]
     fn a_table_is_empty_only_where_it_gives_and_keeps_nothing() {
         let mut table = Table::default();
@@ -489,6 +491,7 @@ mod tests {
         assert_eq!(table.entries_given().count(), 0);
     }
 
+    /// Verifies: REQ-VAULT-149, REQ-VAULT-74. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_table_says_which_server_s_certificate_a_unit_is_issued() {
         let mut table = Table::default();
@@ -548,6 +551,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-150, REQ-VAULT-74. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_table_says_which_pair_member_s_certificate_a_unit_is_issued_and_from_where() {
         // Decision 0128: a member's certificate, its key and its pair's
@@ -625,6 +629,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-75, REQ-VAULT-74. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_table_says_which_unit_loads_a_pool_s_key() {
         let mut table = Table::default();
@@ -659,6 +664,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-74. Technique: syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_none_of_them_is_refused_where_it_is() {
         for (text, why) in [
@@ -691,6 +697,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-74. Technique: property. Oracle: invariant (no panic).
+        ///
         /// Whatever a table holds, it is read or refused at a line.
         #[test]
         fn any_table_is_read_or_refused(text in "((give|keep|[a-z]{0,6})(\t[^\t\n]{0,24}){0,5}\n?){0,5}") {
