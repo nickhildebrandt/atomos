@@ -46,6 +46,9 @@ atomos-gettext = { workspace = true }
 atomos-jinja = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
+# The project's one contact address, which security.txt and the site name
+# for a weakness's report (Q-420).
+atomos-namespace = { workspace = true }
 atomos-oci = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }

@@ -27,6 +27,7 @@ const ENTRIES: &[&str] = &[
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSE"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSES"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../README.md"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../SECURITY.md"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../clippy.toml"),
     concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates"),

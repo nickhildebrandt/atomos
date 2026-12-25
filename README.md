@@ -278,8 +278,8 @@ commands are run on a new Debian 13 machine in stage 3.
 
 atomos is pre-release software; do not rely on it to protect production
 systems yet. How releases are signed and verified is described in
-[Releases](docs/releases.md). A security policy with a channel for
-reporting vulnerabilities is not yet published.
+[Releases](docs/releases.md). Report a vulnerability privately, as the
+[security policy](SECURITY.md) says.
 
 ## Licence
 

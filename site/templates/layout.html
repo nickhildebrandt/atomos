@@ -76,6 +76,7 @@
       "@id": site.url ~ "#project",
       "name": "The atomos project",
       "url": site.url,
+      "email": site.address,
       "logo": site.url ~ assets['touch-icon.png'],
       "sameAs": [site.repository]
     },
@@ -111,6 +112,7 @@
   <div class="foot__inner">
     <p class="foot__mark"><img src="{{ root }}{{ assets['mark.svg'] }}" width="20" height="20" alt=""> atomos{% if release %} {{ release.version }}{% endif %}</p>
     <p>Free software: the Apache License 2.0, and the GPL 3.0 or later for the desktop's ports of GNOME. <a href="{{ site.repository }}">The source</a>, every decision and every measurement are public.</p>
+    <p>A weakness of atomos is reported privately, by email to <a href="mailto:{{ site.address }}">{{ site.address }}</a>, as its <a href="{{ site.policy }}">security policy</a> says.</p>
     <p>This site sets no cookies and loads nothing from any other site. <a href="{{ root }}impressum/"{% if page.address == "impressum/" %} aria-current="page"{% endif %}>Impressum</a></p>
   </div>
 </footer>

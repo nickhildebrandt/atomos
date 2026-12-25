@@ -122,6 +122,12 @@ macro_rules! varlink_socket {
 /// and an interface name.
 pub const LONGEST: usize = 255;
 
+/// The project's one contact address, wherever atomos needs one -- a
+/// package's maintainer, `security.txt`'s contact, an API's `info.contact`
+/// -- and no mailbox per purpose (the owner's F43, Q-420): a mailbox of the
+/// domain [`DOMAIN`] is within.
+pub const ADDRESS: &str = "info@ts13.de";
+
 /// A standard whose names atomos serves, owns or asks for but does not
 /// coin -- a specification, or the project that defines an interface
 /// atomos implements or speaks to -- by the namespace its names are

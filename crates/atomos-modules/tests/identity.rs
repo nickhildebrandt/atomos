@@ -19,7 +19,9 @@ const DEBIAN: &str = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
                       VERSION_ID=\"13\"\n\
                       VERSION_CODENAME=trixie\n\
                       ID=debian\n\
-                      HOME_URL=\"https://www.debian.org/\"\n";
+                      HOME_URL=\"https://www.debian.org/\"\n\
+                      SUPPORT_URL=\"https://www.debian.org/support\"\n\
+                      BUG_REPORT_URL=\"https://bugs.debian.org/\"\n";
 
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
@@ -86,8 +88,9 @@ fn sourced(image: &Rootfs, path: &str, fields: &[&str]) -> String {
 /// Requirement: M24.56 (the owner, 2026-12-23 04:09), the system names
 /// itself atomos with atomos's version. Technique: the file built on
 /// Debian's, read by a shell. Oracle: os-release(5) -- `NAME`, `ID`,
-/// `VERSION_ID`, `PRETTY_NAME`, `IMAGE_ID`, `HOME_URL` -- and the release
-/// every program of atomos says, `os_release::VERSION`.
+/// `VERSION_ID`, `PRETTY_NAME`, `IMAGE_ID`, `HOME_URL`, `BUG_REPORT_URL`
+/// -- the release every program of atomos says, `os_release::VERSION`, and
+/// the project's one contact address (Q-420).
 #[test]
 fn the_system_names_itself_atomos_with_atomos_s_version() {
     let image = build_on_debian("");
@@ -101,11 +104,12 @@ fn the_system_names_itself_atomos_with_atomos_s_version() {
                 "VERSION_ID",
                 "PRETTY_NAME",
                 "IMAGE_ID",
-                "HOME_URL"
+                "HOME_URL",
+                "BUG_REPORT_URL"
             ]
         ),
         format!(
-            "atomos\natomos\n{0}\natomos {0}\ngw\n{1}\n",
+            "atomos\natomos\n{0}\natomos {0}\ngw\n{1}\nmailto:info@ts13.de\n",
             os_release::VERSION,
             os_release::HOMEPAGE
         )
@@ -173,7 +177,8 @@ fn the_statement_is_the_whole_file_each_field_once() {
             "VERSION_ID",
             "PRETTY_NAME",
             "IMAGE_ID",
-            "HOME_URL"
+            "HOME_URL",
+            "BUG_REPORT_URL"
         ],
         "{written}"
     );

@@ -520,16 +520,18 @@ const HELD: i64 = 364;
 
 /// `.well-known/security.txt` (RFC 9116) of the site at `url`, dated by the
 /// day `dated` days after 1970-01-01: where a weakness of atomos is
-/// reported -- the repository's private advisory form, no address of a
-/// person -- in which language, where the file itself is, and when it
-/// expires.
-pub(super) fn security(url: &str, repository: &str, dated: i64) -> String {
+/// reported -- the project's one contact address (Q-420), as a `mailto:`
+/// URI -- the security policy that says how, at `policy`, in which
+/// language, where the file itself is, and when it expires.
+pub(super) fn security(url: &str, policy: &str, dated: i64) -> String {
     let (year, month, day) = civil(dated + HELD);
+    let address = atomos_namespace::ADDRESS;
     format!(
-        "# Where to report a weakness of atomos: privately, through the repository's\n\
-         # security advisories. Written by `cargo xtask site build` (CONTRIBUTING §8b).\n\
-         Contact: {repository}/security/advisories/new\n\
+        "# Where to report a weakness of atomos: privately, by email, as the security\n\
+         # policy says. Written by `cargo xtask site build` (CONTRIBUTING §8b).\n\
+         Contact: mailto:{address}\n\
          Expires: {year:04}-{month:02}-{day:02}T00:00:00Z\n\
+         Policy: {policy}\n\
          Preferred-Languages: en\n\
          Canonical: {url}.well-known/security.txt\n"
     )
@@ -837,14 +839,15 @@ mod tests {
         );
         let told = security(
             "https://example.org/",
-            "https://example.org/r",
+            "https://example.org/r/blob/main/SECURITY.md",
             day("2026-12-21").expect("a day"),
         );
         assert_eq!(
             told.lines().skip(2).collect::<Vec<_>>(),
             [
-                "Contact: https://example.org/r/security/advisories/new",
+                "Contact: mailto:info@ts13.de",
                 "Expires: 2027-12-20T00:00:00Z",
+                "Policy: https://example.org/r/blob/main/SECURITY.md",
                 "Preferred-Languages: en",
                 "Canonical: https://example.org/.well-known/security.txt",
             ]
