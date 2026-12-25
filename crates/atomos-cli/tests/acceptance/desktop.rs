@@ -1835,6 +1835,23 @@ fn below_the_bar(picture: &Picture, bar: usize) -> Picture {
     }
 }
 
+/// The desktop at rest by the owner's measure, held to what GNOME holds on
+/// the same machine (measurement 0389): once logged in -- the session opens
+/// no app, as GNOME's login opens none, and any an earlier step left open
+/// is stopped -- the desktop rests five minutes before every process of
+/// the machine is read, as root with `root`'s key.
+pub(crate) fn the_desktop_at_rest(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let budgets = memory_budgets::budgets();
+    let ask = |script: &str, what: &str| as_ada(port, key, script, what);
+    let read = |when: &str| readout(port, root, when);
+    let as_root = |script: &str| super::pooled::as_root(port, root, script);
+    let stopped = || {
+        every_app_stopped(machine, port, key);
+    };
+    until_logged_in(machine, port, key);
+    memory_budgets::the_desktop_s_memory_at_rest(&budgets, &ask, &as_root, &read, &stopped);
+}
+
 /// Every app of the kit, opened alone in the session by `ada` as a
 /// launcher opens it -- `Activate` called on its name on the session bus,
 /// which starts its unit ([`opened`]) -- draws its window: the screen, once
