@@ -1524,13 +1524,13 @@ mod tests {
         // The programs its modules run -- the keyring of a vault that opens
         // at boot among them -- read before anything else: one stand-in for
         // each, as the build stops first -- a static program for x86-64
-        // with nothing in it, its header alone.
+        // with nothing in it, as the one writer of a test's ELF files makes
+        // one.
         let program = project.at.join("a-program");
-        let mut header = vec![0u8; 64];
-        header[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\x00");
-        header[0x10] = 2;
-        header[0x12] = 62;
-        header[0x36] = 56;
+        let header = atomos_testkit::elf::Builder::new()
+            .file_type(2)
+            .statically_linked()
+            .bytes();
         std::fs::write(&program, header).expect("written");
         let every = crate::program::every_program_at(&program);
         let building = crate::program::Where {

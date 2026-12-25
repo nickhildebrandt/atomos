@@ -125,6 +125,10 @@ atomos-graph = { path = "../crates/atomos-graph" }
 # and an effect outside the build read (`read_catalogue`, `read_effect`,
 # decision 0275).
 atomos-composition = { path = "../crates/atomos-composition" }
+# A program or a library as the one reader of ELF reads it (`read_elf`),
+# a dlopen note's description (`read_dlopen_note`), and a section by its
+# name, of a kernel module's object too (`find_elf_section`).
+atomos-elf = { path = "../crates/atomos-elf" }
 # An error the journal's reader refuses with, said whole as the shipper
 # says it (`read_journal_entries`, §5d rule 39).
 atomos-error = { path = "../crates/atomos-error" }
@@ -1276,6 +1280,10 @@ path = "targets/read_elf.rs"
 [[bin]]
 name = "read_dlopen_note"
 path = "targets/read_dlopen_note.rs"
+
+[[bin]]
+name = "find_elf_section"
+path = "targets/find_elf_section.rs"
 
 [[bin]]
 name = "read_json_schema"

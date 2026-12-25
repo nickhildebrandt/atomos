@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries"
 
 [dependencies]
+# A module's `.modinfo` found by its name among the object's sections, by
+# the one reader of ELF (atomos-elf, a leaf as this crate is).
+atomos-elf = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

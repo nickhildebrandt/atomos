@@ -1,0 +1,29 @@
+[package]
+name = "atomos-elf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; pure, a leaf every crate may reach"
+
+[dependencies]
+# A dlopen note's description, a JSON array (UAPI.12), read by the JSON
+# reader every crate of atomos reads JSON with.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The one writer of a test's ELF files, and the one way a test starts a
+# program, `readelf` and the loader among them, which the oracles hold the
+# reader to (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
+# What the reader reads of what the writer wrote, over any names and bytes
+# (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

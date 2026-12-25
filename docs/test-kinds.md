@@ -128,6 +128,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-modulekit | yes | yes | yes | yes |
 | atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree` |
 | atomos-kernel-modules | yes | yes | yes | yes |
+| atomos-elf | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-release-index | yes | yes | yes | yes |

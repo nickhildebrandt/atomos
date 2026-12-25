@@ -1788,7 +1788,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     // where the test is built for measuring, measured as such an init is,
     // so the image holds what a measured one takes besides (M0.101).
     let program = std::fs::read(std::env::current_exe().expect("this test")).expect("readable");
-    let named = atomos_image::elf::read(&program).expect("a program");
+    let named = atomos_elf::read(&program).expect("a program");
     let mut image = with_the_share_s_drivers();
     image
         .link("/lib64", "usr/lib64")
@@ -1864,7 +1864,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         .expect("a link to nothing");
     let Err(deliver::Error::Unloadable {
         program,
-        why: atomos_image::elf::Unmet::Interpreter { interpreter, .. },
+        why: atomos_elf::Unmet::Interpreter { interpreter, .. },
     }) = deliver::ingredients(
         &missing,
         &kernel(),
@@ -2548,28 +2548,17 @@ fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
     assert_ne!(system, setup);
 }
 
-/// [`common::init`] built for measuring: section headers whose names
-/// include LLVM's counters', as `-C instrument-coverage` links a program.
+/// [`common::init`] built for measuring: a section of LLVM's counters, as
+/// `-C instrument-coverage` links a program.
 fn measured_init() -> Vec<u8> {
-    let mut init = common::init();
-    let names = format!("\0.shstrtab\0{}\0", atomos_image::elf::COUNTERS);
-    let table_at = init.len() as u64;
-    init.extend_from_slice(names.as_bytes());
-    let headers_at = init.len() as u64;
-    for (name, table) in [(0u32, false), (1, true), (11, false)] {
-        let mut header = [0u8; 64];
-        header[..4].copy_from_slice(&name.to_le_bytes());
-        if table {
-            header[24..32].copy_from_slice(&table_at.to_le_bytes());
-            header[32..40].copy_from_slice(&(names.len() as u64).to_le_bytes());
-        }
-        init.extend_from_slice(&header);
-    }
-    init[0x28..0x30].copy_from_slice(&headers_at.to_le_bytes());
-    init[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
-    init[0x3c..0x3e].copy_from_slice(&3u16.to_le_bytes());
-    init[0x3e..0x40].copy_from_slice(&1u16.to_le_bytes());
-    init
+    atomos_testkit::elf::Builder::new()
+        .statically_linked()
+        .section(
+            atomos_elf::COUNTERS,
+            atomos_testkit::elf::SHT_PROGBITS,
+            &[0; 8],
+        )
+        .bytes()
 }
 
 /// [`bootable`] with the kernel's modules a measured image's share needs, as
