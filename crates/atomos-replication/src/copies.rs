@@ -89,13 +89,10 @@ impl Snapshot {
         if sequence == 0 {
             return Err(Unreadable::Sequence);
         }
-        if guid == 0 {
-            return Err(Unreadable::Guid);
-        }
         Ok(Snapshot {
             generation,
             sequence,
-            guid,
+            guid: guid_of(guid)?,
         })
     }
 
@@ -110,6 +107,61 @@ impl Snapshot {
     #[must_use]
     pub fn sequence(self) -> u64 {
         self.sequence
+    }
+
+    /// ZFS's GUID of it, which a raw send keeps.
+    #[must_use]
+    pub fn guid(self) -> u64 {
+        self.guid
+    }
+}
+
+/// `guid` as a snapshot's GUID: never nought, which ZFS never gives one --
+/// the one check of it, for a [`Snapshot`] and a [`Listed`] alike.
+fn guid_of(guid: u64) -> Result<u64, Unreadable> {
+    if guid == 0 {
+        return Err(Unreadable::Guid);
+    }
+    Ok(guid)
+}
+
+/// A snapshot's place in one machine's list of a volume, from one, oldest
+/// first: that list's own count, and no [`Snapshot::sequence`]. A list
+/// begins wherever its machine thinned it, so two machines' lists number
+/// one snapshot differently; a place is compared only with the places of
+/// its own list, and two lists meet by GUID alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Place(u64);
+
+impl Place {
+    /// The place, as a number from one.
+    #[must_use]
+    pub fn number(self) -> u64 {
+        self.0
+    }
+}
+
+/// A snapshot as a holder's list names it: the generation it was taken in,
+/// its [`Place`] in that list and its GUID. The list carries no holder's
+/// count, so it is no [`Snapshot`], whose sequence is that count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Listed {
+    generation: Generation,
+    place: Place,
+    guid: u64,
+}
+
+impl Listed {
+    /// The generation of the holder that took it.
+    #[must_use]
+    pub fn generation(self) -> Generation {
+        self.generation
+    }
+
+    /// Its place in the list it was read from.
+    #[must_use]
+    pub fn place(self) -> Place {
+        self.place
     }
 
     /// ZFS's GUID of it, which a raw send keeps.
@@ -212,6 +264,9 @@ pub enum Refusal {
         /// What contradicts.
         why: &'static str,
     },
+    /// The source lists what is no snapshot of a volume.
+    #[error("the source lists what is no snapshot: {0}")]
+    Unreadable(Unreadable),
 }
 
 /// Plans a copy's pull from `source`, the copy holding `own` -- in
@@ -222,6 +277,43 @@ pub enum Refusal {
 /// [`Refusal`] where the source is not the Lease's holder, is behind the
 /// Lease or the copy, or lists what cannot be.
 pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Result<Pull, Refusal> {
+    let listed = admitted(source, highest)?;
+    let Some(&to) = listed.last() else {
+        return Ok(Pull::Current);
+    };
+    let guids: BTreeSet<u64> = listed.iter().map(|snapshot| snapshot.guid).collect();
+    let own: BTreeSet<Snapshot> = own.iter().copied().collect();
+    let common = own
+        .iter()
+        .rev()
+        .find(|snapshot| guids.contains(&snapshot.guid))
+        .copied();
+    let tail = own
+        .iter()
+        .filter(|snapshot| common.is_none_or(|common| **snapshot > common))
+        .count();
+    Ok(match common {
+        _ if tail > 0 => Pull::Diverged { common, tail, to },
+        None => Pull::Whole { to },
+        Some(common) if common.guid == to.guid => Pull::Current,
+        Some(from) => Pull::Incremental { from, to },
+    })
+}
+
+/// What `source` lists, in the order of the volume's history, once it is
+/// shown to be a source anything may be pulled from by a party that has
+/// received up to `highest`: the Lease's holder, at the Lease's generation
+/// or above it and at `highest` or above it, its list consistent. A copy's
+/// pull and the hub's ([`crate::hub`]) are admitted by this one check.
+///
+/// # Errors
+///
+/// [`Refusal`] where the source is not the Lease's holder, is behind the
+/// Lease or the party, or lists what cannot be.
+pub(crate) fn admitted(
+    source: &Source<'_>,
+    highest: Generation,
+) -> Result<BTreeSet<Snapshot>, Refusal> {
     if source.holder != Some(source.machine) {
         return Err(Refusal::NotTheHolder {
             machine: source.machine.to_owned(),
@@ -256,26 +348,52 @@ pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Resul
             why: "a snapshot of a later generation than the source's",
         });
     }
-    let Some(&to) = listed.last() else {
-        return Ok(Pull::Current);
-    };
-    let guids: BTreeSet<u64> = listed.iter().map(|snapshot| snapshot.guid).collect();
-    let own: BTreeSet<Snapshot> = own.iter().copied().collect();
-    let common = own
+    Ok(listed)
+}
+
+/// A holder's snapshots as its list gives them, oldest first, each with
+/// the generation it was taken in and its GUID, each at its [`Place`] in
+/// the list, from one. The list carries no holder's count, so the places
+/// are the list's own and never a [`Snapshot::sequence`]: two lists of one
+/// volume meet by GUID alone.
+///
+/// # Errors
+///
+/// [`Refusal::Inconsistent`] where a snapshot is of an earlier generation
+/// than one listed before it: a chain's generation only rises, as each
+/// holder continues the one before it; [`Refusal::Unreadable`] where a
+/// GUID is nought, as [`Snapshot::read`] refuses it.
+pub fn chain(listed: impl IntoIterator<Item = (Generation, u64)>) -> Result<Vec<Listed>, Refusal> {
+    let mut chain: Vec<Listed> = Vec::new();
+    for (place, (generation, guid)) in (1..).zip(listed) {
+        if chain
+            .last()
+            .is_some_and(|before| before.generation > generation)
+        {
+            return Err(Refusal::Inconsistent {
+                why: "a snapshot of an earlier generation after a later one's",
+            });
+        }
+        chain.push(Listed {
+            generation,
+            place: Place(place),
+            guid: guid_of(guid).map_err(Refusal::Unreadable)?,
+        });
+    }
+    Ok(chain)
+}
+
+/// The generation a holder's list says it holds the volume in: its newest
+/// snapshot's, as the signed list states it -- a holder states it nowhere
+/// else, and the caller verifies each snapshot's signature before -- and the
+/// first where it lists none, which no Lease taken over passes.
+#[must_use]
+pub fn held_generation(chain: &[Listed]) -> Generation {
+    chain
         .iter()
-        .rev()
-        .find(|snapshot| guids.contains(&snapshot.guid))
-        .copied();
-    let tail = own
-        .iter()
-        .filter(|snapshot| common.is_none_or(|common| **snapshot > common))
-        .count();
-    Ok(match common {
-        _ if tail > 0 => Pull::Diverged { common, tail, to },
-        None => Pull::Whole { to },
-        Some(common) if common.guid == to.guid => Pull::Current,
-        Some(from) => Pull::Incremental { from, to },
-    })
+        .map(|listed| listed.generation)
+        .max()
+        .unwrap_or(Generation::FIRST)
 }
 
 /// Where a dataset set aside as diverged is kept, below its pool: by its
@@ -329,14 +447,15 @@ mod tests {
     use proptest::strategy::Strategy;
 
     use super::{
-        Kind, Pull, Refusal, Snapshot, Source, Unreadable, diverged, plan, promoted, received,
+        Kind, Listed, Pull, Refusal, Snapshot, Source, Unreadable, chain, diverged,
+        held_generation, plan, promoted, received,
     };
-    use crate::generation::Generation;
+    use crate::generation::{Generation, Transitions};
     use crate::lease::Record;
 
     /// Generation `in_site` at the first site.
     fn generation(in_site: u32) -> Generation {
-        Generation { site: 0, in_site }
+        Generation::of_lease(0, Transitions::new(in_site).expect("a Lease counts so far"))
     }
 
     /// A snapshot of generation `in_site`, numbered `sequence`, its GUID
@@ -711,5 +830,124 @@ mod tests {
             let planned = plan(&source, &[], generation(highest));
             prop_assert_eq!(planned.is_err(), listed < highest);
         }
+
+        /// A holder's list numbered as its chain keeps its order and its
+        /// GUIDs, and every snapshot is numbered one more than the one
+        /// before; a list whose generation falls anywhere is refused.
+        /// Technique: property; oracle: decision 0127 rule 2 (the token
+        /// only rises along a volume's history) and rule 9 (a list that
+        /// contradicts itself is refused).
+        #[test]
+        fn a_list_is_numbered_as_its_chain_or_refused_where_its_generation_falls(
+            generations in proptest::collection::vec(0u32..4, 0..12),
+        ) {
+            let listed: Vec<(Generation, u64)> = generations
+                .iter()
+                .zip(1u64..)
+                .map(|(&in_site, guid)| (generation(in_site), guid * 7))
+                .collect();
+            let rising = generations.windows(2).all(|pair| pair[0] <= pair[1]);
+            match chain(listed.clone()) {
+                Ok(numbered) => {
+                    prop_assert!(rising);
+                    prop_assert_eq!(numbered.len(), listed.len());
+                    for ((listed, (generation, guid)), place) in numbered.iter().zip(&listed).zip(1u64..) {
+                        prop_assert_eq!(listed.generation(), *generation);
+                        prop_assert_eq!(listed.guid(), *guid);
+                        prop_assert_eq!(listed.place().number(), place);
+                    }
+                    prop_assert!(numbered.windows(2).all(|pair| pair[0].place() < pair[1].place()));
+                    prop_assert_eq!(held_generation(&numbered), numbered.last().map_or(Generation::FIRST, |newest| newest.generation));
+                }
+                Err(refused) => {
+                    prop_assert!(!rising);
+                    prop_assert_eq!(refused, Refusal::Inconsistent {
+                        why: "a snapshot of an earlier generation after a later one's",
+                    });
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_holder_lists_its_newest_snapshot_s_generation_and_the_first_where_it_lists_none() {
+        // Technique: partition (none, one generation, several); oracle:
+        // decision 0127 rule 9 (a source listing a generation below the
+        // Lease's is refused) with the copy path's signed list
+        // (replication-review §3.2: the list names the generation it holds).
+        assert_eq!(held_generation(&[]), Generation::FIRST);
+        let numbered = chain([
+            (generation(1), 11),
+            (generation(1), 12),
+            (generation(3), 31),
+        ])
+        .expect("a rising chain");
+        assert_eq!(held_generation(&numbered), generation(3));
+        // A GUID of nought is refused here as a snapshot's reader refuses it.
+        assert_eq!(
+            chain([(generation(1), 11), (generation(1), 0)]),
+            Err(Refusal::Unreadable(Unreadable::Guid))
+        );
+        assert_eq!(
+            Refusal::Unreadable(Unreadable::Guid).to_string(),
+            "the source lists what is no snapshot: a snapshot's GUID is never nought"
+        );
+        // An empty list at a Lease taken over is behind it: nothing signed
+        // says the machine holds the volume in the Lease's generation.
+        assert_eq!(
+            plan(
+                &Source::answered("b", held_generation(&[]), &[], &B_HOLDS, 0),
+                &[],
+                generation(0)
+            ),
+            Err(Refusal::Stale {
+                listed: Generation::FIRST,
+                required: generation(2)
+            })
+        );
+    }
+    /// Two copies of one line, one thinned at its start, meet at their
+    /// newest common snapshot by its GUID: the places their lists give it
+    /// differ, and the holder's count each carries does not.
+    #[test]
+    fn two_copies_of_one_line_one_thinned_at_its_start_meet_at_their_newest_common_snapshot() {
+        // Technique: partition (a list thinned at its start against one
+        // kept whole); oracle: replication-review §2.4.6 (a copy pulls
+        // from the newest snapshot both hold) and the thinning grid, which
+        // removes a chain's oldest snapshots first.
+        let line: Vec<Snapshot> = (1..=7).map(|sequence| snapshot(1, sequence)).collect();
+        // The copy keeps the line's first five; the holder thinned the first
+        // two and went on to the seventh.
+        let own = &line[..5];
+        let listed = &line[2..];
+        let a_holds = lease(Some("a"), 1);
+        assert_eq!(
+            plan(
+                &Source::answered("a", generation(1), listed, &a_holds, 0),
+                own,
+                generation(1)
+            ),
+            Ok(Pull::Incremental {
+                from: line[4],
+                to: line[6]
+            })
+        );
+        // Their lists number the common snapshot by their own places: fifth
+        // in the copy's, third in the holder's.
+        let guids = |snapshots: &[Snapshot]| -> Vec<(Generation, u64)> {
+            snapshots
+                .iter()
+                .map(|snapshot| (snapshot.generation(), snapshot.guid()))
+                .collect()
+        };
+        let own_list = chain(guids(own)).expect("a rising chain");
+        let listed_list = chain(guids(listed)).expect("a rising chain");
+        let common = line[4].guid();
+        let place = |list: &[Listed]| {
+            list.iter()
+                .find(|listed| listed.guid() == common)
+                .map(|listed| listed.place().number())
+        };
+        assert_eq!((place(&own_list), place(&listed_list)), (Some(5), Some(3)));
     }
 }
