@@ -7,9 +7,10 @@
 //!
 //! The machine is the desktop machine of [`super::desktop`]. The session's
 //! apps draw by themselves as the session starts them, and the test types a
-//! sentence on the machine's keyboard; the compositor's frame statistics,
-//! which it says as it stops, are read from the machine's console and
-//! printed on lines that start with [`MEASURED`]. The console, not the
+//! sentence on the machine's keyboard; the compositor's frame statistics
+//! and each output's frame record, which it says as it stops, are read
+//! from the machine's console and printed on lines that start with
+//! [`MEASURED`]. The console, not the
 //! unit's journal: the session's PAM login moves the compositor into the
 //! person's session scope, so its lines are not the unit's.
 //!
@@ -51,6 +52,34 @@ const TYPED: [&str; 9] = [
 
 /// The time between two keys: a person typing fast.
 const KEY_GAP: Duration = Duration::from_millis(120);
+
+/// Each output's frame record, which the compositor says after its
+/// statistics as it stops (roadmap M7.75): liveness alone, since QEMU
+/// draws in software and its speed is no measure -- the output counted
+/// the frames the session drew, and what it said of a fallen rate is
+/// printed with the measurement.
+fn the_frame_record(machine: &Machine) {
+    let record = said(
+        machine,
+        |line| line.contains(" presented, ") && line.contains(" missed at "),
+        Timeout::Answer.duration(),
+    );
+    println!("{MEASURED}: frame record: {record}");
+    let presented = record
+        .split_once(" s: ")
+        .and_then(|(_, counted)| counted.split_once(" frame"))
+        .and_then(|(count, _)| count.parse::<u64>().ok());
+    assert!(
+        presented.is_some_and(|count| count > 0),
+        "the output's frame record counted no frame the session drew: {record}"
+    );
+    for fell in plain(&machine.said())
+        .lines()
+        .filter(|line| line.contains(" in a second at "))
+    {
+        println!("{MEASURED}: rate fell: {fell}");
+    }
+}
 
 /// The first line of `machine`'s console that `matches`, waited for within
 /// `patience`.
@@ -171,6 +200,7 @@ pub(crate) fn frames_of_a_session(
         Timeout::Answer.duration(),
     );
     println!("{MEASURED}: checked {checked}: {statistics}");
+    the_frame_record(machine);
     if checked {
         let console = plain(&machine.said());
         let differed: Vec<&str> = console
