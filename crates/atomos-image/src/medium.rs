@@ -261,6 +261,8 @@ mod tests {
         assert!(cut.load(&mut [0u8; 8], 12_288).is_err());
     }
 
+    /// Verifies: REQ-BOOT-42. Technique: scenario, fault-injection. Oracle: specification (the
+    /// disk's bytes as they were before).
     #[test]
     fn a_journal_undoes_every_write_the_last_first_and_the_disk_is_as_it_was() {
         let length = usize::try_from(STRETCH).expect("small") + 5000;

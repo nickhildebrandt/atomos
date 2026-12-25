@@ -53,7 +53,7 @@ fn edges_of(composition: &atomos_composition::Composition, from: &str) -> BTreeS
 
 #[test]
 fn every_module_s_needs_soft_and_weak_dependencies_and_firmware_are_drawn_with_their_evidence() {
-    // Requirement: M15.71 -- the composition's edges from the one reader,
+    // M15.71 -- the composition's edges from the one reader,
     // and modinfo's `firmware` as an edge that selects nothing (Q-466).
     // Technique: example-based; oracle: decision 0264's grammar table and
     // the lines above, by hand.
@@ -127,7 +127,7 @@ fn every_module_s_needs_soft_and_weak_dependencies_and_firmware_are_drawn_with_t
 
 #[test]
 fn the_grammar_admits_a_module_s_firmware_and_weak_dependency_as_observations_alone() {
-    // Requirement: decision 0264's grammar, as M15.71 extends it and the
+    // Decision 0264's grammar, as M15.71 extends it and the
     // coordinator ruled (2026-12-23): a module's firmware and weak
     // dependencies are observed, never required or wanted. Technique:
     // decision table over the relation (requires, wants, observes) for each
@@ -171,7 +171,7 @@ fn the_grammar_admits_a_module_s_firmware_and_weak_dependency_as_observations_al
 
 #[test]
 fn the_run_closure_with_soft_edges_on_never_reaches_a_firmware_s_package() {
-    // Requirement: Q-466's "never selected", held by construction (the
+    // Q-466's "never selected", held by construction (the
     // coordinator's ruling of 2026-12-23 on the review of M15.71): a
     // module's firmware is an observation, which no closure over the four
     // strengths follows -- so no later walk ships unconsented firmware by
@@ -248,13 +248,13 @@ fn the_run_closure_with_soft_edges_on_never_reaches_a_firmware_s_package() {
     assert!(!everything.contains(&at(&blobs)));
 }
 
+/// Verifies: REQ-RESOURCE-2. Technique: boundary, partition. Oracle: specification (the
+/// kernel's `MODULE_NAME_LEN` and the characters of a module's name).
 #[test]
 fn a_module_the_kernel_would_not_load_by_its_name_is_not_drawn() {
-    // Requirement: REQ-RESOURCE-2 -- a module's interface is a validated
+    // A module's interface is a validated
     // kernel module's name, never a bare string, here as M15.71 draws it.
-    // Technique: boundary value analysis (55 bytes, 56) and partition over
-    // the characters (a letter, `+`); oracle: the kernel's MODULE_NAME_LEN
-    // and the characters of a module's name.
+    // The cases: 55 bytes and 56, and the characters a letter and `+`.
     let longest = "a".repeat(55);
     for (needed, drawn) in [
         (longest.clone(), true),

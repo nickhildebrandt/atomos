@@ -78,6 +78,8 @@ impl Lease {
         };
         std::fs::create_dir_all(&directory).map_err(unusable)?;
         crate::suited(cache)?;
+        // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         let name = format!(
             "{}-{}",
             std::process::id(),

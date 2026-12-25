@@ -540,10 +540,31 @@ mod tests {
         assert_eq!(quoted(&"x".repeat(100)).len(), 64);
     }
 
+    /// Verifies: R3.6. Technique: partition. Oracle: specification (decision
+    /// 0108's counts).
+    ///
+    /// The table compiled in is libgweather's whole: decision 0108 counts
+    /// 4,348 cities and 2 named zones in `Locations.xml`, of which two
+    /// cities are given twice and kept once (`tests/oracle.rs`); and it is
+    /// read once, every later call answered with the same table.
     #[test]
-    fn the_embedded_table_reads() {
-        let table = Table::embedded();
-        assert!(table.is_ok_and(|table| table.places().len() > 4000));
-        assert!(Table::embedded().is_ok(), "read once, answered again");
+    fn the_embedded_table_holds_every_place_and_is_read_once() {
+        let first = Table::embedded().map(Table::places);
+        let of_kind = |kind: Kind| {
+            first
+                .as_ref()
+                .map(|places| places.iter().filter(|place| place.kind == kind).count())
+        };
+        assert_eq!(
+            of_kind(Kind::City),
+            Ok(4348 - 2),
+            "the two given twice kept once"
+        );
+        assert_eq!(of_kind(Kind::NamedZone), Ok(2));
+        let again = Table::embedded().map(Table::places);
+        assert!(
+            matches!((first, again), (Ok(first), Ok(again)) if std::ptr::eq(first, again)),
+            "the second call answers with the table the first read"
+        );
     }
 }

@@ -20,13 +20,15 @@ use common::bootable::{
     CAPABLE, DECLARED, VERSION, bootable, entries_of, initrd_of, kernel, uki, with_modules,
 };
 
+/// Verifies: REQ-BOOT-25. Technique: partition. Oracle: specification (the closure worked
+/// out by hand).
 #[test]
 fn the_initramfs_carries_its_roots_modules_with_what_each_needs_and_nothing_else() {
-    // Requirement: decision 0061 and roadmap M15.71 -- the initramfs's
+    // Decision 0061 and roadmap M15.71: the initramfs's
     // modules are the closure of its roots: every module of the boot
     // storage, and every module atomos-init declares it loads, each with
     // what modules.dep says it needs and what its soft dependency loads
-    // before it. Technique: example-based; oracle: the closure worked out by
+    // before it. The closure is worked out by
     // hand from the lines below.
     let mut image = bootable(CAPABLE);
     with_modules(
@@ -123,14 +125,15 @@ fn the_initramfs_carries_its_roots_modules_with_what_each_needs_and_nothing_else
     assert_eq!(order, ["ehci_hcd", "ehci_pci", "uhci_hcd"]);
 }
 
+/// Verifies: REQ-BOOT-25. Technique: differential. Oracle: reference (the old rule's set).
 #[test]
 fn the_initramfs_of_linux_7_3_carries_the_set_the_walks_before_it_carried() {
-    // Requirement: M15.71's differential -- the set derived from the roots
+    // M15.71: the set derived from the roots
     // equals the one the build's walk before it carried on every example,
     // each difference explained; and pinned, so that a change to what the
     // roots carry, or to how an alias resolves, cannot grow the real
-    // initramfs unseen. Technique: differential against the old rule's
-    // result on a real kernel's tree; oracle: the old rule (the
+    // initramfs unseen. Held against the old rule's
+    // result on a real kernel's tree: the old rule (the
     // modules.dep closure of every module below the disks' places and of
     // dm-verity, af_alg, algif_hash and efivarfs, into modules/disks, and
     // of squashfs and overlay, into modules/), worked out over the same
@@ -220,11 +223,13 @@ fn the_initramfs_of_linux_7_3_carries_the_set_the_walks_before_it_carried() {
     assert_eq!(walked.len(), 37);
 }
 
+/// Verifies: REQ-BOOT-25. Technique: partition. Oracle: specification (atomos-init's own
+/// lists).
 #[test]
 fn every_module_atomos_init_declares_goes_into_the_initrd() {
-    // Requirement: decision 0061 -- a module atomos-init loads that the
+    // Decision 0061: a module atomos-init loads that the
     // initramfs lacks is a slot it cannot hash or read, found only at a
-    // boot. Technique: example-based; oracle: atomos-init's own lists.
+    // boot. Held to atomos-init's own lists.
     let made = uki(&bootable(CAPABLE), b"x", false).expect("an image");
     let entries = entries_of(initrd_of(&made));
     for module in atomos_init::boot::MODULES
@@ -243,10 +248,11 @@ fn every_module_atomos_init_declares_goes_into_the_initrd() {
     }
 }
 
+/// Verifies: REQ-BOOT-7. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_module_atomos_init_declares_that_the_kernel_lacks_refuses_the_build_by_name() {
-    // Requirement: M15.71 -- a root the kernel has neither as a module nor
-    // built in is named. Technique: decision table over (module, built in,
+    // M15.71: a root the kernel has neither as a module nor
+    // built in is named, over (module, built in,
     // neither).
     let mut image = bootable(CAPABLE);
     with_modules(
@@ -288,7 +294,7 @@ fn a_module_atomos_init_declares_that_the_kernel_lacks_refuses_the_build_by_name
 
 #[test]
 fn a_kernel_whose_module_files_are_missing_or_not_depmod_s_is_refused_naming_the_file() {
-    // Requirement: M15.71 -- one strict reader. Technique: partition over
+    // M15.71: one strict reader, over
     // the files depmod writes (missing, not of its form).
     for file in [
         "modules.dep",
@@ -334,7 +340,7 @@ fn a_kernel_whose_module_files_are_missing_or_not_depmod_s_is_refused_naming_the
 
 #[test]
 fn the_processor_s_implementations_of_the_hash_go_into_the_initrd_by_the_kernel_s_aliases() {
-    // Requirement: roadmap M15.87 -- dm-verity keeps the driver of its hash
+    // Roadmap M15.87: dm-verity keeps the driver of its hash
     // it finds when atomos-init loads its table, and the kernel's generic
     // SHA-256 is built in: the drivers of the processor's own instructions
     // are roots of the initramfs beside the disks', chosen as the kernel
@@ -417,6 +423,7 @@ fn the_processor_s_implementations_of_the_hash_go_into_the_initrd_by_the_kernel_
     assert_eq!(modules, expected);
 }
 
+/// Verifies: REQ-BOOT-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_driver_modules_dep_names_has_to_be_in_the_image() {
     let mut image = bootable(CAPABLE);

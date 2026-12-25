@@ -778,6 +778,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: syntax. Oracle: specification (the approval's
+    /// written form, and what it reads back as).
     #[test]
     fn an_approval_reads_back_as_it_was_signed_and_names_every_act() {
         let key = PrivateKey::generate().expect("a key");
@@ -804,6 +806,7 @@ mod tests {
         assert!(read.covering(&[3; 32]).is_none());
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: partition. Oracle: specification.
     #[test]
     fn a_statement_covers_only_the_acts_it_names() {
         let statement = &approval().statements[0];
@@ -850,6 +853,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-97, REQ-UPDATE-98. Technique: decision-table. Oracle: specification.
     #[test]
     fn four_eyes_where_there_are_several_administrators_one_where_there_is_one() {
         let (nick, anna, ben) = (
@@ -961,6 +965,7 @@ mod tests {
         assert_eq!([0, 1, 2, 7].map(required), [1, 1, 2, 2]);
     }
 
+    /// Verifies: REQ-UPDATE-97, REQ-UPDATE-98. Technique: partition. Oracle: specification.
     #[test]
     fn the_recovery_key_gives_every_consent_alone() {
         let (nick, recovery) = (
@@ -1030,6 +1035,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-99, REQ-UPDATE-98. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_that_does_not_hold_is_passed_over_and_said() {
         let (nick, anna) = (
@@ -1100,6 +1106,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: syntax. Oracle: specification.
     #[test]
     fn every_line_is_read_only_in_its_one_way_of_being_written() {
         let key = PrivateKey::generate().expect("a key");
@@ -1185,6 +1192,7 @@ mod tests {
         assert_eq!(Error::Text.to_string(), "the approval is not text");
     }
 
+    /// Verifies: REQ-UPDATE-99. Technique: syntax. Oracle: specification.
     #[test]
     fn an_approval_without_its_name_first_is_refused_at_line_one_naming_the_format() {
         let error = read(b"approval\nproject office\n").expect_err("no approval");
@@ -1207,6 +1215,8 @@ mod tests {
             let _ = read(&bytes);
         }
 
+        /// Verifies: REQ-UPDATE-99. Technique: syntax, property. Oracle: specification (the
+        /// first line is the namespace's name alone).
         #[test]
         fn an_approval_begins_with_its_name_alone_and_nothing_else_reads_as_one(
             first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-approval".to_owned()), "[ -~]{0,30}"],
