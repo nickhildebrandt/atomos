@@ -64,8 +64,9 @@ msgstr "_رونوشت"
 msgid "_Paste"
 msgstr "_جای‌گذاری"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Select All"
-msgstr "_گزینش همه"
+msgstr "گزینش _همه"
 
 msgid "Show in _Files"
 msgstr "_نمایش پرونده‌ها"
@@ -79,8 +80,9 @@ msgstr "نمایش تمام _زبانه‌ها"
 msgid "_Fullscreen"
 msgstr "_تمام‌صفحه"
 
-msgid "Leave _Fullscreen"
-msgstr "خروج از -تمام‌صفحه"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "_خروج از -تمام‌صفحه"
 
 msgid "Shrink Text"
 msgstr "کوچک کردن متن"
@@ -100,14 +102,16 @@ msgstr "فهرست اصلی"
 msgid "New Tab"
 msgstr "زبانهٔ جدید"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_جابه‌جایی به پنجرهٔ جدید"
 
 msgid "_Close"
 msgstr "_بستن"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "میان‌برهای صفحه‌کلید"
 
 msgid "translator-credits"
 msgstr "دانیال بهزادی"
@@ -118,102 +122,130 @@ msgstr "تر_جیحات"
 msgid "_Keyboard Shortcuts"
 msgstr "_میان‌برهای صفحه‌کلید"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_راهنما"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "بخشی از میزکار atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "این برنامه مطلقاً بدون هیچ ضمانتی ارائه می‌شود. می‌توانید آن را تحت شرایط <a href=\"%1$s\">%2$s</a> هم‌رسانی و تغییر دهید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "منتشر شده تحت <a href=\"%1$s\">%2$s</a>. میزکار atomos آن را در %3$s تغییر داده است و نگارش تغییریافته تحت <a href=\"%4$s\">%5$s</a> منتشر می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "پروانه‌ها و نویسندگانش در <a href=\"%s\">پروندهٔ حق رونوشتش</a> نام برده شده‌اند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "نویسندگان %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی کتابخانه‌ای گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "نگارش ۲٫۱ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "نگارش ۲٫۰ پروانهٔ آپاچی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "راهنما نصب نشده است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "نمی‌توان راهنما را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "لغو"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "پایان یافت"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "لغو شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d عملیات پایان یافت"
+msgstr[1] "%d عملیات پایان یافت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "عملیات‌هایی در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "عملیات هنوز در حال اجراست"
+msgstr[1] "عملیات‌ها هنوز در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "پس از بسته شدن پنجره می‌تواند به اجرا ادامه دهد و اعلانی پایانش را خبر می‌دهد."
+msgstr[1] "پس از بسته شدن پنجره می‌توانند به اجرا ادامه دهند و اعلانی پایانشان را خبر می‌دهد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ادامهٔ اجرا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_لغو عملیات"
+msgstr[1] "_لغو عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_بازگشت"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "جست‌وجو"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "مکان"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "گزینه‌های نمایش"
 
 msgid "Console"
 msgstr "کنسول"
@@ -299,12 +331,14 @@ msgstr "_بستن"
 msgid "No Font Set"
 msgstr "هیچ قلمی تنظیم نشده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s٪"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "چاپ اطّلاعات نگارش و خروج"
 
 msgid "Set the working directory"
 msgstr "شاخهٔ کاری پایانه را تنظیم کنید"
@@ -318,8 +352,9 @@ msgstr "تنظیم عنوان نخستینِ پنجره"
 msgid "TITLE"
 msgstr "TITLE"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "گشودن یک زبانه در آخرین پنجرهٔ استفاده شده"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "اجرای آرگومان این گزینه داخل پایانه"
@@ -341,17 +376,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "پنجرهٔ جدید"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "خروج"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "ترجیحات"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "میان‌برهای صفحه‌کلید"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -443,68 +481,90 @@ msgstr "گشودن در کنسول"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "شبیه‌ساز پایانه‌ای کاربرپسند برای میزکار گنوم."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "اندازهٔ متن"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "اندازهٔ متن پایانه، به صورت ضریبی از اندازهٔ قلم، در گام‌های یک‌دهم؛ همهٔ پنجره‌ها و زبانه‌ها در آن شریکند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "قلم سفارشی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "شرح قلم Pango، شامل خانواده و اندازه، که هنگام خاموش بودن use-system-font استفاده می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "استفاده از قلم هم‌عرض سامانه"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "این که پایانه به‌جای custom-font از قلم هم‌عرض میزکار استفاده کند یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "لغزش نامحدود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "این که پایانه به‌جای scrollback-lines، همهٔ خط‌های نوشته شده را نگه دارد یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "خط‌های لغزش به پس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "تعداد خط‌هایی که پایانه بالای صفحه‌اش نگه می‌دارد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "زنگ شنیداری"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "این که زنگ پایانه صدای هشدار میزکار را پخش کند یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "زنگ دیداری"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "این که زنگ پایانه نوار سرایند را چشمک‌زن کند یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "واپایش جریان نرم‌افزاری"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "این که مهار+S و مهار+Q به‌جای رسیدن به برنامه‌های درون پایانه، خروجی آن را متوقّف کنند و از سر بگیرند (XON/XOFF) یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "پهنای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "پهنای آخرین پنجره هنگام بسته شدن، وقتی بیشینه نبود؛ -۱ اگر هیچ پنجره‌ای بسته نشده است."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "بلندای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "بلندای آخرین پنجره هنگام بسته شدن، وقتی بیشینه نبود؛ -۱ اگر هیچ پنجره‌ای بسته نشده است."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "پنجره بیشینه شد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "این که آخرین پنجره هنگام بسته شدن بیشینه بود یا نه."
