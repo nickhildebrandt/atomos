@@ -13,12 +13,14 @@
 //! first, names both, and is written exactly where the two are one tested
 //! package and one rebuild.
 
-use atomos_ci::release::checks::{published, statement_name};
+use atomos_ci::release::checks::published;
 use atomos_ci::release::compare::compare;
 use atomos_ci::release::held::rooted;
-use atomos_ci::release::provenance::{Statement, Unattested, roles};
+use atomos_ci::release::provenance::{Unattested, roles};
 use atomos_ci::release::read_command;
-use atomos_ci::release::sums::{Digest, Sums};
+use atomos_release_record::checks::statement_name;
+use atomos_release_record::statement::Statement;
+use atomos_release_record::sums::{Digest, Sums};
 
 /// The list both builders wrote, for the `CHECKS.txt` reader.
 const AGREED: &[u8] =

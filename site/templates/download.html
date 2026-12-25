@@ -7,12 +7,14 @@
 {%- set what = {
   "package": "The Debian package for Debian 13 on amd64: the command line, the programs it puts into the images it builds, its manual pages and shell completions, and the atomos Manual.",
   "materials": "Its bill of materials: every component it is built from, in CycloneDX 1.7.",
-  "provenance": "How it was built: an in-toto statement with SLSA's provenance, naming the commit, the lock list's hash and the toolchain.",
   "install": "These checks and the installation, with the release's own file names.",
-  "checks": "What was checked before it was published: every stage of the run it comes from.",
   "sums": "The SHA-256 of each file above it.",
   "ed25519": "The list of sums, signed with the release key's Ed25519 half.",
-  "mldsa87": "The list of sums, signed with the release key's ML-DSA-87 half."
+  "mldsa87": "The list of sums, signed with the release key's ML-DSA-87 half.",
+  "checks": "What the signature attests: the commit, both builders, each one's statement by its SHA-256, and the list of sums.",
+  "checks-ed25519": "What the signature attests, signed with the release key's Ed25519 half.",
+  "checks-mldsa87": "What the signature attests, signed with the release key's ML-DSA-87 half.",
+  "provenance": "How a builder built it: an in-toto statement with SLSA's provenance, naming the commit, the lock list's hash and the toolchain, one of the release VM and one of the rebuild."
 } %}
 <div class="page">
   <h1 class="page__title">Download atomos</h1>

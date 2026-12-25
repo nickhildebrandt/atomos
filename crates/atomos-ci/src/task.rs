@@ -51,6 +51,10 @@
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
 //!   built by each of two builders, compared, and signed only where they
 //!   agree ([`crate::release`], decision 0115);
+//! - `cargo xtask release describe|verify ...` -- what a release says of
+//!   itself, its bill of materials and guide, written beside its package,
+//!   and a published release checked against its key and its package: handed to
+//!   `atomos-manual-build`, as they link the product ([`HANDED_RELEASE`]);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
@@ -128,6 +132,19 @@ pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 /// the machine's journald by its socket.
 pub const NO_JOURNAL_STREAM: &str = "";
 
+/// The commands of `release` handed to `atomos-manual-build`: they link
+/// the product -- the engine's writer of bills and its reader of Debian
+/// packages -- which the driver links none of (decision 0200).
+pub const HANDED_RELEASE: [&str; 2] = ["describe", "verify"];
+
+/// Whether `cargo xtask release` with the words `rest` is a command
+/// handed to `atomos-manual-build` ([`HANDED_RELEASE`]), not the driver's
+/// own ([`crate::release`]).
+fn handed_release(rest: &[String]) -> bool {
+    rest.first()
+        .is_some_and(|command| HANDED_RELEASE.contains(&command.as_str()))
+}
+
 /// The task that runs a job of the driver's own work as a program of its
 /// own ([`crate::plan::Work::is_own`]).
 pub const JOB: &str = "job";
@@ -163,6 +180,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "continuous" => crate::continuous::main(rest),
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
+        "release" if handed_release(rest) => manual(&arguments),
         "release" => crate::release::main(rest),
         "features" => crate::features::main(rest),
         "bench" => crate::bench::main(rest),
@@ -235,6 +253,10 @@ fn usage() -> String {
          \x20 release build|compare|request|sign ...\n\
          \x20                    a release built by each of two builders, compared byte for byte,\n\
          \x20                    and signed only where they agree (decision 0115)\n\
+         \x20 release describe <package> <version> <commit> <into>, release verify <directory>\n\
+         \x20                    a release's bill of materials and guide written beside its package,\n\
+         \x20                    and a published release checked against its key and its package\n\
+         \x20                    (atomos-manual-build)\n\
          \x20 schedule [list | run <job> | check <job> | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
@@ -1850,8 +1872,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-        read_setup, summarised, summary_of,
+        Command, Error, Misused, NO_BUS, failures_of, fix, fixed, handed_release, outcome_said,
+        read_command, read_setup, summarised, summary_of,
     };
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
@@ -1864,6 +1886,24 @@ mod tests {
         // One address, named twice: atomos-ci depends on the testkit only
         // for its tests.
         assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
+    }
+
+    /// Requirement: what of a release links the product -- its describing
+    /// and its verifying -- is handed to atomos-manual-build, and the rest
+    /// of `release` stays the driver's (decision 0200). Technique: each
+    /// command of either, and none. Oracle: docs/ci.md's command lines.
+    #[test]
+    fn a_release_is_described_and_verified_by_the_program_that_links_the_product() {
+        let words = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|word| (*word).to_owned()).collect()
+        };
+        assert!(handed_release(&words(&[
+            "describe", "a.deb", "0.1.0", "c", "o"
+        ])));
+        assert!(handed_release(&words(&["verify", "released"])));
+        for own in [&["request"][..], &["build", "main", "/b"], &["sign"], &[]] {
+            assert!(!handed_release(&words(own)), "{own:?}");
+        }
     }
 
     /// The plan of `asked` on a machine of 4 cores and 8 GiB.

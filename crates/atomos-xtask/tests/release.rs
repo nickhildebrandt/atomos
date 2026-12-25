@@ -16,7 +16,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use atomos_ci::release::provenance::Statement;
+use atomos_release_record::statement::Statement;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

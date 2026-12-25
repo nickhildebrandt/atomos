@@ -394,6 +394,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-release-record",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -1547,6 +1548,7 @@ dependencies = [
  "atomos-output",
  "atomos-png",
  "atomos-programs",
+ "atomos-release-record",
  "atomos-removal",
  "atomos-testkit",
  "atomos-wayland-scanner",
@@ -2256,6 +2258,16 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-record"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -3088,6 +3100,7 @@ dependencies = [
  "atomos-ci",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-release-record",
  "atomos-testkit",
  "serde_json",
  "tempfile",

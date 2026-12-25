@@ -984,6 +984,185 @@ fn the_sbom_is_valid_cyclonedx() {
     );
 }
 
+/// A release's package, described: two programs of the release, one with
+/// the crates of [`INIT_CRATES`], one of the workspace's crates alone.
+fn released_package() -> atomos_engine::sbom::Package {
+    let programs = laid_by_atomos()
+        .into_iter()
+        .filter(|laid| laid.name == "atomos-init" || laid.name == "atomos-ingress")
+        .map(|mut laid| {
+            laid.part = None;
+            laid.files[0].path = format!("/usr/lib/atomos/{}", laid.name);
+            laid
+        })
+        .collect();
+    atomos_engine::sbom::Package {
+        name: "atomos".to_owned(),
+        debian_version: "0.1.0~nightly.20261213-1".to_owned(),
+        architecture: "amd64".to_owned(),
+        distribution: "trixie".to_owned(),
+        sha256: "d1".repeat(32),
+        version: "0.1.0-nightly.20261213".to_owned(),
+        commit: "c".repeat(40),
+        built: "2026-12-13T10:00:00Z".to_owned(),
+        programs,
+    }
+}
+
+/// Requirement: a release's package is described in CycloneDX 1.7 by the
+/// writer an image's bill is written by, the package by its SHA-256, its
+/// package URL and its commit, the same package always alike (roadmap
+/// M0.345, M2.6; decisions 0046, 0068). Technique: one package of two
+/// programs, read back field by field, held to the schema, and broken at
+/// one place. Oracles: CycloneDX 1.7's own
+/// schema (decision 0119), the package URL specification's `deb` type
+/// (`pkg:deb/<namespace>/<name>@<version>?arch=..&distro=..`, `~` left as it
+/// is and `:` and `+` percent-encoded), and RFC 9562's version 8 UUID.
+#[test]
+fn a_release_s_package_is_described_by_the_image_s_writer_as_valid_cyclonedx() {
+    let described = released_package();
+    let document: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::package(&described)).expect("JSON");
+    let schema = atomos_cyclonedx::published()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let violations = |document: &serde_json::Value| -> Vec<String> {
+        schema
+            .violations(document)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    let found = violations(&document);
+    assert!(found.is_empty(), "{found:#?}");
+    assert_eq!(document["specVersion"], "1.7");
+    assert_eq!(
+        document["serialNumber"], "urn:uuid:d1d1d1d1-d1d1-81d1-91d1-d1d1d1d1d1d1",
+        "made from the package's SHA-256, version 8, variant 10"
+    );
+    let package = &document["metadata"]["component"];
+    assert_eq!(package["type"], "application");
+    assert_eq!(package["name"], "atomos");
+    assert_eq!(package["version"], "0.1.0-nightly.20261213");
+    assert_eq!(package["supplier"]["name"], "atomos");
+    assert_eq!(
+        package["purl"],
+        "pkg:deb/atomos/atomos@0.1.0~nightly.20261213-1?arch=amd64&distro=trixie"
+    );
+    assert_eq!(package["hashes"][0]["alg"], "SHA-256");
+    assert_eq!(package["hashes"][0]["content"], "d1".repeat(32));
+    assert_eq!(package["properties"][0]["name"], "atomos:commit");
+    assert_eq!(package["properties"][0]["value"], "c".repeat(40));
+    assert_eq!(document["metadata"]["timestamp"], "2026-12-13T10:00:00Z");
+    assert_eq!(
+        document["metadata"]["tools"]["components"][0]["version"],
+        "0.1.0-nightly.20261213"
+    );
+    // A Debian version's epoch and `+` percent-encoded, its `~` as it is.
+    let mut epoched = released_package();
+    epoched.debian_version = "1:0.1.0+x~y-1".to_owned();
+    let encoded: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::package(&epoched)).expect("JSON");
+    assert_eq!(
+        encoded["metadata"]["component"]["purl"],
+        "pkg:deb/atomos/atomos@1%3A0.1.0%2Bx~y-1?arch=amd64&distro=trixie"
+    );
+    // The same package, the same document.
+    assert_eq!(
+        atomos_engine::sbom::package(&described),
+        atomos_engine::sbom::package(&released_package())
+    );
+    // And a document broken where the writer writes it is refused there.
+    let mut broken = document;
+    broken["metadata"]["component"]["hashes"][0]["content"] = "not a digest".into();
+    let found = violations(&broken);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with("/metadata/component/hashes/0/content: "),
+        "{found:#?}"
+    );
+}
+
+/// Requirement: in a release's bill, each program of the release is named
+/// as an image's bill names it -- supplied by atomos at the release's
+/// version and commit, its file's SHA-256 and place, the crates it is built
+/// from within it -- and the package depends on each (roadmap M0.345,
+/// M4.102). Technique: the package of two programs above, one with crates
+/// and one of the workspace's alone. Oracles: the package URL
+/// specification's `cargo` type, and CycloneDX's rule that every `ref` of
+/// `dependencies` names a `bom-ref`.
+#[test]
+fn a_release_s_bill_names_each_program_with_its_file_and_its_crates() {
+    let document: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::package(&released_package())).expect("JSON");
+    let package = &document["metadata"]["component"];
+    // Each program as an image's bill names it: supplied by atomos at the
+    // release's version and commit, its file's SHA-256 and place, and the
+    // crates it is built from within it, each by its package URL.
+    let components = document["components"].as_array().expect("components");
+    let named: Vec<&str> = components
+        .iter()
+        .map(|component| component["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(named, ["atomos-init", "atomos-ingress"]);
+    let init = &components[0];
+    assert_eq!(init["type"], "application");
+    assert_eq!(init["version"], "0.1.0-nightly.20261213");
+    assert_eq!(init["hashes"][0]["content"], "a1".repeat(32));
+    let properties: Vec<(&str, &str)> = init["properties"]
+        .as_array()
+        .expect("properties")
+        .iter()
+        .map(|property| {
+            (
+                property["name"].as_str().expect("name"),
+                property["value"].as_str().expect("value"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        properties,
+        [
+            ("atomos:commit", "c".repeat(40).as_str()),
+            ("atomos:path", "/usr/lib/atomos/atomos-init"),
+        ]
+    );
+    let crates = init["components"].as_array().expect("crates");
+    assert_eq!(crates.len(), INIT_CRATES.len());
+    for (component, [name, version, sha256, scope]) in crates.iter().zip(INIT_CRATES) {
+        assert_eq!(component["type"], "library");
+        // purl's rule: a version's `+` percent-encoded.
+        assert_eq!(
+            component["purl"],
+            format!("pkg:cargo/{name}@{}", version.replace('+', "%2B"))
+        );
+        assert_eq!(component["hashes"][0]["content"], sha256.repeat(32));
+        assert_eq!(component["scope"], *scope);
+    }
+    // A program of the workspace's crates alone names none, and is not
+    // said to be of unknown crates.
+    assert!(components[1].get("components").is_none(), "{document}");
+    assert_eq!(
+        components[1]["properties"].as_array().map(Vec::len),
+        Some(2)
+    );
+    // The package depends on each program, by the references the document
+    // gives them.
+    let references: Vec<&serde_json::Value> = components
+        .iter()
+        .map(|component| &component["bom-ref"])
+        .collect();
+    assert_eq!(document["dependencies"][0]["ref"], package["bom-ref"]);
+    assert_eq!(
+        document["dependencies"][0]["dependsOn"]
+            .as_array()
+            .expect("dependsOn")
+            .iter()
+            .collect::<Vec<_>>(),
+        references
+    );
+}
+
 #[test]
 fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
     use atomos_config::error::Location;

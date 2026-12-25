@@ -34,7 +34,6 @@ pub mod evidence;
 pub mod held;
 pub mod provenance;
 pub mod sign;
-pub mod sums;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -194,7 +193,9 @@ fn read_build(mut rest: &[String]) -> Result<Command, Misused> {
     }
     let environment = environment.unwrap_or(Environment::Reference);
     let fitting = match environment {
-        Environment::Reference => tested_by.as_deref().is_some_and(sums::valid_name),
+        Environment::Reference => tested_by
+            .as_deref()
+            .is_some_and(atomos_release_record::sums::valid_name),
         Environment::Changed => tested_by.is_none(),
     };
     if !fitting {

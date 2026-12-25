@@ -23,7 +23,7 @@ mod figures;
 mod mark;
 mod pages;
 mod pictures;
-mod release;
+pub(crate) mod release;
 mod serving;
 mod sources;
 mod stylesheet;
@@ -1604,7 +1604,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A release of the five files a release holds, held to their sums.
+    /// A release of the three artefacts a release's sums list, held to
+    /// them, and the signer's files beside them.
     pub(crate) fn released() -> tempfile::TempDir {
         release::tests::released(&release::tests::RELEASE)
     }
@@ -1741,6 +1742,8 @@ pub(crate) mod tests {
             "public/manual/sub/page.css",
             "public/releases/0.1.0-nightly.1/SHA256SUMS.mldsa87.sig",
             "public/releases/0.1.0-nightly.1/CHECKS.txt",
+            "public/releases/0.1.0-nightly.1/CHECKS.txt.ed25519.sig",
+            "public/releases/0.1.0-nightly.1/provenance.atomos-build4.json",
             "nginx.conf",
             "README-DEPLOY.txt",
         ] {

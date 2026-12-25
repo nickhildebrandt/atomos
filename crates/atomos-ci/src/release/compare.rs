@@ -15,7 +15,7 @@
 
 use std::fmt;
 
-use crate::release::sums::{Digest, Entry, Malformed, Sums};
+use atomos_release_record::sums::{Digest, Entry, Malformed, Sums};
 
 /// Which of the two builders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,12 @@ impl Agreed {
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         self.sums.bytes()
+    }
+
+    /// The list both builders wrote.
+    #[must_use]
+    pub fn sums(&self) -> &Sums {
+        &self.sums
     }
 
     /// The artefacts both lists name, each with its SHA-256.
@@ -158,11 +164,11 @@ fn alone(entry: &Entry, side: Side) -> Disagreement {
 
 #[cfg(test)]
 mod tests {
+    use atomos_release_record::sums::{Digest, Entry, Malformed, Sums};
     use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
     use proptest::proptest;
 
     use super::{Disagreement, Side, compare};
-    use crate::release::sums::{Digest, Entry, Malformed, Sums};
 
     /// An artefact's name: of the characters a name may hold.
     fn names() -> impl Strategy<Value = String> {
