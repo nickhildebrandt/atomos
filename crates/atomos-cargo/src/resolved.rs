@@ -113,7 +113,7 @@ pub fn read(text: &str) -> Result<Resolved, Refused> {
     let mut resolved = Resolved::default();
     let mut inputs = None;
     for (at, line) in text.lines().enumerate() {
-        let refused = |form| Refused {
+        let refused = |form| Refused::Line {
             line: at + 1,
             text: line.to_owned(),
             form,
@@ -170,7 +170,7 @@ pub fn read(text: &str) -> Result<Resolved, Refused> {
         }
     }
     let Some(inputs) = inputs else {
-        return Err(Refused {
+        return Err(Refused::Line {
             line: text.lines().count() + 1,
             text: String::new(),
             form: "a file without its inputs line",
@@ -350,7 +350,7 @@ mod tests {
         ] {
             assert_eq!(
                 read(&text),
-                Err(Refused {
+                Err(Refused::Line {
                     line,
                     text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
                     form,
