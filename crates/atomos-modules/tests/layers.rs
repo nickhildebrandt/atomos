@@ -112,12 +112,13 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health, its updates, its backups, its domain and the feeds
-    // it fetches.
+    // security events' shipping, the machine's health, its updates, its
+    // backups, its domain and the feeds it fetches.
     ("ssh.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
+    ("atomos-node-security.service", true, Layer::Agent),
     ("atomos-sensors.service", true, Layer::Agent),
     ("atomos-memory-errors.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),

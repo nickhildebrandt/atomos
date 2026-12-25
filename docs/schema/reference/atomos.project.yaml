@@ -450,6 +450,30 @@ telemetry:
     AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
     G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
     -----END CERTIFICATE-----
+  # The project's security receiver, a SIEM, where it names one: sent the
+  # security events alone -- logons, their failures -- each with its OCSF
+  # class, over the same OTLP/HTTP and mutual TLS (decision 0356). Its
+  # retention is its own, which the project acknowledges with why
+  # (receiver-outside-retention). Default: none -- the journal's receiver
+  # is sent every security event already.
+  security:
+    # Its address, as the journal's is written; never the journal's
+    # receiver again. Required in the block.
+    to: https://siem.example.net:6514
+    # The authority that certifies it outside the project's domain, as the
+    # journal's. Default: none -- under the domain.
+    authority: |
+      -----BEGIN CERTIFICATE-----
+      MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
+      HzEdMBsGA1UEAwwURXhhbXBsZSBMb2dzIFJvb3QgQ0EwIBcNMjYxMjIzMDgyOTQ2
+      WhgPMjEyNjExMjkwODI5NDZaMB8xHTAbBgNVBAMMFEV4YW1wbGUgTG9ncyBSb290
+      IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo31wOG2s8FodSP39QK+N6h4d
+      sBSsQXYgI9i5sNCp1xU1cADnjJ0jxBkGgV1nBUsnbHpZMNsldPwCFDZ3Szehn6Nj
+      MGEwHQYDVR0OBBYEFGu8aQ8lmmthE063DktioTDlrPT5MB8GA1UdIwQYMBaAFGu8
+      aQ8lmmthE063DktioTDlrPT5MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+      AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
+      G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
+      -----END CERTIFICATE-----
 
 # The project's database clusters, each a CloudNativePG cluster of its own
 # (roadmap M5.87): what holds state is an entry written here, and a workload
@@ -631,6 +655,9 @@ acknowledge:
   - warning: location-on-google-maps-only
     digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
     because: the desks show positions in Google Maps alone, under the project's agreement
+  - warning: receiver-outside-retention
+    digest: ff5f01a40420cb44822e213aa7d82f8ff2a962c864f41f54727bddd9b081cfbb
+    because: the security office's SIEM keeps security events for 180 days, as the project does
   - warning: unbuilt-password-policy
     digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)

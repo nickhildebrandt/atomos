@@ -1774,6 +1774,11 @@ const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atom
 const TELEMETRY_TRUSTS: &str =
     "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
 
+/// The same, over the unit that sends the security events to the project's
+/// security receiver (roadmap M7.55).
+const SECURITY_TELEMETRY_TRUSTS: &str =
+    "/etc/systemd/system/atomos-node-security.service.d/95-atomos-test-world.conf";
+
 /// Where a test stands the receiver a machine ships its journal to: on the
 /// host, which a guest on QEMU's user network reaches at this address.
 const RECEIVER_AT: &str = "10.0.2.2";
@@ -1828,6 +1833,8 @@ const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-t
 ///
 /// [`Error::World`] where OpenSSL could not make the world's authority.
 pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
+    use std::fmt::Write as _;
+
     let authority = crate::world::authority()?;
     let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
     let over_tls = read
@@ -1888,21 +1895,33 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
     }
     let ships = read.telemetry.is_some();
     if let Some(to) = &read.telemetry {
-        out.push((
-            TELEMETRY_TRUSTS.to_owned(),
-            format!(
-                "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
-                trusting("a receiver the shipper refuses")
-            ),
-        ));
-        out.push((
-            TELEMETRY_HOSTS.to_owned(),
-            format!(
-                "# Written by atomos for a test: the receiver of the journal, which the test \
-                 stands on the host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
-                atomos_config::schema::telemetry::host_of(to)
-            ),
-        ));
+        // Each shipper's unit -- the journal's, and the security events'
+        // where the project names a security receiver (roadmap M7.55) --
+        // told the world's authority and the receivers' names alike.
+        let mut units = vec![TELEMETRY_TRUSTS.to_owned()];
+        let mut hosts = format!(
+            "# Written by atomos for a test: the receivers, which the test stands on the \
+             host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
+            atomos_config::schema::telemetry::host_of(to)
+        );
+        if let Some(security) = &read.security {
+            units.push(SECURITY_TELEMETRY_TRUSTS.to_owned());
+            let _ = writeln!(
+                hosts,
+                "{RECEIVER_AT}\t{}",
+                atomos_config::schema::telemetry::host_of(security)
+            );
+        }
+        for unit in units {
+            out.push((
+                unit,
+                format!(
+                    "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
+                    trusting("a receiver the shipper refuses")
+                ),
+            ));
+        }
+        out.push((TELEMETRY_HOSTS.to_owned(), hosts));
     }
     if keeps || ships || clocked || !asked.is_empty() || !read.feeds.is_empty() {
         out.push((

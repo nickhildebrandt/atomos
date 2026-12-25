@@ -4,18 +4,22 @@
 //! ship-journal`, run against an in-memory image with a stand-in for the
 //! sandbox -- and read back by the program's own reader, so that what the
 //! build writes is what the program reads. Whether the journal arrives is
-//! the receiver's to say, on a booted machine.
+//! the receiver's to say, on a booted machine. And for the project's
+//! security receiver (roadmap M7.55), `atomos-node ship-security` in a unit
+//! of its own beside it.
 
 mod common;
 
 use atomos_config::expectations::{self, Check};
 use atomos_config::project::Trust;
-use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT};
+use atomos_config::schema::telemetry::{
+    AUTHORITY, PROGRAM, SECURITY_AUTHORITY, SECURITY_UNIT, UNIT,
+};
 use atomos_config::schema::vault::GIVE;
 use atomos_config::state::{CLOCK, CURSOR, TIMERS};
 use atomos_modulekit::sources::Sources;
 use atomos_node::program::MEMORY;
-use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, SECURITY_FILE, Settings, VOLATILE};
 
 use common::files::{line, text};
 use common::sandboxes::Recording;
@@ -39,6 +43,13 @@ const KEPT: common::Case<'static> = (
     "networks:\n  - network: lan\nvault:\n  unlock: passphrase\npools:\n  - name: data\n    \
      disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
 );
+
+/// The project's blocks with a security receiver beside the journal's,
+/// under the domain.
+const SECURED: &str = "domain: office.example.com\ntelemetry:\n  to: \
+                       https://telemetry.office.example.com:4318\n  security:\n    to: \
+                       https://siem.office.example.com:4318\nnetworks:\n  - name: lan\n    \
+                       internet: outbound\n";
 
 /// Where the unit is written.
 fn shipper_unit() -> String {
@@ -191,6 +202,104 @@ fn the_keyring_gives_the_unit_the_machine_s_own_entry_and_nothing_else() {
 }
 
 #[test]
+fn a_security_receiver_is_shipped_to_by_a_unit_of_its_own_beside_the_journal_s() {
+    for (source, journal) in [
+        ((SECURED, IN_MEMORY.1), VOLATILE),
+        ((SECURED, KEPT.1), PERSISTENT),
+    ] {
+        let image = common::build_case(source, &Recording::default());
+        // Its settings, by the program's own writer: its receiver, the
+        // project's root, the same journal.
+        let read = Settings::read(&text(&image, SECURITY_FILE)).unwrap_or_else(|why| {
+            panic!(
+                "the program reads its settings: {}",
+                atomos_error::said(&why)
+            )
+        });
+        assert_eq!(
+            read,
+            Settings {
+                to: "https://siem.office.example.com:4318".to_owned(),
+                root: Trust::FILE.to_owned(),
+                journal: journal.to_owned(),
+            }
+        );
+        // The journal's shipper is as it was.
+        let journal_s = Settings::read(&text(&image, FILE)).expect("read");
+        assert_eq!(journal_s.to, "https://telemetry.office.example.com:4318");
+        // Its unit: the same program's other command, account, certificate
+        // and state directory -- its cursor a file of its own there.
+        let unit = text(&image, &format!("/etc/systemd/system/{SECURITY_UNIT}"));
+        for expected in [
+            format!("ExecStart={PROGRAM} ship-security"),
+            format!("LoadCredential={CREDENTIAL}:{GIVE}"),
+            "Type=notify".to_owned(),
+            format!("User={}", CURSOR.user),
+            format!("StateDirectory={}", CURSOR.directory()),
+            format!("ReadOnlyPaths={journal}"),
+            format!("MemoryMax={}M", MEMORY >> 20),
+            "Description=Ship the machine's security events to the project's security receiver"
+                .to_owned(),
+        ] {
+            assert!(
+                unit.lines().any(|written| written == expected),
+                "{expected} in:\n{unit}"
+            );
+        }
+        assert!(image.exists(&format!(
+            "/etc/systemd/system/multi-user.target.wants/{SECURITY_UNIT}"
+        )));
+        // The keyring gives each unit the machine's one certificate.
+        let table = text(&image, "/etc/atomos/credentials.d/telemetry");
+        let name = &common::assembled_case(source).name.value;
+        let entry = atomos_config::schema::telemetry::entry(name);
+        let lines: Vec<&str> = table
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                format!("give\t{UNIT}\t{CREDENTIAL}\t{entry}"),
+                format!("give\t{SECURITY_UNIT}\t{CREDENTIAL}\t{entry}"),
+            ]
+        );
+    }
+    // Without a security receiver, none of it.
+    let image = common::build_case(IN_MEMORY, &Recording::default());
+    assert!(!image.exists(SECURITY_FILE));
+    assert!(!image.exists(&format!("/etc/systemd/system/{SECURITY_UNIT}")));
+}
+
+#[test]
+fn a_security_receiver_outside_the_domain_is_taken_by_its_own_authority() {
+    let authority =
+        atomos_vault::authority::Root::made("siem", "example.net", std::time::SystemTime::now())
+            .and_then(|root| root.certificate())
+            .expect("an authority");
+    let indented = authority.replace('\n', "\n      ");
+    let indented = format!("      {}\n", indented.trim_end());
+    let project = format!(
+        "domain: office.example.com\ntelemetry:\n  to: \
+         https://telemetry.office.example.com:4318\n  security:\n    to: \
+         https://siem.example.net:6514\n    authority: |\n{indented}networks:\n  - name: \
+         lan\n    internet: outbound\n"
+    );
+    let image = common::build_case((&project, IN_MEMORY.1), &Recording::default());
+    let read = Settings::read(&text(&image, SECURITY_FILE)).expect("read");
+    assert_eq!(read.to, "https://siem.example.net:6514");
+    assert_eq!(read.root, SECURITY_AUTHORITY);
+    assert_eq!(text(&image, SECURITY_AUTHORITY), authority);
+    // The journal's receiver, under the domain, is still taken by the
+    // project's root, and no authority of its own is written.
+    assert_eq!(
+        Settings::read(&text(&image, FILE)).expect("read").root,
+        Trust::FILE
+    );
+    assert!(image.read(AUTHORITY).is_none());
+}
+
+#[test]
 fn the_libraries_the_program_links_are_installed() {
     // Whether the program then starts -- every library it needs in the image
     // -- the build checks of the binary it puts there (its crate's
@@ -312,11 +421,31 @@ fn a_step_without_what_it_names_is_refused() {
         .image
         .link("/etc/atomos/credentials.d", "../../run/credentials")
         .expect("a link");
+    let whole = step.with("entry", "telemetry_desk");
     let refused = atomos_modules::telemetry::Telemetry
-        .run(&step.with("entry", "telemetry_desk"), &mut build)
+        .run(&whole, &mut build)
         .expect_err("a link");
     let said = atomos_error::said(&refused);
     assert!(said.contains("its part of the keyring's table"), "{said}");
+    // Whole, where the settings' directory is a link: refused before the
+    // shipper's unit is written, which would start with no settings.
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &written,
+    };
+    build
+        .image
+        .link("/etc/atomos", "../run/atomos")
+        .expect("a link");
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(&whole, &mut build)
+        .expect_err("a link");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains(FILE), "{said}");
+    assert!(!image.exists(&format!("/etc/systemd/system/{UNIT}")));
 }
 
 #[test]

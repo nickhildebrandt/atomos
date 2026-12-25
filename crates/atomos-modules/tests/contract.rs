@@ -596,9 +596,12 @@ const ROWS: &[Row] = &[
         ]),
         // The machine booted with a receiver of the test's own, which first
         // admits another project's clients alone, then the project's, and
-        // goes away and comes back: every entry taken.
+        // goes away and comes back: every entry taken. And with a security
+        // receiver beside it, which takes a logon as OCSF classes it and
+        // nothing else (roadmap M7.55).
         scenario: Tests(&[
             "a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away",
+            "a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_else",
         ]),
         faults: Tests(&[
             "a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away",

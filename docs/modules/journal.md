@@ -349,6 +349,8 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 
 | Name | Identifier | Priority | Said by |
 | --- | --- | --- | --- |
+| `authentication-failed` | `92a8b61d9b0a4ceda9a547d2fcf64ce6` | notice | the login daemon (`atomos-login`), when PAM's authentication of an account did not succeed: `ATOMOS_ACCOUNT`, `ATOMOS_CALLER` and PAM's status, `ATOMOS_STATUS`; a security event, an OCSF Authentication that failed ([telemetry](telemetry.md#the-security-receiver)) |
+| `authentication-succeeded` | `87be9985409446bda54ad784726c6c44` | notice | the login daemon, when it did: `ATOMOS_ACCOUNT` and `ATOMOS_CALLER`; an OCSF Authentication that succeeded |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
 
